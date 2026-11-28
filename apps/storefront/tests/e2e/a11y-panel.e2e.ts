@@ -458,27 +458,30 @@ test.describe(`${ACTIVE_PROFILE}: reading-preferences panel`, () => {
     await axePanel(page, `${HOME} with the panel open and every switch on`);
   });
 
+  // One test per key page and scheme (issue #606), like the 360px overflow tests below: the `toko`
+  // profile has 14 key pages, and two axe scans per page did not fit one 30 s test budget on a busy
+  // CI host. Every page is still scanned in both schemes, with the same tags and the same threshold.
   for (const scheme of ["light", "dark"] as const) {
-    test(`axe: every key page is clean with high contrast on (${scheme} scheme)`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      // Stored once, so each page below starts with the choice already made (a toggle would flip it back off).
-      await page.addInitScript(
-        (key) =>
-          window.localStorage.setItem(
-            key,
-            JSON.stringify({ v: 1, text: "normal", contrast: true, mono: false, dyslexia: false, underline: false, highlight: false, motion: false })
-          ),
-        KEY
-      );
-      for (const keyPage of KEY_PAGES) {
+    for (const keyPage of KEY_PAGES) {
+      test(`axe: ${keyPage.name} (${keyPage.path}) is clean with high contrast on (${scheme} scheme)`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        // Stored before the page loads, so it starts with the choice already made (a toggle would flip it back off).
+        await page.addInitScript(
+          (key) =>
+            window.localStorage.setItem(
+              key,
+              JSON.stringify({ v: 1, text: "normal", contrast: true, mono: false, dyslexia: false, underline: false, highlight: false, motion: false })
+            ),
+          KEY
+        );
         await page.goto(keyPage.path);
         expect(await htmlAttribute(page, "data-a11y-contrast"), `${keyPage.path}: contrast attribute`).toBe("");
         await openPanel(page);
         await axePanel(page, `${keyPage.path} panel open, high contrast, ${scheme}`);
         await fab(page).click();
         await axeSerious(page, `${keyPage.path} high contrast, ${scheme}`);
-      }
-    });
+      });
+    }
   }
 
   test("the panel works at 360px with extra-large text: no horizontal scroll, the dialog scrolls inside itself", async ({ page }) => {
