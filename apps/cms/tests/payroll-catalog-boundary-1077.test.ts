@@ -802,7 +802,11 @@ describe("M7 - scripts are inside the sensitive-read gate", () => {
     expect(
       evaluateSensitiveReadCoverage(listModules(), sources, files).valid
     ).toBe(true);
-  });
+    // awcms-one: an explicit timeout. The evaluation reads every scanned
+    // source, and this embed carries the commerce lineage on top of
+    // upstream's tree (2,772 files, 25 MB), so it takes about 6 s here
+    // against bun's 5 s default. The assertion is unchanged.
+  }, 60_000);
 
   test("a script that names a payroll table without an audit or an exemption is refused", async () => {
     const { listModules } = await import("../src/modules");
