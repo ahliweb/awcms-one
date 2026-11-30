@@ -365,7 +365,11 @@ describe("the job is a dedicated-role job with the right plumbing", () => {
 
     expect(problems).toEqual([]);
     expect(targets).toContain("payroll:catalog-boundary:job");
-  });
+    // awcms-one: an explicit timeout. `dedicatedRoleTargets` traces the import
+    // closure of every package script, and this embed carries the commerce
+    // lineage on top of upstream's tree, so it takes about 8 s here against
+    // bun's 5 s default. The assertions are unchanged.
+  }, 60_000);
 
   test("the runner withholds every shared login from it, and the env-scoped file grants only its own URL", () => {
     const runner = readFileSync("ops/run-job.sh", "utf8");
