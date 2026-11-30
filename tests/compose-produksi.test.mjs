@@ -54,6 +54,7 @@ describe("compose.production.yaml", () => {
         "cms",
         "jobs",
         "jobs-app",
+        "jobs-dedicated",
         "migrate",
         "offsite-copy",
         "postgres",
@@ -129,6 +130,35 @@ describe("compose.production.yaml", () => {
     expect(doc.services.migrate.profiles).toEqual(["migrate"]);
     expect(doc.services.jobs.profiles).toEqual(["jobs"]);
     expect(doc.services["jobs-app"].profiles).toEqual(["jobs-app"]);
+    expect(doc.services["jobs-dedicated"].profiles).toEqual(["jobs-dedicated"]);
+  });
+
+  test("jobs-dedicated holds NO shared login: all three shared DSNs are blank, which upstream's own guard reads as unset (issue #609)", () => {
+    const service = doc.services["jobs-dedicated"];
+    // Blank, not absent: a compose service cannot remove a variable its
+    // env_file defines, and upstream's `assertNoSharedLogins` trims before it
+    // compares, so "" is a real withholding. A non-empty value here would
+    // hand a dedicated-role job a shared credential and make the payroll
+    // check exit 1 on every run.
+    for (const name of [
+      "DATABASE_URL",
+      "WORKER_DATABASE_URL",
+      "SETUP_DATABASE_URL",
+    ]) {
+      expect(service.environment).toHaveProperty(name);
+      expect(service.environment[name]).toBe("");
+    }
+    // No per-job DSN is named here: each arrives from the env file, exactly
+    // as it does under upstream's runner.
+    expect(Object.keys(service.environment).sort()).toEqual([
+      "DATABASE_URL",
+      "SETUP_DATABASE_URL",
+      "WORKER_DATABASE_URL",
+    ]);
+    // The same one image and env file as the other two roles.
+    expect(service.image).toBe(doc.services.jobs.image);
+    expect(service.build).toEqual(doc.services.jobs.build);
+    expect(service.env_file).toEqual(doc.services.jobs.env_file);
   });
 
   test("jobs-app holds the APP role DSN (the cms one), never the worker/setup DSN, and jobs never holds the app DSN", () => {
@@ -299,14 +329,33 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     return { code: r.status, out: r.stdout.trim(), err: r.stderr };
   }
 
-  /** The app-client block, parsed independently of the shell (regex on the generated source). */
-  function appTargets() {
+  /** One generated block's first case arm, parsed independently of the shell (regex on the generated source). */
+  function generatedTargets(blockName) {
     const src = readFileSync(UPSTREAM, "utf8");
     const block = src.match(
-      /BEGIN GENERATED: targets that need DATABASE_URL[\s\S]*?case "\$JOB" in\n\s+([^)\n]+)\)/,
+      new RegExp(
+        `BEGIN GENERATED: ${blockName}[\\s\\S]*?case "\\$JOB" in\\n\\s+([^)\\n]+)\\)`,
+      ),
     );
-    expect(block).not.toBeNull();
+    expect(block, `no '${blockName}' block in ${UPSTREAM}`).not.toBeNull();
     return block[1].split("|").map((t) => t.trim());
+  }
+
+  /** The app-client block. */
+  function appTargets() {
+    return generatedTargets("targets that need DATABASE_URL");
+  }
+
+  /** The dedicated-role block (issue #609): its own role, its own DSN, every shared login withheld. */
+  function dedicatedTargets() {
+    return generatedTargets("dedicated-role jobs");
+  }
+
+  /** The service the wrapper must choose for a target, from upstream's two blocks alone. */
+  function expectedService(job) {
+    if (dedicatedTargets().includes(job)) return "jobs-dedicated";
+    if (appTargets().includes(job)) return "jobs-app";
+    return "jobs";
   }
 
   function crontabTargets() {
@@ -335,12 +384,40 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   });
 
   test("every generated-crontab target routes exactly as upstream's classification says", () => {
-    const app = new Set(appTargets());
     const targets = crontabTargets();
     expect(targets.length).toBeGreaterThan(20);
     for (const t of targets) {
-      expect(route(t).out).toBe(app.has(t) ? "jobs-app" : "jobs");
+      expect(route(t).out).toBe(expectedService(t));
     }
+  });
+
+  test("a dedicated-role job runs in jobs-dedicated, never beside a shared login (issue #609)", () => {
+    for (const t of dedicatedTargets()) {
+      expect(route(t)).toMatchObject({ code: 0, out: "jobs-dedicated" });
+    }
+    // And no target is in both blocks: upstream cannot both require and
+    // withhold DATABASE_URL, and the wrapper refuses such a target outright.
+    const app = new Set(appTargets());
+    expect(dedicatedTargets().filter((t) => app.has(t))).toEqual([]);
+  });
+
+  test("the SET of dedicated-role scheduled targets is pinned — a new one needs a deliberate review here", () => {
+    // If upstream gives another scheduled job a role of its own, this fails:
+    // confirm the compose wiring (docs/deployment.md, "Which job runs under
+    // which database role") and extend the list on purpose. The wrapper
+    // itself needs no change — membership is read from the generated block.
+    // 1 December 2026 (`c8beaf22` sync): `payroll:catalog-boundary:job`
+    // joined the two dispatchers that arrived with `f476fdbb`.
+    const dedicated = new Set(dedicatedTargets());
+    expect(
+      crontabTargets()
+        .filter((t) => dedicated.has(t))
+        .sort(),
+    ).toEqual([
+      "payroll:catalog-boundary:job",
+      "social-publishing:dispatch",
+      "telegram-engagement:dispatch",
+    ]);
   });
 
   test("the SET of scheduled targets on the app role is pinned — a new app-client cron job needs a deliberate review here", () => {
@@ -375,11 +452,38 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     expect(route("config:validate").code).toBe(1); // operator-only per upstream
     expect(route("./scripts/security-readiness.ts").code).toBe(1);
     expect(route("a b").code).toBe(1);
+
+    // A run-job.sh with the app block but NO dedicated-role block: every
+    // target refuses, because the wrapper cannot tell whether this one is
+    // the kind that must not see a shared login (issue #609).
+    const noDedicated = join(dir, "no-dedicated.sh");
+    writeFileSync(
+      noDedicated,
+      readFileSync(UPSTREAM, "utf8").replace(
+        /# BEGIN GENERATED: dedicated-role jobs[\s\S]*?# END GENERATED: dedicated-role jobs\n/,
+        "",
+      ),
+    );
+    expect(route("email:dispatch", noDedicated).code).toBe(1);
+    expect(route("payroll:catalog-boundary:job", noDedicated).code).toBe(1);
+
+    // A target in BOTH blocks is a contradiction, not a preference.
+    const bothBlocks = join(dir, "both-blocks.sh");
+    writeFileSync(
+      bothBlocks,
+      readFileSync(UPSTREAM, "utf8").replace(
+        /(BEGIN GENERATED: targets that need DATABASE_URL[\s\S]*?case "\$JOB" in\n\s+)([^)\n]+)\)/,
+        "$1payroll:catalog-boundary:job | $2)",
+      ),
+    );
+    const contradiction = route("payroll:catalog-boundary:job", bothBlocks);
+    expect(contradiction.code).toBe(1);
+    expect(contradiction.err).toMatch(/BOTH app-client and dedicated-role/);
   });
 
-  test("never routes an operator-only target and never names a service other than jobs/jobs-app", () => {
+  test("never routes an operator-only target and never names a service other than the three jobs roles", () => {
     for (const t of crontabTargets()) {
-      expect(["jobs", "jobs-app"]).toContain(route(t).out);
+      expect(["jobs", "jobs-app", "jobs-dedicated"]).toContain(route(t).out);
     }
   });
 });
