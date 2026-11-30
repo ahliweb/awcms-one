@@ -379,8 +379,32 @@ flowchart LR
 
 - **Strict, not lenient.** An unknown keyword, an unknown `format`, `properties: null`, a dangling `$ref`, a non-array `required` and 3.0-style `exclusiveMinimum: true` all fail. OpenAPI keywords that are not JSON Schema are registered one by one: `discriminator` (shape-checked), `xml`, `externalDocs`, `example`, the `x-*` extensions that occur, and the OpenAPI document's own top-level keys. `nullable` is handled by `ajv` itself, which refuses it without a `type`; it is a no-op in 3.1 and is retrofitted gradually (ADR-0167 §6).
 - **Formats are known, not enforced.** Only the JSON Schema and OpenAPI formats are accepted, as names; instances are not validated here, so `ajv-formats` is not needed.
-- **Out of scope.** Examples, a fixtures pack, and validating real handler responses are separate issues (#1391 to #1395).
+- **Out of scope.** A fixtures pack and validating real handler responses are separate issues (#1392 to #1395). Examples are validated here, see the next section.
 - **Cost.** About 2.5 to 3 s for roughly 2,300 schema locations on one developer machine (Bun 1.4.4); a single run, not a benchmark.
 - **Dependency.** `ajv` 8.20.0 is a dev dependency, exact-pinned (MIT; four direct dependencies of its own); it passes `deps:audit:check` and `deps:license:check`.
 
 Tests: `tests/api-contract-lint.test.ts` (the real bundle must compile; deliberately broken contracts must fail).
+
+### Examples are validated too (Issue #1391)
+
+The same command also validates every example of the bundle with the same `ajv`: media-type `example` and `examples.<name>.value` (request and response, inline or through `components`), parameter examples, and schema-level `example`/`examples`. A failure prints the pointer of the example and the first violations, so an example that drifts from its schema (a field added to `required`, an enum value renamed) turns `check` red. `uuid`, `date`, `date-time`, `email` and `uri` are enforced for examples (small in-house checks, no `ajv-formats`); `nullable` is honoured.
+
+- **Synthetic only.** Any e-mail address in an example must use a reserved domain (`example.test`, `example.com|org|net`, or a `.test`, `.example`, `.invalid`, `.localhost` host); a real domain fails the gate.
+- **Where to write them.** `examples` (named) on the media type, in the operation's own fragment. Root `components.responses` (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`) are frozen by `tests/openapi-bundle.test.ts`, so an operation that wants a specific error example declares that response inline instead of `$ref`.
+- **Conditional shapes.** The blog list is `oneOf [BlogPostSummary, BlogPostFeedItem]`; `BlogPostSummary` is `additionalProperties: false` so the `oneOf` stays exclusive and an example of `view=full` cannot pass as a summary. `BlogPostFeedItem` lists the feed fields the handler always returns (`BlogPost` cannot, because the lifecycle responses share it).
+- **Covered so far.** `GET /api/v1/blog/posts` (`summary`, `stable_order`, `full`, plus 400/401/403), `POST /api/v1/newsletter/subscribe` (one neutral 200, which cannot tell a new address from a known one; 400; 429) and `PUT /api/v1/booking/policy` (200, 400 x2, 401, 403, 409, 422). Other operations are not required to carry an example yet (ADR-0167: the requirement applies to new operations).
+
+Tests: `tests/api-contract-examples.test.ts` (the real bundle passes; corrupting one field of a real example, a malformed uuid or a real e-mail domain turns it red).
+
+### Fixtures pack and freshness gate (`api:fixtures:*`, Issue #1392)
+
+`bun run api:fixtures:generate` writes `fixtures/api-contract/contract-fixtures.json` from the bundle ([ADR-0167](../adr/0167-contract-derived-fixtures-and-two-sided-conformance-checks-with-an-in-repo-generator-and-ajv.md)); `bun run api:fixtures:check` (in the `check` chain, right after `api:contract:lint`) regenerates in memory and fails when the committed pack differs. The pack is data, not a service: a consumer pins it and never imports this repository's code. Generator: `scripts/api-contract-fixtures.ts`, on `yaml` and the existing `ajv` (no new dependency).
+
+- **Content.** Per operation: a request-body example and one example per declared JSON response. A DECLARED example (#1391) is used as is (`source: "declared"`); otherwise a value is synthesised from the schema (`source: "generated"`): `$ref`, `allOf` (object merge), `oneOf`/`anyOf` (first branch that validates the whole node), `example`, `const`, `enum`, `format`, bounds, `minItems`, `minProperties`. A cycle is cut at the first repeated `$ref` (an optional property is omitted, an array becomes empty); a cycle through a REQUIRED property is reported. `components.responses` shared by many operations (`BadRequest`, `Unauthorized`, ...) are emitted once under `sharedResponses` and referenced by `{"$ref": "#/sharedResponses/Name"}`.
+- **Every fixture is checked.** Each value is validated with the same `ajv` as the lint (formats enforced) and checked for reserved e-mail domains. A value that fails is NOT written; the operation is listed under `skipped` with the reason (today 4: three `text/event-stream` and one `text/plain` response). `summary.skipped` always equals the length of that list.
+- **Deterministic.** Keys are in a fixed order and no value depends on a clock, randomness or the machine, so two runs are byte-identical. The pack carries `contractSha256` (the SHA-256 of the bundle), so ANY change of the bundle makes the committed pack stale: regenerate with `bun run api:fixtures:generate` and commit it with the contract change. The file is excluded from prettier (`.prettierignore`) because the gate compares bytes.
+- **Synthetic only.** Generated strings are fixed placeholders (`example`, `user@example.test`, `00000000-0000-4000-8000-000000000000`, `2026-01-01T00:00:00Z`); no secret and no personal data.
+- **Known limit (TV-2).** An instance proves only that a body fits the schema: a property renamed in a schema that declares no `required` still validates. The tests apply the vectors of report #1379 section 7 (TV-0 baseline, TV-1 additive passes, TV-2 renamed NOT caught, TV-3 retype, TV-4 new required, TV-5 `additionalProperties: false` caught) and assert TV-2 as the boundary; the contract policy (`required` on new operations, ADR-0167 section 5) is what narrows it.
+- **Out of scope here.** Publishing the pack as a pinned artifact for consumers (#1394) and conformance of real handler responses (#1393).
+
+Tests: `tests/api-contract-fixtures.test.ts` (byte-identical regeneration, determinism, the declared examples are used, TV-0..TV-5, generator rules for `oneOf`/`allOf`/cycles/patterns, a mutated contract changes the pack).

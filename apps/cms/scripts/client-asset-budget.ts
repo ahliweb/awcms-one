@@ -1570,12 +1570,54 @@ export const READER_BUDGET_BYTES = 39_000;
  * was locked out of the page before this (the code was shown as "sign in
  * failed" with a correct password). Margin 140 B, as above.
  *
+ * **Raised for Issue #1486** (the omnichannel inbox's eligible-assignee picker):
+ * +1,261 B (392,355 -> 393,616), measured 393,476 B on a clean build. The cost is
+ * the picker markup's server-rendered sentences (as `data-msg-*` attributes) and
+ * its client logic in `/admin/omnichannel-inbox/[id]`'s script: a paged GET of
+ * the new `eligible-assignees` endpoint, option rendering with `textContent`,
+ * and the pick routed through the SAME `assign()` call as "assign to me" (no
+ * second write path, nothing copied from another screen). It replaces a
+ * disabled placeholder button. Margin 140 B, as above.
+ *
  * This gate sums EVERY emitted file, so it cannot see who loads what. The QR
  * encoder is a separate chunk (`enrolment-qr.*.js`, 6,405 B) fetched by a
  * dynamic `import()` only once `MFA_ENROLLMENT_REQUIRED` arrives: a normal
  * sign-in downloads the login script alone (7,036 B), not the encoder. The
  * total rises a little more than the code it adds because a split chunk costs
  * its own import glue.
+ *
+ * **Raised for Issue #1353** (public-form challenge seam): +670 B
+ * (385,460 -> 386,130), measured 385,987 B on a clean build. The cost is the
+ * ONE shared client helper `src/lib/ui/public-form-challenge-client.ts` (660 B
+ * minified, a single chunk both the forgot- and reset-password scripts import,
+ * so there is no per-page duplication to recover) plus the call sites in those
+ * two scripts. Margin 143 B, as above.
+ *
+ * Rebase note: `main` had moved to 392,355 B, so this branch's own raise
+ * (+670 B, written against 385,460 B) is stacked on it, giving
+ * 393,025 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 393,025 B, so this branch's own raise
+ * (+1,261 B, written against 392,355 B) is stacked on it, giving
+ * 394,286 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note (24 Nov 2026, #1165 rule editor): `main` had moved to 394,286 B
+ * (#1488). This branch's own growth (the rule editor and simulation form
+ * scripts) is stacked on it; the combined bundle measured 400,758 B, so the
+ * budget is 400,900 B (measured + 142 B margin). No per-screen duplication was
+ * found to recover; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1477** (website-engagement source management): +5,360 B
+ * (392,355 -> 397,715), measured 397,575 B on a clean build. The cost is the
+ * `/admin/website-engagement/sources` script (create, edit, pause, rotate and
+ * the one-time token panel; 5,968 B, up from the revoke-only script), the pure
+ * model `src/lib/ui/website-engagement-sources-model.ts` and the sentences the
+ * form needs. The lifecycle helpers stay in `admin-form-client.ts`. Margin 140 B,
+ * as above.
+ *
+ * Rebase note: `main` had moved to 400,900 B, so this branch's own raise
+ * (+5,360 B, written against 392,355 B) is stacked on it, giving
+ * 406,260 B; the gate re-measures the combined bundle.
  */
 /**
  * **Raised to 254,500 B in awcms-one (subtree sync of awcms#813, issue
@@ -2210,8 +2252,20 @@ export const READER_BUDGET_BYTES = 39_000;
  * effect the #260, #427 and `ab313273` syncs recorded). A measurement of the
  * merged build, rounded up to the next 100 B plus a 100 B margin for the
  * local/CI build difference.
+ *
+ * **The `c8beaf22` sync (upstream `ff876138` to `c8beaf22`) then raises it to
+ * 574,500 B**, MEASURED 574,365 B on the merged build (560,462 B before it, so
+ * +13,903 B). Upstream's own constant moved 392,355 -> 406,260 B (+13,905 B)
+ * for the omnichannel inbox's eligible-assignee picker (ahliweb/awcms#1486),
+ * the public-form challenge client helper (#1353), the `crm_follow_up` rule
+ * editor and simulation form (#1165) and the website-engagement source
+ * management screen (#1477): that is the whole delta, and `commerce` added no
+ * browser byte. The measurement sits 2 B below the sum of the two lineages'
+ * figures (the shared `AdminLayout` CSS bundle and the compiled catalogue are
+ * not additive across lineages). A measurement of the merged build, rounded up
+ * to the next 100 B plus a 100 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 560_600;
+export const APP_BUDGET_BYTES = 574_500;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
