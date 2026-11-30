@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-single-flight-audit.md)
 
-<!-- i18n-source-hash: sha256:22ba73f445e883af1ace5859385e1bec02cd83147984cbc973ae29d23cba5922 -->
+<!-- i18n-source-hash: sha256:80743249efe2a301ec32861def7f1b425f8e2d1bdcdc59668cad5060a04dd49b -->
 
 # Single flight secara bawaan: audit setiap form dan titik masuk mutasi
 
@@ -77,7 +77,7 @@ diklasifikasikan dilaporkan sebagai `none`, tidak pernah dibuang, dan fakta
 
 <!-- BEGIN GENERATED: single-flight-audit -->
 
-377 titik masuk di 118 berkas; 365 mengirim request yang mengubah data dan 12 tidak. Sebelum #1224 ke-365 itu dijaga `lockElement`/`mutateAndReload` pada 298, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 56. Sesudahnya: 370 dari 377 dipasang lewat helper bersama (single flight secara bawaan); 7 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
+390 titik masuk di 118 berkas; 372 mengirim request yang mengubah data dan 18 tidak. Sebelum #1224 ke-372 itu dijaga `lockElement`/`mutateAndReload` pada 301, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 60. Sesudahnya: 383 dari 390 dipasang lewat helper bersama (single flight secara bawaan); 7 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
 
 | Berkas                                             | Target                                         | Dipasang sebagai (kini) | Sebelum #1224                                                                                                                              | Sesudah #1224             | Idempotency-Key dikirim |
 | -------------------------------------------------- | ---------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ----------------------- |

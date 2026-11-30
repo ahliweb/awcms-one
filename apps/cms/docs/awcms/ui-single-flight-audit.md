@@ -70,7 +70,7 @@ the reason.
 
 <!-- BEGIN GENERATED: single-flight-audit -->
 
-377 entry points in 118 files; 365 send a mutating request and 12 do not. Before #1224 those 365 were protected by `lockElement`/`mutateAndReload` in 298, by a hand-rolled flag in 11, and by nothing in 56. After: 370 of the 377 are bound through the shared helpers (single flight by default); the other 7 are listed exceptions that keep their own reviewed guard.
+390 entry points in 118 files; 372 send a mutating request and 18 do not. Before #1224 those 372 were protected by `lockElement`/`mutateAndReload` in 301, by a hand-rolled flag in 11, and by nothing in 60. After: 383 of the 390 are bound through the shared helpers (single flight by default); the other 7 are listed exceptions that keep their own reviewed guard.
 
 | File                                               | Target                                         | Bound as (now) | Before #1224                                                                                                                          | After #1224            | Idempotency-Key sent |
 | -------------------------------------------------- | ---------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | -------------------- |
