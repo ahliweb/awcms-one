@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0054-the-adr-0133-whatsapp-legacy-path-backstop-moves-to-v0-22-0.md)
 
-<!-- i18n-source-hash: sha256:e4905ee0d7cfebaff0d25ed186b290a7439bad7a80736fda4b0e47fe1ac8f9dc -->
+<!-- i18n-source-hash: sha256:78cd8afdeff6513ab34c4b9a500fb1ddf504b9487ed39bc78e704a66f744f2c0 -->
 
 # ADR-0054 — Batas akhir jalur legacy WhatsApp commerce pindah ke v0.22.0
+
+**Diubah oleh [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.id.md) (1 Desember 2026):** tanggal v0.22.0 di D1, di paragraf terakhir D4, dan di Konsekuensi di bawah terlewat (issue #394 belum dimulai, belum ada atestasi produk turunan, dan ADR ini sendiri baru pertama kali dirilis di v0.22.0). ADR-0061 memindahkan rilis penghapusan ke selambat-lambatnya v0.24.0, dengan alias dan migrasi penghapus tabel hilang selambat-lambatnya pada v0.25.0, sebagaimana disyaratkan D6. D2 sampai D7 tetap berlaku; teks di bawah dipertahankan sebagaimana diputuskan.
 
 - **Status:** Diterima
 - **Tanggal:** 11 November 2026

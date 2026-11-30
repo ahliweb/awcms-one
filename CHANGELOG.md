@@ -2,7 +2,101 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
-## [0.22.0] — 2026-11-24
+## [0.22.0] — 2026-12-01
+
+### The Bun-only gate now covers scripts, the storefront profiles and the queue workers (#469 residuals)
+
+The first #469 gate (`tests/bun-only-deployment-manifests.test.mjs`) covered the root compose files, Dockerfiles and `ops/` scripts and said "Refs", not "Closes", because four things were left out. They are covered now, and a runtime probe exists for the part a static test cannot reach.
+
+- `tests/bun-only-runtime-entrypoints.test.mjs` gates the `package.json` scripts of the root, `apps/storefront` and every `packages/*`: each command is `bun`, `cd`, `bash <file>` or `docker`; a bare package bin only runs as `bun --bun <bin>` (otherwise its node shebang starts Node); `bun run <name>` names a script that exists; no workspace selects Node through `engines.node`, `volta` or a Node `bin`.
+- The same file gates the storefront build and serve path for all three `SITE_PROFILE` values: the `serve` script, the `--target=bun` server bundle, every `apps/storefront/Dockerfile` stage on the pinned `oven/bun` image (its `ARG BUN_VERSION` default must equal the root `packageManager` pin), the `SITE_PROFILE` build under `bun run build`, and a CMD equal to the `serve` script.
+- The WhatsApp, Mailketing e-mail and Web Push queue workers (plus the commerce, Telegram and domain-event dispatchers) are checked as this repo deploys them: the `apps/cms` script and entry file, the generated crontab line, the `ops/run-job-compose.sh` routing, and the compose `jobs`/`jobs-app`/`migrate` services that build the `jobs` stage of `apps/cms/Dockerfile.production` down to the pinned `oven/bun` image. `apps/cms` is only read, never edited.
+- The pure scanners moved to `tests/support/bun-only-scan.mjs` so both gates share one set; `tests/bun-only-deployment-manifests.test.mjs` is otherwise unchanged.
+- `bun run deploy:smoke-bun` (`tools/deploy/smoke-bun-runtime.sh`) is an opt-in operator probe: it starts one throwaway container per image and asserts `process.versions.bun` equals the pin and the CMD of the server images starts with `bun`. It needs a Docker daemon and built or pulled images, so it is in no `local-ci/*` leg; `tests/deploy-smoke-bun-runtime.test.mjs` drives its logic against a stub `docker`.
+
+### Weekly systemd timer for the dependency freshness report; the Bun-only manifest gate skips nested agent worktrees
+
+- `tools/ci/systemd/awcms-one-deps-freshness.service` and `.timer` run `bun run deps:freshness -- --strict` every Monday at 06:00 on the trusted host (issue #471), writing the Markdown and JSON record to `~/.local/state/awcms-one-deps/`. A run that is not a clean all-clear leaves the unit failed, which is the weekly signal. An operator installs them like the `ci:watch` units; nothing is installed by this change.
+- `tests/bun-only-deployment-manifests.test.mjs` no longer walks `.claude/worktrees/`, the gitignored git worktrees that agent tooling creates inside the checkout. Each is a full copy of the repository, so a local run with such worktrees present failed on upstream's own Dockerfile and compose services under the copies, while CI's fresh checkout stayed green.
+
+### Epic #280: Definition of Done walkthrough
+
+Issue #397 asks for the epic's Definition of Done to be ticked with links. Ticking it blindly would overstate the state of the work, so the new walkthrough gives each of the 20 items a verdict (Met, Met for the template scope, Partial or Not met) with evidence links that resolve in this tree or the embedded upstream tree.
+
+- `docs/aw-business-platform-dod.md` (with its Indonesian mirror) lists the verdicts, what each Partial item lacks, and who owns the remainder: this repository, upstream `awcms`, or the derived product that deploys (ADR-0024). Seventeen items are Met or Met for the template scope; three are Partial (payroll rules, which are upstream design only; the WhatsApp legacy path, due by v0.22.0 under ADR-0054; and staging, UAT and production validation, which belong to the product that deploys).
+- Two new evidence pages close what was missing for items 14, 15 and 17: `docs/aw-business-platform-traceability.md` maps every PRD story to its tests and every threat-model control (C-01 to C-41) to its as-built status and regression test, and `docs/aw-business-platform-standards-map.md` maps the components built for the epic to OWASP ASVS, ISO/IEC 27001, PCI DSS and UU PDP with a gap register. Neither is a compliance claim. The largest gap they record, a shopper's data export and erasure path through `commerce`, is tracked as issue #529.
+- The threat model no longer says nothing is implemented, and `docs/status.md` no longer calls the epic architecture-only.
+- The DoR tracker carries an "Archived" note pointing to the walkthrough; its body is unchanged. The documentation index lists the three new pages.
+- No code, migration or setting changes.
+
+### Population and area from the Kepmendagri region decree; BPS removed
+
+The owner stopped the BPS source on 11 November 2026 ("terlalu banyak data yang diperlukan, gunakan Permendagri saja"): one "Dalam Angka" PDF per province, regency/city and district meant tens of thousands of downloads behind Cloudflare, about 39 MB of extracted CSV/JSON already in the repository with most of the country still missing, and hours per province. The figures the platform needs were already vendored and checksummed beside the region dump. [ADR-0053](docs/adr/0053-population-and-area-come-from-the-kepmendagri-region-decree-not-bps.md) supersedes [ADR-0051](docs/adr/0051-bps-population-statistics-are-versioned-global-reference-data-stored-exactly-as-published.md).
+
+**Breaking for anyone who imported BPS figures:** after `bun run db:migrate`, every BPS dataset and figure is deleted, and the age group, religion, occupation, income and expenditure dimensions, the `ribu_jiwa`/`rupiah` units and all district/village figures no longer exist. Nothing in this repository read them (no API, no screen), but a derived application that queried `awcms_idn_population_datasets`/`awcms_idn_population_stats` directly loses them.
+
+- New migration `apps/cms/sql/883_awcms_idn_population_kepmendagri_source.sql` (next free in the `880`-`899` band is now `884`): deletes the BPS rows, replaces `sql/882`'s BPS-only CHECKs with ones for the decree source only, admits an `area` figure in `km2`, widens `value` to `numeric(14,3)` so BIG's three decimals are stored unrounded, and adds `source_files`. `sql/882` is unchanged.
+- `bun run idn-population:import` now reads the vendored `wilayah_penduduk.sql` (persons per Kepmendagri No 300.2.2-2138 Tahun 2025) and `wilayah_luas.sql` (area from Badan Informasi Geospasial) offline, after checking both against `manifest.json` and `checksums.sha256`, and writes one dataset: 552 provinces and regencies/cities, 2,208 figures (total, male, female, area). It takes no `--dataset`/`--all-pending` any more; re-running over identical bytes is a no-op. `bun run idn-population:activate` is unchanged.
+- To serve the figures: `bun run db:migrate`, then (with an active region dataset) `bun run idn-population:import -- --commit` and `bun run idn-population:activate -- --dataset <code> --commit`.
+- Removed: `apps/cms/data/idn-population/` (3,812 BPS datasets), the root `tools/bps-population/` pipeline, its tests and fixtures, and the `BPS_CACHE_DIR`/`BPS_ARCHIVE_REMOTE`/`pdftotext`/`rclone` needs that came with them. About 40 MB of tracked files leave the repository.
+
+### ADR-0054: the commerce WhatsApp legacy-path backstop moves to v0.22.0
+
+Upstream `awcms` ADR-0133 section 6 removes commerce's WhatsApp compatibility adapter and legacy path "no later than the second minor release of the downstream template after the one that first ships `upstream` mode", and requires a new ADR with a new date if the end conditions are not met by then. `upstream` mode and the guarded cutover first shipped in v0.17.0, so the backstop fell due at v0.19.0 and was missed. The conditions (every tenant in `upstream` mode, zero non-terminal legacy rows, retention elapsed, then removal and a final table drop) concern tenants that derived products own, not this template (ADR-0024), so they cannot be evidenced here.
+
+- [ADR-0054](docs/adr/0054-the-adr-0133-whatsapp-legacy-path-backstop-moves-to-v0-22-0.md) records the new date: removal no later than the second minor release after v0.20.0, v0.22.0, with the same five end conditions, the evidence the removal PR (issue #394) must carry, and the procedure a derived product follows before then (`bun run commerce:whatsapp:cutover` per tenant, drain the legacy queue). A miss of the new date needs another ADR, not a silent slip.
+- No code, migration, table or setting changes: every tenant keeps working in its current mode, and `legacy` stays the default. Operators of derived products should plan the per-tenant flip against v0.22.0.
+- ADR-0047 carries an "Amended by ADR-0054" note beside its backstop text; the ADR index lists the new record.
+
+### A versioned CRM KPI contract awaits owner sign-off before any projection code
+
+Issue #464, docs only. `docs/crm-kpi-contract.md` (with its Indonesian mirror) specifies the lead funnel from `crm_leads` stage categories, conversion from the verified commerce facts of #463, first-touch campaign attribution with a lookback, staff first-response SLA in business minutes, denominators, zero-denominator and small-cell suppression, the no-PII rule, formula-safe CSV exports, and a proposed set of response shapes that is deliberately **not** added to the OpenAPI document (route parity is untouched). Its section 11 is the owner sign-off checklist that gates every projection, route and dashboard. `docs/README.md` and `docs/status.md` link it and list the projections and the dashboard as not here yet. No code, migration, endpoint or screen changed.
+
+### A CRM prospect can be confirmed as a commerce customer, only from verified commerce facts
+
+Issue #463 (ADR-0056, proposed). `commerce` is now the customer authority for upstream `crm_leads` and reaches it through `CrmLeadPort` only (an optional `crm_lead` capability, one composition root in `src/lib/composition/`).
+
+- **Confirm**: `POST /api/v1/commerce/crm-lead-links` needs `commerce.crm_lead_links.create` **and** `crm_leads.conversions.approve` (the port checks nothing, so the route asks for both). The caller names the lead and the customer; the server reads the evidence: a registration whose e-mail the shopper proved by OTP, or a paid order of that customer. A guest row, an unpaid, deposit-only or cancelled order, another customer's order and an erased customer (for either evidence kind) or a fully returned order are refused (`409 CRM_EVIDENCE_NOT_VERIFIED`). Nothing is matched on phone, e-mail or handle, and no consumer converts anything. A replay returns the existing link and publishes nothing; the same evidence for another lead is `409`; another tenant's lead or customer is `404`.
+- **Reverse**: `POST /api/v1/commerce/crm-lead-links/{id}/reverse` (`commerce.crm_lead_links.approve`, high-risk, plus the CRM key) reverses the CRM conversion through the port. Three consumers (`order_cancelled`, `refund_settled` only when every line is fully returned, and `payment_reversed` only when the order is now `refunded`) flag a link `reversal_pending`; they run as the worker role, which holds no privilege on the `crm_leads` tables, so a person applies the reversal (the limit is stated in the ADR; a scheduled reconciler is a follow-up).
+- **Storage and events**: one table (`sql/1069`: opaque lead and conversion ids, RLS FORCE, guard trigger, never deleted, column-only worker update), three permissions (`sql/1070`, no screen yet), two versioned events (`awcms.commerce.customer.registered`, published for a verified registration only, and `awcms.commerce.customer.converted`, with the lead's first source), both ids only. The table is in the shopper export and erasure registry (exported, retained) and in the retention and subject-data descriptors.
+- **Not changed**: no new customer master, no change to segments or campaigns, no CRM table is read or granted from commerce.
+
+Both routes also honour `crm_leads`' own off switches (`503 CRM_LEADS_DISABLED`, `403 INTERACTIVE_SESSION_REQUIRED` for a machine credential, `409 CRM_LEADS_TENANT_DISABLED`) before calling the port. A port `replayed` with no commerce link is refused as `409 CRM_EVIDENCE_REUSED`.
+
+The DB-backed suite `commerce-crm-lead-link.integration.test.ts` passed 12 of 12 against a scratch PostgreSQL 16 and also runs through local CI.
+
+### Shoppers can export and erase their personal data, and staff can on their behalf
+
+Issue #529 (ADR-0055). The upstream subject-data engine cannot bind a commerce customer (ADR-0016 D1: no tenant-user, identity or profile id), so `commerce` owns a subject-rights flow keyed by the customer id. Every customer-keyed descriptor keeps `unreachableBySubject`, and its rationale now names the flow.
+
+- **Shopper**: `/akun/privasi` (toko profile) and `POST /api/v1/commerce/storefront/account/privacy/{otp,export,erasure}`. A bearer session plus a fresh one-time code of its own purpose (`subject_export`, `subject_erasure`). The export is a versioned JSON bundle returned once and never stored (secrets redacted, an `unanswered` section, `Cache-Control: no-store`). The erasure needs an `Idempotency-Key`, deletes personal rows (sessions, codes, wishlists, addresses, campaign recipients, push data), anonymises the identity and the text the shopper wrote with per-row-unique sentinels, marks it `erased_at`, retains orders, documents, returns, refunds and both ledgers, and revokes every session. It is refused (`409 ERASURE_REFUSED`) while an order, booking, stored-value balance, refund or affiliate payout is open, without consuming the code.
+- **Staff**: a Privacy column and a requests panel on `/admin/commerce-customers`; `commerce.customer_subject_requests.{read,export,delete,approve}` (migration `sql/1068`); an erasure is maker/checker, each person with a fresh step-up.
+- **Storage**: `sql/1066` (the evidence table: counts and codes, immutable once decided, worker `SELECT` for the lifecycle dry-run), `sql/1067` (`erased_at`, the OTP purposes).
+- **Contract**: seven operations in `commerce.openapi.yaml`; the three storefront routes are in `CUSTOMER_BEARER_BODY_ENDPOINTS`. The admin client bundle grows (asset budget re-measured).
+- **Not settled**: counsel's confirmation of the retention legal bases and the owner's confirmation of the refusal rules (proposals in the ADR); the upstream descriptor-declared subject kind (text in the ADR's appendix A, not opened from here); WhatsApp message rows matched only by a phone value.
+
+The DB-backed integration suite (`commerce-customer-subject.integration.test.ts`) and the real-browser e2e (`akun-privasi.e2e.ts`) run through local CI only and were not executed where this change was written.
+
+Review refinements: the export no longer discloses staff stamps or the staff-typed reason of a request row; the data-request code mail has its own template naming its purpose; the privacy POST routes are rate limited per account; a retried `decide` by the same approver replays; the stored-value refusal also counts disabled accounts; and the e-mail copies in the `email` module's outbound log are named as not reached.
+
+Review follow-ups: an erasure now suspends the shopper's affiliate account so the public referral code stops earning; the shared POS walk-in customer is refused as `NOT_A_PERSON`; the retention projector no longer re-creates an erased shopper's row; every staff stamp is kept out of the export; concurrent requests with one `Idempotency-Key` serialise on an advisory lock; `/akun/privasi` reads a `401` after an ambiguous attempt as "erased".
+
+### Sync `apps/cms` to upstream awcms `f0182930` (six new modules, retired local divergences)
+
+The embedded `apps/cms` subtree moves from upstream `45a139fa` to `f0182930` (still AWCMS v10.11.0), pulled with a merge commit. Upstream now registers 40 modules (41 here, with `commerce`) and ends at `sql/394`; no migration collides with this repo's `880`-`883` and `901`+ bands.
+
+- New upstream modules, all inert or behind their own flags until an operator enables them: `website_engagement`, `social_publishing`, `crm_leads` (with `CrmLeadPort`), `crm_follow_up`, `telegram_engagement` and `omnichannel_inbox` (with operator screens). Also the Meta multi-WABA and StarSender WhatsApp senders on the one queue, multi-Mailketing accounts, the capacity and load-test tooling of ADR-0161, and the worker-callable Booking confirm and cancel (`sql/388`).
+- Four local divergences retire because upstream adopted them (ahliweb/awcms#1300, #1302, #1310): the data-lifecycle `::timestamptz` casts, the `numericText` CSV option, the numeric migration-order assertions and axe type alias, and the booking `TRUNCATE ... CASCADE` edits. The commerce refund-compensation table now sits in upstream's validated non-payroll table-name registry instead of a local export. The five commerce date-cursor lifecycle descriptors declare `cursorColumnType: "date"`, which upstream's engine now requires (they stay purge-only).
+- Operator note: a host that runs upstream's `run-job.sh` must redeploy it with the regenerated `awcms-jobs.env-global` and `awcms-jobs.env-scoped` (fail closed otherwise); the compose path is unaffected. Booking consumers still need the application role for `domain-events:dispatch` because their reservation READ is not covered by upstream's worker function (ADR-0045 note).
+- `AGENTS.md` (and its mirror) record the sync, the retired divergences and the lessons; `ADR-0045` carries a dated update on the worker path.
+
+### Cross-provider WhatsApp acceptance matrix and staging runbook (issue #466, template side)
+
+The template-side half of the tenant-configurable default WhatsApp provider acceptance work. No product code, migration or setting changes.
+
+- `tests/template-tanpa-starsender.test.mjs` proves the template never selects StarSender or ships a provider key: no env example or compose file sets `WHATSAPP_PROVIDER=starsender` or `WHATSAPP_STARSENDER_ENABLED=true`, `template:init` for each of the three build profiles leaves the same true, and the neutral seed profiles name no provider and no real number.
+- `apps/cms/tests/integration/commerce-whatsapp-sender-matrix.integration.test.ts` (needs `DATABASE_URL`) drives commerce's `upstream` mode through a mock provider: the sender is pinned on queued rows across a default switch, an unusable or switched-off default is refused with no reroute, another tenant's sender id is refused, and events and audit carry the masked recipient only. `apps/cms/tests/commerce-whatsapp-sender-matrix.test.ts` pins the pure side (a refusal is returned, commerce passes no sender and names no provider).
+- `docs/deployment.md` (and its Indonesian mirror) gains the staging runbook: StarSender risk acknowledgement, enrolment, token rotation, disable and rollback, manual Meta selection and fail-closed behaviour. Campaign multi-sender rows stay pending on #458.
 
 ### ADR-0059: third-party outage and failover ownership
 
@@ -141,68 +235,17 @@ The embedded `apps/cms` subtree moves from upstream `765e52c7` to `ff876138` (53
 - The client asset budget rises to 560,600 B (measured 560,462 B) for upstream's `/login` steps; `commerce` added no browser byte.
 - `AGENTS.md` (and its mirror) record the sync, the divergence and the lessons.
 
-## [0.21.0] — 2026-11-24
+### ADR-0061: the commerce WhatsApp legacy-path backstop moves to v0.24.0
 
-### The Bun-only gate now covers scripts, the storefront profiles and the queue workers (#469 residuals)
+ADR-0054 (above, first released here) set the removal of commerce's WhatsApp compatibility adapter and legacy path at no later than v0.22.0 and required a new ADR, before the v0.22.0 tag, if the five end conditions were not evidenced by then. They are not: issue #394 is open and not started, no derived product has attested that its tenants are in `upstream` mode with a drained and purged legacy queue, and ADR-0054 itself was not on `main` when v0.21.0 was published, so the v0.21.0 release notes never carried the notice its D7 promised.
 
-The first #469 gate (`tests/bun-only-deployment-manifests.test.mjs`) covered the root compose files, Dockerfiles and `ops/` scripts and said "Refs", not "Closes", because four things were left out. They are covered now, and a runtime probe exists for the part a static test cannot reach.
+- [ADR-0061](docs/adr/0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) (owner decision, 1 December 2026) moves the backstop: the removal release lands no later than v0.24.0, the second minor release after this one, and the API aliases and the migration that drops the two legacy tables follow no later than v0.25.0. **One more minor release (v0.23.0) remains before the backstop release.**
+- It records, condition by condition, what is evidenced and what is not, and who owns the missing evidence: each derived product for its own tenants (ADR-0024), this template for the removal work of issue #394. The five end conditions, the evidence the removal PR must carry and the per-tenant procedure of ADR-0054 are unchanged.
+- This supersedes the sentence in the ADR-0054 entry above that tells operators to plan the per-tenant flip against v0.22.0: plan it against v0.24.0 (`bun run commerce:whatsapp:cutover`, runbook in `docs/deployment.md`).
+- No code, migration, table or setting changes: every tenant keeps working in its current mode, and `legacy` stays the default. A third postponement would also have to decide whether the template keeps carrying the legacy path at all (ADR-0054 D6).
+- ADR-0054 and ADR-0047 carry an "Amended by ADR-0061" note; `docs/status.md`, the Definition of Done walkthrough, the standards map and the ADR index state the new date.
 
-- `tests/bun-only-runtime-entrypoints.test.mjs` gates the `package.json` scripts of the root, `apps/storefront` and every `packages/*`: each command is `bun`, `cd`, `bash <file>` or `docker`; a bare package bin only runs as `bun --bun <bin>` (otherwise its node shebang starts Node); `bun run <name>` names a script that exists; no workspace selects Node through `engines.node`, `volta` or a Node `bin`.
-- The same file gates the storefront build and serve path for all three `SITE_PROFILE` values: the `serve` script, the `--target=bun` server bundle, every `apps/storefront/Dockerfile` stage on the pinned `oven/bun` image (its `ARG BUN_VERSION` default must equal the root `packageManager` pin), the `SITE_PROFILE` build under `bun run build`, and a CMD equal to the `serve` script.
-- The WhatsApp, Mailketing e-mail and Web Push queue workers (plus the commerce, Telegram and domain-event dispatchers) are checked as this repo deploys them: the `apps/cms` script and entry file, the generated crontab line, the `ops/run-job-compose.sh` routing, and the compose `jobs`/`jobs-app`/`migrate` services that build the `jobs` stage of `apps/cms/Dockerfile.production` down to the pinned `oven/bun` image. `apps/cms` is only read, never edited.
-- The pure scanners moved to `tests/support/bun-only-scan.mjs` so both gates share one set; `tests/bun-only-deployment-manifests.test.mjs` is otherwise unchanged.
-- `bun run deploy:smoke-bun` (`tools/deploy/smoke-bun-runtime.sh`) is an opt-in operator probe: it starts one throwaway container per image and asserts `process.versions.bun` equals the pin and the CMD of the server images starts with `bun`. It needs a Docker daemon and built or pulled images, so it is in no `local-ci/*` leg; `tests/deploy-smoke-bun-runtime.test.mjs` drives its logic against a stub `docker`.
-
-### Weekly systemd timer for the dependency freshness report; the Bun-only manifest gate skips nested agent worktrees
-
-- `tools/ci/systemd/awcms-one-deps-freshness.service` and `.timer` run `bun run deps:freshness -- --strict` every Monday at 06:00 on the trusted host (issue #471), writing the Markdown and JSON record to `~/.local/state/awcms-one-deps/`. A run that is not a clean all-clear leaves the unit failed, which is the weekly signal. An operator installs them like the `ci:watch` units; nothing is installed by this change.
-- `tests/bun-only-deployment-manifests.test.mjs` no longer walks `.claude/worktrees/`, the gitignored git worktrees that agent tooling creates inside the checkout. Each is a full copy of the repository, so a local run with such worktrees present failed on upstream's own Dockerfile and compose services under the copies, while CI's fresh checkout stayed green.
-
-### Epic #280: Definition of Done walkthrough
-
-Issue #397 asks for the epic's Definition of Done to be ticked with links. Ticking it blindly would overstate the state of the work, so the new walkthrough gives each of the 20 items a verdict (Met, Met for the template scope, Partial or Not met) with evidence links that resolve in this tree or the embedded upstream tree.
-
-- `docs/aw-business-platform-dod.md` (with its Indonesian mirror) lists the verdicts, what each Partial item lacks, and who owns the remainder: this repository, upstream `awcms`, or the derived product that deploys (ADR-0024). Seventeen items are Met or Met for the template scope; three are Partial (payroll rules, which are upstream design only; the WhatsApp legacy path, due by v0.22.0 under ADR-0054; and staging, UAT and production validation, which belong to the product that deploys).
-- Two new evidence pages close what was missing for items 14, 15 and 17: `docs/aw-business-platform-traceability.md` maps every PRD story to its tests and every threat-model control (C-01 to C-41) to its as-built status and regression test, and `docs/aw-business-platform-standards-map.md` maps the components built for the epic to OWASP ASVS, ISO/IEC 27001, PCI DSS and UU PDP with a gap register. Neither is a compliance claim. The largest gap they record, a shopper's data export and erasure path through `commerce`, is tracked as issue #529.
-- The threat model no longer says nothing is implemented, and `docs/status.md` no longer calls the epic architecture-only.
-- The DoR tracker carries an "Archived" note pointing to the walkthrough; its body is unchanged. The documentation index lists the three new pages.
-- No code, migration or setting changes.
-
-### Population and area from the Kepmendagri region decree; BPS removed
-
-The owner stopped the BPS source on 11 November 2026 ("terlalu banyak data yang diperlukan, gunakan Permendagri saja"): one "Dalam Angka" PDF per province, regency/city and district meant tens of thousands of downloads behind Cloudflare, about 39 MB of extracted CSV/JSON already in the repository with most of the country still missing, and hours per province. The figures the platform needs were already vendored and checksummed beside the region dump. [ADR-0053](docs/adr/0053-population-and-area-come-from-the-kepmendagri-region-decree-not-bps.md) supersedes [ADR-0051](docs/adr/0051-bps-population-statistics-are-versioned-global-reference-data-stored-exactly-as-published.md).
-
-**Breaking for anyone who imported BPS figures:** after `bun run db:migrate`, every BPS dataset and figure is deleted, and the age group, religion, occupation, income and expenditure dimensions, the `ribu_jiwa`/`rupiah` units and all district/village figures no longer exist. Nothing in this repository read them (no API, no screen), but a derived application that queried `awcms_idn_population_datasets`/`awcms_idn_population_stats` directly loses them.
-
-- New migration `apps/cms/sql/883_awcms_idn_population_kepmendagri_source.sql` (next free in the `880`-`899` band is now `884`): deletes the BPS rows, replaces `sql/882`'s BPS-only CHECKs with ones for the decree source only, admits an `area` figure in `km2`, widens `value` to `numeric(14,3)` so BIG's three decimals are stored unrounded, and adds `source_files`. `sql/882` is unchanged.
-- `bun run idn-population:import` now reads the vendored `wilayah_penduduk.sql` (persons per Kepmendagri No 300.2.2-2138 Tahun 2025) and `wilayah_luas.sql` (area from Badan Informasi Geospasial) offline, after checking both against `manifest.json` and `checksums.sha256`, and writes one dataset: 552 provinces and regencies/cities, 2,208 figures (total, male, female, area). It takes no `--dataset`/`--all-pending` any more; re-running over identical bytes is a no-op. `bun run idn-population:activate` is unchanged.
-- To serve the figures: `bun run db:migrate`, then (with an active region dataset) `bun run idn-population:import -- --commit` and `bun run idn-population:activate -- --dataset <code> --commit`.
-- Removed: `apps/cms/data/idn-population/` (3,812 BPS datasets), the root `tools/bps-population/` pipeline, its tests and fixtures, and the `BPS_CACHE_DIR`/`BPS_ARCHIVE_REMOTE`/`pdftotext`/`rclone` needs that came with them. About 40 MB of tracked files leave the repository.
-
-### ADR-0054: the commerce WhatsApp legacy-path backstop moves to v0.22.0
-
-Upstream `awcms` ADR-0133 section 6 removes commerce's WhatsApp compatibility adapter and legacy path "no later than the second minor release of the downstream template after the one that first ships `upstream` mode", and requires a new ADR with a new date if the end conditions are not met by then. `upstream` mode and the guarded cutover first shipped in v0.17.0, so the backstop fell due at v0.19.0 and was missed. The conditions (every tenant in `upstream` mode, zero non-terminal legacy rows, retention elapsed, then removal and a final table drop) concern tenants that derived products own, not this template (ADR-0024), so they cannot be evidenced here.
-
-- [ADR-0054](docs/adr/0054-the-adr-0133-whatsapp-legacy-path-backstop-moves-to-v0-22-0.md) records the new date: removal no later than the second minor release after v0.20.0, v0.22.0, with the same five end conditions, the evidence the removal PR (issue #394) must carry, and the procedure a derived product follows before then (`bun run commerce:whatsapp:cutover` per tenant, drain the legacy queue). A miss of the new date needs another ADR, not a silent slip.
-- No code, migration, table or setting changes: every tenant keeps working in its current mode, and `legacy` stays the default. Operators of derived products should plan the per-tenant flip against v0.22.0.
-- ADR-0047 carries an "Amended by ADR-0054" note beside its backstop text; the ADR index lists the new record.
-
-### A versioned CRM KPI contract awaits owner sign-off before any projection code
-
-Issue #464, docs only. `docs/crm-kpi-contract.md` (with its Indonesian mirror) specifies the lead funnel from `crm_leads` stage categories, conversion from the verified commerce facts of #463, first-touch campaign attribution with a lookback, staff first-response SLA in business minutes, denominators, zero-denominator and small-cell suppression, the no-PII rule, formula-safe CSV exports, and a proposed set of response shapes that is deliberately **not** added to the OpenAPI document (route parity is untouched). Its section 11 is the owner sign-off checklist that gates every projection, route and dashboard. `docs/README.md` and `docs/status.md` link it and list the projections and the dashboard as not here yet. No code, migration, endpoint or screen changed.
-
-### A CRM prospect can be confirmed as a commerce customer, only from verified commerce facts
-
-Issue #463 (ADR-0056, proposed). `commerce` is now the customer authority for upstream `crm_leads` and reaches it through `CrmLeadPort` only (an optional `crm_lead` capability, one composition root in `src/lib/composition/`).
-
-- **Confirm**: `POST /api/v1/commerce/crm-lead-links` needs `commerce.crm_lead_links.create` **and** `crm_leads.conversions.approve` (the port checks nothing, so the route asks for both). The caller names the lead and the customer; the server reads the evidence: a registration whose e-mail the shopper proved by OTP, or a paid order of that customer. A guest row, an unpaid, deposit-only or cancelled order, another customer's order and an erased customer (for either evidence kind) or a fully returned order are refused (`409 CRM_EVIDENCE_NOT_VERIFIED`). Nothing is matched on phone, e-mail or handle, and no consumer converts anything. A replay returns the existing link and publishes nothing; the same evidence for another lead is `409`; another tenant's lead or customer is `404`.
-- **Reverse**: `POST /api/v1/commerce/crm-lead-links/{id}/reverse` (`commerce.crm_lead_links.approve`, high-risk, plus the CRM key) reverses the CRM conversion through the port. Three consumers (`order_cancelled`, `refund_settled` only when every line is fully returned, and `payment_reversed` only when the order is now `refunded`) flag a link `reversal_pending`; they run as the worker role, which holds no privilege on the `crm_leads` tables, so a person applies the reversal (the limit is stated in the ADR; a scheduled reconciler is a follow-up).
-- **Storage and events**: one table (`sql/1069`: opaque lead and conversion ids, RLS FORCE, guard trigger, never deleted, column-only worker update), three permissions (`sql/1070`, no screen yet), two versioned events (`awcms.commerce.customer.registered`, published for a verified registration only, and `awcms.commerce.customer.converted`, with the lead's first source), both ids only. The table is in the shopper export and erasure registry (exported, retained) and in the retention and subject-data descriptors.
-- **Not changed**: no new customer master, no change to segments or campaigns, no CRM table is read or granted from commerce.
-
-Both routes also honour `crm_leads`' own off switches (`503 CRM_LEADS_DISABLED`, `403 INTERACTIVE_SESSION_REQUIRED` for a machine credential, `409 CRM_LEADS_TENANT_DISABLED`) before calling the port. A port `replayed` with no commerce link is refused as `409 CRM_EVIDENCE_REUSED`.
-
-The DB-backed suite `commerce-crm-lead-link.integration.test.ts` passed 12 of 12 against a scratch PostgreSQL 16 and also runs through local CI.
+## [0.21.0] — 2026-11-28
 
 ### Customer-bearer storefront account routes are reachable behind the body-authentication middleware
 
@@ -214,39 +257,6 @@ The DB-backed suite `commerce-crm-lead-link.integration.test.ts` passed 12 of 12
 - The DB-backed check (`commerce-customer-auth.integration.test.ts`, `findLiveCustomerSession`) is gated on `DATABASE_URL` and was not executed where this change was written.
 
 AGENTS.md records the new local divergence in `apps/cms`.
-
-### Shoppers can export and erase their personal data, and staff can on their behalf
-
-Issue #529 (ADR-0055). The upstream subject-data engine cannot bind a commerce customer (ADR-0016 D1: no tenant-user, identity or profile id), so `commerce` owns a subject-rights flow keyed by the customer id. Every customer-keyed descriptor keeps `unreachableBySubject`, and its rationale now names the flow.
-
-- **Shopper**: `/akun/privasi` (toko profile) and `POST /api/v1/commerce/storefront/account/privacy/{otp,export,erasure}`. A bearer session plus a fresh one-time code of its own purpose (`subject_export`, `subject_erasure`). The export is a versioned JSON bundle returned once and never stored (secrets redacted, an `unanswered` section, `Cache-Control: no-store`). The erasure needs an `Idempotency-Key`, deletes personal rows (sessions, codes, wishlists, addresses, campaign recipients, push data), anonymises the identity and the text the shopper wrote with per-row-unique sentinels, marks it `erased_at`, retains orders, documents, returns, refunds and both ledgers, and revokes every session. It is refused (`409 ERASURE_REFUSED`) while an order, booking, stored-value balance, refund or affiliate payout is open, without consuming the code.
-- **Staff**: a Privacy column and a requests panel on `/admin/commerce-customers`; `commerce.customer_subject_requests.{read,export,delete,approve}` (migration `sql/1068`); an erasure is maker/checker, each person with a fresh step-up.
-- **Storage**: `sql/1066` (the evidence table: counts and codes, immutable once decided, worker `SELECT` for the lifecycle dry-run), `sql/1067` (`erased_at`, the OTP purposes).
-- **Contract**: seven operations in `commerce.openapi.yaml`; the three storefront routes are in `CUSTOMER_BEARER_BODY_ENDPOINTS`. The admin client bundle grows (asset budget re-measured).
-- **Not settled**: counsel's confirmation of the retention legal bases and the owner's confirmation of the refusal rules (proposals in the ADR); the upstream descriptor-declared subject kind (text in the ADR's appendix A, not opened from here); WhatsApp message rows matched only by a phone value.
-
-The DB-backed integration suite (`commerce-customer-subject.integration.test.ts`) and the real-browser e2e (`akun-privasi.e2e.ts`) run through local CI only and were not executed where this change was written.
-
-Review refinements: the export no longer discloses staff stamps or the staff-typed reason of a request row; the data-request code mail has its own template naming its purpose; the privacy POST routes are rate limited per account; a retried `decide` by the same approver replays; the stored-value refusal also counts disabled accounts; and the e-mail copies in the `email` module's outbound log are named as not reached.
-
-Review follow-ups: an erasure now suspends the shopper's affiliate account so the public referral code stops earning; the shared POS walk-in customer is refused as `NOT_A_PERSON`; the retention projector no longer re-creates an erased shopper's row; every staff stamp is kept out of the export; concurrent requests with one `Idempotency-Key` serialise on an advisory lock; `/akun/privasi` reads a `401` after an ambiguous attempt as "erased".
-
-### Sync `apps/cms` to upstream awcms `f0182930` (six new modules, retired local divergences)
-
-The embedded `apps/cms` subtree moves from upstream `45a139fa` to `f0182930` (still AWCMS v10.11.0), pulled with a merge commit. Upstream now registers 40 modules (41 here, with `commerce`) and ends at `sql/394`; no migration collides with this repo's `880`-`883` and `901`+ bands.
-
-- New upstream modules, all inert or behind their own flags until an operator enables them: `website_engagement`, `social_publishing`, `crm_leads` (with `CrmLeadPort`), `crm_follow_up`, `telegram_engagement` and `omnichannel_inbox` (with operator screens). Also the Meta multi-WABA and StarSender WhatsApp senders on the one queue, multi-Mailketing accounts, the capacity and load-test tooling of ADR-0161, and the worker-callable Booking confirm and cancel (`sql/388`).
-- Four local divergences retire because upstream adopted them (ahliweb/awcms#1300, #1302, #1310): the data-lifecycle `::timestamptz` casts, the `numericText` CSV option, the numeric migration-order assertions and axe type alias, and the booking `TRUNCATE ... CASCADE` edits. The commerce refund-compensation table now sits in upstream's validated non-payroll table-name registry instead of a local export. The five commerce date-cursor lifecycle descriptors declare `cursorColumnType: "date"`, which upstream's engine now requires (they stay purge-only).
-- Operator note: a host that runs upstream's `run-job.sh` must redeploy it with the regenerated `awcms-jobs.env-global` and `awcms-jobs.env-scoped` (fail closed otherwise); the compose path is unaffected. Booking consumers still need the application role for `domain-events:dispatch` because their reservation READ is not covered by upstream's worker function (ADR-0045 note).
-- `AGENTS.md` (and its mirror) record the sync, the retired divergences and the lessons; `ADR-0045` carries a dated update on the worker path.
-
-### Cross-provider WhatsApp acceptance matrix and staging runbook (issue #466, template side)
-
-The template-side half of the tenant-configurable default WhatsApp provider acceptance work. No product code, migration or setting changes.
-
-- `tests/template-tanpa-starsender.test.mjs` proves the template never selects StarSender or ships a provider key: no env example or compose file sets `WHATSAPP_PROVIDER=starsender` or `WHATSAPP_STARSENDER_ENABLED=true`, `template:init` for each of the three build profiles leaves the same true, and the neutral seed profiles name no provider and no real number.
-- `apps/cms/tests/integration/commerce-whatsapp-sender-matrix.integration.test.ts` (needs `DATABASE_URL`) drives commerce's `upstream` mode through a mock provider: the sender is pinned on queued rows across a default switch, an unusable or switched-off default is refused with no reroute, another tenant's sender id is refused, and events and audit carry the masked recipient only. `apps/cms/tests/commerce-whatsapp-sender-matrix.test.ts` pins the pure side (a refusal is returned, commerce passes no sender and names no provider).
-- `docs/deployment.md` (and its Indonesian mirror) gains the staging runbook: StarSender risk acknowledgement, enrolment, token rotation, disable and rollback, manual Meta selection and fail-closed behaviour. Campaign multi-sender rows stay pending on #458.
 
 ### Take the astro advisory fixes
 
@@ -353,6 +363,34 @@ In light mode the footer column headings ("Ikuti Kami", "Informasi", "Bantuan", 
 
 - `tools/ci/runners/security.ts` created the CodeQL database inside the evidence directory (about 1.2 GB per run) and never removed it. It is now removed in a `finally` as soon as analysis ends, pass or fail. The SARIF and the create/analyze logs remain as the evidence; the database is an intermediate and is not needed after the SARIF is written.
 - `tools/ci/runners/check-cms.ts` removed its `postgres:18.6` container with `docker rm -f`. That image declares `VOLUME /var/lib/postgresql`, so every run left an anonymous volume behind. It is now `docker rm -f -v`.
+
+### Research note: AI-assisted design and specification evidence (issue #596)
+
+Adds `docs/research-ai-assisted-design-evidence-2026-11-28.md` (with its Indonesian mirror) and its index rows. The note is a research proposal: a rapid review of public sources, a boundary for the template, a proposed evidence contract and a proposed lifecycle coordination mapping. References that could not be verified are marked as such.
+
+No code, schema, workflow, test, dependency or deployment changed, and the note approves no gate. The "why" for a changeset anyway: it follows the precedent of the contract parity audit (#547), so a later release note can point at where this evidence question was first written down.
+
+### Research: commerce bounded contexts and upstream architecture fitness (issue #601)
+
+Adds `docs/research-commerce-bounded-contexts.md` (with its Indonesian mirror) and an index section in `docs/README.md` and its mirror. The document is proposed research only: a candidate logical context map for commerce, the module layout it must start from (the embedded `apps/cms` registers more modules than ADR-0008 describes), and a proposed adoption workflow. Its references were checked on 2026-11-28; three DOI links could not be opened and are marked as not verified.
+
+No code, schema, workflow, test, dependency or deployment changed, and no ADR is amended. The "why" for a changeset anyway: a later release note should be able to point at where the module-layout mismatch with ADR-0008 was first written down.
+
+### Research note: independent intelligence capabilities for the template (issue #598)
+
+Adds `docs/research/independent-intelligence-reference-2026-11-28.md` (with its Indonesian mirror) and its index rows. The note is a research proposal: original-capability requirements, a licence admission register, a reference register with the verification status of each entry, and proposed safety and acceptance tests. Nothing is approved and no dependency is admitted; references that could not be verified are marked as such.
+
+No code, schema, workflow, test, dependency or deployment changed, and the note approves no gate. The "why" for a changeset anyway: it follows the precedent of the contract parity audit (#547), so a later release note can point at where this question was first written down.
+
+### The `local-ci/security` leg runs OpenGrep instead of CodeQL
+
+CodeQL is no longer run anywhere in the portfolio, public repositories included (owner decision of 2026-11-27, internal cross-portfolio standard DL-098): the repositories created from this template are usually private, where the CodeQL terms forbid the CLI without a paid GitHub Advanced Security licence. Since then the leg could not run, so `local-ci/security` could not be posted green for any PR (issue #603). [ADR-0060](docs/adr/0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.md) records the decision and the blind spots it accepts.
+
+- The leg runs OpenGrep `v2.1.0` (`opengrep_linux_x86`, sha256-pinned, downloaded to a `.part` file and verified before use, re-verified from the cache), gitleaks and `bun audit` (both unchanged). The context name stays `local-ci/security`.
+- Rules: 203 `.yaml`/`.yml` rules under `javascript/` and `typescript/` vendored from `opengrep/opengrep-rules` at `f1d2b562b414783763fd02a6ed2736eaed622efa`, with the upstream `LICENSE` and `tools/ci/sast/rules.lock` (git blob id per file, checked by `tests/local-ci-opengrep.test.mjs`). That directory keeps its own licence (Commons Clause over LGPL-2.1), not the repository's MIT.
+- The gate fails only on an ERROR finding outside `tools/ci/security-baseline.json` (rule id + path); WARNING and INFO are counted, not gated. Offline scan (`--disable-version-check`, `SEMGREP_SEND_METRICS=off`, no `--metrics`), `--jobs` from `CI_LOKAL_CPUS` (default 5), no upload to code scanning.
+- The adoption baseline was generated once on the CI server with `bun tools/ci/cli/sast-baseline.ts` at commit `3ab6849` (OpenGrep `v2.1.0`, 8771 files, 278 s): 27 ERROR findings in 21 (rule id, path) entries, 1250 WARNING and 770 INFO counted only. Every entry is recorded as a pre-existing finding that is not yet triaged; `BASELINE_CEILING` in `tests/local-ci-baseline.test.mjs` is 21, and the baseline only shrinks from here. The CodeQL-era entries (CodeQL rule ids) are gone; their reasoning stays in `SECURITY.md`.
+- Removed: `.github/codeql/codeql-config.yml`, the `codeql-cli.ts` and `sarif.ts` modules under `tools/ci/lib/` (with the CLI and query-pack pins), the SARIF upload and the `--upload-sarif` option of `bun run ci`. The local-CI token needs `statuses:write` only.
 
 ## [0.20.0] — 2026-11-11
 
