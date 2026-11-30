@@ -2813,6 +2813,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -2822,6 +2826,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "posts"
+                      ],
                       "properties": {
                         "posts": {
                           "type": "array",
@@ -2831,7 +2838,7 @@
                                 "$ref": "#/components/schemas/BlogPostSummary"
                               },
                               {
-                                "$ref": "#/components/schemas/BlogPost"
+                                "$ref": "#/components/schemas/BlogPostFeedItem"
                               }
                             ]
                           }
@@ -2848,13 +2855,31 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -7528,7 +7553,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "429": {
             "headers": {
@@ -8406,8 +8437,61 @@
           }
         }
       },
+      "BlogPostFeedItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BlogPost"
+          },
+          {
+            "type": "object",
+            "required": [
+              "authorTenantUserId",
+              "excerpt",
+              "contentJson",
+              "contentText",
+              "bodyPortableText",
+              "featuredMediaId",
+              "seoImageMediaId",
+              "seoTitle",
+              "metaDescription",
+              "canonicalUrl",
+              "translationGroupId",
+              "autoInternalTagLinksDisabled",
+              "regionCode",
+              "publishedAt",
+              "scheduledAt",
+              "unpublishAt",
+              "termIds",
+              "institutionIds",
+              "authorByline"
+            ],
+            "properties": {
+              "authorTenantUserId": {},
+              "excerpt": {},
+              "contentJson": {},
+              "contentText": {},
+              "bodyPortableText": {},
+              "featuredMediaId": {},
+              "seoImageMediaId": {},
+              "seoTitle": {},
+              "metaDescription": {},
+              "canonicalUrl": {},
+              "translationGroupId": {},
+              "autoInternalTagLinksDisabled": {},
+              "regionCode": {},
+              "publishedAt": {},
+              "scheduledAt": {},
+              "unpublishAt": {},
+              "termIds": {},
+              "institutionIds": {},
+              "authorByline": {}
+            }
+          }
+        ]
+      },
       "BlogPostSummary": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "id",
           "tenantId",
@@ -8416,6 +8500,7 @@
           "status",
           "visibility",
           "locale",
+          "publishedAt",
           "createdAt",
           "updatedAt"
         ],
@@ -11672,6 +11757,10 @@
       },
       "NewsletterNeutralResult": {
         "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
         "properties": {
           "success": {
             "type": "boolean",
@@ -11681,6 +11770,9 @@
           },
           "data": {
             "type": "object",
+            "required": [
+              "message"
+            ],
             "properties": {
               "message": {
                 "type": "string"

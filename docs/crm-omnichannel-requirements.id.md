@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](crm-omnichannel-requirements.md)
 
-<!-- i18n-source-hash: sha256:1ee00fbb3a1922ccb8abde3545ec29717cbf3a401e62e150943ce67db4f019ad -->
+<!-- i18n-source-hash: sha256:1e8e0629e55f9f7253edec097a90d2951ddf16a5e47adc4c9b2053772c659537 -->
 
 # Standar kebutuhan CRM omnichannel — reusable (v1.0, usulan)
 

@@ -2252,8 +2252,20 @@ export const READER_BUDGET_BYTES = 39_000;
  * effect the #260, #427 and `ab313273` syncs recorded). A measurement of the
  * merged build, rounded up to the next 100 B plus a 100 B margin for the
  * local/CI build difference.
+ *
+ * **The `c8beaf22` sync (upstream `ff876138` to `c8beaf22`) then raises it to
+ * 574,500 B**, MEASURED 574,365 B on the merged build (560,462 B before it, so
+ * +13,903 B). Upstream's own constant moved 392,355 -> 406,260 B (+13,905 B)
+ * for the omnichannel inbox's eligible-assignee picker (ahliweb/awcms#1486),
+ * the public-form challenge client helper (#1353), the `crm_follow_up` rule
+ * editor and simulation form (#1165) and the website-engagement source
+ * management screen (#1477): that is the whole delta, and `commerce` added no
+ * browser byte. The measurement sits 2 B below the sum of the two lineages'
+ * figures (the shared `AdminLayout` CSS bundle and the compiled catalogue are
+ * not additive across lineages). A measurement of the merged build, rounded up
+ * to the next 100 B plus a 100 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 560_600;
+export const APP_BUDGET_BYTES = 574_500;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
