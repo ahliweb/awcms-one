@@ -12,6 +12,12 @@
  * (ruleId + path); and fails while the one-time adoption baseline has not been
  * generated (`lib/sast-baseline.ts`).
  *
+ * Every subprocess step (the OpenGrep scan, gitleaks, `bun audit`) runs under
+ * a wall-clock budget (`stepBudgetMs`, issue #532): a step that outlives it has
+ * its whole process group terminated and fails the leg. The one-time download
+ * of the pinned OpenGrep binary is not a subprocess; it carries its own fetch
+ * timeout in `lib/opengrep-cli.ts`.
+ *
  * ## Honest blind spots — this is not CodeQL- or GHAS-equivalent
  *
  *   - OpenGrep is pattern/taint matching on the syntax tree, not CodeQL's
@@ -30,7 +36,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadAuditIgnoreArgs } from "../lib/audit-exceptions.ts";
 import { partitionBlockingFindings, parseBaseline } from "../lib/baseline.ts";
-import { run } from "../lib/exec.ts";
+import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
 import { SAST_BASELINE_PATH, ensureOpengrepCli, opengrepScanArgs, opengrepScanEnv } from "../lib/opengrep-cli.ts";
 import { parseOpengrepReport } from "../lib/opengrep-json.ts";
 import { adoptionBaselinePending } from "../lib/sast-baseline.ts";
@@ -62,13 +68,13 @@ export async function runSecurityLeg(
   const scan = await run([opengrep, ...opengrepScanArgs(reportPath)], {
     cwd: worktreeRoot,
     env: opengrepScanEnv(),
-    logFile: log("opengrep-scan")
+    logFile: log("opengrep-scan"),
+    timeoutMs: stepBudgetMs(60)
   });
   // Exit 0 = scan completed (findings are read from the report, not the exit
-  // code); anything else is an engine failure.
-  if (scan.exitCode !== 0 || !existsSync(reportPath)) {
-    return fail(`opengrep scan failed (exit ${scan.exitCode})`);
-  }
+  // code); anything else, a timeout included (exit 124), is an engine failure.
+  if (scan.exitCode !== 0) return fail(describeFailure("opengrep scan", scan));
+  if (!existsSync(reportPath)) return fail("opengrep scan produced no report (exit 0)");
 
   let summary: ReturnType<typeof parseOpengrepReport>;
   let baseline: ReturnType<typeof parseBaseline>;
@@ -124,8 +130,10 @@ export async function runSecurityLeg(
       "--report-path=/repo/.gitleaks-report.json",
       "--exit-code=2"
     ],
-    { logFile: log("gitleaks") }
+    { logFile: log("gitleaks"), timeoutMs: stepBudgetMs(20) }
   );
+  // A timeout reports exit 124, which the 0/1/2 convention below would read as "not 1 or 2", i.e. clean.
+  if (gitleaks.timedOut) return fail(describeFailure("gitleaks", gitleaks));
   // gitleaks own convention: exit 0 = clean, 1 = error, our chosen 2 = leaks found.
   if (gitleaks.exitCode === 1) return fail("gitleaks failed to run (exit 1)");
   const reportInWorktree = join(worktreeRoot, ".gitleaks-report.json");
@@ -145,9 +153,10 @@ export async function runSecurityLeg(
   }
   const audit = await run(["bun", "audit", "--audit-level=low", ...ignore.args], {
     cwd: worktreeRoot,
-    logFile: log("bun-audit")
+    logFile: log("bun-audit"),
+    timeoutMs: stepBudgetMs(10)
   });
-  if (audit.exitCode !== 0) return fail(`bun audit failed (exit ${audit.exitCode})`);
+  if (audit.exitCode !== 0) return fail(describeFailure("bun audit", audit));
 
   return {
     context,
