@@ -52,14 +52,28 @@ export const FIXTURE_MAP = [
     file: "blog-posts.json",
     kind: "subset",
     op: { path: "/api/v1/blog/posts", method: GET, status: 200 },
-    // The response is a oneOf of BlogPostSummary and BlogPost (`view=full`);
-    // the fixture is written for the full view, which carries the body.
+    // The response is a oneOf of BlogPostSummary and BlogPostFeedItem
+    // (`view=full`); the fixture is written for the full view, which carries
+    // the body. Upstream's ahliweb/awcms#1442 (the `c8beaf22` sync) named that
+    // second branch and made its nineteen feed fields required, which is why
+    // the list below grew by nine without the fixture or the storefront
+    // changing: `RawPost` (apps/storefront/src/lib/awcms/blog.ts) reads
+    // eighteen fields and none of those nine.
     pick: { path: ["properties", "data", "properties", "posts", "items"], oneOf: 1 },
     bodies: whole,
     omittedRequired: [
       { property: "tenantId", reason: "The storefront never reads a tenant id; the token already scopes the tenant." },
       { property: "createdAt", reason: "Pages order and show publishedAt/updatedAt; createdAt is read nowhere." },
-      { property: "version", reason: "Optimistic-lock counter for editors; a public reader has no use for it." }
+      { property: "version", reason: "Optimistic-lock counter for editors; a public reader has no use for it." },
+      { property: "authorTenantUserId", reason: "An internal account id this app never surfaces: the author archive is byline-based (ADR-0109) and authorByline is the only attribution it renders — see src/profil/berita/pages/penulis/[slug].astro's header." },
+      { property: "contentJson", reason: "A derived, lossy projection of the body; the storefront renders bodyPortableText (ADR-0100), as RawPost's own docblock says." },
+      { property: "contentText", reason: "The plain-text projection of the body, for the CMS's own indexing; the storefront renders the portable text." },
+      { property: "seoImageMediaId", reason: "The storefront's social image comes from featuredMediaId; no page reads a separate SEO image." },
+      { property: "translationGroupId", reason: "No storefront surface links a post's translations; the berita group is single-locale per build." },
+      { property: "autoInternalTagLinksDisabled", reason: "An editor-side rendering flag of the CMS; the storefront renders the body it is given." },
+      { property: "regionCode", reason: "A post's region is derived from its institutions' regionCode, never from this column — see src/lib/awcms/wilayah.ts's file header and src/lib/berita.ts's region field." },
+      { property: "scheduledAt", reason: "Editorial scheduling stamp; the build fetches status=published only, so a pending schedule is never in the set." },
+      { property: "unpublishAt", reason: "Editorial scheduling stamp, same reason: a post the CMS has unpublished is not in a status=published page." }
     ],
     reason: "Full-view posts as the berita group consumes them (apps/storefront/src/lib/awcms/blog.ts); a trimmed projection, not a full record."
   },
