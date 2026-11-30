@@ -41,7 +41,7 @@ Project-level Claude Code skills for AWCMS. Each skill encodes the standards fro
 > The family today is two repos, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (public pages + the USER admin surface, ADR-0070). **CORRECTION:** the previous version claimed this
 > implementation was "only the Sprint 1–2 foundation" with four modules — that has **not
-> been true for a long time**. This repo has **41 registered modules** and `sql/001–sql/415` plus the `commerce` module's own reserved `sql/901` through `sql/999`;
+> been true for a long time**. This repo has **41 registered modules** and `sql/001–sql/432` plus the `commerce` module's own reserved `sql/901` through `sql/999`;
 > see [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) for the real list.
 > A skill whose body still marks itself "READ-ONLY" stays that way — that is
 > per-skill, not a statement about the repo as a whole.
@@ -81,7 +81,7 @@ Project-level Claude Code skills for AWCMS. Each skill encodes the standards fro
 | `awcms-sensitive-data`                       | Normalize/hash/mask sensitive identifiers                                                                                                                                                                | 04                                            |
 | `awcms-sync-hmac`                            | HMAC-signed sync push/pull + anti-replay                                                                                                                                                                 | 08, 10                                        |
 | `awcms-security-review`                      | Module security review                                                                                                                                                                                   | 12, 13                                        |
-| `awcms-codeql-triage`                        | Triage & fix CodeQL code scanning findings (including the false-positive catalog)                                                                                                                        | 20                                            |
+| `awcms-sast-triage`                          | Triage & fix OpenGrep SAST findings: baseline, reasoned `nosemgrep`, local rules (ADR-0173; replaces the CodeQL triage skill)                                                                            | 20                                            |
 | `awcms-pr-review`                            | Review a pull request against the DoD                                                                                                                                                                    | 09, 10, 12                                    |
 | `awcms-testing`                              | Write layered tests (unit→security)                                                                                                                                                                      | 07                                            |
 | `awcms-browser-test`                         | Real browser E2E (Playwright + Bun) — the top of the testing pyramid                                                                                                                                     | 07, browser-test/SKILL.md                     |
@@ -189,7 +189,7 @@ flowchart TD
   VA --> SD
   II --> PR[awcms-pr-review]
   PR --> SEC[awcms-security-review]
-  PR --> CQ[awcms-codeql-triage]
+  PR --> CQ[awcms-sast-triage]
   SEC --> PF[awcms-production-preflight]
   PF --> DEP[awcms-deploy]
   DEP --> REL[awcms-release]
@@ -254,6 +254,7 @@ Besides skills, **subagents** are available for delegating full pieces of work:
 | `awcms-reviewer`         | Review a PR/diff against the DoD (read-only)           | Read-only | Sonnet / `high`   |
 | `awcms-security-auditor` | Module security audit, go-live verdict (read-only)     | Read-only | Opus / `high`     |
 | `pelaksana-sederhana`    | Simple, mechanical, low-risk sub-tasks                 | All       | Haiku / `low`     |
+| `pelaksana-kritis`       | Critical sub-tasks (only under a Fable orchestrator)   | All       | Opus / `high`     |
 
 Usage pattern: `awcms-coder` works the issue → `awcms-reviewer` reviews it → sensitive modules are audited by `awcms-security-auditor`.
 

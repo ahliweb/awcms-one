@@ -47,6 +47,8 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:contract:lint`                       | `api-contract-lint.ts`                         | ✅   |
 | `api:docs:check`                          | `api-docs-check.ts`                            | ✅   |
 | `api:docs:generate`                       | `api-docs-generate.ts`                         | —    |
+| `api:fixtures:check`                      | `api-contract-fixtures.ts`                     | ✅   |
+| `api:fixtures:generate`                   | `api-contract-fixtures.ts`                     | —    |
 | `api:spec:check`                          | `api-spec-check.ts`                            | ✅   |
 | `api:tenant-route:check`                  | `tenant-route-factory-check.ts`                | ✅   |
 | `asyncapi:provisional:check`              | `asyncapi-provisional-check.ts`                | ✅   |
@@ -178,7 +180,9 @@ terjadwal, atau oleh workflow CI tertentu.
 | `omes:repository-progress:poll`           | `omes-repository-progress-poll.ts`             | —    |
 | `omnichannel-inbox:sla`                   | `omnichannel-inbox-sla.ts`                     | —    |
 | `openapi:bundle`                          | `openapi-bundle.ts`                            | —    |
+| `ops:restore-drill`                       | `restore-drill.ts`                             | —    |
 | `payroll:catalog-boundary:check`          | `payroll-catalog-boundary-check.ts`            | —    |
+| `payroll:catalog-boundary:job`            | `payroll-catalog-boundary-job.ts`              | —    |
 | `payroll:sql-boundary:check`              | `payroll-sql-boundary-check.ts`                | ✅   |
 | `project-state:inventory:check`           | `project-state-inventory.ts`                   | ✅   |
 | `project-state:inventory:generate`        | `project-state-inventory.ts`                   | —    |

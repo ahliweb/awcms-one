@@ -501,7 +501,9 @@ export const DEDICATED_ROLE_CLIENT_FILES: Readonly<Record<string, string>> = {
   "src/lib/database/telegram-engagement-dispatch-client.ts":
     "TELEGRAM_ENGAGEMENT_DATABASE_URL",
   "src/lib/database/social-publishing-dispatch-client.ts":
-    "SOCIAL_PUBLISHING_DATABASE_URL"
+    "SOCIAL_PUBLISHING_DATABASE_URL",
+  "src/lib/database/payroll-catalog-audit-client.ts":
+    "PAYROLL_CATALOG_AUDIT_DATABASE_URL"
 };
 
 /** The shared-role client calls a dedicated-role job must not reach. */
@@ -851,6 +853,18 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
         target: "social-publishing:dispatch",
         reason:
           "its only database connection, with no fallback to another one (#1146, ADR-0157 section 6)"
+      }
+    ]
+  },
+  {
+    name: "PAYROLL_CATALOG_AUDIT_DATABASE_URL",
+    reason:
+      "the login of the awcms_catalog_boundary_audit role (sql/420); the role holds CONNECT and the catalog views and NO privilege on any application table, so this login reads structure and no data row (Issue #1095)",
+    jobs: [
+      {
+        target: "payroll:catalog-boundary:job",
+        reason:
+          "its only database connection, with no fallback to DATABASE_URL or WORKER_DATABASE_URL (the scheduled payroll catalog check, Issue #1095)"
       }
     ]
   },
@@ -1311,11 +1325,13 @@ export const UNTRACEABLE_EXECUTION_SITES: readonly {
     "scripts/astro-script-typecheck.ts",
     "scripts/astro-frontmatter-typecheck.ts",
     "scripts/changeset-policy-check.ts",
-    "scripts/ci-local.ts"
+    "scripts/ci-local.ts",
+    "scripts/restore-drill.ts",
+    "scripts/lib/restore-drill.ts"
   ].map((file) => ({
     file,
     reason:
-      "developer or CI gate that shells out to a tool in the repository checkout; it is not a job and nothing a job imports reaches it"
+      "developer or CI gate that shells out to a tool in the repository checkout (`restore-drill` runs `pg_dump`/`pg_restore` and `db:migrate` against throwaway loopback clusters, Issue #968); it is not a job and nothing a job imports reaches it"
   })),
   {
     file: "tests/integration/harness.ts",
@@ -1372,6 +1388,11 @@ export const UNTRACEABLE_EXECUTION_SITES: readonly {
  * typed `NodeJS.ProcessEnv` with no default), so nothing flagged the stale entry.
  */
 export const WEB_ONLY: readonly { name: string; reason: string }[] = [
+  {
+    name: "REALTIME_LISTEN_DATABASE_URL",
+    reason:
+      "a secret: the optional direct connection of the web process's realtime wake listener (Issue #1171, ADR-0154), for deployments behind PgBouncer; read only by the SSE routes' lazily started listener, never by a job"
+  },
   {
     name: "TELEGRAM_WEBHOOK_SECRET",
     reason:
@@ -1587,6 +1608,12 @@ export const GLOBAL_SECRETS: readonly {
     kind: "not-a-secret",
     reason:
       "selects the Mailketing API version (v1 default, v2 opt-in); a mode switch, not a credential"
+  },
+  {
+    name: "EMAIL_MAILKETING_V2_AUTH_SCHEME",
+    kind: "not-a-secret",
+    reason:
+      "selects which header (x-api-token or bearer) carries the Mailketing v2 token; a mode switch, not a credential"
   },
   {
     name: "EMAIL_MAILKETING_API_BASE_URL",

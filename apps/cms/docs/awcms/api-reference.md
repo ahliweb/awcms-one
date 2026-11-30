@@ -21732,7 +21732,7 @@ Gated by `hr_commission.accruals.read`. Newest first, keyset paginated (`cursor`
 - **operationId**: `hrCommissionAccrualCreate`
 - **Security**: bearerAuth + tenantHeader
 
-Gated by `hr_commission.accruals.accrue` (high-risk, its own action so the action-time SoD check can be authored over who may post). Accrues the commission a source event earns an EMPLOYMENT, exactly once per `(source type, source ref, source line, employment)` (a database unique key, race-safe). The AMOUNT is computed from the PUBLISHED version of `ruleKey` whose window contains `occurredOn` (never now()), by exact decimal arithmetic; the body can never assert an amount, a rule version, a status or a stamp, and money is a decimal string (a JSON number is 400). `source.type` must equal the rule's source type and `currencyCode` its currency. A redelivery of the same canonical request returns the ORIGINAL with `replayed: true` (200) whatever Idempotency-Key it arrives under, also after the accrual was voided; the same source with a different amount, date, rule or currency is 409 `SOURCE_CONFLICT`. The employment must be live and employed on `occurredOn`, and the event at most 730 days old; the database recomputes the stored amount from the rule version and refuses a mismatch. Requires an Idempotency-Key. A NEW accrual is audited at info severity (employment, rule key and version, source type; never an amount, a base, a rate or a source reference); a replay audits nothing. The in-process adapter contract is `_shared/ports/commission-accrual-port.ts`. Employee commission only: affiliate and referral commission is not here.
+Gated by `hr_commission.accruals.accrue` (high-risk, its own action so the action-time SoD check can be authored over who may post). Accrues the commission a source event earns an EMPLOYMENT, exactly once per `(source type, source ref, source line, employment)` (a database unique key, race-safe). The AMOUNT is computed from the PUBLISHED version of `ruleKey` whose window contains `occurredOn` (never now()), by exact decimal arithmetic; the body can never assert an amount, a rule version, a status or a stamp, and money is a decimal string (a JSON number is 400). `source.type` must equal the rule's source type and `currencyCode` its currency. A redelivery of the same canonical request returns the ORIGINAL with `replayed: true` (200) whatever Idempotency-Key it arrives under, also after the accrual was voided; the same source with a different amount, date, rule or currency is 409 `SOURCE_CONFLICT`. The employment must be live and employed on `occurredOn`, and the event at most 730 days old; the database recomputes the stored amount from the rule version and refuses a mismatch. Requires an Idempotency-Key. A NEW accrual is audited at info severity (employment, rule key and version, source type; never an amount, a base, a rate or a source reference); a replay audits nothing. The response, and the body stored for the Idempotency-Key, is the MASKED receipt `HrCommissionAccrualMutationReceipt` (no amount, beneficiary, source reference or payment reference; Issue #1095): the full values are readable only through the audited `GET /api/v1/hr-commission/accruals/{id}`, and a replay of a body stored before the masking is projected onto the receipt keys. The in-process adapter contract is `_shared/ports/commission-accrual-port.ts`. Employee commission only: affiliate and referral commission is not here.
 
 **Parameters**
 
@@ -21747,8 +21747,8 @@ Gated by `hr_commission.accruals.accrue` (high-risk, its own action so the actio
 
 | Status | Description                                                                                                                                   | Schema                                                             |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 200    | The same source was already accrued for this employment with the same request; the original is returned (`replayed: true`).                   | [`HrCommissionAccrualCreated`](#schema-hrcommissionaccrualcreated) |
-| 201    | A new accrual, status `pending`.                                                                                                              | [`HrCommissionAccrualCreated`](#schema-hrcommissionaccrualcreated) |
+| 200    | The same source was already accrued for this employment with the same request; the original's masked receipt is returned (`replayed: true`).  | [`HrCommissionAccrualCreated`](#schema-hrcommissionaccrualcreated) |
+| 201    | The masked receipt of a new accrual, status `pending`.                                                                                        | [`HrCommissionAccrualCreated`](#schema-hrcommissionaccrualcreated) |
 | 400    | Validation error.                                                                                                                             | [`ApiError`](#standard-error-envelope)                             |
 | 401    | Missing or invalid session.                                                                                                                   | [`ApiError`](#standard-error-envelope)                             |
 | 403    | Access denied by RBAC/ABAC.                                                                                                                   | [`ApiError`](#standard-error-envelope)                             |
@@ -21798,14 +21798,14 @@ Gated by `hr_commission.accruals.approve` (high-risk). `pending` -> `approved`. 
 
 **Responses**
 
-| Status | Description                                                                  | Schema                                 |
-| ------ | ---------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The accrual after the transition.                                            | object                                 |
-| 400    | Validation error.                                                            | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                  | [`ApiError`](#standard-error-envelope) |
-| 403    | Forbidden, APPROVE_OWN_ACCRUAL_FORBIDDEN or SEGREGATION_OF_DUTIES.           | [`ApiError`](#standard-error-envelope) |
-| 404    | RESOURCE_NOT_FOUND.                                                          | [`ApiError`](#standard-error-envelope) |
-| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                        | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit. | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 403    | Forbidden, APPROVE_OWN_ACCRUAL_FORBIDDEN or SEGREGATION_OF_DUTIES.                                                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
+| 404    | RESOURCE_NOT_FOUND.                                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
+| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED.                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/hr-commission/accruals/{id}/pay` — Record that a payable accrual has been paid
 
@@ -21826,14 +21826,14 @@ Gated by `hr_commission.accruals.pay` (high-risk). `payable` -> `paid`, terminal
 
 **Responses**
 
-| Status | Description                                                                  | Schema                                 |
-| ------ | ---------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The accrual after the transition.                                            | object                                 |
-| 400    | Validation error.                                                            | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                  | [`ApiError`](#standard-error-envelope) |
-| 403    | Forbidden, or SEGREGATION_OF_DUTIES.                                         | [`ApiError`](#standard-error-envelope) |
-| 404    | RESOURCE_NOT_FOUND.                                                          | [`ApiError`](#standard-error-envelope) |
-| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                        | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit. | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 403    | Forbidden, or SEGREGATION_OF_DUTIES.                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | RESOURCE_NOT_FOUND.                                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
+| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED.                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/hr-commission/accruals/{id}/release` — Release an approved accrual as payable
 
@@ -21854,14 +21854,14 @@ Gated by `hr_commission.accruals.release` (high-risk). `approved` -> `payable`: 
 
 **Responses**
 
-| Status | Description                                                                  | Schema                                 |
-| ------ | ---------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The accrual after the transition.                                            | object                                 |
-| 400    | Validation error.                                                            | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                  | [`ApiError`](#standard-error-envelope) |
-| 403    | Forbidden, or SEGREGATION_OF_DUTIES.                                         | [`ApiError`](#standard-error-envelope) |
-| 404    | RESOURCE_NOT_FOUND.                                                          | [`ApiError`](#standard-error-envelope) |
-| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                        | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit. | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 403    | Forbidden, or SEGREGATION_OF_DUTIES.                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | RESOURCE_NOT_FOUND.                                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
+| 409    | IDEMPOTENCY_CONFLICT, ACCRUAL_INVALID_STATE or BENEFICIARY_LOGIN_UNRESOLVED.                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/hr-commission/accruals/{id}/void` — Void a pending or approved accrual
 
@@ -21882,14 +21882,14 @@ Gated by `hr_commission.accruals.cancel` (high-risk). `pending` or `approved` ->
 
 **Responses**
 
-| Status | Description                                    | Schema                                 |
-| ------ | ---------------------------------------------- | -------------------------------------- |
-| 200    | The accrual after the transition.              | object                                 |
-| 400    | Validation error.                              | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                    | [`ApiError`](#standard-error-envelope) |
-| 403    | Forbidden, or SEGREGATION_OF_DUTIES.           | [`ApiError`](#standard-error-envelope) |
-| 404    | RESOURCE_NOT_FOUND.                            | [`ApiError`](#standard-error-envelope) |
-| 409    | IDEMPOTENCY_CONFLICT or ACCRUAL_INVALID_STATE. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                        | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit. | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 403    | Forbidden, or SEGREGATION_OF_DUTIES.                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | RESOURCE_NOT_FOUND.                                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
+| 409    | IDEMPOTENCY_CONFLICT or ACCRUAL_INVALID_STATE.                                                                                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/hr-commission/intake/exceptions` — List the commission intake requests that need a human
 
@@ -22450,7 +22450,7 @@ An `assigned` account (the default) is listed only to its assignees and to holde
 - **operationId**: `createChannelAccount`
 - **Security**: bearerAuth + tenantHeader
 
-`(provider, accountKind, authMode)` must be a combination the provider matrix admits. A live external account belongs to ONE tenant: a duplicate is `409 ACCOUNT_ALREADY_REGISTERED` whether this tenant or another holds it (one answer, so the conflict is not an oracle). The account starts `pending` and becomes `connected` only when a connector verifies it. No credential is accepted here. A `businessScope` is a request, not a fact: the caller must hold that scope (`403 ACCESS_DENIED` otherwise), and a caller confined to business scopes may not omit it (an account without one is tenant-wide). Binding to a `connectionId` lends the account that connection's token, so it needs authority over the CONNECTION (its business scope; a tenant-wide connection: its creator or an unconfined caller) and `owner` authority over accounts already bound to it, which holding the connection's scope does NOT replace (only the tenant administrator, the holder of `assignments.assign`, skips that check); otherwise `422 CONNECTION_NOT_FOUND`. A connection with no account yet is bound only by its creator or by whoever holds break-glass over it (the same authority as revoking it). The account's `businessScope` must also be CONTAINED in the connection's scope, with no administrator exception: a tenant-wide connection admits any account scope, a scoped connection admits only an account of exactly that scope (a tenant-wide account never), else the same `422 CONNECTION_NOT_FOUND`. A connection of another provider answers the same `CONNECTION_NOT_FOUND` as an unknown one, and a connection id sent for an auth mode that takes none is refused by shape BEFORE the connection is looked up, so no answer depends on whether the id exists. `Idempotency-Key` required. Requires `channel_accounts.accounts.create`.
+`(provider, accountKind, authMode)` must be a combination the provider matrix admits, and `externalId` must have the shape of its kind (`422 EXTERNAL_ID_INVALID`, the same answer whether or not any tenant holds the id: a Telegram bot is a positive integer, a channel `-100...` or `@name`, a Mailketing ESP login is never an address, a sender is its lowercase address; ids of providers with no verified format are left open). An external account is claimed, per `(provider, accountKind, externalId)`, by ONE tenant (ADR-0170): for a provider and kind no connector can verify, from registration; for one whose id a connector proves (a Telegram bot, a Mailketing sender), only once it is verified, so a `pending` registration of the latter holds nothing against other tenants (it is accepted, with no oracle) and the first to verify wins. A duplicate that IS refused is `409 ACCOUNT_ALREADY_REGISTERED` whether this tenant or another holds it (one answer, so the conflict is not an oracle); a tenant that registers the same id twice is always refused. The account starts `pending` and becomes `connected` only when a connector verifies it; a verification that loses to another tenant leaves it `pending` with health `failing` and reason `ACCOUNT_ALREADY_REGISTERED`. The dispute path is `POST /api/v1/channel-accounts/claims/release` (platform). No credential is accepted here. A `businessScope` is a request, not a fact: the caller must hold that scope (`403 ACCESS_DENIED` otherwise), and a caller confined to business scopes may not omit it (an account without one is tenant-wide). Binding to a `connectionId` lends the account that connection's token, so it needs authority over the CONNECTION (its business scope; a tenant-wide connection: its creator or an unconfined caller) and `owner` authority over accounts already bound to it, which holding the connection's scope does NOT replace (only the tenant administrator, the holder of `assignments.assign`, skips that check); otherwise `422 CONNECTION_NOT_FOUND`. A connection with no account yet is bound only by its creator or by whoever holds break-glass over it (the same authority as revoking it). The account's `businessScope` must also be CONTAINED in the connection's scope, with no administrator exception: a tenant-wide connection admits any account scope, a scoped connection admits only an account of exactly that scope (a tenant-wide account never), else the same `422 CONNECTION_NOT_FOUND`. A connection of another provider answers the same `CONNECTION_NOT_FOUND` as an unknown one, and a connection id sent for an auth mode that takes none is refused by shape BEFORE the connection is looked up, so no answer depends on whether the id exists. `Idempotency-Key` required. Requires `channel_accounts.accounts.create`.
 
 **Parameters**
 
@@ -22462,15 +22462,15 @@ An `assigned` account (the default) is listed only to its assignees and to holde
 
 **Responses**
 
-| Status | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | The registered account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | object                                 |
-| 400    | Validation error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 409    | `ACCOUNT_ALREADY_REGISTERED` (this tenant or another holds the external account) or `IDEMPOTENCY_CONFLICT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 422    | The combination is not admitted: `PROVIDER_UNKNOWN`, `PROVIDER_NOT_REGISTRABLE`, `ACCOUNT_KIND_INVALID`, `AUTH_MODE_INVALID`, `CONNECTION_REQUIRED`, `CONNECTION_NOT_FOUND` (also, for an `oauth2` account, for a connection of another provider, one outside the caller's authority or whose scope does not contain the account's scope), `CONNECTION_MISMATCH` (only for a connection id on an account that does not use one, answered before the connection is looked up), `CONNECTION_NOT_ACTIVE` (the connection's grant is not `active`), `PARENT_REQUIRED`, `PARENT_INVALID` or `SCOPE_UNRESOLVED` (the named business scope does not exist in this tenant). | [`ApiError`](#standard-error-envelope) |
-| 503    | `CHANNEL_ACCOUNTS_DISABLED`: CHANNEL_ACCOUNTS_ENABLED is not true for this deployment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Schema                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The registered account.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 409    | `ACCOUNT_ALREADY_REGISTERED` (this tenant or another holds the external account) or `IDEMPOTENCY_CONFLICT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 422    | The combination is not admitted: `PROVIDER_UNKNOWN`, `PROVIDER_NOT_REGISTRABLE`, `ACCOUNT_KIND_INVALID`, `AUTH_MODE_INVALID`, `EXTERNAL_ID_INVALID` (the id lacks the shape of its kind; the same answer for a held and a free id), `CONNECTION_REQUIRED`, `CONNECTION_NOT_FOUND` (also, for an `oauth2` account, for a connection of another provider, one outside the caller's authority or whose scope does not contain the account's scope), `CONNECTION_MISMATCH` (only for a connection id on an account that does not use one, answered before the connection is looked up), `CONNECTION_NOT_ACTIVE` (the connection's grant is not `active`), `PARENT_REQUIRED`, `PARENT_INVALID` or `SCOPE_UNRESOLVED` (the named business scope does not exist in this tenant). | [`ApiError`](#standard-error-envelope) |
+| 503    | `CHANNEL_ACCOUNTS_DISABLED`: CHANNEL_ACCOUNTS_ENABLED is not true for this deployment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/channel-accounts/accounts/{id}` — One account.
 
@@ -22655,16 +22655,16 @@ The ONE place a person, not a connector, moves an account to `connected`, and on
 
 **Responses**
 
-| Status | Description                                                                                                    | Schema                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Attested, or already connected (`changed` is false).                                                           | object                                 |
-| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
-| 409    | `IDEMPOTENCY_CONFLICT`.                                                                                        | [`ApiError`](#standard-error-envelope) |
-| 422    | `RISK_ACKNOWLEDGEMENT_REQUIRED`, `CREDENTIAL_REQUIRED`, `ACCOUNT_STATE_INVALID` or `NOT_AN_UNOFFICIAL_DEVICE`. | [`ApiError`](#standard-error-envelope) |
-| 503    | `CHANNEL_ACCOUNTS_DISABLED` or `PROVIDER_ADAPTER_DISABLED`.                                                    | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                    | Schema                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| 200    | Attested, or already connected (`changed` is false).                                                                                                                           | object                                 |
+| 400    | Validation error.                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `IDEMPOTENCY_CONFLICT`, or `ACCOUNT_ALREADY_REGISTERED` (ADR-0170: another tenant already holds the claim; unreachable for StarSender, whose claim is held from registration). | [`ApiError`](#standard-error-envelope) |
+| 422    | `RISK_ACKNOWLEDGEMENT_REQUIRED`, `CREDENTIAL_REQUIRED`, `ACCOUNT_STATE_INVALID` or `NOT_AN_UNOFFICIAL_DEVICE`.                                                                 | [`ApiError`](#standard-error-envelope) |
+| 503    | `CHANNEL_ACCOUNTS_DISABLED` or `PROVIDER_ADAPTER_DISABLED`.                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/channel-accounts/accounts/{id}/capabilities` — All nine capabilities with the matrix cell and the effective verdict.
 
@@ -22810,6 +22810,35 @@ For a live Meta WhatsApp number (`whatsapp_cloud` `waba_phone_number`) with a li
 | 404    | Resource not found.                                                         | [`ApiError`](#standard-error-envelope) |
 | 409    | `NOT_A_META_NUMBER`, `CONTAINER_BINDING_INVALID` or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
 | 503    | `CHANNEL_ACCOUNTS_DISABLED` or `SECRET_STORE_UNAVAILABLE`.                  | [`ApiError`](#standard-error-envelope) |
+
+### `POST /api/v1/channel-accounts/claims/release` — PLATFORM — release a contested external-account claim held by another tenant.
+
+- **operationId**: `releaseChannelAccountClaim`
+- **Security**: bearerAuth + tenantHeader
+
+The dispute path of ADR-0170 (option C) for an external-account claim (`provider` + `accountKind` + `externalId`: the KIND is part of the claim key), used after the operator has verified the real owner out of band. It ends the account of the tenant that HOLDS the claim for that exact triple: a soft delete with the fixed reason `CLAIM_RELEASED_BY_PLATFORM`, its own credential ciphertext and webhook secrets erased, so the real owner can register and verify the id. Children of the holder that hold NO claim of their own (a `pending` sender of a Mailketing account) are ended with it, each with its own audit row; a child that holds a claim blocks the release. A claim is held from registration by a provider no connector can verify (`registration` basis) and, for a provider whose id a connector proves (a Telegram bot, a Mailketing sender), only while the account is `connected` or `degraded`: a `pending` account of the latter holds nothing and answers `404`. A holder with a child that holds a claim of its own is refused (`409 HAS_CHILD_ACCOUNTS`): release that child by its own id first.
+**Authority.** The PLATFORM-scoped permission `channel_accounts.account_claims.revoke` (ADR-0053): the access chokepoint refuses it unless the acting tenant IS the platform tenant, and it is in no catalogue seeded to a tenant role, so a tenant owner receives the same uniform `403` as anyone without the grant. A machine credential is refused (`403 INTERACTIVE_SESSION_REQUIRED`). The permission REQUIRES an enrolled MFA factor (`403 MFA_ENROLMENT_REQUIRED` for an operator with none, ADR-0141) and the route a fresh step-up, unconditionally (`403 STEP_UP_REQUIRED`). `Idempotency-Key` is required. `reasonCode` is a closed enum, `ticketRef` an optional narrow-pattern reference, and `reason` (10 to 500 characters, no email address or phone number) is mandatory free text.
+**Audit.** In one transaction: `critical` `channel_accounts.claim.release` in the PLATFORM tenant's trail (with the operator and the free-text `reason`), and `warning` `channel_accounts.account.claim_released` in the HOLDER's own trail, one per ended account (naming the platform tenant, not the individual operator, ADR-0091). The holder is the opposing party: its trail carries only `reasonCode` and `ticketRef`, never the free text. No row carries the external id or any credential.
+
+**Parameters**
+
+| Name              | In     | Required | Type   | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key` | header | yes      | string | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
+
+**Request body** (required): object
+
+**Responses**
+
+| Status | Description                                                                        | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Released (a replay of the same `Idempotency-Key` returns the stored answer).       | object                                 |
+| 400    | Validation error.                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                        | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                        | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                | [`ApiError`](#standard-error-envelope) |
+| 409    | `HAS_CHILD_ACCOUNTS` (a child holds a claim of its own) or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| 503    | `CHANNEL_ACCOUNTS_DISABLED`.                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/channel-accounts/connections` — The tenant's provider connections.
 
@@ -23030,7 +23059,7 @@ Requires `website_engagement.sources.read`. Never returns a token or its hash: o
 - **operationId**: `createWebsiteEngagementSource`
 - **Security**: bearerAuth + tenantHeader
 
-Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`); a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same).
+Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`), sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same).
 
 **Parameters**
 
@@ -23159,7 +23188,7 @@ Requires `website_engagement.sources.manage` and a signed-in person. Permanently
 - **operationId**: `rotateWebsiteEngagementSource`
 - **Security**: bearerAuth + tenantHeader
 
-Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`); a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`).
+Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`), which is sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`).
 
 **Parameters**
 
@@ -23405,6 +23434,32 @@ Requires `omnichannel_inbox.conversations.assign`, a signed-in person, `Idempote
 | 404    | Resource not found.                           | [`ApiError`](#standard-error-envelope)                                                           |
 | 409    | `VERSION_CONFLICT` or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope)                                                           |
 | 422    | `ASSIGNEE_NOT_ELIGIBLE`.                      | [`ApiError`](#standard-error-envelope)                                                           |
+
+### `GET /api/v1/omnichannel-inbox/conversations/{id}/eligible-assignees` — List the staff who could be assigned a conversation
+
+- **operationId**: `listOmnichannelInboxEligibleAssignees`
+- **Security**: bearerAuth + tenantHeader
+
+Requires `omnichannel_inbox.conversations.assign`, a signed-in person and visibility of the conversation (business scope); unknown, foreign and invisible are one `404`. Returns ONLY people who pass the assignment rule (an active person holding `conversations.update` on a tenant-wide grant and, if scope-confined, covering the conversation's business scope or an ancestor), so it is never a staff directory: an ineligible colleague is absent, exactly like one who does not exist. A withdrawn customer's conversation yields an empty list. Keyset-paginated by display name; the items carry a display name and the tenant user id and nothing else. The assignment endpoint re-checks eligibility at write time.
+
+**Parameters**
+
+| Name               | In     | Required | Type          | Description |
+| ------------------ | ------ | -------- | ------------- | ----------- |
+| `X-Correlation-ID` | header | no       | string        |             |
+| `id`               | path   | yes      | string (uuid) |             |
+| `limit`            | query  | no       | integer       |             |
+| `cursor`           | query  | no       | string        |             |
+
+**Responses**
+
+| Status | Description                     | Schema                                                                                 |
+| ------ | ------------------------------- | -------------------------------------------------------------------------------------- |
+| 200    | One page of eligible assignees. | [`OmnichannelInboxEligibleAssigneeList`](#schema-omnichannelinboxeligibleassigneelist) |
+| 400    | Validation error.               | [`ApiError`](#standard-error-envelope)                                                 |
+| 401    | Missing or invalid session.     | [`ApiError`](#standard-error-envelope)                                                 |
+| 403    | Access denied by RBAC/ABAC.     | [`ApiError`](#standard-error-envelope)                                                 |
+| 404    | Resource not found.             | [`ApiError`](#standard-error-envelope)                                                 |
 
 ### `POST /api/v1/omnichannel-inbox/conversations/{id}/responses` — Record that the customer was answered through the arrival channel
 
@@ -28996,72 +29051,6 @@ sectionType cannot be changed after creation — omit it, do not send the old or
 }
 ```
 
-### Schema: HrCommissionAccrual
-
-One commission earned by one employment from one source event. The monetary facts are immutable by trigger; only `status` and its stamps advance. `amount` is a fixed-scale decimal string.
-
-| Field              | Type                                                             | Required | Nullable | Description |
-| ------------------ | ---------------------------------------------------------------- | -------- | -------- | ----------- |
-| `id`               | string (uuid)                                                    | no       | no       |             |
-| `employmentId`     | string (uuid)                                                    | no       | no       |             |
-| `ruleId`           | string (uuid)                                                    | no       | no       |             |
-| `ruleKey`          | string                                                           | no       | no       |             |
-| `ruleVersion`      | integer                                                          | no       | no       |             |
-| `status`           | [`HrCommissionAccrualStatus`](#schema-hrcommissionaccrualstatus) | no       | no       |             |
-| `amount`           | string                                                           | no       | no       |             |
-| `currencyCode`     | string                                                           | no       | no       |             |
-| `sourceType`       | string                                                           | no       | no       |             |
-| `sourceRef`        | string                                                           | no       | no       |             |
-| `sourceLine`       | string                                                           | no       | no       |             |
-| `operation`        | enum(`accrue`)                                                   | no       | no       |             |
-| `calculation`      | enum(`percent`, `fixed`)                                         | no       | no       |             |
-| `baseAmount`       | string                                                           | no       | yes      |             |
-| `units`            | integer                                                          | no       | yes      |             |
-| `rate`             | string                                                           | no       | yes      |             |
-| `fixedAmount`      | string                                                           | no       | yes      |             |
-| `occurredAt`       | string (date-time)                                               | no       | no       |             |
-| `occurredOn`       | string (date)                                                    | no       | no       |             |
-| `createdAt`        | string (date-time)                                               | no       | no       |             |
-| `approvedAt`       | string (date-time)                                               | no       | yes      |             |
-| `releasedAt`       | string (date-time)                                               | no       | yes      |             |
-| `paidAt`           | string (date-time)                                               | no       | yes      |             |
-| `paymentReference` | string                                                           | no       | yes      |             |
-| `voidedAt`         | string (date-time)                                               | no       | yes      |             |
-| `voidReasonCode`   | string                                                           | no       | yes      |             |
-
-**Example**
-
-```json
-{
-  "id": "00000000-0000-0000-0000-000000000000",
-  "employmentId": "00000000-0000-0000-0000-000000000000",
-  "ruleId": "00000000-0000-0000-0000-000000000000",
-  "ruleKey": "string",
-  "ruleVersion": 1,
-  "status": "pending",
-  "amount": "25.000000",
-  "currencyCode": "string",
-  "sourceType": "string",
-  "sourceRef": "string",
-  "sourceLine": "string",
-  "operation": "accrue",
-  "calculation": "percent",
-  "baseAmount": "string",
-  "units": 0,
-  "rate": "string",
-  "fixedAmount": "string",
-  "occurredAt": "2026-01-01T00:00:00.000Z",
-  "occurredOn": "2026-01-01",
-  "createdAt": "2026-01-01T00:00:00.000Z",
-  "approvedAt": "2026-01-01T00:00:00.000Z",
-  "releasedAt": "2026-01-01T00:00:00.000Z",
-  "paidAt": "2026-01-01T00:00:00.000Z",
-  "paymentReference": "string",
-  "voidedAt": "2026-01-01T00:00:00.000Z",
-  "voidReasonCode": "string"
-}
-```
-
 ### Schema: HrCommissionAccrualCreated
 
 | Field     | Type         | Required | Nullable | Description |
@@ -29079,31 +29068,20 @@ One commission earned by one employment from one source event. The monetary fact
     "replayed": false,
     "accrual": {
       "id": "00000000-0000-0000-0000-000000000000",
-      "employmentId": "00000000-0000-0000-0000-000000000000",
-      "ruleId": "00000000-0000-0000-0000-000000000000",
+      "status": "pending",
+      "currencyCode": "string",
       "ruleKey": "string",
       "ruleVersion": 1,
-      "status": "pending",
-      "amount": "25.000000",
-      "currencyCode": "string",
       "sourceType": "string",
-      "sourceRef": "string",
-      "sourceLine": "string",
-      "operation": "accrue",
       "calculation": "percent",
-      "baseAmount": "string",
-      "units": 0,
-      "rate": "string",
-      "fixedAmount": "string",
-      "occurredAt": "2026-01-01T00:00:00.000Z",
       "occurredOn": "2026-01-01",
       "createdAt": "2026-01-01T00:00:00.000Z",
       "approvedAt": "2026-01-01T00:00:00.000Z",
       "releasedAt": "2026-01-01T00:00:00.000Z",
       "paidAt": "2026-01-01T00:00:00.000Z",
-      "paymentReference": "string",
       "voidedAt": "2026-01-01T00:00:00.000Z",
-      "voidReasonCode": "string"
+      "voidReasonCode": "string",
+      "masked": true
     }
   },
   "meta": "(operation-specific payload)"
@@ -29141,6 +29119,50 @@ Exactly one of `baseAmount` (a percent rule) or `units` (a fixed rule). No amoun
   "currencyCode": "string",
   "occurredAt": "2026-01-01T00:00:00.000Z",
   "occurredOn": "2026-01-01"
+}
+```
+
+### Schema: HrCommissionAccrualMutationReceipt
+
+The MASKED shape a transition (`approve`, `release`, `pay`, `void`) answers with (Issue #1095). It confirms the status edge and carries NO earnings, beneficiary, source reference or payment reference, because a mutation records no sensitive-read audit. The full `HrCommissionAccrual` is only returned by the audited read endpoints.
+
+| Field            | Type                                                             | Required | Nullable | Description |
+| ---------------- | ---------------------------------------------------------------- | -------- | -------- | ----------- |
+| `id`             | string (uuid)                                                    | yes      | no       |             |
+| `status`         | [`HrCommissionAccrualStatus`](#schema-hrcommissionaccrualstatus) | yes      | no       |             |
+| `currencyCode`   | string                                                           | no       | no       |             |
+| `ruleKey`        | string                                                           | no       | no       |             |
+| `ruleVersion`    | integer                                                          | no       | no       |             |
+| `sourceType`     | string                                                           | no       | no       |             |
+| `calculation`    | enum(`percent`, `fixed`)                                         | no       | no       |             |
+| `occurredOn`     | string (date)                                                    | no       | no       |             |
+| `createdAt`      | string (date-time)                                               | no       | no       |             |
+| `approvedAt`     | string (date-time)                                               | no       | yes      |             |
+| `releasedAt`     | string (date-time)                                               | no       | yes      |             |
+| `paidAt`         | string (date-time)                                               | no       | yes      |             |
+| `voidedAt`       | string (date-time)                                               | no       | yes      |             |
+| `voidReasonCode` | string                                                           | no       | yes      |             |
+| `masked`         | enum(`true`)                                                     | yes      | no       |             |
+
+**Example**
+
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "status": "pending",
+  "currencyCode": "string",
+  "ruleKey": "string",
+  "ruleVersion": 1,
+  "sourceType": "string",
+  "calculation": "percent",
+  "occurredOn": "2026-01-01",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "approvedAt": "2026-01-01T00:00:00.000Z",
+  "releasedAt": "2026-01-01T00:00:00.000Z",
+  "paidAt": "2026-01-01T00:00:00.000Z",
+  "voidedAt": "2026-01-01T00:00:00.000Z",
+  "voidReasonCode": "string",
+  "masked": true
 }
 ```
 
@@ -29982,8 +30004,8 @@ At least one field. `null` clears; an omitted field is left alone.
 
 | Field     | Type         | Required | Nullable | Description |
 | --------- | ------------ | -------- | -------- | ----------- |
-| `success` | enum(`true`) | no       | no       |             |
-| `data`    | object       | no       | no       |             |
+| `success` | enum(`true`) | yes      | no       |             |
+| `data`    | object       | yes      | no       |             |
 
 **Example**
 
@@ -30330,6 +30352,32 @@ A conversation: opaque references (the account-scoped Telegram contact id or the
       "tagIds": [],
       "version": 0
     }
+  },
+  "meta": "(operation-specific payload)"
+}
+```
+
+### Schema: OmnichannelInboxEligibleAssigneeList
+
+| Field     | Type         | Required | Nullable | Description |
+| --------- | ------------ | -------- | -------- | ----------- |
+| `success` | enum(`true`) | no       | no       |             |
+| `data`    | object       | no       | no       |             |
+| `meta`    | object       | no       | no       |             |
+
+**Example**
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "tenantUserId": "00000000-0000-0000-0000-000000000000",
+        "displayName": "string"
+      }
+    ],
+    "nextCursor": "string"
   },
   "meta": "(operation-specific payload)"
 }

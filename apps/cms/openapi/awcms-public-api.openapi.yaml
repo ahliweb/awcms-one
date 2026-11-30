@@ -1776,6 +1776,18 @@ paths:
                   description: Lets the invitee correct the name the inviter typed for them. Omitted, the inviter's version stands.
                 turnstileToken:
                   type: string
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: The membership exists. Sign in at /login.
@@ -1845,6 +1857,18 @@ paths:
                 turnstileToken:
                   type: string
                   description: "Cloudflare Turnstile response token (Issue #186). Required only on a full-online deployment where Turnstile is enabled; absent and ignored on every LAN/offline deployment. Verified server-side before password verification."
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: Session issued.
@@ -2554,6 +2578,18 @@ paths:
                 turnstileToken:
                   type: string
                   description: "Cloudflare Turnstile response token (Issue #186), solved for the `password_reset` action. Required only on a full-online deployment where Turnstile is enabled; absent and ignored on every LAN/offline deployment."
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: Request accepted. Says nothing about whether an account exists.
@@ -2618,6 +2654,18 @@ paths:
                 turnstileToken:
                   type: string
                   description: "Cloudflare Turnstile response token (Issue #186), solved for the `password_reset` action. Required only on a full-online deployment where Turnstile is enabled."
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: Password changed and all sessions revoked.
@@ -3011,6 +3059,18 @@ paths:
                 turnstileToken:
                   type: string
                   description: "Cloudflare Turnstile response token (Issue #186), solved for the `register` action. Required only on a full-online deployment where Turnstile is enabled."
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: Request accepted. Says nothing about whether the address is already registered or already pending.
@@ -5261,6 +5321,9 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -5268,24 +5331,167 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - posts
                     properties:
                       posts:
                         type: array
-                        description: "`BlogPostSummary` by default; `BlogPost` when `view=full`."
+                        description: "`BlogPostSummary` by default; `BlogPostFeedItem` (a `BlogPost` with the feed fields guaranteed) when `view=full`."
                         items:
                           oneOf:
                             - $ref: "#/components/schemas/BlogPostSummary"
-                            - $ref: "#/components/schemas/BlogPost"
+                            - $ref: "#/components/schemas/BlogPostFeedItem"
                       nextCursor:
                         type: string
                         nullable: true
                         description: Present only with `order=created_at`. Null means the traversal is complete.
+              examples:
+                summary:
+                  summary: Default projection (`BlogPostSummary`), `updated_at` ordering. No `nextCursor` key.
+                  value:
+                    success: true
+                    data:
+                      posts:
+                        - id: 3f6b1d52-8a4e-4c1b-9d7e-2b5f0a9c4e11
+                          tenantId: 7c2e9a40-5d1b-4f38-a6c3-1e8b4d70f295
+                          title: Contoh berita utama
+                          slug: contoh-berita-utama
+                          status: published
+                          visibility: public
+                          locale: id
+                          publishedAt: 2026-11-20T08:15:30.123Z
+                          createdAt: 2026-11-19T03:02:11.456Z
+                          updatedAt: 2026-11-20T08:15:30.123Z
+                        - id: 9a0d4c7e-1b62-4e85-8f3a-6c5d2e7b1a40
+                          tenantId: 7c2e9a40-5d1b-4f38-a6c3-1e8b4d70f295
+                          title: Draf yang belum terbit
+                          slug: draf-yang-belum-terbit
+                          status: draft
+                          visibility: private
+                          locale: id
+                          publishedAt: null
+                          createdAt: 2026-11-18T10:40:00.000Z
+                          updatedAt: 2026-11-18T10:40:00.000Z
+                    meta:
+                      correlationId: example-correlation-1
+                stable_order:
+                  summary: "`?order=created_at`. `nextCursor` is a string while more rows may follow, and null on the last page."
+                  value:
+                    success: true
+                    data:
+                      posts:
+                        - id: 3f6b1d52-8a4e-4c1b-9d7e-2b5f0a9c4e11
+                          tenantId: 7c2e9a40-5d1b-4f38-a6c3-1e8b4d70f295
+                          title: Contoh berita utama
+                          slug: contoh-berita-utama
+                          status: published
+                          visibility: public
+                          locale: id
+                          publishedAt: 2026-11-20T08:15:30.123Z
+                          createdAt: 2026-11-20T08:15:30.123Z
+                          updatedAt: 2026-11-20T08:15:30.123Z
+                      nextCursor: MjAyNi0xMS0yMFQwODoxNTozMC4xMjM0NTZafDNmNmIxZDUyLThhNGUtNGMxYi05ZDdlLTJiNWYwYTljNGUxMQ
+                    meta:
+                      correlationId: example-correlation-2
+                full:
+                  summary: "`?view=full&order=created_at`. Each post is a `BlogPostFeedItem`: body, classification and byline included."
+                  value:
+                    success: true
+                    data:
+                      posts:
+                        - id: 3f6b1d52-8a4e-4c1b-9d7e-2b5f0a9c4e11
+                          tenantId: 7c2e9a40-5d1b-4f38-a6c3-1e8b4d70f295
+                          authorTenantUserId: b41e8d03-6a9f-4c27-85d1-0f3e7a2c9b68
+                          title: Contoh berita utama
+                          slug: contoh-berita-utama
+                          excerpt: Ringkasan singkat sebuah berita contoh.
+                          contentJson:
+                            blocks:
+                              - type: paragraph
+                                text: Isi berita contoh.
+                          contentText: Isi berita contoh.
+                          bodyPortableText:
+                            - _type: block
+                              _key: k1
+                              style: normal
+                              children:
+                                - _type: span
+                                  _key: s1
+                                  text: Isi berita contoh.
+                                  marks: []
+                              markDefs: []
+                          status: published
+                          visibility: public
+                          featuredMediaId: null
+                          seoImageMediaId: null
+                          seoTitle: null
+                          metaDescription: Deskripsi meta contoh.
+                          canonicalUrl: null
+                          locale: id
+                          translationGroupId: null
+                          autoInternalTagLinksDisabled: false
+                          regionCode: null
+                          publishedAt: 2026-11-20T08:15:30.123Z
+                          scheduledAt: null
+                          unpublishAt: null
+                          createdAt: 2026-11-20T08:15:30.123Z
+                          updatedAt: 2026-11-20T08:15:30.123Z
+                          version: 3
+                          termIds:
+                            - e5a7c1d9-2f40-4b86-9c13-7d8e0a5b6f21
+                          institutionIds: []
+                          authorByline: null
+                      nextCursor: null
+                    meta:
+                      correlationId: example-correlation-3
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Validation error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                validation_error:
+                  summary: "`VALIDATION_ERROR`"
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: view must be one of summary, full.
+                    meta:
+                      correlationId: example-correlation-err
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                auth_required:
+                  summary: "`AUTH_REQUIRED`"
+                  value:
+                    success: false
+                    error:
+                      code: AUTH_REQUIRED
+                      message: Authentication required.
+                    meta:
+                      correlationId: example-correlation-err
         "403":
-          $ref: "#/components/responses/Forbidden"
+          description: Access denied by RBAC/ABAC.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                access_denied:
+                  summary: "`ACCESS_DENIED`"
+                  value:
+                    success: false
+                    error:
+                      code: ACCESS_DENIED
+                      message: The permission required for this operation is not granted.
+                    meta:
+                      correlationId: example-correlation-err
     post:
       tags:
         - Blog Content
@@ -7543,6 +7749,10 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - success
+                  - data
+                  - meta
                 properties:
                   success:
                     type: boolean
@@ -7552,33 +7762,129 @@ paths:
                     allOf:
                       - $ref: "#/components/schemas/BookingPolicy"
                       - type: object
+                        required:
+                          - replayed
                         properties:
                           replayed:
                             type: boolean
                   meta:
                     type: object
+              examples:
+                configured:
+                  summary: A policy where the tenant set the hold fields and left the rest at the module default (`null`).
+                  value:
+                    success: true
+                    data:
+                      policy:
+                        defaultHoldSeconds: 900
+                        maxHoldSeconds: 3600
+                        maxActiveHoldsPerCustomer: null
+                        maxActiveHoldsPerTenant: null
+                        minLeadSeconds: 7200
+                        maxHorizonDays: 365
+                        noShowGraceSeconds: null
+                        defaultTimezone: Asia/Pontianak
+                        defaultCheckInTime: 14:00:00
+                        defaultCheckOutTime: 12:00:00
+                      effective:
+                        defaultHoldSeconds: 900
+                        maxHoldSeconds: 3600
+                        maxActiveHoldsPerCustomer: 5
+                        maxActiveHoldsPerTenant: 500
+                        minLeadSeconds: 7200
+                        maxHorizonDays: 365
+                        noShowGraceSeconds: 86400
+                      updatedAt: 2026-11-22T09:30:00.123456Z
+                      replayed: false
+                    meta: {}
         "400":
           description: VALIDATION_ERROR (a missing or out-of-range field) or IDEMPOTENCY_REQUIRED.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                validation_error:
+                  summary: A field is outside its range.
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Request is invalid.
+                      details:
+                        - field: maxHorizonDays
+                          message: maxHorizonDays must be a whole number from 1 to 3650, or null for the default.
+                    meta: {}
+                idempotency_required:
+                  summary: The `Idempotency-Key` header is missing or longer than 255 characters.
+                  value:
+                    success: false
+                    error:
+                      code: IDEMPOTENCY_REQUIRED
+                      message: Idempotency-Key header is required (at most 255 characters).
+                    meta: {}
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                auth_required:
+                  summary: "`AUTH_REQUIRED`"
+                  value:
+                    success: false
+                    error:
+                      code: AUTH_REQUIRED
+                      message: Authentication required.
+                    meta:
+                      correlationId: example-correlation-err
         "403":
-          $ref: "#/components/responses/Forbidden"
+          description: Access denied by RBAC/ABAC.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                access_denied:
+                  summary: "`ACCESS_DENIED`"
+                  value:
+                    success: false
+                    error:
+                      code: ACCESS_DENIED
+                      message: The permission required for this operation is not granted.
+                    meta:
+                      correlationId: example-correlation-err
         "409":
           description: IDEMPOTENCY_CONFLICT.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                idempotency_conflict:
+                  summary: The same key was already used with a different request body.
+                  value:
+                    success: false
+                    error:
+                      code: IDEMPOTENCY_CONFLICT
+                      message: Idempotency-Key was already used with a different request.
+                    meta: {}
         "422":
           description: CONSTRAINT_VIOLATED.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                constraint_violated:
+                  summary: A database CHECK the validator did not catch.
+                  value:
+                    success: false
+                    error:
+                      code: CONSTRAINT_VIOLATED
+                      message: The request violates a rule of the booking configuration.
+                    meta: {}
   /api/v1/booking/reports/occupancy:
     get:
       operationId: bookingReportsOccupancy
@@ -9483,7 +9789,7 @@ paths:
       tags:
         - Channel Accounts
       summary: Register an external account.
-      description: "`(provider, accountKind, authMode)` must be a combination the provider matrix admits. A live external account belongs to ONE tenant: a duplicate is `409 ACCOUNT_ALREADY_REGISTERED` whether this tenant or another holds it (one answer, so the conflict is not an oracle). The account starts `pending` and becomes `connected` only when a connector verifies it. No credential is accepted here. A `businessScope` is a request, not a fact: the caller must hold that scope (`403 ACCESS_DENIED` otherwise), and a caller confined to business scopes may not omit it (an account without one is tenant-wide). Binding to a `connectionId` lends the account that connection's token, so it needs authority over the CONNECTION (its business scope; a tenant-wide connection: its creator or an unconfined caller) and `owner` authority over accounts already bound to it, which holding the connection's scope does NOT replace (only the tenant administrator, the holder of `assignments.assign`, skips that check); otherwise `422 CONNECTION_NOT_FOUND`. A connection with no account yet is bound only by its creator or by whoever holds break-glass over it (the same authority as revoking it). The account's `businessScope` must also be CONTAINED in the connection's scope, with no administrator exception: a tenant-wide connection admits any account scope, a scoped connection admits only an account of exactly that scope (a tenant-wide account never), else the same `422 CONNECTION_NOT_FOUND`. A connection of another provider answers the same `CONNECTION_NOT_FOUND` as an unknown one, and a connection id sent for an auth mode that takes none is refused by shape BEFORE the connection is looked up, so no answer depends on whether the id exists. `Idempotency-Key` required. Requires `channel_accounts.accounts.create`."
+      description: "`(provider, accountKind, authMode)` must be a combination the provider matrix admits, and `externalId` must have the shape of its kind (`422 EXTERNAL_ID_INVALID`, the same answer whether or not any tenant holds the id: a Telegram bot is a positive integer, a channel `-100...` or `@name`, a Mailketing ESP login is never an address, a sender is its lowercase address; ids of providers with no verified format are left open). An external account is claimed, per `(provider, accountKind, externalId)`, by ONE tenant (ADR-0170): for a provider and kind no connector can verify, from registration; for one whose id a connector proves (a Telegram bot, a Mailketing sender), only once it is verified, so a `pending` registration of the latter holds nothing against other tenants (it is accepted, with no oracle) and the first to verify wins. A duplicate that IS refused is `409 ACCOUNT_ALREADY_REGISTERED` whether this tenant or another holds it (one answer, so the conflict is not an oracle); a tenant that registers the same id twice is always refused. The account starts `pending` and becomes `connected` only when a connector verifies it; a verification that loses to another tenant leaves it `pending` with health `failing` and reason `ACCOUNT_ALREADY_REGISTERED`. The dispute path is `POST /api/v1/channel-accounts/claims/release` (platform). No credential is accepted here. A `businessScope` is a request, not a fact: the caller must hold that scope (`403 ACCESS_DENIED` otherwise), and a caller confined to business scopes may not omit it (an account without one is tenant-wide). Binding to a `connectionId` lends the account that connection's token, so it needs authority over the CONNECTION (its business scope; a tenant-wide connection: its creator or an unconfined caller) and `owner` authority over accounts already bound to it, which holding the connection's scope does NOT replace (only the tenant administrator, the holder of `assignments.assign`, skips that check); otherwise `422 CONNECTION_NOT_FOUND`. A connection with no account yet is bound only by its creator or by whoever holds break-glass over it (the same authority as revoking it). The account's `businessScope` must also be CONTAINED in the connection's scope, with no administrator exception: a tenant-wide connection admits any account scope, a scoped connection admits only an account of exactly that scope (a tenant-wide account never), else the same `422 CONNECTION_NOT_FOUND`. A connection of another provider answers the same `CONNECTION_NOT_FOUND` as an unknown one, and a connection id sent for an auth mode that takes none is refused by shape BEFORE the connection is looked up, so no answer depends on whether the id exists. `Idempotency-Key` required. Requires `channel_accounts.accounts.create`."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -9521,7 +9827,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "422":
-          description: "The combination is not admitted: `PROVIDER_UNKNOWN`, `PROVIDER_NOT_REGISTRABLE`, `ACCOUNT_KIND_INVALID`, `AUTH_MODE_INVALID`, `CONNECTION_REQUIRED`, `CONNECTION_NOT_FOUND` (also, for an `oauth2` account, for a connection of another provider, one outside the caller's authority or whose scope does not contain the account's scope), `CONNECTION_MISMATCH` (only for a connection id on an account that does not use one, answered before the connection is looked up), `CONNECTION_NOT_ACTIVE` (the connection's grant is not `active`), `PARENT_REQUIRED`, `PARENT_INVALID` or `SCOPE_UNRESOLVED` (the named business scope does not exist in this tenant)."
+          description: "The combination is not admitted: `PROVIDER_UNKNOWN`, `PROVIDER_NOT_REGISTRABLE`, `ACCOUNT_KIND_INVALID`, `AUTH_MODE_INVALID`, `EXTERNAL_ID_INVALID` (the id lacks the shape of its kind; the same answer for a held and a free id), `CONNECTION_REQUIRED`, `CONNECTION_NOT_FOUND` (also, for an `oauth2` account, for a connection of another provider, one outside the caller's authority or whose scope does not contain the account's scope), `CONNECTION_MISMATCH` (only for a connection id on an account that does not use one, answered before the connection is looked up), `CONNECTION_NOT_ACTIVE` (the connection's grant is not `active`), `PARENT_REQUIRED`, `PARENT_INVALID` or `SCOPE_UNRESOLVED` (the named business scope does not exist in this tenant)."
           content:
             application/json:
               schema:
@@ -9992,7 +10298,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "`IDEMPOTENCY_CONFLICT`."
+          description: "`IDEMPOTENCY_CONFLICT`, or `ACCOUNT_ALREADY_REGISTERED` (ADR-0170: another tenant already holds the claim; unreachable for StarSender, whose claim is held from registration)."
           content:
             application/json:
               schema:
@@ -10418,6 +10724,112 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "503":
           description: "`CHANNEL_ACCOUNTS_DISABLED` or `SECRET_STORE_UNAVAILABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/channel-accounts/claims/release:
+    post:
+      operationId: releaseChannelAccountClaim
+      tags:
+        - Channel Accounts
+      summary: PLATFORM — release a contested external-account claim held by another tenant.
+      description: |-
+        The dispute path of ADR-0170 (option C) for an external-account claim (`provider` + `accountKind` + `externalId`: the KIND is part of the claim key), used after the operator has verified the real owner out of band. It ends the account of the tenant that HOLDS the claim for that exact triple: a soft delete with the fixed reason `CLAIM_RELEASED_BY_PLATFORM`, its own credential ciphertext and webhook secrets erased, so the real owner can register and verify the id. Children of the holder that hold NO claim of their own (a `pending` sender of a Mailketing account) are ended with it, each with its own audit row; a child that holds a claim blocks the release. A claim is held from registration by a provider no connector can verify (`registration` basis) and, for a provider whose id a connector proves (a Telegram bot, a Mailketing sender), only while the account is `connected` or `degraded`: a `pending` account of the latter holds nothing and answers `404`. A holder with a child that holds a claim of its own is refused (`409 HAS_CHILD_ACCOUNTS`): release that child by its own id first.
+        **Authority.** The PLATFORM-scoped permission `channel_accounts.account_claims.revoke` (ADR-0053): the access chokepoint refuses it unless the acting tenant IS the platform tenant, and it is in no catalogue seeded to a tenant role, so a tenant owner receives the same uniform `403` as anyone without the grant. A machine credential is refused (`403 INTERACTIVE_SESSION_REQUIRED`). The permission REQUIRES an enrolled MFA factor (`403 MFA_ENROLMENT_REQUIRED` for an operator with none, ADR-0141) and the route a fresh step-up, unconditionally (`403 STEP_UP_REQUIRED`). `Idempotency-Key` is required. `reasonCode` is a closed enum, `ticketRef` an optional narrow-pattern reference, and `reason` (10 to 500 characters, no email address or phone number) is mandatory free text.
+        **Audit.** In one transaction: `critical` `channel_accounts.claim.release` in the PLATFORM tenant's trail (with the operator and the free-text `reason`), and `warning` `channel_accounts.account.claim_released` in the HOLDER's own trail, one per ended account (naming the platform tenant, not the individual operator, ADR-0091). The holder is the opposing party: its trail carries only `reasonCode` and `ticketRef`, never the free text. No row carries the external id or any credential.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - provider
+                - accountKind
+                - externalId
+                - reasonCode
+                - reason
+              properties:
+                provider:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{1,31}$
+                accountKind:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{1,47}$
+                reasonCode:
+                  type: string
+                  enum:
+                    - ownership_dispute_resolved
+                    - registered_in_error
+                    - abuse_confirmed
+                  description: The only reason that reaches the holder tenant's audit trail.
+                ticketRef:
+                  type: string
+                  pattern: ^[A-Z]{2,10}-[0-9]{1,10}$
+                  description: Optional ticket reference; also reaches the holder tenant's audit trail.
+                externalId:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                  description: The operator's out-of-band basis. Written to the PLATFORM operator's audit trail ONLY; must not contain an email address or a phone number.
+      responses:
+        "200":
+          description: Released (a replay of the same `Idempotency-Key` returns the stored answer).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      released:
+                        type: boolean
+                        enum:
+                          - true
+                      releasedChildren:
+                        type: integer
+                        description: Children of the holder that held no claim and were ended with it.
+                      holderTenantId:
+                        type: string
+                        format: uuid
+                      accountId:
+                        type: string
+                        format: uuid
+                      accountKind:
+                        type: string
+                      credentialErased:
+                        type: boolean
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`HAS_CHILD_ACCOUNTS` (a child holds a claim of its own) or `IDEMPOTENCY_CONFLICT`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "`CHANNEL_ACCOUNTS_DISABLED`."
           content:
             application/json:
               schema:
@@ -31637,7 +32049,7 @@ paths:
       tags:
         - HR Commission
       summary: Report a sale fact and accrue its commission
-      description: "Gated by `hr_commission.accruals.accrue` (high-risk, its own action so the action-time SoD check can be authored over who may post). Accrues the commission a source event earns an EMPLOYMENT, exactly once per `(source type, source ref, source line, employment)` (a database unique key, race-safe). The AMOUNT is computed from the PUBLISHED version of `ruleKey` whose window contains `occurredOn` (never now()), by exact decimal arithmetic; the body can never assert an amount, a rule version, a status or a stamp, and money is a decimal string (a JSON number is 400). `source.type` must equal the rule's source type and `currencyCode` its currency. A redelivery of the same canonical request returns the ORIGINAL with `replayed: true` (200) whatever Idempotency-Key it arrives under, also after the accrual was voided; the same source with a different amount, date, rule or currency is 409 `SOURCE_CONFLICT`. The employment must be live and employed on `occurredOn`, and the event at most 730 days old; the database recomputes the stored amount from the rule version and refuses a mismatch. Requires an Idempotency-Key. A NEW accrual is audited at info severity (employment, rule key and version, source type; never an amount, a base, a rate or a source reference); a replay audits nothing. The in-process adapter contract is `_shared/ports/commission-accrual-port.ts`. Employee commission only: affiliate and referral commission is not here."
+      description: "Gated by `hr_commission.accruals.accrue` (high-risk, its own action so the action-time SoD check can be authored over who may post). Accrues the commission a source event earns an EMPLOYMENT, exactly once per `(source type, source ref, source line, employment)` (a database unique key, race-safe). The AMOUNT is computed from the PUBLISHED version of `ruleKey` whose window contains `occurredOn` (never now()), by exact decimal arithmetic; the body can never assert an amount, a rule version, a status or a stamp, and money is a decimal string (a JSON number is 400). `source.type` must equal the rule's source type and `currencyCode` its currency. A redelivery of the same canonical request returns the ORIGINAL with `replayed: true` (200) whatever Idempotency-Key it arrives under, also after the accrual was voided; the same source with a different amount, date, rule or currency is 409 `SOURCE_CONFLICT`. The employment must be live and employed on `occurredOn`, and the event at most 730 days old; the database recomputes the stored amount from the rule version and refuses a mismatch. Requires an Idempotency-Key. A NEW accrual is audited at info severity (employment, rule key and version, source type; never an amount, a base, a rate or a source reference); a replay audits nothing. The response, and the body stored for the Idempotency-Key, is the MASKED receipt `HrCommissionAccrualMutationReceipt` (no amount, beneficiary, source reference or payment reference; Issue #1095): the full values are readable only through the audited `GET /api/v1/hr-commission/accruals/{id}`, and a replay of a body stored before the masking is projected onto the receipt keys. The in-process adapter contract is `_shared/ports/commission-accrual-port.ts`. Employee commission only: affiliate and referral commission is not here."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CorrelationId"
@@ -31649,13 +32061,13 @@ paths:
               $ref: "#/components/schemas/HrCommissionAccrualCreateInput"
       responses:
         "200":
-          description: "The same source was already accrued for this employment with the same request; the original is returned (`replayed: true`)."
+          description: "The same source was already accrued for this employment with the same request; the original's masked receipt is returned (`replayed: true`)."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HrCommissionAccrualCreated"
         "201":
-          description: A new accrual, status `pending`.
+          description: The masked receipt of a new accrual, status `pending`.
           content:
             application/json:
               schema:
@@ -31753,7 +32165,7 @@ paths:
               additionalProperties: false
       responses:
         "200":
-          description: The accrual after the transition.
+          description: The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit.
           content:
             application/json:
               schema:
@@ -31764,7 +32176,7 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/HrCommissionAccrual"
+                    $ref: "#/components/schemas/HrCommissionAccrualMutationReceipt"
                   meta:
                     type: object
         "400":
@@ -31813,7 +32225,7 @@ paths:
               $ref: "#/components/schemas/HrCommissionAccrualPayInput"
       responses:
         "200":
-          description: The accrual after the transition.
+          description: The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit.
           content:
             application/json:
               schema:
@@ -31824,7 +32236,7 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/HrCommissionAccrual"
+                    $ref: "#/components/schemas/HrCommissionAccrualMutationReceipt"
                   meta:
                     type: object
         "400":
@@ -31874,7 +32286,7 @@ paths:
               additionalProperties: false
       responses:
         "200":
-          description: The accrual after the transition.
+          description: The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit.
           content:
             application/json:
               schema:
@@ -31885,7 +32297,7 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/HrCommissionAccrual"
+                    $ref: "#/components/schemas/HrCommissionAccrualMutationReceipt"
                   meta:
                     type: object
         "400":
@@ -31934,7 +32346,7 @@ paths:
               $ref: "#/components/schemas/HrCommissionAccrualVoidInput"
       responses:
         "200":
-          description: The accrual after the transition.
+          description: The MASKED receipt of the accrual after the transition (no amount, beneficiary, source reference or payment reference). Read the full values from `GET /api/v1/hr-commission/accruals/{id}`, which records a sensitive-read audit.
           content:
             application/json:
               schema:
@@ -31945,7 +32357,7 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/HrCommissionAccrual"
+                    $ref: "#/components/schemas/HrCommissionAccrualMutationReceipt"
                   meta:
                     type: object
         "400":
@@ -38179,8 +38591,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NewsletterNeutralResult"
+              examples:
+                neutral:
+                  summary: The ONE body this endpoint answers with, whether the address is new, already active, suppressed, or the host resolves to no tenant. A client cannot tell the outcomes apart, and neither can this example.
+                  value:
+                    success: true
+                    data:
+                      message: If that address can be subscribed, a confirmation email is on its way.
+                    meta: {}
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Validation error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                validation_error:
+                  summary: "`VALIDATION_ERROR`"
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: A valid email address is required.
+                      details:
+                        - field: email
+                          message: email is not an address.
+                    meta:
+                      correlationId: example-correlation-err
         "429":
           description: Too many subscription requests from this source (`RATE_LIMITED`).
           headers:
@@ -38190,6 +38627,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                rate_limited:
+                  summary: The per-IP limiter refused the request. Carries a `Retry-After` header.
+                  value:
+                    success: false
+                    error:
+                      code: RATE_LIMITED
+                      message: Too many subscription requests from this source. Try again later.
+                    meta: {}
   /api/v1/newsletter/subscribers/{id}/suppress:
     post:
       operationId: newsletterSubscriberSuppress
@@ -40555,6 +41001,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/omnichannel-inbox/conversations/{id}/eligible-assignees:
+    get:
+      operationId: listOmnichannelInboxEligibleAssignees
+      tags:
+        - Omnichannel Inbox
+      summary: List the staff who could be assigned a conversation
+      description: "Requires `omnichannel_inbox.conversations.assign`, a signed-in person and visibility of the conversation (business scope); unknown, foreign and invisible are one `404`. Returns ONLY people who pass the assignment rule (an active person holding `conversations.update` on a tenant-wide grant and, if scope-confined, covering the conversation's business scope or an ancestor), so it is never a staff directory: an ineligible colleague is absent, exactly like one who does not exist. A withdrawn customer's conversation yields an empty list. Keyset-paginated by display name; the items carry a display name and the tenant user id and nothing else. The assignment endpoint re-checks eligibility at write time."
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 400
+      responses:
+        "200":
+          description: One page of eligible assignees.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmnichannelInboxEligibleAssigneeList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/omnichannel-inbox/conversations/{id}/responses:
     post:
       operationId: recordOmnichannelInboxResponse
@@ -46205,6 +46693,18 @@ paths:
                 turnstileToken:
                   type: string
                   description: "Cloudflare Turnstile response token (Issue #186). Required only on a full-online deployment where Turnstile is enabled; absent and ignored on every LAN/offline deployment. Verified server-side before the tenant/owner bootstrap."
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
       responses:
         "200":
           description: Tenant bootstrapped.
@@ -51512,7 +52012,7 @@ paths:
       tags:
         - Website Engagement
       summary: Create a website source (token shown once)
-      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`); a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same)."
+      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`), sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same)."
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -51738,7 +52238,7 @@ paths:
       tags:
         - Website Engagement
       summary: Rotate a source's token (shown once)
-      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`); a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`)."
+      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`), which is sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`)."
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -55338,12 +55838,60 @@ components:
             message:
               description: Present only when outcome is "rejected" — a human-readable reason no redirect was created.
               type: string
+    BlogPostFeedItem:
+      description: "One element of `GET /api/v1/blog/posts?view=full`: a `BlogPost` whose feed fields are GUARANTEED present (`BlogPost` alone cannot say so, because the lifecycle responses share it and do not carry them). `listBlogPostsFullPage` builds every row from the same projection as the detail endpoint plus `termIds`, `institutionIds` and `authorByline`; `null` and `[]` are values, never a missing key."
+      allOf:
+        - $ref: "#/components/schemas/BlogPost"
+        - type: object
+          required:
+            - authorTenantUserId
+            - excerpt
+            - contentJson
+            - contentText
+            - bodyPortableText
+            - featuredMediaId
+            - seoImageMediaId
+            - seoTitle
+            - metaDescription
+            - canonicalUrl
+            - translationGroupId
+            - autoInternalTagLinksDisabled
+            - regionCode
+            - publishedAt
+            - scheduledAt
+            - unpublishAt
+            - termIds
+            - institutionIds
+            - authorByline
+          properties:
+            authorTenantUserId: {}
+            excerpt: {}
+            contentJson: {}
+            contentText: {}
+            bodyPortableText: {}
+            featuredMediaId: {}
+            seoImageMediaId: {}
+            seoTitle: {}
+            metaDescription: {}
+            canonicalUrl: {}
+            translationGroupId: {}
+            autoInternalTagLinksDisabled: {}
+            regionCode: {}
+            publishedAt: {}
+            scheduledAt: {}
+            unpublishAt: {}
+            termIds: {}
+            institutionIds: {}
+            authorByline: {}
     BlogPostSummary:
       type: object
       description: |
         What the LIST endpoint returns by default — deliberately not a `BlogPost`.
 
         It exists as its own schema because the list used to be documented as returning `BlogPost`, and it never did: no `contentJson`, `excerpt`, `metaDescription`, `canonicalUrl`, or `translationGroupId`. A client that trusted the document read those as `undefined` and published a site with empty articles, with nothing failing. Ask for `?view=full` to get `BlogPost`.
+
+        `additionalProperties: false` is deliberate and truthful: `toBlogPostSummary` copies exactly these ten fields. It is also what keeps the list's `oneOf` exclusive — without it a full post would satisfy this schema as well and match both branches.
+      additionalProperties: false
       required:
         - id
         - tenantId
@@ -55352,6 +55900,7 @@ components:
         - status
         - visibility
         - locale
+        - publishedAt
         - createdAt
         - updatedAt
       properties:
@@ -56212,6 +56761,14 @@ components:
         effective:
           description: What is in force (the tenant value, or the module default where it is null).
           type: object
+          required:
+            - defaultHoldSeconds
+            - maxHoldSeconds
+            - maxActiveHoldsPerCustomer
+            - maxActiveHoldsPerTenant
+            - minLeadSeconds
+            - maxHorizonDays
+            - noShowGraceSeconds
           properties:
             defaultHoldSeconds:
               type: integer
@@ -68681,7 +69238,7 @@ components:
             replayed:
               type: boolean
             accrual:
-              $ref: "#/components/schemas/HrCommissionAccrual"
+              $ref: "#/components/schemas/HrCommissionAccrualMutationReceipt"
         meta:
           type: object
     HrCommissionAccrualCreateInput:
@@ -68741,6 +69298,63 @@ components:
           type: string
           format: date
           description: The sale's civil date in the tenant's own time, derived by the caller; within one day of the UTC date of `occurredAt`. Selects the rule version.
+    HrCommissionAccrualMutationReceipt:
+      description: "The MASKED shape a transition (`approve`, `release`, `pay`, `void`) answers with (Issue #1095). It confirms the status edge and carries NO earnings, beneficiary, source reference or payment reference, because a mutation records no sensitive-read audit. The full `HrCommissionAccrual` is only returned by the audited read endpoints."
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - masked
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/HrCommissionAccrualStatus"
+        currencyCode:
+          type: string
+        ruleKey:
+          type: string
+        ruleVersion:
+          type: integer
+          minimum: 1
+        sourceType:
+          type: string
+        calculation:
+          type: string
+          enum:
+            - percent
+            - fixed
+        occurredOn:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        releasedAt:
+          type: string
+          format: date-time
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        voidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        voidReasonCode:
+          type: string
+          nullable: true
+        masked:
+          type: boolean
+          enum:
+            - true
     HrCommissionAccrualPayInput:
       type: object
       additionalProperties: false
@@ -71387,6 +72001,9 @@ components:
           type: integer
     NewsletterNeutralResult:
       type: object
+      required:
+        - success
+        - data
       properties:
         success:
           type: boolean
@@ -71394,6 +72011,8 @@ components:
             - true
         data:
           type: object
+          required:
+            - message
           properties:
             message:
               type: string
@@ -71943,6 +72562,34 @@ components:
                 - recorded
             conversation:
               $ref: "#/components/schemas/OmnichannelInboxConversation"
+        meta:
+          type: object
+    OmnichannelInboxEligibleAssigneeList:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  tenantUserId:
+                    type: string
+                    format: uuid
+                  displayName:
+                    type: string
+                required:
+                  - tenantUserId
+                  - displayName
+            nextCursor:
+              type: string
+              nullable: true
         meta:
           type: object
     OmnichannelInboxProgressChange:

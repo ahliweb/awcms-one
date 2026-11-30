@@ -21,7 +21,7 @@ Sebagai template yang di-ship, base menyediakan **modul fondasi reusable + kontr
 modul domain ERP (finance, inventory, procurement, manufacturing, hr-payroll, dst.)
 **ditambahkan langsung di `src/modules/` template ini** saat dipakai, bukan di repo
 ekstensi/turunan terpisah (jalur aplikasi-turunan DIHAPUS — lihat §Komposisi modul di
-bawah). Repo ini punya **41 modul terdaftar**, migration `sql/001-sql/415` plus milik modul `commerce` sendiri yang dicadangkan di `sql/901` sampai `sql/999`, RLS
+bawah). Repo ini punya **41 modul terdaftar**, migration `sql/001-sql/432` plus milik modul `commerce` sendiri yang dicadangkan di `sql/901` sampai `sql/999`, RLS
 `FORCE` di seluruh tabel tenant-scoped, pemisahan role database, dan admin UI read+write
 (Issue #166, #171). Dokumen ini menjelaskan apa yang **ada di kode saat ini**. Untuk detail
 per modul, lihat `README.md` masing-masing di `src/modules/<module>/`.

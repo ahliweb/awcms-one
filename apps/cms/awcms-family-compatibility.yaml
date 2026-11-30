@@ -52,6 +52,10 @@ family:
 # FAMILY_OWNED_CONTRACT_VERSIONS in src/modules/_shared/family-contract.ts and
 # given teeth by a SEMANTIC contract test that goes RED if the control drifts.
 contracts:
+  # 4.8.0 sejak Issue #1353: field opsional `publicFormChallengeProviders`
+  # DITAMBAHKAN (penambahan murni, jadi MINOR). Seam captcha form pra-sesi;
+  # Turnstile menjadi provider pertama yang dideklarasikan `identity-access`.
+  #
   # 4.7.0 sejak ADR-0164 (Issue #1277): field opsional `emailTemplateCategories`
   # dan `whatsappTemplates` DITAMBAHKAN (penambahan murni, jadi MINOR). Kategori
   # e-mail turunan dan template WhatsApp kini dideklarasikan descriptor modul
@@ -140,7 +144,7 @@ contracts:
   # DIHAPUS dari union `ModuleDeploymentProfile` — union yang menyempit adalah
   # penarikan kemampuan, jadi MAJOR (preseden 2.0.0, yang menghapus tipe
   # ekspor). Nilai ini di-cross-check gerbang terhadap MODULE_CONTRACT_VERSION.
-  moduleDescriptorContractVersion: "4.7.0"
+  moduleDescriptorContractVersion: "4.8.0"
   # Per-capability port SemVer for capabilities OWNED BY A BASE MODULE (matches
   # CAPABILITY_CONTRACT_VERSIONS). Only capabilities whose owning module actually
   # ships in this base belong here. `party_directory` is owned by the base
@@ -180,8 +184,10 @@ contracts:
     # (#951) and bound by a downstream sale-attribution adapter at its own
     # composition root. 1.1.0 since #1109: `void` (reverse an accrual by source
     # identity) was ADDED to the port (MINOR). The key is declared here for the
-    # first time; 1.0.0 was the accrue-only shape.
-    commission_accrual: "1.1.0"
+    # first time; 1.0.0 was the accrue-only shape. 2.0.0 since #1095 (MAJOR): the
+    # record the port returns is MASKED; `amount` and `employmentId` were removed
+    # (the port performs no sensitive-read audit).
+    commission_accrual: "2.0.0"
     # commission_intake is owned (provided) by the base `hr_commission` module
     # (#1189, ADR-0147): the port an event-driven consumer running as
     # `awcms_worker` submits a commission request through, because the worker may
@@ -262,13 +268,13 @@ contracts:
 stack:
   bun:
     packageManager:
-      declared: "1.4.4"
+      declared: "1.4.5"
       source: package.json packageManager
     engines:
       declared: ">=1.3.0"
       source: package.json engines.bun
     ci:
-      declared: "1.4.4"
+      declared: "1.4.5"
       source: .github/workflows/ci.yml setup-bun bun-version (current pin)
     ciMinimum:
       declared: "1.3.0"
