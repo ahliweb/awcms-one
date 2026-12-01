@@ -18,10 +18,11 @@
  *     every rejection case below is a security assertion rather than a
  *     tidiness one.
  */
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { removeTempTree } from "../../../tests/support/temp-tree.mjs";
 import path from "node:path";
 
 import {
@@ -31,9 +32,16 @@ import {
 } from "../src/lib/csp-asal-media";
 import { CSP, buildCsp, readCspOrigins } from "../server/penyaji.mjs";
 
+/** Every fixture directory is removed after the file (issue #593). */
+const FIXTURE_DIRS: string[] = [];
+afterAll(() => {
+  while (FIXTURE_DIRS.length) removeTempTree(FIXTURE_DIRS.pop()!);
+});
+
 /** Shared by `readCspOrigins` and the `frame-src` describe block below. */
 function fixtureDir(contents?: string): URL {
   const dir = mkdtempSync(path.join(tmpdir(), "awcms-one-csp-"));
+  FIXTURE_DIRS.push(dir);
   if (contents !== undefined) {
     writeFileSync(path.join(dir, "csp.json"), contents, "utf8");
   }

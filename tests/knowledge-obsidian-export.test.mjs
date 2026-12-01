@@ -9,8 +9,9 @@
  * `graphify` binary technique as `tests/knowledge-no-subtree-write.test.mjs`
  * (see that file for why: CI has no Python toolchain to run the real one).
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -20,7 +21,7 @@ const EXPORT_SCRIPT = join(REPO_ROOT, "tools/knowledge-obsidian-export.mjs");
 /** @type {string[]} */
 const cleanup = [];
 afterEach(() => {
-  while (cleanup.length) rmSync(cleanup.pop(), { recursive: true, force: true });
+  while (cleanup.length) removeTempTree(cleanup.pop());
 });
 
 function write(path, content) {

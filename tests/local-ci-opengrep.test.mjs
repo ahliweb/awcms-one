@@ -9,10 +9,11 @@
  * (ADR-0062: the binary's cosign signature is verified, on a download and on a
  * cache hit without a matching verification record).
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterAll, beforeAll, describe, test } from "bun:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { periksaSpek } from "../tools/ci/l1/verifikasi-tanda-tangan.ts";
@@ -148,7 +149,7 @@ describe("verified download (ensureOpengrepCli)", () => {
 
   afterAll(() => {
     server.stop(true);
-    rmSync(state, { recursive: true, force: true });
+    removeTempTree(state);
   });
 
   const exe = () => join(opengrepCacheDir(state), "opengrep");
@@ -213,7 +214,7 @@ describe("verified download (ensureOpengrepCli)", () => {
       );
       assert.deepEqual(readdirSync(opengrepCacheDir(empty)), []);
     } finally {
-      rmSync(empty, { recursive: true, force: true });
+      removeTempTree(empty);
     }
   });
 });
@@ -255,7 +256,7 @@ describe("OpenGrep signature verification (ensureOpengrepCli, no network)", () =
   });
   afterAll(() => {
     server.stop(true);
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs) removeTempTree(dir);
   });
 
   /** A state root holding a cached binary, optionally with a verification record already beside it. */
