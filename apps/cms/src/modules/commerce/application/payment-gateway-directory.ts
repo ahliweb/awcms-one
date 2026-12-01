@@ -46,7 +46,11 @@ import {
   gatewaySessionStatusesThatMayMoveTo,
   isGatewaySessionStatus
 } from "../domain/payment-session-status";
-import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
+import type {
+  PaymentGatewayFetchedStatus,
+  PaymentGatewayProvider
+} from "../domain/payment-gateway-provider";
+import { recordAuditEvent } from "../../logging/application/audit-log";
 import { requireCustomerSession } from "./customer-session-auth";
 import {
   failPendingGatewayAllocation,
@@ -103,6 +107,27 @@ export type CreateGatewaySessionOutcome =
    * before another can be created.
    */
   | { kind: "session_in_progress" }
+  /**
+   * Issue #569 — the provider is already holding a PAID (or refunded)
+   * transaction under a reference this deployment never managed to store: the
+   * acknowledgement of an earlier `createSession` was lost, so no session row
+   * exists for it. No new session is created, because offering a second
+   * payment page for an order that may already be paid invites the shopper to
+   * pay twice, and that is a worse defect than the one being fixed.
+   *
+   * It claims NO ledger fact, and its name says so. Nothing here can credit
+   * that money: there is no session row for the reference, so the webhook route
+   * answers `ignored` (`findGatewaySessionByProviderRef` → `null`) and the
+   * reconcile job has no row to scan. Writing money from a shopper's request
+   * was never approved, and ADR-0059 D2 forbids guessing
+   * ("An unknown outcome is settled by reconciliation … or by a human"). So it
+   * is reported, audited with the reference, and settled by a human.
+   */
+  | {
+      kind: "payment_awaiting_reconciliation";
+      providerRef: string;
+      providerStatus: "paid" | "refunded";
+    }
   | { kind: "gateway_unavailable" };
 
 type OrderRow = {
@@ -330,6 +355,87 @@ async function validateAndCheckReuse(
 }
 
 /**
+ * Issue #569 — how many references the probe loop will step over before it
+ * gives up. Small on purpose: each step is a provider round trip inside the
+ * shopper's own request, and more than a couple of orphaned references for one
+ * order is a condition another attempt will not fix. Reaching the bound answers
+ * `gateway_unavailable`, the same as an unanswered probe.
+ */
+const MAX_ORPHAN_PROBES = 3;
+
+type FreeAttempt =
+  | { kind: "free"; attempt: number }
+  | { kind: "settled"; providerRef: string; status: "paid" | "refunded" }
+  | { kind: "unknown" };
+
+/**
+ * Issue #569 — the lowest attempt number at or above `from` whose reference the
+ * provider is not already holding.
+ *
+ * `countPriorAttempts` derives the attempt from STORED session rows, so an
+ * earlier create whose acknowledgement was lost left the attempt where it was
+ * while the provider kept the reference. A provider that refuses a repeated
+ * order id (Midtrans Snap: "order_id has already been taken") then refuses
+ * every retry for ever, and the order can never obtain a session again — the
+ * liveness defect of test "A2c".
+ *
+ * What each answer means here, and why phase 1 of this issue had to land first:
+ *
+ *   - `unknown_reference` — the provider does not hold it. FREE, and this is
+ *     the answer every ordinary first create gets. Before phase 1 this arrived
+ *     either as `pending` (so the loop would have advanced the attempt on every
+ *     create, for ever) or as a thrown error that also tripped the circuit
+ *     breaker (so every create would have answered `gateway_unavailable`).
+ *     Neither could be told from a real orphan, which is why this loop could
+ *     not exist before.
+ *   - `pending` — the provider holds it, unpaid: an orphan. That number is
+ *     spent; try the next.
+ *   - `expired` / `failed` — the provider has finished with it, so the number is
+ *     reusable. This is what keeps an ordinary retry from burning attempts.
+ *   - `paid` / `refunded` — money. Stop; the caller reports it.
+ *   - a thrown error — unknown. Stop WITHOUT advancing: see the call site.
+ *
+ * Runs with no transaction open, and makes no call at all for an adapter
+ * without `referenceFor`.
+ */
+async function findFreeAttempt(
+  provider: PaymentGatewayProvider,
+  orderCode: string,
+  from: number
+): Promise<FreeAttempt> {
+  if (!provider.referenceFor) return { kind: "free", attempt: from };
+
+  let attempt = from;
+  for (let probe = 0; probe < MAX_ORPHAN_PROBES; probe += 1) {
+    const providerRef = provider.referenceFor(orderCode, attempt);
+    if (providerRef === null) return { kind: "free", attempt };
+
+    let status: PaymentGatewayFetchedStatus;
+    try {
+      status = (await provider.fetchStatus(providerRef)).status;
+    } catch {
+      return { kind: "unknown" };
+    }
+
+    switch (status) {
+      case "unknown_reference":
+      case "expired":
+      case "failed":
+        return { kind: "free", attempt };
+      case "paid":
+      case "refunded":
+        return { kind: "settled", providerRef, status };
+      case "pending":
+        attempt += 1;
+        break;
+    }
+  }
+
+  // Too many orphaned references for one order to walk past inside a request.
+  return { kind: "unknown" };
+}
+
+/**
  * `createGatewaySession(sql, tenantId, orderCode, auth)` — contract #106's
  * own signature. `provider` is resolved by the caller (the route), not this
  * function, so a `503 GATEWAY_UNAVAILABLE` (no provider configured at all)
@@ -368,13 +474,63 @@ export async function createGatewaySession(
     return { kind: "reused", session: toRecord(validated.session) };
   }
 
+  // -- Step past references the provider already holds (Issue #569). --------
+  //
+  // Asked BEFORE the create, with no transaction open. It runs even for the
+  // first attempt, because the defect is precisely that `countPriorAttempts`
+  // reads 0 while the provider is holding `${orderCode}-1`.
+  const attempt = await findFreeAttempt(
+    provider,
+    validated.orderCode,
+    validated.attempt
+  );
+
+  if (attempt.kind === "settled") {
+    // A payment appears to exist for this order under a reference nothing here
+    // can settle. No second payment page, and no money is written from this
+    // request path (never approved; ADR-0059 D2 forbids guessing). One audit
+    // row carries the reference, so an operator has a surface to work from.
+    await withTenantOrThrow(sql, tenantId, async (tx) => {
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: undefined,
+        moduleKey: "commerce",
+        action: "update",
+        resourceType: "order",
+        resourceId: validated.orderId,
+        message: `Gateway session NOT created for order ${validated.orderCode}: ${providerKey} already reports '${attempt.status}' for reference ${attempt.providerRef}, which this deployment holds no session row for (a lost createSession acknowledgement). The payment awaits manual settlement; no money was recorded.`,
+        attributes: {
+          orderCode: validated.orderCode,
+          provider: providerKey,
+          providerRef: attempt.providerRef,
+          providerStatus: attempt.status,
+          reason: "orphaned_provider_reference"
+        }
+      });
+    });
+
+    return {
+      kind: "payment_awaiting_reconciliation",
+      providerRef: attempt.providerRef,
+      providerStatus: attempt.status
+    };
+  }
+
+  if (attempt.kind === "unknown") {
+    // A probe this deployment could not complete, or too many orphans to walk
+    // past. The attempt is NOT advanced: minting a new reference while the
+    // provider may still be holding the old one is how a shopper ends up with
+    // two live payment pages for one order.
+    return { kind: "gateway_unavailable" };
+  }
+
   // -- Provider call — NO transaction open (ADR-0006/0010/ADR-0017 D1). ----
   const breaker = getProviderCircuitBreaker(`commerce-${providerKey}`);
   let created: Awaited<ReturnType<PaymentGatewayProvider["createSession"]>>;
   try {
     created = await provider.createSession({
       orderCode: validated.orderCode,
-      attempt: validated.attempt,
+      attempt: attempt.attempt,
       grossAmount: validated.expectedAmount,
       customerName: validated.customerName,
       customerPhone: validated.customerPhone,

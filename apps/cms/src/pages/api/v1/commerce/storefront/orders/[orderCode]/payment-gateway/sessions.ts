@@ -263,6 +263,30 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
     );
   }
 
+  if (result.kind === "payment_awaiting_reconciliation") {
+    // Issue #569: the provider already reports a paid (or refunded)
+    // transaction for this order under a reference this deployment holds no
+    // session row for — an earlier create whose acknowledgement was lost. No
+    // second payment page is offered, because that would invite paying twice.
+    //
+    // The wording says what is actually true: a payment APPEARS to exist and
+    // is awaiting manual settlement. It is deliberately not phrased as money
+    // received — nothing here can credit it (no session row means the webhook
+    // route answers `ignored` and the reconcile job has no row to scan), so an
+    // operator settles it from the audit entry this outcome wrote.
+    return fail(
+      409,
+      "PAYMENT_AWAITING_RECONCILIATION",
+      "A payment for this order already appears to exist at the payment provider and is awaiting manual settlement. No new payment session was created; please contact the store rather than paying again.",
+      {},
+      {
+        providerRef: result.providerRef,
+        providerStatus: result.providerStatus
+      },
+      corsHeaders
+    );
+  }
+
   if (result.kind === "gateway_unavailable") {
     return fail(
       503,

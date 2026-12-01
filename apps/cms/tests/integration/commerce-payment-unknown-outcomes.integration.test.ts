@@ -17,6 +17,8 @@
  *
  *   createSession   timeout BEFORE acceptance ........ "A1"
  *                   timeout AFTER acceptance / lost ack  "A2" (+ A2b retry)
+ *                   the orphan is stepped past ....... "A2c" (issue #569)
+ *                   the orphan was PAID .............. "A2d" (issue #569)
  *                   429 / 5xx / malformed ............ "A3"
  *                   duplicate concurrent requests .... "A4", "A4b"
  *                   money lands while the call is in flight "A5"
@@ -481,15 +483,26 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(await legs(orderId)).toEqual([]);
       expect((await orderRow(orderId)).status).toBe("pending_payment");
 
-      // A provider that rejects a repeated order_id (Midtrans Snap): the retry
-      // is refused, still no second provider session, still nothing stored.
-      expect((await create(orderCode, gateway)).kind).toBe(
-        "gateway_unavailable"
+      // Issue #569: the retry now WORKS against a provider that rejects a
+      // repeated order_id (Midtrans Snap). It asks the provider which
+      // references it is holding, finds `${orderCode}-1` pending, and asks for
+      // the next attempt instead of being refused for ever. A2c states that
+      // liveness property on its own; what matters here is that the attempt
+      // ADVANCED, which it could not do while it was derived from stored rows.
+      expect((await create(orderCode, gateway)).kind).toBe("created");
+      expect(gateway.calls.createSession.map((c) => c.attempt)).toEqual([1, 2]);
+      expect(await sessionsOf(orderId)).toHaveLength(1);
+      expect((await sessionsOf(orderId))[0]!.provider_ref).toBe(
+        `${orderCode}-2`
       );
-      expect(gateway.sessions.size).toBe(1);
-      expect(gateway.calls.createSession.map((c) => c.attempt)).toEqual([1, 1]);
-      expect(await sessionsOf(orderId)).toEqual([]);
-      expect(await legs(orderId)).toEqual([]);
+      // The orphan is left alone at the provider: never stored, never credited.
+      // Nobody can reach it either - its redirect URL was in the response that
+      // was lost - and it will lapse at the provider on its own expiry.
+      expect([...gateway.sessions.keys()].sort()).toEqual([
+        `${orderCode}-1`,
+        `${orderCode}-2`
+      ]);
+      expect(succeededCredits(await legs(orderId))).toHaveLength(0);
     });
 
     test("A2b the same retry against a provider that is idempotent on order_id converges on one session and one pending leg", async () => {
@@ -505,7 +518,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       );
       const retry = await create(orderCode, gateway);
       expect(retry.kind).toBe("created");
-      expect(gateway.sessions.size).toBe(1);
+      // Issue #569: the retry no longer DEPENDS on the provider being
+      // idempotent on order_id. It steps past the orphan either way, so this
+      // provider behaves exactly like the one that rejects a repeat (A2), and
+      // the orphan stays at the provider rather than being reused.
+      expect(gateway.sessions.size).toBe(2);
       expect(await sessionsOf(orderId)).toHaveLength(1);
       expect(await legs(orderId)).toHaveLength(1);
       // And a third call reuses the stored session without touching the provider.
@@ -514,9 +531,82 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(gateway.calls.createSession).toHaveLength(calls);
     });
 
-    test.todo(
-      "A2c LIVENESS: after a lost acknowledgement against a provider that rejects a repeated order_id, the order can never obtain a session (attempt is derived from stored rows, so it never advances) - needs an operator-visible 'unknown session' state or a provider status lookup before retry"
-    );
+    test("A2c LIVENESS: after a lost acknowledgement against a provider that rejects a repeated order_id, the order still obtains a working session (Issue #569)", async () => {
+      // The defect this replaces: `countPriorAttempts` derives the attempt from
+      // STORED session rows, and a lost acknowledgement stores none, so the
+      // attempt stayed at 1 while the provider kept `${orderCode}-1`. Midtrans
+      // Snap refuses a repeated order_id, so EVERY retry was refused and the
+      // order could never be paid by gateway again - permanently, not until
+      // some timeout.
+      const gateway = new FakePaymentGateway().script(
+        "createSession",
+        "lost_ack"
+      );
+      expect(gateway.duplicateOrderId).toBe("reject"); // the Midtrans behaviour
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+
+      expect((await create(orderCode, gateway)).kind).toBe(
+        "gateway_unavailable"
+      );
+      expect(await sessionsOf(orderId)).toEqual([]);
+
+      // The shopper tries again, and gets a usable payment page.
+      const retry = await create(orderCode, gateway);
+      expect(retry.kind).toBe("created");
+      if (retry.kind !== "created") throw new Error("unreachable");
+      expect(retry.session.redirectUrl).toContain(`${orderCode}-2`);
+
+      // Exactly one live session and one pending leg: stepping past the orphan
+      // did not duplicate the order's own state.
+      const live = (await sessionsOf(orderId)).filter((s) =>
+        ["created", "pending"].includes(s.status)
+      );
+      expect(live).toHaveLength(1);
+      expect(await legs(orderId)).toHaveLength(1);
+      expect(succeededCredits(await legs(orderId))).toHaveLength(0);
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+
+      // And the probe is what made it possible: the provider was asked about
+      // the reference it was holding before a new one was requested.
+      expect(gateway.calls.fetchStatus).toContain(`${orderCode}-1`);
+    });
+
+    test("A2d a lost acknowledgement whose orphan the provider reports PAID refuses a second payment page, and says so (Issue #569)", async () => {
+      const gateway = new FakePaymentGateway().script(
+        "createSession",
+        "lost_ack"
+      );
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      expect((await create(orderCode, gateway)).kind).toBe(
+        "gateway_unavailable"
+      );
+      // The shopper had in fact paid the page the provider minted before the
+      // acknowledgement was lost.
+      gateway.setProviderStatus(`${orderCode}-1`, "paid", "10000.00");
+
+      const second = await create(orderCode, gateway);
+      expect(second).toEqual({
+        kind: "payment_awaiting_reconciliation",
+        providerRef: `${orderCode}-1`,
+        providerStatus: "paid"
+      });
+      // No second payment page, and NO money claimed: nothing here can credit a
+      // reference with no session row, so the outcome reports and audits it
+      // instead of pretending the ledger knows.
+      expect(await sessionsOf(orderId)).toEqual([]);
+      expect(await legs(orderId)).toEqual([]);
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+      expect(gateway.sessions.size).toBe(1);
+
+      const audited = (await inTenant(
+        TENANT_A,
+        (tx) =>
+          tx`SELECT count(*)::int AS n FROM awcms_audit_events
+             WHERE tenant_id = ${TENANT_A} AND resource_id = ${orderId}
+               AND message LIKE '%awaits manual settlement%'`
+      )) as { n: number }[];
+      expect(audited[0]!.n).toBe(1);
+    });
 
     for (const fault of ["http429", "http500", "malformed"] as const) {
       test(`A3 ${fault}: gateway_unavailable, nothing persisted; a malformed answer after acceptance still leaves no leg; the retry works`, async () => {
@@ -1071,9 +1161,13 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(crossWebhook).toEqual({ kind: "ignored" });
 
       await ageSessions(TENANT_A);
+      // Issue #569: the session create above now probes the provider once, so
+      // the assertion is that tenant B's tick adds NO call of its own — the
+      // same statement as the `toHaveLength(0)` it replaces.
+      const callsBefore = gateway.calls.fetchStatus.length;
       const crossTick = await reconcile(gateway, undefined, TENANT_B);
       expect(crossTick.checked).toBe(0);
-      expect(gateway.calls.fetchStatus).toHaveLength(0);
+      expect(gateway.calls.fetchStatus).toHaveLength(callsBefore);
       expect(
         await reconcileOneOrderPaymentSession(
           getRuntimeSql(),
