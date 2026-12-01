@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](research-commerce-bounded-contexts.md)
 
-<!-- i18n-source-hash: sha256:13190286d0c7f05f6a245648ee8a77ec7a2a2eac9e78a4221ef2d06d35a4a9e5 -->
+<!-- i18n-source-hash: sha256:9905fe68d21338ea043998c00afcd728619e879561b052a009c7db2321f8eaee -->
 
 # Bounded context commerce dan kecocokan arsitektur upstream — riset
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](research-ai-assisted-design-evidence-2026-11-28.md)
 
-<!-- i18n-source-hash: sha256:5a5c3ffea2c7e80bf37c8fe8a88cc0aeee568db34a67263767d2ba84dfed4a57 -->
+<!-- i18n-source-hash: sha256:0d84e003bdaa8de83614f10ae13db428b71c12cea713875e480d2f619272e658 -->
 
 # Bukti desain dan spesifikasi berbantuan AI — template multi-profil yang dapat dipakai ulang
 
