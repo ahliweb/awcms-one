@@ -2,21 +2,34 @@
  * runners/security.ts — the `local-ci/security` leg, in place of
  * `.github/workflows/codeql.yml`.
  *
- * Three checks: a SAST scan with OpenGrep (JS/TS, rules vendored at a pinned
+ * Four checks: a SAST scan with OpenGrep (JS/TS, rules vendored at a pinned
  * commit, see `lib/opengrep-cli.ts`), gitleaks (a container image pinned BY
- * DIGEST, never a moving tag), and `bun audit`. CodeQL is NOT used and must not
- * be reintroduced here (ADR-0060; internal cross-portfolio standard DL-098).
+ * DIGEST, never a moving tag), `bun audit`, and the per-ecosystem L1 layer
+ * (OSV-Scanner, zizmor, actionlint, hadolint, ShellCheck, plus Bandit and
+ * PHPStan when the tree tracks Python or PHP; see `lib/l1-layer.ts` and
+ * `tools/ci/l1/`). CodeQL is NOT used and must not be reintroduced here
+ * (ADR-0060; internal cross-portfolio standard DL-098; the L1 layer is
+ * ADR-0062 and internal cross-portfolio standard DL-122).
  * Fails closed when the scanner cannot be fetched/verified, exits non-zero,
  * reports an engine error, produces no report, or scans zero files; fails on
  * any ERROR-severity finding not in `tools/ci/security-baseline.json`
  * (ruleId + path); and fails while the one-time adoption baseline has not been
  * generated (`lib/sast-baseline.ts`).
  *
- * Every subprocess step (the OpenGrep scan, gitleaks, `bun audit`) runs under
- * a wall-clock budget (`stepBudgetMs`, issue #532): a step that outlives it has
- * its whole process group terminated and fails the leg. The one-time download
- * of the pinned OpenGrep binary is not a subprocess; it carries its own fetch
- * timeout in `lib/opengrep-cli.ts`.
+ * Every subprocess step (the OpenGrep scan, gitleaks, `bun audit`, each L1
+ * step) runs under a wall-clock budget (`stepBudgetMs`, issue #532): a step
+ * that outlives it has its whole process group terminated and fails the leg.
+ * The one-time download of the pinned OpenGrep binary is not a subprocess; it
+ * carries its own fetch timeout in `lib/opengrep-cli.ts`. That binary is also
+ * signature-verified (cosign, exact signer identity, transparency log checked)
+ * and the decision is written to `opengrep-verification.log` in the evidence
+ * directory; a rejected signature fails the leg closed.
+ *
+ * The L1 layer runs last, after `bun audit`: any exit other than 0 (1 = gate
+ * failed, 2 = tool error) fails the leg. Its temporary OSV snapshot is removed
+ * in a `finally` (DL-062); its summary `l1/ringkasan-l1.json` stays in the
+ * evidence. A Betterleaks pilot then runs over the tree, informational only:
+ * its count goes into the leg summary and its failure never fails the leg.
  *
  * ## Honest blind spots — this is not CodeQL- or GHAS-equivalent
  *
@@ -27,6 +40,14 @@
  *     pinned snapshot, no updates until deliberately bumped). Rule quality is
  *     uneven and some rules target frameworks this repo does not use.
  *   - `.astro` files are not scanned (the same limit CodeQL had); JS/TS only.
+ *   - L1 checks only what the tree tracks: Dockerfiles, shell scripts and the
+ *     lockfiles OSV-Scanner supports today. The OSV snapshot is dated, not
+ *     signed by its source, and only critical or high advisories that already
+ *     have a fix block (no tier below). Bandit and PHPStan have nothing to scan
+ *     in this tree. There are no root `.github/workflows/` (ADR-0021), so
+ *     zizmor and actionlint find nothing to check; `apps/cms`'s own workflows
+ *     are not scanned. ShellCheck and hadolint warnings, and Betterleaks
+ *     findings, are reported, not gated.
  *   - Only ERROR findings block; WARNING/INFO ones are counted and kept in the
  *     evidence report, not gated.
  *   - No GitHub code-scanning upload and no alert lifecycle: the scan result
@@ -37,6 +58,7 @@ import { join } from "node:path";
 import { loadAuditIgnoreArgs } from "../lib/audit-exceptions.ts";
 import { partitionBlockingFindings, parseBaseline } from "../lib/baseline.ts";
 import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
+import { runBetterleaksPilot, runL1Layer } from "../lib/l1-layer.ts";
 import { SAST_BASELINE_PATH, ensureOpengrepCli, opengrepScanArgs, opengrepScanEnv } from "../lib/opengrep-cli.ts";
 import { parseOpengrepReport } from "../lib/opengrep-json.ts";
 import { adoptionBaselinePending } from "../lib/sast-baseline.ts";
@@ -56,12 +78,20 @@ export async function runSecurityLeg(
   const root = stateRoot();
 
   // ---- 1. SAST (OpenGrep) ------------------------------------------------
+  // The binary's sha256 AND signature decisions go to the evidence directory (one line each), pass or fail.
+  const verification: string[] = [];
+  const writeVerification = async () => {
+    if (verification.length > 0) await Bun.write(log("opengrep-verification"), `${verification.join("\n")}\n`);
+  };
   let opengrep: string;
   try {
-    opengrep = await ensureOpengrepCli(root);
+    opengrep = await ensureOpengrepCli(root, { log: (line) => verification.push(line) });
   } catch (error) {
+    verification.push(`OpenGrep setup failed: ${(error as Error).message}`);
+    await writeVerification();
     return fail(`OpenGrep setup failed: ${(error as Error).message}`);
   }
+  await writeVerification();
 
   // The report is the leg's evidence (kept); the engine writes nothing else here.
   const reportPath = join(evidenceDir, "opengrep-results.json");
@@ -158,10 +188,17 @@ export async function runSecurityLeg(
   });
   if (audit.exitCode !== 0) return fail(describeFailure("bun audit", audit));
 
+  // ---- 4. L1 layer (per-ecosystem pinned checkers; ADR-0062) ---------------
+  const l1 = await runL1Layer(worktreeRoot, evidenceDir);
+  if (!l1.ok) return fail(l1.summary);
+
+  // ---- 5. Betterleaks pilot (informational; never fails the leg) -----------
+  const pilot = await runBetterleaksPilot(worktreeRoot, evidenceDir);
+
   return {
     context,
     ok: true,
-    summary: `OpenGrep ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + bun audit green`,
+    summary: `OpenGrep ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + audit + L1 green; ${pilot}`,
     durationMs: performance.now() - start,
     evidenceDir
   };
