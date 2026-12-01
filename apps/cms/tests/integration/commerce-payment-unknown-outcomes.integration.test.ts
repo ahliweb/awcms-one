@@ -24,14 +24,14 @@
  *   deposit/balance deposit lost ack, balance out of order "D1", "D2"
  *   webhook         late paid after expiry ........... "W1"
  *                   duplicate / reordered events ..... "W2", "W3", "W3b"
+ *                   the paid session row survives it . "K2", "K3" (issue #568)
  *                   two sessions both paid ........... "W4"
  *                   amount mismatch then correct ..... "W5"
  *                   webhook racing reconcile ......... "W6"
  *   reconcile       fetchStatus failures ............. "R1"
  *   tenancy / BOLA  cross-tenant webhook, reconcile, session, ledger "T1".."T3"
- *   KNOWN DEFECT    provider-paid session expired unasked "K1"; paid session
- *                   regressed by a late 'pending' "K2", "K3" (skipped unless
- *                   RUN_KNOWN_DEFECTS=1)
+ *   KNOWN DEFECT    provider-paid session expired unasked "K1" (issue #567,
+ *                   skipped unless RUN_KNOWN_DEFECTS=1)
  */
 import {
   afterAll,
@@ -779,7 +779,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(await transitionsTo(orderId, "paid")).toBe(1);
     });
 
-    test("W3b after a late 'pending' regressed a paid deposit session, the next reconcile tick heals it with no second credit", async () => {
+    test("W3b a late 'pending' leaves a paid deposit session paid, and a reconcile tick over it adds no second credit", async () => {
+      // Issue #568: the late `pending` is refused outright, so there is nothing
+      // for the tick to heal — it finds no `pending` and no expired session to
+      // act on. Before that fix this test proved the HEALING; it now proves
+      // there is nothing to heal, which is why the tick is still driven here.
       const gateway = new FakePaymentGateway();
       const { orderCode, orderId } = await placeOrder(TENANT_A, "dp");
       const deposit = await createdSession(orderCode, gateway, "deposit");
@@ -793,6 +797,28 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(
         succeededCredits(await legs(orderId)).map((c) => c.amount)
       ).toEqual(["3000.00"]);
+      expect((await create(orderCode, gateway, "balance")).kind).toBe(
+        "created"
+      );
+    });
+
+    test("K2 a late 'pending' event after 'paid' does not regress the paid session row (Issue #568)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      await webhook(session.providerRef, "paid", { grossAmount: "10000.00" });
+      await webhook(session.providerRef, "pending");
+      expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
+    });
+
+    test("K3 the same event does not block the balance session of a deposit order (Issue #568)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode } = await placeOrder(TENANT_A, "dp");
+      const deposit = await createdSession(orderCode, gateway, "deposit");
+      await webhook(deposit.providerRef, "paid", { grossAmount: "3000.00" });
+      await webhook(deposit.providerRef, "pending");
+      // The regressed row used to read as LIVE, so `fetchLiveSession` answered
+      // `session_in_progress` and the shopper could not pay the balance.
       expect((await create(orderCode, gateway, "balance")).kind).toBe(
         "created"
       );
@@ -1020,32 +1046,9 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
 
   // =========================================================================
   describe("KNOWN DEFECT (reproduced, not fixed here)", () => {
-    knownDefect(
-      "K2 a late 'pending' event after 'paid' regresses the paid session row to 'pending' (no financial effect, but the session looks live again)",
-      async () => {
-        const gateway = new FakePaymentGateway();
-        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
-        const session = await createdSession(orderCode, gateway);
-        await webhook(session.providerRef, "paid", { grossAmount: "10000.00" });
-        await webhook(session.providerRef, "pending");
-        expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
-      }
-    );
-
-    knownDefect(
-      "K3 the same regression on a deposit order blocks the balance session (session_in_progress) until the reconcile tick heals the row",
-      async () => {
-        const gateway = new FakePaymentGateway();
-        const { orderCode } = await placeOrder(TENANT_A, "dp");
-        const deposit = await createdSession(orderCode, gateway, "deposit");
-        await webhook(deposit.providerRef, "paid", { grossAmount: "3000.00" });
-        await webhook(deposit.providerRef, "pending");
-        expect((await create(orderCode, gateway, "balance")).kind).toBe(
-          "created"
-        );
-      }
-    );
-
+    // K2 and K3 used to live here. Issue #568 fixed the regression they
+    // reproduced (a late `pending` demoting a paid session), so they are now
+    // ordinary regression tests beside W3 and W3b, in the webhook block above.
     knownDefect(
       "K1 a session the provider has PAID is expired by the reconcile tick without asking the provider, and is never polled again: with a lost webhook the money has no ledger fact",
       async () => {

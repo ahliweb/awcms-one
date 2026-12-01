@@ -40,6 +40,20 @@
  * order at all (see `domain/order-status.ts`'s own header for the
  * `refunded` decision) — only the gateway SESSION row records them, via
  * `updateGatewaySessionStatus`.
+ *
+ * ## The replay guard is not the only ordering guard (Issue #568)
+ *
+ * `(tenant, provider, event_key)` stops the SAME event being applied twice. It
+ * says nothing about two DIFFERENT events arriving out of order, which a
+ * provider retry does routinely: a `pending` callback delivered after the
+ * `paid` one used to be written straight onto the session row and demoted a
+ * settled session back to `pending`. The session status therefore only ever
+ * moves forward (`../domain/payment-session-status.ts`, with `sql/1026` as the
+ * database floor); `updateGatewaySessionStatus` refuses a backwards write as a
+ * zero-row UPDATE and this function records the refusal in the audit trail.
+ * The ORDER was never at risk — `markOrderPaidBySystem` is idempotent and
+ * `pending` is not actionable — but the row an operator reads, and that
+ * `fetchLiveSession` treats as a live session, was wrong.
  */
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { hashWebhookEndpointToken } from "../../../lib/auth/webhook-endpoint-token";
@@ -318,6 +332,13 @@ export async function applyVerifiedWebhookEvent(
       // row only moves when the provider itself says the transaction is
       // terminally failed — a mismatched "paid" leaves it `pending` so the
       // reconcile job / a later correct callback can still settle it.
+      //
+      // Issue #568: and only when `failed` is still FORWARD for this row. A
+      // mismatched terminal event for a session the provider has already
+      // settled (`paid`, `refunded`) is refused by
+      // `updateGatewaySessionStatus` and changes nothing — a badly-numbered
+      // later event must not un-settle a session. The mismatch itself is
+      // already on the event row and in the audit trail either way.
       if (isTerminalFailureStatus(input.status)) {
         await updateGatewaySessionStatus(
           tx,
@@ -330,13 +351,47 @@ export async function applyVerifiedWebhookEvent(
       return { kind: "amount_mismatch", ...mismatch };
     }
 
-    await updateGatewaySessionStatus(
+    const moved = await updateGatewaySessionStatus(
       tx,
       tenantId,
       session.id,
       toSessionStatus(input.status),
       input.payload
     );
+
+    if (!moved.applied) {
+      // Issue #568: the session already claims at least as much as this event
+      // reports — a `pending` or `expired` callback that overtook the `paid`
+      // one, or a redelivery of an event the provider has since superseded.
+      // The event row written above records that it arrived; the session row
+      // keeps saying what the provider has actually settled, because that row
+      // is what an operator reads and what `fetchLiveSession` treats as a live
+      // session (a regressed `pending` row refused the next balance session of
+      // a down-payment order).
+      //
+      // The order logic below still runs, unchanged: it is idempotent, and
+      // `paid` is never the refused direction, so a refusal can only reach the
+      // `expired` branch — which already does nothing for an order that has
+      // moved on.
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: undefined,
+        moduleKey: "commerce",
+        action: "update",
+        resourceType: "order",
+        resourceId: session.orderId,
+        message: `Payment ${input.provider} event ${input.eventKey} reported '${input.status}' for a gateway session already past that status ('${session.status}'); the session row was left unchanged.`,
+        attributes: {
+          provider: input.provider,
+          providerRef: input.providerRef,
+          eventKey: input.eventKey,
+          providerStatus: input.status,
+          sessionStatus: session.status,
+          reason: moved.reason
+        },
+        correlationId: input.correlationId
+      });
+    }
 
     if (!isActionableForOrder(input.status)) {
       // `failed`/`refunded` — session status recorded above; the order

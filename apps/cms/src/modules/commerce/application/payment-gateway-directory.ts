@@ -42,6 +42,10 @@ import {
   decideLiveSessionReuse,
   type GatewaySessionPurpose
 } from "../domain/gateway-deposit";
+import {
+  gatewaySessionStatusesThatMayMoveTo,
+  isGatewaySessionStatus
+} from "../domain/payment-session-status";
 import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
 import { requireCustomerSession } from "./customer-session-auth";
 import {
@@ -529,11 +533,33 @@ export async function findGatewaySessionByProviderRef(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+export type UpdateGatewaySessionStatusResult =
+  | { applied: true }
+  /**
+   * Issue #568: the row's status already claims as much as (or more than) the
+   * one reported, so NOTHING was written — not the status, not `raw_status`,
+   * not `last_checked_at`. A late `pending` or `expired` callback for a session
+   * the provider has already settled lands here. A row that does not exist at
+   * all (another tenant's id) is indistinguishable and reported the same way;
+   * every caller holds a session row it read in the same transaction, so that
+   * case does not arise.
+   */
+  | { applied: false; reason: "status_not_forward" };
+
 /**
  * Persists a new session status (webhook intake / reconcile job's own
  * mapped outcome). `rawStatus` is the provider's own untrusted response
  * body, stored for operator debugging only (`sql/926`'s own column
  * comment) — nothing in this module ever reads a field back out of it.
+ *
+ * Issue #568: a session status only moves FORWARD
+ * (`../domain/payment-session-status.ts`, and `sql/1026` as the database
+ * floor). The rule is the `WHERE` predicate of the statement below rather than
+ * a read followed by a write, so a webhook racing the reconcile tick cannot
+ * read a stale status and then write over the winner's. A refused transition is
+ * a zero-row UPDATE, never an error: the caller decides what it means, and
+ * since the `failed`/`expired` ledger resolution below is already gated on
+ * `updated[0]`, a refusal has no side effect at all.
  */
 export async function updateGatewaySessionStatus(
   tx: Bun.SQL,
@@ -541,7 +567,17 @@ export async function updateGatewaySessionStatus(
   sessionId: string,
   status: string,
   rawStatus: unknown
-): Promise<void> {
+): Promise<UpdateGatewaySessionStatusResult> {
+  if (!isGatewaySessionStatus(status)) {
+    // Not a caller's runtime concern: every caller maps a
+    // `PaymentGatewayStatus` (or the literal `failed`/`expired` of its own
+    // guard), and `sql/926`'s CHECK would refuse anything else anyway. Thrown
+    // rather than returned so a new status value fails loudly in one place.
+    throw new Error(`unknown gateway session status: ${status}`);
+  }
+
+  const movableFrom = gatewaySessionStatusesThatMayMoveTo(status);
+
   const updated = (await tx`
     UPDATE awcms_commerce_payment_gateway_sessions
     SET status = ${status},
@@ -549,6 +585,7 @@ export async function updateGatewaySessionStatus(
         last_checked_at = now(),
         updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${sessionId}
+      AND status = ANY(${tx.array([...movableFrom], "text")}::text[])
     RETURNING provider, provider_ref
   `) as { provider: string; provider_ref: string }[];
 
@@ -564,6 +601,10 @@ export async function updateGatewaySessionStatus(
       updated[0].provider_ref
     );
   }
+
+  return updated[0]
+    ? { applied: true }
+    : { applied: false, reason: "status_not_forward" };
 }
 
 export type PendingGatewaySessionForReconcile = {
