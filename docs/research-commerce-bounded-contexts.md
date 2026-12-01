@@ -95,7 +95,7 @@ v0.2.0 listed ten candidate contexts and the issue comment about fifteen. This i
 
 That is 226 of the 318 files. The other 92 belong to clusters that neither earlier list named, and they are stated so the list is not read as complete: customer Web Push (21), messaging - WhatsApp, the inbox conversation and e-mail categories (25), reporting projections (18), affiliates and employee commission (9), and module-wide or storefront-content files such as permissions, events, feature gates, CORS, store settings, sliders, popups and testimonials (19). Whether each is a context of its own or part of one above is `requires owner decision`; this document does not decide it.
 
-Changes against v0.2.0: "Cart/checkout" and "Order" are one row because their files are not separable by name; "Loyalty/merchant" is "Loyalty" because no file-name cluster for a merchant capability exists at this pin (three files mention the word in passing); five rows are new.
+Changes against v0.2.0: "Cart/checkout" and "Order" are one row because their files are not separable by name; "Loyalty/merchant" is "Loyalty" because no file-name cluster for a merchant capability exists at this pin (four files mention the word in passing); five rows are new.
 
 Proposed principles to evaluate (none is adopted):
 
