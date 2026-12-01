@@ -1,7 +1,5 @@
 🇬🇧 English (source) · 🇮🇩 [Bahasa Indonesia](openbot-hermes-reference-2026-11-25.id.md)
 
-English (source) · [Bahasa Indonesia](openbot-hermes-reference-2026-11-25.id.md)
-
 # OpenBot reference evaluation — commerce CRM and approval
 
 ## Metadata
