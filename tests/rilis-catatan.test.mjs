@@ -21,8 +21,9 @@
  * quietly stops matching `## [X.Y.Z] — <date>` fails a test here rather than
  * only being discovered when a tag push publishes a broken Release.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -175,7 +176,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(stdout).toBe("Second body — no subsection at all.\n");
       expect(stderr).toBe("");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -186,7 +187,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(code).toBe(0);
       expect(stdout).toBe("Second body — no subsection at all.\n");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -198,7 +199,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(stdout).toBe("");
       expect(stderr).toContain("no section for version 9.9.9");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -210,7 +211,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(stdout).toBe("");
       expect(stderr).toContain("CHANGELOG.md does not exist");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -221,7 +222,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(code).toBe(1);
       expect(stderr).toContain("Usage:");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -233,7 +234,7 @@ describe("the CLI — its own exit-code/stdout/stderr contract", () => {
       expect(code).toBe(0);
       expect(stdout).toBe("First body.\n");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 });

@@ -1,5 +1,6 @@
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -73,7 +74,7 @@ describe("tools/ci/lib/exec.ts wall-clock timeout (issue #532)", () => {
       await orchestrator.exited;
       expect(await waitGone(childPid)).toBe(true);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -101,7 +102,7 @@ describe("tools/ci/lib/exec.ts wall-clock timeout (issue #532)", () => {
       expect(existsSync(logFile)).toBe(true);
       expect(readFileSync(logFile, "utf8")).toContain("timed out after");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 

@@ -3,9 +3,10 @@
  * `bun audit` step ignores. Every entry must be a real, reasoned, dated
  * decision, and an expired one fails the leg rather than silently lingering.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { auditIgnoreArgs, loadAuditIgnoreArgs, parseAuditExceptions } from "../tools/ci/lib/audit-exceptions.ts";
@@ -62,7 +63,7 @@ describe("tools/ci/lib/audit-exceptions.ts", () => {
       writeFileSync(join(root, "tools", "ci", "dependency-audit-exceptions.json"), "{}");
       assert.throws(() => loadAuditIgnoreArgs(root, "2026-10-03"));
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      removeTempTree(root);
     }
   });
 

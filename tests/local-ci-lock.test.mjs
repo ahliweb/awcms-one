@@ -1,5 +1,6 @@
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLock } from "../tools/ci/lib/lock.ts";
@@ -14,7 +15,7 @@ describe("tools/ci/lib/lock.ts", () => {
     dir = mkdtempSync(join(tmpdir(), "local-ci-lock-"));
     path = join(dir, "watch.lock");
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => removeTempTree(dir));
 
   test("acquires, records this PID, and releases", () => {
     const lock = acquireLock(path);

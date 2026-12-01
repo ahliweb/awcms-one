@@ -13,6 +13,7 @@
  * acceptance criteria, and README.md's own reason `audit:graf` was withheld
  * until there was something real for it to guard).
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +26,7 @@ const SCRIPT = resolve("packages/gerbang/audit-graf.mjs");
 const cleanup = [];
 
 afterEach(() => {
-  while (cleanup.length) rmSync(cleanup.pop(), { recursive: true, force: true });
+  while (cleanup.length) removeTempTree(cleanup.pop());
 });
 
 /**

@@ -11,8 +11,9 @@
  * catch, and green on the same tree once corrected, for each check this
  * repo's own `audit-dokumen.mjs` still runs.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -22,7 +23,7 @@ const SCRIPT = resolve("packages/gerbang/audit-dokumen.mjs");
 const cleanup = [];
 
 afterEach(() => {
-  while (cleanup.length) rmSync(cleanup.pop(), { recursive: true, force: true });
+  while (cleanup.length) removeTempTree(cleanup.pop());
 });
 
 /**

@@ -13,9 +13,10 @@
  * Every filesystem case uses a temp directory; the real CHANGELOG.md and
  * package.json are only ever read.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterAll, describe, test } from "bun:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -39,7 +40,7 @@ function tempDir() {
   return dir;
 }
 afterAll(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs) removeTempTree(dir);
 });
 
 const CONSTANT = 'export const PRODUCT_VERSION = "1.2.3";\n';

@@ -11,9 +11,10 @@
  * proves each check can actually fail, because a gate that has never been seen
  * red is an assumption (the mutations are made in memory or in a temp tree).
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -247,7 +248,7 @@ describe("storefront build-read contract: the source guard can fail", () => {
     try {
       return compareScanToSlice(scanBuildReadSources(dir));
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   }
 
@@ -608,7 +609,7 @@ describe("storefront browser-call contract: the source guard can fail", () => {
       });
       return run(dir);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   }
   const problemsIn = (mutate) => withTree(mutate, (dir) => compareBrowserScanToSlice(scanBrowserCallSources(dir)));

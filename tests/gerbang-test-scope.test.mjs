@@ -27,8 +27,9 @@
  * reports running. Skips loudly (never a silent false pass) when `bun`
  * cannot be spawned at all in this environment.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -86,7 +87,7 @@ describe("tools/template-init/gates.mjs's testScopeArgs — bun test scoping", (
       expect(result.exitCode).toBe(0);
       expect(filesRan(combinedOutput(result))).toBe(1);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -97,7 +98,7 @@ describe("tools/template-init/gates.mjs's testScopeArgs — bun test scoping", (
       expect(result.exitCode).toBe(0);
       expect(filesRan(combinedOutput(result))).toBe(2);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 
@@ -111,7 +112,7 @@ describe("tools/template-init/gates.mjs's testScopeArgs — bun test scoping", (
       expect(result.exitCode).toBe(0);
       expect(filesRan(combinedOutput(result))).toBe(2);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempTree(dir);
     }
   });
 });
