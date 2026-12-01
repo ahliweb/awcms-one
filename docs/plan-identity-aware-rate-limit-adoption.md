@@ -188,7 +188,7 @@ Layer: `apps/cms` integration, one anonymous and one account route.
 - **Given** two synthetic tenants on one deployment, each with a storefront origin, and one client address that shops at both,
 - **When** the address exhausts a bucket at tenant A,
 - **Then** the case records whether tenant B is refused. At the embedded revision the key strings predict that it is, for IP-keyed and phone-keyed buckets (section 2.3). The case exists to turn that prediction into an observation and to hold whatever upstream's policy then decides.
-- **And** no response, log line or key reveals tenant A's identifiers to tenant B; row-level security is unaffected by any limiter outcome (a `429` is returned before a tenant-scoped query, and an allowed request still reads only its own tenant's rows).
+- **And** no response, log line or key reveals tenant A's identifiers to tenant B; row-level security is unaffected by any limiter outcome: an allowed request still reads only its own tenant's rows.
 - **And** the one tenant-keyed bucket (`stored-value-lookup`) stays separate per tenant and per actor.
 
 Layer: `apps/cms` integration against a migrated PostgreSQL under RLS.
@@ -210,7 +210,7 @@ Layer: `apps/cms` contract tests and integration; storefront unit tests for the 
 - **Given** a deployment with `REDIS_ENABLED=true` and a `REDIS_URL` that stops answering (refused connection in one run, a hang past the command timeout in another),
 - **When** requests reach a route that calls `checkSharedRateLimit`,
 - **Then, at the embedded revision**, each request is **allowed** and adds no more latency than the command timeout, checkout and OTP verification still complete, and the degraded state is reported by `security:readiness`.
-- **And** the controls that do not depend on Redis still hold: the OTP attempt counters in PostgreSQL, the idempotency ledger, and the per-identity lockout upstream names as the compensating control.
+- **And** the controls that do not depend on Redis still hold: the idempotency ledger in PostgreSQL and the per-identity lockout upstream names as the compensating control for its own login path. Which `commerce` flow has an equivalent control that is independent of Redis (OTP verification is the one that matters) is to be established when the case is written; it was not read for this plan.
 - **When** Redis returns,
 - **Then** counting resumes with no restart, and no counter key is left without an expiry (the subject of upstream #1540).
 - **After identity-aware adoption**, the case is re-read against upstream's accepted failure classes: which buckets still fail open, which answer `503`, and that no `commerce` route turns an outage into a refusal upstream's policy does not ask for.
@@ -241,7 +241,7 @@ Layer: **upstream's**. The two-real-process test belongs to ahliweb/awcms#1503 a
 
 - **Given** the storefront built with `SITE_PROFILE=toko`, `berita` and `landing`,
 - **When** each profile's build and its browser run complete against the synced backend,
-- **Then** `toko` still completes checkout and the account flows with no unexpected `429` in a normal run; `berita` and `landing`, which ship no commerce page, send no request to a `commerce` route; and the browser-called operations each profile does use (newsletter subscribe, contact) handle a `429` as R3 describes.
+- **Then** `toko` still completes checkout and the account flows with no unexpected `429` in a normal run; `berita` and `landing`, which ship no commerce page, send no request to a `commerce` route; and the browser-called operations each profile does use (for example the newsletter subscription) handle a `429` as R3 describes. The exact list of such operations per profile is taken from the frozen storefront consumer contract when the case is written, not from this sentence.
 - **And** the storefront stays static: no profile gains a server route, a session cookie or a limiter of its own, and the build still succeeds when the backend answers `429` to a build-time read (a build must fail loudly or use its documented fallback, never publish a page built from an error body).
 
 Layer: the storefront's own profile tests and the `local-ci/check-*` and `local-ci/e2e-*` legs.
@@ -313,7 +313,7 @@ The adoption pull request needs the twelve required `local-ci/*` contexts green 
 
 | Context | What it covers for this change |
 | --- | --- |
-| `local-ci/check-toko` | root `bun test`, the `audit:*` gates, the storefront typecheck and profile tests under `toko`, the fixture-against-schema and storefront consumer-contract gates |
+| `local-ci/check-toko` | root `bun test` (which includes the fixture-against-schema gate and `tests/storefront-consumer-contract.test.mjs`), the `audit:*` gates, the storefront typecheck and profile tests under `toko` |
 | `local-ci/check-berita` | the storefront typecheck and profile tests under `berita` |
 | `local-ci/check-landing` | the storefront typecheck and profile tests under `landing` |
 | `local-ci/check-cms` | `apps/cms`'s own `bun run check` chain (typecheck, the contract gates, the `429` and `Idempotency-Key` declaration test, the fixtures freshness gate) and its integration suite against an ephemeral PostgreSQL; cases R1 to R6 land here |
@@ -343,6 +343,7 @@ The heavy legs do not fit the contributor work machine; they belong on the trust
 9. **Whether the sync-level rollback of 7.2 behaves as assumed.** Not rehearsed.
 10. **When the trusted runner will post the twelve contexts** (issue #613).
 11. **The state of [issue #420](https://github.com/ahliweb/awcms-one/issues/420) with respect to this work.** It is the open tracker of upstream changes this repository needs; whether an entry for the identity-aware limiter belongs there is the owner's call and is not added by this plan.
+12. **Which `commerce` flows keep a control that is independent of Redis** when the shared limiter fails open (R4).
 
 ## 10. References
 
