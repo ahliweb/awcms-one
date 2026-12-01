@@ -29,9 +29,10 @@
  *                   amount mismatch then correct ..... "W5"
  *                   webhook racing reconcile ......... "W6"
  *   reconcile       fetchStatus failures ............. "R1"
+ *                   admin 'check status' on a failing provider "R2"
+ *                   the last look before expiry ...... "K1", "R3" (issue #567)
+ *                   the same on the admin path ....... "R4", "R5"
  *   tenancy / BOLA  cross-tenant webhook, reconcile, session, ledger "T1".."T3"
- *   KNOWN DEFECT    provider-paid session expired unasked "K1" (issue #567,
- *                   skipped unless RUN_KNOWN_DEFECTS=1)
  */
 import {
   afterAll,
@@ -76,9 +77,6 @@ import {
 } from "./harness";
 
 const suite = integrationEnabled ? describe : describe.skip;
-/** Cases that reproduce a real defect: skipped by default, run with `RUN_KNOWN_DEFECTS=1`. */
-const knownDefect = process.env.RUN_KNOWN_DEFECTS ? test : test.skip;
-
 const TENANT_A = "56400000-0564-4000-8000-00000000000a";
 const TENANT_B = "56400000-0564-4000-8000-00000000000b";
 const STAFF_A = "56400000-0564-4000-8000-0000000000a1";
@@ -949,6 +947,112 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(ok.status).toBe("paid");
       expect(succeededCredits(await legs(orderId))).toHaveLength(1);
     });
+
+    test("K1 a session the provider has PAID is asked one last time before it is expired, so a lost webhook still reaches the ledger (Issue #567)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      // The shopper paid at the provider in the last minute; the webhook was lost.
+      gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+
+      await ageSessions(TENANT_A);
+      const tick = await reconcile(gateway, LATER); // step 1, past expires_at
+      await reconcile(gateway, LATER); // nothing left to do
+
+      // The captured money is on the ledger, and the session says so, instead
+      // of both the session and the order being destroyed unasked.
+      expect(gateway.calls.fetchStatus).toContain(session.providerRef);
+      expect(succeededCredits(await legs(orderId))).toHaveLength(1);
+      expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
+      expect((await orderRow(orderId)).status).toBe("paid");
+      expect(tick.markedPaid).toBe(1);
+      expect(tick.expiredSessions).toBe(0);
+      expect(tick.expiredOrders).toBe(0);
+      expect(tick.expiryProbeFailures).toBe(0);
+      expect(await transitionsTo(orderId, "paid")).toBe(1);
+    });
+
+    test("R3 a last-look probe the provider never answers expires the session but leaves the order pending_payment, and the order can start again (Issue #567, ADR-0059 D2)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+      gateway.script("fetchStatus", "http500");
+
+      await ageSessions(TENANT_A);
+      const tick = await reconcile(gateway, LATER);
+      expect(tick.expiryProbeFailures).toBe(1);
+      expect(tick.fetchFailures).toBe(0); // a different signal, counted apart
+      expect(tick.expiredSessions).toBe(1);
+      // Unknown is not `expired`: the dead payment page goes, the money claim stays.
+      expect(tick.expiredOrders).toBe(0);
+      expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+
+      // The order is payable again, and the money the provider did take still
+      // lands when it is finally learned (issue #568 admits `expired -> paid`).
+      const second = await create(orderCode, gateway);
+      expect(second.kind).toBe("created");
+      const late = await webhook(session.providerRef, "paid", {
+        grossAmount: "10000.00"
+      });
+      expect(late.kind).toBe("applied");
+      expect(succeededCredits(await legs(orderId))).toHaveLength(1);
+    });
+
+    test("R4 the admin 'check status' path asks the provider before expiring too, and reports what it learned (Issue #567)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+      // Past its own expires_at, which is the branch that used to answer
+      // `expired` without a single provider call.
+      await inTenant(
+        TENANT_A,
+        (tx) =>
+          tx`UPDATE awcms_commerce_payment_gateway_sessions
+             SET expires_at = now() - interval '1 minute' WHERE id = ${session.id}`
+      );
+
+      const checked = await reconcileOneOrderPaymentSession(
+        getRuntimeSql(),
+        TENANT_A,
+        orderId,
+        gateway,
+        PROVIDER_KEY
+      );
+      expect(checked).toEqual({ outcome: "checked", status: "paid" });
+      expect(gateway.calls.fetchStatus).toContain(session.providerRef);
+      expect(succeededCredits(await legs(orderId))).toHaveLength(1);
+      expect((await orderRow(orderId)).status).toBe("paid");
+    });
+
+    test("R5 the same admin path on an unanswerable provider expires the session only (Issue #567)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      gateway.script("fetchStatus", "http500");
+      await inTenant(
+        TENANT_A,
+        (tx) =>
+          tx`UPDATE awcms_commerce_payment_gateway_sessions
+             SET expires_at = now() - interval '1 minute' WHERE id = ${session.id}`
+      );
+
+      const checked = await reconcileOneOrderPaymentSession(
+        getRuntimeSql(),
+        TENANT_A,
+        orderId,
+        gateway,
+        PROVIDER_KEY
+      );
+      // The session IS expired, so that is what the operator is told; the
+      // order is what the unknown outcome protects.
+      expect(checked).toEqual({ outcome: "checked", status: "expired" });
+      expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+      expect(succeededCredits(await legs(orderId))).toHaveLength(0);
+    });
   });
 
   // =========================================================================
@@ -1042,32 +1146,6 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         "pending_payment"
       );
     });
-  });
-
-  // =========================================================================
-  describe("KNOWN DEFECT (reproduced, not fixed here)", () => {
-    // K2 and K3 used to live here. Issue #568 fixed the regression they
-    // reproduced (a late `pending` demoting a paid session), so they are now
-    // ordinary regression tests beside W3 and W3b, in the webhook block above.
-    knownDefect(
-      "K1 a session the provider has PAID is expired by the reconcile tick without asking the provider, and is never polled again: with a lost webhook the money has no ledger fact",
-      async () => {
-        const gateway = new FakePaymentGateway();
-        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
-        const session = await createdSession(orderCode, gateway);
-        // The shopper paid at the provider in the last minute; the webhook was lost.
-        gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
-
-        await ageSessions(TENANT_A);
-        await reconcile(gateway, LATER); // step 1: expires session + order unconditionally
-        await reconcile(gateway, LATER); // the session is no longer 'pending': never polled
-
-        // What must hold: the captured money ends up on the ledger (or in a
-        // state an operator is told about). Today it ends up nowhere.
-        expect(gateway.calls.fetchStatus).toContain(session.providerRef);
-        expect(succeededCredits(await legs(orderId))).toHaveLength(1);
-      }
-    );
   });
 });
 

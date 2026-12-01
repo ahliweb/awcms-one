@@ -657,7 +657,17 @@ export async function listPendingGatewaySessionsForReconcile(
   }));
 }
 
-/** Every session past `expires_at` that is still `created`/`pending` — expired regardless of a `fetchStatus` result (Issue #113's own "expire past expires_at either way" rule). */
+/**
+ * Every session past `expires_at` that is still `created`/`pending` — the
+ * candidates for step 1 of `application/payment-reconcile.ts`.
+ *
+ * Issue #567: these are candidates for expiry, NOT a verdict. Issue #113's own
+ * "expire past expires_at either way" rule is reversed — the job asks the
+ * provider one last time per row first, because expiry destroys state and this
+ * query never matches the row again once it is no longer `created`/`pending`.
+ * The decision is `../domain/payment-expiry-decision.ts`; this function only
+ * finds the rows.
+ */
 export async function listExpiredGatewaySessions(
   tx: Bun.SQL,
   tenantId: string,

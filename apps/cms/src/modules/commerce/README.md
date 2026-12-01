@@ -1142,8 +1142,15 @@ payments-reconcile.ts`, registered in `module.ts`'s `jobs`, `*/2 * * * *`,
 session still `pending` more than 2 minutes old gets one `provider.
 fetchStatus` call with NO transaction open (timeout + circuit breaker live
 INSIDE the adapter itself); a fetch failure just skips that session for
-this tick. Every session past `expires_at` is expired regardless of what
-`fetchStatus` says. `application/payment-reconcile.ts` also exposes
+this tick. A session past `expires_at` gets one LAST `fetchStatus` before
+it is expired (Issue #567, ADR-0059 D2, `domain/payment-expiry-
+decision.ts`): a terminal provider fact (`paid`/`failed`/`refunded`) takes
+the same path a webhook would, a provider that confirms no payment expires
+the session and the order as before, and a probe that cannot be completed
+expires the session — the payment page is dead — but leaves the ORDER
+`pending_payment`, because unknown is not `expired` and the money claim is
+not destroyed on an unanswered question. Those are counted separately as
+`expiryProbeFailures`. `application/payment-reconcile.ts` also exposes
 `reconcileOneOrderPaymentSession` — the admin "Cek status" action's own
 SCOPED single-order variant (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, gated `commerce.orders.update`, `Idempotency-Key`
