@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:f56b55dac7b38f6b4d6f8d7fa56bae6eb6e583dcc06dffe5cef78d973336b1e1 -->
+<!-- i18n-source-hash: sha256:3a2549525b6e3aa1943d0df06fc0a469495a2eeed75a5a938479017dfd887869 -->
 
 # Dokumentasi
 
@@ -34,6 +34,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`aw-business-platform-metrics.md`](aw-business-platform-metrics.id.md)               | Kontrak metrik untuk epik #280: pendapatan, okupansi, utilisasi, retensi, produktivitas karyawan, dan angka vertikal pertama                                                                                                |
 | [`aw-business-platform-threat-model.md`](aw-business-platform-threat-model.id.md)     | Model ancaman adaptor, analisis privasi, catatan keberlakuan regulasi, dan pemetaan kontrol untuk epik #280                                                                                                                 |
 | [`audit-paritas-kontrak-cms-storefront.md`](audit-paritas-kontrak-cms-storefront.id.md) | Laporan riset (issue #547): matriks bukti kontrak `apps/cms` ke `apps/storefront` untuk tiga profil build, protokol yang memisahkan tipe TypeScript dari perilaku HTTP, enam belas temuan terklasifikasi, dan kepemilikan mock terhadap fixture. Hanya temuan; bukan gerbang. |
+| [`research-shipping-provider-equivalence.md`](research-shipping-provider-equivalence.id.md) | Laporan riset (issue #565): apakah provider tarif kurir kedua bisa menjadi cadangan provider yang dipakai. Baseline kode resolver, kandidat provider dari dokumentasi publik, kesetaraan per dimensi, matriks keputusan, dan fixture Given/When/Then. Rekomendasi: NO-GO untuk failover dan untuk proof of concept, konsisten dengan ADR-0059; tidak ada perubahan runtime |
 | [`research-ai-assisted-design-evidence-2026-11-28.md`](research-ai-assisted-design-evidence-2026-11-28.id.md) | Usulan riset (issue #596): bagaimana bukti desain dan spesifikasi berbantuan AI dapat melayani tiga profil build, dengan batas, kontrak bukti, dan usulan koordinasi siklus hidup. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`booking-ux-flows.md`](booking-ux-flows.id.md)                                       | Spesifikasi desain (belum dibangun) alur pemesanan menginap di storefront, pembayaran uang muka, tampilan pembatalan dan pengembalian dana, dan check-in kasir, dengan aturan aksesibilitas, 360px, dan profil build        |
 | [`booking-commerce-adapter-data-model.md`](booking-commerce-adapter-data-model.id.md) | Usulan (belum dimigrasi) ERD dan kamus data tabel adapter booking-commerce, dan aturan bahwa pelanggan diturunkan lewat pesanan                                                                                             |
