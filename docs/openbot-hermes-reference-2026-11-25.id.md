@@ -1,3 +1,7 @@
+🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](openbot-hermes-reference-2026-11-25.md)
+
+<!-- i18n-source-hash: sha256:5ec1450c37dea219d3aa2dba6d534c682af965801ea219230fbcd4f1156fc4b2 -->
+
 [English (source)](openbot-hermes-reference-2026-11-25.md) · Bahasa Indonesia
 
 # Evaluasi referensi OpenBot — AWCMS-One: CRM commerce dan persetujuan
