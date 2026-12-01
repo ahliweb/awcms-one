@@ -60,7 +60,10 @@ import {
   decideExpiry,
   type ExpiryProbe
 } from "../domain/payment-expiry-decision";
-import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
+import type {
+  PaymentGatewayFetchedStatus,
+  PaymentGatewayProvider
+} from "../domain/payment-gateway-provider";
 
 /** Sessions younger than this are left alone — the webhook is still the expected path; only a session stuck `pending` longer than this is worth a provider round trip. */
 export const PENDING_SESSION_AGE_MS = 2 * 60_000;
@@ -334,7 +337,7 @@ export async function reconcilePendingSessionsForTenant(
   for (const session of candidates) {
     result.checked += 1;
 
-    let status: "pending" | "paid" | "expired" | "failed" | "refunded";
+    let status: PaymentGatewayFetchedStatus;
     let raw: unknown;
     try {
       const fetched = await provider.fetchStatus(session.providerRef);
@@ -347,6 +350,16 @@ export async function reconcilePendingSessionsForTenant(
     }
 
     if (status === "pending") continue;
+    if (status === "unknown_reference") {
+      // Issue #569: the provider has no transaction under this reference,
+      // although a session row here says it created one. Nothing is applied -
+      // `unknown_reference` is not an order outcome and `applyFetchedStatus`
+      // would have nothing to map it to - and nothing is destroyed either: the
+      // row is left to reach its own `expires_at`, where step 1 asks again and
+      // `decideExpiry` retires it. Counted with the other unresolved polls.
+      result.fetchFailures += 1;
+      continue;
+    }
 
     const applied = await applyFetchedStatus(
       sql,
@@ -450,7 +463,7 @@ export async function reconcileOneOrderPaymentSession(
     return { outcome: "checked", status: "expired" };
   }
 
-  let status: "pending" | "paid" | "expired" | "failed" | "refunded";
+  let status: PaymentGatewayFetchedStatus;
   let raw: unknown;
   try {
     const fetched = await provider.fetchStatus(session.providerRef);
@@ -458,6 +471,15 @@ export async function reconcileOneOrderPaymentSession(
     raw = fetched.raw;
   } catch {
     return { outcome: "checked", status: "pending" };
+  }
+
+  if (status === "unknown_reference") {
+    // Issue #569: reported to the operator as-is, and nothing is written. A
+    // still-live session row whose reference the provider does not know is a
+    // real discrepancy worth seeing on the screen, but it is not an order
+    // outcome, and the session is still inside its own validity window - step
+    // 1 will ask again when it is not.
+    return { outcome: "checked", status };
   }
 
   if (status !== "pending") {

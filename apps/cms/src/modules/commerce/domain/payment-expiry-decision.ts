@@ -39,11 +39,11 @@
  * transaction open, ADR-0006/0010/ADR-0017 D1) and carries out what this
  * decides.
  */
-import type { PaymentGatewayStatus } from "./payment-gateway-provider";
+import type { PaymentGatewayFetchedStatus } from "./payment-gateway-provider";
 
 /** What one last `fetchStatus` call before expiry came back with. */
 export type ExpiryProbe =
-  | { kind: "answered"; status: PaymentGatewayStatus }
+  | { kind: "answered"; status: PaymentGatewayFetchedStatus }
   /** Timeout, open breaker, non-2xx, unreadable body — the outcome is UNKNOWN. */
   | { kind: "unreachable" };
 
@@ -73,6 +73,16 @@ export function decideExpiry(probe: ExpiryProbe): ExpiryDecision {
       return { kind: "apply", status: probe.status };
     case "pending":
     case "expired":
+      return { kind: "expire_session_and_order" };
+    case "unknown_reference":
+      // Issue #569. This is a CONFIRMATION, not an unknown: the provider
+      // answered, and what it said is that it has no transaction under this
+      // reference at all. Nobody can have paid a transaction the provider
+      // never held, so there is no money claim to protect and the order is
+      // expired along with the session, exactly as for a provider-confirmed
+      // `pending`. (A reference lost between create and acknowledgement is the
+      // other half of this story: it never reached a session row, so it never
+      // reaches this function - `payment-gateway-directory.ts`'s probe loop.)
       return { kind: "expire_session_and_order" };
   }
 }

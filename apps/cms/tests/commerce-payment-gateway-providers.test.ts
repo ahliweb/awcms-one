@@ -224,7 +224,11 @@ describe("log payment-gateway provider (Issue #110)", () => {
     });
 
     const result = await provider.fetchStatus("not-a-log-ref");
-    expect(result.status).toBe("pending");
+    // Issue #569: still never throws — that is this test's invariant — but the
+    // answer is no longer `pending`. Claiming a transaction is awaiting payment
+    // when the reference cannot even be parsed is what made a never-seen
+    // reference indistinguishable from one the provider is holding unpaid.
+    expect(result.status).toBe("unknown_reference");
   });
 
   test("makes no network calls at all", async () => {

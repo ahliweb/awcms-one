@@ -41,8 +41,33 @@ export type PaymentGatewaySessionResult = {
   expiresAt: Date;
 };
 
+/**
+ * Issue #569 — what `fetchStatus` may answer, a SUPERSET of the
+ * session/webhook vocabulary above.
+ *
+ * `unknown_reference` means the provider has no transaction under that
+ * reference AT ALL — not that it is unpaid, and not that the provider could
+ * not be reached (that is still a thrown
+ * `PaymentGatewayProviderCallFailedError`). Before this issue the three were
+ * indistinguishable: the Midtrans adapter mapped an absent
+ * `transaction_status` through `mapMidtransStatus`'s `default`, so a reference
+ * the provider had never seen reported `pending`, exactly like one it was
+ * holding unpaid — and on the other wire shape it threw and counted a circuit-
+ * breaker failure, so five ordinary checkouts would have opened the breaker.
+ *
+ * It is deliberately NOT a member of `PaymentGatewayStatus`: that union is the
+ * gateway SESSION's own vocabulary (`sql/926`'s status CHECK) and the webhook's,
+ * and "the provider never heard of this" is not a state a session row can hold.
+ * Widening only the FETCH result is also what makes the compiler useful here —
+ * every site that funnels a fetched status into a session or order decision has
+ * to say what it does with the new value, while the dozens of places that merely
+ * CONSTRUCT a `{ status, raw }` pair keep compiling unchanged.
+ */
+export type PaymentGatewayFetchedStatus =
+  PaymentGatewayStatus | "unknown_reference";
+
 export type PaymentGatewayStatusResult = {
-  status: PaymentGatewayStatus;
+  status: PaymentGatewayFetchedStatus;
   /** The provider's own raw response — stored as `raw_status` for operator debugging, never trusted for anything beyond `status` above. */
   raw: unknown;
 };
@@ -97,6 +122,31 @@ export interface PaymentGatewayProvider {
     input: PaymentGatewayCreateSessionInput
   ): Promise<PaymentGatewaySessionResult>;
   fetchStatus(providerRef: string): Promise<PaymentGatewayStatusResult>;
+  /**
+   * Issue #569 — the reference this adapter WOULD use for
+   * `(orderCode, attempt)`, when that is decidable before the call. Pure: no
+   * I/O, no side effect, and it never reserves anything at the provider.
+   *
+   * It exists because `createSession` returns nothing when it fails, so a
+   * deployment that loses the acknowledgement of a successful create does not
+   * learn which reference the provider is now holding. The attempt number is
+   * derived from STORED session rows, so it does not advance either, and a
+   * provider that refuses a repeated order id then refuses every retry for
+   * ever — the order can never obtain a session again
+   * (`application/payment-gateway-directory.ts`'s probe loop, test "A2c").
+   * Knowing the reference in advance is what lets that loop ask `fetchStatus`
+   * whether the provider already holds it, and step past the ones it does.
+   *
+   * OPTIONAL, and `null` is a first-class answer, because an adapter whose
+   * reference is not a pure function of `(orderCode, attempt)` cannot
+   * implement it — the `log` adapter folds the creation timestamp into its
+   * own. That is not a gap: such an adapter mints a reference the provider has
+   * never seen on every call, so its create can never be refused as a
+   * duplicate and it never has the defect this method exists to fix. An
+   * adapter that returns `null`, or omits the method, keeps exactly the
+   * behaviour it had before this issue.
+   */
+  referenceFor?(orderCode: string, attempt: number): string | null;
   verifyWebhook(
     input: PaymentGatewayWebhookInput
   ): Promise<PaymentGatewayWebhookResult>;
