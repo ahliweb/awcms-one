@@ -135,6 +135,17 @@ export class FakePaymentGateway implements PaymentGatewayProvider {
     return this.scripts[operation].shift() ?? "ok";
   }
 
+  /**
+   * The reference this fake WOULD mint (Issue #569). Deterministic by default,
+   * which is what models Midtrans; `null` under `distinctRefPerCall`, which is
+   * what models the `log` adapter folding a timestamp in. One switch therefore
+   * covers both halves of the port's contract, and the expression below is the
+   * same one `createSession` uses.
+   */
+  referenceFor(orderCode: string, attempt: number): string | null {
+    return this.distinctRefPerCall ? null : `${orderCode}-${attempt}`;
+  }
+
   async createSession(
     input: PaymentGatewayCreateSessionInput
   ): Promise<PaymentGatewaySessionResult> {
@@ -173,7 +184,13 @@ export class FakePaymentGateway implements PaymentGatewayProvider {
       throw new Error(`provider ${fault}`);
     }
     const session = this.sessions.get(providerRef);
-    if (!session) return { status: "pending", raw: { order_id: providerRef } };
+    // Issue #569: a reference this "provider" has never minted is
+    // `unknown_reference`, not `pending`. Answering `pending` here would make
+    // the fake lie about the one distinction the probe loop turns on, and the
+    // loop would advance the attempt on every create.
+    if (!session) {
+      return { status: "unknown_reference", raw: { order_id: providerRef } };
+    }
     return {
       status: session.status,
       raw: { order_id: providerRef, gross_amount: session.reportedGross }

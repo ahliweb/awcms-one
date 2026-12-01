@@ -52,6 +52,16 @@ const STATUS_BASE_URL_PRODUCTION = "https://api.midtrans.com";
 const STATUS_BASE_URL_SANDBOX = "https://api.sandbox.midtrans.com";
 const MAX_ITEM_NAME_LENGTH = 50; // Midtrans's own documented item_details.name limit.
 
+/**
+ * Issue #569 — Midtrans's "Transaction doesn't exist" for a status lookup. It
+ * is documented as `status_code: "404"`, and observed as both a real HTTP 404
+ * and an HTTP 200 carrying that body, so `fetchStatus` classifies both; the
+ * two constants are kept apart because they are two different channels
+ * carrying the same fact.
+ */
+const NOT_FOUND_HTTP_STATUS = 404;
+const NOT_FOUND_STATUS_CODE = "404";
+
 export type MidtransProviderConfig = {
   serverKey: string;
   isProduction: boolean;
@@ -117,7 +127,15 @@ export function createMidtransProvider(
 
   async function guardedFetch(
     label: string,
-    request: () => Promise<Response>
+    request: () => Promise<Response>,
+    /**
+     * Issue #569 — HTTP statuses this call treats as a legitimate ANSWER
+     * rather than a provider failure. Only `fetchStatus` passes any (its 404,
+     * "Transaction doesn't exist"), and only that one code: every other
+     * non-2xx, a 5xx above all, stays a failure, and a timeout never reaches
+     * that branch at all.
+     */
+    options: { answeredHttpStatuses?: readonly number[] } = {}
   ): Promise<Response> {
     const now = new Date();
 
@@ -138,6 +156,15 @@ export function createMidtransProvider(
       const response = await withTimeout(request(), timeoutMs, label);
 
       if (!response.ok) {
+        // Issue #569: a status the provider uses to ANSWER a question is a
+        // healthy round trip, so it records a SUCCESS and the caller reads the
+        // body. Counting Midtrans's 404 as a failure meant five ordinary
+        // first-time status probes opened the breaker and took the gateway
+        // down for every shopper.
+        if (options.answeredHttpStatuses?.includes(response.status)) {
+          breaker.recordSuccess(new Date());
+          return response;
+        }
         breaker.recordFailure(new Date());
         throw new PaymentGatewayProviderCallFailedError(
           `Midtrans responded ${response.status} for "${label}".`
@@ -156,11 +183,23 @@ export function createMidtransProvider(
     }
   }
 
+  /**
+   * Midtrans's `order_id`, which is also what this deployment stores as
+   * `provider_ref`. Issue #569: `createSession` and `referenceFor` MUST agree,
+   * or the probe loop would ask about a reference this adapter never uses, so
+   * the expression lives here once and both read it.
+   */
+  function midtransOrderId(orderCode: string, attempt: number): string {
+    return `${orderCode}-${attempt}`;
+  }
+
   return {
+    referenceFor: midtransOrderId,
+
     async createSession(
       input: PaymentGatewayCreateSessionInput
     ): Promise<PaymentGatewaySessionResult> {
-      const orderId = `${input.orderCode}-${input.attempt}`;
+      const orderId = midtransOrderId(input.orderCode, input.attempt);
       const grossAmount = Number.parseFloat(input.grossAmount);
 
       const response = await guardedFetch("midtrans.createSession", () =>
@@ -225,10 +264,14 @@ export function createMidtransProvider(
     async fetchStatus(
       providerRef: string
     ): Promise<PaymentGatewayStatusResult> {
-      const response = await guardedFetch("midtrans.fetchStatus", () =>
-        fetch(`${statusBaseUrl}/v2/${encodeURIComponent(providerRef)}/status`, {
-          headers: { authorization, accept: "application/json" }
-        })
+      const response = await guardedFetch(
+        "midtrans.fetchStatus",
+        () =>
+          fetch(
+            `${statusBaseUrl}/v2/${encodeURIComponent(providerRef)}/status`,
+            { headers: { authorization, accept: "application/json" } }
+          ),
+        { answeredHttpStatuses: [NOT_FOUND_HTTP_STATUS] }
       );
 
       let body: MidtransStatusResponse;
@@ -238,6 +281,20 @@ export function createMidtransProvider(
         throw new PaymentGatewayProviderCallFailedError(
           "Midtrans fetchStatus returned an unparseable body."
         );
+      }
+
+      // Issue #569: "Transaction doesn't exist" is reported in TWO shapes and
+      // nothing here can confirm which this provider uses, so BOTH are
+      // classified — a real HTTP 404, and an HTTP 200 whose body carries
+      // `status_code: "404"`. Neither may fall through to `mapMidtransStatus`,
+      // whose `default` is `pending`: that made a reference the provider has
+      // never seen read exactly like one it is holding unpaid, which is the
+      // confusion `unknown_reference` exists to end.
+      if (
+        response.status === NOT_FOUND_HTTP_STATUS ||
+        body.status_code === NOT_FOUND_STATUS_CODE
+      ) {
+        return { status: "unknown_reference", raw: body };
       }
 
       return {

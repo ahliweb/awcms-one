@@ -50,6 +50,15 @@ export function createLogPaymentGatewayProvider(
   const clock = config.now ?? (() => new Date());
 
   return {
+    /**
+     * Issue #569: `null`, because this adapter folds `createdAtMs` into its
+     * reference, so `(orderCode, attempt)` does not determine it. That is also
+     * why this adapter never has the defect the probe loop exists to fix: every
+     * call mints a reference the provider side has never seen, so a repeat
+     * create is never refused as a duplicate.
+     */
+    referenceFor: () => null,
+
     async createSession(
       input: PaymentGatewayCreateSessionInput
     ): Promise<PaymentGatewaySessionResult> {
@@ -74,8 +83,12 @@ export function createLogPaymentGatewayProvider(
 
       if (!match || Number.isNaN(createdAtMs)) {
         // Not a `log` provider ref at all (or malformed) — never guess.
+        //
+        // Issue #569: this is precisely `unknown_reference`. It used to answer
+        // `pending`, which claimed the provider was holding an unpaid
+        // transaction under a reference this adapter cannot even parse.
         return {
-          status: "pending",
+          status: "unknown_reference",
           raw: { providerRef, reason: "unrecognized_ref" }
         };
       }
