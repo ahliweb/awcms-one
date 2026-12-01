@@ -1,5 +1,7 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](research-downstream-security-adoption.md)
 
+<!-- i18n-source-hash: sha256:f09059f316477b3098524f3816b79f206be60c6a105018d04092183e5f3504b5 -->
+
 # Adopsi keamanan hilir dan kontrak regresi penyalahgunaan sesi
 
 - Versi: 0.1.0
