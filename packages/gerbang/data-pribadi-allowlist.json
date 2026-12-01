@@ -60,6 +60,30 @@
       "path": "tests/template-init.test.mjs",
       "category": "mobile-phone",
       "reason": "Asserts the reference deployment's published store contact is ABSENT after template:init; the value must appear to be asserted away."
+    },
+    {
+      "path": "tools/ci/l1/alat-l1.pin.json",
+      "category": "email",
+      "line": 24,
+      "reason": "The signer identity of a pinned release tool's own checksum file: a Sigstore keyless service-account address of the tool's upstream project, public in its release signatures, not a person's address. It is matched byte for byte by the signature check, so it cannot be redacted."
+    },
+    {
+      "path": "tools/ci/l1/alat-l1.pin.json",
+      "category": "email",
+      "line": 195,
+      "reason": "The user id of a pinned upstream tool's public release-signing key, as published with that key; matched against the key's fingerprint by the GPG check, so it cannot be redacted. Not the address of anyone who uses this repository."
+    },
+    {
+      "path": "tools/ci/l1/phpstan-bot.asc",
+      "category": "email",
+      "line": 3,
+      "reason": "The comment line of the upstream project's public release-signing key block (vendored byte for byte so its fingerprint can be pinned); it repeats the key's published user id. Not the address of anyone who uses this repository."
+    },
+    {
+      "path": "tools/ci/l1/verifikasi-tanda-tangan.test.ts",
+      "category": "email",
+      "line": 87,
+      "reason": "A synthetic placeholder identity in a unit test that asserts malformed signer identities are rejected; it is an invalid-input fixture, not an address."
     }
   ]
 }

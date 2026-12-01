@@ -108,7 +108,8 @@ export const TEMPLATE_LEGS: readonly LegDefinition[] = [
   {
     context: "local-ci/security",
     group: "security",
-    description: "OpenGrep SAST (JS/TS, vendored rules, ERROR gate + baseline) + gitleaks (pinned by digest) + bun audit"
+    description:
+      "OpenGrep SAST (JS/TS, vendored rules, signature-verified binary, ERROR gate + baseline) + gitleaks (pinned by digest) + bun audit + per-ecosystem L1 layer + Betterleaks pilot (informational)"
   }
 ];
 
