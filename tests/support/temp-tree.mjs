@@ -10,8 +10,20 @@
  * to `rm -rf` (argv array, never a shell), and throws if the tree still
  * survives. A leak then fails the suite instead of passing silently.
  *
- * Every root-owned suite that creates a temp tree removes it through this
- * helper; declare it here only (AGENTS.md: a helper is declared once).
+ * Every suite the ROOT `bun test` runs removes its temp tree through this
+ * helper; declare it here only (AGENTS.md: a helper is declared once). That
+ * includes `apps/storefront/tests/**`, which the root run executes too
+ * (`bunfig.toml` excludes only `apps/cms/**`), so one storefront suite
+ * imports this file by relative path — the one place a workspace suite
+ * reaches into root `tests/`, and the alternative would be a second
+ * declaration of the same logic. `bun --bun astro check` accepts the untyped
+ * import (0 errors, checked 1 December 2026).
+ *
+ * NOT used by `tools/**`: `tools/ci/lib/worktree.ts` and
+ * `tools/ci/lib/sast-baseline.ts` still remove their temp trees with an
+ * unverified `rmSync`. They are tool code that `bun test` never runs, and
+ * importing a root TEST helper from `tools/` would be a new dependency
+ * direction, so issue #593 deliberately left them alone.
  */
 import { existsSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
