@@ -1,5 +1,7 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](plan-identity-aware-rate-limit-adoption.md)
 
+<!-- i18n-source-hash: sha256:da1c46bba1ea451b4763fa5c74a121ae9d63c41fe150b6ee7389337e531169b2 -->
+
 # Rencana: mengadopsi rate limiting sadar-identitas dari upstream, beserta regresi profilnya (issue #600)
 
 Ini rencana, bukan adopsi. Tidak ada runtime yang berubah: tidak ada perubahan di bawah `apps/cms/src/**`, tidak ada migrasi, tidak ada tambalan pada limiter, tidak ada gerbang baru dan tidak ada ADR baru. Dokumen ini mencatat apa yang harus benar sebelum template ini mengambil pekerjaan rate limit dari upstream, bagaimana cara mengambilnya, apa yang harus diuji saat itu, dan apa yang belum diketahui. [Issue #600](https://github.com/ahliweb/awcms-one/issues/600) sendiri menyatakannya: "no changes to runtime now".
