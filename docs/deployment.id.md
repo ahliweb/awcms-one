@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:de128e02330b2c48c92e4a2e601eb3fa95c1df0a9e814cb3cd05a14fa78b74e1 -->
+<!-- i18n-source-hash: sha256:c39808e4879ea38f3f46e7a4fdfdad38f2a5944c20c4b0132ed7b16930692a20 -->
 
 # Deployment
 
@@ -722,6 +722,70 @@ Setiap variabel environment yang dibaca skrip-skrip ini (`DEPLOY_STATE_DIR`, `DE
 `cms` mengekspos `GET /api/v1/health` (liveness — menjawab 200 bahkan dengan basis data tak terjangkau, sengaja; lihat komentar `apps/cms/Dockerfile.production` sendiri kenapa probe yang me-restart kontainer tidak boleh bergantung pada basis data) dan `GET /api/v1/database/pool/health` (pertanyaan kesehatan dependensi yang nyata, dibaca `apps/cms/ops/synthetic-check.sh` alih-alih orkestrator kontainer). `storefront` mengekspos `GET /healthz`, melaporkan build id yang ditulis `apps/storefront/scripts/write-build-id.mjs` saat waktu build. Setiap image ditandai dengan commit/rilis tempat ia dibangun; rollback adalah men-deploy ulang tag/digest sebelumnya, tidak pernah mengedit kontainer yang berjalan. Migrasi maju-saja dengan checksum immutable (`validateAppliedChecksums` milik `apps/cms/scripts/db-migrate.ts` menolak menerapkan ulang migrasi yang sudah diterapkan yang isinya berubah) — migrasi yang salah dikoreksi lewat migrasi BARU, tidak pernah edit-tangan yang sudah diterapkan.
 
 **Backup/restore:** lihat "Jaminan backup" tepat di bawah — jalur terenkripsi, terautentikasi, tersalin off-site, dan teruji-drill yang kini dipakai topologi produksi repositori ini sendiri, memakai ulang `apps/cms/deploy/backup/*.sh` milik upstream lewat servis `backup`/`restore-drill`/`offsite-copy` milik `compose.production.yaml` sendiri — LANGKAH `backup` YANG SAMA yang dijalankan `deploy-production.sh` secara otomatis sebelum setiap migrasi. (`apps/cms/ops/backup-awcms.sh`/`restore-drill-awcms.sh` adalah pasangan skrip lain yang lebih lama, khusus-host, yang masih dibawa upstream untuk cron deployment lain — bukan yang dipasang topologi produksi repositori ini sendiri; jangan mencampuradukkan keduanya.)
+
+## Record DNS dari sebuah manifest (issue #537)
+
+Record DNS untuk domain sebuah deployment (origin aplikasi, origin storefront, record mail) dapat dideklarasikan dalam berkas yang ikut di-commit dan dibandingkan dengan isi penyedia DNS, alih-alih dibuat dengan tangan di dashboard. `tools/dns-manifest.ts` melakukannya untuk satu penyedia, Cloudflare, di belakang antarmuka penyedia yang kecil (`tools/dns-manifest/provider.ts`); alat ini opsional dan tidak ada alur lain yang bergantung padanya.
+
+**Apa yang sudah dan belum dijalankan.** Alat ini diuji terhadap penyedia in-memory dan tiruan in-memory dari API HTTP Cloudflare (`tests/dns-manifest-diff.test.mjs`, `tests/dns-manifest-cli.test.mjs`). Alat ini **belum** pernah dijalankan terhadap API Cloudflare sungguhan dari repositori ini, yang tidak memegang kredensial DNS maupun zona nyata. Jalankan `dns:plan` dan baca keluarannya sebelum `dns:apply` pertama pada zona nyata.
+
+### Manifest
+
+`tools/dns-manifest/manifest.example.json` menunjukkan formatnya dengan domain contoh terreservasi (RFC 2606) dan alamat dokumentasi saja. Sebuah deployment menyalinnya ke path miliknya sendiri, mengganti setiap nilai dan meng-commit salinan itu; template ini tidak pernah membawa nama zona nyata.
+
+| Field | Arti |
+| ----- | ---- |
+| `version` | Selalu `1`. |
+| `provider` | `cloudflare`. |
+| `zones[].name` | Nama domain zona. |
+| `zones[].zoneId` | Opsional. Pengenal zona milik penyedia. Dengan field ini alat tidak perlu mencari zona, dan token tidak butuh izin selain mengedit DNS. |
+| `records[].type` | `A`, `AAAA`, `CNAME`, `MX` atau `TXT`. Tipe lain ditolak. |
+| `records[].name` | `@` untuk apex zona, label relatif terhadap zona (`www`), atau nama lengkap di dalam zona. Nama yang tidak berakhir dengan nama zona dianggap relatif terhadapnya. |
+| `records[].content` | Alamat, host tujuan atau teks. |
+| `records[].ttl` | `"auto"` (default) atau detik dari 60 sampai 86400. Record yang di-proxy harus memakai `"auto"`. |
+| `records[].proxied` | `true` atau `false` (default). Hanya `A`, `AAAA` dan `CNAME`. |
+| `records[].priority` | Wajib pada `MX`, ditolak pada tipe lain. |
+| `records[].comment` | Catatan satu baris, opsional. Bersama penanda terkelola di depannya harus muat dalam 100 karakter. |
+
+Manifest dengan field tak dikenal, record ganda atau CNAME yang berbagi nama ditolak sebelum apa pun dibaca dari penyedia, dan setiap masalah didaftar, bukan hanya yang pertama.
+
+### Perintah
+
+```
+export DNS_MANIFEST_API_TOKEN=...                               # jangan pernah di-commit
+bun run dns:plan  -- --manifest <file>                          # cetak diff, tidak mengubah apa pun
+bun run dns:check -- --manifest <file>                          # sama, keluar 1 bila ada drift
+bun run dns:apply -- --manifest <file>                          # buat dan perbarui, setelah konfirmasi
+bun run dns:apply -- --manifest <file> --allow-delete           # ...dan hapus
+```
+
+- **`dns:plan`** membaca zona dan mencetak satu baris per record: `+ create`, `~ update` (beserta field yang berbeda), `- delete`, `= unchanged`, `! conflict`. Perintah ini hanya mengirim permintaan baca.
+- **`dns:check`** adalah `plan --check`: kode keluar 1 bila ada yang harus dibuat, diperbarui atau dihapus atau ada konflik, 0 bila zona cocok. Cocok untuk pemeriksaan drift terjadwal di host tepercaya.
+- **`dns:apply`** mencetak plan yang sama, lalu meminta operator mengetik `apply`. Tanpa terminal ia menolak kecuali `--yes` diberikan. **Penghapusan adalah opt-in terpisah:** tanpa `--allow-delete` penghapusan dalam plan dilaporkan sebagai ditahan dan tidak ada yang dihapus, apa pun konfirmasinya. Perubahan dilakukan satu per satu, penghapusan lebih dulu; permintaan pertama yang gagal menghentikan run, dan menjalankannya lagi aman, karena setiap run berangkat dari pembacaan baru dan zona yang sudah cocok tidak menghasilkan permintaan selain baca.
+
+| Kode keluar | Arti |
+| ----------- | ---- |
+| 0 | `plan`: tercetak (dengan `--check`: tanpa drift). `apply`: setiap perubahan yang diizinkan sudah dilakukan dan tidak ada record yang konflik. |
+| 1 | `plan --check`: drift. `apply`: sebuah permintaan gagal, atau ada record yang konflik. |
+| 2 | Perintah tidak berjalan: argumen salah, manifest tidak valid, tanpa token, tanpa konfirmasi. |
+
+### Record mana yang dimiliki alat
+
+Record yang dibuat alat membawa `managed-by:dns-manifest` di **awal** comment sisi penyedianya, diikuti `comment` dari manifest. Awalan itu satu-satunya klaim kepemilikan:
+
+- Record yang comment-nya tidak diawali penanda itu **tidak terkelola**. Record itu tidak pernah diperbarui dan tidak pernah dihapus, termasuk dengan `--allow-delete` dan termasuk saat manifest mendaftar record dengan tipe, nama dan content yang sama.
+- Alat tidak pernah mengadopsi record. Record manifest yang terhalang record tidak terkelola (tipe, nama dan content yang sama, atau CNAME yang bertemu record lain pada namanya) dilaporkan sebagai **konflik**: dihitung sebagai drift dan tidak ditulis. Untuk menyerahkan record yang sudah ada, tambahkan penanda itu ke comment-nya di dashboard penyedia, lalu jalankan `dns:plan` lagi; untuk membiarkannya di luar, hapus dari manifest.
+- Menghapus penanda dari comment sebuah record di dashboard melepaskannya lagi dari tangan alat.
+
+### Token
+
+`DNS_MANIFEST_API_TOKEN` dibaca dari environment (lihat `.env.example` di root). **Bila tidak diset atau kosong, alat menolak jalan**, untuk `plan` maupun `apply`. Buat token API Cloudflare yang dibatasi pada zona-zona dalam manifest dengan izin Zone / DNS / Edit; itu cukup bila manifest memberi `zoneId` tiap zona, dan mencari zona berdasarkan nama membutuhkan tambahan Zone / Zone / Read. Token hanya dikirim di header `Authorization` pada permintaan ke host API Cloudflare (redirect ditolak) dan dibuang dari setiap baris yang dicetak perintah, termasuk pesan galat penyedia yang menggemakannya; `tests/dns-manifest-cli.test.mjs` menjaganya dengan respons yang sengaja dibuat jahat.
+
+Permintaan berjalan berurutan dan berjarak sedikitnya 300 md. `429` dicoba lagi setelah `Retry-After` dari penyedia; pembacaan yang gagal dicoba lagi; penulisan yang gagal tidak pernah dikirim dua kali oleh run yang sama.
+
+### Tidak dicakup
+
+Operasi registrar, sertifikat, penyedia DNS selain Cloudflare, dan tipe record selain kelima tipe di atas. Record bertipe lain di sebuah zona cukup dianggap tidak terkelola.
 
 ## Jaminan backup (issue #213)
 
