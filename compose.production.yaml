@@ -222,6 +222,48 @@ services:
       postgres:
         condition: service_healthy
 
+  # The SAME jobs image again, for the third class: a target that connects as
+  # a database role of its OWN, through its own DSN variable with no fallback
+  # (issue #609). Upstream's runner withholds DATABASE_URL,
+  # WORKER_DATABASE_URL and SETUP_DATABASE_URL from such a target
+  # unconditionally (`dedicatedRoleTargets`, the "dedicated-role jobs" block
+  # of `apps/cms/ops/run-job.sh`); this service is the compose equivalent of
+  # that withholding, and `ops/run-job-compose.sh` picks it per target from
+  # that same generated block — never by hand.
+  #
+  # Blanking is how compose withholds: a `docker compose` service cannot
+  # remove a variable its `env_file` defines, but upstream's own guard reads a
+  # blank value as unset (`assertNoSharedLogins` in
+  # `apps/cms/src/lib/database/payroll-catalog-audit-client.ts` trims before
+  # it compares, and the shared seams read a blank URL as "not configured"),
+  # so an empty string here is a real withholding and not a trick.
+  #
+  # Scope, stated plainly: the service reads the whole `apps/cms/.env`, so all
+  # three dedicated DSNs are visible to each of the three jobs. That is
+  # weaker than upstream's per-job `awcms-jobs.env-scoped` file and stronger
+  # than what came before it (a shared login, which the payroll check refuses
+  # outright). Per-job scoping on compose would need a service per role plus a
+  # hand-maintained target-to-service map, which is exactly the hand-copied
+  # list this wrapper exists to avoid; it is a separate decision, not a
+  # follow-up this one implies.
+  jobs-dedicated:
+    build: *jobs-build
+    image: ${AWCMS_ONE_CMS_JOBS_IMAGE:-awcms-one/cms-jobs:latest}
+    profiles: ["jobs-dedicated"]
+    env_file:
+      - apps/cms/.env
+    environment:
+      # No shared role, by construction. Each job's own DSN
+      # (PAYROLL_CATALOG_AUDIT_DATABASE_URL, SOCIAL_PUBLISHING_DATABASE_URL,
+      # TELEGRAM_ENGAGEMENT_DATABASE_URL) arrives from the env file above,
+      # exactly as it does under upstream's runner.
+      DATABASE_URL: ""
+      WORKER_DATABASE_URL: ""
+      SETUP_DATABASE_URL: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   storefront:
     build:
       context: .

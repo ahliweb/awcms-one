@@ -16,6 +16,7 @@
  * still satisfy, but a full content comparison of every file that was
  * already there.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -25,7 +26,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -39,7 +39,7 @@ const EXPORT_SCRIPT = join(REPO_ROOT, "tools/knowledge-obsidian-export.mjs");
 /** @type {string[]} */
 const cleanup = [];
 afterEach(() => {
-  while (cleanup.length) rmSync(cleanup.pop(), { recursive: true, force: true });
+  while (cleanup.length) removeTempTree(cleanup.pop());
 });
 
 function write(path, content) {

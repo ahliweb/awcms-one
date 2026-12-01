@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](dependency-governance.md)
 
-<!-- i18n-source-hash: sha256:b480a62846fca8a16be40e3ee5e94a1b75bd869a9734b18a44927f9a1934c036 -->
+<!-- i18n-source-hash: sha256:2a5af438a7a046fb4a1488ae0a8a4a45681aae02d62391ec1827818aa5b9443e -->
 
 # Tata kelola dependensi — audit kesegaran dan upgrade atomik
 
@@ -47,7 +47,7 @@ install --frozen-lockfile` di mana-mana. Tidak ada `latest` mengambang di
 | Image dasar (`Dockerfile.production`, image runner cron dan backup di `deploy/cron/awcms.crontab`) | `deps:freshness` — tag terbaru sebentuk di Docker Hub, dan apakah digest yang dicatat di Dockerfile masih cocok dengan tag-nya       | mingguan                          |
 | GitHub Actions (dipin dengan SHA)                                                                  | Dependabot `github-actions`                                                                                                          | mingguan (Sen 09:30 Asia/Jakarta) |
 | Dependensi npm, usulan PR                                                                          | Dependabot `bun` (maksimum 5 PR terbuka)                                                                                             | mingguan (Sen 09:00 Asia/Jakarta) |
-| Analisis statis                                                                                    | CodeQL (required check)                                                                                                              | setiap PR                         |
+| Analisis statis                                                                                    | OpenGrep di `keamanan.yml` (ADR-0173; `ERROR` baru di luar baseline menggagalkan)                                                    | setiap PR                         |
 | Lisensi dan SBOM pohon dependensi                                                                  | `bun run deps:license:check` (di setiap `bun run check`; menulis SBOM CycloneDX dengan `--out-sbom`)                                 | setiap PR; mingguan               |
 | Changelog API provider                                                                             | `bun run deps:provider-changelog:check` (di setiap `bun run check`) terhadap `scripts/provider-api-register.ts`                      | setiap PR; mingguan               |
 | SBOM image rilis                                                                                   | `release.yml` (`anchore/sbom-action`)                                                                                                | per rilis                         |
@@ -293,3 +293,22 @@ registry, `deps:freshness --strict` melaporkannya agar dihapus alih-alih dibiark
 sebagai sesuatu yang tak lagi benar. Drift yang belum dievaluasi siapa pun tidak
 termasuk di sini (itu backlog), dan advisory yang tak bisa diperbaiki masuk ke
 `scripts/dependency-audit-exceptions.ts`.
+
+### Tahanan transitif (`transitive: true`)
+
+`bun outdated` hanya mendaftar dependensi **langsung**, sehingga entri biasa untuk
+paket transitif akan selalu terbaca "tidak lagi tertinggal" dan dilaporkan basi.
+Paket transitif yang sengaja ditahan karena itu di-pin pada versi persis di
+`overrides` `package.json` **dan** didaftarkan dengan `transitive: true` serta
+`releaseCondition` (apa yang harus benar agar pin dilepas). Register adalah sumber
+tunggal: dokumen ini tidak mendaftar tiap tahanan. Saat ini: `@astrojs/compiler-rs`
+(Issue #1367; lihat [`deploy-coolify.id.md`](deploy-coolify.id.md) §"Build host: CPU tanpa AVX").
+
+- **Gerbang offline** (`bun run deps:held-back:check`, bagian dari `bun run check`):
+  setiap `overrides` berversi _persis_ wajib punya entri transitif yang cocok;
+  setiap entri transitif wajib cocok dengan pin `overrides` persis dan versi yang
+  di-resolve `bun.lock`. Override rentang (`^8.5.23`) adalah lantai keamanan, bukan
+  tahanan, dan diabaikan. Ketidakcocokan = merah dengan pesan yang menyebut paketnya.
+- **Laporan mingguan** (`deps:freshness`, online): versi terbaru entri transitif
+  dibaca dari registry npm, dan bila ada rilis lebih baru baris itu berkata
+  "periksa apakah syarat pelepasan terpenuhi".

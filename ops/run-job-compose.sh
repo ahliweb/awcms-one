@@ -37,6 +37,24 @@
 #   `tests/compose-produksi.test.mjs` holds the file's shape and every
 #   generated-crontab target's routing to this contract.
 #
+# Dedicated-role jobs (issue #609):
+#   A third class exists. Some targets connect as a database role of their
+#   OWN, through their own DSN variable with no fallback, and upstream's
+#   runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL
+#   from them unconditionally — it publishes that set as a second generated
+#   block, "dedicated-role jobs" (from dedicatedRoleTargets()). Today those
+#   are `payroll:catalog-boundary:job` (sql/420, which REFUSES to start when a
+#   shared login is in its environment), `social-publishing:dispatch` and
+#   `telegram-engagement:dispatch`. This wrapper reads that block too and
+#   routes a listed target to the `jobs-dedicated` service, which blanks all
+#   three shared DSNs — the compose equivalent of that withholding, and
+#   accepted by upstream's own check, which reads a blank value as unset.
+#   Membership is derived, never hand-copied, so a dedicated-role target a
+#   future sync adds is routed correctly with no change here; the test pins
+#   the SET so the wiring is still reviewed. A target in BOTH blocks is a
+#   contradiction (upstream cannot both withhold and require DATABASE_URL)
+#   and refuses rather than picking one.
+#
 # Env:
 #   COMPOSE_FILE            — defaults to compose.production.yaml, relative
 #                             to this script's own directory's parent.
@@ -97,13 +115,29 @@ if ! APP_TARGETS=$(generated_targets "targets that need DATABASE_URL" "targets t
   log "no 'targets that need DATABASE_URL' block in $UPSTREAM — refusing to run $JOB rather than guess a database role"
   exit 1
 fi
+if ! DEDICATED_TARGETS=$(generated_targets "dedicated-role jobs" "dedicated-role jobs"); then
+  log "no 'dedicated-role jobs' block in $UPSTREAM — refusing to run $JOB rather than hand it a shared database login (issue #609; regenerate: bun run jobs:env-allowlist:generate in apps/cms)"
+  exit 1
+fi
 
 if printf '%s\n' "$OPERATOR_ONLY" | grep -Fxq -- "$JOB"; then
   log "$JOB is an operator-only command and does not run in a job container; refusing"
   exit 1
 fi
 
-if printf '%s\n' "$APP_TARGETS" | grep -Fxq -- "$JOB"; then
+IS_APP=0
+IS_DEDICATED=0
+printf '%s\n' "$APP_TARGETS" | grep -Fxq -- "$JOB" && IS_APP=1
+printf '%s\n' "$DEDICATED_TARGETS" | grep -Fxq -- "$JOB" && IS_DEDICATED=1
+
+if [ "$IS_APP" = 1 ] && [ "$IS_DEDICATED" = 1 ]; then
+  log "$JOB is classified BOTH app-client and dedicated-role in $UPSTREAM — upstream cannot both require and withhold DATABASE_URL, so refusing rather than picking a role"
+  exit 1
+fi
+
+if [ "$IS_DEDICATED" = 1 ]; then
+  SERVICE="jobs-dedicated"  # its own role via its own DSN; every shared login blanked
+elif [ "$IS_APP" = 1 ]; then
   SERVICE="jobs-app"   # awcms_app: this target opens the app connection
 else
   SERVICE="jobs"       # awcms_worker: upstream never gives it the app credential

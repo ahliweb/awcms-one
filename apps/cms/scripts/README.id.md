@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:bb60608431b88c13aff2333afcbb1745ae3445236c664ad889010a81a3352231 -->
+<!-- i18n-source-hash: sha256:aabc35f2872a4c8684579c03638cb1dc22e09d67ccf6b732dfc8842b2b23a98a -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-190 target menjalankan berkas di `scripts/`; 68 di antaranya
+193 target menjalankan berkas di `scripts/`; 70 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -44,8 +44,11 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:body-limit:check`                    | `request-body-limit-check.ts`                  | ✅   |
 | `api:consumer-contract:check`             | `api-consumer-contract.ts`                     | ✅   |
 | `api:consumer-contract:generate`          | `api-consumer-contract.ts`                     | —    |
+| `api:contract:lint`                       | `api-contract-lint.ts`                         | ✅   |
 | `api:docs:check`                          | `api-docs-check.ts`                            | ✅   |
 | `api:docs:generate`                       | `api-docs-generate.ts`                         | —    |
+| `api:fixtures:check`                      | `api-contract-fixtures.ts`                     | ✅   |
+| `api:fixtures:generate`                   | `api-contract-fixtures.ts`                     | —    |
 | `api:spec:check`                          | `api-spec-check.ts`                            | ✅   |
 | `api:tenant-route:check`                  | `tenant-route-factory-check.ts`                | ✅   |
 | `asyncapi:provisional:check`              | `asyncapi-provisional-check.ts`                | ✅   |
@@ -117,6 +120,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `db:work-class:generate`                  | `work-class-registry-generate.ts`              | —    |
 | `deps:audit:check`                        | `dependency-audit-check.ts`                    | ✅   |
 | `deps:freshness`                          | `dependency-freshness.ts`                      | —    |
+| `deps:held-back:check`                    | `dependency-held-back-check.ts`                | ✅   |
 | `deps:issues:sync`                        | `dependency-issue-sync.ts`                     | —    |
 | `deps:license:check`                      | `dependency-license-check.ts`                  | ✅   |
 | `deps:provider-changelog:check`           | `provider-changelog-check.ts`                  | ✅   |
@@ -164,9 +168,6 @@ terjadwal, atau oleh workflow CI tertentu.
 | `knowledge:obsidian:export`               | `knowledge-obsidian-sync.ts`                   | —    |
 | `logging:lint:check`                      | `logging-lint-check.ts`                        | ✅   |
 | `logs:audit:purge`                        | `audit-log-purge.ts`                           | —    |
-| `memory:docs:check`                       | `sync-agent-memory.ts`                         | ✅   |
-| `memory:docs:restore`                     | `sync-agent-memory.ts`                         | —    |
-| `memory:docs:sync`                        | `sync-agent-memory.ts`                         | —    |
 | `modules:compose:check`                   | `validate-module-composition.ts`               | ✅   |
 | `modules:composition:inventory:check`     | `module-composition-inventory-check.ts`        | ✅   |
 | `modules:composition:inventory:generate`  | `module-composition-inventory-generate.ts`     | —    |
@@ -179,7 +180,9 @@ terjadwal, atau oleh workflow CI tertentu.
 | `omes:repository-progress:poll`           | `omes-repository-progress-poll.ts`             | —    |
 | `omnichannel-inbox:sla`                   | `omnichannel-inbox-sla.ts`                     | —    |
 | `openapi:bundle`                          | `openapi-bundle.ts`                            | —    |
+| `ops:restore-drill`                       | `restore-drill.ts`                             | —    |
 | `payroll:catalog-boundary:check`          | `payroll-catalog-boundary-check.ts`            | —    |
+| `payroll:catalog-boundary:job`            | `payroll-catalog-boundary-job.ts`              | —    |
 | `payroll:sql-boundary:check`              | `payroll-sql-boundary-check.ts`                | ✅   |
 | `project-state:inventory:check`           | `project-state-inventory.ts`                   | ✅   |
 | `project-state:inventory:generate`        | `project-state-inventory.ts`                   | —    |

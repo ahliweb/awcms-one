@@ -724,6 +724,24 @@ paths:
                     only on a full-online deployment where Turnstile is enabled;
                     absent and ignored on every LAN/offline deployment. Verified
                     server-side before password verification.
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353). Sent only when a challenge
+                    provider is switched on (off by default); absent and ignored otherwise.
+                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
+                    reads is that provider's own contract.
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
+                    Turnstile reads this field, and still accepts the older `turnstileToken`.
       responses:
         "200":
           description: Session issued.
@@ -750,6 +768,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many login attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -835,6 +856,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -920,6 +944,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1059,6 +1086,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many enrolment attempts for this session/grant or source, or the person is locked out after failed password attempts (they count toward the same lockout as a failed login).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1162,6 +1192,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           description: Rate limited per source and per session/grant, or MFA_ENROLLMENT_EXHAUSTED - five wrong codes destroyed the pending secret (a pending enrolment is also bound to the session or grant that started it, expires after 10 minutes, and is then reported as 404; start again).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1232,6 +1265,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many verification attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1355,6 +1391,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many verification attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1516,6 +1555,24 @@ paths:
                     the `password_reset` action. Required only on a full-online
                     deployment where Turnstile is enabled; absent and ignored on
                     every LAN/offline deployment.
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353). Sent only when a challenge
+                    provider is switched on (off by default); absent and ignored otherwise.
+                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
+                    reads is that provider's own contract.
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
+                    Turnstile reads this field, and still accepts the older `turnstileToken`.
       responses:
         "200":
           description: >-
@@ -1540,6 +1597,9 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "429":
           description: Too many password reset requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1587,6 +1647,24 @@ paths:
                     Cloudflare Turnstile response token (Issue #186), solved for
                     the `password_reset` action. Required only on a full-online
                     deployment where Turnstile is enabled.
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353). Sent only when a challenge
+                    provider is switched on (off by default); absent and ignored otherwise.
+                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
+                    reads is that provider's own contract.
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
+                    Turnstile reads this field, and still accepts the older `turnstileToken`.
       responses:
         "200":
           description: Password changed and all sessions revoked.
@@ -1608,6 +1686,9 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "429":
           description: Too many password reset attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1711,6 +1792,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many password change attempts from this source, or the person is locked out by failed password attempts (a wrong currentPassword counts toward the same principal lockout as a failed login).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -1760,6 +1844,24 @@ paths:
                     Cloudflare Turnstile response token (Issue #186), solved for
                     the `register` action. Required only on a full-online
                     deployment where Turnstile is enabled.
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353). Sent only when a challenge
+                    provider is switched on (off by default); absent and ignored otherwise.
+                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
+                    reads is that provider's own contract.
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
+                    Turnstile reads this field, and still accepts the older `turnstileToken`.
       responses:
         "200":
           description: >-
@@ -1791,6 +1893,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many registration attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3199,6 +3304,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimitedNoRetryAfter"
   /api/v1/auth/session-handoff/redeem:
     post:
       operationId: redeemSessionHandoffCode
@@ -3244,6 +3351,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimitedNoRetryAfter"
   /api/v1/auth/sessions:
     get:
       operationId: listOwnAuthSessions
@@ -3287,6 +3396,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many session requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3726,6 +3838,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many revocation requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3783,6 +3898,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many revocation requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3819,6 +3937,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many introspection requests from this source (RATE_LIMITED); `Retry-After` carries the window.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3860,6 +3981,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           description: Too many requests from this source (RATE_LIMITED).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3919,6 +4043,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimitedNoRetryAfter"
   /api/v1/auth/sso/{providerKey}/link:
     post:
       operationId: postAuthSsoLink
@@ -4947,6 +5073,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           description: Rate limited (RATE_LIMITED). Carries `retry-after`.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -5007,6 +5136,24 @@ paths:
                   description: Lets the invitee correct the name the inviter typed for them. Omitted, the inviter's version stands.
                 turnstileToken:
                   type: string
+                challengeId:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353). Sent only when a challenge
+                    provider is switched on (off by default); absent and ignored otherwise.
+                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
+                    reads is that provider's own contract.
+                challengeAnswer:
+                  type: string
+                  maxLength: 4096
+                  description: "Public-form challenge field (Issue #1353); see `challengeId`."
+                challengeToken:
+                  type: string
+                  maxLength: 4096
+                  description: >-
+                    Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
+                    Turnstile reads this field, and still accepts the older `turnstileToken`.
       responses:
         "200":
           description: The membership exists. Sign in at /login.
@@ -5036,6 +5183,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Rate limited (RATE_LIMITED). Carries `retry-after`.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -5569,6 +5719,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Too many attempts from this source. Carries `retry-after`.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:

@@ -15096,7 +15096,16 @@ msgstr ""
 msgid "No tags yet."
 msgstr ""
 
-msgid "Not available yet: there is no list of the people eligible to be assignees. They can assign the conversation to themselves."
+msgid "Loading the people who can be assigned…"
+msgstr ""
+
+msgid "Nobody else is eligible to be assigned this conversation."
+msgstr ""
+
+msgid "Could not load the list of people. Please try again."
+msgstr ""
+
+msgid "Load more"
 msgstr ""
 
 msgid "Omnichannel inbox"
@@ -15556,6 +15565,70 @@ msgstr ""
 
 msgctxt "login"
 msgid "Forgot your password?"
+msgstr ""
+
+msgctxt "login"
+msgid "Enter the 6-digit code from your authenticator app to finish signing in."
+msgstr ""
+
+msgctxt "login"
+msgid "Authentication code"
+msgstr ""
+
+msgctxt "login"
+msgid "Recovery code"
+msgstr ""
+
+msgctxt "login"
+msgid "Verify"
+msgstr ""
+
+msgctxt "login"
+msgid "Use a recovery code instead"
+msgstr ""
+
+msgctxt "login"
+msgid "Use an authenticator code instead"
+msgstr ""
+
+msgctxt "login"
+msgid "Back to sign in"
+msgstr ""
+
+msgctxt "login"
+msgid "That code was not accepted. Check it and try again."
+msgstr ""
+
+msgctxt "login"
+msgid "Verification could not be completed. Sign in again."
+msgstr ""
+
+msgctxt "login"
+msgid "Your organization requires two-factor authentication. Scan the QR code with an authenticator app, or type the key into it, then enter the 6-digit code it shows."
+msgstr ""
+
+msgctxt "login"
+msgid "Key for your authenticator app"
+msgstr ""
+
+msgctxt "login"
+msgid "Confirm and finish"
+msgstr ""
+
+msgctxt "login"
+msgid "Save your recovery codes"
+msgstr ""
+
+msgctxt "login"
+msgid "Each code works once if you lose your authenticator app. They are shown only now: store them somewhere safe before you continue."
+msgstr ""
+
+msgctxt "login"
+msgid "Continue to your workspace"
+msgstr ""
+
+msgctxt "login"
+msgid "QR code for your authenticator app. If you cannot scan it, type the key shown below into the app instead."
 msgstr ""
 
 msgctxt "login"
@@ -16660,9 +16733,6 @@ msgstr ""
 msgid "Switch follow-up on"
 msgstr ""
 
-msgid "A rule's published revisions never change. Creating or editing rules is not available on this screen yet."
-msgstr ""
-
 msgid "Starts when"
 msgstr ""
 
@@ -16741,3 +16811,346 @@ msgid "{count} rule"
 msgid_plural "{count} rules"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "A JSON file with everything the store holds about this customer is produced and downloaded. It is not stored, and the disclosure is recorded in the audit log."
+msgstr ""
+
+msgid "A booking is still active"
+msgstr ""
+
+msgid "A return or refund is unsettled"
+msgstr ""
+
+msgid "A stored-value balance remains"
+msgstr ""
+
+msgid "Already erased"
+msgstr ""
+
+msgid "An affiliate payout is unpaid"
+msgstr ""
+
+msgid "Shared walk-in record, not a person"
+msgstr ""
+
+msgid "An order is still open"
+msgstr ""
+
+msgid "Approve erasure"
+msgstr ""
+
+msgid "Approve this erasure?"
+msgstr ""
+
+msgid "Data-subject requests"
+msgstr ""
+
+msgid "Erasure was refused: an order, booking, stored-value balance, refund or affiliate payout is still open. Nothing was changed."
+msgstr ""
+
+msgid "Export data"
+msgstr ""
+
+msgid "Export this customer's data?"
+msgstr ""
+
+msgid "No data-subject requests yet"
+msgstr ""
+
+msgid "Nothing is erased and the request is closed."
+msgstr ""
+
+msgid "Privacy"
+msgstr ""
+
+msgid "Raised by"
+msgstr ""
+
+msgid "Refused"
+msgstr ""
+
+msgid "Reject erasure"
+msgstr ""
+
+msgid "Reject this erasure?"
+msgstr ""
+
+msgid "Request erasure of this customer?"
+msgstr ""
+
+msgid "Shopper"
+msgstr ""
+
+msgid "Staff"
+msgstr ""
+
+msgid "That customer or request was not found."
+msgstr ""
+
+msgid "The customer is anonymised and personal rows are deleted now. This cannot be undone. Orders, payments, documents and ledgers are kept."
+msgstr ""
+
+msgid "The person who requested an erasure cannot approve it."
+msgstr ""
+
+msgid "This does not erase anything yet: it records a request that a second person must approve. Erasing anonymises the customer and deletes personal rows; orders, payments, documents and ledgers are kept for bookkeeping."
+msgstr ""
+
+msgid "This request was already decided. Reload the page."
+msgid "Someone else changed this rule. Reload the page and try again."
+msgstr ""
+
+msgid "A rule with this code already exists."
+msgstr ""
+
+msgid "A person you named is not an active user of this organisation."
+msgstr ""
+
+msgid "This rule is archived and can no longer change."
+msgstr ""
+
+msgid "Nothing changed: the definition is identical to the current revision."
+msgstr ""
+
+msgid "The working time does not allow these offsets. Allow more working days or hours."
+msgstr ""
+
+msgid "You may not change follow-up rules."
+msgstr ""
+
+msgid "This needs a signed-in person."
+msgstr ""
+
+msgid "That rule is no longer available."
+msgstr ""
+
+msgid "Please correct: {fields}."
+msgstr ""
+
+msgid "Archive this rule? It creates no new task from now on. Tasks it already created keep running, and an archived rule cannot be restored."
+msgstr ""
+
+msgid "Escalation recipient"
+msgstr ""
+
+msgid "Working days"
+msgstr ""
+
+msgid "Work starts"
+msgstr ""
+
+msgid "Work ends"
+msgstr ""
+
+msgid "When it happened"
+msgstr ""
+
+msgid "Lead id"
+msgstr ""
+
+msgid "Lead owner"
+msgstr ""
+
+msgid "A task would be created."
+msgstr ""
+
+msgid "No task would be created."
+msgstr ""
+
+msgid "The sample event does not match the rule's trigger."
+msgstr ""
+
+msgid "A stop signal is already recorded on this lead."
+msgstr ""
+
+msgid "The lead already has as many open tasks as the rule allows."
+msgstr ""
+
+msgid "No one"
+msgstr ""
+
+msgid "The candidate assignee is not an active user, so the task would have no assignee."
+msgstr ""
+
+msgid "That lead"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Open tasks: {count}"
+msgstr ""
+
+msgid "A rule's published revisions never change: changing a rule publishes a new revision, and tasks already created keep the revision that created them."
+msgstr ""
+
+msgid "Archive this rule"
+msgstr ""
+
+msgid "Publish a new revision"
+msgstr ""
+
+msgid "Create a rule"
+msgstr ""
+
+msgid "Try a rule draft"
+msgstr ""
+
+msgid "The form starts from the current revision of {name}. Publishing appends revision {number}; earlier revisions stay as they are."
+msgstr ""
+
+msgid "A new rule starts at revision 1. Use Simulate to see what a draft would do before saving it."
+msgstr ""
+
+msgid "You may simulate a draft but not save it. Simulating writes nothing."
+msgstr ""
+
+msgid "Start a new rule instead"
+msgstr ""
+
+msgid "2 to 40 characters: start with a lowercase letter, then lowercase letters, digits, dashes and underscores. It cannot change later."
+msgstr ""
+
+msgid "Leave a filter blank to match any. A lead assigned event carries no pipeline or stage, so it takes no filter."
+msgstr ""
+
+msgid "The task"
+msgstr ""
+
+msgid "The person's id. They must be an active user of this organisation."
+msgstr ""
+
+msgid "Due after (working time)"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Escalation and notices"
+msgstr ""
+
+msgid "Leave both escalation boxes blank for a rule that never escalates."
+msgstr ""
+
+msgid "Escalates after, hours"
+msgstr ""
+
+msgid "Escalates after, minutes"
+msgstr ""
+
+msgid "Optional: the person's id. Blank still escalates the task, but no escalation notice is sent."
+msgstr ""
+
+msgid "Notify when assigned"
+msgstr ""
+
+msgid "Notify when due"
+msgstr ""
+
+msgid "An IANA name such as Asia/Jakarta."
+msgstr ""
+
+msgid "24-hour time, HH:MM. The day may end at 24:00."
+msgstr ""
+
+msgid "One date per line, as YYYY-MM-DD."
+msgstr ""
+
+msgid "Sample event for the simulation"
+msgstr ""
+
+msgid "Pipeline id"
+msgstr ""
+
+msgid "Stage category"
+msgstr ""
+
+msgid "Optional: with a lead id the simulation also checks that lead's stop signals and open tasks."
+msgstr ""
+
+msgid "Publish revision"
+msgstr ""
+
+msgid "Simulate this draft"
+msgstr ""
+
+msgid "A revoked source cannot be changed."
+msgstr ""
+
+msgid "Cancel editing"
+msgstr ""
+
+msgid "Check the form: a code of 2 to 40 lower-case letters, digits, dashes or underscores starting with a letter, a name, a consent copy version, and at least one accepted kind."
+msgstr ""
+
+msgid "Copied."
+msgstr ""
+
+msgid "Copy this access token now"
+msgstr ""
+
+msgid "Copy token"
+msgstr ""
+
+msgid "Could not copy. Select the token and copy it by hand."
+msgstr ""
+
+msgid "Could not save the source. Please try again."
+msgstr ""
+
+msgid "Edit website"
+msgstr ""
+
+msgid "I have saved it"
+msgstr ""
+
+msgid "Lower-case letters, digits, dashes and underscores. It cannot be changed afterwards."
+msgstr ""
+
+msgid "Nothing to change."
+msgstr ""
+
+msgid "No website is registered yet."
+msgstr ""
+
+msgid "One of the chosen hosts is no longer a domain of this tenant. Reload the page."
+msgstr ""
+
+msgid "Register a website"
+msgstr ""
+
+msgid "Rotate the token of {name}? The current token stops working immediately, with no grace period, and the website must be given the new one."
+msgstr ""
+
+msgid "Rotate token"
+msgstr ""
+
+msgid "Save source"
+msgstr ""
+
+msgid "Saving needs a signed-in person; a machine credential cannot do it."
+msgstr ""
+
+msgid "That source code is already in use."
+msgstr ""
+
+msgid "The action failed. Please try again."
+msgstr ""
+
+msgid "The key configuration for website engagement is not valid on this deployment, so a token cannot be issued."
+msgstr ""
+
+msgid "The version label of the consent text this website shows next to its form. It is stored with every submission."
+msgstr ""
+
+msgid "This is the only time the token is shown. It cannot be read back later: if it is lost, rotate the source to get a new one."
+msgstr ""
+
+msgid "This request was already completed and its token was shown before. Rotate the source to get a new token."
+msgstr ""
+
+msgid "This tenant has no domains yet. A source without hosts refuses every request until you add some."
+msgstr ""
+
+msgid "Turn the anti-abuse challenge off for this source? Submissions will then rely on the access token, the host check, the honeypot, the fill time and the rate limits alone."
+msgstr ""

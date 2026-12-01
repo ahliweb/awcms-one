@@ -80,7 +80,7 @@
       "dependencies": ["tenant_admin", "identity_access", "logging"],
       "capabilitiesProvided": ["channel_account"],
       "capabilitiesConsumed": [],
-      "permissionCount": 10,
+      "permissionCount": 11,
       "navigationCount": 1,
       "jobCount": 1,
       "hasHealthCheck": false,
@@ -143,9 +143,14 @@
           "capability": "booking",
           "providedBy": "booking",
           "optional": true
+        },
+        {
+          "capability": "crm_lead",
+          "providedBy": "crm_leads",
+          "optional": true
         }
       ],
-      "permissionCount": 166,
+      "permissionCount": 173,
       "navigationCount": 30,
       "jobCount": 13,
       "hasHealthCheck": false,
@@ -290,7 +295,7 @@
       "capabilitiesConsumed": [],
       "permissionCount": 14,
       "navigationCount": 1,
-      "jobCount": 1,
+      "jobCount": 2,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:0579bdbbc3b8cddbfb7ea3886fd57999b105608f7dd8cebf04981991a0c54a1f -->
+<!-- i18n-source-hash: sha256:f56b55dac7b38f6b4d6f8d7fa56bae6eb6e583dcc06dffe5cef78d973336b1e1 -->
 
 # Dokumentasi
 
@@ -27,18 +27,25 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`rilis.md`](rilis.id.md)                                                             | Runbook rilis end-to-end: changeset ke tag, `release:images`, `release:publish`, bukti, verifikasi konsumen                                                                                                                 |
 | [`template.md`](template.id.md)                                                       | Menggunakan awcms-one sebagai template: `template:init`, matriks profil build, seed per profil, BjekMart sebagai contoh referensi                                                                                           |
 | [`aw-business-platform-dor.md`](aw-business-platform-dor.id.md)                       | Pelacak Definition of Ready untuk epik #280 (AW Business Platform): sepuluh artefak DoR, keputusan pemilik, isu Wave A                                                                                                      |
+| [`aw-business-platform-dod.md`](aw-business-platform-dod.id.md)                       | Penelusuran Definition of Done epik #280: vonis dan tautan bukti untuk tiap dari 20 butirnya, dan yang tersisa                                                                                                              |
+| [`aw-business-platform-traceability.md`](aw-business-platform-traceability.id.md)     | Matriks keterlacakan epik #280: setiap story PRD ke ujinya, dan setiap kontrol threat model (C-01 sampai C-41) ke status as-built serta uji regresinya                                                                      |
+| [`aw-business-platform-standards-map.md`](aw-business-platform-standards-map.id.md)   | Peta bukti standar untuk komponen yang dibangun repositori ini bagi epik #280 (OWASP ASVS, ISO/IEC 27001, PCI DSS, UU PDP): target pemetaan dengan penunjuk bukti dan daftar celah, bukan klaim kepatuhan                   |
 | [`aw-business-platform-prd.md`](aw-business-platform-prd.id.md)                       | Blueprint platform dan PRD untuk bagian milik awcms-one dari epik #280: persona, alur kerja, non-tujuan, cerita pengguna, hasil, MoSCoW                                                                                     |
 | [`aw-business-platform-metrics.md`](aw-business-platform-metrics.id.md)               | Kontrak metrik untuk epik #280: pendapatan, okupansi, utilisasi, retensi, produktivitas karyawan, dan angka vertikal pertama                                                                                                |
 | [`aw-business-platform-threat-model.md`](aw-business-platform-threat-model.id.md)     | Model ancaman adaptor, analisis privasi, catatan keberlakuan regulasi, dan pemetaan kontrol untuk epik #280                                                                                                                 |
 | [`audit-paritas-kontrak-cms-storefront.md`](audit-paritas-kontrak-cms-storefront.id.md) | Laporan riset (issue #547): matriks bukti kontrak `apps/cms` ke `apps/storefront` untuk tiga profil build, protokol yang memisahkan tipe TypeScript dari perilaku HTTP, enam belas temuan terklasifikasi, dan kepemilikan mock terhadap fixture. Hanya temuan; bukan gerbang. |
+| [`research-ai-assisted-design-evidence-2026-11-28.md`](research-ai-assisted-design-evidence-2026-11-28.id.md) | Usulan riset (issue #596): bagaimana bukti desain dan spesifikasi berbantuan AI dapat melayani tiga profil build, dengan batas, kontrak bukti, dan usulan koordinasi siklus hidup. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`booking-ux-flows.md`](booking-ux-flows.id.md)                                       | Spesifikasi desain (belum dibangun) alur pemesanan menginap di storefront, pembayaran uang muka, tampilan pembatalan dan pengembalian dana, dan check-in kasir, dengan aturan aksesibilitas, 360px, dan profil build        |
 | [`booking-commerce-adapter-data-model.md`](booking-commerce-adapter-data-model.id.md) | Usulan (belum dimigrasi) ERD dan kamus data tabel adapter booking-commerce, dan aturan bahwa pelanggan diturunkan lewat pesanan                                                                                             |
 | [`booking-commerce-access-matrix.md`](booking-commerce-access-matrix.id.md)           | Usulan (belum terdaftar) matriks RBAC / ABAC / RLS untuk peran sisi commerce yang menyentuh booking, dan siapa yang boleh menimpa refund hasil hitung kebijakan                                                             |
 | [`booking-commerce-adapter-contracts.md`](booking-commerce-adapter-contracts.id.md)   | Draf kontrak OpenAPI dan AsyncAPI (belum live) adapter booking-commerce, termasuk event yang dikonsumsi dan diterbitkan                                                                                                     |
+| [`research/independent-intelligence-reference-2026-11-28.md`](research/independent-intelligence-reference-2026-11-28.id.md) | Usulan riset (issue #598): riset kapabilitas orisinal yang independen untuk dasbor intelligence generik di template, dengan register penerimaan lisensi, register rujukan beserta status verifikasi, dan uji keselamatan yang diusulkan. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
 
 ## Standar kebutuhan CRM Omnichannel
 
 [**Standar kebutuhan CRM Omnichannel reusable**](crm-omnichannel-requirements.id.md) memuat **target** funnel lead hingga konversi, batas akun dan kemampuan provider, inbox terverifikasi, persetujuan kampanye, SLA/follow-up staf, AI Hermes/OMES, KPI, pengecualian provider, dan tes penerimaan. Kebutuhan tersebut dipromosikan dari spesifikasi sektor pendidikan tanpa mengunci template pada bisnis tertentu. **Ini standar usulan, bukan bukti seluruh modul CRM sudah ada**; kondisi aktual tetap mengacu ke [status.md](status.id.md). Dilacak melalui [#462](https://github.com/ahliweb/awcms-one/issues/462).
+
+[**Kontrak KPI CRM v1.0.0-draft**](crm-kpi-contract.id.md) mendefinisikan, sebelum kode apa pun, funnel lead (dari kategori tahap `crm_leads`), konversi (dari fakta commerce terverifikasi #463), atribusi kampanye sentuhan pertama dengan lookback, SLA respons pertama staf dalam menit kerja, penyebut, penekanan penyebut nol dan sel kecil, aturan tanpa PII, ekspor CSV aman-formula, kumpulan bentuk respons yang **diusulkan** (tidak ada di OpenAPI), dan **daftar periksa persetujuan pemilik** yang menjadi gerbang setiap proyeksi. **Ini kontrak yang menunggu persetujuan, bukan dasbor**; [status.md](status.id.md) tetap kebenaran implementasi. Dilacak melalui [#464](https://github.com/ahliweb/awcms-one/issues/464).
 
 ## Spesifikasi UI/UX CRM Omnichannel lengkap
 
@@ -59,3 +66,7 @@ Bahasa Inggris di jalur telanjang adalah sumber yang otoritatif; Bahasa Indonesi
 ## Referensi arsitektur percakapan CarikBot (riset saja)
 
 [Kajian konsep CarikBot](carikbot-conversation-reference.id.md) dan [English source](carikbot-conversation-reference.md) menjelaskan desain flow/menu/form, batas fitur yang sudah ada dengan usulan, keamanan, pengujian, dan kepemilikan. Belum ada engine chatbot atau API produksi baru yang diimplementasikan.
+
+## Riset bounded context commerce (riset saja)
+
+[Bounded context commerce dan kecocokan arsitektur upstream](research-commerce-bounded-contexts.id.md) adalah dokumen riset **usulan** (issue [#601](https://github.com/ahliweb/awcms-one/issues/601)): peta konteks logis kandidat untuk commerce, hubungannya dengan tata letak modul upstream, dan alur adopsi yang diusulkan. Dokumen ini tidak memutuskan batas modul, tidak mengubah ADR, dan tidak menambah perubahan runtime, migrasi, maupun deployment. Kontrol arsitektur generik tetap di repo upstream.

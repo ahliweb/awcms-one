@@ -249,6 +249,13 @@ export const NOT_YET_SCREENED: readonly string[] = [
   "commerce.commission_settings.read",
   "commerce.commission_staff_links.manage",
   "commerce.commission_staff_links.read",
+  // commerce CRM lead link (3) — ADR-0056 / Issue #463. API-first (OpenAPI, no
+  // screen): a lead-to-customer link is confirmed and reversed through the three
+  // routes; a staff screen is the recorded follow-up. The keys leave this list
+  // when a screen claims them.
+  "commerce.crm_lead_links.approve",
+  "commerce.crm_lead_links.create",
+  "commerce.crm_lead_links.read",
   // commerce customer Web Push (1) — ADR-0048 / Issue #430. API-first: the
   // aggregate diagnostics read (`GET /api/v1/commerce/customer-push/diagnostics`)
   // ships without a screen; ADR-0048 lists "a staff UI for customer devices"
@@ -303,6 +310,13 @@ export const NOT_YET_SCREENED: readonly string[] = [
   // one-time token display has the same WCAG contract as the website source
   // token); until then they are reachable only through the API.
   "channel_accounts.webhooks.configure",
+  // channel_accounts platform claim release (1) — Issue #1215, ADR-0170 option
+  // C. API-first: a PLATFORM-scoped dispute action (ADR-0053) the operator takes
+  // after verifying the real owner out of band. Its screen is a platform page
+  // (find the holder, state the reason, step up, confirm) and is the recorded
+  // follow-up; until then it is reachable only through
+  // `POST /api/v1/channel-accounts/claims/release`.
+  "channel_accounts.account_claims.revoke",
   "whatsapp_delivery.meta_signals.configure",
   "whatsapp_delivery.meta_templates.configure",
   "whatsapp_delivery.meta_templates.read",

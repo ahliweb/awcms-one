@@ -67,7 +67,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Cache Bun install cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -94,7 +94,7 @@ jobs:
         # DB-gated test files (each opening their own ad-hoc connection to
         # `DATABASE_URL`) were never designed to run concurrently against one
         # shared, already-migrated database in a single `bun test` process —
-        # `.github/workflows/ci.yml`'s `integration-tests` job comment
+        # `.github/workflows/ci.yml`'s `integration-shards` job comment
         # documents the empirically-reproduced 26-failure collision from this
         # exact trigger (DATABASE_URL set + migrated schema + bare `bun
         # test`). Unset DATABASE_URL for just this step so its `bun test`
@@ -117,7 +117,7 @@ jobs:
         # `tests/integration/harness.ts`), not a bare `bun test`. The legacy
         # ad-hoc DB-gated suite runs in its own step below, in a fresh
         # `bun test` process, to avoid the collision documented in
-        # `.github/workflows/ci.yml`'s `integration-tests` job.
+        # `.github/workflows/ci.yml`'s `integration-shards` job.
         #
         # `--timeout 60000` is not decoration. `setupIntegrationDatabase()`
         # creates an ephemeral database and applies EVERY file in `sql/` as a
@@ -162,7 +162,9 @@ jobs:
           tests/security-readiness-rls.test.ts
           tests/security-readiness-worker-setup-grants.test.ts
           tests/security-readiness-channel-accounts-access.test.ts
+          tests/security-readiness-channel-accounts-claim.test.ts
           tests/security-readiness-telegram-engagement-dispatch.test.ts
+          tests/security-readiness-payroll-catalog-audit-role.test.ts
           tests/security-readiness-schema-create-and-tenant-policy.test.ts
           tests/security-readiness-view-rls-bypass.test.ts
           tests/security-readiness-worker-credential-columns.test.ts
@@ -425,7 +427,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Decide the "Latest" badge for this release
         id: latest_flag

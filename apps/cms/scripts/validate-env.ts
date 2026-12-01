@@ -330,6 +330,13 @@ const RULES: readonly Rule[] = [
     type: "enum",
     values: ["v1", "v2"]
   },
+  // Issue #1159 (ADR-0151 Q12). Unset = x-api-token; anything else is an error.
+  {
+    name: "EMAIL_MAILKETING_V2_AUTH_SCHEME",
+    required: false,
+    type: "enum",
+    values: ["x-api-token", "bearer"]
+  },
 
   // Installable admin (Issue #1105). Optional branding of the Home Screen app;
   // the manifest falls back to defaults on an empty or invalid value.
@@ -337,6 +344,17 @@ const RULES: readonly Rule[] = [
   { name: "PWA_APP_SHORT_NAME", required: false, type: "string" },
   { name: "PWA_THEME_COLOR", required: false, type: "string" },
   { name: "PWA_BACKGROUND_COLOR", required: false, type: "string" },
+  { name: "PWA_ICON_192_PATH", required: false, type: "string" },
+  { name: "PWA_ICON_512_PATH", required: false, type: "string" },
+  { name: "PWA_ICON_MASKABLE_512_PATH", required: false, type: "string" },
+  { name: "PWA_APPLE_TOUCH_ICON_PATH", required: false, type: "string" },
+
+  // Deployment product identity (Issue #1352). All optional; unset = "AWCMS".
+  // Invalid values fall back to the default (src/lib/product-identity.ts).
+  { name: "PRODUCT_NAME", required: false, type: "string" },
+  { name: "PRODUCT_WORDMARK", required: false, type: "string" },
+  { name: "PRODUCT_VERSION", required: false, type: "string" },
+  { name: "PRODUCT_FRONT_DOOR_PATH", required: false, type: "string" },
 
   // push_delivery (ADR-0074, epic #463). Off by default; off means the
   // dispatcher claims nothing at all. `PUSH_PROVIDER` is an enum listing only
@@ -375,6 +393,18 @@ const RULES: readonly Rule[] = [
     required: false,
     type: "int",
     min: 1
+  },
+  // Issue #1171, ADR-0154 section 2 and 7: the LISTEN/NOTIFY wake-up hint.
+  // Default on; not attempted under DATABASE_PGBOUNCER=true.
+  { name: "REALTIME_WAKE_HINT_ENABLED", required: false, type: "bool" },
+  // Optional DIRECT connection for the wake listener (a session LISTEN does not
+  // survive PgBouncer transaction pooling). The application role, never a
+  // privileged one: the listener refuses SUPERUSER/BYPASSRLS at connect.
+  {
+    name: "REALTIME_LISTEN_DATABASE_URL",
+    required: false,
+    type: "url-postgres",
+    secret: true
   },
   { name: "PUSH_ENABLED", required: false, type: "bool" },
   {
@@ -504,6 +534,12 @@ const RULES: readonly Rule[] = [
   },
   {
     name: "SOCIAL_PUBLISHING_DATABASE_URL",
+    required: false,
+    type: "url-postgres"
+  },
+  // The scheduled payroll catalog check (Issue #1095). Read by the job only.
+  {
+    name: "PAYROLL_CATALOG_AUDIT_DATABASE_URL",
     required: false,
     type: "url-postgres"
   },

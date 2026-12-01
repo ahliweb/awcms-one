@@ -9,9 +9,9 @@
 # env from the running app container so a config change takes effect on the
 # next tick.
 
-AWCMS_RUN_JOB=/home/admin1/awcms-jobs/run-job.sh
-AWCMS_JOB_LOG=/home/admin1/awcms-jobs/logs
-AWCMS_LOCK=/home/admin1/awcms-jobs/locks
+AWCMS_RUN_JOB=/opt/awcms-jobs/run-job.sh
+AWCMS_JOB_LOG=/opt/awcms-jobs/logs
+AWCMS_LOCK=/opt/awcms-jobs/locks
 
 # Every line is wrapped in `flock -n`, matching the convention already used by
 # the other services on this host. The job runner takes an advisory lock in
@@ -261,6 +261,16 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # through the e-mail outbox. Database-only: no provider call.
 */5 * * * * /usr/bin/flock -n $AWCMS_LOCK/omnichannel-inbox-sla.lock $AWCMS_RUN_JOB omnichannel-inbox:sla >> $AWCMS_JOB_LOG/omnichannel-inbox-sla.log 2>&1
 
+# hr_commission — Reads the catalog of the DEPLOYED database once a day and
+# fails (non-zero exit) when a view, rule, function, trigger or grant reaches
+# a payroll table from outside the payroll family, a required payroll trigger
+# or foreign key is missing, or an object has an unaccounted owner (Issue
+# #1095, owner decision K3; the same analysis as
+# `payroll:catalog-boundary:check`, docs/awcms/hr-payroll.md section 13.3). It
+# is a drift alarm for the payroll data boundary, not a data job: it reads no
+# row of any table.
+17 3 * * * /usr/bin/flock -n $AWCMS_LOCK/payroll-catalog-boundary-job.lock $AWCMS_RUN_JOB payroll:catalog-boundary:job >> $AWCMS_JOB_LOG/payroll-catalog-boundary-job.log 2>&1
+
 # push_delivery — Drain the due push delivery queue (claim-lease,
 # retry/backoff, circuit breaker, dead-subscription disabling) for every
 # active tenant.
@@ -421,9 +431,9 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 #   Automatic activation would publish figures nobody read.
 
 # idn-population:import
-#   Runs by hand after a reviewed BPS publication (a manifest JSON plus its
-#   extracted CSV) is added under `data/idn-population/datasets/`. A timer would
-#   re-parse unchanged files forever.
+#   Runs by hand after the region dataset is activated, and again only when the
+#   vendored population/area files change. A timer would re-parse unchanged
+#   files forever.
 
 # idn-regions:activate
 #   A platform operator activates a reviewed dataset version deliberately.

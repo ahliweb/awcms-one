@@ -55,7 +55,15 @@ import {
   pinChannelAccountsAccessGuards,
   probeChannelAccountsAccessGuards
 } from "./lib/channel-accounts-access-guards";
+import {
+  pinChannelAccountsClaimGuards,
+  probeChannelAccountsClaimGuards
+} from "./lib/channel-accounts-claim-guards";
 import { probeTelegramEngagementDispatchRole } from "./lib/telegram-engagement-dispatch-probe";
+import {
+  pinAbacPolicyVersionBump,
+  probeAbacPolicyVersionBump
+} from "./lib/abac-policy-version-readiness";
 import { withTenantOrThrow } from "../src/lib/database/tenant-context";
 import { countPushAuthSecretsByKeyId } from "../src/modules/push-delivery/application/push-auth-secret-backfill";
 import { resolvePushAuthSecretRing } from "../src/modules/push-delivery/domain/push-auth-secret";
@@ -617,7 +625,8 @@ export const GLOBAL_TABLE_FORBIDDEN_PRIVILEGES: Record<string, string[]> = {
   // never deleted, so 91k rows are never one wrong query away.
   awcms_idn_region_datasets: ["INSERT", "DELETE"],
   awcms_idn_admin_regions: ["INSERT", "UPDATE", "DELETE"],
-  // BPS population statistics (awcms-one ADR-0051, sql/882) — global for the same
+  // Population and area figures (awcms-one ADR-0051/ADR-0053, sql/882 + sql/883;
+  // the Kepmendagri decree since 883, BPS no longer) — global for the same
   // reason as the region tables. The request path is READ-ONLY on both: nothing
   // in a request imports, edits or activates population data (activation is the
   // `idn-population:activate` job, as `awcms_worker`), and no role may DELETE.
@@ -684,8 +693,7 @@ export const GLOBAL_TABLE_FORBIDDEN_PRIVILEGES: Record<string, string[]> = {
   // read-only at runtime for the strongest reason on this list: a runtime path
   // holding INSERT here could widen what the INSERT guard admits and no RLS
   // policy would object, there being no tenant column. The guard covers INSERT
-  // only: `awcms_worker` also holds a table-level UPDATE on awcms_email_messages
-  // (sql/022), a separate pre-existing gap. Adding a category is a migration. `awcms_worker` keeps SELECT (the guard
+  // only; its UPDATE is column-only since sql/415 (Issue #1364). Adding a category is a migration. `awcms_worker` keeps SELECT (the guard
   // trigger runs as the inserting role) and is keyed in `WORKER_ROLE_GRANTS`.
   awcms_email_worker_categories: ["INSERT", "UPDATE", "DELETE"]
 };
@@ -741,6 +749,11 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // `awcms_worker` (`WORKER_ROLE_GRANTS`); `awcms_domain_events` is an outbox
   // whose processing state lives in `awcms_domain_event_deliveries`, not here.
   awcms_abac_decision_logs: ["SELECT", "INSERT"],
+  // Issue #1482 / `sql/432`. NOT retired -- the per-tenant ABAC policy version,
+  // written ONLY by the SECURITY DEFINER trigger on `awcms_abac_policies`. The
+  // runtime reads it and nothing more: a runtime that could write it could set
+  // a version back to the one its stale policy cache holds.
+  awcms_abac_policy_versions: ["SELECT"],
   awcms_access_policy_events: ["SELECT", "INSERT"],
   awcms_business_scope_assignment_events: ["SELECT", "INSERT"],
   awcms_domain_events: ["SELECT", "INSERT"],
@@ -1636,7 +1649,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // dispatcher; `sql/1033` (Issue #377) revoked it again, because a table-level
   // INSERT undoes the column-scoped grant of `sql/302` (see the column matrix
   // below). The dispatcher's INSERT is that same ten-column grant.
-  awcms_email_messages: ["SELECT", "UPDATE", "DELETE"],
+  // UPDATE is column-only since sql/415 (Issue #1364): see WORKER_COLUMN_GRANTS.
+  awcms_email_messages: ["SELECT", "DELETE"],
   // SELECT added by `sql/127`: the insert carries `ON CONFLICT ON CONSTRAINT
   // …_unique_attempt DO NOTHING`, and PostgreSQL reads the arbiter to decide a
   // conflict — so INSERT alone raises `permission denied`. Proven in production
@@ -1828,8 +1842,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // itself is a request-path action on awcms_app, not this job's business.
   awcms_idn_region_datasets: ["SELECT", "INSERT", "UPDATE"],
   awcms_idn_admin_regions: ["SELECT", "INSERT"],
-  // idn_admin_regions — idn-population:import / :activate (sql/882, awcms-one
-  // ADR-0051). The import INSERTs one dataset row plus its statistics rows;
+  // idn_admin_regions — idn-population:import / :activate (sql/882 + sql/883,
+  // awcms-one ADR-0051/ADR-0053). The import INSERTs one dataset row plus its statistics rows;
   // activation UPDATEs the dataset row's status. Statistics rows are never
   // edited in place and nothing is ever DELETEd (a dataset is superseded).
   awcms_idn_population_datasets: ["SELECT", "INSERT", "UPDATE"],
@@ -2443,6 +2457,15 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // per line, the two reversers read them to void exactly those lines. Insert-
   // only (a guard trigger refuses UPDATE and DELETE for every role).
   awcms_commerce_commission_submissions: ["SELECT", "INSERT"],
+  // Issue #529 (sql/1066, ADR-0055): the shopper data-subject request evidence.
+  // The worker reads it only for the data-lifecycle engine's dry-run snapshot of
+  // the table's `delegated` descriptor; every write is the app role's.
+  awcms_commerce_customer_subject_requests: ["SELECT"],
+  // Issue #463 (sql/1069, ADR-0056 D5): the three CRM lead link flaggers read the
+  // links resting on an order; their UPDATE is column-only (see
+  // WORKER_COLUMN_GRANTS). The worker holds no privilege on the `crm_leads` tables
+  // (`awcms_crm_leads`, `awcms_crm_lead_conversions`; upstream sql/342), so it can flag a link and never reverse a conversion.
+  awcms_commerce_crm_lead_links: ["SELECT"],
   awcms_tenant_settings: ["SELECT"],
   // `awcms_tenant_modules` is deliberately NOT here: the worker reads exactly
   // (tenant_id, module_key, enabled), a COLUMN grant pinned in
@@ -2649,6 +2672,20 @@ export const WORKER_COLUMN_GRANTS: Record<
       "auth_secret_ciphertext"
     ]
   },
+  // sql/1069 (Issue #463, ADR-0056 D5): the three CRM lead link flaggers mark a
+  // `linked` link `reversal_pending` and say why and who raised it. NOT writable:
+  // lead_id, customer_id, order_id, the evidence, the conversion id and the
+  // `reversed_*` columns - a worker able to rewrite those could repoint a
+  // conversion; the guard trigger and the state CHECK bound the legal moves.
+  awcms_commerce_crm_lead_links: {
+    UPDATE: [
+      "state",
+      "reversal_cause",
+      "reversal_requested_at",
+      "reversal_actor_tenant_user_id",
+      "updated_at"
+    ]
+  },
   // sql/1061 (Issue #432, ADR-0048 section 3.5): the fan-out consumer INSERTs the
   // thirteen columns an enqueue supplies (every other column keeps its default, so
   // a worker cannot insert a row that is already `sent`), and the dispatcher
@@ -2711,6 +2748,18 @@ export const WORKER_COLUMN_GRANTS: Record<
     ]
   },
   awcms_email_messages: {
+    // sql/415 (Issue #1364): exactly what the dispatcher writes. Never the
+    // recipient, subject, variables, template or category; the sender snapshot
+    // and purpose are immutable for every role (sql/346).
+    UPDATE: [
+      "status",
+      "next_attempt_at",
+      "retry_count",
+      "last_error",
+      "sent_at",
+      "provider_name",
+      "provider_message_id"
+    ],
     INSERT: [
       "tenant_id",
       "correlation_id",
@@ -5840,7 +5889,7 @@ export const NON_CREDENTIAL_LOOKALIKES: Readonly<Record<string, string>> = {
   "awcms_idn_admin_regions.source_row_hash":
     "checksum of an imported public dataset row",
   "awcms_idn_population_stats.source_row_hash":
-    "checksum of an imported public statistics row (awcms-one ADR-0051)",
+    "checksum of an imported public population/area figure (awcms-one ADR-0053)",
   "awcms_newsletter_subscribers.consent_ip_hash":
     "keyed hash of the IP recorded as consent evidence; not a login secret",
   "awcms_omes_worker_nonces.nonce":
@@ -6119,6 +6168,10 @@ export async function checkWorkerCredentialColumnsUnreadable(
  * have no members, or the narrow EXECUTE is bypassed by simply connecting as it.
  */
 export const DEFINER_OWNER_ROLES: readonly string[] = [
+  // sql/432 (Issue #1482): owns the trigger that bumps the per-tenant ABAC
+  // policy version; SELECT (id) on tenants, SELECT/INSERT and column UPDATE on
+  // the version table, USAGE on its sequence, nothing else.
+  "awcms_abac_policy_version_bump",
   "awcms_booking_expiry",
   "awcms_booking_lifecycle_counter",
   "awcms_booking_reminders",
@@ -6126,6 +6179,10 @@ export const DEFINER_OWNER_ROLES: readonly string[] = [
   // reservation; column-scoped UPDATE on the reservation, allocation and staff
   // assignment release columns, INSERT on the history table, nothing else.
   "awcms_booking_transition",
+  // sql/416 (Issue #1215, ADR-0170): owns the cross-tenant READ that finds which
+  // row holds a contested external-account claim; column SELECT on eight
+  // columns of `awcms_channel_accounts`, nothing else, never a write.
+  "awcms_channel_claim_locator",
   "awcms_delegated_expiry",
   "awcms_domain_bootstrap",
   // sql/306 (Issue #970): owns the operator-run erasure of one employment's
@@ -6223,6 +6280,55 @@ export async function checkDefinerOwnerRolesNoLogin(
       severity,
       status: "fail",
       evidence: `Could not verify SECURITY DEFINER owner roles: ${errorMessage(error)}.`
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7f. The ABAC policy version is bumped by every policy write (critical) — #1482
+// ---------------------------------------------------------------------------
+
+/**
+ * The cross-process ABAC policy cache (sql/432) trusts the version row to move
+ * on every change to `awcms_abac_policies`. Exact catalog pin of the trigger
+ * function, both triggers and the grants, plus a rolled-back behavioural probe.
+ */
+export async function checkAbacPolicyVersionBump(): Promise<SecurityCheckResult> {
+  const name = "ABAC policy version is bumped by every policy write";
+  const severity: CheckSeverity = "critical";
+
+  try {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL is not set.");
+    }
+
+    const sql = getDatabaseClient();
+    const findings = await pinAbacPolicyVersionBump(sql);
+    const probe = await probeAbacPolicyVersionBump(sql);
+
+    if (probe.finding) findings.push(probe.finding);
+
+    if (findings.length > 0) {
+      return {
+        name,
+        severity,
+        status: "fail",
+        evidence: `A stale ABAC policy cache in another process could keep allowing what a new deny refuses: ${findings.join("; ")}.`
+      };
+    }
+
+    return {
+      name,
+      severity,
+      status: "pass",
+      evidence: `Trigger function, both triggers and grants match sql/432 exactly; a rolled-back probe saw INSERT, UPDATE and DELETE each move the version${probe.ranAsApp ? ", and awcms_app refused a direct version write" : " (run as the connection role; the awcms_app refusal half was not exercised)"}.`
+    };
+  } catch (error) {
+    return {
+      name,
+      severity,
+      status: "fail",
+      evidence: `Could not verify the ABAC policy version trigger: ${errorMessage(error)}.`
     };
   }
 }
@@ -8839,6 +8945,49 @@ export async function checkChannelAccountsAccessGuards(): Promise<SecurityCheckR
 }
 
 /**
+ * The external-account claim (Issue #1215, ADR-0170, `sql/416`): the global
+ * claim index is held by verification for a provider whose id a connector
+ * proves and by registration for every other, one tenant cannot hold an id
+ * twice, the basis is immutable, and the platform release action's locator is
+ * one narrow read-only SECURITY DEFINER lookup. Exact pins plus a rolled-back
+ * behavioural probe (a pin alone passes an index that kept its shape but
+ * changed what it covers).
+ */
+export async function checkChannelAccountsClaimGuards(): Promise<SecurityCheckResult> {
+  const name =
+    "External-account claims are held by verification, one tenant per id";
+  const severity: CheckSeverity = "critical";
+
+  try {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL is not set.");
+    }
+
+    const sql = getDatabaseClient();
+    const findings = await pinChannelAccountsClaimGuards(sql);
+    const probe = await probeChannelAccountsClaimGuards(sql);
+
+    if (probe !== null) findings.push(...probe);
+
+    return findings.length === 0
+      ? {
+          name,
+          severity,
+          status: "pass",
+          evidence: `the claim_basis column, its CHECK, the two unique claim indexes and the locator (role, columns, owner, search_path, body, EXECUTE) equal their reviewed definitions${probe === null ? "; the rolled-back behavioural probe was NOT run (this connection cannot seed a throwaway tenant), so only the exact pins stood" : ", and a rolled-back probe confirmed pending verification-basis rows hold nothing, the first to connect wins, registration-basis rows hold from the start, one tenant cannot hold an id twice, and the locator answers only a held claim"}.`
+        }
+      : { name, severity, status: "fail", evidence: findings.join("; ") };
+  } catch (error) {
+    return {
+      name,
+      severity,
+      status: "fail",
+      evidence: `Could not verify the channel account claim guards: ${errorMessage(error)}`
+    };
+  }
+}
+
+/**
  * The #1271 audit, L3: the behavioural probes of the dedicated roles
  * (`awcms_worker`'s secret view, `awcms_social_dispatch`'s secret view and
  * write boundary, `awcms_telegram_engagement_dispatch`) run only when the
@@ -8909,6 +9058,251 @@ export async function checkDedicatedRoleProbesRan(): Promise<SecurityCheckResult
 // ---------------------------------------------------------------------------
 // 7f. No schema/database CREATE for a restricted role (critical) — #1279 (X3)
 // ---------------------------------------------------------------------------
+
+/** sql/420: the minimal role of the scheduled payroll catalog check. */
+export const PAYROLL_CATALOG_AUDIT_ROLE = "awcms_catalog_boundary_audit";
+
+/**
+ * The role of `payroll:catalog-boundary:job` (sql/420, Issue #1095) holds
+ * CONNECT and the catalog views and NOTHING ELSE: it exists, is not SUPERUSER,
+ * BYPASSRLS, CREATEDB or CREATEROLE, holds no TABLE- or COLUMN-level privilege
+ * (SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER, TRUNCATE; through
+ * PUBLIC or a membership included, which `has_*_privilege` accounts for) on any
+ * relation outside the system schemas, is a member of no role, owns no
+ * relation, function or schema, and no role is a member of it that could
+ * widen it. A role that can read a single payroll row defeats the point of a
+ * check whose login sits in a cron container.
+ */
+export async function checkPayrollCatalogAuditRole(): Promise<SecurityCheckResult> {
+  const name =
+    "Payroll catalog audit role holds no privilege on any application table";
+  const severity: CheckSeverity = "critical";
+  const role = PAYROLL_CATALOG_AUDIT_ROLE;
+
+  try {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL is not set.");
+    }
+
+    const sql = getDatabaseClient();
+    const findings: string[] = [];
+    const roleRows = (await sql`
+      SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolinherit
+      FROM pg_roles WHERE rolname = ${role}
+    `) as {
+      rolsuper: boolean;
+      rolbypassrls: boolean;
+      rolcreatedb: boolean;
+      rolcreaterole: boolean;
+      rolinherit: boolean;
+    }[];
+
+    if (roleRows.length === 0) {
+      return {
+        name,
+        severity,
+        status: "fail",
+        evidence: `${role} does not exist: sql/420 has not been applied, and payroll:catalog-boundary:job has no least-privilege role to connect as.`
+      };
+    }
+
+    const attributes = roleRows[0]!;
+
+    if (
+      attributes.rolsuper ||
+      attributes.rolbypassrls ||
+      attributes.rolcreatedb ||
+      attributes.rolcreaterole
+    ) {
+      findings.push(
+        `${role} is SUPERUSER, BYPASSRLS, CREATEDB or CREATEROLE (it must hold CONNECT and nothing else)`
+      );
+    }
+
+    // sql/420 creates it NOINHERIT: a later GRANT of another role would then not
+    // flow to it silently. INHERIT removes that second line of defence.
+    if (attributes.rolinherit) {
+      findings.push(
+        `${role} is INHERIT (sql/420 ships it NOINHERIT; a role it joins would pass its privileges on)`
+      );
+    }
+
+    // The closure of what the role can reach through a definer: a SECURITY
+    // DEFINER function runs with its owner's rights, so a role that may EXECUTE
+    // one (directly, through PUBLIC or a membership) reads whatever it reads.
+    // There is NO reviewed pin for this role: the set must be empty (the same
+    // rule as the #1274 audit L3 for awcms_social_dispatch, with no exceptions).
+    const reachableDefiners = (await sql`
+      SELECT p.oid::regprocedure::text AS signature,
+             pg_get_userbyid(p.proowner) AS owner
+      FROM pg_proc p
+      WHERE p.prosecdef
+        AND has_function_privilege(${role}, p.oid, 'EXECUTE')
+      ORDER BY 1
+    `) as { signature: string; owner: string }[];
+
+    for (const row of reachableDefiners) {
+      findings.push(
+        `SECURITY DEFINER function ${row.signature} (owner ${row.owner}) is executable by ${role}; it has no reviewed pin`
+      );
+    }
+
+    const tableGrants = (await sql`
+      SELECT n.nspname || '.' || c.relname AS relation
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg\_toast%'
+        AND (
+          has_table_privilege(${role}, c.oid, 'SELECT')
+          OR has_table_privilege(${role}, c.oid, 'INSERT')
+          OR has_table_privilege(${role}, c.oid, 'UPDATE')
+          OR has_table_privilege(${role}, c.oid, 'DELETE')
+          OR has_table_privilege(${role}, c.oid, 'TRUNCATE')
+          OR has_table_privilege(${role}, c.oid, 'REFERENCES')
+          OR has_table_privilege(${role}, c.oid, 'TRIGGER')
+        )
+      ORDER BY 1
+    `) as { relation: string }[];
+
+    for (const row of tableGrants) {
+      findings.push(`${role} holds a TABLE-level privilege on ${row.relation}`);
+    }
+
+    const columnGrants = (await sql`
+      SELECT DISTINCT n.nspname || '.' || c.relname AS relation
+      FROM pg_attribute a
+      JOIN pg_class c ON c.oid = a.attrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+        AND n.nspname NOT LIKE 'pg\_toast%'
+        AND a.attnum > 0 AND NOT a.attisdropped
+        AND (
+          has_column_privilege(${role}, c.oid, a.attnum, 'SELECT')
+          OR has_column_privilege(${role}, c.oid, a.attnum, 'INSERT')
+          OR has_column_privilege(${role}, c.oid, a.attnum, 'UPDATE')
+          OR has_column_privilege(${role}, c.oid, a.attnum, 'REFERENCES')
+        )
+      ORDER BY 1
+    `) as { relation: string }[];
+
+    for (const row of columnGrants) {
+      findings.push(
+        `${role} holds a COLUMN-level privilege on ${row.relation}`
+      );
+    }
+
+    const memberships = (await sql`
+      SELECT g.rolname AS other, 'member of' AS direction
+      FROM pg_auth_members m
+      JOIN pg_roles g ON g.oid = m.roleid
+      WHERE m.member = to_regrole(${role})::oid
+      UNION ALL
+      SELECT mm.rolname AS other, 'has member' AS direction
+      FROM pg_auth_members m
+      JOIN pg_roles mm ON mm.oid = m.member
+      WHERE m.roleid = to_regrole(${role})::oid
+    `) as { other: string; direction: string }[];
+
+    for (const row of memberships) {
+      findings.push(`${role} ${row.direction} ${row.other}`);
+    }
+
+    const owned = (await sql`
+      SELECT 'relation ' || relname AS what FROM pg_class
+        WHERE relowner = to_regrole(${role})::oid
+      UNION ALL
+      SELECT 'function ' || proname FROM pg_proc
+        WHERE proowner = to_regrole(${role})::oid
+      UNION ALL
+      SELECT 'schema ' || nspname FROM pg_namespace
+        WHERE nspowner = to_regrole(${role})::oid
+    `) as { what: string }[];
+
+    for (const row of owned) {
+      findings.push(`${role} owns ${row.what}`);
+    }
+
+    return findings.length === 0
+      ? {
+          name,
+          severity,
+          status: "pass",
+          evidence: `${role} exists, is not SUPERUSER, BYPASSRLS, CREATEDB or CREATEROLE, holds no table- or column-level privilege on any relation, is in no role membership and owns nothing (the scheduled payroll catalog check reads the catalog and no data).`
+        }
+      : {
+          name,
+          severity,
+          status: "fail",
+          evidence: findings.join("; ")
+        };
+  } catch (error) {
+    return {
+      name,
+      severity,
+      status: "fail",
+      evidence: `The payroll catalog audit role check could not run: ${errorMessage(error)}`
+    };
+  }
+}
+
+/**
+ * The scheduled payroll catalog check is only an alarm once the operator has
+ * given its role a login (Issue #1095, M3). Until then the job prints
+ * `SKIPPED (not activated)` and exits 0, so a deployment that never activates it
+ * has NO drift alarm and says nothing about it. This WARNING (never blocking)
+ * is the place that says so: it fails while `awcms_catalog_boundary_audit`
+ * cannot LOG IN. A fresh or local database therefore shows it; that is the
+ * intended nudge, not a failure of the database.
+ */
+export async function checkPayrollCatalogAuditActivated(): Promise<SecurityCheckResult> {
+  const name = "Scheduled payroll catalog check is activated";
+  const severity: CheckSeverity = "warning";
+  const role = PAYROLL_CATALOG_AUDIT_ROLE;
+
+  try {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL is not set.");
+    }
+
+    const sql = getDatabaseClient();
+    const rows = (await sql`
+      SELECT rolcanlogin FROM pg_roles WHERE rolname = ${role}
+    `) as { rolcanlogin: boolean }[];
+
+    if (rows.length === 0) {
+      return {
+        name,
+        severity,
+        status: "fail",
+        evidence: `${role} does not exist (sql/420 has not been applied): the daily payroll catalog check cannot run.`
+      };
+    }
+
+    return rows[0]!.rolcanlogin
+      ? {
+          name,
+          severity,
+          status: "pass",
+          evidence: `${role} can log in, so the daily payroll:catalog-boundary:job can connect (that PAYROLL_CATALOG_AUDIT_DATABASE_URL is set in the jobs container is not visible from the database).`
+        }
+      : {
+          name,
+          severity,
+          status: "fail",
+          evidence: `${role} has no LOGIN: payroll:catalog-boundary:job prints "SKIPPED (not activated)" and exits 0, so this deployment has NO daily payroll drift alarm. Activate it (docs/awcms/payroll-catalog-boundary-job.md).`
+        };
+  } catch (error) {
+    return {
+      name,
+      severity,
+      status: "fail",
+      evidence: `The payroll catalog activation check could not run: ${errorMessage(error)}`
+    };
+  }
+}
 
 /**
  * Roles allowed to hold CREATE besides the schema/database owner: a deployment
@@ -9070,9 +9464,13 @@ export async function runSecurityReadinessChecks(): Promise<
     await checkWorkerJobsReachableWithoutWorkerUrl(),
     await checkWorkerCredentialColumnsUnreadable(),
     await checkTelegramEngagementDispatchRole(),
+    await checkPayrollCatalogAuditRole(),
+    await checkPayrollCatalogAuditActivated(),
     await checkChannelAccountsAccessGuards(),
+    await checkChannelAccountsClaimGuards(),
     await checkDedicatedRoleProbesRan(),
     await checkDefinerOwnerRolesNoLogin(),
+    await checkAbacPolicyVersionBump(),
     await checkNoRestrictedSchemaCreate(),
     await checkTenantIsolationPoliciesCanonical(),
     await checkNoViewBypassesRls(),

@@ -18,6 +18,15 @@ export type ResolvedTenantPrincipal = {
   context: TenantContext;
   /** `awcms_tenants.status` — `active` | `inactive` | `suspended` (sql/002). */
   tenantStatus: string;
+  /**
+   * The tenant's ABAC policy version (`awcms_abac_policy_versions`, sql/432,
+   * Issue #1482), `"0"` when it has no row. Read by the SAME statement that
+   * resolves the tenant user — a LEFT JOIN on a primary key, not a round trip —
+   * and handed to `loadActivePolicies`, which serves a cached policy snapshot
+   * only when its tag equals this value. That is what makes a policy change in
+   * one process visible to the next authorization in every other one.
+   */
+  abacPolicyVersion: string;
 };
 
 /**
@@ -185,11 +194,13 @@ export async function resolveTenantPrincipalForTenantUser(
   tenantUserId: string
 ): Promise<ResolvedTenantPrincipal | null> {
   const rows = (await tx`
-    SELECT tu.id, tu.identity_id, tu.principal_kind, t.status AS tenant_status
+    SELECT tu.id, tu.identity_id, tu.principal_kind, t.status AS tenant_status,
+           COALESCE(pv.policy_version, 0)::text AS abac_policy_version
     FROM awcms_tenant_users tu
     JOIN awcms_identities i
       ON i.tenant_id = tu.tenant_id AND i.id = tu.identity_id
     JOIN awcms_tenants t ON t.id = tu.tenant_id
+    LEFT JOIN awcms_abac_policy_versions pv ON pv.tenant_id = tu.tenant_id
     WHERE tu.tenant_id = ${tenantId} AND tu.id = ${tenantUserId}
       AND tu.status = 'active' AND i.status = 'active'
   `) as {
@@ -197,6 +208,7 @@ export async function resolveTenantPrincipalForTenantUser(
     identity_id: string;
     principal_kind: PrincipalKind;
     tenant_status: string;
+    abac_policy_version: string;
   }[];
 
   const tenantUser = rows[0];
@@ -223,7 +235,8 @@ export async function resolveTenantPrincipalForTenantUser(
         tenantUser.principal_kind
       )
     },
-    tenantStatus: tenantUser.tenant_status
+    tenantStatus: tenantUser.tenant_status,
+    abacPolicyVersion: tenantUser.abac_policy_version
   };
 }
 
@@ -259,13 +272,20 @@ export async function resolveTenantPrincipal(
   if (!session) return null;
 
   const tenantUserRows = await tx`
-    SELECT tu.id, tu.principal_kind, t.status AS tenant_status
+    SELECT tu.id, tu.principal_kind, t.status AS tenant_status,
+           COALESCE(pv.policy_version, 0)::text AS abac_policy_version
     FROM awcms_tenant_users tu
     JOIN awcms_tenants t ON t.id = tu.tenant_id
+    LEFT JOIN awcms_abac_policy_versions pv ON pv.tenant_id = tu.tenant_id
     WHERE tu.tenant_id = ${tenantId} AND tu.identity_id = ${session.identity_id}
   `;
   const tenantUser = tenantUserRows[0] as
-    | { id: string; principal_kind: PrincipalKind; tenant_status: string }
+    | {
+        id: string;
+        principal_kind: PrincipalKind;
+        tenant_status: string;
+        abac_policy_version: string;
+      }
     | undefined;
   if (!tenantUser) return null;
 
@@ -291,7 +311,8 @@ export async function resolveTenantPrincipal(
         tenantUser.principal_kind
       )
     },
-    tenantStatus: tenantUser.tenant_status
+    tenantStatus: tenantUser.tenant_status,
+    abacPolicyVersion: tenantUser.abac_policy_version
   };
 }
 
@@ -508,6 +529,40 @@ export async function fetchGrantedPermissionKeys(
         `${row.module_key}.${row.activity_code}.${row.action}`
     )
   );
+}
+
+/**
+ * The set form of {@link holdsTenantWidePermissionKey}: an embeddable fragment
+ * selecting `tenant_user_id` for EVERY person who holds `permissionKey` on a
+ * TENANT-WIDE grant (directly or through a group) in force right now. Used by
+ * pickers that list eligible staff in ONE statement instead of probing each
+ * person (a directory of N people would otherwise cost N queries).
+ *
+ * Same predicate as the single-person form, line for line; a parity test
+ * (`tests/integration/eligible-staff-directory.integration.test.ts`) pins that
+ * the two never disagree. Like `activeRoleGrants`, it is a fragment: awaiting
+ * it alone would return the whole tenant's holders, so every caller filters it
+ * in the statement it is spliced into.
+ */
+export function tenantWidePermissionHolders(
+  tx: Bun.SQL,
+  tenantId: string,
+  permissionKey: string
+) {
+  const [moduleKey, activityCode, action] = permissionKey.split(".");
+
+  return tx`
+    SELECT DISTINCT grants.tenant_user_id
+    FROM (${activeRoleGrants(tx, tenantId)}) grants
+    JOIN awcms_role_permissions rp ON rp.role_id = grants.role_id AND rp.tenant_id = ${tenantId}
+    JOIN awcms_permissions p ON p.id = rp.permission_id
+    JOIN awcms_roles r ON r.id = grants.role_id AND r.tenant_id = ${tenantId}
+    WHERE grants.scope_type = 'tenant'
+      AND r.deleted_at IS NULL
+      AND p.module_key = ${moduleKey ?? ""}
+      AND p.activity_code = ${activityCode ?? ""}
+      AND p.action = ${action ?? ""}
+  `;
 }
 
 /**

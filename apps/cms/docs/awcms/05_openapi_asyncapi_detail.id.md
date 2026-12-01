@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](05_openapi_asyncapi_detail.md)
 
-<!-- i18n-source-hash: sha256:4425ddf136182f0aefb30cf14ddac91fe010d41e911816dc011e7e5b68f58da2 -->
+<!-- i18n-source-hash: sha256:5c81095d7aded7ebe37710d98463cc162c1f3e84bd6c5cc1853699232d9831a7 -->
 
 # Bagian 5 — OpenAPI dan AsyncAPI Detail
 
@@ -374,3 +374,39 @@ flowchart LR
 - Event envelope lengkap.
 - Event payload sesuai schema.
 - Event tidak membawa raw sensitive data.
+
+## Gerbang lint kontrak (`api:contract:lint`)
+
+`bun run api:contract:lint` (Issue #1390, [ADR-0167](../adr/0167-contract-derived-fixtures-and-two-sided-conformance-checks-with-an-in-repo-generator-and-ajv.id.md)) ada di rantai `check` tepat setelah `api:spec:check`. `api:spec:check` membandingkan template path dan bentuk operasi; ia tidak melihat isi skema. Gerbang ini mengompilasi, dengan `ajv` (draft 2020-12, `strict: true`, dijalankan Bun), setiap skema di bundle: seluruh `components.schemas`, setiap `requestBody`, dan setiap respons (sukses **dan** galat, inline atau lewat `components.responses`). Kegagalan mencetak operasi (`METHOD /path -> status`) dan JSON pointer skemanya, misalnya `/paths/~1x/post/responses/201/content/application~1json/schema`.
+
+- **Ketat, bukan longgar.** Keyword tak dikenal, `format` tak dikenal, `properties: null`, `$ref` putus, `required` bukan array, dan `exclusiveMinimum: true` gaya 3.0 semuanya gagal. Keyword OpenAPI yang bukan JSON Schema didaftarkan satu per satu: `discriminator` (bentuknya diperiksa), `xml`, `externalDocs`, `example`, ekstensi `x-*` yang muncul, dan kunci tingkat-atas dokumen OpenAPI sendiri. `nullable` ditangani `ajv` sendiri, yang menolaknya tanpa `type`; pada 3.1 ia tidak berefek dan diperbaiki bertahap (ADR-0167 §6).
+- **Format dikenali, tidak ditegakkan.** Hanya format JSON Schema dan OpenAPI yang diterima, sebagai nama; instance tidak divalidasi di sini sehingga `ajv-formats` tidak diperlukan.
+- **Di luar scope.** Paket fixture dan validasi respons handler nyata adalah isu terpisah (#1392 sampai #1395). Contoh divalidasi di sini, lihat bagian berikut.
+- **Biaya.** Sekitar 2,5 sampai 3 detik untuk sekitar 2.300 lokasi skema di satu mesin pengembang (Bun 1.4.4); satu kali jalan, bukan benchmark.
+- **Dependensi.** `ajv` 8.20.0 adalah dependensi dev, dipin persis (MIT; empat dependensi langsung miliknya); lolos `deps:audit:check` dan `deps:license:check`.
+
+Tes: `tests/api-contract-lint.test.ts` (bundle asli harus terkompilasi; kontrak yang sengaja dirusak harus gagal).
+
+### Contoh ikut divalidasi (Issue #1391)
+
+Perintah yang sama juga memvalidasi setiap contoh di bundle dengan `ajv` yang sama: `example` dan `examples.<nama>.value` pada media type (request dan respons, inline atau lewat `components`), contoh parameter, dan `example`/`examples` tingkat skema. Kegagalan mencetak pointer contoh dan pelanggaran pertama, sehingga contoh yang menyimpang dari skemanya (field baru di `required`, nilai enum yang diganti nama) memerahkan `check`. `uuid`, `date`, `date-time`, `email`, dan `uri` ditegakkan untuk contoh (pemeriksaan kecil buatan sendiri, tanpa `ajv-formats`); `nullable` dihormati.
+
+- **Hanya sintetis.** Alamat e-mail di contoh wajib memakai domain tercadang (`example.test`, `example.com|org|net`, atau host `.test`, `.example`, `.invalid`, `.localhost`); domain nyata menggagalkan gerbang.
+- **Menulisnya di mana.** `examples` (bernama) pada media type, di fragmen operasinya sendiri. `components.responses` akar (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`) dibekukan `tests/openapi-bundle.test.ts`, jadi operasi yang butuh contoh galat khusus mendeklarasikan respons itu inline, bukan `$ref`.
+- **Bentuk bersyarat.** Daftar blog adalah `oneOf [BlogPostSummary, BlogPostFeedItem]`; `BlogPostSummary` ber-`additionalProperties: false` agar `oneOf` tetap eksklusif dan contoh `view=full` tak lolos sebagai ringkasan. `BlogPostFeedItem` mendaftar field feed yang selalu dikembalikan handler (`BlogPost` tak bisa, karena respons siklus hidup memakainya bersama).
+- **Yang tercakup.** `GET /api/v1/blog/posts` (`summary`, `stable_order`, `full`, plus 400/401/403), `POST /api/v1/newsletter/subscribe` (satu 200 netral yang tak membedakan alamat baru dari yang dikenal; 400; 429) dan `PUT /api/v1/booking/policy` (200, 400 x2, 401, 403, 409, 422). Operasi lain belum wajib bercontoh (ADR-0167: syarat berlaku untuk operasi baru).
+
+Tes: `tests/api-contract-examples.test.ts` (bundle asli lolos; merusak satu field contoh nyata, uuid cacat, atau domain e-mail nyata memerahkannya).
+
+### Paket fixture dan gerbang kesegaran (`api:fixtures:*`, Issue #1392)
+
+`bun run api:fixtures:generate` menulis `fixtures/api-contract/contract-fixtures.json` dari bundle ([ADR-0167](../adr/0167-contract-derived-fixtures-and-two-sided-conformance-checks-with-an-in-repo-generator-and-ajv.id.md)); `bun run api:fixtures:check` (di rantai `check`, tepat setelah `api:contract:lint`) meregenerasi di memori dan gagal bila paket ter-commit berbeda. Paket adalah data, bukan layanan: konsumen mematoknya dan tidak pernah mengimpor kode repo ini. Generator: `scripts/api-contract-fixtures.ts`, di atas `yaml` dan `ajv` yang sudah ada (tanpa dependensi baru).
+
+- **Isi.** Per operasi: contoh body request dan satu contoh per respons JSON yang dideklarasikan. Contoh TERDEKLARASI (#1391) dipakai apa adanya (`source: "declared"`); selain itu nilai disintesis dari skema (`source: "generated"`): `$ref`, `allOf` (gabung objek), `oneOf`/`anyOf` (cabang pertama yang memvalidasi seluruh node), `example`, `const`, `enum`, `format`, batas, `minItems`, `minProperties`. Siklus dipotong di `$ref` pertama yang berulang (properti opsional dibuang, array menjadi kosong); siklus lewat properti WAJIB dilaporkan. `components.responses` yang dipakai banyak operasi (`BadRequest`, `Unauthorized`, ...) dikeluarkan sekali di `sharedResponses` dan dirujuk dengan `{"$ref": "#/sharedResponses/Nama"}`.
+- **Setiap fixture diperiksa.** Tiap nilai divalidasi dengan `ajv` yang sama seperti lint (format ditegakkan) dan diperiksa domain e-mail yang dicadangkan. Nilai yang gagal TIDAK ditulis; operasinya didaftarkan di `skipped` beserta alasannya (kini 4: tiga respons `text/event-stream` dan satu `text/plain`). `summary.skipped` selalu sama dengan panjang daftar itu.
+- **Deterministik.** Kunci berurutan tetap dan tidak ada nilai yang bergantung pada jam, keacakan, atau mesin, sehingga dua kali jalan identik byte demi byte. Paket membawa `contractSha256` (SHA-256 bundle), sehingga PERUBAHAN APA PUN pada bundle membuat paket ter-commit basi: regenerasi dengan `bun run api:fixtures:generate` dan commit bersama perubahan kontrak. Berkas ini dikecualikan dari prettier (`.prettierignore`) karena gerbang membandingkan byte.
+- **Hanya sintetis.** String hasil generate adalah placeholder tetap (`example`, `user@example.test`, `00000000-0000-4000-8000-000000000000`, `2026-01-01T00:00:00Z`); tanpa rahasia dan tanpa data pribadi.
+- **Batas yang diketahui (TV-2).** Sebuah instans hanya membuktikan body cocok dengan skema: properti yang diganti nama pada skema tanpa `required` tetap lolos. Tes menerapkan vektor laporan #1379 bagian 7 (TV-0 baseline, TV-1 aditif lolos, TV-2 ganti nama TIDAK tertangkap, TV-3 ubah tipe, TV-4 required baru, TV-5 `additionalProperties: false` tertangkap) dan menegaskan TV-2 sebagai batasnya; kebijakan kontrak (`required` pada operasi baru, ADR-0167 bagian 5) yang mempersempitnya.
+- **Di luar cakupan di sini.** Penerbitan paket sebagai artefak terpatok untuk konsumen (#1394) dan kesesuaian respons handler sungguhan (#1393).
+
+Tes: `tests/api-contract-fixtures.test.ts` (regenerasi identik byte, determinisme, contoh terdeklarasi dipakai, TV-0..TV-5, aturan generator `oneOf`/`allOf`/siklus/pola, kontrak yang dimutasi mengubah paket).
