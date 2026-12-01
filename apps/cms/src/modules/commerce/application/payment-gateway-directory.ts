@@ -524,6 +524,49 @@ export async function createGatewaySession(
     return { kind: "gateway_unavailable" };
   }
 
+  if (attempt.attempt > validated.attempt) {
+    // Issue #569: the provider IS holding one or more earlier references as
+    // `pending`, and this request walked past them. Advancing is right — an
+    // orphaned reference's redirect URL was in the `createSession` response
+    // that was lost, so nobody can reach that page, and the shopper ends up
+    // with ONE reachable payment page rather than two.
+    //
+    // What it leaves behind is a slot that stays payable at the provider until
+    // that reference lapses by itself, and nothing else in this system records
+    // it: the reconcile job scans session ROWS, and a reference that was never
+    // persisted has none. So the audit trail is the only operator surface, and
+    // it names every reference walked past — enough to cancel one at the
+    // provider if a deployment's configuration can put a payment page in front
+    // of a shopper through any channel other than our own response.
+    const skipped: string[] = [];
+    for (
+      let earlier = validated.attempt;
+      earlier < attempt.attempt;
+      earlier += 1
+    ) {
+      const orphan = provider.referenceFor?.(validated.orderCode, earlier);
+      if (orphan) skipped.push(orphan);
+    }
+    await withTenantOrThrow(sql, tenantId, async (tx) => {
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: undefined,
+        moduleKey: "commerce",
+        action: "update",
+        resourceType: "order",
+        resourceId: validated.orderId,
+        message: `Gateway session for order ${validated.orderCode} stepped past ${skipped.length} provider reference(s) ${providerKey} still reports as 'pending' (${skipped.join(", ")}). Each was orphaned by a lost createSession acknowledgement and remains payable at the provider until it lapses; no session row exists for any of them.`,
+        attributes: {
+          orderCode: validated.orderCode,
+          provider: providerKey,
+          skippedProviderRefs: skipped,
+          attempt: attempt.attempt,
+          reason: "orphaned_provider_reference_skipped"
+        }
+      });
+    });
+  }
+
   // -- Provider call — NO transaction open (ADR-0006/0010/ADR-0017 D1). ----
   const breaker = getProviderCircuitBreaker(`commerce-${providerKey}`);
   let created: Awaited<ReturnType<PaymentGatewayProvider["createSession"]>>;
