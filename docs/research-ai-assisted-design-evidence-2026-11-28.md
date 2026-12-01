@@ -43,7 +43,7 @@ The table was first written as a comment on issue #596 (1 December 2026). Each r
 | accessibility evidence | **exists and gates** | `apps/storefront/tests/e2e/aksesibilitas.e2e.ts`: axe-core, impact `serious` or `critical`, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`, for every key page of the active profile (the comment said WCAG 2.1; the spec also carries the 2.2 AA tag) |
 | responsive evidence | **exists and gates** | `apps/storefront/tests/e2e/responsif.e2e.ts` compares `document.documentElement.scrollWidth` with `window.innerWidth` at exactly two widths, **360 px and 1280 px**, for every key page of the active profile |
 | screenshots | **captured, never compared** | `apps/storefront/tests/e2e/screenshots.e2e.ts` writes full-page images to the run's evidence directory for a human; no snapshot directory and no pixel baseline is tracked (the tracked images outside the subtree are three README pictures under `docs/assets` and four seed advertisements under `tools/seed-assets`, none of them a baseline) |
-| profile isolation | **exists and gates** | `apps/storefront/tests/profil-routes.test.ts` and the matrix in [`template.md`](template.md), run by the `local-ci/template-*` legs |
+| profile isolation | **exists and gates** | `apps/storefront/tests/profil-routes.test.ts` and the matrix in [`template.md`](template.md), the first run by the root `bun test` of the check legs; `template:init` itself is exercised per profile by the `local-ci/template-*` legs |
 | a DTCG token file | **proposed, deferred** | none exists; see the verdicts |
 | a pixel baseline | **proposed, deferred** | none exists; see the verdicts |
 | UAT evidence | **N/A here** | UAT is not run in this repository (owner decision, 19 November 2026, in [`AGENTS.md`](../AGENTS.md)); it belongs to each derived project |
@@ -107,7 +107,7 @@ The Definition of Done's "reviewer decision" is not claimed here: it is made on 
 - Steps 5 to 8: explicit data, permission and operation, and a contract-generated mock when applicable.
 - Gate 9: detect missing or conflicting links; corrections go back to the originating specification.
 - Step 11: per-slice tests only after the applicable approval.
-- Step 12: a deterministic visual baseline, plus manual and automated WCAG 2.2 checks; automation alone does not prove accessibility.
+- Step 12: deterministic visual capture (a compared pixel baseline is deferred, see "Verdict per artefact"), plus manual and automated WCAG 2.2 checks; automation alone does not prove accessibility.
 - Record observed, approved, inferred, unknown and proposed facts separately; pin the actual source SHA before any pilot. Where a UI is absent mark the item N/A. Reuse canonical artifacts instead of duplicating them.
 - Measure time including review and rework, defect escape, task success and cost against a matched baseline. No fabricated tests, UAT or CI.
 
