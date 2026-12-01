@@ -11,7 +11,7 @@
  *
  * Run with `bun test`.
  */
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import {
   checkMirrorCoverage,
   checkTranslationPair,
@@ -24,6 +24,13 @@ import {
   isMirrorInScope
 } from "../packages/gerbang/lib/docs-i18n-checks.mjs";
 import { DOCS_AWAITING_MIRROR } from "../packages/gerbang/check-docs-translation.mjs";
+import { removeTempTree } from "./support/temp-tree.mjs";
+
+// Every temp tree the stamp test creates is removed after the file (issue #593).
+const TEMP_TREES = [];
+afterAll(() => {
+  while (TEMP_TREES.length) removeTempTree(TEMP_TREES.pop());
+});
 
 describe("computeSourceHash", () => {
   test("is deterministic for identical content", () => {
@@ -297,6 +304,7 @@ describe("docs-i18n-stamp removes every marker line", () => {
     const { spawnSync } = await import("node:child_process");
 
     const root = mkdtempSync(join(tmpdir(), "i18n-stamp-"));
+    TEMP_TREES.push(root);
     const run = (cmd, ...args) =>
       spawnSync(cmd, args, { cwd: root, encoding: "utf8" });
     run("git", "init", "-q");

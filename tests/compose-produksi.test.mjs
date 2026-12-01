@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -313,6 +314,12 @@ describe("root .dockerignore (apps/storefront/Dockerfile's build stage COPYs the
  * the generated crontab, so a future upstream job cannot silently land on the
  * wrong role.
  */
+// Every temp tree a test below creates is removed after the file (issue #593).
+const TEMP_TREES = [];
+afterAll(() => {
+  while (TEMP_TREES.length) removeTempTree(TEMP_TREES.pop());
+});
+
 describe("ops/run-job-compose.sh — job to database-role routing", () => {
   const SCRIPT = join(REPO_ROOT, "ops", "run-job-compose.sh");
   const UPSTREAM = join(REPO_ROOT, "apps", "cms", "ops", "run-job.sh");
@@ -442,6 +449,7 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
 
   test("fails closed: a missing or garbled classification, an operator-only target and a path-shaped target all refuse", () => {
     const dir = mkdtempSync(join(tmpdir(), "run-job-compose-"));
+    TEMP_TREES.push(dir);
     const noBlock = join(dir, "no-block.sh");
     writeFileSync(
       noBlock,

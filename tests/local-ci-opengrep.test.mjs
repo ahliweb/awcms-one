@@ -7,10 +7,11 @@
  * here reaches the network: the download test serves its own bytes from
  * 127.0.0.1.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterAll, beforeAll, describe, test } from "bun:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import {
@@ -110,7 +111,7 @@ describe("verified download (ensureOpengrepCli)", () => {
 
   afterAll(() => {
     server.stop(true);
-    rmSync(state, { recursive: true, force: true });
+    removeTempTree(state);
   });
 
   const exe = () => join(opengrepCacheDir(state), "opengrep");
@@ -155,7 +156,7 @@ describe("verified download (ensureOpengrepCli)", () => {
       );
       assert.deepEqual(readdirSync(opengrepCacheDir(empty)), []);
     } finally {
-      rmSync(empty, { recursive: true, force: true });
+      removeTempTree(empty);
     }
   });
 });

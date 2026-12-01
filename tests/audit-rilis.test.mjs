@@ -16,8 +16,9 @@
  * test that computed its fixture dates from the same clock the script reads
  * would only prove that subtraction works.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -30,7 +31,7 @@ const TODAY = "2026-09-15";
 const cleanup = [];
 
 afterEach(() => {
-  while (cleanup.length) rmSync(cleanup.pop(), { recursive: true, force: true });
+  while (cleanup.length) removeTempTree(cleanup.pop());
 });
 
 /**

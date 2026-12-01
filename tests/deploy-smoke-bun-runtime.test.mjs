@@ -15,8 +15,9 @@
  * built or pulled really contains that Bun: that is the operator step in
  * docs/pengujian.md.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,7 +48,7 @@ exit 0
   chmodSync(stubDocker, 0o755);
 });
 
-afterEach(() => rmSync(workDir, { recursive: true, force: true }));
+afterEach(() => removeTempTree(workDir));
 
 function smoke(args, env = {}) {
   const result = Bun.spawnSync(["bash", SCRIPT, ...args], {

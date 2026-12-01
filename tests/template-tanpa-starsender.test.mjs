@@ -16,6 +16,7 @@
  *
  * Fixtures are never live traffic: nothing here reaches a network.
  */
+import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterEach, describe as bunDescribe, expect, test } from "bun:test";
 import {
   copyFileSync,
@@ -24,7 +25,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   symlinkSync,
 } from "node:fs";
@@ -181,7 +181,7 @@ const tempDirs = [];
 
 afterEach(() => {
   while (tempDirs.length)
-    rmSync(tempDirs.pop(), { recursive: true, force: true });
+    removeTempTree(tempDirs.pop());
 });
 
 function canSpawn(cmd) {
