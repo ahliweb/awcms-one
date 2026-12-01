@@ -2,18 +2,20 @@
 
 # Commerce bounded contexts and upstream architecture fitness — research
 
-**Version:** v0.2.0 | **Updated:** 2026-11-28 | **Status:** PROPOSED, research only. Nothing below is a rule, a decision, a gate result or permission to implement.
-**Document changeset:** Takeover revision: claims checked against the tree and ADRs, module layout corrected, reference verification added.
+**Version:** v0.3.0 | **Updated:** 2026-12-02 | **Status:** research complete; its one proposal is PROPOSED. Nothing below is a rule, a decision, a gate result or permission to implement.
+**Document changeset:** The code, SQL and file-name audit is done and folded in: evidence matrix measured at the new pin, one consistent context list, one gap proposal, acceptance-criteria mapping.
 **Tracking:** issue [#601](https://github.com/ahliweb/awcms-one/issues/601). No accepted ADR is amended by this document.
 
 ## Evidence and scope
 
-Read at takeover (2026-11-28) on the default branch at commit `b95d76d54cbb482587ffb2b7ef6e409c48771838`. These pins describe that state and go stale when the files change.
+Re-pinned for v0.3.0 (2026-12-02). Every count in this document was measured on the default branch at commit `73da2a40eb60a36a2a7c956f3267ff94e883a002` (`73da2a40e`). The embedded `apps/cms` subtree is at upstream `ahliweb/awcms` commit `c8beaf22a8f4d6f0d05ab659a021399ca3ca25f8` (AWCMS v10.12.0), which reached this repository through merge commit `1b46d2a57` (PR #610). The takeover pin of v0.2.0 (`b95d76d54cbb482587ffb2b7ef6e409c48771838`) is superseded. These pins describe that state and go stale when the files change.
 
-| Source | Pin at takeover |
+| Source | Pin at v0.3.0 |
 | --- | --- |
-| [`AGENTS.md`](../AGENTS.md) | blob `c6ed72f8b5a29c3559d67c5b905e9344227387cd` |
-| [`status.md`](status.md) | blob `3dde77494069a2134339e4a1708f397d02edeefd` |
+| default branch | commit `73da2a40eb60a36a2a7c956f3267ff94e883a002` |
+| `apps/cms` subtree | upstream commit `c8beaf22a8f4d6f0d05ab659a021399ca3ca25f8` (AWCMS v10.12.0) |
+| [`AGENTS.md`](../AGENTS.md) | blob `e74915e2d65554eb9d3f3ba3e57f2af12f207f26` |
+| [`status.md`](status.md) | blob `925b72ac935ff139ea3aee2d330339d015d49d41` |
 
 What the sources say, and what was checked:
 
@@ -27,22 +29,73 @@ What the sources say, and what was checked:
 - Generic architecture controls belong in the upstream repository `ahliweb/awcms`, which has open research issues [#1543](https://github.com/ahliweb/awcms/issues/1543) (declared versus actual module dependency graphs), [#1544](https://github.com/ahliweb/awcms/issues/1544) (module data ownership and tenant-safe referential integrity) and [#1545](https://github.com/ahliweb/awcms/issues/1545) (transaction and event boundary guarantees). This repository does not duplicate them.
 - No consumer-specific backend, data or runtime belongs in the template: each consumer owns its database, deployment, migration, secrets, UAT and release (ADR-0024).
 
-The actual code, SQL and domain audit is **not done**. The template keeps its three `SITE_PROFILE` choices and its `local-ci` gates. This document proposes no runtime module split and no SSR change.
+The code, SQL and file-name audit is **done** at the pin above, and its results are the next section. What was audited: the layer directories of the `commerce` module, its HTTP adapters and route files, its migrations and the tables they create, the ports it consumes, the typed contract package and the gates that enforce each seam. What was **not** audited, and stays `unknown`: per-context aggregates and invariants, transaction boundaries, which file writes which table, and runtime behaviour (no test, build, migration or CI leg was run for this document). The template keeps its three `SITE_PROFILE` choices and its `local-ci` gates. This document proposes no runtime module split and no SSR change.
 
-## Candidate context map (logical only; not implementation claims)
+## Evidence matrix (measured at `73da2a40e`)
 
-| Context | Example authority / interaction to validate |
-| --- | --- |
-| Catalog | product definitions, variants, public read projection |
-| Pricing/promotion | price rule, quote/version snapshot, voucher decisions |
-| Cart/checkout | purchase intent, input validation, idempotent submit |
-| Order | order lifecycle and authoritative order status |
-| Inventory | stock/reservation owner; an `inventory` module with an append-only stock ledger exists upstream, so the actual contract and the consumers' use of it are to be verified |
-| Payment | provider transaction/status owner via existing adapter; finance boundaries separate |
-| Fulfillment | shipment/dispatch state and event, provider integration; no file named after shipment or fulfillment was found under module `domain` or `application` directories at the pinned checkout (a file-name search only, not an audit) |
-| Returns/refunds | authorized return/refund state, reconciliation |
-| Customer | existing identity/profile authority, scoped reads |
-| Loyalty/merchant | candidate capabilities only; assess roadmap and actual ownership first |
+The matrix was first written as a comment on issue #601 (1 December 2026). Every number was counted again for v0.3.0 with file-system commands on the pinned tree; all nine counts agree with the comment. One statement of the comment did not survive the re-check and is corrected under "The seams that exist" below.
+
+| What | Count | How it was counted |
+| --- | --- | --- |
+| TypeScript files in the module's `domain` layer | **139** | files ending `.ts` under `apps/cms/src/modules/commerce/domain` |
+| TypeScript files in its `application` layer | **168** | same, under `apps/cms/src/modules/commerce/application` |
+| TypeScript files in its `infrastructure` layer | **11** | same, under `apps/cms/src/modules/commerce/infrastructure` |
+| files in an `api` layer | **0** | the module has no `api` directory at all |
+| HTTP adapters (file name ends `-http.ts`) | **18** | all eighteen are in the `application` layer, none elsewhere |
+| route files | **224** | files under `apps/cms/src/pages/api/v1/commerce` |
+| commerce migrations | **139** | files in `apps/cms/sql` numbered `901` to `1070`; every one carries `awcms_commerce` in its name |
+| distinct commerce tables | **104** | distinct `awcms_commerce_*` names after `CREATE TABLE` in those files; no commerce migration drops a table |
+| shared ports the module consumes | **8** of 20 | distinct files of `apps/cms/src/modules/_shared/ports` imported from inside the module |
+
+The eight ports are `auth-notification`, `booking`, `commission-accrual`, `commission-intake`, `crm-lead`, `inventory-ledger`, `media-library` and `whatsapp-delivery`.
+
+### Finding 1: the module has no `api` directory, so its HTTP boundary is a naming convention
+
+The module's top level holds `domain`, `application`, `infrastructure`, `module.ts` and its README pair. Its HTTP boundary is 18 `application` files whose names end in `-http.ts`, called from 224 Astro route files. Nothing structural distinguishes an HTTP adapter from any other `application` file, so the boundary holds by discipline, not by construction. Every later idea of verifying contexts depends on this fact.
+
+### Three levels, kept apart
+
+- **Deployment.** One `apps/cms` process and a static storefront (`output: "static"` in the storefront's Astro configuration; no page sets `prerender = false`). On the compose path the scheduled jobs are three services separated by database role: `jobs`, `jobs-app` and `jobs-dedicated` in `compose.production.yaml` (issues #511 and #609). Role separation is real here and enforced by database grants.
+- **Module.** Exactly one, `commerce` ([ADR-0008](adr/0008-one-commerce-module-carries-the-whole-store-not-three.md)). It cannot be split without an ADR that supersedes ADR-0008, and this document proposes none.
+- **Internal logical contexts.** Visible only as file-name clusters (next section). None of them is enforced by anything.
+
+### The seams that exist, and what enforces each
+
+| Seam | What it is | Enforced by |
+| --- | --- | --- |
+| `packages/kontrak` (`@awcms-one/kontrak`) | type-only re-exports of closed unions from the module's `domain` layer, imported by the storefront | `tsc` in the storefront, and `tests/kontrak-arah-impor.test.mjs` for the one-way direction storefront -> contract -> CMS |
+| the eight shared ports | a call from `commerce` into another module goes through a port, or through an edge that the boundary test lists as a declared exception | `apps/cms/tests/module-boundary.test.ts` and `modules:table-writes:check` |
+| the migration band | upstream owns `001` to `899`, this repository's non-commerce divergences `880` to `899`, `commerce` `901` onward | `apps/cms/tests/commerce-migrations-range.test.ts`, both directions |
+| the three build profiles | a commerce surface must not reach a `berita` or `landing` build | `apps/storefront/tests/profil-routes.test.ts`, the matrix in [`template.md`](template.md), and the four `local-ci/template-*` legs |
+| public response shapes | storefront stub fixtures and the frozen consumer contract | `tests/fixture-skema-openapi.test.mjs` and `bun run contract:storefront:check` |
+
+**Correction to the issue comment.** The comment said the contract package is imported by both workspaces and named `apps/cms/src/modules/commerce/domain/commerce-order-types.ts` as the CMS-side importer. That is not what the tree shows: no file under `apps/cms/src` imports the package, and `tests/kontrak-arah-impor.test.mjs` forbids it. The package imports types **from** the module's `domain` layer and re-exports them; the storefront imports the package. A widened union therefore breaks the storefront's compile, which is the intended effect, but the dependency runs one way. The named CMS file only mentions the package in a comment, and that comment says the unions are kept in sync by hand and names a contract file that does not exist at this pin (the order unions live in `packages/kontrak/src/pesanan.ts`); the stale comment is recorded here as a finding and not edited, because this change touches documents only.
+
+## Context map (logical only; one list, measured by file name)
+
+v0.2.0 listed ten candidate contexts and the issue comment about fifteen. This is the one list. It is a **file-name clustering** of the 318 TypeScript files of the three layers at `73da2a40e` (each file assigned once, by the leading words of its name), not an audit of ownership: a count says how many files carry the name, never who owns a table or an invariant.
+
+| # | Context | Files | Example authority / interaction to validate | In v0.2.0 as |
+| --- | --- | --- | --- | --- |
+| 1 | Catalog | 31 | product definitions, variants, attributes, bundles, barcodes, reviews, public read projection | Catalog |
+| 2 | Pricing and promotions | 10 | price calculation, voucher and flash-sale decisions, the tax adapter | Pricing/promotion |
+| 3 | Cart and order | 14 | purchase intent, input validation, idempotent submit, order lifecycle and authoritative status, quotations and work orders | Cart/checkout and Order (two rows, merged) |
+| 4 | Fulfilment and shipping | 7 | courier rate providers only; still no file named after shipment or fulfilment in any module directory (a file-name search, not an audit) | Fulfillment |
+| 5 | Returns and refunds | 8 | authorized return/refund state, settlement, reconciliation | Returns/refunds |
+| 6 | Inventory (adapter) | 7 | the stock owner is the upstream `inventory` module with its append-only ledger; `commerce` holds an adapter, a cache projector, cutover and reconciliation | Inventory |
+| 7 | Payment and stored value | 22 | gateway provider, allocation ledger, webhook intake, reconcile, gift card and store credit | Payment |
+| 8 | Loyalty | 12 | points ledger, lots, eligibility, redemption | Loyalty/merchant |
+| 9 | POS and registers | 13 | counter sale, held sales, register sessions and cash-up | new |
+| 10 | Booking adapter | 46 | holds, deposits, cancellation, reschedule, no-show and revenue on top of the upstream `booking` port | new |
+| 11 | CRM lead link | 4 | confirms a prospect as a customer from verified commerce facts | new |
+| 12 | Documents | 7 | numbering, document directory, delivery | new |
+| 13 | Expense | 7 | categories, posting, export | new |
+| 14 | Segments and campaigns | 13 | segment rules and evaluation, campaign audience and dispatch | new |
+| 15 | Customer accounts and subject rights | 25 | OTP, bearer sessions, account resources, the data-subject flow | Customer |
+
+That is 226 of the 318 files. The other 92 belong to clusters that neither earlier list named, and they are stated so the list is not read as complete: customer Web Push (21), messaging - WhatsApp, the inbox conversation and e-mail categories (25), reporting projections (18), affiliates and employee commission (9), and module-wide or storefront-content files such as permissions, events, feature gates, CORS, store settings, sliders, popups and testimonials (19). Whether each is a context of its own or part of one above is `requires owner decision`; this document does not decide it.
+
+Changes against v0.2.0: "Cart/checkout" and "Order" are one row because their files are not separable by name; "Loyalty/merchant" is "Loyalty" because no file-name cluster for a merchant capability exists at this pin (three files mention the word in passing); five rows are new.
 
 Proposed principles to evaluate (none is adopted):
 
@@ -53,6 +106,35 @@ Proposed principles to evaluate (none is adopted):
 - A local adapter can share a transaction; a remote adapter introduces timeout, duplicate or reordered events, partial failure and reconciliation.
 - Reuse the upstream outbox and consumer runtime (the `domain-event-runtime` module directory); no Kafka and no new dependency just to match a demonstration.
 - Independent concepts only; no external code, license or product assumption.
+
+## The gap, and one proposal
+
+**Nothing verifies a boundary between contexts inside the module.** `apps/cms/tests/module-boundary.test.ts` holds the boundary between modules. No test or script was found that would fail when a payment file imports a catalog internal, or when one context's migration writes a table another context is meant to own (searched: the test and script names of `apps/cms` for a commerce boundary, layer or context rule; the four `commerce-*-boundary` tests found each guard a cross-module seam). With 307 files in `domain` and `application` and 104 tables behind them, "one module" is enforced and "coherent contexts inside it" is not.
+
+The proposal is a gate, never a split. It is **proposed only**: it needs its own implementation issue and the owner's approval, and this document creates neither the gate nor the issue.
+
+1. Declare the contexts as data in one reviewed file: path globs and the tables each context owns.
+2. A static check fails when a file of one context imports another context's file outside a declared surface, or when a migration writes a table a different context owns.
+3. Seed the declaration from today's tree so the check starts green and only tightens, the shrink-only discipline that `tools/ci/security-baseline.json` and the contract-parity exemptions already follow.
+
+It would change no runtime code, add no dependency and leave ADR-0008 as it is. The Spring Modulith page in Sources is a concept source only; no code, dependency or licence is adopted. Three questions are `requires owner decision` before any issue is opened: whether the gate is wanted at all, where it would live (a check that reads `apps/cms` belongs to that workspace's own gate chain under "Workspace boundaries" in [`AGENTS.md`](../AGENTS.md), yet must not become a local patch to an upstream-owned file), and the status of the five unnamed clusters above.
+
+Deliberately not proposed:
+
+- A module split (ADR-0008 stands).
+- Moving the eighteen HTTP adapters into an `api` directory: a rename no gate would keep true.
+- Any change to a generic upstream gate. Those arrive only through a reviewed upstream release and a merge-commit subtree sync.
+- Anything a consumer would have to adopt. A derived application owns its backend, data, migrations, secrets, UAT and production (ADR-0024).
+
+## Acceptance criteria of issue #601, and where each is met
+
+| Criterion | Met by |
+| --- | --- |
+| Pinned subtree and source evidence, existing issue links, no unapproved module split or local patch to upstream | "Evidence and scope" (both pins, links to #280, #281 and the upstream issues) and "Evidence matrix"; "The gap, and one proposal" lists the split and the local patch as not proposed |
+| Atomic stock/order/payment invariants, tenant isolation, contract compatibility, static storefront and the profile/template-init CI plan preserved | nothing in this document changes runtime, SQL, a contract or a gate, and the proposed check is static; "Three levels, kept apart" and the seam table name the existing enforcement; step 5 of the adoption workflow is the CI plan. No CI leg was run for this document and none is claimed |
+| Consumer owns backend, data, migrations, secrets, UAT and production | "Evidence and scope" (ADR-0024) and the last item of "Deliberately not proposed" |
+
+The Definition of Done's "reviewed" is not claimed here: review happens on the pull request that carries this version.
 
 ## Adoption workflow (proposed)
 
@@ -82,6 +164,10 @@ Each source URL was opened once, read-only, on 2026-11-28. The reading was a mod
 - https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html ; https://docs.spring.io/spring-modulith/reference/verification.html
 
 ## Changelog
+
+### v0.3.0 (2026-12-02)
+
+Audit folded in. Re-pinned to `73da2a40e` and upstream `c8beaf22a8f4d6f0d05ab659a021399ca3ca25f8` (AWCMS v10.12.0). The evidence matrix first written as a comment on issue #601 is now part of the document, with every count measured again at the pin (all nine agree). The "not done" statement is replaced by what was audited and what stays unknown. One context list of fifteen replaces the ten of v0.2.0 and the comment's list, with file counts and the unnamed remainder stated. The one gap proposal (a static intra-module boundary check) is recorded as proposed only. One claim of the comment is corrected: the contract package is not imported by `apps/cms`. Acceptance-criteria mapping added.
 
 ### v0.2.0 (2026-11-28)
 
