@@ -966,7 +966,25 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
     }, 60000);
 
     test("previews of booking-derived, mixed-family and windowed rules over a 100,000-customer tenant stay inside the target", async () => {
+      // Issue #608: this test did about 230 lines of work before its single
+      // `[M7/booking]` summary line, so a run that spent the whole 280 s
+      // budget produced NO evidence of which phase spent it (measured on 1
+      // December 2026: zero `[M7/booking]` lines in a 967 KB log). Every
+      // phase below now stamps one line under the same `[M7/booking]` prefix
+      // the summary uses, so one grep over a failing run's log gives the
+      // phase breakdown and the last phase reached.
+      const testStartedAt = performance.now();
+      let phaseStartedAt = testStartedAt;
+      const phase = (label: string): void => {
+        const at = performance.now();
+        console.log(
+          `[M7/booking] phase ${label}: ${Math.round(at - phaseStartedAt)} ms (elapsed ${Math.round(at - testStartedAt)} ms)`
+        );
+        phaseStartedAt = at;
+      };
+
       const scaffold = await seedScaffold(TENANT_A);
+      phase("scaffold");
       const admin = getAdminSql();
       await admin`
         INSERT INTO awcms_commerce_customers
@@ -976,6 +994,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           1 + (g % 4), now() - (g % 700) * interval '1 day'
         FROM generate_series(1, 100000) g
       `;
+      phase("customers");
       // ~2.5 paid orders per customer on average, spread over two years (the
       // same order world as the v1 M7 test, so the booking scans are added to
       // an unchanged baseline).
@@ -992,6 +1011,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         CROSS JOIN generate_series(1, 5) n
         WHERE (c.rn + n) % 2 = 0
       `;
+      phase("orders");
       await admin`
         INSERT INTO awcms_commerce_customer_accounts
           (tenant_id, customer_id, email_normalized, history_from)
@@ -999,12 +1019,14 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM awcms_commerce_customers
         WHERE tenant_id = ${TENANT_A} AND email IS NOT NULL
       `;
+      phase("customer-accounts");
       await admin`
         INSERT INTO awcms_commerce_loyalty_accounts (tenant_id, customer_id, balance)
         SELECT tenant_id, id, (extract(epoch FROM created_at)::bigint % 1000)
         FROM awcms_commerce_customers
         WHERE tenant_id = ${TENANT_A} AND level IN (2, 3)
       `;
+      phase("loyalty-accounts");
 
       // Bookings: 60% of the customers have one or two (about 90,000 stays on
       // 90,000 further orders), spread over the status mix a real tenant has.
@@ -1026,6 +1048,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         CROSS JOIN generate_series(1, 2) n
         WHERE c.rn % 5 < 3 AND (n = 1 OR c.rn % 2 = 0)
       `;
+      phase("booking-temp-table");
       await admin`
         INSERT INTO awcms_commerce_orders
           (id, tenant_id, order_code, customer_id, status, payment_method,
@@ -1035,6 +1058,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           now() - (arrival_days_ago + 10) * interval '1 day'
         FROM bk
       `;
+      phase("booking-orders");
       await admin`
         INSERT INTO awcms_commerce_order_items
           (id, tenant_id, order_id, product_id, name, unit_price, quantity, line_total)
@@ -1042,6 +1066,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           '500000.00', 1, '500000.00'
         FROM bk
       `;
+      phase("booking-order-items");
       await admin`
         INSERT INTO awcms_booking_reservations (id, tenant_id, status, starts_at, ends_at)
         SELECT reservation_id, ${TENANT_A}, 'confirmed',
@@ -1057,6 +1082,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM bk WHERE r.id = bk.reservation_id AND bk.final_status <> 'confirmed'
       `;
       await admin`ALTER TABLE awcms_booking_reservations ENABLE TRIGGER awcms_booking_reservations_update_guard`;
+      phase("booking-reservations");
       await admin`
         INSERT INTO awcms_commerce_booking_reservation_links
           (id, tenant_id, order_id, order_item_id, reservation_id,
@@ -1070,6 +1096,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         UPDATE awcms_commerce_booking_reservation_links l SET status = 'released'
         FROM bk WHERE l.id = bk.link_id AND bk.final_status IN ('cancelled', 'no_show')
       `;
+      phase("booking-reservation-links");
       await admin`
         INSERT INTO awcms_commerce_booking_refund_decisions
           (tenant_id, order_id, reservation_link_id, trigger_kind, actor_kind,
@@ -1084,6 +1111,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           now() - greatest(arrival_days_ago - 1, 0) * interval '1 day'
         FROM bk WHERE final_status IN ('cancelled', 'no_show')
       `;
+      phase("booking-refund-decisions");
       for (const table of [
         "awcms_commerce_customers",
         "awcms_commerce_orders",
@@ -1094,6 +1122,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         "awcms_commerce_booking_refund_decisions"
       ]) {
         await admin.unsafe(`ANALYZE ${table}`);
+        phase(`analyze ${table}`);
       }
       const totals = (await admin`
         SELECT
@@ -1102,6 +1131,10 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           (SELECT count(*)::int FROM awcms_commerce_booking_reservation_links) AS links,
           (SELECT count(*)::int FROM awcms_commerce_booking_refund_decisions) AS decisions
       `) as Record<string, number>[];
+      phase("row counts");
+      console.log(
+        `[M7/booking] seeded ${totals[0]!.customers} customers, ${totals[0]!.orders} orders, ${totals[0]!.links} booking links, ${totals[0]!.decisions} decisions; measurement starts`
+      );
 
       const heavy = [
         // 0: one broad booking-derived rule.
@@ -1156,21 +1189,81 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         }
       ];
 
+      /**
+       * Issue #608: a per-preview transaction deadline, so no statement of a
+       * preview can sit unbounded until the 280 s test budget kills the run
+       * with no evidence — the measured failure mode of 1 December 2026,
+       * where the budget expired INSIDE a query and the only trace was a
+       * later `ERR_POSTGRES_CONNECTION_CLOSED` reported as an unhandled
+       * error between tests.
+       *
+       * What this does NOT duplicate: the counting and sampling statements of
+       * `previewSegment` already run under `statement_timeout = 5000`, set by
+       * `runBoundedEvaluation` inside a SAVEPOINT, and a `57014` there is
+       * already turned into `too_expensive`, which the `outcome.kind` check
+       * below reports with the rule index and the round. A plan regression in
+       * the evaluated query was therefore always attributable; this deadline
+       * is for everything in the preview transaction that is OUTSIDE that
+       * savepoint and had no bound at all — the two `pg_try_advisory_xact_lock`
+       * probes, the `current_setting`/`set_config` pair, the wrapper's own
+       * `SET LOCAL app.current_tenant_id`, and any statement a future change
+       * adds there.
+       *
+       * It TIGHTENS the integration posture rather than relaxing it, and it
+       * cannot relax the inner 5 s: the harness builds its own pools
+       * (`new Bun.SQL(appUrl(), { max: 4 })`, `harness.ts`) without the
+       * `connection.statement_timeout` that `src/lib/database/client.ts` puts
+       * on a real runtime pool, and `withTenantOrThrow` only issues
+       * `SET LOCAL statement_timeout` under `DATABASE_PGBOUNCER=true`, so
+       * those statements were otherwise UNBOUNDED here. The savepoint sets
+       * 5000 for its own scope and restores this value afterwards.
+       *
+       * Set in the test's own transaction callback; `previewSegment` is
+       * unchanged. 30 s is ten times the 3 s target asserted below, so a
+       * passing run (p95 measured at 2084-2109 ms) can never reach it.
+       */
+      const PREVIEW_STATEMENT_TIMEOUT = "30s";
+      const describeError = (error: unknown): string =>
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error);
+
       const perRule: number[][] = heavy.map(() => []);
       const timings: number[] = [];
       let counts: number[] = [];
       for (let round = 0; round < 4; round += 1) {
         counts = [];
+        const roundTimings: number[] = [];
+        const roundStartedAt = performance.now();
         for (let index = 0; index < heavy.length; index += 1) {
           const started = performance.now();
-          const outcome = await inTenant(TENANT_A, (tx) =>
-            previewSegment(tx, ctx(), rules(heavy[index]), {
-              includeSample: true
-            })
-          );
+          let outcome: Awaited<ReturnType<typeof previewSegment>>;
+          try {
+            outcome = await inTenant(TENANT_A, async (tx) => {
+              await tx.unsafe(
+                `SET LOCAL statement_timeout = '${PREVIEW_STATEMENT_TIMEOUT}'`
+              );
+
+              return previewSegment(tx, ctx(), rules(heavy[index]), {
+                includeSample: true
+              });
+            });
+          } catch (error) {
+            const elapsed = performance.now() - started;
+            // The whole point of #608: say WHICH rule, in WHICH round, after
+            // HOW LONG — a cancelled statement, a closed connection or a
+            // `DatabaseBusyError` is now attributable instead of surfacing as
+            // an unhandled error with no rule attached.
+            throw new Error(
+              `perf: rule ${index} (round ${round}) threw after ${Math.round(elapsed)} ms ` +
+                `(per-preview statement_timeout ${PREVIEW_STATEMENT_TIMEOUT}): ${describeError(error)}`,
+              { cause: error }
+            );
+          }
           const elapsed = performance.now() - started;
           timings.push(elapsed);
           perRule[index]!.push(elapsed);
+          roundTimings.push(elapsed);
           if (outcome.kind !== "ok") {
             throw new Error(
               `perf: ${outcome.kind} on rule ${index} (round ${round}) after ${Math.round(elapsed)} ms`
@@ -1178,7 +1271,17 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           }
           counts.push(outcome.preview.count.count ?? -1);
         }
+        // Per round, not only at the end: a run that dies in round 3 still
+        // leaves rounds 0-2 on the record.
+        console.log(
+          `[M7/booking] round ${round}: rules 0-${heavy.length - 1} took ${roundTimings
+            .map((ms) => Math.round(ms))
+            .join(
+              "/"
+            )} ms, round total ${Math.round(performance.now() - roundStartedAt)} ms`
+        );
       }
+      phase("measurement");
       timings.sort((a, b) => a - b);
       const p95 = timings[Math.ceil(timings.length * 0.95) - 1]!;
       const median = (values: number[]) =>
