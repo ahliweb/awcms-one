@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](plan-identity-aware-rate-limit-adoption.md)
 
-<!-- i18n-source-hash: sha256:da1c46bba1ea451b4763fa5c74a121ae9d63c41fe150b6ee7389337e531169b2 -->
+<!-- i18n-source-hash: sha256:5edcbc48e4a75684266485d5b0ae82a6b4cbbba412021bf9787f8a9e65adc43e -->
 
 # Rencana: mengadopsi rate limiting sadar-identitas dari upstream, beserta regresi profilnya (issue #600)
 
@@ -33,14 +33,14 @@ Dibaca pada **2 Desember 2026**.
 | --- | --- | --- | --- |
 | [ahliweb/awcms#1503](https://github.com/ahliweb/awcms/issues/1503) - jumlah instance efektif adalah replika x `APP_PROCESS_COUNT`; di atas 1 gagal tertutup tanpa Redis | **closed, completed**, 1 Desember 2026 | Diimplementasikan oleh PR upstream #1567, di-merge sebagai `ed2e66edeab23f0deecea92ea5bfce198ef20245` | **Tidak** (observed: revisi yang tertanam 39 commit di belakang merge itu) |
 | [ahliweb/awcms#1540](https://github.com/ahliweb/awcms/issues/1540) - siklus hidup counter bersama dan atomisitas refund | **open** | PR upstream #1557 ("bounded counter lifetime and non-minting refunds") sudah di-merge sebagai `f4199f81666182b68b99f144e3af998661b61a57`. Issue tetap terbuka untuk suite Redis nyata di CI (PR upstream #1702, open) dan uji dua proses. Komentar pemilik 30 November 2026 menerima refund yang tidak idempoten per tagihan sebagai deviasi terdokumentasi. | **Tidak** (observed: 26 commit di belakang merge itu) |
-| [ahliweb/awcms#1541](https://github.com/ahliweb/awcms/issues/1541) - admission multi-dimensi sadar-identitas dan kontrak kebijakan | **closed, completed**, 1 Desember 2026, **hanya sebagai hasil riset dan spesifikasi** | Dua dokumen di-merge oleh PR upstream #1587 (`99b3d57464b11d3267588a683e51b080263d969b`): `docs/awcms/identity-aware-resource-admission-research.md` dan `docs/awcms/resource-admission-specification.md`. Kepala spesifikasi itu sendiri berbunyi: versi 0.1.0, "PROPOSED specification, pre-Gate 9. Not an accepted ADR, not an implemented feature". Komentar penutupnya menyatakan setiap tindak lanjut implementasi menjadi issue kecil tersendiri setelah Gate 9. | **Tidak** (observed: 56 commit di belakang merge itu) |
-| [ahliweb/awcms#1508](https://github.com/ahliweb/awcms/issues/1508) - koherensi dua proses, kegagalan dan pengukuran skala untuk ADR-0172 | **open** | Tidak ada pull request tertaut dan tidak ada komentar | tidak berlaku |
+| [ahliweb/awcms#1541](https://github.com/ahliweb/awcms/issues/1541) - admission multi-dimensi sadar-identitas dan kontrak kebijakan | **closed, completed**, 1 Desember 2026, **hanya sebagai hasil riset dan spesifikasi** | Dua dokumen di-merge oleh PR upstream #1587 (`99b3d57464b11d3267588a683e51b080263d969b`): [identity-aware-resource-admission-research.md](https://github.com/ahliweb/awcms/blob/99b3d57464b11d3267588a683e51b080263d969b/docs/awcms/identity-aware-resource-admission-research.md) dan [resource-admission-specification.md](https://github.com/ahliweb/awcms/blob/99b3d57464b11d3267588a683e51b080263d969b/docs/awcms/resource-admission-specification.md). Kepala spesifikasi itu sendiri berbunyi: versi 0.1.0, "PROPOSED specification, pre-Gate 9. Not an accepted ADR, not an implemented feature". Komentar penutupnya menyatakan setiap tindak lanjut implementasi menjadi issue kecil tersendiri setelah Gate 9. | **Tidak** (observed: 56 commit di belakang merge itu) |
+| [ahliweb/awcms#1508](https://github.com/ahliweb/awcms/issues/1508) - koherensi dua proses, kegagalan dan pengukuran skala untuk `awcms` ADR-0172 | **open** | Tidak ada pull request tertaut dan tidak ada komentar | tidak berlaku |
 
 Tiga konsekuensi, semuanya observed:
 
 1. **Tidak satu pun dari keempatnya ada di repositori ini hari ini.** Revisi yang tertanam mendahului setiap merge di atas.
 2. **Tidak ada rilis upstream yang memuat salah satunya.** Tag upstream terbaru adalah v10.12.0, yang lebih tua daripada revisi yang tertanam.
-3. **Bagian sadar-identitas belum punya implementasi maupun ADR yang diterima di upstream.** Penutupan #1541 menghasilkan dokumen. `docs/adr/` upstream pada revisi `main` di atas berakhir di ADR-0176 dan tidak memuat ADR tentang admission sadar-identitas; ADR diterima yang relevan adalah ADR-0066 upstream (rate limiting bersama) dan ADR-0172 (lebih dari satu proses per node).
+3. **Bagian sadar-identitas belum punya implementasi maupun ADR yang diterima di upstream.** Penutupan #1541 menghasilkan dokumen. `docs/adr/` upstream pada revisi `main` di atas berakhir di `awcms` ADR-0176 dan tidak memuat ADR tentang admission sadar-identitas; ADR diterima yang relevan adalah `awcms` ADR-0066 upstream (rate limiting bersama) dan `awcms` ADR-0172 (lebih dari satu proses per node).
 
 Jadi judul rencana ini menyebut pekerjaan yang, untuk separuh sadar-identitasnya, **masih menunggu upstream**. Bagian 3 menyebut persis apa yang ditunggu.
 
@@ -352,7 +352,7 @@ Leg berat tidak muat di mesin kerja kontributor; tempatnya di runner tepercaya, 
 ## 10. Rujukan
 
 - [Issue #600](https://github.com/ahliweb/awcms-one/issues/600) (rencana ini), [#557](https://github.com/ahliweb/awcms-one/issues/557) (`429` dan idempotency yang dideklarasikan di kontrak, ditutup), [#420](https://github.com/ahliweb/awcms-one/issues/420) (tracker upstream), [#613](https://github.com/ahliweb/awcms-one/issues/613) (runner tepercaya).
-- Upstream: [ahliweb/awcms#1540](https://github.com/ahliweb/awcms/issues/1540), [#1541](https://github.com/ahliweb/awcms/issues/1541), [#1503](https://github.com/ahliweb/awcms/issues/1503), [#1508](https://github.com/ahliweb/awcms/issues/1508); ADR-0066 dan ADR-0172 upstream.
+- Upstream: [ahliweb/awcms#1540](https://github.com/ahliweb/awcms/issues/1540), [#1541](https://github.com/ahliweb/awcms/issues/1541), [#1503](https://github.com/ahliweb/awcms/issues/1503), [#1508](https://github.com/ahliweb/awcms/issues/1508); `awcms` ADR-0066 dan `awcms` ADR-0172 upstream.
 - [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (kepemilikan template-only), [ADR-0058](adr/0058-contract-parity-fixtures-with-schema-check-consumer-slice-at-the-root-and-generic-gaps-go-upstream.md) (celah kontrak generik dilaporkan ke upstream), [ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) (sesi bearer pelanggan), [ADR-0018](adr/0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.md) (profil dan `template:init`).
 - [`AGENTS.md`](../AGENTS.md), [`status.md`](status.md), [`template.md`](template.md), [`pengujian.md`](pengujian.md).
 - [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585) (kode status 429); [OWASP API Security 2023, API4 Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/).
