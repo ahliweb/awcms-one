@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:f56b55dac7b38f6b4d6f8d7fa56bae6eb6e583dcc06dffe5cef78d973336b1e1 -->
+<!-- i18n-source-hash: sha256:2b5a36564d4edac6979918cebfb9b6338f18c4d763eaed7a98d9d352cb0f4074 -->
 
 # Dokumentasi
 
@@ -40,6 +40,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`booking-commerce-access-matrix.md`](booking-commerce-access-matrix.id.md)           | Usulan (belum terdaftar) matriks RBAC / ABAC / RLS untuk peran sisi commerce yang menyentuh booking, dan siapa yang boleh menimpa refund hasil hitung kebijakan                                                             |
 | [`booking-commerce-adapter-contracts.md`](booking-commerce-adapter-contracts.id.md)   | Draf kontrak OpenAPI dan AsyncAPI (belum live) adapter booking-commerce, termasuk event yang dikonsumsi dan diterbitkan                                                                                                     |
 | [`research/independent-intelligence-reference-2026-11-28.md`](research/independent-intelligence-reference-2026-11-28.id.md) | Usulan riset (issue #598): riset kapabilitas orisinal yang independen untuk dasbor intelligence generik di template, dengan register penerimaan lisensi, register rujukan beserta status verifikasi, dan uji keselamatan yang diusulkan. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
+| [`research/agentic-engineering-loop-2026-12-02.md`](research/agentic-engineering-loop-2026-12-02.id.md) | Usulan riset (issue #629): loop agentic engineering dipetakan ke template, dengan register sumber dan standar yang dikoreksi serta usulan pilot sintetis profil, init, dan paritas kontrak. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
 
 ## Standar kebutuhan CRM Omnichannel
 
