@@ -35,6 +35,7 @@
     "audit:rilis": "bun packages/gerbang/audit-rilis.mjs",
     "audit:translation": "bun packages/gerbang/check-docs-translation.mjs",
     "audit:data-pribadi": "bun packages/gerbang/audit-data-pribadi.mjs",
+    "audit:instruksi-agen": "bun packages/gerbang/check-agent-instructions.mjs",
     "contract:storefront:check": "bun tools/storefront-consumer-contract.mjs",
     "contract:storefront:generate": "bun tools/storefront-consumer-contract.mjs --generate",
     "audit:graf": "bun packages/gerbang/audit-graf.mjs",
