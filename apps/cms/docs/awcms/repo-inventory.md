@@ -8,11 +8,11 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 436   |
+| Migrations                          | 437   |
 | `awcms_*` tables                    | 385   |
 | Tables with `FORCE` RLS             | 364   |
 | RLS-free tables (global, by design) | 21    |
-| Test files                          | 1140  |
+| Test files                          | 1144  |
 | Route files                         | 980   |
 | ADR                                 | 348   |
 
@@ -462,46 +462,47 @@
 | 394 | `sql/1020_awcms_commerce_retention_projection_schema.sql`                   |
 | 395 | `sql/1021_awcms_commerce_retention_projection_permissions.sql`              |
 | 396 | `sql/1025_awcms_commerce_gateway_deposit_sessions.sql`                      |
-| 397 | `sql/1027_awcms_commerce_whatsapp_mode.sql`                                 |
-| 398 | `sql/1028_awcms_commerce_whatsapp_mode_permissions.sql`                     |
-| 399 | `sql/1030_awcms_commerce_commission_attribution_schema.sql`                 |
-| 400 | `sql/1031_awcms_commerce_commission_attribution_permissions_grants.sql`     |
-| 401 | `sql/1032_awcms_commerce_trigger_function_search_path.sql`                  |
-| 402 | `sql/1033_awcms_commerce_campaign_worker_email_category.sql`                |
-| 403 | `sql/1034_awcms_commerce_lifecycle_surrogate_id.sql`                        |
-| 404 | `sql/1035_awcms_commerce_booking_links_schema.sql`                          |
-| 405 | `sql/1036_awcms_commerce_product_deposit_policies.sql`                      |
-| 406 | `sql/1037_awcms_commerce_cancellation_policies.sql`                         |
-| 407 | `sql/1038_awcms_commerce_booking_refund_decisions.sql`                      |
-| 408 | `sql/1039_awcms_commerce_booking_adapter_permissions.sql`                   |
-| 409 | `sql/1040_awcms_commerce_booking_adapter_settings_and_worker_grants.sql`    |
-| 410 | `sql/1041_awcms_commerce_booking_reservation_permissions.sql`               |
-| 411 | `sql/1043_awcms_commerce_booking_cancellation_schema.sql`                   |
-| 412 | `sql/1044_awcms_commerce_booking_cancellation_permissions.sql`              |
-| 413 | `sql/1045_awcms_commerce_booking_reschedule.sql`                            |
-| 414 | `sql/1046_awcms_commerce_booking_pos.sql`                                   |
-| 415 | `sql/1047_awcms_commerce_booking_revenue_projection.sql`                    |
-| 416 | `sql/1050_awcms_commerce_booking_offering_link_resources.sql`               |
-| 417 | `sql/1051_awcms_commerce_commission_reversal_worker_grants.sql`             |
-| 418 | `sql/1052_awcms_commerce_commission_attributed_sources.sql`                 |
-| 419 | `sql/1053_awcms_commerce_commission_revoke_payroll_worker_grants.sql`       |
-| 420 | `sql/1054_awcms_commerce_booking_pos_guard_marker.sql`                      |
-| 421 | `sql/1055_awcms_commerce_booking_revenue_refund_payable.sql`                |
-| 422 | `sql/1056_awcms_commerce_customer_push_devices_schema.sql`                  |
-| 423 | `sql/1057_awcms_commerce_customer_push_outbox_schema.sql`                   |
-| 424 | `sql/1058_awcms_commerce_customer_push_worker_grants.sql`                   |
-| 425 | `sql/1059_awcms_commerce_customer_push_permissions.sql`                     |
-| 426 | `sql/1060_awcms_commerce_segment_rule_schema_version.sql`                   |
-| 427 | `sql/1061_awcms_commerce_customer_push_fanout_worker_grants.sql`            |
-| 428 | `sql/1062_awcms_commerce_booking_revenue_export_permission.sql`             |
-| 429 | `sql/1063_awcms_commerce_commission_submissions.sql`                        |
-| 430 | `sql/1064_awcms_commerce_worker_email_category_data.sql`                    |
-| 431 | `sql/1065_awcms_commerce_worker_tenant_modules_columns.sql`                 |
-| 432 | `sql/1066_awcms_commerce_customer_subject_requests.sql`                     |
-| 433 | `sql/1067_awcms_commerce_customer_erasure_marker.sql`                       |
-| 434 | `sql/1068_awcms_commerce_customer_subject_permissions.sql`                  |
-| 435 | `sql/1069_awcms_commerce_crm_lead_links.sql`                                |
-| 436 | `sql/1070_awcms_commerce_crm_lead_link_permissions.sql`                     |
+| 397 | `sql/1026_awcms_commerce_payment_gateway_session_status_guard.sql`          |
+| 398 | `sql/1027_awcms_commerce_whatsapp_mode.sql`                                 |
+| 399 | `sql/1028_awcms_commerce_whatsapp_mode_permissions.sql`                     |
+| 400 | `sql/1030_awcms_commerce_commission_attribution_schema.sql`                 |
+| 401 | `sql/1031_awcms_commerce_commission_attribution_permissions_grants.sql`     |
+| 402 | `sql/1032_awcms_commerce_trigger_function_search_path.sql`                  |
+| 403 | `sql/1033_awcms_commerce_campaign_worker_email_category.sql`                |
+| 404 | `sql/1034_awcms_commerce_lifecycle_surrogate_id.sql`                        |
+| 405 | `sql/1035_awcms_commerce_booking_links_schema.sql`                          |
+| 406 | `sql/1036_awcms_commerce_product_deposit_policies.sql`                      |
+| 407 | `sql/1037_awcms_commerce_cancellation_policies.sql`                         |
+| 408 | `sql/1038_awcms_commerce_booking_refund_decisions.sql`                      |
+| 409 | `sql/1039_awcms_commerce_booking_adapter_permissions.sql`                   |
+| 410 | `sql/1040_awcms_commerce_booking_adapter_settings_and_worker_grants.sql`    |
+| 411 | `sql/1041_awcms_commerce_booking_reservation_permissions.sql`               |
+| 412 | `sql/1043_awcms_commerce_booking_cancellation_schema.sql`                   |
+| 413 | `sql/1044_awcms_commerce_booking_cancellation_permissions.sql`              |
+| 414 | `sql/1045_awcms_commerce_booking_reschedule.sql`                            |
+| 415 | `sql/1046_awcms_commerce_booking_pos.sql`                                   |
+| 416 | `sql/1047_awcms_commerce_booking_revenue_projection.sql`                    |
+| 417 | `sql/1050_awcms_commerce_booking_offering_link_resources.sql`               |
+| 418 | `sql/1051_awcms_commerce_commission_reversal_worker_grants.sql`             |
+| 419 | `sql/1052_awcms_commerce_commission_attributed_sources.sql`                 |
+| 420 | `sql/1053_awcms_commerce_commission_revoke_payroll_worker_grants.sql`       |
+| 421 | `sql/1054_awcms_commerce_booking_pos_guard_marker.sql`                      |
+| 422 | `sql/1055_awcms_commerce_booking_revenue_refund_payable.sql`                |
+| 423 | `sql/1056_awcms_commerce_customer_push_devices_schema.sql`                  |
+| 424 | `sql/1057_awcms_commerce_customer_push_outbox_schema.sql`                   |
+| 425 | `sql/1058_awcms_commerce_customer_push_worker_grants.sql`                   |
+| 426 | `sql/1059_awcms_commerce_customer_push_permissions.sql`                     |
+| 427 | `sql/1060_awcms_commerce_segment_rule_schema_version.sql`                   |
+| 428 | `sql/1061_awcms_commerce_customer_push_fanout_worker_grants.sql`            |
+| 429 | `sql/1062_awcms_commerce_booking_revenue_export_permission.sql`             |
+| 430 | `sql/1063_awcms_commerce_commission_submissions.sql`                        |
+| 431 | `sql/1064_awcms_commerce_worker_email_category_data.sql`                    |
+| 432 | `sql/1065_awcms_commerce_worker_tenant_modules_columns.sql`                 |
+| 433 | `sql/1066_awcms_commerce_customer_subject_requests.sql`                     |
+| 434 | `sql/1067_awcms_commerce_customer_erasure_marker.sql`                       |
+| 435 | `sql/1068_awcms_commerce_customer_subject_permissions.sql`                  |
+| 436 | `sql/1069_awcms_commerce_crm_lead_links.sql`                                |
+| 437 | `sql/1070_awcms_commerce_crm_lead_link_permissions.sql`                     |
 
 ### Tables & Row-Level Security
 
@@ -897,7 +898,7 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 803        |
+| `(root)`      | 807        |
 | `e2e`         | 35         |
 | `integration` | 300        |
 | `unit`        | 2          |
