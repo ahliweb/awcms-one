@@ -1,0 +1,26 @@
+{
+  "$comment": "Example only: RFC 2606 domains and RFC 5737 / RFC 3849 addresses. Copy it, replace every value with your deployment's own, and commit the copy. See docs/deployment.md, 'DNS records from a manifest'.",
+  "version": 1,
+  "provider": "cloudflare",
+  "zones": [
+    {
+      "name": "example.com",
+      "records": [
+        { "type": "A", "name": "@", "content": "192.0.2.10", "ttl": "auto", "proxied": true, "comment": "storefront origin" },
+        { "type": "AAAA", "name": "@", "content": "2001:db8::10", "ttl": "auto", "proxied": true, "comment": "storefront origin" },
+        { "type": "CNAME", "name": "www", "content": "example.com", "ttl": "auto", "proxied": true, "comment": "storefront alias" },
+        { "type": "A", "name": "cms", "content": "192.0.2.20", "ttl": 300, "proxied": false, "comment": "application origin" },
+        { "type": "MX", "name": "@", "content": "mail.example.net", "priority": 10, "ttl": 3600, "comment": "inbound mail" },
+        { "type": "TXT", "name": "@", "content": "v=spf1 include:example.net -all", "ttl": 3600, "comment": "SPF" },
+        { "type": "TXT", "name": "_dmarc", "content": "v=DMARC1; p=quarantine", "ttl": 3600, "comment": "DMARC" }
+      ]
+    },
+    {
+      "name": "example.org",
+      "zoneId": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "records": [
+        { "type": "CNAME", "name": "@", "content": "example.com", "ttl": "auto", "proxied": true, "comment": "redirect domain" }
+      ]
+    }
+  ]
+}
