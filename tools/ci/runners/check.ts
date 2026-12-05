@@ -4,7 +4,7 @@
  * own comments for why each step exists).
  *
  * `check-toko` additionally runs the steps that job scopes to
- * `matrix.profile == 'toko'`: the bare root `bun test`, the four `audit:*`
+ * `matrix.profile == 'toko'`: the bare root `bun test`, the six `audit:*`
  * gates, and `bun audit --audit-level=low` (minus the dated, reasoned
  * entries in `tools/ci/dependency-audit-exceptions.json` — see
  * `lib/audit-exceptions.ts`).
@@ -61,6 +61,7 @@ export async function runCheckLeg(
       { name: "audit-graf", argv: ["bun", "run", "audit:graf"] },
       { name: "audit-rilis", argv: ["bun", "run", "audit:rilis"] },
       { name: "audit-data-pribadi", argv: ["bun", "run", "audit:data-pribadi"] },
+      { name: "audit-instruksi-agen", argv: ["bun", "run", "audit:instruksi-agen"] },
       { name: "dependency-audit", argv: ["bun", "audit", "--audit-level=low", ...ignore.args] }
     );
   }

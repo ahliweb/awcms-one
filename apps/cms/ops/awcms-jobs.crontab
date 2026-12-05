@@ -138,10 +138,13 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 # commerce — Polls every payment-gateway session still pending more than 2
 # minutes across every active tenant (provider.fetchStatus, outside any DB
 # transaction, timeout + circuit breaker), applying the same paid/expired
-# transition path the webhook intake route uses; also expires every session
-# past expires_at regardless of fetchStatus (Issue #113, contract #106 D2 —
-# 'webhooks get lost'). Idempotent — a session already moved out of pending is
-# simply absent from the next scan.
+# transition path the webhook intake route uses (Issue #113, contract #106 D2
+# — 'webhooks get lost'). A session past expires_at gets one last fetchStatus
+# before it is expired (Issue #567, ADR-0059 D2): a terminal provider fact is
+# applied, a provider that confirms no payment expires the session and the
+# order, and a probe that cannot be completed expires the session but leaves
+# the order pending_payment — unknown is not expired. Idempotent — a session
+# already moved out of pending is simply absent from the next scan.
 */2 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-payments-reconcile.lock $AWCMS_RUN_JOB commerce:payments:reconcile >> $AWCMS_JOB_LOG/commerce-payments-reconcile.log 2>&1
 
 # commerce — Deletes every expired awcms_commerce_shipping_rates row across

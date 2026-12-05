@@ -676,12 +676,39 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
       });
       // A new event key for the same payment: found already succeeded.
       await webhook(created.providerRef, "30000.00", "another-event-key");
-      // The reconcile job reaching the same session afterwards.
+
+      // The reconcile job running over the order afterwards. It reaches a
+      // GENUINELY pending session - the balance leg the paid deposit now
+      // admits - rather than the deposit session forced back to `pending`,
+      // which issue #568's `sql/1026` refuses outright: a paid session row is
+      // never demoted, so a tick can no longer re-poll one. The provider is
+      // made to answer with the DEPOSIT's figure, which is a mismatch against
+      // the balance session's own expected 70000.00 (the same guard the test
+      // above exercises with the mirror numbers), so the tick credits nothing
+      // and the deposit's single leg is left exactly as the webhooks left it.
+      //
+      // The demotion this test used to force is worth proving in its own
+      // right, because this is the one test that ever depended on it being
+      // possible: if `sql/1026` stops refusing it, the race above becomes
+      // constructible again and a settled deposit is back within reach of a
+      // re-poll. Asserting the refusal here keeps that guarantee where it was
+      // lost, rather than only in the new unit test.
+      const demotion = await assertRejected(
+        getAdminSql()`
+          UPDATE awcms_commerce_payment_gateway_sessions
+          SET status = 'pending' WHERE id = ${created.id}
+        `,
+        "demoting a paid gateway session back to pending"
+      );
+      expect(demotion.message).toMatch(/only moves forward/);
+
+      const balance = await createdSession(orderCode, "balance");
+      expect(balance.expectedAmount).toBe("70000.00");
       await inTenant(
         (tx) =>
-          tx`UPDATE awcms_commerce_payment_gateway_sessions SET status = 'pending', created_at = created_at - interval '5 minutes' WHERE id = ${created.id}`
+          tx`UPDATE awcms_commerce_payment_gateway_sessions SET created_at = created_at - interval '5 minutes' WHERE id = ${balance.id}`
       );
-      await reconcilePendingSessionsForTenant(
+      const tick = await reconcilePendingSessionsForTenant(
         getRuntimeSql(),
         TENANT_A,
         new Date(NOW.getTime() + 3 * 60_000),
@@ -694,6 +721,8 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
         },
         "log"
       );
+      expect(tick.checked).toBe(1);
+      expect(tick.markedPaid).toBe(0);
 
       const succeeded = (await legs(orderId)).filter(
         (leg) => leg.status === "succeeded"

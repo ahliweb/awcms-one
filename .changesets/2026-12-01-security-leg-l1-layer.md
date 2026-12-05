@@ -1,0 +1,16 @@
+---
+bump: minor
+type: structure
+impact: internal
+---
+
+# `local-ci/security` gains a per-ecosystem L1 layer, a verified OpenGrep signature and a Betterleaks pilot
+
+Closes issue #614. Applies the internal cross-portfolio standard DL-122 (layered security leg, on top of DL-098) to the leg ADR-0060 set up. The leg name and its status context stay `local-ci/security`, so branch protection does not change. [ADR-0062](../docs/adr/0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.md) (Proposed; the owner accepts it) records the decisions.
+
+- **L1 layer.** `tools/ci/l1/` vendors the standard's pinned tool set (OSV-Scanner, zizmor, actionlint, hadolint, ShellCheck, Bandit, PHPStan, with cosign and slsa-verifier as verifiers). `tools/ci/lib/l1-layer.ts` runs it from `runners/security.ts` after `bun audit`, every step under a `stepBudgetMs` budget with a log in the evidence directory. It blocks on a new blocking finding (actionlint any, zizmor high, hadolint error, ShellCheck error, Bandit HIGH with confidence MEDIUM+, PHPStan error) and on an OSV critical or high advisory that already has a fix; exit 1 is a failed gate and exit 2 a tool error, and either fails the leg. Bandit and PHPStan are installed only when git tracks Python or PHP (neither today). The OSV snapshot is an intermediate removed in a `finally`. Adoption found no blocker (OSV 0), so **no baseline and no exception file is created**; both only shrink and no agent adds an entry to pass its own change.
+- **OpenGrep signature.** `ensureOpengrepCli` now verifies the release's `.sig` and `.cert` with the pinned cosign against the exact signer identity (`…/rolling-release.yml@refs/heads/main`, issuer GitHub Actions), transparency log checked. A rejected signature fails the leg closed and keeps the binary out of the cache; a cached binary is trusted only with a record bound to its sha256 and the pinned identity, otherwise it is verified in full and recorded. The decision is written to `opengrep-verification.log` in the evidence directory.
+- **Betterleaks pilot.** A directory scan with validation off and full redaction after the gates; the count is in the leg summary and a pilot failure never fails the leg. gitleaks stays the one secret gate.
+- **Operators of the CI server:** the leg now needs outbound network for the tool install, the Sigstore TUF CDN and Rekor, and the OSV snapshot (about 220 MB for npm), and it is longer than before; it was already a CI-server leg under the 60-second workstation limit. The CI server runs `ci:pr` with the runner code of the default branch, so the first run that includes this layer is after the merge.
+- **Template effect:** a repository created from this template inherits the layer with no baseline and no exceptions.
+- Tests: `tests/local-ci-opengrep.test.mjs` (the signature paths, with stand-ins for cosign and the signature files), `tests/local-ci-l1-layer.test.mjs` (the glue) and the vendored `tools/ci/l1/*.test.ts`. Four lines of the vendored files are allow-listed in `packages/gerbang/data-pribadi-allowlist.json` with a reason each (public release-signing identities and one synthetic test value). `AGENTS.md`, `README.md`, `SECURITY.md`, `docs/alur-kerja-pengembangan.md`, `docs/pengujian.md` and their Indonesian mirrors describe the leg as it now is.

@@ -92,7 +92,8 @@ describe("packages/gerbang/lib/reporter.mjs — one finding apparatus", () => {
     "audit-dokumen.mjs",
     "audit-rilis.mjs",
     "audit-graf.mjs",
-    "audit-data-pribadi.mjs"
+    "audit-data-pribadi.mjs",
+    "check-agent-instructions.mjs"
   ];
 
   test("every audit gate builds its report through createReporter", () => {

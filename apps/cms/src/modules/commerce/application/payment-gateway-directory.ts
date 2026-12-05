@@ -42,7 +42,15 @@ import {
   decideLiveSessionReuse,
   type GatewaySessionPurpose
 } from "../domain/gateway-deposit";
-import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
+import {
+  gatewaySessionStatusesThatMayMoveTo,
+  isGatewaySessionStatus
+} from "../domain/payment-session-status";
+import type {
+  PaymentGatewayFetchedStatus,
+  PaymentGatewayProvider
+} from "../domain/payment-gateway-provider";
+import { recordAuditEvent } from "../../logging/application/audit-log";
 import { requireCustomerSession } from "./customer-session-auth";
 import {
   failPendingGatewayAllocation,
@@ -99,6 +107,27 @@ export type CreateGatewaySessionOutcome =
    * before another can be created.
    */
   | { kind: "session_in_progress" }
+  /**
+   * Issue #569 — the provider is already holding a PAID (or refunded)
+   * transaction under a reference this deployment never managed to store: the
+   * acknowledgement of an earlier `createSession` was lost, so no session row
+   * exists for it. No new session is created, because offering a second
+   * payment page for an order that may already be paid invites the shopper to
+   * pay twice, and that is a worse defect than the one being fixed.
+   *
+   * It claims NO ledger fact, and its name says so. Nothing here can credit
+   * that money: there is no session row for the reference, so the webhook route
+   * answers `ignored` (`findGatewaySessionByProviderRef` → `null`) and the
+   * reconcile job has no row to scan. Writing money from a shopper's request
+   * was never approved, and ADR-0059 D2 forbids guessing
+   * ("An unknown outcome is settled by reconciliation … or by a human"). So it
+   * is reported, audited with the reference, and settled by a human.
+   */
+  | {
+      kind: "payment_awaiting_reconciliation";
+      providerRef: string;
+      providerStatus: "paid" | "refunded";
+    }
   | { kind: "gateway_unavailable" };
 
 type OrderRow = {
@@ -326,6 +355,87 @@ async function validateAndCheckReuse(
 }
 
 /**
+ * Issue #569 — how many references the probe loop will step over before it
+ * gives up. Small on purpose: each step is a provider round trip inside the
+ * shopper's own request, and more than a couple of orphaned references for one
+ * order is a condition another attempt will not fix. Reaching the bound answers
+ * `gateway_unavailable`, the same as an unanswered probe.
+ */
+const MAX_ORPHAN_PROBES = 3;
+
+type FreeAttempt =
+  | { kind: "free"; attempt: number }
+  | { kind: "settled"; providerRef: string; status: "paid" | "refunded" }
+  | { kind: "unknown" };
+
+/**
+ * Issue #569 — the lowest attempt number at or above `from` whose reference the
+ * provider is not already holding.
+ *
+ * `countPriorAttempts` derives the attempt from STORED session rows, so an
+ * earlier create whose acknowledgement was lost left the attempt where it was
+ * while the provider kept the reference. A provider that refuses a repeated
+ * order id (Midtrans Snap: "order_id has already been taken") then refuses
+ * every retry for ever, and the order can never obtain a session again — the
+ * liveness defect of test "A2c".
+ *
+ * What each answer means here, and why phase 1 of this issue had to land first:
+ *
+ *   - `unknown_reference` — the provider does not hold it. FREE, and this is
+ *     the answer every ordinary first create gets. Before phase 1 this arrived
+ *     either as `pending` (so the loop would have advanced the attempt on every
+ *     create, for ever) or as a thrown error that also tripped the circuit
+ *     breaker (so every create would have answered `gateway_unavailable`).
+ *     Neither could be told from a real orphan, which is why this loop could
+ *     not exist before.
+ *   - `pending` — the provider holds it, unpaid: an orphan. That number is
+ *     spent; try the next.
+ *   - `expired` / `failed` — the provider has finished with it, so the number is
+ *     reusable. This is what keeps an ordinary retry from burning attempts.
+ *   - `paid` / `refunded` — money. Stop; the caller reports it.
+ *   - a thrown error — unknown. Stop WITHOUT advancing: see the call site.
+ *
+ * Runs with no transaction open, and makes no call at all for an adapter
+ * without `referenceFor`.
+ */
+async function findFreeAttempt(
+  provider: PaymentGatewayProvider,
+  orderCode: string,
+  from: number
+): Promise<FreeAttempt> {
+  if (!provider.referenceFor) return { kind: "free", attempt: from };
+
+  let attempt = from;
+  for (let probe = 0; probe < MAX_ORPHAN_PROBES; probe += 1) {
+    const providerRef = provider.referenceFor(orderCode, attempt);
+    if (providerRef === null) return { kind: "free", attempt };
+
+    let status: PaymentGatewayFetchedStatus;
+    try {
+      status = (await provider.fetchStatus(providerRef)).status;
+    } catch {
+      return { kind: "unknown" };
+    }
+
+    switch (status) {
+      case "unknown_reference":
+      case "expired":
+      case "failed":
+        return { kind: "free", attempt };
+      case "paid":
+      case "refunded":
+        return { kind: "settled", providerRef, status };
+      case "pending":
+        attempt += 1;
+        break;
+    }
+  }
+
+  // Too many orphaned references for one order to walk past inside a request.
+  return { kind: "unknown" };
+}
+
+/**
  * `createGatewaySession(sql, tenantId, orderCode, auth)` — contract #106's
  * own signature. `provider` is resolved by the caller (the route), not this
  * function, so a `503 GATEWAY_UNAVAILABLE` (no provider configured at all)
@@ -364,13 +474,106 @@ export async function createGatewaySession(
     return { kind: "reused", session: toRecord(validated.session) };
   }
 
+  // -- Step past references the provider already holds (Issue #569). --------
+  //
+  // Asked BEFORE the create, with no transaction open. It runs even for the
+  // first attempt, because the defect is precisely that `countPriorAttempts`
+  // reads 0 while the provider is holding `${orderCode}-1`.
+  const attempt = await findFreeAttempt(
+    provider,
+    validated.orderCode,
+    validated.attempt
+  );
+
+  if (attempt.kind === "settled") {
+    // A payment appears to exist for this order under a reference nothing here
+    // can settle. No second payment page, and no money is written from this
+    // request path (never approved; ADR-0059 D2 forbids guessing). One audit
+    // row carries the reference, so an operator has a surface to work from.
+    await withTenantOrThrow(sql, tenantId, async (tx) => {
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: undefined,
+        moduleKey: "commerce",
+        action: "update",
+        resourceType: "order",
+        resourceId: validated.orderId,
+        message: `Gateway session NOT created for order ${validated.orderCode}: ${providerKey} already reports '${attempt.status}' for reference ${attempt.providerRef}, which this deployment holds no session row for (a lost createSession acknowledgement). The payment awaits manual settlement; no money was recorded.`,
+        attributes: {
+          orderCode: validated.orderCode,
+          provider: providerKey,
+          providerRef: attempt.providerRef,
+          providerStatus: attempt.status,
+          reason: "orphaned_provider_reference"
+        }
+      });
+    });
+
+    return {
+      kind: "payment_awaiting_reconciliation",
+      providerRef: attempt.providerRef,
+      providerStatus: attempt.status
+    };
+  }
+
+  if (attempt.kind === "unknown") {
+    // A probe this deployment could not complete, or too many orphans to walk
+    // past. The attempt is NOT advanced: minting a new reference while the
+    // provider may still be holding the old one is how a shopper ends up with
+    // two live payment pages for one order.
+    return { kind: "gateway_unavailable" };
+  }
+
+  if (attempt.attempt > validated.attempt) {
+    // Issue #569: the provider IS holding one or more earlier references as
+    // `pending`, and this request walked past them. Advancing is right — an
+    // orphaned reference's redirect URL was in the `createSession` response
+    // that was lost, so nobody can reach that page, and the shopper ends up
+    // with ONE reachable payment page rather than two.
+    //
+    // What it leaves behind is a slot that stays payable at the provider until
+    // that reference lapses by itself, and nothing else in this system records
+    // it: the reconcile job scans session ROWS, and a reference that was never
+    // persisted has none. So the audit trail is the only operator surface, and
+    // it names every reference walked past — enough to cancel one at the
+    // provider if a deployment's configuration can put a payment page in front
+    // of a shopper through any channel other than our own response.
+    const skipped: string[] = [];
+    for (
+      let earlier = validated.attempt;
+      earlier < attempt.attempt;
+      earlier += 1
+    ) {
+      const orphan = provider.referenceFor?.(validated.orderCode, earlier);
+      if (orphan) skipped.push(orphan);
+    }
+    await withTenantOrThrow(sql, tenantId, async (tx) => {
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: undefined,
+        moduleKey: "commerce",
+        action: "update",
+        resourceType: "order",
+        resourceId: validated.orderId,
+        message: `Gateway session for order ${validated.orderCode} stepped past ${skipped.length} provider reference(s) ${providerKey} still reports as 'pending' (${skipped.join(", ")}). Each was orphaned by a lost createSession acknowledgement and remains payable at the provider until it lapses; no session row exists for any of them.`,
+        attributes: {
+          orderCode: validated.orderCode,
+          provider: providerKey,
+          skippedProviderRefs: skipped,
+          attempt: attempt.attempt,
+          reason: "orphaned_provider_reference_skipped"
+        }
+      });
+    });
+  }
+
   // -- Provider call — NO transaction open (ADR-0006/0010/ADR-0017 D1). ----
   const breaker = getProviderCircuitBreaker(`commerce-${providerKey}`);
   let created: Awaited<ReturnType<PaymentGatewayProvider["createSession"]>>;
   try {
     created = await provider.createSession({
       orderCode: validated.orderCode,
-      attempt: validated.attempt,
+      attempt: attempt.attempt,
       grossAmount: validated.expectedAmount,
       customerName: validated.customerName,
       customerPhone: validated.customerPhone,
@@ -529,11 +732,33 @@ export async function findGatewaySessionByProviderRef(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+export type UpdateGatewaySessionStatusResult =
+  | { applied: true }
+  /**
+   * Issue #568: the row's status already claims as much as (or more than) the
+   * one reported, so NOTHING was written — not the status, not `raw_status`,
+   * not `last_checked_at`. A late `pending` or `expired` callback for a session
+   * the provider has already settled lands here. A row that does not exist at
+   * all (another tenant's id) is indistinguishable and reported the same way;
+   * every caller holds a session row it read in the same transaction, so that
+   * case does not arise.
+   */
+  | { applied: false; reason: "status_not_forward" };
+
 /**
  * Persists a new session status (webhook intake / reconcile job's own
  * mapped outcome). `rawStatus` is the provider's own untrusted response
  * body, stored for operator debugging only (`sql/926`'s own column
  * comment) — nothing in this module ever reads a field back out of it.
+ *
+ * Issue #568: a session status only moves FORWARD
+ * (`../domain/payment-session-status.ts`, and `sql/1026` as the database
+ * floor). The rule is the `WHERE` predicate of the statement below rather than
+ * a read followed by a write, so a webhook racing the reconcile tick cannot
+ * read a stale status and then write over the winner's. A refused transition is
+ * a zero-row UPDATE, never an error: the caller decides what it means, and
+ * since the `failed`/`expired` ledger resolution below is already gated on
+ * `updated[0]`, a refusal has no side effect at all.
  */
 export async function updateGatewaySessionStatus(
   tx: Bun.SQL,
@@ -541,7 +766,17 @@ export async function updateGatewaySessionStatus(
   sessionId: string,
   status: string,
   rawStatus: unknown
-): Promise<void> {
+): Promise<UpdateGatewaySessionStatusResult> {
+  if (!isGatewaySessionStatus(status)) {
+    // Not a caller's runtime concern: every caller maps a
+    // `PaymentGatewayStatus` (or the literal `failed`/`expired` of its own
+    // guard), and `sql/926`'s CHECK would refuse anything else anyway. Thrown
+    // rather than returned so a new status value fails loudly in one place.
+    throw new Error(`unknown gateway session status: ${status}`);
+  }
+
+  const movableFrom = gatewaySessionStatusesThatMayMoveTo(status);
+
   const updated = (await tx`
     UPDATE awcms_commerce_payment_gateway_sessions
     SET status = ${status},
@@ -549,6 +784,7 @@ export async function updateGatewaySessionStatus(
         last_checked_at = now(),
         updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${sessionId}
+      AND status = ANY(${tx.array([...movableFrom], "text")}::text[])
     RETURNING provider, provider_ref
   `) as { provider: string; provider_ref: string }[];
 
@@ -564,6 +800,10 @@ export async function updateGatewaySessionStatus(
       updated[0].provider_ref
     );
   }
+
+  return updated[0]
+    ? { applied: true }
+    : { applied: false, reason: "status_not_forward" };
 }
 
 export type PendingGatewaySessionForReconcile = {
@@ -616,7 +856,17 @@ export async function listPendingGatewaySessionsForReconcile(
   }));
 }
 
-/** Every session past `expires_at` that is still `created`/`pending` — expired regardless of a `fetchStatus` result (Issue #113's own "expire past expires_at either way" rule). */
+/**
+ * Every session past `expires_at` that is still `created`/`pending` — the
+ * candidates for step 1 of `application/payment-reconcile.ts`.
+ *
+ * Issue #567: these are candidates for expiry, NOT a verdict. Issue #113's own
+ * "expire past expires_at either way" rule is reversed — the job asks the
+ * provider one last time per row first, because expiry destroys state and this
+ * query never matches the row again once it is no longer `created`/`pending`.
+ * The decision is `../domain/payment-expiry-decision.ts`; this function only
+ * finds the rows.
+ */
 export async function listExpiredGatewaySessions(
   tx: Bun.SQL,
   tenantId: string,

@@ -108,6 +108,10 @@ describe("applyVerifiedWebhookEvent — amount mismatch branch (mocked tx)", () 
           status: "pending",
           expiresAt: new Date().toISOString()
         }),
+        // Issue #568: the real function now reports whether the write was
+        // applied, because a session status only ever moves forward. The
+        // mocked session above is `pending`, so every status this suite drives
+        // is forward and the honest answer is `applied: true`.
         updateGatewaySessionStatus: async (
           _tx: unknown,
           _tenant: string,
@@ -115,6 +119,7 @@ describe("applyVerifiedWebhookEvent — amount mismatch branch (mocked tx)", () 
           status: string
         ) => {
           sessionStatusWrites.push(status);
+          return { applied: true as const };
         }
       })
     );

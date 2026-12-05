@@ -22,10 +22,29 @@
  * retried on the next run, exactly like a message the WhatsApp dispatcher's
  * breaker deferred back to `queued`.
  *
- * `expireStaleGatewaySessions` is unconditional — a session past its own
- * `expires_at` is expired regardless of what (or whether) `fetchStatus`
- * answered, per the issue's own "expire sessions whose expires_at has
- * passed regardless of fetchStatus result" rule.
+ * ## Expiry asks the provider first (Issue #567, ADR-0059 D2)
+ *
+ * Step 1 — the sessions past their own `expires_at` — used to be
+ * UNCONDITIONAL: issue #113's own rule was "expire sessions whose expires_at
+ * has passed regardless of fetchStatus result", and this header said so. That
+ * rule is REVERSED, deliberately, because it loses money in the one case this
+ * job exists for: the shopper paid in the last minute and the webhook that
+ * would have settled it was the one that got lost. Expiry destroys state and
+ * `listExpiredGatewaySessions` never matches the row again, so the provider
+ * gets one last `fetchStatus` first, with no transaction open like every other
+ * provider call here.
+ *
+ * `domain/payment-expiry-decision.ts` holds the decision and quotes ADR-0059
+ * D2 verbatim. In short: a terminal provider fact goes through the same
+ * `applyFetchedStatus` path a webhook would; a provider that confirms nothing
+ * was paid expires the session AND the order, as before; and a probe this
+ * deployment cannot complete is UNKNOWN, which expires the session (a dead
+ * payment page) but leaves the ORDER `pending_payment` (its money claim), and
+ * is counted in `expiryProbeFailures`, not in `fetchFailures`.
+ *
+ * Do not restore the unconditional form as a "simplification": the behaviour
+ * it produces is a lost payment with no ledger fact, reproduced by test "K1"
+ * of `tests/integration/commerce-payment-unknown-outcomes.integration.test.ts`.
  */
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import {
@@ -37,17 +56,35 @@ import {
 import { expireOrderBySystem, markOrderPaidBySystem } from "./order-directory";
 import { guardPaymentAmount } from "./payment-webhook-intake";
 import { isTerminalFailureStatus } from "../domain/payment-amount-guard";
-import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
+import {
+  decideExpiry,
+  type ExpiryProbe
+} from "../domain/payment-expiry-decision";
+import type {
+  PaymentGatewayFetchedStatus,
+  PaymentGatewayProvider
+} from "../domain/payment-gateway-provider";
 
 /** Sessions younger than this are left alone — the webhook is still the expected path; only a session stuck `pending` longer than this is worth a provider round trip. */
 export const PENDING_SESSION_AGE_MS = 2 * 60_000;
 
 export type ReconcileTickResult = {
+  /** Aged, still-`pending` sessions polled in STEP 2. Step 1's own last-look probes are not counted here — they are a different population (sessions already past `expires_at`) and an operator reads the two differently. */
   checked: number;
   markedPaid: number;
   expiredSessions: number;
   expiredOrders: number;
+  /** Step 2 polls that failed; the session stays `pending` and the next tick retries it. */
   fetchFailures: number;
+  /**
+   * Issue #567 — step 1 last-look probes that failed. Kept apart from
+   * `fetchFailures` deliberately: this one says "a session was expired without
+   * the provider confirming it, and its order was left `pending_payment` for a
+   * human or a later fact", which is a different operator signal from "a poll
+   * will be retried". A non-zero figure here with a provider that is otherwise
+   * healthy is worth looking at.
+   */
+  expiryProbeFailures: number;
 };
 
 /** Midtrans's own status response carries `gross_amount`; the `log` adapter's does not. Read it when present so the reconcile path runs the SAME amount guard the webhook route does. */
@@ -155,6 +192,53 @@ async function applyFetchedStatus(
   );
 }
 
+/**
+ * Issue #567 — expire the session row, and the ORDER only when the provider
+ * confirmed there was nothing to collect. Shared by the batch tick and the
+ * admin "check status" action so the two cannot drift: both reach it through
+ * `decideExpiry`, and an unknown outcome retires the dead payment page without
+ * destroying the order's money claim.
+ *
+ * `workClass` stays `background_sync` on both paths, which is what
+ * `applyFetchedStatus` already used for this write before this issue — the
+ * work-class registry is unchanged.
+ */
+async function expireSession(
+  sql: Bun.SQL,
+  tenantId: string,
+  session: PendingGatewaySessionForReconcile,
+  raw: unknown,
+  alsoExpireOrder: boolean,
+  correlationId?: string
+): Promise<{ expiredOrder: boolean }> {
+  return withTenantOrThrow(
+    sql,
+    tenantId,
+    async (tx) => {
+      await updateGatewaySessionStatus(
+        tx,
+        tenantId,
+        session.id,
+        "expired",
+        raw
+      );
+      if (!alsoExpireOrder) return { expiredOrder: false };
+
+      const orderRows = (await tx`
+        SELECT status FROM awcms_commerce_orders
+        WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
+      `) as { status: string }[];
+      if (orderRows[0]?.status !== "pending_payment") {
+        return { expiredOrder: false };
+      }
+
+      await expireOrderBySystem(tx, tenantId, session.orderId, correlationId);
+      return { expiredOrder: true };
+    },
+    { workClass: "background_sync" }
+  );
+}
+
 /** One tenant's worth of reconcile work — the job script's own per-tenant call. */
 export async function reconcilePendingSessionsForTenant(
   sql: Bun.SQL,
@@ -169,10 +253,11 @@ export async function reconcilePendingSessionsForTenant(
     markedPaid: 0,
     expiredSessions: 0,
     expiredOrders: 0,
-    fetchFailures: 0
+    fetchFailures: 0,
+    expiryProbeFailures: 0
   };
 
-  // -- Step 1: unconditional expiry of sessions past expires_at. -----------
+  // -- Step 1: expiry of sessions past expires_at, after one last look. -----
   const expired = await withTenantOrThrow(
     sql,
     tenantId,
@@ -181,33 +266,57 @@ export async function reconcilePendingSessionsForTenant(
   );
 
   for (const session of expired) {
-    await withTenantOrThrow(
+    // Issue #567: the provider is asked ONE last time before the session and
+    // the order are expired, because expiry destroys state and this row is
+    // never looked at again (`listExpiredGatewaySessions` matches only
+    // `created`/`pending`). The call runs with NO transaction open, like every
+    // other provider call in this file. `domain/payment-expiry-decision.ts`
+    // carries the rule and ADR-0059 D2 verbatim; the short version is that an
+    // unanswered probe means UNKNOWN, and unknown is not `expired`: the dead
+    // payment page is retired, the order's money claim is not.
+    let probe: ExpiryProbe;
+    let raw: unknown = null;
+    try {
+      const fetched = await provider.fetchStatus(session.providerRef);
+      probe = { kind: "answered", status: fetched.status };
+      raw = fetched.raw;
+    } catch {
+      probe = { kind: "unreachable" };
+      result.expiryProbeFailures += 1;
+    }
+
+    const decision = decideExpiry(probe);
+
+    if (decision.kind === "apply") {
+      // One status-mapped outcome, whichever door it came through: the same
+      // function step 2 and the admin "check status" action call.
+      const applied = await applyFetchedStatus(
+        sql,
+        tenantId,
+        session,
+        providerKey,
+        decision.status,
+        raw,
+        correlationId
+      );
+      if (applied.markedPaid) result.markedPaid += 1;
+      if (applied.expiredOrder) result.expiredOrders += 1;
+      continue;
+    }
+
+    // Only a provider that CONFIRMED no payment expires the order too. An
+    // unknown outcome leaves it `pending_payment` for its own expiry job, a
+    // new session, or a late provider fact (issue #568 still admits
+    // `expired -> paid` on the session).
+    const expiredNow = await expireSession(
       sql,
       tenantId,
-      async (tx) => {
-        await updateGatewaySessionStatus(
-          tx,
-          tenantId,
-          session.id,
-          "expired",
-          null
-        );
-        const orderRows = (await tx`
-          SELECT status FROM awcms_commerce_orders
-          WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-        `) as { status: string }[];
-        if (orderRows[0]?.status === "pending_payment") {
-          await expireOrderBySystem(
-            tx,
-            tenantId,
-            session.orderId,
-            correlationId
-          );
-          result.expiredOrders += 1;
-        }
-      },
-      { workClass: "background_sync" }
+      session,
+      raw,
+      decision.kind === "expire_session_and_order",
+      correlationId
     );
+    if (expiredNow.expiredOrder) result.expiredOrders += 1;
     result.expiredSessions += 1;
   }
 
@@ -228,7 +337,7 @@ export async function reconcilePendingSessionsForTenant(
   for (const session of candidates) {
     result.checked += 1;
 
-    let status: "pending" | "paid" | "expired" | "failed" | "refunded";
+    let status: PaymentGatewayFetchedStatus;
     let raw: unknown;
     try {
       const fetched = await provider.fetchStatus(session.providerRef);
@@ -241,6 +350,16 @@ export async function reconcilePendingSessionsForTenant(
     }
 
     if (status === "pending") continue;
+    if (status === "unknown_reference") {
+      // Issue #569: the provider has no transaction under this reference,
+      // although a session row here says it created one. Nothing is applied -
+      // `unknown_reference` is not an order outcome and `applyFetchedStatus`
+      // would have nothing to map it to - and nothing is destroyed either: the
+      // row is left to reach its own `expires_at`, where step 1 asks again and
+      // `decideExpiry` retires it. Counted with the other unresolved polls.
+      result.fetchFailures += 1;
+      continue;
+    }
 
     const applied = await applyFetchedStatus(
       sql,
@@ -302,19 +421,49 @@ export async function reconcileOneOrderPaymentSession(
 
   const now = new Date();
   if (session.expiresAt <= now) {
-    await applyFetchedStatus(
+    // Issue #567: the same last look the batch tick takes. This was the other
+    // half of the defect — the admin "Cek status" button destroyed a session,
+    // and its order, without asking the provider either, and an operator
+    // pressing it is often doing so BECAUSE a payment is in doubt.
+    let probe: ExpiryProbe;
+    let raw: unknown = null;
+    try {
+      const fetched = await provider.fetchStatus(session.providerRef);
+      probe = { kind: "answered", status: fetched.status };
+      raw = fetched.raw;
+    } catch {
+      probe = { kind: "unreachable" };
+    }
+
+    const decision = decideExpiry(probe);
+    if (decision.kind === "apply") {
+      await applyFetchedStatus(
+        sql,
+        tenantId,
+        session,
+        providerKey,
+        decision.status,
+        raw,
+        correlationId
+      );
+      return { outcome: "checked", status: decision.status };
+    }
+
+    await expireSession(
       sql,
       tenantId,
       session,
-      providerKey,
-      "expired",
-      null,
+      raw,
+      decision.kind === "expire_session_and_order",
       correlationId
     );
+    // The answer the operator is shown is still `expired` when the probe was
+    // unknown: the session IS expired. What the unknown case does not do is
+    // expire the order, which the screen reads separately.
     return { outcome: "checked", status: "expired" };
   }
 
-  let status: "pending" | "paid" | "expired" | "failed" | "refunded";
+  let status: PaymentGatewayFetchedStatus;
   let raw: unknown;
   try {
     const fetched = await provider.fetchStatus(session.providerRef);
@@ -322,6 +471,15 @@ export async function reconcileOneOrderPaymentSession(
     raw = fetched.raw;
   } catch {
     return { outcome: "checked", status: "pending" };
+  }
+
+  if (status === "unknown_reference") {
+    // Issue #569: reported to the operator as-is, and nothing is written. A
+    // still-live session row whose reference the provider does not know is a
+    // real discrepancy worth seeing on the screen, but it is not an order
+    // outcome, and the session is still inside its own validity window - step
+    // 1 will ask again when it is not.
+    return { outcome: "checked", status };
   }
 
   if (status !== "pending") {

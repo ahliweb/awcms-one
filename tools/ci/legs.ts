@@ -44,7 +44,7 @@ export const TEMPLATE_LEGS: readonly LegDefinition[] = [
     profile: "toko",
     primary: true,
     description:
-      "apps/storefront type-check + profile smoke (toko) — plus root bun test (including the fixture-vs-OpenAPI schema gate), audit:dokumen, audit:translation, audit:graf, audit:rilis, bun audit"
+      "apps/storefront type-check + profile smoke (toko) — plus root bun test (including the fixture-vs-OpenAPI schema gate), audit:dokumen, audit:translation, audit:graf, audit:rilis, audit:data-pribadi, audit:instruksi-agen, bun audit"
   },
   {
     context: "local-ci/check-berita",
@@ -108,7 +108,8 @@ export const TEMPLATE_LEGS: readonly LegDefinition[] = [
   {
     context: "local-ci/security",
     group: "security",
-    description: "OpenGrep SAST (JS/TS, vendored rules, ERROR gate + baseline) + gitleaks (pinned by digest) + bun audit"
+    description:
+      "OpenGrep SAST (JS/TS, vendored rules, signature-verified binary, ERROR gate + baseline) + gitleaks (pinned by digest) + bun audit + per-ecosystem L1 layer + Betterleaks pilot (informational)"
   }
 ];
 

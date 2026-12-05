@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:a709cf63991eec080ceff95e35ab1aa05d0b1c629115b6d669344101c53f8a0d -->
+<!-- i18n-source-hash: sha256:7ed1b6eb9d97ea0fd5b390b4f6ca1febc27382e95d1aec6a07a125baaf5f42be -->
 
 # `commerce`
 
@@ -1223,8 +1223,16 @@ manual lewat aksi admin `-> cancelled` yang sudah ada. Lihat header
 tenant aktif, setiap sesi gateway yang masih `pending` lebih dari 2 menit
 mendapat satu panggilan `provider.fetchStatus` TANPA transaksi terbuka
 (timeout + circuit breaker hidup DI DALAM adapter itu sendiri); kegagalan
-fetch cukup melewati sesi itu untuk tick ini. Setiap sesi yang sudah lewat
-`expires_at` di-expire terlepas dari jawaban `fetchStatus`.
+fetch cukup melewati sesi itu untuk tick ini. Sesi yang sudah lewat
+`expires_at` mendapat satu panggilan `fetchStatus` TERAKHIR sebelum
+di-expire (Isu #567, ADR-0059 D2, `domain/payment-expiry-decision.ts`):
+fakta provider yang terminal (`paid`/`failed`/`refunded`) menempuh jalur
+yang sama dengan webhook, provider yang memastikan tidak ada pembayaran
+meng-expire sesi beserta order-nya seperti sebelumnya, dan probe yang tidak
+dapat diselesaikan meng-expire sesi — halaman pembayarannya mati — tetapi
+membiarkan ORDER tetap `pending_payment`, karena tidak-diketahui bukan
+`expired` dan klaim uangnya tidak dihancurkan atas pertanyaan yang tak
+terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`.
 `application/payment-reconcile.ts` juga mengekspos
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-

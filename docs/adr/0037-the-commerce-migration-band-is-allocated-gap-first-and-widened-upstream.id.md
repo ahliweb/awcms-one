@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0037-the-commerce-migration-band-is-allocated-gap-first-and-widened-upstream.md)
 
-<!-- i18n-source-hash: sha256:c0c299a249c07605cd0c854072335fda50aad432eefd347b49ac9a9768d3ebb6 -->
+<!-- i18n-source-hash: sha256:9a76a3e5a94cfc2741c291c29c75c7487df678dd7cf189c7d1d19fe4e029be44 -->
 
 # ADR-0037 — Pita migrasi commerce dialokasikan celah-dulu, dan diperluas upstream
 
@@ -49,6 +49,8 @@ Migrasi celah yang merujuk pada objek yang dibuat berkas bernomor lebih tinggi k
 Isu kemudian mengambil nomor pool terendah yang memenuhi D2. Ia mencatat alokasi dengan mengamandemen tabel ini dalam perubahan yang sama.
 
 **Amandemen (isu #323).** D3 sudah masuk: `db-migrate.ts` upstream mengurutkan prefiks empat digit secara numerik (ADR-0130 `awcms` upstream, disinkronkan oleh #329) dan `commerce-migrations-range.test.ts` menerima `900`–`9999`. Perubahan yang mengubah tabel retur atau laporan `994`–`999` tidak dapat mengambil nomor celah (D2), jadi ia mengambil nomor berikutnya mulai dari `1000`. #323 (refund pajak pada retur) mengambil `1000`, yang mengubah tabel retur `994` dan pemicu penjaganya. Nomor lanjutan bebas berikutnya adalah `1001`.
+
+**Amandemen (isu #568), 1 Desember 2026.** Pita lanjutan sekarang punya celahnya sendiri, dan daftar per-nomor tentang isu mana memegang nomor mana hidup di paragraf pita commerce [`AGENTS.id.md`](../../AGENTS.id.md), bukan di tabel di atas — tabel itu tetap mencatat celah `9xx` dan aturannya, dan untuk itulah ia ada. #568 mengambil `1026`, sebuah **celah** di dalam pita lanjutan, untuk penjaga status maju-saja pada `awcms_commerce_payment_gateway_sessions`. Ia memenuhi D2: satu-satunya objek yang disentuhnya adalah tabel itu, yang dibuat `926`, dan ia tidak membaca maupun menulis kolom deposit milik `1025`. Satu bahaya urutan yang tidak dinyatakan D2 perlu dicatat, karena tidak terlihat oleh gerbang mana pun: migrasi celah tidak boleh `CREATE OR REPLACE` sebuah fungsi yang sudah dipin berkas bernomor LEBIH TINGGI dengan `ALTER FUNCTION … SET search_path`. Basis data segar menerapkan pin itu kembali (berkas yang lebih tinggi berjalan sesudahnya), basis data yang sudah termigrasi tidak (berkas celah berjalan terakhir), dan baik `db:function-search-path:check` — yang melipat berkas menurut urutan migrasi — maupun tes bersandar-basis-data, yang berjalan pada basis data segar, melaporkan hijau pada kedua kasus. Karena itu #568 mengirim fungsi trigger kedua miliknya sendiri, bukan menerbitkan ulang milik `1025`, yang sudah dipin `1040`.
 
 **D2. Migrasi celah hanya boleh bergantung pada objek yang dibuat berkas bernomor lebih rendah.** Itu mencakup setiap tabel, kolom, fungsi, tipe, pemberian peran dan baris izin yang dirujuknya, termasuk yang disentuh pemicu atau blok `DO`. Upstream `001`–`899` dan pita `880`–`899` repo ini selalu diurutkan lebih rendah, jadi selalu aman. Pemeriksaan yang menegakkan ini adalah yang sudah berjalan: `local-ci/check-cms` memigrasikan PostgreSQL 18 **segar** dari `001` pada setiap PR, jadi referensi maju gagal CI daripada penerapan. Perubahan yang tidak bisa memenuhi D2 tidak mendapat nomor celah. Ia menunggu D3.
 
