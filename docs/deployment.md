@@ -716,6 +716,70 @@ Every environment variable these scripts read (`DEPLOY_STATE_DIR`, `DEPLOY_SKIP_
 
 **Backup/restore:** see "Backup assurance" immediately below — the encrypted, authenticated, off-site-copied, drill-tested path this repository's own production topology now uses, reusing upstream `apps/cms/deploy/backup/*.sh` through `compose.production.yaml`'s own `backup`/`restore-drill`/`offsite-copy` services — the SAME `backup` step `deploy-production.sh` runs automatically before every migration. (`apps/cms/ops/backup-awcms.sh`/`restore-drill-awcms.sh` are a different, older, host-specific pair of scripts upstream still carries for a different deployment's own cron — not what this repository's own production topology installs; do not confuse the two.)
 
+## DNS records from a manifest (issue #537)
+
+The DNS records of a deployment's domains (the application origin, the storefront origin, mail records) can be declared in a checked-in file and compared with what the DNS provider holds, instead of being created by hand in a dashboard. `tools/dns-manifest.ts` does this for one provider, Cloudflare, behind a small provider interface (`tools/dns-manifest/provider.ts`); the tool is optional and no other flow depends on it.
+
+**What has and has not been exercised.** The tool is tested against an in-memory provider and an in-memory stand-in for Cloudflare's HTTP API (`tests/dns-manifest-diff.test.mjs`, `tests/dns-manifest-cli.test.mjs`). It has **not** been run against the real Cloudflare API from this repository, which holds no DNS credential and no real zone. Run `dns:plan` and read its output before the first `dns:apply` on a real zone.
+
+### The manifest
+
+`tools/dns-manifest/manifest.example.json` shows the format with reserved example domains (RFC 2606) and documentation addresses only. A deployment copies it to a path of its own, replaces every value and commits the copy; this template never carries a real zone name.
+
+| Field | Meaning |
+| ----- | ------- |
+| `version` | Always `1`. |
+| `provider` | `cloudflare`. |
+| `zones[].name` | The zone's domain name. |
+| `zones[].zoneId` | Optional. The provider's zone identifier. With it the tool needs no zone lookup, and the token needs no permission beyond editing DNS. |
+| `records[].type` | `A`, `AAAA`, `CNAME`, `MX` or `TXT`. Any other type is refused. |
+| `records[].name` | `@` for the zone apex, a label relative to the zone (`www`), or a full name inside the zone. A name that does not end in the zone is relative to it. |
+| `records[].content` | The address, target host or text. |
+| `records[].ttl` | `"auto"` (the default) or seconds from 60 to 86400. A proxied record must use `"auto"`. |
+| `records[].proxied` | `true` or `false` (the default). Only `A`, `AAAA` and `CNAME`. |
+| `records[].priority` | Required on `MX`, refused elsewhere. |
+| `records[].comment` | Optional single-line note. With the managed marker in front it must fit in 100 characters. |
+
+A manifest with an unknown field, a duplicate record or a CNAME that shares its name is refused before anything is read from the provider, and every problem is listed, not only the first.
+
+### The commands
+
+```
+export DNS_MANIFEST_API_TOKEN=...                               # never commit it
+bun run dns:plan  -- --manifest <file>                          # print the diff, change nothing
+bun run dns:check -- --manifest <file>                          # the same, exit 1 on drift
+bun run dns:apply -- --manifest <file>                          # create and update, after confirmation
+bun run dns:apply -- --manifest <file> --allow-delete           # ...and delete
+```
+
+- **`dns:plan`** reads the zone and prints one line per record: `+ create`, `~ update` (with the fields that differ), `- delete`, `= unchanged`, `! conflict`. It sends only read requests.
+- **`dns:check`** is `plan --check`: exit code 1 when anything is to be created, updated or deleted or is in conflict, 0 when the zone matches. Suitable for a scheduled drift check on a trusted host.
+- **`dns:apply`** prints the same plan, then asks the operator to type `apply`. Without a terminal it refuses unless `--yes` is passed. **Deleting is a separate opt-in:** without `--allow-delete` the deletions of the plan are reported as withheld and nothing is deleted, whatever the confirmation was. Changes are made one at a time, deletions first; the first failed request stops the run, and running it again is safe, because every run starts from a fresh read and a zone that already matches produces no request other than reads.
+
+| Exit code | Meaning |
+| --------- | ------- |
+| 0 | `plan`: printed (with `--check`: no drift). `apply`: every permitted change was made and no record is in conflict. |
+| 1 | `plan --check`: drift. `apply`: a request failed, or a record is in conflict. |
+| 2 | The command did not run: bad arguments, an invalid manifest, no token, no confirmation. |
+
+### Which records the tool owns
+
+A record the tool created carries `managed-by:dns-manifest` at the **start** of its provider-side comment, followed by the manifest's own `comment`. That prefix is the only claim of ownership:
+
+- A record whose comment does not start with it is **unmanaged**. It is never updated and never deleted, including under `--allow-delete` and including when the manifest lists a record with the same type, name and content.
+- The tool never adopts a record. A manifest record that an unmanaged record stands in the way of (the same type, name and content, or a CNAME meeting another record at its name) is reported as a **conflict**: it counts as drift and is not written. To hand an existing record over, add the marker to its comment in the provider's dashboard, then run `dns:plan` again; to keep it out, remove it from the manifest.
+- Removing the marker from a record's comment in the dashboard takes it out of the tool's hands again.
+
+### The token
+
+`DNS_MANIFEST_API_TOKEN` is read from the environment (see the root `.env.example`). **Unset or empty, the tool refuses to run**, for `plan` as well as `apply`. Create a Cloudflare API token restricted to the zones of the manifest with the Zone / DNS / Edit permission; that is sufficient when the manifest gives each zone's `zoneId`, and finding a zone by name additionally needs Zone / Zone / Read. The token is sent only in the `Authorization` header of requests to Cloudflare's API host (redirects are refused) and is removed from every line the command prints, including provider error messages that echo it; `tests/dns-manifest-cli.test.mjs` holds that with hostile responses.
+
+Requests are sequential and at least 300 ms apart. A `429` is retried after the provider's `Retry-After`; a failed read is retried; a failed write is never sent a second time by the same run.
+
+### Not covered
+
+Registrar operations, certificates, DNS providers other than Cloudflare, and record types other than the five above. Records of other types in a zone are simply unmanaged.
+
 ## Backup assurance (issue #213)
 
 `apps/cms/deploy/backup/*.sh` (synced in by issue #210, upstream's own tooling — see [ADR-0123](https://github.com/ahliweb/awcms/blob/main/docs/adr/0123-backup-encryption-manifest-authentication.md) and that directory's own `README.md` for what each script does and why) are used here through THIS repository's own production topology, not reimplemented. `compose.production.yaml` adds three profile-gated services — `backup`, `restore-drill`, `offsite-copy` — each a thin wrapper: a container built from `docker/backup/Dockerfile` (the SAME `postgres:18.6` the `postgres` service runs, plus `age`/`rsync`/`openssh-client` — exactly what `apps/cms/deploy/backup/README.md`'s own "Base images ship neither `age` nor a database client by default" note asks for) with `apps/cms/deploy/backup/` bind-mounted read-only at `/scripts` and the actual script invoked unmodified.
