@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:2b5a36564d4edac6979918cebfb9b6338f18c4d763eaed7a98d9d352cb0f4074 -->
+<!-- i18n-source-hash: sha256:c7d6783037491343a13c82b1c3416a97d7fa906a4bf2f83659e27a618091282e -->
 
 # Dokumentasi
 
@@ -34,7 +34,10 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`aw-business-platform-metrics.md`](aw-business-platform-metrics.id.md)               | Kontrak metrik untuk epik #280: pendapatan, okupansi, utilisasi, retensi, produktivitas karyawan, dan angka vertikal pertama                                                                                                |
 | [`aw-business-platform-threat-model.md`](aw-business-platform-threat-model.id.md)     | Model ancaman adaptor, analisis privasi, catatan keberlakuan regulasi, dan pemetaan kontrol untuk epik #280                                                                                                                 |
 | [`audit-paritas-kontrak-cms-storefront.md`](audit-paritas-kontrak-cms-storefront.id.md) | Laporan riset (issue #547): matriks bukti kontrak `apps/cms` ke `apps/storefront` untuk tiga profil build, protokol yang memisahkan tipe TypeScript dari perilaku HTTP, enam belas temuan terklasifikasi, dan kepemilikan mock terhadap fixture. Hanya temuan; bukan gerbang. |
+| [`research-shipping-provider-equivalence.md`](research-shipping-provider-equivalence.id.md) | Laporan riset (issue #565): apakah provider tarif kurir kedua bisa menjadi cadangan provider yang dipakai. Baseline kode resolver, kandidat provider dari dokumentasi publik, kesetaraan per dimensi, matriks keputusan, dan fixture Given/When/Then. Rekomendasi: NO-GO untuk failover dan untuk proof of concept, konsisten dengan ADR-0059; tidak ada perubahan runtime |
+| [`plan-identity-aware-rate-limit-adoption.md`](plan-identity-aware-rate-limit-adoption.id.md) | Rencana (issue #600), tanpa perubahan runtime: baseline yang disematkan dan status pekerjaan rate limit upstream (ahliweb/awcms#1503, #1540, #1541, #1508), inventaris pemanggil limiter dan idempotency di `commerce`, aturan tanpa fork dan sinkron subtree dengan merge commit, spesifikasi regresi Given/When/Then (NAT bersama, isolasi tenant, `429` dan retry, Redis padam, terdistribusi, tiga profil, `template:init`), kepemilikan, rollout dan rollback, serta apa yang masih belum diketahui. |
 | [`research-ai-assisted-design-evidence-2026-11-28.md`](research-ai-assisted-design-evidence-2026-11-28.id.md) | Usulan riset (issue #596): bagaimana bukti desain dan spesifikasi berbantuan AI dapat melayani tiga profil build, dengan batas, kontrak bukti, dan usulan koordinasi siklus hidup. Hanya usulan; bukan gerbang, bukan implementasi. |
+| [`research-downstream-security-adoption.md`](research-downstream-security-adoption.id.md) | Usulan riset (issue #595): apa yang ditemui perubahan identitas atau sesi upstream (passkey, pencabutan sesi) di template ini, dengan inventaris override template di jalur autentikasi, matriks bukti dengan unknown yang ditandai, spesifikasi regresi sintetis khusus CI untuk principal yang dicabut dan media lintas-tenant, serta pembagian antara CI template dan UAT hilir. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`booking-ux-flows.md`](booking-ux-flows.id.md)                                       | Spesifikasi desain (belum dibangun) alur pemesanan menginap di storefront, pembayaran uang muka, tampilan pembatalan dan pengembalian dana, dan check-in kasir, dengan aturan aksesibilitas, 360px, dan profil build        |
 | [`booking-commerce-adapter-data-model.md`](booking-commerce-adapter-data-model.id.md) | Usulan (belum dimigrasi) ERD dan kamus data tabel adapter booking-commerce, dan aturan bahwa pelanggan diturunkan lewat pesanan                                                                                             |
 | [`booking-commerce-access-matrix.md`](booking-commerce-access-matrix.id.md)           | Usulan (belum terdaftar) matriks RBAC / ABAC / RLS untuk peran sisi commerce yang menyentuh booking, dan siapa yang boleh menimpa refund hasil hitung kebijakan                                                             |
@@ -67,6 +70,8 @@ Bahasa Inggris di jalur telanjang adalah sumber yang otoritatif; Bahasa Indonesi
 ## Referensi arsitektur percakapan CarikBot (riset saja)
 
 [Kajian konsep CarikBot](carikbot-conversation-reference.id.md) dan [English source](carikbot-conversation-reference.md) menjelaskan desain flow/menu/form, batas fitur yang sudah ada dengan usulan, keamanan, pengujian, dan kepemilikan. Belum ada engine chatbot atau API produksi baru yang diimplementasikan.
+
+[Evaluasi referensi OpenBot dan Hermes](openbot-hermes-reference-2026-11-25.id.md) (riset saja, issue [#590](https://github.com/ahliweb/awcms-one/issues/590)) memuat matriks draft versus mutasi, aturan keadaan accepted/delivered/unknown dan spesifikasi uji sintetis untuk CRM berbantuan Hermes di commerce; tidak ada isinya yang diimplementasikan.
 
 ## Riset bounded context commerce (riset saja)
 
