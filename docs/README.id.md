@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:531d6dd11bf9672a1f9f4ce42d2e80fae78a86cc2016276840f8f1a2c8718bfe -->
+<!-- i18n-source-hash: sha256:c7d6783037491343a13c82b1c3416a97d7fa906a4bf2f83659e27a618091282e -->
 
 # Dokumentasi
 
@@ -70,6 +70,8 @@ Bahasa Inggris di jalur telanjang adalah sumber yang otoritatif; Bahasa Indonesi
 ## Referensi arsitektur percakapan CarikBot (riset saja)
 
 [Kajian konsep CarikBot](carikbot-conversation-reference.id.md) dan [English source](carikbot-conversation-reference.md) menjelaskan desain flow/menu/form, batas fitur yang sudah ada dengan usulan, keamanan, pengujian, dan kepemilikan. Belum ada engine chatbot atau API produksi baru yang diimplementasikan.
+
+[Evaluasi referensi OpenBot dan Hermes](openbot-hermes-reference-2026-11-25.id.md) (riset saja, issue [#590](https://github.com/ahliweb/awcms-one/issues/590)) memuat matriks draft versus mutasi, aturan keadaan accepted/delivered/unknown dan spesifikasi uji sintetis untuk CRM berbantuan Hermes di commerce; tidak ada isinya yang diimplementasikan.
 
 ## Riset bounded context commerce (riset saja)
 
