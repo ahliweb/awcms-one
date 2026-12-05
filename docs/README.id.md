@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:895985b4e6853d68bba52a0452358ef714ffcd25fa1e5017cfd32323602a32ce -->
+<!-- i18n-source-hash: sha256:b1c445544eac017cf587a82c778861c1b4b5fc6b51a0d4881a2b662527ed5f54 -->
 
 # Dokumentasi
 
@@ -36,6 +36,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`audit-paritas-kontrak-cms-storefront.md`](audit-paritas-kontrak-cms-storefront.id.md) | Laporan riset (issue #547): matriks bukti kontrak `apps/cms` ke `apps/storefront` untuk tiga profil build, protokol yang memisahkan tipe TypeScript dari perilaku HTTP, enam belas temuan terklasifikasi, dan kepemilikan mock terhadap fixture. Hanya temuan; bukan gerbang. |
 | [`research-shipping-provider-equivalence.md`](research-shipping-provider-equivalence.id.md) | Laporan riset (issue #565): apakah provider tarif kurir kedua bisa menjadi cadangan provider yang dipakai. Baseline kode resolver, kandidat provider dari dokumentasi publik, kesetaraan per dimensi, matriks keputusan, dan fixture Given/When/Then. Rekomendasi: NO-GO untuk failover dan untuk proof of concept, konsisten dengan ADR-0059; tidak ada perubahan runtime |
 | [`research-ai-assisted-design-evidence-2026-11-28.md`](research-ai-assisted-design-evidence-2026-11-28.id.md) | Usulan riset (issue #596): bagaimana bukti desain dan spesifikasi berbantuan AI dapat melayani tiga profil build, dengan batas, kontrak bukti, dan usulan koordinasi siklus hidup. Hanya usulan; bukan gerbang, bukan implementasi. |
+| [`research-downstream-security-adoption.md`](research-downstream-security-adoption.id.md) | Usulan riset (issue #595): apa yang ditemui perubahan identitas atau sesi upstream (passkey, pencabutan sesi) di template ini, dengan inventaris override template di jalur autentikasi, matriks bukti dengan unknown yang ditandai, spesifikasi regresi sintetis khusus CI untuk principal yang dicabut dan media lintas-tenant, serta pembagian antara CI template dan UAT hilir. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`booking-ux-flows.md`](booking-ux-flows.id.md)                                       | Spesifikasi desain (belum dibangun) alur pemesanan menginap di storefront, pembayaran uang muka, tampilan pembatalan dan pengembalian dana, dan check-in kasir, dengan aturan aksesibilitas, 360px, dan profil build        |
 | [`booking-commerce-adapter-data-model.md`](booking-commerce-adapter-data-model.id.md) | Usulan (belum dimigrasi) ERD dan kamus data tabel adapter booking-commerce, dan aturan bahwa pelanggan diturunkan lewat pesanan                                                                                             |
 | [`booking-commerce-access-matrix.md`](booking-commerce-access-matrix.id.md)           | Usulan (belum terdaftar) matriks RBAC / ABAC / RLS untuk peran sisi commerce yang menyentuh booking, dan siapa yang boleh menimpa refund hasil hitung kebijakan                                                             |
