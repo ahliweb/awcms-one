@@ -725,7 +725,12 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(await legs(orderId)).toEqual([]);
       const session = await createdSession(orderCode, gateway, "deposit");
       expect(session.expectedAmount).toBe("3000.00");
-      expect(gateway.sessions.size).toBe(1);
+      // Issue #569: as in A2b, the retry steps past the orphaned
+      // `${orderCode}-1` instead of being handed it back by a provider that is
+      // idempotent on order_id, so the provider now holds two sessions: the
+      // unreachable orphan and the stored one. Only the stored one is credited.
+      expect(gateway.sessions.size).toBe(2);
+      expect(session.providerRef).toBe(`${orderCode}-2`);
 
       expect(
         (await webhook(session.providerRef, "paid", { grossAmount: "3000.00" }))
@@ -1275,6 +1280,20 @@ suite(
         port: 0,
         hostname: "127.0.0.1",
         async fetch(request) {
+          // Issue #569: every create first asks the status API whether the
+          // provider already holds the reference it is about to use. These
+          // tests are about the CREATE call, so the probe gets Midtrans's
+          // answer for a transaction it has never seen (HTTP 404 carrying
+          // `status_code: "404"`), whatever `behaviour` scripts for the create.
+          if (request.method === "GET") {
+            return Response.json(
+              {
+                status_code: "404",
+                status_message: "Transaction doesn't exist."
+              },
+              { status: 404 }
+            );
+          }
           const body = (await request.json()) as {
             transaction_details?: { order_id?: string };
           };
