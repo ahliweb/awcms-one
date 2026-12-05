@@ -295,6 +295,10 @@ describe("Idempotency-Key is declared where a handler reads it (#1385, F-08)", (
     expect(stale).toEqual([]);
   });
 
+  // awcms-one local divergence (ahliweb/awcms#1719): a call-graph walk per
+  // declaring handler; on the slower CI host it takes ~5.4 s, past bun's
+  // 5 s default, while the assertion itself holds. Drop at the next subtree
+  // sync once upstream lands its own budget or a memoised `reaches`.
   test("an operation that declares the header has a handler that reads it", () => {
     const claims = handlers
       .filter((h) => parameterRefs(h).some((r) => KEY_REFS.includes(r)))
@@ -303,7 +307,7 @@ describe("Idempotency-Key is declared where a handler reads it (#1385, F-08)", (
     const { unexpected, stale } = withoutExempt(claims, EXEMPT.keyUnread);
     expect(unexpected).toEqual([]);
     expect(stale).toEqual([]);
-  });
+  }, 30_000);
 
   test("an operation that applies the key only in some cases uses the optional component", () => {
     const handler = handlers.find(
