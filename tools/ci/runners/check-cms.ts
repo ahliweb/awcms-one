@@ -3,7 +3,7 @@
  * `.github/workflows/ci.yml`'s `check-cms` job: `apps/cms`'s own full
  * `bun run check` chain with `DATABASE_URL=""` (every DB-gated suite
  * skips), then a real migrate and `tests/integration/` against a real,
- * ephemeral `postgres:18.6` — and the same before/after skip-count
+ * ephemeral `postgres:18.7` — and the same before/after skip-count
  * assertion that job's own summary step makes, turned into a leg failure
  * instead of a job-summary note (a local run has no GitHub Step Summary to
  * write into).
@@ -53,7 +53,7 @@ export async function runCheckCmsLeg(context: string, ctx: LegContext): Promise<
   let containerStarted = false;
   const removeContainer = () => {
     if (!containerStarted) return;
-    // `-v`: postgres:18.6 declares VOLUME /var/lib/postgresql, so without it
+    // `-v`: postgres:18.7 declares VOLUME /var/lib/postgresql, so without it
     // every run leaves an anonymous ~50-500 MB volume behind.
     Bun.spawnSync(["docker", "rm", "-f", "-v", containerName], { stdout: "ignore", stderr: "ignore" });
   };
@@ -80,7 +80,7 @@ export async function runCheckCmsLeg(context: string, ctx: LegContext): Promise<
         `POSTGRES_DB=${POSTGRES_DB}`,
         "-p",
         `127.0.0.1:${port}:5432`,
-        "postgres:18.6"
+        "postgres:18.7"
       ],
       { logFile: log("docker-run"), timeoutMs: stepBudgetMs(BUDGET_MINUTES.dockerRun) }
     );
@@ -88,7 +88,7 @@ export async function runCheckCmsLeg(context: string, ctx: LegContext): Promise<
 
     const ready = await waitForPostgres(containerName);
     if (!ready) {
-      return fail("postgres:18.6 did not become ready within the health-check budget");
+      return fail("postgres:18.7 did not become ready within the health-check budget");
     }
 
     const install = await run(["bun", "install", "--frozen-lockfile"], {
