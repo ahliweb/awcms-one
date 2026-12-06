@@ -2,7 +2,7 @@
  * The SAST leg's pins and inputs (`tools/ci/lib/opengrep-cli.ts`,
  * `tools/ci/lib/opengrep-json.ts`, `tools/ci/sast/`): the binary pin and its
  * verified download, the vendored rules matching their recorded upstream commit
- * exactly, the report parser's fail-closed severity handling, and CodeQL
+ * exactly (the failure modes of that check: `local-ci-sast-rules.test.mjs`), the report parser's fail-closed severity handling, and CodeQL
  * staying removed (ADR-0060; internal cross-portfolio standard DL-098). No test
  * here reaches the network: the download tests serve their own bytes from
  * 127.0.0.1 and replace cosign and the signature-file fetch with stand-ins
@@ -15,7 +15,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
+import { gitRun } from "../packages/gerbang/lib/git.mjs";
 import { periksaSpek } from "../tools/ci/l1/verifikasi-tanda-tangan.ts";
 import {
   OPENGREP_LINUX_X86_CERT_SHA256,
@@ -36,25 +37,10 @@ import {
   toolCacheDir
 } from "../tools/ci/lib/opengrep-cli.ts";
 import { normalizeRuleId, parseOpengrepReport } from "../tools/ci/lib/opengrep-json.ts";
+import { checkVendoredRules, gitBlobIdNormalized, hasGithubWorkflows, loadRulesLock } from "../tools/ci/lib/sast-rules.ts";
 
 const RULES_COMMIT = "f1d2b562b414783763fd02a6ed2736eaed622efa";
 const RULES_FILE_COUNT = 203;
-
-function filesUnder(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...filesUnder(full));
-    else out.push(full);
-  }
-  return out.sort();
-}
-
-/** The git blob id of a file: sha1("blob <size>\0" + content). */
-function gitBlobSha(path) {
-  const content = readFileSync(path);
-  return createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
-}
 
 describe("OpenGrep pin", () => {
   test("version and sha256 are the reviewed pair", () => {
@@ -407,36 +393,39 @@ describe("OpenGrep signature verification (ensureOpengrepCli, no network)", () =
   });
 });
 
-describe("vendored rules", () => {
-  // `git ls-tree -r` format, one `<mode> blob <sha>\t<path>` per line, hash first.
-  const lock = { files: {} };
-  for (const line of readFileSync("tools/ci/sast/rules.lock", "utf8").split("\n")) {
-    if (line === "") continue;
-    const match = /^100644 blob ([0-9a-f]{40})\t(\S+)$/.exec(line);
-    assert.ok(match, `malformed lock line: ${line}`);
-    lock.files[match[2]] = match[1];
-  }
-
-  test("the lock holds the full file count (the commit itself is recorded in the README)", () => {
-    assert.equal(Object.keys(lock.files).length, RULES_FILE_COUNT + 1); // + LICENSE
+describe("vendored rules (the real tree)", () => {
+  test("the tree holds exactly the pinned set: 203 JS/TS rules and the LICENSE, every hash equal to rules.lock", () => {
+    const result = checkVendoredRules(".");
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.ok, true);
+    assert.equal(result.jsts, RULES_FILE_COUNT);
+    assert.equal(result.gha, 0);
+    assert.equal(result.commit, RULES_COMMIT);
   });
 
-  test("the vendored tree is exactly the commit's file list (.yaml and .yml) plus LICENSE", () => {
-    const present = filesUnder(SAST_RULES_DIR)
-      .map((p) => relative(SAST_RULES_DIR, p))
-      .filter((p) => p !== "README.md");
-    assert.deepEqual(present, Object.keys(lock.files).sort());
-    const rules = present.filter((p) => /\.(yaml|yml)$/.test(p));
-    assert.equal(rules.length, RULES_FILE_COUNT);
-    for (const p of rules) assert.ok(p.startsWith("javascript/") || p.startsWith("typescript/"), p);
-    for (const p of rules) assert.ok(!/\.(test|fixed)\.ya?ml$/.test(p), `test fixture vendored as a rule: ${p}`);
-    assert.ok(rules.some((p) => p.endsWith(".yml")), "the .yml rule files are included");
+  test("the lock is the complete set: 203 rules plus the LICENSE, all javascript/ or typescript/, no fixture", () => {
+    const lock = loadRulesLock();
+    assert.equal(lock.commit, RULES_COMMIT);
+    assert.equal(lock.entries.length, RULES_FILE_COUNT + 1);
+    const rules = lock.entries.filter((e) => e.path !== "LICENSE");
+    for (const e of rules) assert.ok(e.path.startsWith("javascript/") || e.path.startsWith("typescript/"), e.path);
+    for (const e of rules) assert.ok(!/\.(test|fixed)\.ya?ml$/.test(e.path), `test fixture locked as a rule: ${e.path}`);
+    assert.ok(rules.some((e) => e.path.endsWith(".yml")), "the .yml rule files are included");
   });
 
-  test("every file is byte-identical to its upstream blob", () => {
-    for (const [path, blob] of Object.entries(lock.files)) {
-      assert.equal(gitBlobSha(join(SAST_RULES_DIR, path)), blob, path);
+  test("the lock's git blob ids are the upstream tree's: the committed files are byte-identical to upstream's", () => {
+    // Re-derived from the files, not trusted from the lock: the blob id of an LF file is what `git ls-tree` prints.
+    for (const e of loadRulesLock().entries) {
+      assert.equal(gitBlobIdNormalized(readFileSync(join(SAST_RULES_DIR, e.path))), e.blob, e.path);
     }
+  });
+
+  test("git stores the rules as they are: .gitattributes marks the directory -text", () => {
+    const attributes = readFileSync(".gitattributes", "utf8").split("\n");
+    assert.ok(attributes.includes("tools/ci/sast/rules/** -text"), ".gitattributes line missing");
+    const out = gitRun(".", "check-attr", "text", "--", `${SAST_RULES_DIR}/LICENSE`, `${SAST_RULES_DIR}/${loadRulesLock().entries[1].path}`);
+    assert.ok(out !== null);
+    for (const line of out.trim().split("\n")) assert.match(line, /: text: unset$/, line);
   });
 
   test("the provenance README records the commit, the count and the licence", () => {
@@ -446,9 +435,10 @@ describe("vendored rules", () => {
     assert.match(readFileSync(join(SAST_RULES_DIR, "LICENSE"), "utf8"), /Commons Clause/);
   });
 
-  test("this repository has no root GitHub Actions workflow, so no workflow rules are vendored", () => {
+  test("this repository has no root GitHub Actions workflow, so no workflow rules are vendored or required", () => {
     assert.equal(existsSync(".github/workflows"), false);
     assert.equal(existsSync(join(SAST_RULES_DIR, "yaml")), false);
+    assert.equal(hasGithubWorkflows("."), false);
   });
 });
 

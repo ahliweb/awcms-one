@@ -1,6 +1,15 @@
 /** opengrep-json.ts — pulling `{ ruleId, path, severity, message }` findings out of an OpenGrep `--json` report. */
 import type { SecurityFinding, Severity } from "./baseline.ts";
-import { SAST_RULE_ID_PREFIX } from "./opengrep-cli.ts";
+import { SAST_RULES_DIR, SAST_RULE_ID_PREFIX } from "./opengrep-cli.ts";
+
+/** One entry of the report's `errors` array. `type` is a string or an array (`["PartialParsing", [...]]`). */
+export interface EngineError {
+  level?: string;
+  type?: unknown;
+  message?: string;
+  path?: string;
+  rule_id?: string;
+}
 
 interface OpengrepReport {
   results?: Array<{
@@ -9,13 +18,13 @@ interface OpengrepReport {
     start?: { line?: number };
     extra?: { severity?: string; message?: string };
   }>;
-  errors?: Array<{ level?: string; type?: unknown; message?: string; path?: string }>;
+  errors?: Array<EngineError>;
   paths?: { scanned?: string[] };
 }
 
 export interface OpengrepSummary {
   findings: SecurityFinding[];
-  /** Engine/rule errors that mean the scan itself is not trustworthy (level "error"). */
+  /** Engine errors that mean the scan itself is not trustworthy: a rule that did not load, or any level-error entry (see {@link fatalReason}). */
   fatalErrors: string[];
   scannedFiles: number;
 }
@@ -32,7 +41,41 @@ export function normalizeRuleId(checkId: string): string {
   return checkId.startsWith(SAST_RULE_ID_PREFIX) ? checkId.slice(SAST_RULE_ID_PREFIX.length) : checkId;
 }
 
-export function parseOpengrepReport(text: string): OpengrepSummary {
+/** The error's type name: the first element of an array type, `""` when it is not a string. */
+function typeName(e: EngineError): string {
+  const t = Array.isArray(e.type) ? e.type[0] : e.type;
+  return typeof t === "string" ? t : "";
+}
+
+/** `path` (relative to the scan's working directory, or absolute) is a file under `rulesDir`. */
+function isInRulesDir(path: string, rulesDir: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  const dir = norm(rulesDir).replace(/\/+$/, "");
+  const file = norm(path);
+  return file === dir || file.startsWith(`${dir}/`) || file.includes(`/${dir}/`);
+}
+
+/**
+ * Why an engine error means a rule did not load (so the scan silently ran without it), or `undefined` when it is
+ * only a problem with a scanned source file, which is reported and not gated. Rule-loading errors are never a
+ * warning (internal cross-portfolio standard, 2026-12-06 revision). An error is fatal when ANY of:
+ *   - its level is `error` (kept from the first version of this leg: fail closed);
+ *   - its type is of the rule/pattern/schema/config/YAML family ("Rule parse error", "InvalidRuleSchemaError",
+ *     "Invalid YAML", ...), whatever level the engine gave it: a pattern that does not parse is reported as a
+ *     "Rule parse error";
+ *   - its `path` is a file of the rules directory: those files are never scan targets (the scan excludes them), so an
+ *     error about one is a loading error.
+ * A source-file error ("Syntax error", "Lexical error", "PartialParsing", ...) carries the target's path and no
+ * rule id, matches none of these at level warn, and stays informational.
+ */
+export function fatalReason(e: EngineError, rulesDir: string = SAST_RULES_DIR): string | undefined {
+  if ((e.level ?? "").toLowerCase() === "error") return "level error";
+  if (/rule|pattern|schema|config|yaml/i.test(typeName(e))) return "rule, pattern, schema or configuration error";
+  if (e.path !== undefined && isInRulesDir(e.path, rulesDir)) return "error in a rules directory file";
+  return undefined;
+}
+
+export function parseOpengrepReport(text: string, rulesDir: string = SAST_RULES_DIR): OpengrepSummary {
   const doc = JSON.parse(text) as OpengrepReport;
   const findings: SecurityFinding[] = (doc.results ?? []).map((r) => ({
     ruleId: normalizeRuleId(r.check_id ?? "unknown-rule"),
@@ -42,7 +85,7 @@ export function parseOpengrepReport(text: string): OpengrepSummary {
     line: r.start?.line
   }));
   const fatalErrors = (doc.errors ?? [])
-    .filter((e) => (e.level ?? "").toLowerCase() === "error")
-    .map((e) => `${typeof e.type === "string" ? e.type : JSON.stringify(e.type)}${e.path ? ` @ ${e.path}` : ""}: ${(e.message ?? "").slice(0, 200)}`);
+    .filter((e) => fatalReason(e, rulesDir) !== undefined)
+    .map((e) => `${typeName(e) || JSON.stringify(e.type)}${e.path ? ` @ ${e.path}` : ""}: ${(e.message ?? "").slice(0, 200)}`);
   return { findings, fatalErrors, scannedFiles: doc.paths?.scanned?.length ?? 0 };
 }
