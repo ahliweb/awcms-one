@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c7d6783037491343a13c82b1c3416a97d7fa906a4bf2f83659e27a618091282e -->
+<!-- i18n-source-hash: sha256:f36a51639c2698c6111d15abcda74d10e91f4570071fa33f5e4db8ef7bc70746 -->
 
 # Dokumentasi
 
@@ -26,6 +26,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`alur-kerja-pengembangan.md`](alur-kerja-pengembangan.id.md)                         | Branching, pengaturan branch protection nyata, changeset, pemotongan rilis                                                                                                                                                  |
 | [`rilis.md`](rilis.id.md)                                                             | Runbook rilis end-to-end: changeset ke tag, `release:images`, `release:publish`, bukti, verifikasi konsumen                                                                                                                 |
 | [`template.md`](template.id.md)                                                       | Menggunakan awcms-one sebagai template: `template:init`, matriks profil build, seed per profil, BjekMart sebagai contoh referensi                                                                                           |
+| [`dokumen-formal.md`](dokumen-formal.id.md) | Generator dokumen formal (issue #538): PDF panduan pengguna dan SOP dari satu sumber konten dan satu profil organisasi, versi dan persetujuan, manifest dan `check`, determinisme |
 | [`aw-business-platform-dor.md`](aw-business-platform-dor.id.md)                       | Pelacak Definition of Ready untuk epik #280 (AW Business Platform): sepuluh artefak DoR, keputusan pemilik, isu Wave A                                                                                                      |
 | [`aw-business-platform-dod.md`](aw-business-platform-dod.id.md)                       | Penelusuran Definition of Done epik #280: vonis dan tautan bukti untuk tiap dari 20 butirnya, dan yang tersisa                                                                                                              |
 | [`aw-business-platform-traceability.md`](aw-business-platform-traceability.id.md)     | Matriks keterlacakan epik #280: setiap story PRD ke ujinya, dan setiap kontrol threat model (C-01 sampai C-41) ke status as-built serta uji regresinya                                                                      |

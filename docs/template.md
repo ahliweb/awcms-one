@@ -255,6 +255,10 @@ Identical for all three profiles, and derived rather than rewritten ([ADR-0049](
 
 `--dry-run` validates the chosen profile's seed JSON and prints an inventory summary without making any network call at all — safe to run against a database that already holds real content (see `docs/alur-kerja-pengembangan.md`'s "Seeding a profile locally" for the full runbook and why the shared local dev database is never seeded with a neutral profile).
 
+## Formal documents (user guide and SOP PDFs)
+
+`tools/dokumen-formal/` ([#538](https://github.com/ahliweb/awcms-one/issues/538)) renders a user guide and SOPs as PDFs from content files and an organisation profile, with versions, a draft/approved status and a `check` that fails when the committed manifest is stale. The template ships neutral sample content under `tools/dokumen-formal/contoh/`; `template:init` does not touch it, so a derived repository replaces that sample with its own content and profile. See [`dokumen-formal.md`](dokumen-formal.md).
+
 ## BjekMart as the reference example
 
 BjekMart is not deleted when this repository becomes a template — it is **kept, explicitly labelled as the reference example**: a real, continuously-maintained, full deployment of the `toko` profile, five increments deep, that anyone starting from this template can look at to see what a completed build looks like. `bun run dev` with no `template:init` run at all still gives you BjekMart's own site, exactly as it has since increment 1; `template:init` is what turns this same tree into something else, once you choose to run it.
