@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](template.md)
 
-<!-- i18n-source-hash: sha256:a46a5392aa05fc842ca23befd7fb7862e7708f0c38507cb7337e1af692b3c57f -->
+<!-- i18n-source-hash: sha256:d979fbdbf0d5da8791584e0dc552d20cb766871dbb0ec4cd80da427a1384225a -->
 
 # Menggunakan awcms-one sebagai template
 
@@ -259,6 +259,10 @@ Sama untuk ketiga profil, dan diturunkan, bukan ditulis ulang ([ADR-0049](adr/00
 - **`contoh:borneojek-mart`** — konten referensi BjekMart yang lengkap, dipindah dari lokasi aslinya ke `tools/seed-data/contoh/borneojek-mart/**`. `bun run db:seed:cms` tanpa flag `--profil` tetap menargetkan ini secara default, sehingga alur kerja deployment referensi yang hidup tidak berubah; `tools/seed-borneojek-mart.ts` (berkas yang dulu MENJADI seeder-nya) kini adalah shim deprecation satu-rilis yang mencetak peringatan lalu mendelegasikan ke `tools/seed-cms.ts --profil contoh:borneojek-mart`.
 
 `--dry-run` memvalidasi JSON seed profil pilihan dan mencetak ringkasan inventaris tanpa membuat panggilan jaringan sama sekali — aman dijalankan terhadap basis data yang sudah berisi konten sungguhan (lihat "Seeding a profile locally" di `docs/alur-kerja-pengembangan.md` untuk runbook lengkap dan alasan basis data dev lokal bersama tidak pernah diisi dengan profil netral).
+
+## Dokumen formal (PDF panduan pengguna dan SOP)
+
+`tools/dokumen-formal/` ([#538](https://github.com/ahliweb/awcms-one/issues/538)) merender panduan pengguna dan SOP sebagai PDF dari berkas konten dan profil organisasi, dengan versi, status draft/approved, dan `check` yang gagal bila manifest yang di-commit sudah basi. Template menyertakan konten contoh netral di `tools/dokumen-formal/contoh/`; `template:init` tidak menyentuhnya, jadi repositori turunan mengganti contoh itu dengan konten dan profilnya sendiri. Lihat [`dokumen-formal.md`](dokumen-formal.id.md).
 
 ## BjekMart sebagai contoh referensi
 

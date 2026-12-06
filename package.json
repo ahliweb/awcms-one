@@ -47,6 +47,10 @@
     "knowledge:graph:combine": "bun tools/knowledge-graph-combine.mjs",
     "knowledge:obsidian:export": "bun tools/knowledge-obsidian-export.mjs",
     "docs:i18n:stamp": "bun tools/docs-i18n-stamp.mjs",
+    "docs:formal:guide": "bun tools/dokumen-formal.ts generate --kind guide",
+    "docs:formal:sop": "bun tools/dokumen-formal.ts generate --kind sop",
+    "docs:formal:check": "bun tools/dokumen-formal.ts check",
+    "docs:formal:all": "bun tools/dokumen-formal.ts generate",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait",
@@ -71,6 +75,7 @@
     "release:publish": "bun tools/release/publish.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.0",
     "ajv": "^8.20.0"
   },
   "overrides": {

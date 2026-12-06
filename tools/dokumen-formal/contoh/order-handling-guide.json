@@ -1,0 +1,74 @@
+{
+  "id": "order-handling-guide",
+  "kind": "guide",
+  "title": "Order Handling Guide (contoh)",
+  "version": "0.1",
+  "date": "2026-01-05",
+  "sections": [
+    {
+      "id": "about",
+      "title": "About this guide",
+      "paragraphs": [
+        "This guide shows a staff member how to look up an order and change its status in the admin area of a shop. It is neutral sample content that ships with the template.",
+        "Replace this content with the screens and wording of your own product."
+      ]
+    },
+    {
+      "id": "sign-in",
+      "title": "Signing in",
+      "steps": [
+        {
+          "text": "Open the admin address given to you by your administrator (for example https://admin.example.com)."
+        },
+        {
+          "text": "Enter your username and password, then choose Sign in.",
+          "screenshot": {
+            "ref": "sign-in",
+            "alt": "The sign-in form (sample placeholder)"
+          }
+        }
+      ],
+      "notes": [
+        "Never share your password. Sign out when you leave a shared computer."
+      ]
+    },
+    {
+      "id": "find-order",
+      "title": "Finding an order",
+      "steps": [
+        {
+          "text": "Choose Orders in the left-hand menu.",
+          "screenshot": {
+            "ref": "orders-list",
+            "alt": "The orders list (sample placeholder)"
+          }
+        },
+        { "text": "Type the order code in the search box and press Enter." },
+        { "text": "Choose the order code in the result to open the order." }
+      ]
+    },
+    {
+      "id": "change-status",
+      "title": "Changing the status of an order",
+      "paragraphs": [
+        "An order moves forward only: it cannot return to an earlier status."
+      ],
+      "steps": [
+        { "text": "Open the order as described in the previous section." },
+        {
+          "text": "Choose the next status in the Status menu, then choose Save."
+        },
+        {
+          "text": "Check that the status shown at the top of the order has changed."
+        }
+      ]
+    },
+    {
+      "id": "getting-help",
+      "title": "Getting help",
+      "paragraphs": [
+        "Write to support@example.org (contoh) with the order code and what you expected to see."
+      ]
+    }
+  ]
+}
