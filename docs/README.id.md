@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:0bc4d60c5586774488ee6ca52f3febdb08677f11b865ec38eec22442e9f52ea8 -->
+<!-- i18n-source-hash: sha256:9c08a5cab55cf72a73b65d50d2e53ba0a8f02970b57eceb3ced7b19f72106df4 -->
 
 # Dokumentasi
 
