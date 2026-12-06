@@ -168,6 +168,12 @@
       "input_tokens": 0,
       "output_tokens": 0,
       "mode": "code-only"
+    },
+    {
+      "date": "2026-12-06T15:56:51.914Z",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "mode": "code-only"
     }
   ],
   "total_input_tokens": 0,
