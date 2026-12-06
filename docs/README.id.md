@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c7d6783037491343a13c82b1c3416a97d7fa906a4bf2f83659e27a618091282e -->
+<!-- i18n-source-hash: sha256:4a953b7255365dd418b6386f878e48730883355ef302a2781ba452385b11ccec -->
 
 # Dokumentasi
 
@@ -25,6 +25,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`deployment.md`](deployment.id.md)                                                   | Build vs. serve, variabel environment, topologi produksi, image yang dipublikasikan, apa yang boleh dan tidak boleh dijangkau container                                                                                     |
 | [`alur-kerja-pengembangan.md`](alur-kerja-pengembangan.id.md)                         | Branching, pengaturan branch protection nyata, changeset, pemotongan rilis                                                                                                                                                  |
 | [`rilis.md`](rilis.id.md)                                                             | Runbook rilis end-to-end: changeset ke tag, `release:images`, `release:publish`, bukti, verifikasi konsumen                                                                                                                 |
+| [`subtree-sync-log.md`](subtree-sync-log.id.md) | Riwayat sinkronisasi subtree `apps/cms` dan divergensi lokalnya, terbaru lebih dulu, dipindahkan dari `AGENTS.md` (issue #627) |
 | [`template.md`](template.id.md)                                                       | Menggunakan awcms-one sebagai template: `template:init`, matriks profil build, seed per profil, BjekMart sebagai contoh referensi                                                                                           |
 | [`aw-business-platform-dor.md`](aw-business-platform-dor.id.md)                       | Pelacak Definition of Ready untuk epik #280 (AW Business Platform): sepuluh artefak DoR, keputusan pemilik, isu Wave A                                                                                                      |
 | [`aw-business-platform-dod.md`](aw-business-platform-dod.id.md)                       | Penelusuran Definition of Done epik #280: vonis dan tautan bukti untuk tiap dari 20 butirnya, dan yang tersisa                                                                                                              |
