@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](AGENTS.md)
 
-<!-- i18n-source-hash: sha256:20d4f98aa6f74d5c1f3caf882283c7ea63a6320b24f3c30934d28adb118db561 -->
+<!-- i18n-source-hash: sha256:8392c50d79c6a9cb1e85f4b5a26e245209b899c531b946e140fe06b37ccfc7dd -->
 
 # AGENTS.md — kontrak kerja awcms-one
 
@@ -202,9 +202,15 @@ Ini adalah workspace Bun (`workspaces: ["apps/*", "packages/*"]`); setiap direkt
 
 ## Gerbang
 
-**Workflow GitHub Actions bukan jalur implementasi yang diterima di repo ini (ADR-0021, issue #225).** Setiap gerbang yang dulu berjalan sebagai job GitHub Actions kini berjalan sebagai leg `local-ci/*` di bawah `tools/ci/` — di mesin kontributor sendiri, atau di server CI terpercaya milik AhliWeb — dan tidak pernah diperkenalkan ulang sebagai `.github/workflows/*.yml` di root; `tests/tanpa-github-actions.test.mjs` menggagalkan rangkaian tes akar jika direktori itu pernah berisi berkas lagi. Memperkenalkan ulang eksekusi GitHub Actions membutuhkan, dalam urutan ini, sebuah ADR baru, persetujuan eksplisit pemilik, tinjauan keamanan/operasional, dan pembaruan branch protection — lihat docblock tes itu sendiri.
+**Workflow GitHub Actions bukan jalur implementasi yang diterima di repo ini (ADR-0021, issue #225).** Setiap gerbang yang dulu berjalan sebagai job GitHub Actions kini berjalan sebagai leg `local-ci/*` di bawah `tools/ci/` — di server CI tepercaya milik AhliWeb (lihat "Tempat leg berjalan" di bawah) — dan tidak pernah diperkenalkan ulang sebagai `.github/workflows/*.yml` di root; `tests/tanpa-github-actions.test.mjs` menggagalkan rangkaian tes akar jika direktori itu pernah berisi berkas lagi. Memperkenalkan ulang eksekusi GitHub Actions membutuhkan, dalam urutan ini, sebuah ADR baru, persetujuan eksplisit pemilik, tinjauan keamanan/operasional, dan pembaruan branch protection — lihat docblock tes itu sendiri.
 
 `bun run ci` menjalankan seluruh tabel leg local-CI (`tools/ci/legs.ts`) dari awal sampai akhir dan mencetak ringkasannya; `bun run ci --leg <context>` menjalankan satu leg. `bun run ci:pr -- <pr-number>` mengambil SHA head PR tersebut yang tepat, menjalankan setiap leg terhadapnya, dan memasang setiap hasilnya sebagai commit status `local-ci/*` pada SHA itu — perintah yang dijalankan manusia atau agen sebelum merge. `bun run ci:watch` melakukan polling PR terbuka pada interval, dikunci berdasarkan SHA sehingga commit yang sudah divalidasi tidak pernah dijalankan ulang. Pintasan untuk subset: `bun run ci:cms` (`local-ci/check-cms` saja), `bun run ci:e2e` (ketiga leg `local-ci/e2e-*`), `bun run ci:security` (`local-ci/security`), `bun run ci:template` (keempat leg `local-ci/template-*`). Setiap leg memanggil `enforceBunPinOrThrow` milik `tools/ci/lib/bun-pin.ts` lebih dulu, yang gagal tertutup bila Bun yang sungguh ada di `PATH` tidak cocok dengan `packageManager` milik `package.json` — tidak ada langkah bergaya `setup-bun` yang memin-nya untuk Anda.
+
+**Tempat leg berjalan (issue #613).** Host yang diharapkan untuk kedua belas leg adalah server CI tepercaya milik AhliWeb. Runner-nya (`ci-ahliweb`, mode `tools-ci`) menjalankan `bun run ci:pr -- <pr-number>` di sana dan memasang setiap context `local-ci/*` pada SHA head PR yang persis. Satu run penuh kedua belas leg memakan sekitar tiga setengah jam di host itu. `local-ci/check-cms` saja butuh PostgreSQL sementara dan lebih dari satu jam, sedangkan leg `e2e-*` butuh browser sungguhan dan port tetap. Ada tiga akibatnya:
+
+- **Mesin kerja kontributor hanya menjalankan gerbang ringan.** Sebelum push, mesin kerja menjalankan `typecheck` (`tsc --noEmit` di `apps/cms`), gerbang kontrak (`api:contract:lint`, `api:spec:check`, `api:fixtures:check`, `api:docs:check`), gerbang `audit:*` root, prettier pada berkas yang berubah, dan berkas uji unit satu per satu. `ci:pr` penuh di mesin kerja adalah pengecualian yang diputuskan maintainer dan dicatat di PR; sejauh ini hanya PR #612. PR yang butuh context itu tetapi belum bisa mendapatkannya menunggu, dan penantian itu dilaporkan di PR.
+- **Runner mengambil `tools/ci/**` dari default branch, tidak pernah dari PR,** sehingga PR tidak bisa mengubah gerbang yang menilainya. Sisi lainnya, PR yang mengubah runner sebuah leg tidak menguji perubahan itu di run-nya sendiri. Membuktikannya butuh run dari head PR, yang diputuskan pemilik kasus per kasus.
+- **Run berjalan satu per satu, dan runner dipakai bersama repositori lain.** Beberapa PR yang siap bersamaan divalidasi lewat satu branch integrasi yang riwayatnya memuat setiap head (resep #405, #587, #620, dan #631). Hasilnya satu run dan satu merge commit, lalu setiap PR yang terbawa tercatat merged.
 
 `bun test` plus enam skrip `audit:*` berjalan tanpa syarat sebagai bagian leg `local-ci/check-toko` — tidak satu pun darinya butuh build, jaringan, atau `apps/cms`. Sejak increment 6 (issue #137), leg check adalah **matriks atas tiga profil build**: `local-ci/check-toko`, `local-ci/check-berita`, `local-ci/check-landing`, tiap leg men-type-check `apps/storefront` dan menjalankan tes profile-smoke-nya di bawah `SITE_PROFILE` masing-masing; `bun test` akar dan skrip `audit:*` berjalan sekali, di leg `toko` (`tools/ci/runners/check.ts`). `local-ci/check-cms` menjalankan rangkaian gerbang penuh `apps/cms` sendiri plus rangkaian integrasi ber-gerbang-DB-nya terhadap container `postgres:18.7` yang hidup dan sekali-pakai (lihat [`docs/alur-kerja-pengembangan.md`](docs/alur-kerja-pengembangan.id.md) untuk langkah persisnya). Kedua belas context `local-ci/*` semuanya adalah status check wajib di `main` — lihat "Penyematan subtree" di atas untuk daftar lengkapnya dan cara pemasangannya.
 
@@ -293,7 +299,7 @@ Dua aturan mengikuti, dan reviewer boleh menolak PR karena salah satunya:
 - [ ] Variabel env baru yang dibaca skrip tingkat akar didokumentasikan di `.env.example`.
 - [ ] PR yang menyinkronkan `apps/cms/` dari upstream di-merge dengan merge commit — lihat "Penyematan subtree" di atas.
 - [ ] Dokumentasi yang menjelaskan perilaku yang berubah diperbarui di perubahan yang sama — di repo ini, dokumentasi adalah bagian dari deliverable, bukan susulan.
-- [ ] `bun run ci:pr -- <pr-number>` sudah dijalankan terhadap SHA head PR saat ini, dan setiap context `local-ci/*` yang dipasangnya hijau, sebelum merge — lihat "Gerbang" di atas; tidak ada lagi jalan GitHub Actions untuk ditunggu.
+- [ ] `bun run ci:pr -- <pr-number>` sudah dijalankan terhadap SHA head PR saat ini di server CI tepercaya ("Tempat leg berjalan" di atas), dan setiap context `local-ci/*` yang dipasangnya hijau, sebelum merge — lihat "Gerbang" di atas; tidak ada lagi jalan GitHub Actions untuk ditunggu.
 
 ## Bahasa
 
