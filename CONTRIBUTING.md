@@ -9,7 +9,7 @@ AI agent contributors: `AGENTS.md` is written for you as much as for a human. Re
 ## Setting up
 
 ```bash
-bun --version          # >= 1.3.0, per engines.bun
+bun --version          # >= 1.4.5, per engines.bun
 cp .env.example .env
 bun install
 bun test                # the root gate suite
