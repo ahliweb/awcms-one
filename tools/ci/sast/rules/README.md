@@ -8,7 +8,7 @@ These are the rules the `local-ci/security` leg runs with the OpenGrep engine (`
 | Commit | `f1d2b562b414783763fd02a6ed2736eaed622efa` (2025-01-26) |
 | Scope | every `.yaml` and `.yml` rule file under `javascript/` and `typescript/` at that commit, test fixtures (`*.test.yaml`, `*.fixed.yaml`) excluded: 203 rule files, same relative paths. `yaml/github-actions/` is not vendored: this repository has no root `.github/workflows/` (ADR-0021) |
 | Licence | `LICENSE` in this directory, byte-identical to the one at that commit: "Commons Clause" License Condition v1.0 over LGPL-2.1. Licensor of the original `semgrep-rules`: Semgrep, Inc. |
-| Integrity | `../rules.lock` lists, in `git ls-tree -r` format (hash first, path last), the git blob SHA-1 of the licence and of each of the 203 files, taken from that commit's tree; `tests/local-ci-opengrep.test.mjs` re-computes them and fails on any difference, addition or removal |
+| Integrity | `../rules.lock` pins the commit and lists, per file (the licence and each of the 203 rules), a sha256 and the git blob id, both taken over the content with CRLF normalised to LF; the blob ids are the ones of that commit's tree. The `local-ci/security` leg checks this directory against the lock before it runs the engine (`tools/ci/lib/sast-rules.ts`) and fails closed on a missing, changed or foreign file; `bun tools/ci/cli/sast-rules-lock.ts` runs the same check by hand |
 
 ## This directory is not under the repository's MIT licence
 
@@ -20,6 +20,7 @@ The rules fork predates the relicensing of the upstream `semgrep-rules` reposito
 
 ## Rules of this directory
 
-- Never edit a rule file here by hand. A change is a deliberate bump: pick a new upstream commit, replace the files, regenerate `../rules.lock`, re-check the licence of that commit, re-run the leg, and record the bump in a changeset.
-- Rules written by this repository itself do not go in this directory (the lock test would reject them); put them in a sibling directory and extend the scan configuration.
+- Never edit a rule file here by hand. A change is a deliberate bump: pick a new upstream commit, replace the files, update this README, regenerate `../rules.lock` with `bun tools/ci/cli/sast-rules-lock.ts --write --commit <sha>` and review its diff against `git ls-tree` of that commit, re-check the licence of that commit, re-run the leg, and record the bump in a changeset.
+- `.gitattributes` marks this directory `-text`, so a checkout stores the exact upstream bytes; a CRLF copy still passes the check (hashes are taken after normalisation), any other change does not.
+- Rules written by this repository itself do not go in this directory (the lock check rejects any file it does not list); put them in a sibling directory and extend the scan configuration.
 - The scan excludes this directory.

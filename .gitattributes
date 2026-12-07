@@ -1,1 +1,4 @@
 graphify-out/graph.json merge=graphify
+
+# The vendored SAST rules are hashed in tools/ci/sast/rules.lock: a checkout must store the exact upstream bytes (no CRLF conversion).
+tools/ci/sast/rules/** -text

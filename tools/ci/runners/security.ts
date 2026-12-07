@@ -10,8 +10,11 @@
  * `tools/ci/l1/`). CodeQL is NOT used and must not be reintroduced here
  * (ADR-0060; internal cross-portfolio standard DL-098; the L1 layer is
  * ADR-0062 and internal cross-portfolio standard DL-122).
- * Fails closed when the scanner cannot be fetched/verified, exits non-zero,
- * reports an engine error, produces no report, or scans zero files; fails on
+ * Fails closed when the vendored rule set is not exactly the pinned one
+ * (`lib/sast-rules.ts`: complete, unaltered, nothing foreign), the scanner cannot
+ * be fetched/verified, exits non-zero, reports an engine error (a rule that fails
+ * to load is one, whatever level the engine gave it: `lib/opengrep-json.ts`),
+ * produces no report, or scans zero files; fails on
  * any ERROR-severity finding not in `tools/ci/security-baseline.json`
  * (ruleId + path); and fails while the one-time adoption baseline has not been
  * generated (`lib/sast-baseline.ts`).
@@ -61,6 +64,7 @@ import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
 import { runBetterleaksPilot, runL1Layer } from "../lib/l1-layer.ts";
 import { SAST_BASELINE_PATH, ensureOpengrepCli, opengrepScanArgs, opengrepScanEnv } from "../lib/opengrep-cli.ts";
 import { parseOpengrepReport } from "../lib/opengrep-json.ts";
+import { checkVendoredRules } from "../lib/sast-rules.ts";
 import { adoptionBaselinePending } from "../lib/sast-baseline.ts";
 import { stateRoot } from "../lib/state-dir.ts";
 import type { LegContext, LegOutcome } from "../lib/types.ts";
@@ -78,6 +82,18 @@ export async function runSecurityLeg(
   const root = stateRoot();
 
   // ---- 1. SAST (OpenGrep) ------------------------------------------------
+  // The vendored rule set is mandatory and whole (203 JS/TS rules + LICENSE, nothing foreign, every hash equal to
+  // `rules.lock` after CRLF normalisation; the workflow rules too when the tree has workflows). Checked BEFORE the
+  // binary is fetched or run: a tree whose rules are incomplete or altered never reaches the engine.
+  const rules = checkVendoredRules(worktreeRoot);
+  await Bun.write(
+    log("sast-rules"),
+    rules.ok
+      ? `ok: ${rules.jsts} JS/TS rules + ${rules.gha} workflow rules + LICENSE match rules.lock at ${rules.commit}\n`
+      : `FAILED:\n${rules.problems.join("\n")}\n`
+  );
+  if (!rules.ok) return fail(`vendored SAST rules are not the pinned set: ${rules.problems.join(" | ")} (sast-rules.log)`);
+
   // The binary's sha256 AND signature decisions go to the evidence directory (one line each), pass or fail.
   const verification: string[] = [];
   const writeVerification = async () => {
@@ -198,7 +214,7 @@ export async function runSecurityLeg(
   return {
     context,
     ok: true,
-    summary: `OpenGrep ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + audit + L1 green; ${pilot}`,
+    summary: `OpenGrep ${rules.jsts} rules, ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + audit + L1 green; ${pilot}`,
     durationMs: performance.now() - start,
     evidenceDir
   };
