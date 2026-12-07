@@ -42,6 +42,11 @@ const WRAPPER = "src/modules/email/domain/email-recipient-hash.ts";
 const PENDING_UNKEYED_FILES: readonly string[] = [
   "src/modules/email/application/announcement-directory.ts",
   "src/modules/email/application/direct-address-notification.ts",
+  // awcms-one: the worker-role twin of direct-address-notification.ts (the
+  // commerce campaign path). It writes the same unkeyed
+  // `awcms_email_messages.to_address_hash`, so it leaves this list in the same
+  // slice 2 as its sibling.
+  "src/modules/email/application/direct-address-worker-enqueue.ts",
   "src/modules/email/application/email-webhook-intake.ts",
   "src/modules/email/application/suppression-directory.ts"
 ];
