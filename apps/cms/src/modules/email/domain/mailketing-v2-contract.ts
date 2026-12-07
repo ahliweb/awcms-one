@@ -29,6 +29,8 @@
  *   allow-listed `code`.
  */
 
+import { parseRetryAfterClamped } from "../../../lib/integration/retry-after";
+
 export const MAILKETING_API_VERSIONS = ["v1", "v2"] as const;
 export type MailketingApiVersion = (typeof MAILKETING_API_VERSIONS)[number];
 
@@ -57,6 +59,36 @@ export function isMailketingV2Verified(
 export const MAILKETING_V2_UNVERIFIED_WARNING =
   "Mailketing v2 contract UNVERIFIED: production v2 is NOT approved until the live stage-2 check " +
   "(send-body field names, auth scheme, /credits shape) is done and EMAIL_MAILKETING_V2_VERIFIED=true is set (ADR-0151).";
+
+/**
+ * v1 deprecation notice (Issue #1159, ADR-0151 §1). OPT-IN: with
+ * `EMAIL_MAILKETING_V1_DEPRECATION_NOTICE=true`, a deployment that still sends
+ * through Mailketing v1 gets a loud warning from `config:validate`,
+ * `email:dispatch` and every dispatch pass. It changes NO behaviour: v1 stays the
+ * default and nothing switches silently. Returns null when no notice applies
+ * (flag off, another provider, or v2 already selected).
+ */
+export const MAILKETING_V1_DEPRECATION_WARNING =
+  "Mailketing v1 is DEPRECATED: the vendor target is REST API v2 (ADR-0151). v1 remains only as a limited, " +
+  "audited rollback window; plan the v2 migration (EMAIL_MAILKETING_API_VERSION=v2) and the v1 end-of-support removal.";
+
+export function mailketingV1DeprecationNotice(
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  if (env.EMAIL_MAILKETING_V1_DEPRECATION_NOTICE?.trim() !== "true") {
+    return null;
+  }
+
+  if (env.EMAIL_PROVIDER !== "mailketing") {
+    return null;
+  }
+
+  const version = resolveMailketingApiVersion(env);
+
+  return version.ok && version.version === "v1"
+    ? MAILKETING_V1_DEPRECATION_WARNING
+    : null;
+}
 
 /** How long a 402 (no credit) holds a message without spending a retry. */
 export const MAILKETING_V2_CREDIT_HOLD_MS = 15 * 60_000;
@@ -250,33 +282,10 @@ export function parseRetryAfterMs(
   value: string | null | undefined,
   now: Date
 ): number | undefined {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-
-  const trimmed = value.trim();
-  let ms: number;
-
-  if (/^\d{1,9}$/.test(trimmed)) {
-    ms = Number(trimmed) * 1000;
-  } else {
-    // An HTTP-date always names a weekday/month; this keeps "-5" and other
-    // numeric junk (which `Date.parse` happily reads as a year) out.
-    if (!/[A-Za-z]/.test(trimmed)) {
-      return undefined;
-    }
-
-    const at = Date.parse(trimmed);
-
-    if (Number.isNaN(at)) {
-      return undefined;
-    }
-
-    ms = at - now.getTime();
-  }
-
-  return Math.min(
-    Math.max(ms, MAILKETING_V2_MIN_RETRY_AFTER_MS),
+  return parseRetryAfterClamped(
+    value,
+    now,
+    MAILKETING_V2_MIN_RETRY_AFTER_MS,
     MAILKETING_V2_MAX_RETRY_AFTER_MS
   );
 }

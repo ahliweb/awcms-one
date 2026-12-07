@@ -245,6 +245,10 @@ Limits the reader should keep in mind: database-backed behaviour was not execute
 - #557 declared `429`, `Retry-After` and `Idempotency-Key` on the commerce operations whose handlers apply them (the `apps/cms` contract-parity exemption list went from 102 entries to 1, `POST /api/v1/commerce/quotations/{id}/convert`, whose handler cannot answer 429). 21 browser operations lost their "pending upstream" 429 marker; 5 keep it (`GET`/`PATCH /account/me`, `POST /account/logout`, and the two payment-proof operations), where the storefront handles a 429 generically but the handler applies no limiter.
 - #570: a stale-bearer 401 on `createOrder`, `createGatewaySession` and `submitReview` now clears the stored session.
 
+### 2026-12-08 (N-02 closed upstream)
+
+- The `6f3e0314` subtree sync brought ahliweb/awcms#1498: the OpenAPI `PortableTextNode` now declares `title`, `caption`, `durationSeconds` and `sourceLabel` on a `videoNews` node. `tests/fixture-skema-openapi.test.mjs` then reported exception N-02 as matching nothing, as it is built to, and the entry was deleted from `tests/support/fixture-skema-mapa.mjs`. The gate carries no exception now; the fixture and the storefront are unchanged.
+
 ### 2026-11-24 (F-03 to F-05, N-01, N-02 resolved, issue #554)
 
 - F-03, F-04, F-05 and N-01 are fixed in the fixtures and the storefront types, and their exceptions are deleted from `tests/support/fixture-skema-mapa.mjs` (the gate proves it). N-01: the provider's `copyrightStatus` enum has `owned`, never `own_work`; the fixture now says `owned` and no code read the old value.

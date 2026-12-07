@@ -78,6 +78,7 @@ import {
   startOAuthGrant,
   sweepExpiredOAuthStates
 } from "../../src/modules/channel-accounts/application/connection-directory";
+import { runOAuthStateSweepJob } from "../../src/modules/channel-accounts/application/oauth-state-sweep-job";
 import {
   clearChannelOAuthAdaptersForTests,
   registerChannelOAuthAdapter
@@ -390,7 +391,7 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
 
       expect(
         await inTenant(T1, (tx) => deleteAccount(tx, store, T1, U1, id))
-      ).toEqual({ outcome: "deleted" });
+      ).toEqual({ outcome: "deleted", connectionRevoked: false });
       expect((await page(T2, U2, "recyclable")).outcome).toBe("created");
     });
 
@@ -606,7 +607,8 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
         outcome: "written",
         replaced: false,
         version: 1,
-        demoted: false
+        demoted: false,
+        publishAuthorizationCleared: false
       });
 
       const rows = (await getAdminSql()`
@@ -771,7 +773,8 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
         outcome: "written",
         replaced: true,
         version: 2,
-        demoted: false
+        demoted: false,
+        publishAuthorizationCleared: false
       });
       expect(await secretCount(T1)).toBe(1);
 
@@ -1479,7 +1482,9 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
             })
           )
         ).toEqual({ outcome: "lease_lost" });
-        // Same secret rows, new versions: no ciphertext was added.
+        // The swap (ADR-0174 slice S3) stores the new tokens and deletes the old
+        // ones in the same statement that moves the pointers: the count is
+        // unchanged, no ciphertext is orphaned, and the stored values are new.
         expect(await secretCount(T1)).toBe(2);
         // The lease is free again.
         expect(
@@ -2361,6 +2366,19 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
             reasonCode: null
           })
         );
+      // Issue #1712: a channel is registered only under a bot a person
+      // authorised to publish (a connected bot; its connector connects it).
+      const authorizeBot = async (accountId: string) => {
+        await getAdminSql()`
+          UPDATE awcms_channel_accounts SET status = 'connected'
+          WHERE id = ${accountId}
+        `;
+        await getAdminSql()`
+          UPDATE awcms_channel_accounts
+          SET publish_authorized = true, publish_authorized_at = now()
+          WHERE id = ${accountId}
+        `;
+      };
 
       test("P1: a channel cannot be named with a bot's id, and even a registration-basis channel row of the same id does not block the bot (the kind is part of the key)", async () => {
         // The shape refuses a bare integer for a channel, for a held id and a
@@ -2474,13 +2492,39 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
       });
 
       test("L-d: a Telegram username is one claim whatever its case, and an id has one spelling (no leading zero); the refusal is the ordinary one", async () => {
+        // Issue #1157: a Telegram channel is the child of a bot of its tenant.
+        const botT1 = await create(
+          T1,
+          U1,
+          "telegram",
+          "bot",
+          "bot_token",
+          "7600000001"
+        );
+        const botT2 = await create(
+          T2,
+          U2,
+          "telegram",
+          "bot",
+          "bot_token",
+          "7600000002"
+        );
+
+        if (botT1.outcome !== "created" || botT2.outcome !== "created") {
+          throw new Error("fixture: the parent bots were not created");
+        }
+
+        await authorizeBot(botT1.account.id);
+        await authorizeBot(botT2.account.id);
+
         const first = await create(
           T1,
           U1,
           "telegram",
           "channel",
           "bot_token",
-          "@VictimChannel"
+          "@VictimChannel",
+          botT1.account.id
         );
 
         expect(first.outcome).toBe("created");
@@ -2494,7 +2538,8 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
           "telegram",
           "channel",
           "bot_token",
-          "@victimchannel"
+          "@victimchannel",
+          botT2.account.id
         );
         const third = await create(
           T2,
@@ -2502,7 +2547,8 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
           "telegram",
           "channel",
           "bot_token",
-          "@VICTIMCHANNEL"
+          "@VICTIMCHANNEL",
+          botT2.account.id
         );
 
         expect(second).toEqual({
@@ -2536,8 +2582,34 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
           ["starsender", "device", "device_key", "dev-1", true]
         ];
 
+        // Issue #1157: a Telegram channel needs a bot of its tenant as parent.
+        const parent = await create(
+          T1,
+          U1,
+          "telegram",
+          "bot",
+          "bot_token",
+          "7000000999"
+        );
+
+        if (parent.outcome !== "created") {
+          throw new Error("fixture: the parent bot was not created");
+        }
+
+        await authorizeBot(parent.account.id);
+
         for (const [provider, kind, authMode, id, ok] of cases) {
-          const result = await create(T1, U1, provider, kind, authMode, id);
+          const result = await create(
+            T1,
+            U1,
+            provider,
+            kind,
+            authMode,
+            id,
+            provider === "telegram" && kind === "channel"
+              ? parent.account.id
+              : null
+          );
 
           expect([provider, kind, id, result.outcome]).toEqual([
             provider,
@@ -2704,6 +2776,163 @@ suite("channel_accounts database behaviour (Issue #1140)", () => {
       )) as unknown[];
 
       expect(updated).toHaveLength(0);
+    });
+  });
+
+  describe("the scheduled OAuth state sweep (#1215 N2)", () => {
+    const LONG_AFTER = new Date("2030-01-03T00:00:00Z");
+    const old = new Date("2026-01-01T00:00:00Z");
+    const stateCount = async (tenantId: string) =>
+      (
+        (await getAdminSql()`
+          SELECT count(*)::int AS n FROM awcms_channel_oauth_states
+          WHERE tenant_id = ${tenantId}
+        `) as { n: number }[]
+      )[0]!.n;
+
+    test("it sweeps every tenant without any tenant starting another flow", async () => {
+      registerFakeAdapter();
+      await startFlow(T1, U1, old);
+      await startFlow(T2, U2, old);
+
+      const abandoned = await startFlow(T1, U1B, old);
+
+      await callback(T1, U1B, abandoned, new Date("2026-01-01T00:01:00Z"));
+      expect(await secretCount(T1)).toBe(3);
+      expect(await secretCount(T2)).toBe(1);
+
+      const run = await runOAuthStateSweepJob(getRuntimeSql(), {
+        now: LONG_AFTER
+      });
+
+      expect(run).toMatchObject({
+        tenantsChecked: 2,
+        tenantsErrored: 0,
+        tenantsBacklogged: 0,
+        aborted: false,
+        statesDeleted: 2,
+        connectionsFailed: 1
+      });
+      expect(await secretCount(T1)).toBe(0);
+      expect(await secretCount(T2)).toBe(0);
+      expect(await stateCount(T2)).toBe(0);
+      // A second run has nothing left and says so.
+      expect(
+        await runOAuthStateSweepJob(getRuntimeSql(), { now: LONG_AFTER })
+      ).toMatchObject({ statesDeleted: 0, connectionsFailed: 0 });
+    });
+
+    test("it never touches a state that has not expired", async () => {
+      registerFakeAdapter();
+      await startFlow(T1, U1, new Date());
+
+      const run = await runOAuthStateSweepJob(getRuntimeSql());
+
+      expect(run.statesDeleted).toBe(0);
+      expect(await stateCount(T1)).toBe(1);
+      expect(await secretCount(T1)).toBe(1);
+    });
+
+    test("it is bounded per tenant and finishes the backlog over the next runs", async () => {
+      registerFakeAdapter();
+
+      for (let n = 0; n < 5; n += 1) {
+        await startFlow(T1, U1, old);
+        await startFlow(T1, U1B, old);
+      }
+
+      expect(await stateCount(T1)).toBe(10);
+
+      const first = await runOAuthStateSweepJob(getRuntimeSql(), {
+        now: LONG_AFTER,
+        batch: 3,
+        maxPasses: 2
+      });
+
+      expect(first.statesDeleted).toBe(6);
+      expect(first.tenantsBacklogged).toBe(1);
+      expect(await stateCount(T1)).toBe(4);
+
+      const second = await runOAuthStateSweepJob(getRuntimeSql(), {
+        now: LONG_AFTER,
+        batch: 3,
+        maxPasses: 2
+      });
+
+      expect(second.statesDeleted).toBe(4);
+      expect(second.tenantsBacklogged).toBe(0);
+      expect(await stateCount(T1)).toBe(0);
+      expect(await secretCount(T1)).toBe(0);
+    });
+
+    test("a failing tenant is counted and never stops the others", async () => {
+      registerFakeAdapter();
+      await startFlow(T1, U1, old);
+      await startFlow(T2, U2, old);
+
+      const admin = getAdminSql();
+
+      await admin.unsafe(`
+        CREATE FUNCTION pg_temp_sweep_boom() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD.tenant_id = '${T1}' THEN RAISE EXCEPTION 'sweep boom'; END IF;
+          RETURN OLD;
+        END $$`);
+      await admin.unsafe(`
+        CREATE TRIGGER sweep_boom BEFORE DELETE ON awcms_channel_oauth_states
+        FOR EACH ROW EXECUTE FUNCTION pg_temp_sweep_boom()`);
+
+      try {
+        const run = await runOAuthStateSweepJob(getRuntimeSql(), {
+          now: LONG_AFTER
+        });
+
+        expect(run.tenantsChecked).toBe(2);
+        expect(run.tenantsErrored).toBe(1);
+        // The healthy tenant was still swept, with its ciphertext.
+        expect(await stateCount(T2)).toBe(0);
+        expect(await secretCount(T2)).toBe(0);
+        // The failing tenant's work rolled back whole: no orphaned half.
+        expect(await stateCount(T1)).toBe(1);
+        expect(await secretCount(T1)).toBe(1);
+      } finally {
+        await admin.unsafe(
+          "DROP TRIGGER sweep_boom ON awcms_channel_oauth_states"
+        );
+        await admin.unsafe("DROP FUNCTION pg_temp_sweep_boom()");
+      }
+    });
+
+    test("a dry run counts what is due and changes nothing", async () => {
+      registerFakeAdapter();
+      await startFlow(T1, U1, old);
+
+      const run = await runOAuthStateSweepJob(getRuntimeSql(), {
+        now: LONG_AFTER,
+        dryRun: true
+      });
+
+      expect(run.statesDue).toBe(1);
+      expect(run.statesDeleted).toBe(0);
+      expect(await stateCount(T1)).toBe(1);
+      expect(await secretCount(T1)).toBe(1);
+    });
+
+    test("a cancelled run visits no tenant", async () => {
+      registerFakeAdapter();
+      await startFlow(T1, U1, old);
+
+      const controller = new AbortController();
+
+      controller.abort();
+
+      const run = await runOAuthStateSweepJob(getRuntimeSql(), {
+        now: LONG_AFTER,
+        signal: controller.signal
+      });
+
+      expect(run).toMatchObject({ aborted: true, tenantsChecked: 0 });
+      expect(await stateCount(T1)).toBe(1);
     });
   });
 });

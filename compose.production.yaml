@@ -255,7 +255,8 @@ services:
     environment:
       # No shared role, by construction. Each job's own DSN
       # (PAYROLL_CATALOG_AUDIT_DATABASE_URL, SOCIAL_PUBLISHING_DATABASE_URL,
-      # TELEGRAM_ENGAGEMENT_DATABASE_URL) arrives from the env file above,
+      # TELEGRAM_ENGAGEMENT_DATABASE_URL, EMAIL_SENDERS_VERIFY_DATABASE_URL,
+      # SOCIAL_TOKEN_DATABASE_URL) arrives from the env file above,
       # exactly as it does under upstream's runner.
       DATABASE_URL: ""
       WORKER_DATABASE_URL: ""

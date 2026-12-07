@@ -34,6 +34,11 @@ import type {
   ListAccountsQuery,
   UpdateAccountInput
 } from "../domain/channel-accounts-validation";
+import { revokeConnection } from "./connection-directory";
+import {
+  clearBotPublishAuthorization,
+  isBotPublishAuthorized
+} from "./publish-authorization-directory";
 import type { SecretStorePort } from "./secret-store";
 import { revokeAccountWebhookSubscriptions } from "./webhook-subscription-directory";
 
@@ -69,6 +74,12 @@ export type AccountView = {
 export type AccountWithMode = AccountView & {
   /** Who may see and operate it: `assigned` (default, fail-closed) or `tenant_wide`. */
   accessMode: ChannelAccessMode;
+  /**
+   * Issue #1712: whether a person authorised this Telegram bot to lend its token
+   * to publishing channels. Always `false` for any other account.
+   */
+  publishAuthorized: boolean;
+  publishAuthorizedAt: string | null;
 };
 
 type AccountRow = {
@@ -92,6 +103,8 @@ type AccountRow = {
   version: number;
   /** Selected only by the application-role paths (see {@link AccountWithMode}). */
   access_mode?: ChannelAccessMode;
+  publish_authorized?: boolean;
+  publish_authorized_at?: Date | null;
   created_at_cursor?: string;
 };
 
@@ -121,7 +134,12 @@ function toView(row: AccountRow): AccountView {
 }
 
 function toViewWithMode(row: AccountRow): AccountWithMode {
-  return { ...toView(row), accessMode: row.access_mode ?? "assigned" };
+  return {
+    ...toView(row),
+    accessMode: row.access_mode ?? "assigned",
+    publishAuthorized: row.publish_authorized ?? false,
+    publishAuthorizedAt: row.publish_authorized_at?.toISOString() ?? null
+  };
 }
 
 /** What the capability and credential paths need from an account, including the secret reference (internal use only). */
@@ -191,6 +209,24 @@ export async function fetchAccessMode(
   return rows.length === 0 ? null : rows[0]!.access_mode;
 }
 
+/** The account's publish authorisation, for the application-role paths that show it (Issue #1712). */
+export async function fetchPublishAuthorization(
+  tx: Bun.SQL,
+  tenantId: string,
+  accountId: string
+): Promise<{ publishAuthorized: boolean; publishAuthorizedAt: string | null }> {
+  const rows = (await tx`
+    SELECT publish_authorized, publish_authorized_at
+    FROM awcms_channel_accounts
+    WHERE tenant_id = ${tenantId} AND id = ${accountId} AND deleted_at IS NULL
+  `) as { publish_authorized: boolean; publish_authorized_at: Date | null }[];
+
+  return {
+    publishAuthorized: rows[0]?.publish_authorized ?? false,
+    publishAuthorizedAt: rows[0]?.publish_authorized_at?.toISOString() ?? null
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Visibility: assignments are ADDITIVE to the permission checks
 // ---------------------------------------------------------------------------
@@ -255,6 +291,7 @@ export type CreateAccountOutcome =
         | "CONNECTION_REQUIRED"
         | "PARENT_REQUIRED"
         | "PARENT_INVALID"
+        | "PARENT_NOT_PUBLISH_AUTHORIZED"
         | "EXTERNAL_ID_INVALID"
         | "ACCOUNT_ALREADY_REGISTERED";
     };
@@ -359,7 +396,8 @@ export async function createAccount(
     }
 
     const parent = (await tx`
-      SELECT provider, account_kind, business_scope_type, business_scope_id
+      SELECT provider, account_kind, business_scope_type, business_scope_id,
+             publish_authorized
       FROM awcms_channel_accounts
       WHERE tenant_id = ${tenantId} AND id = ${input.parentAccountId}
         AND deleted_at IS NULL
@@ -368,6 +406,7 @@ export async function createAccount(
       account_kind: string;
       business_scope_type: string | null;
       business_scope_id: string | null;
+      publish_authorized: boolean;
     }[];
 
     if (
@@ -391,6 +430,18 @@ export async function createAccount(
           String(parent[0]!.business_scope_id).toLowerCase())
     ) {
       return { outcome: "refused", code: "PARENT_INVALID" };
+    }
+
+    // Issue #1712 (ADR-0180 option b): a Telegram channel borrows its bot's
+    // token to publish, so the bot must carry the "may publish" marker a person
+    // set. A distinct code is no oracle: the route has already established that
+    // the caller may operate this parent (`authorizeParentBinding`).
+    if (
+      input.provider === "telegram" &&
+      shape.parentKind === "bot" &&
+      !parent[0]!.publish_authorized
+    ) {
+      return { outcome: "refused", code: "PARENT_NOT_PUBLISH_AUTHORIZED" };
     }
   } else if (input.parentAccountId) {
     return { outcome: "refused", code: "PARENT_INVALID" };
@@ -418,7 +469,8 @@ export async function createAccount(
               account_kind, external_id, display_name, auth_mode,
               connection_id, parent_account_id, secret_id, status,
               status_reason, connected_at, revoked_at, created_at,
-              updated_at, version, access_mode
+              updated_at, version, access_mode, publish_authorized,
+              publish_authorized_at
   `) as AccountRow[];
 
   // One generic answer for "already yours" and "another tenant holds it": the
@@ -470,7 +522,7 @@ export async function listAccounts(
            acc.auth_mode, acc.connection_id, acc.parent_account_id,
            acc.secret_id, acc.status, acc.status_reason, acc.connected_at,
            acc.revoked_at, acc.created_at, acc.updated_at, acc.version,
-           acc.access_mode,
+           acc.access_mode, acc.publish_authorized, acc.publish_authorized_at,
            ${tx.unsafe(keysetCursorCreatedAtSql("acc"))} AS created_at_cursor
     FROM awcms_channel_accounts AS acc
     WHERE acc.tenant_id = ${tenantId}
@@ -577,7 +629,8 @@ export async function updateAccount(
               account_kind, external_id, display_name, auth_mode,
               connection_id, parent_account_id, secret_id, status,
               status_reason, connected_at, revoked_at, created_at,
-              updated_at, version, access_mode
+              updated_at, version, access_mode, publish_authorized,
+              publish_authorized_at
   `) as AccountRow[];
 
   return rows.length === 0
@@ -604,6 +657,12 @@ export type WriteCredentialOutcome =
       version: number;
       /** The account was moved back to `pending` (`CREDENTIAL_REPLACED`) and must be attested again (audit M2, Issue #1142). */
       demoted: boolean;
+      /**
+       * Issue #1712: the bot's "may publish" marker was withdrawn, because the
+       * person authorised the OLD token and a new one could belong to another
+       * bot. A person must authorise the bot again.
+       */
+      publishAuthorizationCleared: boolean;
     }
   | { outcome: "not_found" }
   | {
@@ -654,6 +713,36 @@ async function demoteAfterCredentialChange(
   return true;
 }
 
+/**
+ * Issue #1712: a Telegram bot's "may publish" marker attests THE TOKEN a person
+ * authorised. Replacing it withdraws the marker, so a swapped-in token of
+ * another bot never inherits the authorisation. Replacing in place keeps the
+ * secret reference, which the guard of sql/660 cannot see, so this clears it
+ * here; a write that changes the reference (the first token) is cleared by the
+ * guard before this runs, and `wasMarked` (read under the row lock before the
+ * write) keeps the answer, and so the audit row, truthful.
+ */
+async function withdrawAfterCredentialChange(
+  tx: Bun.SQL,
+  tenantId: string,
+  actorTenantUserId: string,
+  account: AccountRecord,
+  wasMarked: boolean
+): Promise<boolean> {
+  if (account.provider !== "telegram" || account.accountKind !== "bot") {
+    return false;
+  }
+
+  const cleared = await clearBotPublishAuthorization(
+    tx,
+    tenantId,
+    actorTenantUserId,
+    account.id
+  );
+
+  return cleared || wasMarked;
+}
+
 export async function writeAccountCredential(
   tx: Bun.SQL,
   store: SecretStorePort,
@@ -674,10 +763,13 @@ export async function writeAccountCredential(
   // it borrows its account's token. A token stored on it would be one the
   // worker's row policy hides (sql/348) and the dispatcher never reads, i.e. a
   // dead copy of a live secret.
+  // Issue #1157: nor does a Telegram CHANNEL; it borrows its authorising bot's
+  // token, and a token stored on it would never be read.
   if (
     !purpose ||
     (account.provider === "mailketing" &&
-      account.accountKind === "sender_identity")
+      account.accountKind === "sender_identity") ||
+    (account.provider === "telegram" && account.accountKind === "channel")
   ) {
     return { outcome: "refused", code: "CREDENTIAL_NOT_APPLICABLE" };
   }
@@ -685,6 +777,13 @@ export async function writeAccountCredential(
   if (account.status === "revoked" || account.status === "disabled") {
     return { outcome: "refused", code: "ACCOUNT_STATE_INVALID" };
   }
+
+  // Before any write: the guard of sql/660 clears the marker itself when the
+  // secret reference changes, and the audit row must still say it was cleared.
+  const wasMarked =
+    account.provider === "telegram" && account.accountKind === "bot"
+      ? await isBotPublishAuthorized(tx, tenantId, account.id)
+      : false;
 
   if (account.secretId) {
     const replaced = await store.replace(tx, {
@@ -711,6 +810,13 @@ export async function writeAccountCredential(
           tenantId,
           actorTenantUserId,
           account
+        ),
+        publishAuthorizationCleared: await withdrawAfterCredentialChange(
+          tx,
+          tenantId,
+          actorTenantUserId,
+          account,
+          wasMarked
         )
       };
     }
@@ -739,6 +845,13 @@ export async function writeAccountCredential(
       tenantId,
       actorTenantUserId,
       account
+    ),
+    publishAuthorizationCleared: await withdrawAfterCredentialChange(
+      tx,
+      tenantId,
+      actorTenantUserId,
+      account,
+      wasMarked
     )
   };
 }
@@ -757,8 +870,7 @@ export type ConnectionAccountBinding = {
 
 /**
  * The live accounts bound to ONE connection (`connectionId`) or to the tenant's
- * 200 newest connections of a provider (`connectionId` null) — the same window
- * `listConnections` shows — with the assignment decision made in SQL, exactly
+ * connections of one listed page (`connectionIds`, `connectionId` null), with the assignment decision made in SQL, exactly
  * the rule of {@link isAccountVisibleTo}. The business-scope half is the
  * caller's (it needs the chokepoint). Revoked accounts are included on purpose:
  * revoking a connection must still be authorised against every account it holds.
@@ -768,7 +880,15 @@ export async function listConnectionAccountBindings(
   tenantId: string,
   viewer: { tenantUserId: string; bypass: boolean },
   minimumKind: ChannelAssignmentKind,
-  filter: { connectionId: string | null; provider: string | null }
+  filter: {
+    connectionId: string | null;
+    /**
+     * The connections of ONE listed page (#1215 N3). Replaces the old "200
+     * newest connections" window, which would have dropped every connection
+     * past it from a paged list.
+     */
+    connectionIds?: readonly string[];
+  }
 ): Promise<ConnectionAccountBinding[]> {
   const rows = (await tx`
     SELECT acc.id, acc.connection_id, acc.business_scope_type,
@@ -792,13 +912,7 @@ export async function listConnectionAccountBindings(
       AND (${filter.connectionId}::uuid IS NULL
            OR acc.connection_id = ${filter.connectionId})
       AND (${filter.connectionId}::uuid IS NOT NULL
-           OR acc.connection_id IN (
-             SELECT c.id FROM awcms_channel_provider_connections AS c
-             WHERE c.tenant_id = ${tenantId}
-               AND (${filter.provider}::text IS NULL
-                    OR c.provider = ${filter.provider})
-             ORDER BY c.created_at DESC, c.id DESC
-             LIMIT 200))
+           OR acc.connection_id = ANY(${tx.array([...(filter.connectionIds ?? [])], "uuid")}))
   `) as {
     id: string;
     connection_id: string;
@@ -839,16 +953,104 @@ async function eraseAccountCredential(
   await store.remove(tx, tenantId, secretId);
 }
 
+/**
+ * Locks the connection an account names BEFORE the account itself, so this path
+ * takes the two row locks in the same order as `revokeConnection` (connection,
+ * then its accounts) and two disconnects of sibling accounts serialise on the
+ * connection: the second one then sees the first one's account as revoked and
+ * revokes the orphaned grant (the #1145 credential-path review, MEDIUM-4).
+ * Returns the account locked, or `null` when it is not a live account of this
+ * tenant. An account whose `connection_id` changed between the two reads is
+ * re-read under the new connection's lock.
+ */
+async function lockAccountWithConnection(
+  tx: Bun.SQL,
+  tenantId: string,
+  accountId: string
+): Promise<AccountRecord | null> {
+  let lockedConnection: string | null = null;
+
+  for (let round = 0; round < 3; round += 1) {
+    const peek = await fetchAccountRecord(tx, tenantId, accountId);
+
+    if (!peek) return null;
+
+    if (peek.connectionId && peek.connectionId !== lockedConnection) {
+      await tx`
+        SELECT 1 FROM awcms_channel_provider_connections
+        WHERE tenant_id = ${tenantId} AND id = ${peek.connectionId}
+        FOR UPDATE
+      `;
+      lockedConnection = peek.connectionId;
+    }
+
+    const account = await fetchAccountRecord(tx, tenantId, accountId, {
+      lock: true
+    });
+
+    if (!account) return null;
+    if (!account.connectionId || account.connectionId === lockedConnection) {
+      return account;
+    }
+  }
+
+  throw new Error("channel account connection kept changing while locking it");
+}
+
+/**
+ * MEDIUM-4 of the #1145 credential-path review: an OAuth account keeps its
+ * token on its CONNECTION, not on itself (sql/318), so erasing the account's
+ * own `secret_id` left that token alive (decryptable by the app role and the
+ * key ring, and usable again, without a new consent, by any account later
+ * bound to the same connection). When the account just taken out of service
+ * was the last live account on its connection, the connection is revoked too:
+ * its access, refresh, pending-code and PKCE ciphertexts are deleted
+ * (`revokeConnection`). A connection still serving another live account
+ * (pending, connected, degraded or disabled) keeps its grant: revoking it
+ * would cut that account off, which is the explicit "revoke connection" act.
+ * The caller holds the connection's row lock (`lockAccountWithConnection`).
+ */
+async function revokeOrphanedConnection(
+  tx: Bun.SQL,
+  store: SecretStorePort,
+  tenantId: string,
+  accountId: string,
+  connectionId: string | null
+): Promise<boolean> {
+  if (!connectionId) return false;
+
+  const siblings = (await tx`
+    SELECT 1 FROM awcms_channel_accounts
+    WHERE tenant_id = ${tenantId} AND connection_id = ${connectionId}
+      AND id <> ${accountId} AND deleted_at IS NULL AND status <> 'revoked'
+    LIMIT 1
+  `) as unknown[];
+
+  if (siblings.length > 0) return false;
+
+  const revoked = await revokeConnection(tx, store, tenantId, connectionId);
+
+  return revoked.outcome === "revoked";
+}
+
 export type DisconnectOutcome =
-  | { outcome: "disconnected"; account: AccountView; credentialErased: boolean }
+  | {
+      outcome: "disconnected";
+      account: AccountView;
+      credentialErased: boolean;
+      connectionRevoked: boolean;
+    }
   | { outcome: "not_found" }
   | { outcome: "refused"; code: "ACCOUNT_STATE_INVALID" };
 
 /**
  * Disconnect: the account becomes `revoked`, its OWN credential is erased, its
  * webhook subscriptions are revoked, and every later capability check fails on
- * the status. Capability rows are kept as history; they cannot be used again.
- * Idempotent in effect (a second call is `ACCOUNT_STATE_INVALID`).
+ * the status. When it was the last live account on its OAuth connection, that
+ * connection is revoked as well and its token ciphertexts deleted
+ * (`connectionRevoked`; the #1145 credential-path review, MEDIUM-4). Capability
+ * rows are kept as history; they cannot be used again. Idempotent in effect (a
+ * second call is `ACCOUNT_STATE_INVALID`).
  */
 export async function disconnectAccount(
   tx: Bun.SQL,
@@ -857,9 +1059,7 @@ export async function disconnectAccount(
   actorTenantUserId: string,
   accountId: string
 ): Promise<DisconnectOutcome> {
-  const account = await fetchAccountRecord(tx, tenantId, accountId, {
-    lock: true
-  });
+  const account = await lockAccountWithConnection(tx, tenantId, accountId);
 
   if (!account) return { outcome: "not_found" };
   if (account.status === "revoked") {
@@ -883,24 +1083,37 @@ export async function disconnectAccount(
     account.secretId
   );
 
+  const connectionRevoked = await revokeOrphanedConnection(
+    tx,
+    store,
+    tenantId,
+    accountId,
+    account.connectionId
+  );
   const refreshed = await fetchAccountRecord(tx, tenantId, accountId);
 
   return {
     outcome: "disconnected",
     account: toPublicAccount(refreshed!),
-    credentialErased: account.secretId !== null
+    credentialErased: account.secretId !== null || connectionRevoked,
+    connectionRevoked
   };
 }
 
 export type DeleteOutcome =
-  | { outcome: "deleted" }
+  | { outcome: "deleted"; connectionRevoked: boolean }
   | { outcome: "not_found" }
   | {
       outcome: "refused";
       code: "ACCOUNT_STATE_INVALID" | "HAS_CHILD_ACCOUNTS";
     };
 
-/** Soft delete. Only an account that is not serving traffic can be deleted, and never one that still has live children. */
+/**
+ * Soft delete. Only an account that is not serving traffic can be deleted, and
+ * never one that still has live children. A deleted account that was the last
+ * live one on its OAuth connection takes the connection's grant with it
+ * (`connectionRevoked`), exactly as a disconnect does (MEDIUM-4).
+ */
 export async function deleteAccount(
   tx: Bun.SQL,
   store: SecretStorePort,
@@ -908,9 +1121,7 @@ export async function deleteAccount(
   actorTenantUserId: string,
   accountId: string
 ): Promise<DeleteOutcome> {
-  const account = await fetchAccountRecord(tx, tenantId, accountId, {
-    lock: true
-  });
+  const account = await lockAccountWithConnection(tx, tenantId, accountId);
 
   if (!account) return { outcome: "not_found" };
   if (account.status === "connected" || account.status === "degraded") {
@@ -945,7 +1156,15 @@ export async function deleteAccount(
     WHERE tenant_id = ${tenantId} AND id = ${accountId}
   `;
 
-  return { outcome: "deleted" };
+  const connectionRevoked = await revokeOrphanedConnection(
+    tx,
+    store,
+    tenantId,
+    accountId,
+    account.connectionId
+  );
+
+  return { outcome: "deleted", connectionRevoked };
 }
 
 export const CLAIM_RELEASED_REASON_CODE = "CLAIM_RELEASED_BY_PLATFORM";
@@ -1303,20 +1522,43 @@ function toAssignment(row: AssignmentRow): AssignmentView {
   };
 }
 
+export type ListAssignmentsResult =
+  | { ok: true; items: AssignmentView[]; nextCursor: string | null }
+  | { ok: false; code: "INVALID_CURSOR" };
+
+/** Oldest first, keyset-paginated (#1215 N3: was `LIMIT 200` with no way past it). */
 export async function listAssignments(
   tx: Bun.SQL,
   tenantId: string,
-  accountId: string
-): Promise<AssignmentView[]> {
+  accountId: string,
+  query: { limit: number; cursor: string | null }
+): Promise<ListAssignmentsResult> {
+  const cursor = query.cursor ? decodeKeysetCursor(query.cursor) : null;
+
+  if (query.cursor && !cursor) return { ok: false, code: "INVALID_CURSOR" };
+
   const rows = (await tx`
-    SELECT id, account_id, tenant_user_id, kind, created_at
+    SELECT id, account_id, tenant_user_id, kind, created_at,
+           ${tx.unsafe(keysetCursorCreatedAtSql())} AS created_at_cursor
     FROM awcms_channel_account_assignments
     WHERE tenant_id = ${tenantId} AND account_id = ${accountId}
+      AND (${cursor?.createdAt ?? null}::timestamptz IS NULL
+           OR (created_at, id) >
+              (${cursor?.createdAt ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
     ORDER BY created_at, id
-    LIMIT 200
-  `) as AssignmentRow[];
+    LIMIT ${query.limit + 1}
+  `) as (AssignmentRow & { created_at_cursor: string })[];
+  const page = rows.slice(0, query.limit);
+  const last = page[page.length - 1];
 
-  return rows.map(toAssignment);
+  return {
+    ok: true,
+    items: page.map(toAssignment),
+    nextCursor:
+      rows.length > query.limit && last
+        ? encodeKeysetCursor(last.created_at_cursor, last.id)
+        : null
+  };
 }
 
 export type AssignOutcome =

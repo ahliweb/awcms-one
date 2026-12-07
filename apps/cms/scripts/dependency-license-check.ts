@@ -117,30 +117,59 @@ export function parseJsonc(text: string): unknown {
   return JSON.parse(out);
 }
 
-/** Direct dependencies of the root workspace (`workspaces[""]`), all kinds. */
+/**
+ * Direct dependencies of EVERY workspace in the lock (`workspaces.*`, the root
+ * `""` included), all kinds. A workspace root whose own entry is empty (the
+ * downstream layout: the real dependencies live in `apps/*`) would otherwise
+ * yield nothing and let the gate pass without reading a license. `workspace:`
+ * links are internal packages, not third-party ones, and are skipped.
+ */
 export function parseRootDependencies(text: string): string[] {
   const parsed = parseJsonc(text) as {
     workspaces?: Record<string, Record<string, unknown>>;
   };
-  const root = parsed.workspaces?.[""] ?? {};
   const names = new Set<string>();
 
-  for (const field of [
-    "dependencies",
-    "devDependencies",
-    "optionalDependencies",
-    "peerDependencies"
-  ]) {
-    const group = root[field];
+  for (const workspace of Object.values(parsed.workspaces ?? {})) {
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies"
+    ]) {
+      const group = workspace?.[field];
 
-    if (group && typeof group === "object") {
-      for (const name of Object.keys(group)) {
-        names.add(name);
+      if (group && typeof group === "object") {
+        for (const [name, range] of Object.entries(group)) {
+          if (typeof range === "string" && range.startsWith("workspace:")) {
+            continue;
+          }
+
+          names.add(name);
+        }
       }
     }
   }
 
   return [...names].sort();
+}
+
+/**
+ * Directory under `node_modules/.bun/` (Bun's isolated linker store) holding
+ * `name@version`: `<name with "/" as "+">@<version>` with an optional
+ * `+<peer hash>` suffix. Exact version match, so `1.0.1` never picks `1.0.10`.
+ */
+export function findStoreDir(
+  entries: readonly string[],
+  name: string,
+  version: string
+): string | null {
+  const prefix = `${name.replace("/", "+")}@${version}`;
+  const matches = entries
+    .filter((entry) => entry === prefix || entry.startsWith(`${prefix}+`))
+    .sort();
+
+  return matches[0] ?? null;
 }
 
 export function parseBunLock(text: string): LockPackage[] {
@@ -509,7 +538,14 @@ export function evaluateLicenses(input: {
   packages: readonly LockPackage[];
   /** Root workspace dependency names (see `parseRootDependencies`). */
   rootDependencies: readonly string[];
-  readPackageJson: (installPath: string) => unknown | undefined;
+  /**
+   * `pkg` lets an isolated-linker store resolve by name and version; the
+   * hoisted layout needs only `installPath`.
+   */
+  readPackageJson: (
+    installPath: string,
+    pkg: LockPackage
+  ) => unknown | undefined;
   allowed: readonly string[];
   exceptions: readonly LicenseException[];
   today: string;
@@ -524,7 +560,13 @@ export function evaluateLicenses(input: {
   const required = requiredReachable(input.packages, input.rootDependencies);
 
   for (const pkg of input.packages) {
-    const packageJson = input.readPackageJson(installPathOf(pkg.key));
+    // Internal workspace packages are the repository's own code, not a
+    // third-party dependency, and have no installed copy to read.
+    if (pkg.version.startsWith("workspace:")) {
+      continue;
+    }
+
+    const packageJson = input.readPackageJson(installPathOf(pkg.key), pkg);
     const installed = packageJson !== undefined;
     const license = installed ? declaredLicense(packageJson) : null;
 
@@ -625,7 +667,17 @@ export function evaluateLicenses(input: {
         `${exception.packageName} (${exception.license}): review date ${exception.reviewDate} has passed`
     );
 
+  // A gate that read nothing proved nothing: a wrong root or an unreadable
+  // layout must not look like a clean bill of health.
+  const nothingRead =
+    Object.keys(byLicense).length === 0
+      ? [
+          "no license could be read from any package (wrong --root, missing install, or an unsupported node_modules layout)"
+        ]
+      : [];
+
   const failures = [
+    ...nothingRead,
     ...violations.map((line) => `license outside the allow-list: ${line}`),
     ...unreadable.map((line) => `license UNKNOWN: ${line}`),
     ...staleExceptions.map((line) => `stale license exception: ${line}`),
@@ -863,53 +915,6 @@ async function loadPolicy(file: string | undefined): Promise<{
   };
 }
 
-/**
- * awcms-one local divergence (root AGENTS.md): Bun's ISOLATED linker, which this
- * workspace uses, installs only a package's direct dependencies under
- * `apps/cms/node_modules`; every other package lives once in the workspace
- * root's `node_modules/.bun/<name>@<version>[+<peer hash>]/node_modules/<name>`
- * store. Where the hoisted path of {@link installPathOf} does not exist, this
- * looks for the lock's exact `name@version` in the nearest enclosing store, so
- * the gate reads the real installed license instead of reporting every
- * transitive package as UNKNOWN. A package in neither place is still UNKNOWN.
- * Candidate to upstream (a downstream may also use `--root` at a hoisted tree).
- */
-export function findIsolatedStoreDir(start: string): string | null {
-  let dir = path.resolve(start);
-
-  for (;;) {
-    const candidate = path.join(dir, "node_modules", ".bun");
-
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-
-    const parent = path.dirname(dir);
-
-    if (parent === dir) {
-      return null;
-    }
-
-    dir = parent;
-  }
-}
-
-/** `@scope/name` is stored as `@scope+name`; a peer-hash suffix may follow the version. */
-export function isolatedStorePackageJson(
-  storeDir: string,
-  entries: readonly string[],
-  pkg: { name: string; version: string }
-): string | null {
-  const stem = `${pkg.name.replace("/", "+")}@${pkg.version}`;
-  const entry = entries.find(
-    (candidate) => candidate === stem || candidate.startsWith(`${stem}+`)
-  );
-
-  return entry === undefined
-    ? null
-    : path.join(storeDir, entry, "node_modules", pkg.name, "package.json");
-}
-
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const root = path.resolve(argValue(args, "--root") ?? process.cwd());
@@ -925,27 +930,29 @@ async function main(): Promise<void> {
   const packages = parseBunLock(lockText);
   const { allowed, exceptions } = await loadPolicy(argValue(args, "--policy"));
   const generatedAt = new Date().toISOString();
-
-  const storeDir = findIsolatedStoreDir(root);
-  const storeEntries = storeDir === null ? [] : readdirSync(storeDir);
-  const byInstallPath = new Map(
-    packages.map((pkg) => [installPathOf(pkg.key), pkg] as const)
-  );
+  const storeRoot = path.join(root, "node_modules", ".bun");
+  const storeEntries = existsSync(storeRoot) ? readdirSync(storeRoot) : [];
 
   const report = evaluateLicenses({
     packages,
     rootDependencies: parseRootDependencies(lockText),
-    readPackageJson: (installPath) => {
+    readPackageJson: (installPath, pkg) => {
       const hoisted = path.join(root, installPath, "package.json");
-      const pkg = byInstallPath.get(installPath);
-      const file = existsSync(hoisted)
-        ? hoisted
-        : storeDir !== null && pkg !== undefined
-          ? isolatedStorePackageJson(storeDir, storeEntries, pkg)
-          : null;
 
-      return file !== null && existsSync(file)
-        ? (JSON.parse(readFileSync(file, "utf8")) as unknown)
+      if (existsSync(hoisted)) {
+        return JSON.parse(readFileSync(hoisted, "utf8")) as unknown;
+      }
+
+      // Isolated linker: only direct dependencies are linked at
+      // node_modules/<name>; the rest live in the .bun store.
+      const dir = findStoreDir(storeEntries, pkg.name, pkg.version);
+      const stored =
+        dir === null
+          ? null
+          : path.join(storeRoot, dir, "node_modules", pkg.name, "package.json");
+
+      return stored !== null && existsSync(stored)
+        ? (JSON.parse(readFileSync(stored, "utf8")) as unknown)
         : undefined;
     },
     allowed,

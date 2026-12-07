@@ -96,6 +96,7 @@ describe("fetchModuleJobs", () => {
         "bun run blog:publish:scheduled",
         "bun run booking:holds:expire",
         "bun run booking:reminders:dispatch",
+        "bun run channel-accounts:oauth-state:sweep",
         "bun run channel-accounts:secrets:rekey",
         "bun run comments:retention",
         // Issue #114 (awcms-one epic #33): the campaign claim/page/finalize drain.
@@ -126,6 +127,7 @@ describe("fetchModuleJobs", () => {
         "bun run config:validate",
         // Issue #1165 (ADR-0159): escalations and staff notices of crm_follow_up.
         "bun run crm-follow-up:dispatch",
+        "bun run crm-follow-up:retention:purge",
         "bun run data-lifecycle:archive-purge",
         "bun run domain-events:deliveries:purge",
         "bun run domain-events:dispatch",
@@ -159,6 +161,8 @@ describe("fetchModuleJobs", () => {
         "bun run site-search:reconcile",
         "bun run social-publishing:dispatch",
         "bun run social-publishing:retention:purge",
+        "bun run social-publishing:token-exchange",
+        "bun run social-publishing:token-refresh",
         "bun run sync:objects:dispatch",
         "bun run sync:objects:purge",
         "bun run telegram:chat:rekey",

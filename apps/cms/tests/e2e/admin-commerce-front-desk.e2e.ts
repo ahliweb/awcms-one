@@ -1,3 +1,4 @@
+// @e2e-wave: write
 /**
  * The cashier / front-desk tab of `/admin/commerce-pos` in a real browser, with
  * real data, by KEYBOARD (Issue #388, `docs/booking-ux-flows.md` section 5,

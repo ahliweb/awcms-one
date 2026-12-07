@@ -1,5 +1,7 @@
 import { defineModule } from "../_shared/module-contract";
+import { PUBLIC_FORM_NAMES } from "../_shared/public-form-names";
 import { turnstileChallengeProvider } from "./infrastructure/turnstile-challenge-provider";
+import { PLATFORM_SECTION_ACCESS } from "../_shared/platform-sidebar-sections";
 
 export const identityAccessModule = defineModule({
   key: "identity_access",
@@ -13,6 +15,21 @@ export const identityAccessModule = defineModule({
   // public-form challenge seam. Off unless TURNSTILE_ENABLED=true on the
   // full-online profile.
   publicFormChallengeProviders: [turnstileChallengeProvider],
+  // The pre-session forms this module owns (Issue #1353). Names come from the
+  // dependency-free `_shared/public-form-names` (a descriptor must stay out of
+  // reach of the web-only Turnstile secret).
+  publicFormChallengeForms: [
+    { formName: PUBLIC_FORM_NAMES.login, routes: ["/api/v1/auth/login"] },
+    { formName: PUBLIC_FORM_NAMES.register, routes: ["/api/v1/auth/register"] },
+    {
+      formName: PUBLIC_FORM_NAMES.passwordReset,
+      routes: ["/api/v1/auth/password/forgot", "/api/v1/auth/password/reset"]
+    },
+    {
+      formName: PUBLIC_FORM_NAMES.invitationAccept,
+      routes: ["/api/v1/auth/invitations/[token]/accept"]
+    }
+  ],
   api: {
     openApiPath: "openapi/modules/identity-access.openapi.yaml",
     basePath: "/api/v1/auth",
@@ -104,18 +121,24 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_users",
       path: "/admin/users",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 20,
       requiredPermission: "identity_access.access_control.read"
     },
     {
       labelKey: "admin.layout.nav_roles",
       path: "/admin/roles",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 21,
       requiredPermission: "identity_access.access_control.read"
     },
     {
       labelKey: "admin.layout.nav_abac_policies",
       path: "/admin/abac-policies",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 22,
       requiredPermission: "identity_access.access_control.read"
     },
@@ -128,6 +151,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_access_policies",
       path: "/admin/access-policies",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 23,
       requiredPermission: "identity_access.abac_policies.read"
     },
@@ -137,6 +162,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_user_groups",
       path: "/admin/user-groups",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       // 25, not 24: `nav_security` already holds 24, and two entries with the
       // same order leave the sidebar's sequence to whatever the sort happened
       // to do that build.
@@ -151,6 +178,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_registrations",
       path: "/admin/registrations",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       // 44, not 23: `nav_access_policies` holds 23, and 20–43 are all taken
       // across modules; two entries with the same order leave the sidebar's
       // sequence to whatever the sort happened to do that build.
@@ -163,6 +192,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_security",
       path: "/admin/security",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 24,
       requiredPermission: "identity_access.sso_policy.read"
     },
@@ -173,6 +204,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_partners",
       path: "/admin/partners",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 26,
       requiredPermission: "identity_access.partner_access.read"
     },
@@ -184,6 +217,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_machine_credentials",
       path: "/admin/machine-credentials",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 27,
       requiredPermission: "identity_access.machine_credentials.read"
     },
@@ -195,6 +230,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_invitations",
       path: "/admin/invitations",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 28,
       requiredPermission: "identity_access.invitations.read"
     },
@@ -208,6 +245,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_business_scope",
       path: "/admin/business-scope",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 29,
       requiredPermission: "identity_access.business_scope_assignments.read"
     },
@@ -221,6 +260,8 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_partner_registry",
       path: "/admin/partner-registry",
+      sectionLabelKey: PLATFORM_SECTION_ACCESS,
+      sectionScope: "shared",
       order: 35,
       requiredPermission: "identity_access.partner_registry.read"
     }
@@ -988,6 +1029,26 @@ export const identityAccessModule = defineModule({
       redactedColumns: ["challenge_token_hash"]
     },
     {
+      key: "identity_access.passkey_challenges",
+      tableName: "awcms_passkey_challenges",
+      ownerModuleKey: "identity_access",
+      // The tenant identity, not the principal: a tenant-scoped descriptor may
+      // not name the global principal (ADR-0094 Decision 1), which is why
+      // `sql/472` binds a challenge to the identity in the first place.
+      subjectColumns: [{ column: "identity_id", references: "identity" }],
+      exportable: false,
+      // NOT `hard_delete`, although nothing cites a challenge as evidence:
+      // `sql/472` withholds DELETE from `awcms_app` on purpose, so the process
+      // that issues and consumes challenges can never remove a consumed one
+      // (the record that keeps an insert-on-consume design replay-safe, A9).
+      // Retention (`awcms_worker`) deletes it within a day of expiry anyway;
+      // until then the identity it names is the anonymised one.
+      erasure: "severed_with_subject_row",
+      rationale:
+        "ADR-0168 S2b. One passkey ceremony attempt, valid for at most fifteen minutes and purged a day after it expires. Not exported for the reason an MFA challenge is not: it says nothing about the person that outlives the ceremony, and its digest is challenge material. Severed rather than deleted because the runtime holds no DELETE on it by design; the row names only the identity, which the erasure anonymises, and retention removes it within a day.",
+      redactedColumns: ["challenge_hash"]
+    },
+    {
       key: "identity_access.oidc_auth_requests",
       tableName: "awcms_oidc_auth_requests",
       ownerModuleKey: "identity_access",
@@ -1237,7 +1298,7 @@ export const identityAccessModule = defineModule({
       exportable: false,
       erasure: "retain_under_obligation",
       rationale:
-        "ADR-0087 — recovery codes for the factors above, global for the same reason and out of a per-tenant answer's reach for the same reason.",
+        "ADR-0087 + ADR-0168 A1 — recovery codes owned by the principal itself, independent of factor type; global for the same reason as the factors above and out of a per-tenant answer's reach for the same reason.",
       redactedColumns: ["code_hash"]
     },
     {
@@ -1250,6 +1311,19 @@ export const identityAccessModule = defineModule({
       erasure: "retain_under_obligation",
       rationale:
         "ADR-0095 — the human's UI locale and colour theme. Personal data (it is a statement about a person), and global for the reason ADR-0095 §\"Keputusan 1\" gives: the language someone reads is a property of them, not of one membership, and ADR-0088's tenant-selection screen renders before any tenant exists to scope it to. Held back from a per-tenant answer on the same boundary as the three rows above — a tenant that could erase this would silently change how the same human reads every OTHER tenant's admin, and one that could export it would be handing over a choice the person made to the platform rather than to them. The row is not, however, a secret: it holds no hash, token or address, so nothing here is redacted, and a platform-level request could answer it in full whenever ADR-0094's deliberate omission of one is revisited."
+    },
+
+    {
+      key: "identity_access.principal_passkeys",
+      tableName: "awcms_principal_passkeys",
+      ownerModuleKey: "identity_access",
+      tenantColumn: null,
+      subjectColumns: [{ column: "principal_id", references: "principal" }],
+      exportable: false,
+      erasure: "retain_under_obligation",
+      rationale:
+        "ADR-0168 S2b — passkeys belong to the global principal, like the MFA factors above, and for the same reason sit outside a per-tenant answer: a tenant that could delete them could lock a person out of every other tenant, and a revoked row is kept so its credential id can never be attached to anyone again. The label a person typed is personal data; the public key is not a secret but never leaves the store. What an erasure may keep (only a credential-id digest, K16 Low) needs the platform-level request ADR-0094 deliberately does not create.",
+      redactedColumns: ["credential_id", "public_key"]
     },
 
     // ---- Reaching nobody ---------------------------------------------------
@@ -1339,6 +1413,63 @@ export const identityAccessModule = defineModule({
     }
   ],
   dataLifecycle: [
+    /**
+     * `awcms_public_form_challenge_burns` (sql/470) — Issue #1524, the shared
+     * single-use ledger of the public-form challenge seam. GLOBAL (no tenant,
+     * no RLS: it holds only a hash of a single-use token) and DELEGATED: the
+     * sweep is not a cron job but the seam's own bounded sweep, run after every
+     * successful claim (`sweepExpiredPublicFormChallengeBurns`), so the table
+     * stays within its live window plus one batch even on a deployment that
+     * schedules nothing. The generic engine skips global-scope descriptors, and
+     * it would delete by age alone, which is not what this table needs anyway.
+     */
+    {
+      key: "identity_access.public_form_challenge_burns",
+      tableName: "awcms_public_form_challenge_burns",
+      ownerModuleKey: "identity_access",
+      scope: "global",
+      cursorColumn: "expires_at",
+      retentionClass: "operational_queue",
+      retentionMinDays: 1,
+      retentionMaxDays: 7,
+      defaultRetentionDays: 1,
+      partition: {
+        eligible: false,
+        rationale:
+          "At most one row per presented challenge token on a provider that opts into the ledger, deleted by the seam's own sweep minutes after it expires (15 minutes): the live set is a quarter-hour of rate-limited pre-session traffic, nowhere near the volume partitioning exists for."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "A burned token is a one-way hash of a single-use value that expires in minutes. There is nothing to recover from it and nothing worth a second, longer-lived copy."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "No status to transition to and nothing to anonymize: the row is a hash and two instants. A database trigger refuses to delete a row before its expiry, so the sweep can only remove burns that no longer protect anything."
+      },
+      legalHold: {
+        applicable: false,
+        precedence: "not_applicable"
+      },
+      requiredIndexes: [
+        {
+          columns: ["expires_at"],
+          purpose:
+            "awcms_public_form_challenge_burns_expires_idx (sql/470) — the sweep's own path (WHERE expires_at <= now() ORDER BY expires_at LIMIT n), so it reads only the expired prefix."
+        }
+      ],
+      batchLimit: 50,
+      backupRestoreNotes:
+        "Included in ordinary full-database backup/restore; no standalone archive artifact exists. A restore can bring back burns that are past their expiry: the next claim's sweep removes them. A restored live burn keeps refusing its token, which is the safe direction.",
+      executionMode: "delegated",
+      existingAdopter: {
+        purgeFunctionRef:
+          "src/lib/security/public-form-challenge-ledger.ts#sweepExpiredPublicFormChallengeBurns",
+        description:
+          "Deletes burns past their expiry, oldest first, in batches of 50, after every successful claim. No scheduled job: the sweep runs on the request path that grows the table, and a sweep failure is logged at warning, never silent."
+      }
+    },
     {
       key: "identity_access.password_reset_tokens",
       tableName: "awcms_password_reset_tokens",
@@ -1378,6 +1509,57 @@ export const identityAccessModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact exists (archive.archivable is false above). Restoring an old backup can revive tokens that were already expired at backup time — they stay unusable, because expiry is evaluated against the clock, not against a flag.",
+      executionMode: "generic"
+    },
+    /**
+     * `awcms_passkey_challenges` (sql/472, ADR-0168 S2b, A9). `generic` on
+     * `expires_at`: a challenge has no status worth keeping once its window has
+     * closed. The one-day FLOOR is a security property, not a convenience: it
+     * is far above the fifteen-minute TTL ceiling `sql/472` enforces at INSERT,
+     * so a digest always outlives the window in which it could be presented —
+     * which is what keeps an insert-on-consume design (A9) replay-safe. The
+     * floor rests on `expires_at`, which the guard trigger makes immutable
+     * after INSERT, and the purging role can write nothing but DELETE.
+     */
+    {
+      key: "identity_access.passkey_challenges",
+      tableName: "awcms_passkey_challenges",
+      ownerModuleKey: "identity_access",
+      scope: "tenant",
+      cursorColumn: "expires_at",
+      retentionClass: "operational_queue",
+      retentionMinDays: 1,
+      retentionMaxDays: 30,
+      defaultRetentionDays: 1,
+      partition: {
+        eligible: false,
+        rationale:
+          "One row per passkey ceremony a signed-in person starts — bounded by people and their gestures, purged within a day — nowhere near the volume profile partitioning exists for."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "A spent or expired challenge digest is not a business record, and the raw challenge was never stored. The ceremony's outcome is an audit event; archiving the digest would preserve challenge material for nobody."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "`consumed_at` already records the one state change a challenge has, and there is nothing to anonymize: the only identifying column is the identity FK the identity tables hold anyway."
+      },
+      legalHold: {
+        applicable: false,
+        precedence: "not_applicable"
+      },
+      requiredIndexes: [
+        {
+          columns: ["tenant_id", "expires_at"],
+          purpose:
+            "awcms_passkey_challenges_tenant_expires_idx (sql/472) — the engine's own cursor path (WHERE tenant_id = ? AND expires_at < ?), the `expires_at` index ADR-0168 A9 asks for."
+        }
+      ],
+      batchLimit: 5000,
+      backupRestoreNotes:
+        "Included in ordinary full-database backup/restore; no standalone archive artifact exists (archive.archivable is false above). A restored backup can revive challenges that had not expired at backup time — harmless: the guard trigger refuses to consume one whose `expires_at` has passed, against the database clock.",
       executionMode: "generic"
     },
     /**

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:aabc35f2872a4c8684579c03638cb1dc22e09d67ccf6b732dfc8842b2b23a98a -->
+<!-- i18n-source-hash: sha256:909439a3bfa663f5fc8c9d7882eb9b7af45234bed4fd463281c81073ee366ad3 -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-193 target menjalankan berkas di `scripts/`; 70 di antaranya
+204 target menjalankan berkas di `scripts/`; 75 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -49,6 +49,8 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:docs:generate`                       | `api-docs-generate.ts`                         | —    |
 | `api:fixtures:check`                      | `api-contract-fixtures.ts`                     | ✅   |
 | `api:fixtures:generate`                   | `api-contract-fixtures.ts`                     | —    |
+| `api:session-free:check`                  | `api-session-free-generate.ts`                 | ✅   |
+| `api:session-free:generate`               | `api-session-free-generate.ts`                 | —    |
 | `api:spec:check`                          | `api-spec-check.ts`                            | ✅   |
 | `api:tenant-route:check`                  | `tenant-route-factory-check.ts`                | ✅   |
 | `asyncapi:provisional:check`              | `asyncapi-provisional-check.ts`                | ✅   |
@@ -71,6 +73,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `build:preview-overlay`                   | `build-preview-overlay.ts`                     | —    |
 | `build:preview-overlay:check`             | `build-preview-overlay.ts`                     | ✅   |
 | `changesets:policy:check`                 | `changeset-policy-check.ts`                    | —    |
+| `channel-accounts:oauth-state:sweep`      | `channel-accounts-oauth-state-sweep.ts`        | —    |
 | `channel-accounts:secrets:rekey`          | `channel-accounts-secrets-rekey.ts`            | —    |
 | `check:astro-frontmatter:check`           | `astro-frontmatter-typecheck.ts`               | ✅   |
 | `check:astro-scripts:check`               | `astro-script-typecheck.ts`                    | ✅   |
@@ -102,6 +105,9 @@ terjadwal, atau oleh workflow CI tertentu.
 | `contracts:omes:sync`                     | `sync-omes-contracts.ts`                       | —    |
 | `contracts:omes:sync:check`               | `sync-omes-contracts.ts`                       | ✅   |
 | `crm-follow-up:dispatch`                  | `crm-follow-up-dispatch.ts`                    | —    |
+| `crm-follow-up:retention:purge`           | `crm-follow-up-retention-purge.ts`             | —    |
+| `crm-leads:scope-impact:report`           | `crm-leads-scope-impact-report.ts`             | —    |
+| `crm-leads:scope:check`                   | `crm-leads-scope-check.ts`                     | ✅   |
 | `data-lifecycle:archive-purge`            | `data-lifecycle-archive-purge.ts`              | —    |
 | `data-lifecycle:registry:check`           | `data-lifecycle-registry-check.ts`             | ✅   |
 | `data-lifecycle:table-coverage:check`     | `data-lifecycle-table-coverage-check.ts`       | ✅   |
@@ -109,6 +115,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `database:capacity:check`                 | `database-capacity-check.ts`                   | —    |
 | `database:pgbouncer:verify`               | `database-pgbouncer-verify.ts`                 | —    |
 | `db:commerce:renumber`                    | `commerce-migrations-renumber.ts`              | —    |
+| `db:expected-privileges:check`            | `expected-privileges-check.ts`                 | ✅   |
 | `db:fk-index:check`                       | `db-fk-index-check.ts`                         | ✅   |
 | `db:function-search-path:check`           | `db-function-search-path-check.ts`             | ✅   |
 | `db:jsonb-binding:check`                  | `jsonb-binding-check.ts`                       | ✅   |
@@ -142,6 +149,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `family:conformance:check`                | `family-conformance-check.ts`                  | ✅   |
 | `form-drafts:purge`                       | `form-draft-purge.ts`                          | —    |
 | `graph:artifacts:check`                   | `graph-artifacts-check.ts`                     | —    |
+| `harness:hooks:check`                     | `harness-hooks-check.ts`                       | ✅   |
 | `hr-commission:intents:post`              | `hr-commission-intents-post.ts`                | —    |
 | `i18n:catalog:check`                      | `i18n-catalog-check.ts`                        | ✅   |
 | `i18n:compile`                            | `i18n-compile.ts`                              | —    |
@@ -199,6 +207,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `reporting:exports:dispatch`              | `reporting-exports-dispatch.ts`                | —    |
 | `reporting:projections:refresh`           | `reporting-projections-refresh.ts`             | —    |
 | `reporting:projections:registry:check`    | `reporting-projection-registry-check.ts`       | ✅   |
+| `runtime:singletons:check`                | `runtime-singletons-check.ts`                  | ✅   |
 | `scripts:inventory:check`                 | `scripts-inventory.ts`                         | ✅   |
 | `scripts:inventory:generate`              | `scripts-inventory.ts`                         | —    |
 | `security:readiness`                      | `security-readiness.ts`                        | —    |
@@ -209,6 +218,8 @@ terjadwal, atau oleh workflow CI tertentu.
 | `skills:check`                            | `skills-check.ts`                              | ✅   |
 | `social-publishing:dispatch`              | `social-publishing-dispatch.ts`                | —    |
 | `social-publishing:retention:purge`       | `social-publishing-retention-purge.ts`         | —    |
+| `social-publishing:token-exchange`        | `social-publishing-token-exchange.ts`          | —    |
+| `social-publishing:token-refresh`         | `social-publishing-token-refresh.ts`           | —    |
 | `subject-data:coverage:check`             | `subject-data-coverage-check.ts`               | ✅   |
 | `subject-data:registry:check`             | `subject-data-registry-check.ts`               | ✅   |
 | `sync:objects:dispatch`                   | `object-sync-dispatch.ts`                      | —    |
