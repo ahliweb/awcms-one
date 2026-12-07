@@ -2,6 +2,240 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
+## [0.23.0] — 2026-12-07
+
+### `compose.production.yaml` routes dedicated-role jobs to a role of their own
+
+Closes issue #609. Upstream's `apps/cms/ops/run-job.sh` classifies some scheduled targets as **dedicated-role jobs**: they connect as a database role of their own, through their own DSN variable with no fallback, and that runner withholds `DATABASE_URL`, `WORKER_DATABASE_URL` and `SETUP_DATABASE_URL` from them. This repository's compose wrapper read only the app-client block, so all three such targets ran in the `jobs` service, which holds the worker DSN as `DATABASE_URL`.
+
+- **New service `jobs-dedicated`** (profile `jobs-dedicated`, the same jobs image as `jobs` and `jobs-app`): it sets all three shared DSNs to the empty string, which is the compose equivalent of upstream's withholding — a compose service cannot remove a variable its `env_file` defines, and upstream's own `assertNoSharedLogins` trims before it compares, so a blank value is read as unset. Each job's own DSN arrives from the env file the service reads (the one an operator creates from `apps/cms/.env.example`), as it does under upstream's runner.
+- **`ops/run-job-compose.sh`** now reads the `dedicated-role jobs` block as well and routes a listed target there, before the app-client check. Membership is derived at run time, never hand-copied, so a dedicated-role target a future subtree sync adds is routed correctly with no change to the wrapper. It fails closed on a missing or garbled block of either kind and on a target listed in both (upstream cannot both require and withhold `DATABASE_URL`).
+- **Operators:** activating one of the three on the compose path is now correct. `payroll:catalog-boundary:job` would previously have exited 1 on every run once its DSN was set, because the worker login was in its environment; `social-publishing:dispatch` and `telegram-engagement:dispatch` would have run beside a broader credential than the role they were given. All three remain no-ops until switched on, so an unchanged deployment behaves exactly as before.
+- **One scope limit, deliberately not closed here:** `jobs-dedicated` reads that whole env file, so all three dedicated DSNs are visible to each of the three jobs. That is weaker than upstream's per-job `ops/awcms-jobs.env-scoped` and stronger than the shared login it replaces. Per-job scoping on compose would need a service per role plus a hand-maintained target-to-service map, which is the hand-copied list this wrapper exists to avoid; it is a separate decision, not a follow-up this change implies.
+- `tests/compose-produksi.test.mjs` pins the new service's shape, the routing of every generated-crontab target across all three classes, the **set** of dedicated-role scheduled targets (so a new one is reviewed deliberately), and each fail-closed path. `docs/deployment.md`, its mirror and `AGENTS.md` are updated in the same change.
+
+### A gateway session is asked about once more before it is expired
+
+Closes issue #567. Depends on #568 (the forward-only session status) and is merged after it.
+
+`commerce:payments:reconcile` expired every gateway session past its own `expires_at`, and the order with it, **without calling the provider at all**. Issue #113 said so in as many words — "expire sessions whose expires_at has passed regardless of fetchStatus result" — and that rule loses money in precisely the case the job exists for: the shopper paid in the last minute and the webhook that would have settled it was the one that got lost. Expiry destroys state, and the row is never looked at again, because the candidate query only ever matches `created`/`pending`. The captured payment then had no ledger fact anywhere and nothing told an operator.
+
+The same defect sat on the admin **"Cek status"** button, which an operator presses precisely when a payment is in doubt: past `expires_at` it answered `expired` without a single provider call.
+
+- **One last `fetchStatus` before expiry, on both paths**, with no transaction open like every other provider call in that file. A terminal provider fact (`paid`, `failed`, `refunded`) goes through the same `applyFetchedStatus` the webhook route and the step-2 poll use, so there is still exactly one status-mapped outcome however it was learned.
+- **Unknown is not `expired`** (ADR-0059 D2: "An unknown outcome is settled by reconciliation (`fetchStatus`, a verified webhook) or by a human"). When the probe cannot be completed — timeout, open breaker, non-2xx — the **session** is still expired, because a hosted-checkout page past its own expiry is dead and leaving it `pending` would hold the order's one live-session slot for ever, but the **order is left `pending_payment`**: its money claim is not destroyed on the strength of a question nobody answered. The order can obtain a new session, its own expiry job still reaches it on its own `expires_at`, and if the provider did capture the money, #568's forward-only rule admits `expired -> paid`, so a late webhook or a later poll still lands on the ledger. No new column and no second migration.
+- **`ReconcileTickResult.expiryProbeFailures`** is a field of its own, deliberately not folded into `fetchFailures`: that one means "a poll will be retried", this one means "a session was expired without the provider confirming it and its order was left for a human". The job prints them as separate lines, and a non-zero figure on an otherwise healthy provider is worth looking at.
+- **The decision is a pure function** (`domain/payment-expiry-decision.ts`) that quotes ADR-0059 D2 verbatim, so the rule has one home and a unit test can hold its table without a database. Both call sites reach expiry through one shared helper, so the batch tick and the admin action cannot drift.
+- **Three places that stated the old rule are corrected in the same change** — the reconcile file's own header, the candidate query's docblock, and the scheduled job's operator-facing description, plus both module READMEs. Each now says why the unconditional form is not a simplification to restore.
+- **Tests:** `K1` stops being a `RUN_KNOWN_DEFECTS` skip and becomes an ordinary regression test; `R3` pins the unknown-probe decision end to end (session expired, order still payable, a late webhook still credited once); `R4` and `R5` pin the admin path. `K1` was the last user of the `knownDefect` helper, so the helper and its `RUN_KNOWN_DEFECTS` note are gone.
+- **Operators:** a tick now makes one extra provider call per expiring session. The adapter's own timeout and circuit breaker already bound that, and an open breaker simply produces the unknown outcome above rather than a hang.
+
+### A gateway payment session's status only ever moves forward
+
+Closes issue #568. `applyVerifiedWebhookEvent` wrote the provider's reported status straight onto `awcms_commerce_payment_gateway_sessions`, with no predicate on the status the row already held. The replay guard (`UNIQUE (tenant_id, provider, event_key)`) stops the same event being applied twice; it says nothing about two **different** events arriving out of order, which a provider retry does routinely. A `pending` callback delivered after the `paid` one therefore demoted a settled session back to `pending`.
+
+No money moved — the payment-allocation ledger is idempotent on `source_key`, and `pending` is not an actionable order status — but the row then **claimed** the wrong thing, and three readers act on that claim: `fetchLiveSession` treats `pending` as a live session and refused the next balance session of a down-payment order with `session_in_progress` (a shopper who had paid their deposit could not pay the balance), the reconcile job re-polled a payment the provider had already settled, and the next tick past `expires_at` would have written `expired` over `paid`.
+
+- **The rule, as a rank** (new `apps/cms/src/modules/commerce/domain/payment-session-status.ts`, pure): `created` → `pending` → `expired` | `failed` → `paid` → `refunded`. A write to the **same** status stays allowed, because the replay guard is keyed on the event and a redelivery under a new key legitimately re-writes `paid` over `paid`; anything else must reach a strictly higher rank. `expired` and `failed` share a rank, so neither is rewritten as the other.
+- **`expired → paid` and `failed → paid` are deliberately allowed.** The provider can capture the money after this deployment has given up; the ledger records it as a late leg and the session row must say `paid` for whoever reconciles it. `paid → refunded` is the one exit from `paid`.
+- **`updateGatewaySessionStatus` enforces it as the `WHERE` predicate of its own `UPDATE`**, not as a read followed by a write, so a webhook racing the reconcile tick cannot read a stale status and then write over the winner's. A refused transition is a zero-row update, never an error: nothing is written — not the status, not `raw_status`, not `last_checked_at` — the `failed`/`expired` ledger resolution was already gated on the updated row so it does not run either, and the function now returns a verdict its callers can act on.
+- **The webhook route records a refusal in the audit trail** and otherwise proceeds unchanged: the payment event row still says the callback arrived, and the order logic below it is idempotent. The amount-mismatch branch takes the same treatment, so a badly-numbered terminal event cannot un-settle a session the provider has already paid.
+- **`sql/1026` is the database floor** — a second `BEFORE UPDATE` trigger carrying the same table, so a future writer, a bug, or an operator at a query console cannot demote a settled session either. It is a new trigger function rather than a re-issue of `sql/1025`'s on purpose: `CREATE OR REPLACE` replaces a function's `SET` clauses too, and `sql/1040` had pinned that function's `search_path`, so re-issuing it from a gap number would silently drop the pin on every already-migrated database while both the static gate (which folds files in migration order) and the DB-backed test (which runs on a fresh database) stayed green. Recorded in `AGENTS.md` and as an amendment to ADR-0037.
+- **Tests:** a pure unit test of the transition table, cell by cell, written out rather than derived. The two integration cases that reproduced this defect (`K2`, `K3`) stop being `knownDefect` skips and move beside the other webhook-reordering cases; `W3b` is renamed, because after this change there is no regression left for the reconcile tick to heal. One deposit test reached the reconcile job by forcing a paid session back to `pending`, which the new trigger refuses by design; it now reaches it through a genuinely pending balance session instead, with its own assertions unchanged.
+- **No API, contract, permission or configuration change**, and no behaviour change for a deployment whose provider never reorders a callback.
+
+### `local-ci/security` gains a per-ecosystem L1 layer, a verified OpenGrep signature and a Betterleaks pilot
+
+Closes issue #614. Applies the internal cross-portfolio standard DL-122 (layered security leg, on top of DL-098) to the leg ADR-0060 set up. The leg name and its status context stay `local-ci/security`, so branch protection does not change. [ADR-0062](docs/adr/0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.md) (Proposed; the owner accepts it) records the decisions.
+
+- **L1 layer.** `tools/ci/l1/` vendors the standard's pinned tool set (OSV-Scanner, zizmor, actionlint, hadolint, ShellCheck, Bandit, PHPStan, with cosign and slsa-verifier as verifiers). `tools/ci/lib/l1-layer.ts` runs it from `runners/security.ts` after `bun audit`, every step under a `stepBudgetMs` budget with a log in the evidence directory. It blocks on a new blocking finding (actionlint any, zizmor high, hadolint error, ShellCheck error, Bandit HIGH with confidence MEDIUM+, PHPStan error) and on an OSV critical or high advisory that already has a fix; exit 1 is a failed gate and exit 2 a tool error, and either fails the leg. Bandit and PHPStan are installed only when git tracks Python or PHP (neither today). The OSV snapshot is an intermediate removed in a `finally`. Adoption found no blocker (OSV 0), so **no baseline and no exception file is created**; both only shrink and no agent adds an entry to pass its own change.
+- **OpenGrep signature.** `ensureOpengrepCli` now verifies the release's `.sig` and `.cert` with the pinned cosign against the exact signer identity (`…/rolling-release.yml@refs/heads/main`, issuer GitHub Actions), transparency log checked. A rejected signature fails the leg closed and keeps the binary out of the cache; a cached binary is trusted only with a record bound to its sha256 and the pinned identity, otherwise it is verified in full and recorded. The decision is written to `opengrep-verification.log` in the evidence directory.
+- **Betterleaks pilot.** A directory scan with validation off and full redaction after the gates; the count is in the leg summary and a pilot failure never fails the leg. gitleaks stays the one secret gate.
+- **Operators of the CI server:** the leg now needs outbound network for the tool install, the Sigstore TUF CDN and Rekor, and the OSV snapshot (about 220 MB for npm), and it is longer than before; it was already a CI-server leg under the 60-second workstation limit. The CI server runs `ci:pr` with the runner code of the default branch, so the first run that includes this layer is after the merge.
+- **Template effect:** a repository created from this template inherits the layer with no baseline and no exceptions.
+- Tests: `tests/local-ci-opengrep.test.mjs` (the signature paths, with stand-ins for cosign and the signature files), `tests/local-ci-l1-layer.test.mjs` (the glue) and the vendored `tools/ci/l1/*.test.ts`. Four lines of the vendored files are allow-listed in `packages/gerbang/data-pribadi-allowlist.json` with a reason each (public release-signing identities and one synthetic test value). `AGENTS.md`, `README.md`, `SECURITY.md`, `docs/alur-kerja-pengembangan.md`, `docs/pengujian.md` and their Indonesian mirrors describe the leg as it now is.
+
+### Sync `apps/cms` to upstream awcms `c8beaf22` and pin Bun 1.4.5
+
+The embedded `apps/cms` subtree moves from upstream `ff876138` to `c8beaf22` (39 upstream commits, AWCMS v10.12.0 still), pulled with a merge commit, and the repository's Bun pin moves from 1.4.4 to 1.4.5. The two travel together because `apps/cms`'s own `packageManager` is upstream's (it moved in ahliweb/awcms#1549) and upstream's launch-manifest test requires the Bun that runs local CI to equal it. Upstream keeps 40 registered modules (41 here, with `commerce`) and ends at `sql/432`; no migration collides with this repo's `880`-`883` and `901`+ bands.
+
+- **Bun 1.4.5 everywhere it is pinned:** root `packageManager`, the `engines.bun` floor, `apps/storefront/Dockerfile`'s `ARG BUN_VERSION`, and (from upstream) `apps/cms`'s `packageManager` and production image base. A contributor or CI host on 1.4.4 is refused by the pin check until it installs 1.4.5. No dependency changed: `bun.lock` is byte-identical.
+- Upstream: a daily payroll catalog check under its own catalog-only database role (`sql/420`), the cross-process invalidation of the ABAC policy cache (`sql/432`), the claim of an external channel-account id on verification (`sql/416`), a realtime wake hint over LISTEN/NOTIFY that is off by default (`sql/418`), a fail-closed challenge seam for pre-session forms with Turnstile as its first provider, the contract-derived fixtures pack with its `api:fixtures:check` gate, a configurable Mailketing v2 auth scheme, the synthetic backup-restore drill, three admin screens (omnichannel assignee picker, `crm_follow_up` rule editor, website-engagement sources), and `CommissionAccrualPort` 2.0.0, whose returned record no longer carries `amount` and `employmentId`.
+- `commerce` needed no source change: it submits commissions through the intake port and reads no accrual record, declares no challenge provider, and writes none of the tables the new migrations put triggers on.
+- **Operators on the compose path:** `ops/run-job-compose.sh` does not yet route upstream's dedicated-role jobs (issue #609). There are three in the generated crontab: `payroll:catalog-boundary:job`, new with this sync, and `social-publishing:dispatch` and `telegram-engagement:dispatch`, which predate it (the `f476fdbb` sync). All three run in the `jobs` service, which holds a shared database login, and each is a clean no-op until switched on (the payroll check prints `SKIPPED (not activated)` while `PAYROLL_CATALOG_AUDIT_DATABASE_URL` is unset). Do not activate any of them on compose until #609 lands. See [`docs/deployment.md`](docs/deployment.md).
+- The storefront consumer contract fixture is re-frozen: upstream tightened two responses the storefront reads (`GET /api/v1/blog/posts`, `POST /api/v1/newsletter/subscribe`) by making fields required and swapping one `$ref` for an equivalent or stricter schema. Nothing the storefront reads was removed and no storefront source changed. The same tightening also reddened the stub-fixture gate `tests/fixture-skema-openapi.test.mjs`: `blog-posts.json` is a declared subset of the full-view post, and nine of the newly required feed fields are not among the eighteen the storefront's `RawPost` reads, so each is now named with its reason in `tests/support/fixture-skema-mapa.mjs`.
+- One upstream test gains an explicit 60 s timeout here (`payroll-mutation-masking-and-catalog-job-1095.test.ts`): its import-closure trace takes about 8 s with the commerce lineage.
+- One new generated divergent path: `apps/cms/fixtures/api-contract/contract-fixtures.json` is regenerated here because the bundled OpenAPI document carries the `commerce` operations.
+- The client asset budget rises to 574,500 B (measured 574,365 B) for upstream's four admin-side additions; `commerce` added no browser byte.
+- `AGENTS.md` (and its mirror) record the sync, the divergence verdicts and the lessons.
+
+### An order can still obtain a payment session after a lost acknowledgement
+
+Closes issue #569. Depends on **#568** (the forward-only session status, PR #616) and **#567** (the last look before expiry, PR #617), and is merged after both: #616, then #617, then this.
+
+`createGatewaySession` derives the provider attempt number from **stored** session rows (`countPriorAttempts`). A `createSession` call that succeeded at the provider but whose acknowledgement was lost stores nothing, so the attempt stayed where it was while the provider kept holding `${orderCode}-1`. Midtrans Snap refuses a repeated `order_id` ("order_id has already been taken"), so every retry was refused — **permanently**, not until some timeout. The order could never be paid by gateway again, and nothing told anyone why.
+
+The fix asks the provider which references it is already holding, before asking it for a new one. That needed a prerequisite, which is this change's first commit.
+
+#### Phase 1 — `fetchStatus` can say "there is no such transaction"
+
+A probe is only possible if "the provider has never seen this reference" is distinguishable from "the provider is holding it, unpaid". It was not, and which of the two the Midtrans adapter produced depended on a wire shape nobody here can confirm. Measured against a local stub with the real adapter:
+
+- on a real **HTTP 404**, `guardedFetch` recorded a circuit-breaker failure and threw — **five** ordinary first-time probes opened the circuit and took the gateway down for every shopper;
+- on an **HTTP 200 carrying `status_code: "404"`**, the absent `transaction_status` fell through `mapMidtransStatus`'s `default` and the adapter answered **`pending`**, identical to a transaction awaiting payment.
+
+Both shapes are now classified as `unknown_reference`, a member of the new `PaymentGatewayFetchedStatus`. It is deliberately **not** a member of `PaymentGatewayStatus`, which is the gateway session's own vocabulary (`sql/926`'s status CHECK) and the webhook's — "the provider never heard of this" is not a state a session row can hold. Widening only the fetch result is also what makes the compiler useful: every site that funnels a fetched status into a session or order decision has to say what it does with the new value, while the many places that merely construct a `{ status, raw }` pair keep compiling unchanged.
+
+A 404 also stops counting as a breaker failure — it is an answer, not an outage. The exemption is one explicit HTTP status on one call; every other non-2xx stays a failure, a 5xx still trips the breaker, and a timeout never reaches that branch. All three are pinned by tests.
+
+#### Phase 2 — the probe
+
+Before the create, the provider is asked about the reference this attempt would use, through a new **optional** port method `referenceFor(orderCode, attempt)`. `unknown_reference`, `expired` and `failed` mean the reference is free; `pending` means an orphan, so the next attempt is tried, bounded by `MAX_ORPHAN_PROBES`. An adapter that cannot name its reference in advance returns `null` and behaves exactly as before — which is also why it never had the defect: it mints a reference the provider has never seen on every call, so its create is never refused as a duplicate. The `log` adapter is that case (it folds the creation timestamp in); Midtrans is the deterministic one, and its `referenceFor` and `createSession` read the same single expression so they cannot drift.
+
+A probe the deployment cannot complete, or more orphans than the bound, answers `gateway_unavailable` **without advancing the attempt**: minting a new reference while the provider may still be holding the old one is how a shopper ends up with two live payment pages.
+
+**An orphan the provider reports `paid` or `refunded` refuses to create a session**, because offering a second payment page for an order that may already be paid is a worse defect than the one being fixed. The outcome is named `payment_awaiting_reconciliation` and the route answers `409 PAYMENT_AWAITING_RECONCILIATION` with the provider's reference, saying that a payment _appears_ to exist and awaits manual settlement. It deliberately claims no ledger fact: nothing in this deployment can credit that reference, because with no session row the webhook route answers `ignored` and the reconcile job has no row to scan. One audit entry carries the reference so an operator has a surface to work from. No money is written from a shopper's request path — that was never approved, and ADR-0059 D2 forbids guessing.
+
+- **Tests:** `A2c` stops being a `test.todo` and states the liveness property; `A2d` is new and covers the paid orphan including the audit row; `A2`'s second half is updated (the retry now succeeds by stepping to attempt 2 — its first half, that the lost acknowledgement persists nothing, is unchanged) and so is `A2b` (the retry no longer depends on the provider being idempotent on `order_id`). `T1`'s "no cross-tenant provider call" assertion is rephrased as "adds no call of its own", since a create now probes once. The fake provider gained `referenceFor` and answers `unknown_reference` for a reference it never minted.
+- **Operators:** one extra provider round trip per session create, inside the shopper's request. The adapter's existing timeout and breaker bound it, and a 404 no longer counts against the breaker.
+- No migration, no new permission, and no change for a deployment whose provider never loses an acknowledgement.
+
+### A declarative DNS manifest tool: `dns:plan`, `dns:check`, `dns:apply`
+
+Closes issue #537. A deployment's DNS records were created by hand in a provider's dashboard: nothing recorded what should exist, a change could not be reviewed before it was made, and drift went unseen. `tools/dns-manifest.ts` reads a checked-in JSON manifest (zones and records: type, name, content, TTL, proxy flag, comment), compares it with the provider's records and prints or applies the difference. Cloudflare is the only provider, behind a five-method interface (`tools/dns-manifest/provider.ts`) that is the tool's single network seam; the diff (`tools/dns-manifest/diff.ts`) is pure and knows no provider.
+
+- **Three new root scripts.** `bun run dns:plan -- --manifest <file>` prints create / update / delete / unchanged / conflict and changes nothing; `dns:check` is the same with exit code 1 on drift; `dns:apply` makes the changes after a typed confirmation (or `--yes`), and deletes only with the separate `--allow-delete`.
+- **A new environment variable, `DNS_MANIFEST_API_TOKEN`**, documented in the root `.env.example`. Unset or empty, the tool refuses to run (exit 2). It needs only the Zone / DNS / Edit permission when the manifest carries each zone's `zoneId`. It is scrubbed from every line the command prints, provider error bodies included.
+- **Ownership is explicit.** A record the tool writes carries `managed-by:dns-manifest` at the start of its comment. A record without that prefix is never updated, never deleted and never adopted; a manifest record it stands in the way of is reported as a conflict.
+- **The template ships an example only**, `tools/dns-manifest/manifest.example.json`, with RFC 2606 domains and documentation addresses. No real zone name is in this repository.
+- **What is not proven:** the tool is tested against an in-memory provider and an in-memory stand-in for Cloudflare's HTTP API. It has not been run against the real Cloudflare API, because this repository holds no DNS credential; the first run on a real zone should be a `dns:plan` that is read before any `dns:apply`.
+- No dependency is added: JSON for the manifest and Bun's own `fetch`. The guide is in [`docs/deployment.md`](docs/deployment.md) ("DNS records from a manifest") and its mirror.
+
+### New gate `audit:instruksi-agen` stops formatter padding from reaching agent instruction files
+
+Closes the gate half of issue #626. From 2026-11-30 every Opus 5.5 and Sonnet 5.5 request in this repository was refused before the model answered ("safeguards flagged this message", `[reasoning_extraction]`). The cause was formatter padding: one cell of a two-column table in `AGENTS.md` grew to about 10,600 characters, the Markdown formatter padded every row of that table to the same width, and the file that every request carries held runs of about 12,100 spaces and hyphens. The tables were turned into lists in the preceding commit; this change keeps the pattern from coming back.
+
+- **`bun run audit:instruksi-agen`** (`packages/gerbang/check-agent-instructions.mjs`, checks in `packages/gerbang/lib/instruksi-agen.mjs`) fails when a git-tracked agent-instruction file — `AGENTS*.md` and `CLAUDE*.md` outside `apps/cms/`, and root `.claude/**` markdown — holds a run of 500 or more identical filler characters (space, `-`, `=`, `_`, `.`) or a Markdown table cell longer than 300 characters (split on pipes that are not escaped). It reports `path:line`, the kind and the length, and never prints the run or the cell. `apps/cms/**` is skipped on purpose: it is the upstream subtree and is tracked there.
+- **Wiring:** a step of the `local-ci/check-toko` leg beside the other `audit:*` scripts (`tools/ci/runners/check.ts`). The trusted CI server runs `tools/ci` from `main`, so the step applies to PRs after this change is merged.
+- **Rule:** `AGENTS.md` (and its mirror) now states that long text does not go in a table cell, and lists the gate under "The gates" and in the Definition of Done. The prose that counted the root `audit:*` scripts is corrected to six.
+- `tests/check-agent-instructions.test.mjs` builds its padded and oversized inputs at run time in temporary git trees it removes afterwards, so no padded fixture is committed: a padded table fails, an over-long cell fails, an escaped pipe does not split a cell, a long list passes, the scope is pinned in both directions, and the current tree passes. `tests/standar-skrip.test.mjs` now covers the new gate's use of the shared reporter.
+
+### Research: controls for Hermes-assisted CRM in commerce (issue #590)
+
+`docs/openbot-hermes-reference-2026-11-25.md` moves to v0.2.0 so that issue #459 has a checked starting point instead of an assumption: which commerce actions an agent may only draft, and which are mutations that an authenticated staff member (or a verified provider event) performs. Research only; no code, dependency, ADR or gate status changes.
+
+- A draft versus mutation matrix, with the permission keys read in the source at `main` `73da2a40e` (upstream `c8beaf22`, AWCMS v10.12.0), and for each mutation whether it takes an `Idempotency-Key`, a step-up, a high-risk verb, a second person, and whether it can be undone.
+- The rule that `accepted`, `delivered` and `unknown` are three different states, and that a model must never be the reason a payment or refund is shown as settled.
+- A scoped correlation chain (customer message, draft, staff approval, provider send, receipt) with the data, retention and egress notes, and the ownership split of ADR-0024.
+- A synthetic test specification (Given/When/Then, no test code) for duplicate send and refund, same key with a different payload, provider timeout, a revoked staff grant, a tenant mismatch and malicious chat content.
+- OpenBot stays concept-only: no code, asset, skill or service is reused.
+
+### Research note: agentic engineering loop for the template (issue #629)
+
+Adds `docs/research/agentic-engineering-loop-2026-12-02.md` (with its Indonesian mirror) and its index rows. The note is a research proposal: how an agentic engineering loop maps onto the template's profiles, init and contract parity, a source and standards register with the verification status of each entry, and a synthetic pilot that was not run.
+
+No code, schema, workflow, test, dependency or deployment changed, and the note approves no gate. The "why" for a changeset anyway: it follows the precedent of the other research notes (#598, #601), so a later release note can point at where this question was first written down.
+
+### Commerce bounded-contexts research carries its audit (issue #601)
+
+The audit that issue #601 asks for existed only as a comment on the issue, while [`docs/research-commerce-bounded-contexts.md`](docs/research-commerce-bounded-contexts.md) still said it was "not done". A reader of the repository alone would have concluded the opposite of what was known, so the evidence now lives in the document (v0.3.0).
+
+- Re-pinned to `main` at `73da2a40e` and the `apps/cms` subtree at upstream `c8beaf22a8f4d6f0d05ab659a021399ca3ca25f8` (AWCMS v10.12.0); every count was measured again at that pin.
+- The evidence matrix is in the document: layer, HTTP adapter, route, migration, table and port counts, and the seams that are enforced today.
+- One list of fifteen logical contexts replaces the ten of v0.2.0, with file counts and the clusters it does not name.
+- One gap is stated (nothing verifies a boundary between contexts inside the module) with one proposal, a static check. It is proposed only: no gate, ADR or issue is created, and it needs the owner's approval.
+- One claim of the issue comment is corrected: `packages/kontrak` is not imported by `apps/cms`; the dependency runs one way.
+- No runtime, SQL, contract or gate change. ADR-0008 (one module) and ADR-0024 (the consumer owns its backend) stand.
+
+### Design-evidence research is complete in its document (issue #596)
+
+The evidence table, the per-artefact verdicts and the synthetic slice that issue #596 asks for were written as a comment on the issue, while [`docs/research-ai-assisted-design-evidence-2026-11-28.md`](docs/research-ai-assisted-design-evidence-2026-11-28.md) still handed that inspection back to the issue. They are now in the document (v0.3.0), checked again at `main` `73da2a40e`.
+
+- Evidence table: what exists (63 design tokens, 11 hand-written and 2 build-time stylesheets, the axe, overflow and profile gates), what is only proposed, and three N/A rows with reasons.
+- Verdicts: reuse the existing gates unchanged, propose a `DESIGN.md` narrative, defer a DTCG token file and a pixel baseline.
+- The synthetic slice is the `toko` product listing. Negative authorization is marked N/A there because the page is anonymous and its script uses no session; the issue comment had described a revoked customer session that this page never has.
+- The slice records the error state as it behaves today: a failed index request degrades to "no results".
+- A cost and ownership review is added: no new dependency and no recurring cost; the deferred items are not costed.
+- No product code, test, dependency or gate changes.
+
+### PostgreSQL 18.7
+
+Moves the PostgreSQL pin from `postgres:18.6` to `postgres:18.7` (same major) in `compose.yaml`, `compose.production.yaml`, `docker/backup/Dockerfile`, `ops/awcms-one-backup.crontab`, the `local-ci/check-cms` runner and the docs that name the current version. 18.7 (released 2026-11-12) is a large security release that also fixes index-corruption bugs ([release notes](https://www.postgresql.org/docs/release/18.7/)).
+
+- No dump/restore is needed from any 18.x. After upgrading a server that holds data, REINDEX btree indexes on unconstrained `bpchar` columns (not `char(n)`), REINDEX GIN indexes if corruption is suspected, and take a new full backup if incremental backups are used.
+- `apps/cms` is untouched: it is the upstream subtree and moves to 18.7 with the next `git subtree pull` (ahliweb/awcms carries the same change upstream).
+- `tests/deps-freshness.test.mjs` and `tests/bun-only-deployment-manifests.test.mjs` follow the new pin; the deps-freshness fixtures keep `postgres:18.4` on purpose.
+
+### The per-sync history moves out of AGENTS.md (issue #627)
+
+`AGENTS.md` and its Indonesian mirror are loaded into every agent request, and most of their size (about 168 KB and 178 KB) was one paragraph per `git subtree pull` sync. That history now lives in `docs/subtree-sync-log.md` (with its mirror), moved verbatim and newest first, so the working contract carries rules and not history.
+
+- `AGENTS.md` keeps every rule and divergence entry, the current sync as one line, a short rule for `client-asset-budget.ts` and a new "Lessons every sync applies" list that points into the log.
+- `docs/README.md` and its mirror index the new document; mirrors re-stamped with `bun run docs:i18n:stamp`.
+- No rule's meaning changes; no code, lockfile or `apps/cms` change.
+
+### CONTRIBUTING states the Bun 1.4.5 floor
+
+The root pin is already Bun 1.4.5 (`packageManager` `bun@1.4.5`, `engines.bun` `>=1.4.5`, `apps/storefront/Dockerfile` `ARG BUN_VERSION=1.4.5`), the latest stable release (19 November 2026). The setup step in `CONTRIBUTING.md` still said `bun --version # >= 1.3.0, per engines.bun`, a floor `engines.bun` no longer has, so a contributor following it could start on a Bun that every `local-ci/*` leg refuses.
+
+- `CONTRIBUTING.md` and its Indonesian mirror: `>= 1.3.0` → `>= 1.4.5`; mirror re-stamped with `bun run docs:i18n:stamp`.
+- No code, image, lockfile or `apps/cms` change.
+
+### A formal-document generator: `docs:formal:guide`, `docs:formal:sop`, `docs:formal:check`, `docs:formal:all`
+
+Closes issue #538. Operating documents for a deployed product (a user guide, SOPs) were written and exported by hand, drifted from the screens they describe and had no version history. `tools/dokumen-formal/` builds them as PDFs from structured content files and an organisation profile (name, unit, signatories, numbering, approvals), so the same content renders for different organisations and the result is reproducible.
+
+- **Four new root scripts.** `docs:formal:guide`, `docs:formal:sop` and `docs:formal:all` render PDFs with the Chromium Playwright provides, into a git-ignored `tools/dokumen-formal/out/` (generated PDFs are build artefacts, never committed); `docs:formal:check` needs no browser.
+- **A committed manifest.** `tools/dokumen-formal/manifest.json` records, per document and version, the sha256 of the inputs (content, profile, screenshots; renderer and CSS) and of the rendered HTML. `check` fails when content, profile or template changed without regenerating.
+- **Draft until approved, then frozen.** A document is a draft (watermark and header) unless the profile holds an approval entry for exactly that document and version, with the approver's name, the date and the hash of what was approved. Changing an approved version's content or the profile makes `check` and `generate` fail and tells the user to start a new version.
+- **Deterministic.** The stamped date is the content's own date; the creation date, modification date and document ID Chromium embeds are rewritten to values derived from it. Two runs gave identical bytes. `bun tools/dokumen-formal.ts determinism` repeats that check; the root `bun test` never launches a browser.
+- **One dependency entry, no new package.** `@playwright/test` `^1.64.0` (the range `apps/storefront` already uses) is now also a root dev dependency, so root tooling can import it; `bun.lock` gains one line and still holds one `playwright-core`. No existing version changed.
+- **The template ships a neutral sample only**, in `tools/dokumen-formal/contoh/`: a guide (draft) and an SOP (approved), with every name marked "(contoh)" and reserved example domains. `template:init` does not touch it.
+- **Screenshot capture is not implemented**; the `screenshots/<ref>.png` convention is the extension point, and a capture step must only target a disposable local environment.
+- The guide is in [`docs/dokumen-formal.md`](docs/dokumen-formal.md) and its mirror, indexed in `docs/README.md`, with a pointer in `docs/template.md`.
+
+### Gateway outage regression suite, build-profile non-leak check and the upstream adoption record (issue #566)
+
+The resilience work of ahliweb/awcms#1409 (single half-open probe) and #1410 (outcome taxonomy) had been in the tree since the `ff876138` sync, but nothing proved that `commerce`'s own provider clients obey the new breaker rule, and nothing recorded what is and is not adopted. This change adds the proof and the record. No runtime behaviour changes and nothing under `src/` was touched.
+
+- `apps/cms/tests/commerce-provider-outage.test.ts` (no database): for Midtrans, RajaOngkir, Fonnte and Meta, five 5xx answers, timeouts or connection errors open the breaker and the next call never reaches the wire; half-open admits exactly one concurrent caller; a failed probe re-opens; a 4xx about a WhatsApp message hands the probe back; an open breaker is never answered by another provider (WhatsApp, `log` payments, `log` rates).
+- `apps/cms/tests/integration/commerce-gateway-outage.integration.test.ts` (PostgreSQL, proven on the CI server): the legacy WhatsApp dispatcher under outage, consent and opt-out decisions unchanged by provider health in upstream mode, and courier lookups served from cache, never poisoning it.
+- `apps/storefront/tests/profil-commerce-isolation.test.ts`: the import closure of `berita` and `landing` reaches no shop module beyond seven pinned edges, and the flag-gated push routes are injected for `toko` only. The seven edges (five browser-side, two build-time) are a recorded finding: the shared header and layout mount shop scripts on every profile. They are pinned shrink-only; gating them is a separate storefront change.
+- `docs/gateway-resilience-adoption.md` (with its Indonesian mirror): the decision matrix. Upstream #1411 (fault injection, PR #1494) is NOT in the tree yet: the `c8beaf22` sync predates it, so it is recorded as no-go until the next subtree sync.
+
+### The twelve local-ci legs run on the trusted CI server
+
+`AGENTS.md` and `docs/alur-kerja-pengembangan.md` (with their Indonesian mirrors) used to say the `local-ci/*` legs run "on a contributor's own machine, or on AhliWeb's own trusted CI server", as if either host were equally fine. They now name the trusted CI server's runner as the expected host (issue #613), and state three consequences:
+
+- a work machine runs only the cheap gates (typecheck, the contract gates, the root audits, prettier, single unit-test files), and a full `ci:pr` there is a maintainer-recorded exception;
+- the runner takes `tools/ci/**` from the default branch, so a PR that changes a leg's runner does not exercise that change in its own run;
+- runs are serialised and the runner is shared, so PRs that are ready together go through one integration branch.
+
+No code, gate or branch-protection change.
+
+### Research: readiness verification for the intelligence reference (issue #598)
+
+`docs/research/independent-intelligence-reference-2026-11-28.md` moves to v1.4.0 with an addendum that checks the acceptance criteria of #598 against `main` at `fc60c2c2e`: a fit and gap list per `SITE_PROFILE`, the static-build privacy findings (including that no gate scans the built output for a build token), how a mock contract and regression would cover all profiles, `template:init` and the local-CI legs, the status of the licence register (nothing admitted, nothing pinned), and a recommendation register with status, owner, dependencies, rollback and monitoring.
+
+Research only: no code, schema, test, dependency, ADR or gate status changed, and UAT stays in consumer repositories.
+
+### local-ci/security: the vendored rule set is mandatory, whole and hash-checked
+
+Brings `local-ci/security` up to the 2026-12-06 revision of the internal cross-portfolio standard for the security leg (issue #643). Before, the 203 vendored OpenGrep rules were compared with `tools/ci/sast/rules.lock` only by a unit test, so a leg run on a tree with a missing, altered or extra rule file would still hand the directory to the engine. Now the leg itself refuses.
+
+- The leg checks `tools/ci/sast/rules/` against `rules.lock` before it fetches or runs OpenGrep (`tools/ci/lib/sast-rules.ts`): exactly 203 JavaScript/TypeScript rules and the `LICENSE`, every sha256 equal, and nothing foreign (a fixture, a hand-written rule, a symlink). The nine `yaml/github-actions` rules are required only when the tree has workflows, which it does not (ADR-0021). The baseline generator makes the same check.
+- `rules.lock` changes format: a `# commit` header and, per file, a sha256 and the git blob id, both over content with CRLF normalised to LF (a CRLF checkout is not refused; any other change is). The blob ids are unchanged from the old lock, so the files are still byte-identical to upstream's. The lock is read from the checkout that runs the CI code, the directory checked is the tree under test.
+- `bun tools/ci/cli/sast-rules-lock.ts` checks by hand; `--write --commit <sha>` regenerates the lock after a deliberate bump and refuses anything but the complete set.
+- A rule that fails to load now fails the leg at any level the engine reports it (a "Rule parse error", a schema or YAML error, or any error about a rules-directory file), not only at level `error`.
+- `.gitattributes` marks `tools/ci/sast/rules/**` as `-text`.
+- No change to `tools/ci/security-baseline.json`. The dispatcher runs `tools/ci/**` from the default branch, so this change is first exercised by a run of `ci:pr` from the PR head the owner chooses to make, and then by the first run after merge.
+
+### The commerce WhatsApp legacy path is removed no later than v0.24.0 (ADR-0061)
+
+This release, v0.23.0, is the first minor release after v0.22.0, which shipped [ADR-0061](docs/adr/0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md). Under that ADR, the removal release for the commerce WhatsApp compatibility adapter and its legacy path ([#394](https://github.com/ahliweb/awcms-one/issues/394)) lands **no later than v0.24.0**, the next minor release. The aliases it introduces, and the migration that drops the two legacy tables, follow no later than v0.25.0.
+
+A derived product that still runs a tenant in `legacy` mode should plan its cutover to `upstream` mode (ADR-0047) before v0.24.0. Every end condition of ADR-0054 D2 stays in force, and `legacy` remains the default until the removal release. This release changes no code, schema or table for it.
+
 ## [0.22.0] — 2026-12-01
 
 ### The Bun-only gate now covers scripts, the storefront profiles and the queue workers (#469 residuals)
