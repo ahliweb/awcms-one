@@ -1,0 +1,60 @@
+{
+  "id": "order-fulfilment-sop",
+  "kind": "sop",
+  "title": "Order Fulfilment Procedure (contoh)",
+  "version": "1.0",
+  "date": "2026-01-10",
+  "purpose": "To make sure every paid order is packed, handed over and recorded in the same way, so that nothing is lost or sent twice.",
+  "scope": "Applies to every staff member who packs or hands over orders in the unit. It does not cover returns or refunds.",
+  "sections": [
+    {
+      "id": "responsibilities",
+      "title": "Responsibilities",
+      "landscape": true,
+      "table": {
+        "caption": "Who does what (R = responsible, A = accountable, I = informed)",
+        "columns": ["Activity", "Packer", "Shift lead", "Unit head"],
+        "rows": [
+          ["Pick and pack the order", "R", "A", "I"],
+          ["Check the parcel against the order", "R", "A", "I"],
+          ["Hand the parcel to the courier", "R", "A", "I"],
+          ["Record the hand-over", "R", "A", "I"],
+          ["Review exceptions weekly", "I", "R", "A"]
+        ]
+      }
+    },
+    {
+      "id": "procedure",
+      "title": "Procedure",
+      "steps": [
+        { "text": "Take the next paid order from the queue, oldest first." },
+        {
+          "text": "Pick each item and compare item and quantity with the order."
+        },
+        {
+          "text": "Pack the items and attach the address label printed from the order."
+        },
+        {
+          "text": "Hand the parcel to the courier and ask for the receipt number."
+        },
+        {
+          "text": "Enter the receipt number on the order and set its status to Shipped.",
+          "screenshot": {
+            "ref": "order-shipped",
+            "alt": "The order with its status set to Shipped (sample placeholder)"
+          }
+        }
+      ],
+      "notes": [
+        "If an item is missing, do not ship a partial order. Tell the shift lead and leave the order in the queue."
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Records",
+      "paragraphs": [
+        "The order status and the receipt number are the record of the hand-over. They are kept for as long as the unit keeps its order records."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Generated PDFs are build artefacts (issue #538): never committed. The
+# committed record of what was generated is manifest.json.
+out/

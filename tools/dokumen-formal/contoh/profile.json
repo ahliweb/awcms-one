@@ -1,0 +1,39 @@
+{
+  "organisation": {
+    "name": "Example Organisation (contoh)",
+    "unit": "Operations Unit (contoh)"
+  },
+  "numbering": {
+    "prefix": "EXM",
+    "documents": {
+      "order-handling-guide": 1,
+      "order-fulfilment-sop": 1
+    }
+  },
+  "signatories": [
+    {
+      "role": "Prepared by",
+      "name": "Example Preparer (contoh)",
+      "title": "Process Owner (contoh)"
+    },
+    {
+      "role": "Reviewed by",
+      "name": "Example Reviewer (contoh)",
+      "title": "Quality Lead (contoh)"
+    },
+    {
+      "role": "Approved by",
+      "name": "Example Approver (contoh)",
+      "title": "Unit Head (contoh)"
+    }
+  ],
+  "approvals": [
+    {
+      "document": "order-fulfilment-sop",
+      "version": "1.0",
+      "approver": "Example Approver (contoh)",
+      "date": "2026-01-15",
+      "inputHash": "7958a1bf188bf5d776253ada1411a101786b1c3f7ab4d93a39f1615361010a7f"
+    }
+  ]
+}
