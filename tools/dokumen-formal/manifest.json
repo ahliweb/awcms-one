@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "documents": [
+    {
+      "id": "order-fulfilment-sop",
+      "version": "1.0",
+      "status": "approved",
+      "contentHash": "7958a1bf188bf5d776253ada1411a101786b1c3f7ab4d93a39f1615361010a7f",
+      "templateHash": "f698b65bd627641b8852f7f9d796297723181234b1e0cc1dbb7aa196f24a690a",
+      "htmlSha256": "883f2d5de0c483846712bd2aaefec8aefb3fbc49636d28188dedf8902d485141"
+    },
+    {
+      "id": "order-handling-guide",
+      "version": "0.1",
+      "status": "draft",
+      "contentHash": "df0cb1de76acf90a42b1b84694e7338f5fc7a9855112938602fcd9e13d557b7e",
+      "templateHash": "f698b65bd627641b8852f7f9d796297723181234b1e0cc1dbb7aa196f24a690a",
+      "htmlSha256": "17ba5231f85904fdd87a932f06431fc70f9d8ab189cd65bbf339b8435d9a7f8a"
+    }
+  ]
+}

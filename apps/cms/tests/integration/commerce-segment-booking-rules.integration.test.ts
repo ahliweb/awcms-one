@@ -58,6 +58,245 @@ import {
   teardownIntegrationDatabase
 } from "./harness";
 
+/**
+ * Issue #608: per-statement deadlines of the M7 booking seeding. The slowest
+ * statement of a passing run (the links phase) takes about 13 s on a laptop
+ * and the CI server's integration suite runs about twice as slow, yet a stall
+ * seen there on 7 December 2026 (the loyalty-accounts phase, normally 1-2 s)
+ * was cancelled at 60 s, and the after-cancel snapshot showed nothing because
+ * the statement and its locks were already gone. The deadline is therefore
+ * 120 s: a stall that ends by itself must not be turned into a failure by the
+ * instrumentation, and the watchdog samples below (+20 s, +35 s, ...) capture
+ * the evidence while the statement runs, either way. Worst case against the
+ * 280 s test budget: about 60 s of earlier phases + 120 s for the stalled
+ * statement + 20 s of after-cancel diagnosis = about 200 s; the samples run
+ * concurrently with the statement and add nothing. The lock timeout stays
+ * shorter: no seeding statement should wait for a lock at all on a database
+ * nobody else uses, so a 30 s wait is a defect to name, not to absorb.
+ */
+const SEED_STATEMENT_TIMEOUT_MS = 120_000;
+const SEED_LOCK_TIMEOUT_MS = 30_000;
+/** First watchdog sample of a phase, then one every STALL_SAMPLE_EVERY_MS. */
+const STALL_SAMPLE_AFTER_MS = 20_000;
+const STALL_SAMPLE_EVERY_MS = 15_000;
+/** Samples per phase at most (+20 s ... +125 s covers the 120 s deadline). */
+const STALL_SAMPLE_MAX = 8;
+/** Deadline of each diagnostic query, so diagnosis can never hang the test. */
+const DIAGNOSTIC_STATEMENT_TIMEOUT_MS = 5_000;
+
+/**
+ * Prints, under the `[M7/booking]` prefix, what the database was doing when a
+ * seeding statement hit its deadline. Runs on a connection OTHER than the
+ * reserved seeding session, every query is bounded, and nothing here throws:
+ * a failed query is printed as such. Worst case 4 queries x 5 s = 20 s, so the
+ * deadline (60 s) plus diagnosis fits the 280 s budget with a wide margin even
+ * after the ~60 s the earlier phases take.
+ */
+async function diagnoseSeedStall(
+  pool: Bun.SQL,
+  label: string,
+  tables: string[],
+  seedPid: number
+): Promise<void> {
+  const emit = (name: string, rows: unknown): void => {
+    console.log(
+      `[M7/booking] stall diagnostics AFTER CANCEL (${label}) ${name}: ${JSON.stringify(rows)}`
+    );
+  };
+  const probe = async (
+    name: string,
+    query: (tx: Bun.TransactionSQL) => Promise<unknown>
+  ): Promise<void> => {
+    try {
+      const rows = await pool.begin(async (tx) => {
+        await tx.unsafe(
+          `SET LOCAL statement_timeout = ${DIAGNOSTIC_STATEMENT_TIMEOUT_MS}`
+        );
+        await tx.unsafe("SET LOCAL lock_timeout = 1000");
+        return query(tx);
+      });
+      emit(name, rows);
+    } catch (error) {
+      emit(
+        name,
+        `diagnostic query failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+  console.log(
+    `[M7/booking] stall diagnostics AFTER CANCEL (${label}): the statement is gone and its locks are released, so only table statistics are informative here; see the "stall sample" lines for what it was waiting on. Seeding backend pid ${seedPid}`
+  );
+  await probe(
+    "pg_stat_activity",
+    (tx) => tx`
+      SELECT pid, state, wait_event_type, wait_event, backend_type, xact_start,
+        left(query, 300) AS query
+      FROM pg_stat_activity
+      WHERE datname = current_database() OR backend_type LIKE 'autovacuum%'
+      ORDER BY pid
+    `
+  );
+  await probe(
+    "blocking_pids",
+    (tx) => tx`
+      SELECT ${seedPid}::int AS pid, pg_blocking_pids(${seedPid}::int) AS blocked_by
+    `
+  );
+  await probe(
+    "ungranted_locks",
+    (tx) => tx`
+      SELECT pid, locktype, mode, relation::regclass::text AS relation
+      FROM pg_locks WHERE NOT granted
+    `
+  );
+  await probe(
+    "table_stats",
+    (tx) => tx`
+      SELECT c.relname, c.reltuples, c.relpages, s.n_live_tup, s.last_analyze,
+        s.last_autoanalyze, s.seq_scan, s.seq_tup_read
+      FROM pg_class c
+      LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid
+      WHERE c.relname = ANY(${tx.array(tables, "text")}::text[])
+    `
+  );
+}
+
+/**
+ * Takes ONE sample of what the database is doing right now, from a connection
+ * other than the reserved seeding session. Every query is bounded (5 s
+ * statement, 1 s lock timeout) and a failure is printed, never thrown.
+ */
+async function sampleSeedStall(
+  pool: Bun.SQL,
+  label: string,
+  elapsedMs: number,
+  seedPid: number
+): Promise<void> {
+  const prefix = `[M7/booking] stall sample (${label}, +${elapsedMs})`;
+  const probe = async (
+    name: string,
+    query: (tx: Bun.TransactionSQL) => Promise<unknown>
+  ): Promise<void> => {
+    try {
+      const rows = await pool.begin(async (tx) => {
+        await tx.unsafe(
+          `SET LOCAL statement_timeout = ${DIAGNOSTIC_STATEMENT_TIMEOUT_MS}`
+        );
+        await tx.unsafe("SET LOCAL lock_timeout = 1000");
+        return query(tx);
+      });
+      console.log(`${prefix} ${name}: ${JSON.stringify(rows)}`);
+    } catch (error) {
+      console.log(
+        `${prefix} ${name}: sample query failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+  await probe(
+    "seeding_backend",
+    (tx) => tx`
+      SELECT pid, state, wait_event_type, wait_event,
+        now() - query_start AS query_age, now() - xact_start AS xact_age,
+        backend_xid::text AS backend_xid, backend_xmin::text AS backend_xmin
+      FROM pg_stat_activity WHERE pid = ${seedPid}::int
+    `
+  );
+  await probe(
+    "blockers",
+    (tx) => tx`
+      SELECT a.pid, a.state, a.wait_event_type, a.wait_event,
+        now() - a.xact_start AS xact_age, left(a.query, 200) AS query
+      FROM pg_stat_activity a
+      WHERE a.pid = ANY(pg_blocking_pids(${seedPid}::int))
+    `
+  );
+  await probe(
+    "ungranted_locks",
+    (tx) => tx`
+      SELECT pid, locktype, mode, relation::regclass::text AS relation
+      FROM pg_locks WHERE NOT granted
+    `
+  );
+  await probe(
+    "autovacuum_workers",
+    (tx) => tx`
+      SELECT pid, state, wait_event_type, wait_event,
+        now() - xact_start AS xact_age, left(query, 200) AS query
+      FROM pg_stat_activity WHERE backend_type LIKE 'autovacuum worker%'
+    `
+  );
+  // PostgreSQL 16+ has pg_stat_io and 17+ has pg_stat_checkpointer; both are
+  // plain counter views. A missing view only prints as a failed sample query.
+  await probe(
+    "pg_stat_io_totals",
+    (tx) => tx`
+      SELECT backend_type, sum(reads)::bigint AS reads,
+        sum(writes)::bigint AS writes, sum(fsyncs)::bigint AS fsyncs
+      FROM pg_stat_io GROUP BY backend_type
+      HAVING sum(reads) > 0 OR sum(writes) > 0
+      ORDER BY backend_type
+    `
+  );
+  await probe(
+    "pg_stat_checkpointer",
+    (tx) => tx`SELECT num_timed, num_requested, write_time, sync_time
+      FROM pg_stat_checkpointer`
+  );
+}
+
+/**
+ * Watchdog for the seeding statements: while a phase runs, samples the
+ * database from another connection after STALL_SAMPLE_AFTER_MS and then every
+ * STALL_SAMPLE_EVERY_MS, at most STALL_SAMPLE_MAX times per phase. `watch`
+ * (re)starts it for a phase and `stop` ends it; the timer is cleared at once
+ * on either, samples never overlap, and `stop` is called in the test's
+ * `finally`, so nothing outlives the statement or the test.
+ */
+function createStallWatchdog(
+  pool: Bun.SQL,
+  getSeedPid: () => number
+): { watch: (label: string) => void; stop: () => void } {
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const clear = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  const stop = (): void => {
+    generation += 1;
+    clear();
+  };
+  const watch = (label: string): void => {
+    stop();
+    const mine = generation;
+    const startedAt = performance.now();
+    let taken = 0;
+    const arm = (delayMs: number): void => {
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (mine !== generation) return;
+        taken += 1;
+        void sampleSeedStall(
+          pool,
+          label,
+          Math.round(performance.now() - startedAt),
+          getSeedPid()
+        )
+          .catch(() => undefined)
+          .finally(() => {
+            if (mine === generation && taken < STALL_SAMPLE_MAX) {
+              arm(STALL_SAMPLE_EVERY_MS);
+            }
+          });
+      }, delayMs);
+    };
+    arm(STALL_SAMPLE_AFTER_MS);
+  };
+  return { watch, stop };
+}
+
 const suite = integrationEnabled ? describe : describe.skip;
 
 const TENANT_A = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
@@ -983,10 +1222,55 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         phaseStartedAt = at;
       };
 
+      // Issue #608 (second step): the seeding is made self-diagnosing.
+      // 1. It runs on ONE reserved admin connection, so the temp table `bk`
+      //    and the per-session timeouts below live on the session that runs
+      //    every statement (the pool has four connections, and a temp table is
+      //    visible only to the session that created it).
+      // 2. Every statement is bounded by SEED_STATEMENT_TIMEOUT_MS and
+      //    SEED_LOCK_TIMEOUT_MS, so a stall ends as a named error long before
+      //    the 280 s test budget instead of as a silent budget expiry.
+      // 3. On SQLSTATE 57014 or 55P03 a snapshot is taken from a SEPARATE
+      //    connection BEFORE the error is rethrown (`diagnoseSeedStall`). It
+      //    runs AFTER the cancel, so it shows table statistics only: the CI
+      //    run of 7 December 2026 (loyalty-accounts phase, cancelled at 60 s)
+      //    showed the seeding backend idle and no locks, because the
+      //    statement was already gone. Hence step 5.
+      // 4. `bk` and the tables the links statements read are ANALYZEd before
+      //    the links phase, so a plan built on missing statistics (candidate 2
+      //    of the issue) is no longer possible; the post-seeding ANALYZE loop
+      //    stays.
+      // 5. A watchdog (`createStallWatchdog`) samples the database from a
+      //    separate connection WHILE a phase runs: at +20 s, then every 15 s,
+      //    at most 8 samples, as `[M7/booking] stall sample (<phase>, +<ms>)`
+      //    lines (seeding backend wait event, blockers, ungranted locks,
+      //    autovacuum workers, I/O and checkpoint counters). It is restarted
+      //    by each `step()` (so the +ms is the time since the phase began,
+      //    not since the statement) and always stopped in `finally`. The
+      //    statement deadline is 120 s so a slow-but-finishing statement is
+      //    not turned into a failure by the instrumentation.
       const scaffold = await seedScaffold(TENANT_A);
       phase("scaffold");
-      const admin = getAdminSql();
-      await admin`
+      const pool = getAdminSql();
+      const admin = await pool.reserve();
+      let totals: Record<string, number>[];
+      let seedStep = { label: "session-setup", tables: [] as string[] };
+      let seedPid = 0;
+      const watchdog = createStallWatchdog(pool, () => seedPid);
+      const step = (label: string, tables: string[]): void => {
+        seedStep = { label, tables };
+        watchdog.watch(label);
+      };
+      try {
+        await admin.unsafe(
+          `SET statement_timeout = ${SEED_STATEMENT_TIMEOUT_MS}`
+        );
+        await admin.unsafe(`SET lock_timeout = ${SEED_LOCK_TIMEOUT_MS}`);
+        seedPid = (
+          (await admin`SELECT pg_backend_pid() AS pid`) as { pid: number }[]
+        )[0]!.pid;
+        step("customers", ["awcms_commerce_customers"]);
+        await admin`
         INSERT INTO awcms_commerce_customers
           (tenant_id, name, phone, email, level, created_at)
         SELECT ${TENANT_A}, 'Perf ' || g, '+62877' || lpad(g::text, 9, '0'),
@@ -994,11 +1278,12 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           1 + (g % 4), now() - (g % 700) * interval '1 day'
         FROM generate_series(1, 100000) g
       `;
-      phase("customers");
-      // ~2.5 paid orders per customer on average, spread over two years (the
-      // same order world as the v1 M7 test, so the booking scans are added to
-      // an unchanged baseline).
-      await admin`
+        phase("customers");
+        // ~2.5 paid orders per customer on average, spread over two years (the
+        // same order world as the v1 M7 test, so the booking scans are added to
+        // an unchanged baseline).
+        step("orders", ["awcms_commerce_orders", "awcms_commerce_customers"]);
+        await admin`
         INSERT INTO awcms_commerce_orders
           (tenant_id, order_code, customer_id, status, payment_method,
            payment_status, shipping_method, subtotal, total, paid_at)
@@ -1011,26 +1296,29 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         CROSS JOIN generate_series(1, 5) n
         WHERE (c.rn + n) % 2 = 0
       `;
-      phase("orders");
-      await admin`
+        phase("orders");
+        step("customer-accounts", ["awcms_commerce_customer_accounts"]);
+        await admin`
         INSERT INTO awcms_commerce_customer_accounts
           (tenant_id, customer_id, email_normalized, history_from)
         SELECT tenant_id, id, email, now() - interval '300 days'
         FROM awcms_commerce_customers
         WHERE tenant_id = ${TENANT_A} AND email IS NOT NULL
       `;
-      phase("customer-accounts");
-      await admin`
+        phase("customer-accounts");
+        step("loyalty-accounts", ["awcms_commerce_loyalty_accounts"]);
+        await admin`
         INSERT INTO awcms_commerce_loyalty_accounts (tenant_id, customer_id, balance)
         SELECT tenant_id, id, (extract(epoch FROM created_at)::bigint % 1000)
         FROM awcms_commerce_customers
         WHERE tenant_id = ${TENANT_A} AND level IN (2, 3)
       `;
-      phase("loyalty-accounts");
+        phase("loyalty-accounts");
 
-      // Bookings: 60% of the customers have one or two (about 90,000 stays on
-      // 90,000 further orders), spread over the status mix a real tenant has.
-      await admin`
+        // Bookings: 60% of the customers have one or two (about 90,000 stays on
+        // 90,000 further orders), spread over the status mix a real tenant has.
+        step("booking-temp-table", ["awcms_commerce_customers"]);
+        await admin`
         CREATE TEMP TABLE bk AS
         SELECT c.id AS customer_id, c.rn, n,
           'BKPERF-' || c.rn || '-' || n AS order_code,
@@ -1048,8 +1336,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         CROSS JOIN generate_series(1, 2) n
         WHERE c.rn % 5 < 3 AND (n = 1 OR c.rn % 2 = 0)
       `;
-      phase("booking-temp-table");
-      await admin`
+        phase("booking-temp-table");
+        step("booking-orders", ["awcms_commerce_orders"]);
+        await admin`
         INSERT INTO awcms_commerce_orders
           (id, tenant_id, order_code, customer_id, status, payment_method,
            payment_status, shipping_method, subtotal, total, paid_at)
@@ -1058,32 +1347,47 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           now() - (arrival_days_ago + 10) * interval '1 day'
         FROM bk
       `;
-      phase("booking-orders");
-      await admin`
+        phase("booking-orders");
+        step("booking-order-items", ["awcms_commerce_order_items"]);
+        await admin`
         INSERT INTO awcms_commerce_order_items
           (id, tenant_id, order_id, product_id, name, unit_price, quantity, line_total)
         SELECT item_id, ${TENANT_A}, order_id, ${scaffold.productId}, 'Night',
           '500000.00', 1, '500000.00'
         FROM bk
       `;
-      phase("booking-order-items");
-      await admin`
+        phase("booking-order-items");
+        step("booking-reservations", ["awcms_booking_reservations"]);
+        await admin`
         INSERT INTO awcms_booking_reservations (id, tenant_id, status, starts_at, ends_at)
         SELECT reservation_id, ${TENANT_A}, 'confirmed',
           now() - arrival_days_ago * interval '1 day',
           now() - arrival_days_ago * interval '1 day' + interval '2 days'
         FROM bk
       `;
-      // Bulk load only: the state machine's per-row UPDATE guard is switched
-      // off while the final statuses are set in one statement, then back on.
-      await admin`ALTER TABLE awcms_booking_reservations DISABLE TRIGGER awcms_booking_reservations_update_guard`;
-      await admin`
+        // Bulk load only: the state machine's per-row UPDATE guard is switched
+        // off while the final statuses are set in one statement, then back on.
+        await admin`ALTER TABLE awcms_booking_reservations DISABLE TRIGGER awcms_booking_reservations_update_guard`;
+        await admin`
         UPDATE awcms_booking_reservations r SET status = bk.final_status
         FROM bk WHERE r.id = bk.reservation_id AND bk.final_status <> 'confirmed'
       `;
-      await admin`ALTER TABLE awcms_booking_reservations ENABLE TRIGGER awcms_booking_reservations_update_guard`;
-      phase("booking-reservations");
-      await admin`
+        await admin`ALTER TABLE awcms_booking_reservations ENABLE TRIGGER awcms_booking_reservations_update_guard`;
+        phase("booking-reservations");
+        // Fresh statistics for the two statements below: `bk` is a temp table
+        // (autovacuum never analyzes it) and the other tables were just
+        // bulk-loaded. Runs on the same session that owns `bk`.
+        step("analyze-before-links", ["awcms_booking_reservations"]);
+        await admin.unsafe("ANALYZE bk");
+        await admin.unsafe("ANALYZE awcms_booking_reservations");
+        await admin.unsafe("ANALYZE awcms_commerce_orders");
+        await admin.unsafe("ANALYZE awcms_commerce_order_items");
+        phase("analyze-before-links");
+        step("booking-reservation-links", [
+          "awcms_commerce_booking_reservation_links",
+          "awcms_booking_reservations"
+        ]);
+        await admin`
         INSERT INTO awcms_commerce_booking_reservation_links
           (id, tenant_id, order_id, order_item_id, reservation_id,
            offering_link_id, client_key, request_hash, status)
@@ -1092,12 +1396,16 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           'active'
         FROM bk
       `;
-      await admin`
+        await admin`
         UPDATE awcms_commerce_booking_reservation_links l SET status = 'released'
         FROM bk WHERE l.id = bk.link_id AND bk.final_status IN ('cancelled', 'no_show')
       `;
-      phase("booking-reservation-links");
-      await admin`
+        phase("booking-reservation-links");
+        step("booking-refund-decisions", [
+          "awcms_commerce_booking_refund_decisions",
+          "awcms_commerce_booking_reservation_links"
+        ]);
+        await admin`
         INSERT INTO awcms_commerce_booking_refund_decisions
           (tenant_id, order_id, reservation_link_id, trigger_kind, actor_kind,
            policy_source, hours_before_start, refundable_percent, amount_paid,
@@ -1111,30 +1419,57 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           now() - greatest(arrival_days_ago - 1, 0) * interval '1 day'
         FROM bk WHERE final_status IN ('cancelled', 'no_show')
       `;
-      phase("booking-refund-decisions");
-      for (const table of [
-        "awcms_commerce_customers",
-        "awcms_commerce_orders",
-        "awcms_commerce_customer_accounts",
-        "awcms_commerce_loyalty_accounts",
-        "awcms_booking_reservations",
-        "awcms_commerce_booking_reservation_links",
-        "awcms_commerce_booking_refund_decisions"
-      ]) {
-        await admin.unsafe(`ANALYZE ${table}`);
-        phase(`analyze ${table}`);
-      }
-      const totals = (await admin`
+        phase("booking-refund-decisions");
+        step("analyze", []);
+        for (const table of [
+          "awcms_commerce_customers",
+          "awcms_commerce_orders",
+          "awcms_commerce_customer_accounts",
+          "awcms_commerce_loyalty_accounts",
+          "awcms_booking_reservations",
+          "awcms_commerce_booking_reservation_links",
+          "awcms_commerce_booking_refund_decisions"
+        ]) {
+          await admin.unsafe(`ANALYZE ${table}`);
+          phase(`analyze ${table}`);
+        }
+        totals = (await admin`
         SELECT
           (SELECT count(*)::int FROM awcms_commerce_customers) AS customers,
           (SELECT count(*)::int FROM awcms_commerce_orders) AS orders,
           (SELECT count(*)::int FROM awcms_commerce_booking_reservation_links) AS links,
           (SELECT count(*)::int FROM awcms_commerce_booking_refund_decisions) AS decisions
       `) as Record<string, number>[];
-      phase("row counts");
-      console.log(
-        `[M7/booking] seeded ${totals[0]!.customers} customers, ${totals[0]!.orders} orders, ${totals[0]!.links} booking links, ${totals[0]!.decisions} decisions; measurement starts`
-      );
+        phase("row counts");
+        watchdog.stop();
+        console.log(
+          `[M7/booking] seeded ${totals[0]!.customers} customers, ${totals[0]!.orders} orders, ${totals[0]!.links} booking links, ${totals[0]!.decisions} decisions; measurement starts`
+        );
+      } catch (error) {
+        watchdog.stop();
+        const sqlstate = String((error as { errno?: unknown }).errno ?? "");
+        if (sqlstate === "57014" || sqlstate === "55P03") {
+          await diagnoseSeedStall(
+            pool,
+            seedStep.label,
+            seedStep.tables,
+            seedPid
+          );
+          throw new Error(
+            `[M7/booking] seeding phase ${seedStep.label} stopped by SQLSTATE ${sqlstate} (${sqlstate === "57014" ? "statement_timeout" : "lock_timeout"}): ${error instanceof Error ? error.message : String(error)}`,
+            { cause: error }
+          );
+        }
+        throw error;
+      } finally {
+        watchdog.stop();
+        try {
+          await admin.unsafe("RESET statement_timeout");
+          await admin.unsafe("RESET lock_timeout");
+        } finally {
+          admin.release();
+        }
+      }
 
       const heavy = [
         // 0: one broad booking-derived rule.

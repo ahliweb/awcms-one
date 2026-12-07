@@ -1,0 +1,169 @@
+@page {
+  size: A4;
+  margin: 24mm 18mm 22mm 18mm;
+  @top-left {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @top-right {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @bottom-left {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @bottom-right {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+}
+@page wide {
+  size: A4 landscape;
+  margin: 24mm 18mm 22mm 18mm;
+  @top-left {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @top-right {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @bottom-left {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+  @bottom-right {
+    font: 8pt sans-serif;
+    color: #555;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font: 10.5pt/1.5 sans-serif;
+  color: #111;
+  margin: 0;
+}
+.wide {
+  page: wide;
+}
+.draft-mark {
+  position: fixed;
+  top: 45%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: bold 96pt sans-serif;
+  color: rgba(160, 0, 0, 0.08);
+  transform: rotate(-30deg);
+  z-index: -1;
+}
+.cover {
+  border-bottom: 2px solid #111;
+  padding-bottom: 8mm;
+  margin-bottom: 8mm;
+}
+.cover .org {
+  font-size: 11pt;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #333;
+}
+.cover h1 {
+  font-size: 24pt;
+  margin: 4mm 0;
+}
+.meta {
+  border-collapse: collapse;
+  margin-top: 4mm;
+}
+.meta th {
+  text-align: left;
+  padding: 1mm 6mm 1mm 0;
+  font-weight: 600;
+}
+.meta td {
+  padding: 1mm 0;
+}
+.status-draft {
+  color: #a00000;
+  font-weight: 700;
+}
+.status-approved {
+  color: #0a5c1f;
+  font-weight: 700;
+}
+h2 {
+  font-size: 15pt;
+  margin: 8mm 0 3mm;
+  break-after: avoid;
+}
+ol.toc {
+  padding-left: 6mm;
+}
+ol.steps {
+  padding-left: 6mm;
+}
+ol.steps li {
+  margin: 0 0 3mm;
+  break-inside: avoid;
+}
+.note {
+  border-left: 3px solid #999;
+  padding: 1mm 0 1mm 4mm;
+  margin: 3mm 0;
+  color: #333;
+}
+table.data {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 3mm 0;
+}
+table.data caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 1mm;
+}
+table.data th,
+table.data td {
+  border: 1px solid #777;
+  padding: 1.5mm 2.5mm;
+  text-align: left;
+  vertical-align: top;
+}
+table.data th {
+  background: #eee;
+}
+figure.shot {
+  margin: 2mm 0 0;
+  break-inside: avoid;
+}
+figure.shot img {
+  max-width: 100%;
+  max-height: 80mm;
+  border: 1px solid #aaa;
+}
+figure.shot .placeholder {
+  border: 1px dashed #888;
+  padding: 8mm 4mm;
+  text-align: center;
+  color: #666;
+  font-size: 9pt;
+}
+figure.shot figcaption {
+  font-size: 9pt;
+  color: #555;
+}
+.signoff {
+  break-inside: avoid;
+  margin-top: 10mm;
+}
+.signoff th,
+.signoff td {
+  width: 25%;
+}
+.signoff td.sign {
+  height: 14mm;
+}

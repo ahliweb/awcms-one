@@ -5,6 +5,7 @@
     "": {
       "name": "awcms-one",
       "devDependencies": {
+        "@playwright/test": "^1.64.0",
         "ajv": "^8.20.0",
       },
     },

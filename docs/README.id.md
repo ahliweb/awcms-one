@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c7d6783037491343a13c82b1c3416a97d7fa906a4bf2f83659e27a618091282e -->
+<!-- i18n-source-hash: sha256:9c08a5cab55cf72a73b65d50d2e53ba0a8f02970b57eceb3ced7b19f72106df4 -->
 
 # Dokumentasi
 
@@ -25,7 +25,9 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`deployment.md`](deployment.id.md)                                                   | Build vs. serve, variabel environment, topologi produksi, image yang dipublikasikan, apa yang boleh dan tidak boleh dijangkau container                                                                                     |
 | [`alur-kerja-pengembangan.md`](alur-kerja-pengembangan.id.md)                         | Branching, pengaturan branch protection nyata, changeset, pemotongan rilis                                                                                                                                                  |
 | [`rilis.md`](rilis.id.md)                                                             | Runbook rilis end-to-end: changeset ke tag, `release:images`, `release:publish`, bukti, verifikasi konsumen                                                                                                                 |
+| [`subtree-sync-log.md`](subtree-sync-log.id.md) | Riwayat sinkronisasi subtree `apps/cms` dan divergensi lokalnya, terbaru lebih dulu, dipindahkan dari `AGENTS.md` (issue #627) |
 | [`template.md`](template.id.md)                                                       | Menggunakan awcms-one sebagai template: `template:init`, matriks profil build, seed per profil, BjekMart sebagai contoh referensi                                                                                           |
+| [`dokumen-formal.md`](dokumen-formal.id.md) | Generator dokumen formal (issue #538): PDF panduan pengguna dan SOP dari satu sumber konten dan satu profil organisasi, versi dan persetujuan, manifest dan `check`, determinisme |
 | [`aw-business-platform-dor.md`](aw-business-platform-dor.id.md)                       | Pelacak Definition of Ready untuk epik #280 (AW Business Platform): sepuluh artefak DoR, keputusan pemilik, isu Wave A                                                                                                      |
 | [`aw-business-platform-dod.md`](aw-business-platform-dod.id.md)                       | Penelusuran Definition of Done epik #280: vonis dan tautan bukti untuk tiap dari 20 butirnya, dan yang tersisa                                                                                                              |
 | [`aw-business-platform-traceability.md`](aw-business-platform-traceability.id.md)     | Matriks keterlacakan epik #280: setiap story PRD ke ujinya, dan setiap kontrol threat model (C-01 sampai C-41) ke status as-built serta uji regresinya                                                                      |
@@ -44,6 +46,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`booking-commerce-adapter-contracts.md`](booking-commerce-adapter-contracts.id.md)   | Draf kontrak OpenAPI dan AsyncAPI (belum live) adapter booking-commerce, termasuk event yang dikonsumsi dan diterbitkan                                                                                                     |
 | [`research/independent-intelligence-reference-2026-11-28.md`](research/independent-intelligence-reference-2026-11-28.id.md) | Usulan riset (issue #598): riset kapabilitas orisinal yang independen untuk dasbor intelligence generik di template, dengan register penerimaan lisensi, register rujukan beserta status verifikasi, dan uji keselamatan yang diusulkan. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
 | [`research/agentic-engineering-loop-2026-12-02.md`](research/agentic-engineering-loop-2026-12-02.id.md) | Usulan riset (issue #629): loop agentic engineering dipetakan ke template, dengan register sumber dan standar yang dikoreksi serta usulan pilot sintetis profil, init, dan paritas kontrak. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
+| [`gateway-resilience-adoption.md`](gateway-resilience-adoption.id.md) | Catatan adopsi dan matriks keputusan (issue #566): perubahan ketahanan upstream mana (#1409, #1410, #1411) yang dibawa repositori ini, sinkronisasi yang membawanya, area integrasi lokal, uji yang membuktikannya, lanjut/tidak, dan apa yang hanya terbukti di server CI |
 
 ## Standar kebutuhan CRM Omnichannel
 

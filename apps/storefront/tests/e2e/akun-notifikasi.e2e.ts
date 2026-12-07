@@ -636,7 +636,12 @@ test.describe("managing preferences and devices", () => {
         body: JSON.stringify({ success: false, error: { code: "RATE_LIMITED", message: "x" } })
       });
     });
-    await page.locator("#notif-pref-support_replies").check();
+    // `click()`, not `check()`: the save is refused at once by the mocked 429, and
+    // the script then reverts the box ("never leave the box showing a state the
+    // server did not confirm"). `check()` asserts the box is checked AFTER its own
+    // click, so it races that revert and fails whenever the revert wins (seen on
+    // the trusted CI server, 2026-12-06). The assertions below are the real check.
+    await page.locator("#notif-pref-support_replies").click();
     await expect(page.locator("[data-notif-galat-pesan]")).toContainText("30 detik");
     await expect(page.locator("#notif-pref-support_replies")).not.toBeChecked();
   });
