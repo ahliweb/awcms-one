@@ -60,14 +60,27 @@ import {
 
 /**
  * Issue #608: per-statement deadlines of the M7 booking seeding. The slowest
- * statement of a passing run (the links phase) takes about 13 s on the CI
- * server, so 60 s is more than four times that and still well inside the 280 s
- * test budget. The lock timeout is shorter: no seeding statement should wait
- * for a lock at all on a database nobody else uses, so a 30 s wait is a defect
- * to name, not to absorb.
+ * statement of a passing run (the links phase) takes about 13 s on a laptop
+ * and the CI server's integration suite runs about twice as slow, yet a stall
+ * seen there on 7 December 2026 (the loyalty-accounts phase, normally 1-2 s)
+ * was cancelled at 60 s, and the after-cancel snapshot showed nothing because
+ * the statement and its locks were already gone. The deadline is therefore
+ * 120 s: a stall that ends by itself must not be turned into a failure by the
+ * instrumentation, and the watchdog samples below (+20 s, +35 s, ...) capture
+ * the evidence while the statement runs, either way. Worst case against the
+ * 280 s test budget: about 60 s of earlier phases + 120 s for the stalled
+ * statement + 20 s of after-cancel diagnosis = about 200 s; the samples run
+ * concurrently with the statement and add nothing. The lock timeout stays
+ * shorter: no seeding statement should wait for a lock at all on a database
+ * nobody else uses, so a 30 s wait is a defect to name, not to absorb.
  */
-const SEED_STATEMENT_TIMEOUT_MS = 60_000;
+const SEED_STATEMENT_TIMEOUT_MS = 120_000;
 const SEED_LOCK_TIMEOUT_MS = 30_000;
+/** First watchdog sample of a phase, then one every STALL_SAMPLE_EVERY_MS. */
+const STALL_SAMPLE_AFTER_MS = 20_000;
+const STALL_SAMPLE_EVERY_MS = 15_000;
+/** Samples per phase at most (+20 s ... +125 s covers the 120 s deadline). */
+const STALL_SAMPLE_MAX = 8;
 /** Deadline of each diagnostic query, so diagnosis can never hang the test. */
 const DIAGNOSTIC_STATEMENT_TIMEOUT_MS = 5_000;
 
@@ -87,7 +100,7 @@ async function diagnoseSeedStall(
 ): Promise<void> {
   const emit = (name: string, rows: unknown): void => {
     console.log(
-      `[M7/booking] stall diagnostics (${label}) ${name}: ${JSON.stringify(rows)}`
+      `[M7/booking] stall diagnostics AFTER CANCEL (${label}) ${name}: ${JSON.stringify(rows)}`
     );
   };
   const probe = async (
@@ -111,7 +124,7 @@ async function diagnoseSeedStall(
     }
   };
   console.log(
-    `[M7/booking] stall diagnostics (${label}): seeding backend pid ${seedPid}`
+    `[M7/booking] stall diagnostics AFTER CANCEL (${label}): the statement is gone and its locks are released, so only table statistics are informative here; see the "stall sample" lines for what it was waiting on. Seeding backend pid ${seedPid}`
   );
   await probe(
     "pg_stat_activity",
@@ -146,6 +159,142 @@ async function diagnoseSeedStall(
       WHERE c.relname = ANY(${tx.array(tables, "text")}::text[])
     `
   );
+}
+
+/**
+ * Takes ONE sample of what the database is doing right now, from a connection
+ * other than the reserved seeding session. Every query is bounded (5 s
+ * statement, 1 s lock timeout) and a failure is printed, never thrown.
+ */
+async function sampleSeedStall(
+  pool: Bun.SQL,
+  label: string,
+  elapsedMs: number,
+  seedPid: number
+): Promise<void> {
+  const prefix = `[M7/booking] stall sample (${label}, +${elapsedMs})`;
+  const probe = async (
+    name: string,
+    query: (tx: Bun.TransactionSQL) => Promise<unknown>
+  ): Promise<void> => {
+    try {
+      const rows = await pool.begin(async (tx) => {
+        await tx.unsafe(
+          `SET LOCAL statement_timeout = ${DIAGNOSTIC_STATEMENT_TIMEOUT_MS}`
+        );
+        await tx.unsafe("SET LOCAL lock_timeout = 1000");
+        return query(tx);
+      });
+      console.log(`${prefix} ${name}: ${JSON.stringify(rows)}`);
+    } catch (error) {
+      console.log(
+        `${prefix} ${name}: sample query failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+  await probe(
+    "seeding_backend",
+    (tx) => tx`
+      SELECT pid, state, wait_event_type, wait_event,
+        now() - query_start AS query_age, now() - xact_start AS xact_age,
+        backend_xid::text AS backend_xid, backend_xmin::text AS backend_xmin
+      FROM pg_stat_activity WHERE pid = ${seedPid}::int
+    `
+  );
+  await probe(
+    "blockers",
+    (tx) => tx`
+      SELECT a.pid, a.state, a.wait_event_type, a.wait_event,
+        now() - a.xact_start AS xact_age, left(a.query, 200) AS query
+      FROM pg_stat_activity a
+      WHERE a.pid = ANY(pg_blocking_pids(${seedPid}::int))
+    `
+  );
+  await probe(
+    "ungranted_locks",
+    (tx) => tx`
+      SELECT pid, locktype, mode, relation::regclass::text AS relation
+      FROM pg_locks WHERE NOT granted
+    `
+  );
+  await probe(
+    "autovacuum_workers",
+    (tx) => tx`
+      SELECT pid, state, wait_event_type, wait_event,
+        now() - xact_start AS xact_age, left(query, 200) AS query
+      FROM pg_stat_activity WHERE backend_type LIKE 'autovacuum worker%'
+    `
+  );
+  // PostgreSQL 16+ has pg_stat_io and 17+ has pg_stat_checkpointer; both are
+  // plain counter views. A missing view only prints as a failed sample query.
+  await probe(
+    "pg_stat_io_totals",
+    (tx) => tx`
+      SELECT backend_type, sum(reads)::bigint AS reads,
+        sum(writes)::bigint AS writes, sum(fsyncs)::bigint AS fsyncs
+      FROM pg_stat_io GROUP BY backend_type
+      HAVING sum(reads) > 0 OR sum(writes) > 0
+      ORDER BY backend_type
+    `
+  );
+  await probe(
+    "pg_stat_checkpointer",
+    (tx) => tx`SELECT num_timed, num_requested, write_time, sync_time
+      FROM pg_stat_checkpointer`
+  );
+}
+
+/**
+ * Watchdog for the seeding statements: while a phase runs, samples the
+ * database from another connection after STALL_SAMPLE_AFTER_MS and then every
+ * STALL_SAMPLE_EVERY_MS, at most STALL_SAMPLE_MAX times per phase. `watch`
+ * (re)starts it for a phase and `stop` ends it; the timer is cleared at once
+ * on either, samples never overlap, and `stop` is called in the test's
+ * `finally`, so nothing outlives the statement or the test.
+ */
+function createStallWatchdog(
+  pool: Bun.SQL,
+  getSeedPid: () => number
+): { watch: (label: string) => void; stop: () => void } {
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const clear = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  const stop = (): void => {
+    generation += 1;
+    clear();
+  };
+  const watch = (label: string): void => {
+    stop();
+    const mine = generation;
+    const startedAt = performance.now();
+    let taken = 0;
+    const arm = (delayMs: number): void => {
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (mine !== generation) return;
+        taken += 1;
+        void sampleSeedStall(
+          pool,
+          label,
+          Math.round(performance.now() - startedAt),
+          getSeedPid()
+        )
+          .catch(() => undefined)
+          .finally(() => {
+            if (mine === generation && taken < STALL_SAMPLE_MAX) {
+              arm(STALL_SAMPLE_EVERY_MS);
+            }
+          });
+      }, delayMs);
+    };
+    arm(STALL_SAMPLE_AFTER_MS);
+  };
+  return { watch, stop };
 }
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -1082,21 +1231,36 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       //    SEED_LOCK_TIMEOUT_MS, so a stall ends as a named error long before
       //    the 280 s test budget instead of as a silent budget expiry.
       // 3. On SQLSTATE 57014 or 55P03 a snapshot is taken from a SEPARATE
-      //    connection BEFORE the error is rethrown (`diagnoseSeedStall`).
+      //    connection BEFORE the error is rethrown (`diagnoseSeedStall`). It
+      //    runs AFTER the cancel, so it shows table statistics only: the CI
+      //    run of 7 December 2026 (loyalty-accounts phase, cancelled at 60 s)
+      //    showed the seeding backend idle and no locks, because the
+      //    statement was already gone. Hence step 5.
       // 4. `bk` and the tables the links statements read are ANALYZEd before
       //    the links phase, so a plan built on missing statistics (candidate 2
       //    of the issue) is no longer possible; the post-seeding ANALYZE loop
       //    stays.
+      // 5. A watchdog (`createStallWatchdog`) samples the database from a
+      //    separate connection WHILE a phase runs: at +20 s, then every 15 s,
+      //    at most 8 samples, as `[M7/booking] stall sample (<phase>, +<ms>)`
+      //    lines (seeding backend wait event, blockers, ungranted locks,
+      //    autovacuum workers, I/O and checkpoint counters). It is restarted
+      //    by each `step()` (so the +ms is the time since the phase began,
+      //    not since the statement) and always stopped in `finally`. The
+      //    statement deadline is 120 s so a slow-but-finishing statement is
+      //    not turned into a failure by the instrumentation.
       const scaffold = await seedScaffold(TENANT_A);
       phase("scaffold");
       const pool = getAdminSql();
       const admin = await pool.reserve();
       let totals: Record<string, number>[];
       let seedStep = { label: "session-setup", tables: [] as string[] };
+      let seedPid = 0;
+      const watchdog = createStallWatchdog(pool, () => seedPid);
       const step = (label: string, tables: string[]): void => {
         seedStep = { label, tables };
+        watchdog.watch(label);
       };
-      let seedPid = 0;
       try {
         await admin.unsafe(
           `SET statement_timeout = ${SEED_STATEMENT_TIMEOUT_MS}`
@@ -1277,10 +1441,12 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
           (SELECT count(*)::int FROM awcms_commerce_booking_refund_decisions) AS decisions
       `) as Record<string, number>[];
         phase("row counts");
+        watchdog.stop();
         console.log(
           `[M7/booking] seeded ${totals[0]!.customers} customers, ${totals[0]!.orders} orders, ${totals[0]!.links} booking links, ${totals[0]!.decisions} decisions; measurement starts`
         );
       } catch (error) {
+        watchdog.stop();
         const sqlstate = String((error as { errno?: unknown }).errno ?? "");
         if (sqlstate === "57014" || sqlstate === "55P03") {
           await diagnoseSeedStall(
@@ -1296,6 +1462,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         }
         throw error;
       } finally {
+        watchdog.stop();
         try {
           await admin.unsafe("RESET statement_timeout");
           await admin.unsafe("RESET lock_timeout");
