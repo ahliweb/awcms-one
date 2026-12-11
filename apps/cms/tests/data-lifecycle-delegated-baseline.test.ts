@@ -42,7 +42,11 @@ describe("the delegated-snapshot baseline", () => {
     expect(
       compareDelegatedBaseline(live, KNOWN_UNREADABLE_DELEGATED_TABLES)
     ).toEqual({ added: [], stale: [] });
-  });
+    // awcms-one: an explicit timeout. The scan parses every migration, and
+    // with the commerce lineage (and the 53 upstream migrations of the
+    // `6f3e0314` sync) it took 5.09 s on the CI host against bun's 5 s
+    // default. The assertion is unchanged.
+  }, 30_000);
 
   test("a NEW unreadable delegated descriptor is reported as added", () => {
     const live = findUnreadableDelegatedTables(

@@ -1237,6 +1237,28 @@ export const commerceModule = defineModule({
    * non-terminal rows, never an unbounded backlog), matching
    * `blog:publish:scheduled`'s own classification for the same reason.
    */
+  environment: {
+    rules: [
+      // Customer Web Push (Issue #430, ADR-0048 Q6): the OPERATOR-only extension
+      // of the built-in push-service host allow-list. `validate-env` also
+      // reports an entry the parser would ignore.
+      {
+        name: "COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS",
+        type: "string"
+      }
+    ],
+    // Read through the `CUSTOMER_PUSH_EXTRA_HOSTS_ENV` constant, which no
+    // literal scan sees.
+    computedReads: [
+      {
+        name: "COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS",
+        file: "src/modules/commerce/domain/customer-push-endpoint.ts",
+        needle: "env\\[CUSTOMER_PUSH_EXTRA_HOSTS_ENV\\]",
+        reason:
+          "the operator-only extension of the customer push-service host allow-list (Issue #430), read through a named constant"
+      }
+    ]
+  },
   jobs: [
     {
       command: "bun run commerce:flash-sales:tick",

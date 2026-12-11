@@ -330,8 +330,12 @@ export async function lookupBookingForPos(
   });
   if (!perMinute.allowed) return throttled("rate", perMinute.retryAfterSec);
   // A lookup is charged to the miss budget up front and the unit is given back
-  // on a hit, so only wrong guesses are held to the (small) budget.
-  const budget = await checkSharedRateLimit(missKey, missConfig);
+  // on a hit, so only wrong guesses are held to the (small) budget. The refund
+  // names the instant of the CHARGE (upstream #1540), so a hit that crosses a
+  // window boundary gives the unit back to the window it was taken from,
+  // never to the next one.
+  const missChargedAt = Date.now();
+  const budget = await checkSharedRateLimit(missKey, missConfig, missChargedAt);
   if (!budget.allowed) return throttled("misses", budget.retryAfterSec);
 
   const match = await findReservationLinkForPosLookup(
@@ -364,7 +368,7 @@ export async function lookupBookingForPos(
   }
 
   // A hit gives its unit of the miss budget back.
-  await refundSharedRateLimit(missKey, missConfig);
+  await refundSharedRateLimit(missKey, missConfig, missChargedAt);
   await recordAuditEvent(tx, {
     ...base,
     resourceId: match.linkId,

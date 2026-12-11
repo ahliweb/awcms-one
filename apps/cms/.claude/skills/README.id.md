@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:d5239e0b69df667e5b2e1e85c9ba9bca368e521093c9f25b9f60b33d77cf74fa -->
+<!-- i18n-source-hash: sha256:e983c13e5ad67cda9bffcb0e6e794b9a1f609d2fa9588c4093bc2f4bc709b225 -->
 
 # AWCMS Project Skills
 
@@ -43,7 +43,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 > Keluarga hari ini dua repo, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (halaman publik + permukaan admin USER, ADR-0070). **KOREKSI:** versi sebelumnya menyatakan
 > implementasi ini "baru fondasi Sprint 1–2" dengan empat modul — itu **sudah
-> lama tidak benar**. Repo ini punya **41 modul terdaftar** dan `sql/001–sql/432` plus milik modul `commerce` sendiri yang dicadangkan di `sql/901` sampai `sql/999`;
+> lama tidak benar**. Repo ini punya **41 modul terdaftar** dan `sql/001–sql/830` plus milik modul `commerce` sendiri yang dicadangkan di `sql/901` sampai `sql/999`;
 > lihat [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) untuk daftar nyata.
 > Skill yang badannya masih menandai dirinya "BACAAN SAJA" tetap begitu — itu
 > per-skill, bukan pernyataan tentang repo secara keseluruhan.

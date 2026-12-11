@@ -76,6 +76,8 @@
 
 import { listModules } from "../src/modules";
 import { INFRASTRUCTURE_LIFECYCLE_DESCRIPTORS } from "../src/modules/data-lifecycle/domain/infrastructure-lifecycle-registry";
+import { fileExists, moduleOwnsTable } from "./lib/module-exemption-facts";
+import { validateModuleExemptions } from "./lib/module-exemptions";
 import { loadMigrations } from "./lib/migrations";
 import { deriveTableRlsStates } from "./lib/table-rls-states";
 import { deriveSealedTables } from "./sql-grants";
@@ -129,31 +131,6 @@ export const BOUNDED_BY_DESIGN: readonly {
       "ADR-0157 / Issue #1145. Authored by an administrator holding `rules.configure`, unique per (trigger, account) and capped at 200 per tenant by the route and the list bound; a rule is disabled, never deleted. Nothing in a request path or a job inserts one."
   },
   {
-    table: "awcms_crm_leads_settings",
-    reason:
-      "ADR-0153 / Issue #1166. One row per tenant (primary key tenant_id), written only by a holder of `pipelines.configure`: the ceiling is the number of tenants. It holds a switch and a window length."
-  },
-  {
-    table: "awcms_crm_pipelines",
-    reason:
-      "ADR-0153 / Issue #1166. AUTHORED by an administrator holding `pipelines.configure`, unique per (tenant, code) and listed at most 200 per tenant; nothing in a request path or a job inserts one. A pipeline is the definition of a process, not traffic."
-  },
-  {
-    table: "awcms_crm_pipeline_revisions",
-    reason:
-      "ADR-0153 / Issue #1166. One row per PUBLISHED revision of an authored pipeline, written only by `pipelines.configure` and only when the definition changes (an identical definition is refused): the ceiling is administrator edits. Immutable by trigger, and must not be purged by age: every lead transition names the revision it happened under (L10)."
-  },
-  {
-    table: "awcms_crm_pipeline_stages",
-    reason:
-      "ADR-0153 / Issue #1166. At most 50 rows per revision (validator and CHECK), written only in the transaction that publishes the revision; bounded by revisions times 50. Immutable by trigger."
-  },
-  {
-    table: "awcms_crm_pipeline_transitions",
-    reason:
-      "ADR-0153 / Issue #1166. At most 400 edges per revision (validator), written only in the transaction that publishes the revision; bounded by revisions times 400. Immutable by trigger."
-  },
-  {
     table: "awcms_crm_leads",
     reason:
       "ADR-0153 / Issue #1166. NOT bounded in time, and deliberately so FOR NOW: the retention windows for unconverted, lost and disqualified leads are open question O4 of ADR-0153 and need the controller's decision. A `generic` age-based descriptor would be wrong here: it deletes by age with no status predicate, so it would remove CONVERTED leads whose conversion record is evidence, and it cannot delete a lead before its append-only children. Growth is bounded by intake (one lead per distinct source key; replays write nothing), each lead can be anonymised on a subject's request today, and the retention sweep is the recorded follow-up in src/modules/crm-leads/README.md."
@@ -204,29 +181,14 @@ export const BOUNDED_BY_DESIGN: readonly {
       "ADR-0159 / Issue #1165. One row per PUBLISHED revision of an authored rule, written only by `rules.configure` and only when the definition changes (an identical definition is refused): the ceiling is administrator edits. Immutable by trigger, and must not be purged while a task names it."
   },
   {
-    table: "awcms_crm_follow_up_tasks",
-    reason:
-      "ADR-0159 / Issue #1165. At most one task per (rule, source lead event) (unique key) and at most `max_open_per_lead` (1-5) LIVE tasks per lead and rule: bounded by lead events times active rules. Not bounded in time FOR NOW: the retention window for closed tasks is ADR-0159 open question O4, decided together with crm_leads' own (ADR-0153 O4); the status-aware sweep is the recorded follow-up in src/modules/crm-follow-up/README.md."
-  },
-  {
-    table: "awcms_crm_follow_up_task_actions",
-    reason:
-      "ADR-0159 / Issue #1165. Append-only by trigger; a task's status can change at most three times (open -> escalated -> closed) plus one row per owner change of its lead: bounded by tasks times lead reassignments. Not bounded in time; see awcms_crm_follow_up_tasks for the recorded retention follow-up (O4)."
-  },
-  {
     table: "awcms_crm_follow_up_stop_signals",
     reason:
-      "ADR-0159 / Issue #1165. Append-only. A staff stop is unique per (lead, kind) (partial unique index; four staff kinds, so at most four staff rows per lead whatever the Idempotency-Key), and a lead-event stop is unique per (source event, kind), so its rows are bounded by the lead's converted, lost and merged events. Not bounded in time; see awcms_crm_follow_up_tasks for the recorded retention follow-up (O4)."
-  },
-  {
-    table: "awcms_crm_follow_up_notifications",
-    reason:
-      "ADR-0159 / Issue #1165. At most one row per (task, kind, recipient) (unique key) and three kinds, so bounded by tasks times their assignees. Holds ids, a kind, instants and a closed reason: no content. Not bounded in time; see awcms_crm_follow_up_tasks for the recorded retention follow-up (O4)."
+      "ADR-0159 / Issue #1165. Append-only. A staff stop is unique per (lead, kind) (partial unique index; four staff kinds, so at most four staff rows per lead whatever the Idempotency-Key), and a lead-event stop is unique per (source event, kind), so its rows are bounded by the lead's converted, lost and merged events. Not bounded in time, and deliberately so: a stop signal is kept for as long as the lead exists because the stop must keep winning (deleting one would let a task be created for a lead that asked to be left alone). The retention sweep of the closed tasks, their actions and notifications is real now (sql/466, crm_follow_up.tasks/.task_actions/.notifications); this table is the one it leaves alone on purpose."
   },
   {
     table: "awcms_channel_provider_connections",
     reason:
-      "ADR-0148 / Issue #1140. One row per authorisation an administrator granted a provider, written only through the authenticated OAuth callback or the connector that completes it. Abandoned `pending` hand-offs are failed and their authorisation-code ciphertext erased by the bounded sweep on the next authorisation start (`sweepExpiredOAuthStates`); a revoked row keeps no credential reference, so it is an inert few-hundred-byte record of the fact."
+      "ADR-0148 / Issue #1140. One row per authorisation an administrator granted a provider, written only through the authenticated OAuth callback or the connector that completes it. Abandoned `pending` hand-offs are failed and their authorisation-code ciphertext erased by the bounded sweep on the next authorisation start (`sweepExpiredOAuthStates`), and on the same path a connection that names an external subject and that no live account claims within 24 hours is revoked with its ciphertext (`sweepUnclaimedConnections`, ADR-0174 slice S1); a revoked row keeps no credential reference, so it is an inert few-hundred-byte record of the fact."
   },
   {
     table: "awcms_channel_secrets",
@@ -267,6 +229,11 @@ export const BOUNDED_BY_DESIGN: readonly {
     table: "awcms_email_sender_policies",
     reason:
       "ADR-0151 section 2 / Issue #1160. The email twin of `awcms_whatsapp_sender_policies`: at most ONE row per business scope per tenant (plus one tenant-wide row), by two partial unique indexes; a change UPDATES the row and bumps its version, and a DELETE is refused by trigger (`sql/346`). Written only by an administrator holding `email.sender_policy.configure`, never by traffic or a job. An age-based purge would silently reset a brand's default sender to the deployment sender, so none is declared."
+  },
+  {
+    table: "awcms_email_sender_dns_evidence",
+    reason:
+      "ADR-0151 Q9 / Issue #1479. One row per sender identity by primary key (tenant, account), overwritten by the latest advisory SPF/DKIM/DMARC check of `email:senders:verify`: the ceiling IS the tenant's sender identities (at most 2000 per tenant by the verify job's own read), and a check overwrites rather than appends. Closed codes and a date, no person and no address. An age-based purge would silently erase the last recorded evidence of a healthy sender that simply has not changed."
   },
   {
     table: "awcms_whatsapp_meta_templates",
@@ -351,7 +318,12 @@ export const BOUNDED_BY_DESIGN: readonly {
   {
     table: "awcms_principal_mfa_recovery_codes",
     reason:
-      "ADR-0087, and bounded by the table above rather than independently: exactly `RECOVERY_CODE_COUNT` (10) rows are written per factor, and every path that issues a new set deletes the old one first (`disable`, `regenerate`, administrative reset). A spent code is UPDATEd with `used_at`, never appended to, so the ceiling is 10 x live factors and does not move with traffic. An age-based purge would delete unused codes from a live set — silently shrinking the recovery path of somebody who has not needed it yet, which is precisely the person it exists for."
+      "ADR-0087 + ADR-0168 A1 (`sql/442`), and bounded by `awcms_principals` rather than independently: exactly `RECOVERY_CODE_COUNT` (10) rows are written per PRINCIPAL, and every path that issues a new set deletes the principal's old one first (first-factor enrolment, `regenerate`), while `disable` and administrative reset delete it outright. A spent code is UPDATEd with `used_at`, never appended to, so the ceiling is 10 x principals and does not move with traffic. An age-based purge would delete unused codes from a live set — silently shrinking the recovery path of somebody who has not needed it yet, which is precisely the person it exists for."
+  },
+  {
+    table: "awcms_principal_passkeys",
+    reason:
+      "ADR-0168 S2b (`sql/472`), bounded by `awcms_principals` the way the MFA factors two entries up are, with one difference stated rather than hidden: revoked rows are KEPT. A live credential is capped per principal at registration (ADR-0168 section 7, at most 10, enforced by the database: the `awcms_principal_passkeys_limit` trigger of `sql/550` (Issue #1608) serialises registrations per principal and refuses the eleventh; nothing writes this table before S3). A revoked row accumulates only when a person revokes a passkey or an administrator resets one — a support event, not traffic — and it is kept on purpose: the globally unique `credential_id` is what stops a revoked authenticator from ever being attached again, to the same person or another. An age-based purge would delete exactly that guarantee, and — `executionMode: 'generic'` having no status predicate — would delete LIVE passkeys for being old, silently removing a person's phishing-resistant factor everywhere at once."
   },
   {
     table: "awcms_tenant_subscriptions",
@@ -382,6 +354,11 @@ export const BOUNDED_BY_DESIGN: readonly {
     table: "awcms_sensitive_read_windows",
     reason:
       "Issue #978 / hr-payroll.md PS-18. At most ONE row per (tenant, actor, module, kind), by primary key, and a later window OVERWRITES the row in place rather than adding one: the ceiling is actors x registered sensitive-read kinds (a handful), never a function of how many reads happen. It is a working counter, not evidence - the evidence is the audit row the same call writes to `awcms_audit_events`, which has its own retention - and it holds no amount, no name and no record id, only a count. An age-based purge would be actively WRONG rather than merely unnecessary: `executionMode: 'generic'` deletes by age with no status predicate, so it would delete the counter of an actor who is reading RIGHT NOW, the next read would see no window and write a fresh opening audit row, and the coalescing that stops the log flooding would break exactly for the heaviest readers. The application role holds no DELETE on it (sql/224)."
+  },
+  {
+    table: "awcms_email_test_recipients",
+    reason:
+      "Issue #1627 / sql/490. Every row is AUTHORED by a holder of `email.test_recipients.manage` adding an address a test email may be sent to, never accumulated by traffic, and the route refuses a 26th row per tenant (a constant, counted under a per-tenant advisory lock so parallel adds cannot pass it): the ceiling is 25 times the number of tenants. A row is removed by the same person with a hard DELETE (audited, masked address only); the request role holds no UPDATE. It stores a hash and a masked form, never an address, and nothing in a request path or a job inserts one on its own. An age-based purge would be wrong: it would silently stop a deliberately allowed address from receiving a test."
   }
 ];
 
@@ -425,7 +402,6 @@ export const TABLES_PREDATING_THE_RULE: readonly string[] = [
   "awcms_domain_event_consumer_state",
   "awcms_domain_event_replays",
   "awcms_domain_events",
-  "awcms_email_suppression_list",
   "awcms_email_templates",
   "awcms_external_identities",
   "awcms_identities",
@@ -440,7 +416,6 @@ export const TABLES_PREDATING_THE_RULE: readonly string[] = [
   "awcms_module_navigation",
   "awcms_module_settings",
   "awcms_modules",
-  "awcms_news_media_objects",
   "awcms_news_portal_ad_placements",
   "awcms_news_portal_homepage_sections",
   "awcms_offices",
@@ -465,7 +440,6 @@ export const TABLES_PREDATING_THE_RULE: readonly string[] = [
   "awcms_setup_state",
   "awcms_sidebar_menu_items",
   "awcms_sidebar_menu_types",
-  "awcms_site_search_documents",
   "awcms_site_search_index_runs",
   "awcms_site_search_settings",
   "awcms_sod_conflict_evaluations",
@@ -487,7 +461,6 @@ export const TABLES_PREDATING_THE_RULE: readonly string[] = [
   "awcms_theming_preview_sessions",
   "awcms_theming_tenant_state",
   "awcms_visitor_daily_rollups",
-  "awcms_visitor_sessions",
   "awcms_workflow_decisions",
   "awcms_workflow_definitions",
   "awcms_workflow_delegations",
@@ -663,17 +636,50 @@ export function collectSealedTables(
   });
 }
 
+/**
+ * Descriptor-declared `exemptions.boundedByDesign` (Issue #1467), validated under
+ * the central ceiling and appended to the central list. Nothing declared means
+ * the central list alone, exactly as before.
+ */
+export function collectBoundedByDesign(tables: readonly string[]): {
+  entries: { table: string; reason: string }[];
+  problems: CoverageProblem[];
+} {
+  const { valid, problems } = validateModuleExemptions(
+    listModules(),
+    {
+      tables: new Set(tables),
+      centralBounded: new Set(BOUNDED_BY_DESIGN.map((entry) => entry.table)),
+      centralBoundedLedger: new Set(TABLES_PREDATING_THE_RULE),
+      moduleOwnsTable,
+      fileExists
+    },
+    "boundedByDesign"
+  );
+
+  return {
+    entries: [...BOUNDED_BY_DESIGN, ...valid.boundedByDesign],
+    problems: problems.map((problem) => ({
+      table: problem.module,
+      message: problem.message
+    }))
+  };
+}
+
 function main(): void {
   const tables = collectTables();
   const described = collectDescribedTables();
   const { sealed, refusal } = collectSealedTables(tables);
+  const bounded = collectBoundedByDesign(tables);
   const problems = findCoverageProblems({
     tables,
     described,
-    boundedByDesign: BOUNDED_BY_DESIGN,
+    boundedByDesign: bounded.entries,
     ledger: TABLES_PREDATING_THE_RULE,
     sealed
   });
+
+  problems.push(...bounded.problems);
 
   // Printed before the findings, because it CAUSES them: a refused derivation
   // reports every sealed table as unanswered, and the list of names would send
@@ -688,7 +694,8 @@ function main(): void {
     console.log(
       `data-lifecycle:table-coverage:check OK — ${tables.length} tabel: ` +
         `${described.length} berdeskriptor, ${sealed.length} tersegel (tak ada role ` +
-        `pemegang INSERT), ${BOUNDED_BY_DESIGN.length} dikecualikan beralasan, ` +
+        `pemegang INSERT), ${bounded.entries.length} dikecualikan beralasan ` +
+        `(${bounded.entries.length - BOUNDED_BY_DESIGN.length} dari deskriptor), ` +
         `${TABLES_PREDATING_THE_RULE.length} utang warisan (hanya boleh menyusut).`
     );
     return;

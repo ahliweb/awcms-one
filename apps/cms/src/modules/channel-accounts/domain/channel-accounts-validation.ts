@@ -512,6 +512,33 @@ export function validateAccessMode(raw: unknown): Validated<AccessModeInput> {
 }
 
 // ---------------------------------------------------------------------------
+// Publish authorisation of a Telegram bot (Issue #1712)
+// ---------------------------------------------------------------------------
+
+export type PublishAuthorizationInput = { authorized: boolean };
+
+export function validatePublishAuthorization(
+  raw: unknown
+): Validated<PublishAuthorizationInput> {
+  if (!isRecord(raw)) {
+    return {
+      valid: false,
+      errors: [{ field: "body", message: "Must be a JSON object." }]
+    };
+  }
+
+  const errors = unknownFields(raw, ["authorized"]);
+
+  if (typeof raw.authorized !== "boolean") {
+    errors.push({ field: "authorized", message: "Must be a boolean." });
+  }
+
+  return errors.length > 0
+    ? { valid: false, errors }
+    : { valid: true, value: { authorized: raw.authorized as boolean } };
+}
+
+// ---------------------------------------------------------------------------
 // OAuth start
 // ---------------------------------------------------------------------------
 
@@ -656,6 +683,43 @@ export function validateListAccountsQuery(
         valid: true,
         value: { provider, status, limit, cursor: params.get("cursor") }
       };
+}
+
+/** The page query of the connection and assignment lists (#1215 N3): the same 1-100 window and opaque keyset cursor as the account list. */
+export type ListPageQuery = {
+  provider: string | null;
+  limit: number;
+  cursor: string | null;
+};
+
+export function validateListConnectionsQuery(
+  params: URLSearchParams
+): Validated<ListPageQuery> {
+  const parsed = validateListAccountsQuery(params);
+
+  return parsed.valid
+    ? {
+        valid: true,
+        value: {
+          provider: parsed.value.provider,
+          limit: parsed.value.limit,
+          cursor: parsed.value.cursor
+        }
+      }
+    : parsed;
+}
+
+export function validateListAssignmentsQuery(
+  params: URLSearchParams
+): Validated<Pick<ListPageQuery, "limit" | "cursor">> {
+  const parsed = validateListAccountsQuery(params);
+
+  return parsed.valid
+    ? {
+        valid: true,
+        value: { limit: parsed.value.limit, cursor: parsed.value.cursor }
+      }
+    : parsed;
 }
 
 // ---------------------------------------------------------------------------

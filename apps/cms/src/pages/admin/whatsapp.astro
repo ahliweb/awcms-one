@@ -520,7 +520,7 @@ const provider = isKnownWhatsappProvider(process.env.WHATSAPP_PROVIDER)
               {data.canRestoreConsent && (
                 <fieldset id="whatsapp-reinstate-fieldset">
                   <legend>{t("Reverse a recorded opt-out")}</legend>
-                  <p class="page-description">
+                  <p class="admin-card-hint">
                     {t(
                       "Only when this person opted out and has since given new, documented consent. The opt-out stays on the record."
                     )}
@@ -544,7 +544,11 @@ const provider = isKnownWhatsappProvider(process.env.WHATSAPP_PROVIDER)
                   />
                 </fieldset>
               )}
-              <button id="whatsapp-consent-submit" type="submit">
+              <button
+                class="btn-primary"
+                id="whatsapp-consent-submit"
+                type="submit"
+              >
                 {t("Record opt-in")}
               </button>
             </form>
@@ -670,7 +674,11 @@ const provider = isKnownWhatsappProvider(process.env.WHATSAPP_PROVIDER)
                   {SUPPRESSION_REASON_LABEL.stop_reply}
                 </option>
               </select>
-              <button id="whatsapp-suppression-submit" type="submit">
+              <button
+                class="btn-primary"
+                id="whatsapp-suppression-submit"
+                type="submit"
+              >
                 {t("Suppress number")}
               </button>
             </form>
