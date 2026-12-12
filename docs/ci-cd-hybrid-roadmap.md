@@ -2,9 +2,9 @@
 
 ## Metadata
 
-- Version: `v1.0.0`
+- Version: `v1.1.0`
 - Last updated: `2026-12-12`
-- Changeset: `Rencana CI/CD portabel dan evidence.`
+- Changeset: `Integrasi DevSecOps dan batas penggunaan Ansible.`
 - Tipe: `referensi`
 
 Status: usulan implementasi. Pelacak: https://github.com/ahliweb/awcms-one/issues/652.
@@ -23,7 +23,19 @@ Review AGENTS/ADR, issue dan pipeline; gunakan entrypoint kanonik yang sama di C
 - [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final)
 - [SLSA](https://slsa.dev/)
 
+## Ansible dan DevSecOps (validasi 2026-12-12)
+
+Ansible tidak menjadi dependency template atau CI aplikasi. Infra role di repo operator untuk runner/DB test/health/deploy sesuai ADR, inventory terpisah, trusted artifact digest. Security test RLS/ABAC cross-tenant, R2 private/signed URL, Workers policy, Turnstile dan secret handling sesuai fitur aktual. Test dengan data sintetis dan mock; template tidak mengklaim staging/UAT yang tidak ada.
+
+DevSecOps end-to-end: threat model/data classification, review, secret/SAST/SCA dan IaC lint sesuai ekosistem, pin dependency/toolchain, SBOM/provenance/signing sesuai artifact, negative/integration/security test, release gate dan least privilege deployment, monitoring/drift/CVE/incident/rollback. Reuse pipeline kanonik dan kontrol existing; tidak menambah scanner redundan. Jika memakai Ansible, operator memakai reviewed role/inventory dan pinned isolated EE; check mode bukan sandbox, preview credential read-only, approval bound to plan/target/digest, no free-form shell/extra-vars, no secrets from PR. Uji syntax/lint, idempotence dua run dan postcondition. Bukti exact SHA/toolchain/policy/artifact digest, NOT_RUN bukan verified. Tidak ada runtime atau deployment lewat dokumen ini.
+
+Referensi: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
+
 ## Changelog
+
+### 2026-12-12 - v1.1.0
+
+- Rencana DevSecOps/Ansible dan acceptance criteria.
 
 ### 2026-12-12 - v1.0.0
 
