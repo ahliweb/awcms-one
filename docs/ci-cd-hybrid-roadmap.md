@@ -1,42 +1,61 @@
-# Portable CI/CD untuk template AWCMS-One
+🇬🇧 English (source) · 🇮🇩 [Bahasa Indonesia](ci-cd-hybrid-roadmap.id.md)
+
+# Portable CI/CD for the AWCMS-One template
 
 ## Metadata
 
-- Version: `v1.1.0`
+- Version: `v1.2.0`
 - Last updated: `2026-12-12`
-- Changeset: `Integrasi DevSecOps dan batas penggunaan Ansible.`
-- Tipe: `referensi`
+- Changeset: `Rewritten in English with an Indonesian mirror; corrected the runner claim to match ADR-0021 (zero GitHub Actions, local-ci statuses); Ansible and DevSecOps scope reconciled.`
+- Type: `reference`
 
-Status: usulan implementasi. Pelacak: https://github.com/ahliweb/awcms-one/issues/652.
+Status: implementation proposal; nothing in this document changes a workflow, host or secret. Tracking issue: https://github.com/ahliweb/awcms-one/issues/652.
 
-## Lingkup P1
+## Scope (P1)
 
-Petakan tools/ci dan bun run ci:pr yang sudah ada; jangan rewrite. Pisahkan leg lint/typecheck, CMS/Postgres RLS/ABAC, tenant isolation, integration/E2E Playwright, security, build Astro/React/Bun. Gunakan Postgres/Auth/RLS, R2/Workers sesuai ADR; synthetic data, mock external service; jangan menambah SQLite/Supabase Storage. Profil Docker integration terisolasi dan evidence exact SHA. Public GitHub-hosted tetap, direct CI portable; artifact digest, SBOM, provenance bila release, staging/UAT hanya jika applicable. Uji downstream template dan dokumentasikan exit codes.
+- Map the CI that already exists under `tools/ci/` and `bun run ci:pr`; do not rewrite it. The leg table in `tools/ci/legs.ts` is the single source of truth for the twelve `local-ci/*` contexts that branch protection requires.
+- Keep the concerns separated by leg: lint and typecheck, CMS with PostgreSQL RLS and ABAC, tenant isolation, integration and Playwright E2E, security (`local-ci/security`), and the Astro/React/Bun build and template legs.
+- Runner model (ADR-0021): this repository has no GitHub Actions workflows and must not gain any without a new ADR, the owner's explicit approval and a branch-protection update. The legs run on a trusted CI server and post exact-SHA commit statuses. A work machine runs only the cheap gates before a push (see `AGENTS.md`, "Where the legs run"). Public GitHub-hosted runners are therefore NOT how this repository is verified today; do not describe them as if they were.
+- Follow the data architecture in the ADRs (PostgreSQL with RLS, R2 and Workers where an ADR admits them); do not add SQLite or Supabase Storage. Use synthetic data and mock external services.
+- Keep an isolated Docker integration profile and record evidence against the exact commit SHA.
+- Release evidence: artifact digest, SBOM and signature material for release images are already produced by `tools/release/` (`evidence.mjs`, `images.ts`); provenance claims need a verified source before they are written down. Staging and UAT only where an implementing product repository has them: UAT is not run in this repository.
+- Downstream validation: exercise the template legs (`local-ci/template-*`) and document the exit codes.
 
-## Kontrak dan acceptance
+## Contract and acceptance
 
-Review AGENTS/ADR, issue dan pipeline; gunakan entrypoint kanonik yang sama di CI lokal dan hosted. Catat dependency pin, exit status, resource profile, exact SHA, pipeline digest, test report dan artifact digest jika relevan. NOT_RUN bukan verified. Test failure/retry; check wajib SUCCESS, approval manusia sesuai kebijakan, release lock dan rollback. Tidak mengubah workflow/host/secret dalam PR docs ini. Update indeks dan changelog.
+- Review `AGENTS.md`, the ADRs, the tracking issue and the existing pipeline before changing anything; the same canonical entrypoints are used by local and hosted verification.
+- Record, per run: pinned dependencies and tools, exit status, resource profile, exact commit SHA, pipeline digest, test report, and artifact digest where relevant. `NOT_RUN` is never `verified`.
+- Required checks must be `SUCCESS` (all twelve `local-ci/*` contexts on the PR head SHA); human approval follows the branch-protection policy; a release lock and a rollback step exist before a release.
+- This documentation change does not modify workflows, hosts or secrets. The index and changelog are updated with it.
 
-## Referensi
+## References
 
-- [GitHub secure use](https://docs.github.com/en/actions/reference/security/secure-use)
+- [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use)
 - [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final)
 - [SLSA](https://slsa.dev/)
 
-## Ansible dan DevSecOps (validasi 2026-12-12)
+## Ansible and DevSecOps (validated 2026-12-12)
 
-Ansible tidak menjadi dependency template atau CI aplikasi. Infra role di repo operator untuk runner/DB test/health/deploy sesuai ADR, inventory terpisah, trusted artifact digest. Security test RLS/ABAC cross-tenant, R2 private/signed URL, Workers policy, Turnstile dan secret handling sesuai fitur aktual. Test dengan data sintetis dan mock; template tidak mengklaim staging/UAT yang tidak ada.
+Ansible is not a dependency of the template or of its CI (no Ansible content exists in this repository, searched 2026-12-12). Infrastructure roles for runners, test databases, health checks and deploys belong in an operator repository, with a separate inventory and a trusted artifact digest.
 
-DevSecOps end-to-end: threat model/data classification, review, secret/SAST/SCA dan IaC lint sesuai ekosistem, pin dependency/toolchain, SBOM/provenance/signing sesuai artifact, negative/integration/security test, release gate dan least privilege deployment, monitoring/drift/CVE/incident/rollback. Reuse pipeline kanonik dan kontrol existing; tidak menambah scanner redundan. Jika memakai Ansible, operator memakai reviewed role/inventory dan pinned isolated EE; check mode bukan sandbox, preview credential read-only, approval bound to plan/target/digest, no free-form shell/extra-vars, no secrets from PR. Uji syntax/lint, idempotence dua run dan postcondition. Bukti exact SHA/toolchain/policy/artifact digest, NOT_RUN bukan verified. Tidak ada runtime atau deployment lewat dokumen ini.
+Security tests cover cross-tenant RLS and ABAC, private R2 objects and signed URLs, Workers policy, Turnstile and secret handling, each only as far as the feature actually exists. Tests use synthetic data and mocks; the template does not claim a staging or UAT stage it does not have.
 
-Referensi: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
+DevSecOps end to end: threat model and data classification, review, secret, SAST and SCA scanning and IaC lint where the ecosystem applies, pinned dependencies and toolchain, SBOM and signing by artifact type, negative, integration and security tests, a release gate and least-privilege deployment, and monitoring, drift, CVE, incident and rollback handling. Reuse the existing pipeline and controls; add no redundant scanner.
+
+If an operator uses Ansible, it uses a reviewed role and inventory and a pinned, isolated execution environment. Check mode is not a sandbox. Preview credentials are read-only. Approval is bound to the plan, the target and the digest. No free-form shell, no free-form extra variables, no secrets sourced from a pull request. Tests: syntax and lint, idempotence over two runs, and postconditions. Evidence names the exact SHA, toolchain, policy and artifact digest; `NOT_RUN` is not `verified`. Nothing in this document runs or deploys anything.
+
+References: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
 
 ## Changelog
 
+### 2026-12-12 - v1.2.0
+
+- Rewritten in English with an Indonesian mirror; runner claim corrected to ADR-0021 (zero GitHub Actions, `local-ci/*` statuses); release-evidence and Ansible claims reconciled with the repository.
+
 ### 2026-12-12 - v1.1.0
 
-- Rencana DevSecOps/Ansible dan acceptance criteria.
+- DevSecOps and Ansible plan.
 
 ### 2026-12-12 - v1.0.0
 
-- Baseline roadmap; belum ada perubahan runtime.
+- Baseline roadmap; no runtime change.
