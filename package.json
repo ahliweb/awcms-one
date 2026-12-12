@@ -79,6 +79,7 @@
     "ajv": "^8.20.0"
   },
   "overrides": {
+    "css-what": ">=8.1.0",
     "sharp": "^0.35.5",
     "shell-quote": "^1.12.0",
     "smol-toml": "^1.9.0",
