@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SECURITY.md)
 
-<!-- i18n-source-hash: sha256:b936faef6988d026f2f8d339b8b07ce20790392b19c52902f11977f98562b397 -->
+<!-- i18n-source-hash: sha256:402099523c7666b9612f891cd39b2b7dfcd2450ef9d90fcef8cefa5200cdffc7 -->
 
 # Kebijakan Keamanan
 
@@ -81,7 +81,7 @@ Sejak increment 5 ([ADR-0017](docs/adr/0017-external-providers-are-commerce-owne
 
 ## Triase SAST (OpenGrep) dan catatan CodeQL sebelumnya
 
-**Di mana temuan muncul.** Di laporan bukti leg `local-ci/security` (`opengrep-results.json`, laporan JSON OpenGrep di direktori bukti run) dan di pesan kegagalan leg, tidak pernah di tab Security GitHub. Leg gagal hanya pada temuan berseverity ERROR yang tidak ada di `tools/ci/security-baseline.json` (dicocokkan lewat id aturan dan path); temuan WARNING dan INFO dihitung, tidak menggerbangi. Sebuah temuan bukan laporan cacat itu sendiri; ia adalah titik awal yang wajib dibaca ulang terhadap baris yang ditandai sebelum tindakan apa pun diambil.
+**Di mana temuan muncul.** Di laporan bukti leg `local-ci/security` (`opengrep-results.json`, laporan JSON OpenGrep di direktori bukti run) dan di pesan kegagalan leg; job `security` di `.github/workflows/ci.yml` menampilkan pesan yang sama di pull request dan mengunggah direktori bukti sebagai artefak tujuh hari, dan tidak ada yang dikirim ke tab Security GitHub. Leg gagal hanya pada temuan berseverity ERROR yang tidak ada di `tools/ci/security-baseline.json` (dicocokkan lewat id aturan dan path); temuan WARNING dan INFO dihitung, tidak menggerbangi. Sebuah temuan bukan laporan cacat itu sendiri; ia adalah titik awal yang wajib dibaca ulang terhadap baris yang ditandai sebelum tindakan apa pun diambil.
 
 **Baseline hanya menyusut.** Ia dibuat sekali, saat adopsi, dari satu scan penuh yang dijalankan di server CI (`bun tools/ci/cli/sast-baseline.ts`, ADR-0060 D4), dan penanda tunggu sekali-pakai dihapus bersamanya. Setiap entri hasil generate lalu ditriase: temuan yang tampak seperti bug keamanan sungguhan diperbaiki atau dieskalasi, tidak pernah dibiarkan di baseline agar gerbang lolos, dan temuan yang diterima mendapat hasil triasenya sebagai `reason`. Entri baru di kemudian hari adalah edit tangan beralasan, ditinjau di PR-nya bersama kenaikan `BASELINE_CEILING` (`tests/local-ci-baseline.test.mjs`); tidak ada alat maupun agent yang menambah entri untuk meloloskan perubahannya sendiri. Satu baris yang sengaja diterima boleh memakai komentar inline `nosemgrep: <id-aturan>`, dengan id aturan lengkap dan alasan pada baris yang sama; penekanan tanpa id aturan tidak diterima.
 
