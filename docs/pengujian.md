@@ -208,6 +208,40 @@ Each issue in the commerce admin v2 epic shipped one dedicated `apps/cms/tests/*
 | `bun run ci:cms` / `ci:e2e` / `ci:security` / `ci:template` | The matching leg subset only.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `bun run ci:watch`                                          | One polling pass over open PRs, skipping any (repo, PR, head SHA, CI-definition version) combination already recorded. Meant to be triggered by `tools/ci/systemd/awcms-one-ci-watch.{service,timer}` (documented there, not installed by this repo).                                                                                                                                                                          |
 
+The twelve contexts a pull request must show as `SUCCESS` (read from `tools/ci/legs.ts`; `tests/local-ci-docs-parity.test.mjs` fails when this list and the leg table disagree):
+
+<!-- local-ci-contexts:begin -->
+
+| Required status context |
+| ----------------------- |
+| `local-ci/check-toko` |
+| `local-ci/check-berita` |
+| `local-ci/check-landing` |
+| `local-ci/check-cms` |
+| `local-ci/template-toko` |
+| `local-ci/template-berita` |
+| `local-ci/template-landing` |
+| `local-ci/template-root` |
+| `local-ci/e2e-toko` |
+| `local-ci/e2e-berita` |
+| `local-ci/e2e-landing` |
+| `local-ci/security` |
+
+<!-- local-ci-contexts:end -->
+
+Exit codes of `bun run ci:pr -- <number>` (the same two values apply to `bun run ci`; the parity test fails when `tools/ci/cli/ci-pr.ts` sets any other exit code):
+
+<!-- local-ci-pr-exit-codes:begin -->
+
+| Exit code | Meaning                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Every selected leg passed and the PR head SHA did not move during the run.                                                                                          |
+| `1`       | At least one leg failed; or the PR head moved during the run (no final status is posted for the stale SHA); or the run could not start (fork PR refused, usage error, fetch or token error). |
+
+<!-- local-ci-pr-exit-codes:end -->
+
+A PR is mergeable only when all twelve contexts are `SUCCESS` on its current head SHA. This repository has no GitHub Actions (ADR-0021): a merge waits for a trusted CI server to run `bun run ci:pr -- <number>` (about three and a half hours) and post the statuses; a work machine only runs the cheap gates.
+
 Every run enforces the Bun pin first (`tools/ci/lib/bun-pin.ts`): a leg never runs under a Bun that does not match the root `package.json`'s `packageManager`. It then sets `CI=true` for every leg, as GitHub Actions did for every step: both Playwright configs key `forbidOnly` (a stray `test.only` fails the run rather than silently skipping the rest), one retry, and the HTML report off it (`tools/ci/lib/orchestrate.ts`). Evidence — leg logs, the OpenGrep JSON report, Playwright reports/screenshots — and the watcher's own locks/recorded results live under `${XDG_STATE_HOME:-~/.local/state}/awcms-one-ci/`, never inside this repository, and every log is passed through a shared redaction helper before it is written (`tools/ci/lib/redact.ts`) so a DSN password or bearer token never reaches disk in the clear.
 
 The `local-ci/security` leg (OpenGrep SAST + gitleaks pinned by digest + `bun audit` + the per-ecosystem L1 layer + a non-blocking Betterleaks pilot, [ADR-0062](adr/0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.md)) is deliberately not CodeQL- or GHAS-equivalent — see [ADR-0060](adr/0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.md) for the stated blind spots (pattern and taint matching rather than whole-program dataflow, a frozen rule snapshot, no `.astro` support, no Security-tab alert lifecycle). It fails on any ERROR-severity finding unless the exact `(ruleId, path)` pair is listed in `tools/ci/security-baseline.json`, and it fails while the ADOPTION-BASELINE-PENDING marker exists. That baseline is generated once, from one full scan on the CI server (`bun tools/ci/cli/sast-baseline.ts`, which refuses to touch a baseline that already has entries); after that it may only shrink, every entry needs a non-empty `reason`, and `tests/local-ci-baseline.test.mjs` caps its size at `BASELINE_CEILING`. `tests/local-ci-opengrep.test.mjs` pins the binary version and checksum, exercises the verified download against a local server (a digest mismatch keeps nothing, a tampered cached binary is fetched again), and checks the vendored rules against their recorded upstream commit. Since ADR-0062 the same file also drives the signature check of the OpenGrep binary with stand-ins for cosign and the signature files (a rejected signature keeps the binary out of the cache; a cache hit trusts a record only when it is bound to the binary's sha256 and the pinned identity), `tests/local-ci-l1-layer.test.mjs` covers the glue of the L1 layer and the Betterleaks pilot (which files drive the install and the OSV snapshot, how a run is described, the pilot's arguments and reduction, that the pilot cannot fail the leg), and the vendored L1 tools bring their own tests under `tools/ci/l1/`; none of them needs the network.
