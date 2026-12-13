@@ -120,15 +120,15 @@ if ! DEDICATED_TARGETS=$(generated_targets "dedicated-role jobs" "dedicated-role
   exit 1
 fi
 
-if printf '%s\n' "$OPERATOR_ONLY" | grep -Fxq -- "$JOB"; then
+if grep -Fxq -- "$JOB" <<<"$OPERATOR_ONLY"; then
   log "$JOB is an operator-only command and does not run in a job container; refusing"
   exit 1
 fi
 
 IS_APP=0
 IS_DEDICATED=0
-printf '%s\n' "$APP_TARGETS" | grep -Fxq -- "$JOB" && IS_APP=1
-printf '%s\n' "$DEDICATED_TARGETS" | grep -Fxq -- "$JOB" && IS_DEDICATED=1
+grep -Fxq -- "$JOB" <<<"$APP_TARGETS" && IS_APP=1
+grep -Fxq -- "$JOB" <<<"$DEDICATED_TARGETS" && IS_DEDICATED=1
 
 if [ "$IS_APP" = 1 ] && [ "$IS_DEDICATED" = 1 ]; then
   log "$JOB is classified BOTH app-client and dedicated-role in $UPSTREAM — upstream cannot both require and withhold DATABASE_URL, so refusing rather than picking a role"

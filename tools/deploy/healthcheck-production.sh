@@ -18,7 +18,7 @@ FAILED="false"
 deploy_log "healthcheck: docker compose ps --format json (cms, storefront)"
 PS_OUTPUT="$(deploy_compose ps --format json cms storefront 2>&1 || true)"
 deploy_log "healthcheck: compose ps output: $(printf '%s' "$PS_OUTPUT" | tr '\n' ' ')"
-if printf '%s' "$PS_OUTPUT" | grep -qi 'unhealthy'; then
+if grep -qi 'unhealthy' <<<"$PS_OUTPUT"; then
   deploy_log "healthcheck: at least one service reports 'unhealthy' via docker compose ps."
   FAILED="true"
 fi
