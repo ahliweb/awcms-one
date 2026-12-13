@@ -56,6 +56,11 @@ const THRESHOLD = 5;
 const LONG_AGO_MS = 60_000;
 const BATCH = 6;
 const CLIENT_TIMEOUT_MS = 60;
+// The concurrent half-open test HOLDS its single probe on purpose while the other
+// callers decide. With the 60 ms client timeout above, a loaded CI host can hold
+// it past the timeout, turning the probe into a failure that tests nothing about
+// concurrency. That probe gets a budget well beyond any hold.
+const HELD_PROBE_TIMEOUT_MS = 10_000;
 
 type Seam = {
   baseUrl: string;
@@ -159,7 +164,10 @@ type Client = {
   breakerKey: string;
   okBody: unknown;
   /** Build the client against `baseUrl`; `call` is one operation. */
-  build: (baseUrl: string) => { call: () => Promise<Verdict> };
+  build: (
+    baseUrl: string,
+    timeoutMs?: number
+  ) => { call: () => Promise<Verdict> };
   /** A client that returns a result object (WhatsApp) reports 4xx about the message without a breaker verdict. */
   noVerdictStatus?: number;
 };
@@ -188,11 +196,11 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-fonnte",
     okBody: { status: true, id: "m1" },
     noVerdictStatus: 400,
-    build: (baseUrl) => {
+    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
       const provider = createFonnteWhatsappProvider({
         token: "test-token",
         baseUrl,
-        timeoutMs: CLIENT_TIMEOUT_MS
+        timeoutMs
       });
 
       return {
@@ -210,12 +218,12 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-meta",
     okBody: { messages: [{ id: "wamid.1" }] },
     noVerdictStatus: 400,
-    build: (baseUrl) => {
+    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
       const provider = createMetaWhatsappProvider({
         token: "test-token",
         phoneNumberId: "1234567890",
         baseUrl,
-        timeoutMs: CLIENT_TIMEOUT_MS
+        timeoutMs
       });
 
       return {
@@ -235,13 +243,13 @@ const CLIENTS: Client[] = [
       token: "tok-1",
       redirect_url: "https://app.sandbox.midtrans.com/snap/v1/x"
     },
-    build: (baseUrl) => {
+    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
       const provider = createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
         snapBaseUrl: baseUrl,
         statusBaseUrl: baseUrl,
-        timeoutMs: CLIENT_TIMEOUT_MS
+        timeoutMs
       });
 
       return {
@@ -267,11 +275,11 @@ const CLIENTS: Client[] = [
         { name: "JNE", code: "jne", service: "REG", cost: 12000, etd: "2-3" }
       ]
     },
-    build: (baseUrl) => {
+    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl,
-        timeoutMs: CLIENT_TIMEOUT_MS
+        timeoutMs
       });
 
       return {
@@ -350,7 +358,7 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
     expect(breaker.getState(new Date())).toBe("half_open");
 
     const release = seam.hold();
-    const { call } = client.build(seam.baseUrl);
+    const { call } = client.build(seam.baseUrl, HELD_PROBE_TIMEOUT_MS);
     const pending = Array.from({ length: BATCH }, () => call());
 
     await waitFor(() => seam.hits() >= 1);
