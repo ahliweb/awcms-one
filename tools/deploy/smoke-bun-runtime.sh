@@ -98,7 +98,7 @@ for i in "${!IMAGES[@]}"; do
   case "$role" in
     storefront | cms)
       cmd="$("$DOCKER" inspect --format '{{json .Config.Cmd}}' "$image" 2>&1 || true)"
-      if ! printf '%s' "$cmd" | grep -Eq '^\["(/usr/local/bin/)?bun"'; then
+      if ! grep -Eq '^\["(/usr/local/bin/)?bun"' <<<"$cmd"; then
         fail "$role: image CMD does not start with bun ($cmd)"
       fi
       ;;
