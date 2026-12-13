@@ -58,6 +58,16 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      - name: Install the PostgreSQL 18 client
+        # check-cms runs the restore drill, whose pg_dump must match the
+        # ephemeral postgres:18.7 test server; the runner image ships 16.
+        if: matrix.leg == 'check-cms'
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
       - name: Run leg
         env:
           LEG: ${{ matrix.leg }}
