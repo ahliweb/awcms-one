@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](AGENTS.md)
 
-<!-- i18n-source-hash: sha256:d2883b35ecb841991399bdffdb07b9a5df60ca4e09c1e89b9dd3eb2dd85133fc -->
+<!-- i18n-source-hash: sha256:b7543a4df63676e4811c3b13680eb5541ad8fd107158ba05075054a5f5735a80 -->
 
 # AGENTS.md — kontrak kerja awcms-one
 
@@ -247,6 +247,7 @@ Ditegakkan oleh `tests/standar-skrip.test.mjs`, dan layak dinyatakan di sini kar
 - **Bun-only ditegakkan gerbang, bukan diingat** (issue #469): `tests/bun-only-deployment-manifests.test.mjs` dan `tests/bun-only-runtime-entrypoints.test.mjs` (pemindai bersama di `tests/support/bun-only-scan.mjs`) menggagalkan `bun test` root bila manifest deployment, skrip root/storefront/`packages/*`, build profil storefront, Dockerfile storefront, atau rute queue worker akan menjalankan Node, npm, npx, pnpm, yarn, tsx, atau ts-node alih-alih Bun yang dipin. Queue worker baru ditambahkan ke `WORKER_TARGETS` di sana. Image yang berjalan diperiksa oleh `bun run deploy:smoke-bun -- --image <peran>=<ref>` yang opt-in (`tools/deploy/smoke-bun-runtime.sh`), sekali per rilis di host yang punya Docker; lihat [`docs/pengujian.md`](docs/pengujian.md).
 - **`bun test` telanjang dari akar tidak boleh pernah mengeksekusi `apps/cms/**`.** Pengecualiannya hidup di `[test] pathIgnorePatterns`milik`bunfig.toml`, yang dibaca `bun test`bagaimanapun ia dipanggil — bukan sebagai flag di skrip`test`di`package.json`, yang akan diam-diam terlewat oleh `bun test`telanjang milik`local-ci/check-toko` (`tools/ci/runners/check.ts`).
 - **Setiap variabel env yang dibaca skrip tingkat akar masuk ke `.env.example`**, beserta konsekuensi membiarkannya kosong. `apps/cms` memelihara `.env.example` sendiri untuk konfigurasi runtime-nya sendiri; berkas akar repo ini tidak menduplikasinya.
+- **Validasi dan sanitasi masukan (standar lintas-portofolio internal, DL-190).** Setiap masukan tidak tepercaya (formulir, JSON, kueri, header, nama berkas, unggahan) WAJIB divalidasi di batas kepercayaan sisi server dengan skema daftar putih yang menolak kunci tak dikenal; validasi klien hanya kenyamanan. Nilai disimpan dalam bentuk aslinya dan disandikan sesuai konteks keluaran (HTML, atribut, URL, JavaScript, CSS, log, CSV); SQL WAJIB berparameter dan perintah OS tanpa shell. `set:html`, `innerHTML`, `dangerouslySetInnerHTML`, dan SQL mentah tak terparameter TIDAK BOLEH dipakai dengan masukan pengguna tanpa pembenaran tertulis di PR. Setiap field baru WAJIB punya uji negatif. Aturan lengkap dan checklist review: [`docs/input-validation-and-sanitization.id.md`](docs/input-validation-and-sanitization.id.md) (salinan lokal standar itu).
 
 ## Changeset dan rilis
 
