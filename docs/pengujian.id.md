@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:37b6205b05f1884b0721bf6c4e01c15102502d1431a8b1901a5286b9604f6cde -->
+<!-- i18n-source-hash: sha256:7f27335998065c22a3da5f8ce8a04cad17382ca047839898955fc90503015a04 -->
 
 # Pengujian
 
@@ -206,6 +206,40 @@ Setiap issue di epic commerce admin v2 mengirim satu berkas `apps/cms/tests/*.te
 | `bun run ci:pr -- <number>`                                 | Mengambil `refs/pull/<n>/head`, meresolusi SHA head eksaknya, berjalan dengan cara yang sama, dan memposting status ke SHA itu. Menolak PR fork kecuali `--allow-fork` diberikan secara eksplisit. Memeriksa ulang head PR tepat sebelum memposting hasil akhir — jika berpindah di tengah run, tidak ada yang basi diposting.                                                                                                                                       |
 | `bun run ci:cms` / `ci:e2e` / `ci:security` / `ci:template` | Subset leg yang cocok saja.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `bun run ci:watch`                                          | Satu pass polling atas PR terbuka, melewati kombinasi (repo, PR, SHA head, versi definisi-CI) mana pun yang sudah tercatat. Dimaksudkan dipicu oleh `tools/ci/systemd/awcms-one-ci-watch.{service,timer}` (didokumentasikan di sana, tidak dipasang oleh repo ini).                                                                                                                                                                                                  |
+
+Dua belas konteks yang harus tampil `SUCCESS` pada sebuah pull request (dibaca dari `tools/ci/legs.ts`; `tests/local-ci-docs-parity.test.mjs` gagal bila daftar ini dan tabel leg berbeda):
+
+<!-- local-ci-contexts:begin -->
+
+| Konteks status wajib |
+| -------------------- |
+| `local-ci/check-toko` |
+| `local-ci/check-berita` |
+| `local-ci/check-landing` |
+| `local-ci/check-cms` |
+| `local-ci/template-toko` |
+| `local-ci/template-berita` |
+| `local-ci/template-landing` |
+| `local-ci/template-root` |
+| `local-ci/e2e-toko` |
+| `local-ci/e2e-berita` |
+| `local-ci/e2e-landing` |
+| `local-ci/security` |
+
+<!-- local-ci-contexts:end -->
+
+Kode keluar `bun run ci:pr -- <number>` (dua nilai yang sama berlaku untuk `bun run ci`; uji paritas gagal bila `tools/ci/cli/ci-pr.ts` menetapkan kode keluar lain):
+
+<!-- local-ci-pr-exit-codes:begin -->
+
+| Kode keluar | Arti                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`         | Setiap leg terpilih lulus dan SHA head PR tidak bergeser selama run.                                                                                                   |
+| `1`         | Sedikitnya satu leg gagal; atau head PR bergeser selama run (tidak ada status akhir yang diposting untuk SHA basi); atau run tidak dapat dimulai (PR fork ditolak, salah penggunaan, galat fetch atau token). |
+
+<!-- local-ci-pr-exit-codes:end -->
+
+PR hanya dapat di-merge bila kedua belas konteks `SUCCESS` pada SHA head terkininya. Repositori ini tidak memiliki GitHub Actions (ADR-0021): merge menunggu server CI tepercaya menjalankan `bun run ci:pr -- <number>` (sekitar tiga setengah jam) dan memposting status; mesin kerja hanya menjalankan gerbang murah.
 
 Setiap run menegakkan pin Bun dulu (`tools/ci/lib/bun-pin.ts`): sebuah leg tidak pernah berjalan di bawah Bun yang tidak cocok dengan `packageManager` milik root `package.json`. Setelah itu ia menetapkan `CI=true` untuk setiap leg, seperti yang dilakukan GitHub Actions untuk setiap langkah: kedua konfigurasi Playwright mengaitkan `forbidOnly` (sebuah `test.only` yang tertinggal menggagalkan run alih-alih diam-diam melewati sisanya), satu retry, dan laporan HTML dengannya (`tools/ci/lib/orchestrate.ts`). Evidence — log leg, laporan JSON OpenGrep, laporan/screenshot Playwright — dan lock/hasil tercatat watcher sendiri hidup di bawah `${XDG_STATE_HOME:-~/.local/state}/awcms-one-ci/`, tidak pernah di dalam repositori ini, dan setiap log dilewatkan lewat helper redaksi bersama sebelum ditulis (`tools/ci/lib/redact.ts`) sehingga password DSN atau bearer token tidak pernah mencapai disk dalam bentuk polos.
 
