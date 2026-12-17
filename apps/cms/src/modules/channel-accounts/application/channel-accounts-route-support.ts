@@ -24,6 +24,10 @@ import { getMfaStatus } from "../../identity-access/application/mfa";
 import { requireStepUp } from "../../identity-access/application/mfa-session-assurance";
 import { holdsTenantWidePermissionKey } from "../../identity-access/application/auth-context";
 import {
+  queryCallerScopeConfined,
+  queryHeldScopeCandidates
+} from "../../identity-access/application/business-scope-confinement";
+import {
   createAuthorizationReadCache,
   type AuthorizationReadCache
 } from "../../identity-access/application/authorization-read-cache";
@@ -544,21 +548,13 @@ export function callerIsScopeConfined(
 async function queryScopeConfined(
   context: AccountRouteContext
 ): Promise<boolean> {
-  const rows = (await context.tx`
-    SELECT 1 FROM awcms_business_scope_assignments
-    WHERE tenant_id = ${context.tenantId}
-      AND tenant_user_id = ${context.auth.context.tenantUserId}
-      AND status = 'active'
-      AND scope_type <> 'tenant'
-      AND (effective_to IS NULL OR effective_to > ${context.now})
-    LIMIT 1
-  `) as unknown[];
-
-  return rows.length > 0;
+  return queryCallerScopeConfined(
+    context.tx,
+    context.tenantId,
+    context.auth.context.tenantUserId,
+    context.now
+  );
 }
-
-/** At most this many scopes are considered for one caller; past it the answer is truncated, which only ever HIDES rows (fail-closed). */
-const MAX_COVERED_SCOPE_CANDIDATES = 200;
 
 /**
  * The business scopes a scope-confined caller holds for `guard`, as concrete
@@ -609,49 +605,19 @@ async function decideCoveredScopes(
   guard: AccountGuard,
   options: { recordDecision?: boolean }
 ): Promise<ScopeRef[]> {
-  const held = (await context.tx`
-    SELECT scope_type, scope_id::text AS scope_id
-    FROM awcms_business_scope_assignments
-    WHERE tenant_id = ${context.tenantId}
-      AND tenant_user_id = ${context.auth.context.tenantUserId}
-      AND status = 'active'
-      AND scope_type <> 'tenant'
-      AND effective_from <= ${context.now}
-      AND (effective_to IS NULL OR effective_to > ${context.now})
-    ORDER BY scope_type, scope_id
-    LIMIT ${MAX_COVERED_SCOPE_CANDIDATES}
-  `) as { scope_type: string; scope_id: string }[];
-  const candidates = new Map<string, ScopeRef>();
-
-  for (const row of held) {
-    if (candidates.size >= MAX_COVERED_SCOPE_CANDIDATES) break;
-
-    candidates.set(`${row.scope_type}:${row.scope_id}`, {
-      type: row.scope_type,
-      id: row.scope_id
-    });
-
-    // Sequential: `tx` is one connection.
-    const resolution = await HIERARCHY_PORT.resolveScope(
-      context.tx,
-      context.tenantId,
-      row.scope_type,
-      row.scope_id
-    );
-
-    for (const descendant of resolution.descendantScopes) {
-      if (candidates.size >= MAX_COVERED_SCOPE_CANDIDATES) break;
-
-      candidates.set(`${descendant.scopeType}:${descendant.scopeId}`, {
-        type: descendant.scopeType,
-        id: descendant.scopeId
-      });
-    }
-  }
+  // The candidates are the shared question (`identity_access`, ADR-0181
+  // section 2): held assignments plus their descendants, bounded.
+  const candidates = await queryHeldScopeCandidates(
+    context.tx,
+    context.tenantId,
+    context.auth.context.tenantUserId,
+    context.now,
+    HIERARCHY_PORT
+  );
 
   const covered: ScopeRef[] = [];
 
-  for (const candidate of candidates.values()) {
+  for (const candidate of candidates) {
     if (
       await scopeCoveredFor(
         context,
@@ -712,7 +678,7 @@ export async function connectionAccountAccess(
   context: AccountRouteContext,
   guard: AccountGuard,
   minimumKind: ChannelAssignmentKind,
-  filter: { connectionId: string | null; provider: string | null }
+  filter: { connectionId: string | null; connectionIds?: readonly string[] }
 ): Promise<Map<string, { accounts: number; allowed: number }>> {
   const bindings = await listConnectionAccountBindings(
     context.tx,
@@ -788,19 +754,32 @@ export async function connectionBreakGlass(
     : false;
 }
 
+/**
+ * Whether the caller started this connection AND that still means something
+ * (#1215 L5). Having started a connection is authority over a TENANT-WIDE one
+ * only. A SCOPED connection answers to the business scope it was started for
+ * (`connectionBreakGlass`, `scopeCoveredFor`), and a creator whose scope was
+ * withdrawn since must not keep seeing, binding to or revoking it on the
+ * strength of the old act: the stamp says who clicked, not who may still hold
+ * the scope. Before this, listing, revoking an empty connection and the
+ * tenant-wide bind rule honoured the stamp while binding to a scoped
+ * connection already required the scope, so one connection had two answers.
+ */
 const isCreator = (context: AccountRouteContext, connection: ConnectionView) =>
+  connection.businessScope === null &&
   connection.connectedBy === context.auth.context.tenantUserId;
 
 /** Keeps the connections the caller may see: break-glass, the creator, or at least one visible account. */
 export async function filterVisibleConnections(
   context: AccountRouteContext,
   guard: AccountGuard,
-  connections: ConnectionView[],
-  provider: string | null
+  connections: ConnectionView[]
 ): Promise<ConnectionView[]> {
+  if (connections.length === 0) return [];
+
   const access = await connectionAccountAccess(context, guard, "viewer", {
     connectionId: null,
-    provider
+    connectionIds: connections.map((connection) => connection.id)
   });
   const visible: ConnectionView[] = [];
 
@@ -834,8 +813,7 @@ export async function mayRevokeConnection(
 
   const entry = (
     await connectionAccountAccess(context, guard, "owner", {
-      connectionId: connection.id,
-      provider: null
+      connectionId: connection.id
     })
   ).get(connection.id);
 
@@ -901,8 +879,7 @@ export async function authorizeConnectionBinding(
 
   const entry = (
     await connectionAccountAccess(context, guard, "owner", {
-      connectionId: connection.id,
-      provider: null
+      connectionId: connection.id
     })
   ).get(connection.id);
 

@@ -1,3 +1,4 @@
+// @e2e-wave: write
 /**
  * The booking adapter's admin screens in a real browser, with real data, by
  * KEYBOARD (Issue #385, `docs/booking-ux-flows.md` section 11): the offering

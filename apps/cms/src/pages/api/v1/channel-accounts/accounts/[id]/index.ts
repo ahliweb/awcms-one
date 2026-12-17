@@ -3,6 +3,7 @@ import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-rout
 import {
   deleteAccount,
   fetchAccessMode,
+  fetchPublishAuthorization,
   toPublicAccount,
   updateAccount
 } from "../../../../../../modules/channel-accounts/application/account-directory";
@@ -51,7 +52,8 @@ export const GET = defineTenantRoute({
 
     return ok({
       ...toPublicAccount(loaded.account),
-      accessMode: await fetchAccessMode(context.tx, context.tenantId, id)
+      accessMode: await fetchAccessMode(context.tx, context.tenantId, id),
+      ...(await fetchPublishAuthorization(context.tx, context.tenantId, id))
     });
   }
 });
@@ -213,7 +215,10 @@ export const DELETE = defineTenantRoute<DeletePrepared>({
           resourceType: "channel_account",
           resourceId: prepared.id,
           severity: "warning",
-          message: "Channel account deleted; stored credential erased."
+          message: result.connectionRevoked
+            ? "Channel account deleted; its own credential and its connection's grant were erased."
+            : "Channel account deleted; its own stored credential erased.",
+          attributes: { connectionRevoked: result.connectionRevoked }
         });
 
         return { status: 200, body: { id: prepared.id, deleted: true } };

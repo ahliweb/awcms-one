@@ -15,6 +15,7 @@ import {
 } from "../src/modules/channel-accounts/application/secret-store";
 import { accountScopeWithinConnection } from "../src/modules/channel-accounts/application/channel-accounts-route-support";
 import {
+  isDeclaredAppUrl,
   resolveChannelOAuthRedirectUri,
   resolveChannelSecretsRing
 } from "../src/modules/channel-accounts/domain/channel-accounts-config";
@@ -212,6 +213,51 @@ describe("the key ring fails closed", () => {
   });
 });
 
+describe("#1215 isDeclaredAppUrl: https outside development (fail-closed)", () => {
+  const redirect = (appUrl: string, appEnv?: string) =>
+    resolveChannelOAuthRedirectUri({
+      APP_URL: appUrl,
+      APP_ENV: appEnv
+    } as unknown as NodeJS.ProcessEnv);
+
+  test("a plain http origin is refused in every environment except development", () => {
+    for (const appEnv of [
+      "production",
+      "test",
+      "staging",
+      "devel",
+      "",
+      undefined
+    ]) {
+      expect(redirect("http://cms.example.test", appEnv)).toBeNull();
+      expect(isDeclaredAppUrl("http://cms.example.test", appEnv)).toBe(false);
+    }
+  });
+
+  test("development alone may name an http origin, and https is accepted everywhere", () => {
+    expect(isDeclaredAppUrl("http://localhost:4321", "development")).toBe(true);
+    expect(isDeclaredAppUrl("http://localhost:4321", " Development ")).toBe(
+      true
+    );
+    expect(redirect("http://localhost:4321", "development")).toBe(
+      "http://localhost:4321/api/v1/channel-accounts/connections/oauth/callback"
+    );
+
+    for (const appEnv of ["production", "test", "development", undefined]) {
+      expect(isDeclaredAppUrl("https://cms.example.test", appEnv)).toBe(true);
+    }
+  });
+
+  test("credentials and non-http schemes stay refused even in development", () => {
+    expect(
+      isDeclaredAppUrl("https://u:p@cms.example.test", "development")
+    ).toBe(false);
+    expect(isDeclaredAppUrl("ftp://cms.example.test", "development")).toBe(
+      false
+    );
+  });
+});
+
 describe("#1215 binding scope containment", () => {
   const A = { type: "office", id: "11111111-1111-4111-8111-111111111111" };
   const B = { type: "office", id: "22222222-2222-4222-8222-222222222222" };
@@ -402,7 +448,7 @@ describe("no API surface can leak a decrypted value", () => {
 describe("the module descriptor", () => {
   const module = listModules().find((item) => item.key === "channel_accounts")!;
 
-  test("declares the eleven seeded permissions and nothing else", () => {
+  test("declares the twelve seeded permissions and nothing else", () => {
     expect(
       module.permissions?.map((p) => `${p.activityCode}.${p.action}`).sort()
     ).toEqual([
@@ -414,6 +460,8 @@ describe("the module descriptor", () => {
       "assignments.assign",
       "capabilities.configure",
       "credentials.manage",
+      // Issue #1712 (sql/660): the "may publish" marker of a Telegram bot.
+      "publish_authorizations.configure",
       // Issue #1142 (sql/341)
       "risk_acknowledgements.create",
       "risk_acknowledgements.read",
@@ -437,12 +485,14 @@ describe("the module descriptor", () => {
     // `sql/319` seeded the first six; `sql/341` (Issue #1142) the three of the
     // risk acknowledgement surface; `sql/366` (Issue #1143) the signed webhook
     // subscription; `sql/416` (Issue #1215, ADR-0170) the platform-scoped claim
-    // release. Together they are the declared eleven.
+    // release; `sql/660` (Issue #1712) the publish authorisation of a Telegram
+    // bot. Together they are the declared twelve.
     const sql = [
       "sql/319_awcms_channel_accounts_permissions.sql",
       "sql/341_awcms_channel_provider_risk_acknowledgements_permissions.sql",
       "sql/366_awcms_whatsapp_meta_sender_binding_permissions.sql",
-      "sql/416_awcms_channel_accounts_claim_on_verify.sql"
+      "sql/416_awcms_channel_accounts_claim_on_verify.sql",
+      "sql/660_awcms_channel_accounts_publish_authorization.sql"
     ]
       .map((file) => readFileSync(file, "utf8"))
       .join("\n");
@@ -459,17 +509,24 @@ describe("the module descriptor", () => {
     );
   });
 
-  test("it is active and its one navigation entry opens the connection manager (#1154)", () => {
+  test("it is active and its two navigation entries open the connection manager (#1154) and the platform claim screen (#1215)", () => {
     expect(module.status).toBe("active");
     expect(module.navigation).toEqual([
       expect.objectContaining({
         path: "/admin/channel-accounts",
         requiredPermission: "channel_accounts.accounts.read"
+      }),
+      expect.objectContaining({
+        path: "/admin/channel-account-claims",
+        requiredPermission: "channel_accounts.account_claims.revoke"
       })
     ]);
-    // The screen exists (admin-navigation-registry.test.ts proves it for every
-    // entry); this pins that no other, unscreened entry slips in beside it.
+    // The screens exist (admin-navigation-registry.test.ts proves it for every
+    // entry); this pins that no other, unscreened entry slips in beside them.
     expect(existsSync("src/pages/admin/channel-accounts.astro")).toBe(true);
+    expect(existsSync("src/pages/admin/channel-account-claims.astro")).toBe(
+      true
+    );
   });
 
   test("every table the migration creates has RLS enabled and FORCED", () => {

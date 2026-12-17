@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](audit-paritas-kontrak-cms-storefront.md)
 
-<!-- i18n-source-hash: sha256:40d485469b52fdf0fdd4f29870303cbe19801c23bc2b25815ad20f3f201feea1 -->
+<!-- i18n-source-hash: sha256:db5a698893c0eea8274cbace21efb5493235e42177e536bd27d54e0a3e53dd95 -->
 
 # Audit paritas kontrak: CMS dan storefront, tiga profil (issue #547)
 
@@ -246,6 +246,10 @@ Batas yang perlu diingat pembaca: perilaku berbasis database tidak dieksekusi; p
 - #571 mendeklarasikan body request operasi upload-session dan finalize bukti bayar serta skema nyata untuk pembuatan alamat tersimpan; `REQUEST_BODY_UNDECLARED` kini kosong.
 - #557 mendeklarasikan `429`, `Retry-After` dan `Idempotency-Key` pada operasi commerce yang handler-nya menerapkannya (daftar pengecualian paritas kontrak `apps/cms` turun dari 102 entri menjadi 1, `POST /api/v1/commerce/quotations/{id}/convert`, yang handler-nya tidak mungkin menjawab 429). 21 operasi browser kehilangan penanda 429 "pending upstream"; 5 tetap memilikinya (`GET`/`PATCH /account/me`, `POST /account/logout`, dan dua operasi bukti bayar), tempat storefront menangani 429 secara generik tetapi handler tidak menerapkan limiter.
 - #570: 401 karena bearer basi pada `createOrder`, `createGatewaySession` dan `submitReview` kini membersihkan sesi tersimpan.
+
+### 2026-12-08 (N-02 ditutup di upstream)
+
+- Sinkronisasi subtree `6f3e0314` membawa ahliweb/awcms#1498: `PortableTextNode` OpenAPI kini mendeklarasikan `title`, `caption`, `durationSeconds` dan `sourceLabel` pada node `videoNews`. `tests/fixture-skema-openapi.test.mjs` lalu melaporkan pengecualian N-02 tidak lagi cocok dengan apa pun, sesuai rancangannya, dan entrinya dihapus dari `tests/support/fixture-skema-mapa.mjs`. Gerbang kini tidak membawa pengecualian; fixture dan storefront tidak berubah.
 
 ### 2026-11-24 (F-03 sampai F-05, N-01, N-02 diselesaikan, issue #554)
 

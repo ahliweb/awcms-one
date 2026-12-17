@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](mfa-totp-step-up.md)
 
-<!-- i18n-source-hash: sha256:217910084c97d14d6a29e0c3ac497ec11de1c0df01a2797d7c5f357fd2611892 -->
+<!-- i18n-source-hash: sha256:223ea250df6946f6f2b23eb8d6c248d23aebc8c74191cc351c24c08b25ee499b -->
 
 # MFA TOTP, recovery codes, dan step-up authentication
 
@@ -217,4 +217,8 @@ Jangan pernah men-commit key. Simpan di secrets manager / env deployment, bukan 
 
 ### Status faktor di bawah kunci verifikasi
 
-Kunci baris verifikasi per faktor memeriksa ulang `status = 'active'`. Faktor yang dinonaktifkan di antara pembacaan tanpa kunci dan penguncian diperlakukan sebagai tidak cocok (`MFA_CHALLENGE_INVALID` / `MFA_INVALID_CODE`), dan tidak dihitung sebagai kegagalan lockout. Compare-and-swap replay-guard dan konsumsi recovery code juga mensyaratkan faktor aktif.
+Kunci baris verifikasi per faktor memeriksa ulang `status = 'active'`. Faktor yang dinonaktifkan di antara pembacaan tanpa kunci dan penguncian diperlakukan sebagai tidak cocok (`MFA_CHALLENGE_INVALID` / `MFA_INVALID_CODE`), dan tidak dihitung sebagai kegagalan lockout. Compare-and-swap replay-guard mensyaratkan faktor aktif; konsumsi recovery code mensyaratkan principal masih punya faktor aktif bertipe apa pun (kode milik principal sejak `sql/442`, ADR-0168 A1).
+
+**Metode step-up (`sql/443`, ADR-0168 A2).** Setiap sesi mencatat bagaimana ia mencapai `aal2` di `stepped_up_method` (`totp`, `recovery_code`, atau `passkey`; NULL tepat untuk `aal1`, ditegakkan CHECK). Challenge login, penyelesaian enrolment, penebusan handoff, dan `POST /auth/mfa/step-up` semuanya menulis metode kredensial yang benar-benar cocok, dan refresh mengganti metode sebelumnya. Event audit `mfa_challenge_verified` dan `mfa_step_up_succeeded` membawa nilai yang sama sebagai `stepUpMethod` (jenis faktor saja, tidak pernah kodenya).
+
+**Handoff tidak pernah menyegarkan kesegaran step-up (`sql/446`).** Kode handoff mencatat `stepped_up_at` sesi penerbit di samping level dan metodenya, dan sesi hasil penebusan dicetak dengan instan ASLI itu, dibatasi tidak melewati instan penebusan. Step-up yang sudah basi sebelum lompatan tetap basi sesudahnya, sehingga `requireStepUp` meminta step-up baru. Hanya jalur yang memverifikasi faktor di request yang sama (challenge login, penyelesaian enrolment, `POST /auth/mfa/step-up`) yang mencap `now`. `SessionAssuranceGrant` menjadikan `steppedUpAt` field wajib pada setiap grant `aal2`, sehingga tidak ada penerbit yang bisa jatuh ke "segar" karena lupa. Sesi yang sudah `aal2` sebelum migrasi dicap `recovery_code`, metode terlemah yang konsisten dengan bukti. Sejak `sql/472` (ADR-0168 S2b) step-up passkey hanya bisa disimpan bila `stepped_up_passkey_id` menyebut kredensial yang ada (FK, ditambahkan `NOT VALID` karena setiap baris sebelumnya NULL) milik principal sesi itu sendiri (`awcms_session_passkey_owner_guard`); belum ada yang memproduksinya (S4).

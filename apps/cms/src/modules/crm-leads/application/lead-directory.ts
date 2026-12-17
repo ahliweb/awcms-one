@@ -24,6 +24,7 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { severContactLinksOfLead } from "./contact-link-evidence-directory";
 import {
   encryptField,
   keyedHashCandidates,
@@ -503,9 +504,30 @@ export type LeadListFilter = {
    * for this; the API leaves it unset and returns every status.
    */
   openOnly?: boolean;
+  /**
+   * The pipelines a scope-CONFINED caller may see (ADR-0181 section 5), as the
+   * predicate `pipeline_id = ANY(...)` of the page query itself: never a
+   * post-filter, so the keyset page, the cursor and "more" are all computed
+   * over the same filtered set. `null` = no restriction (a tenant-wide
+   * caller); `[]` = nothing is covered, and then no query runs at all.
+   */
+  pipelineIds?: readonly string[] | null;
   cursor: { createdAt: string; id: string } | null;
   limit: number;
 };
+
+const EMPTY_PAGE = { items: [] as LeadView[], nextCursor: null };
+
+/** The extra predicate of a confined page; `TRUE` (folded away by the planner) when unrestricted. */
+function pipelinePredicate(
+  tx: Sql,
+  pipelineIds: readonly string[] | null,
+  alias: "" | "l." = ""
+) {
+  return pipelineIds === null
+    ? tx`TRUE`
+    : tx`${tx.unsafe(`${alias}pipeline_id`)} = ANY(${tx.array([...pipelineIds], "uuid")})`;
+}
 
 /** Keyset page, newest first, live rows unless asked. Masked contact points only. */
 export async function listLeads(
@@ -516,6 +538,10 @@ export async function listLeads(
   items: LeadView[];
   nextCursor: { createdAt: string; id: string } | null;
 }> {
+  const pipelineIds = filter.pipelineIds ?? null;
+
+  if (pipelineIds !== null && pipelineIds.length === 0) return EMPTY_PAGE;
+
   const rows = (await tx`
     SELECT id, pipeline_id, revision_id, stage_key, stage_category,
            stage_entered_at, display_name, owner_tenant_user_id, status,
@@ -523,6 +549,7 @@ export async function listLeads(
            updated_at, deleted_at, anonymized_at
     FROM awcms_crm_leads
     WHERE tenant_id = ${tenantId}
+      AND ${pipelinePredicate(tx, pipelineIds)}
       AND (${filter.includeDeleted}::boolean OR deleted_at IS NULL)
       AND (NOT ${filter.openOnly ?? false}::boolean OR status = 'open')
       AND (${filter.pipelineId}::uuid IS NULL OR pipeline_id = ${filter.pipelineId}::uuid)
@@ -553,6 +580,99 @@ export async function listLeads(
         ? { createdAt: last.created_at.toISOString(), id: last.id }
         : null
   };
+}
+
+/**
+ * One keyset page of the SOFT-DELETED leads of the tenant, newest first, with
+ * masked contact points only (the restore screen, Issue #1166). A separate
+ * query rather than a flag on {@link listLeads}: the predicate has to be the
+ * literal `deleted_at IS NOT NULL` for the planner to use the partial index of
+ * `sql/430`, which a boolean parameter would hide.
+ */
+export async function listDeletedLeads(
+  tx: Sql,
+  tenantId: string,
+  filter: {
+    cursor: { createdAt: string; id: string } | null;
+    limit: number;
+    /** See {@link LeadListFilter.pipelineIds}. */
+    pipelineIds?: readonly string[] | null;
+  }
+): Promise<{
+  items: LeadView[];
+  nextCursor: { createdAt: string; id: string } | null;
+}> {
+  const pipelineIds = filter.pipelineIds ?? null;
+
+  if (pipelineIds !== null && pipelineIds.length === 0) return EMPTY_PAGE;
+
+  const rows = (await tx`
+    SELECT id, pipeline_id, revision_id, stage_key, stage_category,
+           stage_entered_at, display_name, owner_tenant_user_id, status,
+           merged_into_lead_id, external_customer_ref, version, created_at,
+           updated_at, deleted_at, anonymized_at
+    FROM awcms_crm_leads
+    WHERE tenant_id = ${tenantId}
+      AND ${pipelinePredicate(tx, pipelineIds)}
+      AND deleted_at IS NOT NULL
+      AND (${filter.cursor?.createdAt ?? null}::timestamptz IS NULL
+           OR (created_at, id) < (${filter.cursor?.createdAt ?? null}::timestamptz,
+                                  ${filter.cursor?.id ?? null}::uuid))
+    ORDER BY created_at DESC, id DESC
+    LIMIT ${filter.limit + 1}
+  `) as LeadRow[];
+  const page = rows.slice(0, filter.limit);
+  const points = await contactPointsFor(
+    tx,
+    tenantId,
+    page.map((row) => row.id)
+  );
+  const last = page[page.length - 1];
+
+  return {
+    items: page.map((row) => ({
+      ...toLead(row),
+      contactPoints: points.get(row.id) ?? []
+    })),
+    nextCursor:
+      rows.length > filter.limit && last
+        ? { createdAt: last.created_at.toISOString(), id: last.id }
+        : null
+  };
+}
+
+/**
+ * Several leads of the tenant by id, in two queries whatever the count (the
+ * merge review shows each candidate beside the lead). A foreign or unknown id
+ * is simply absent.
+ */
+export async function fetchLeadViews(
+  tx: Sql,
+  tenantId: string,
+  leadIds: string[]
+): Promise<LeadView[]> {
+  if (leadIds.length === 0) return [];
+
+  const rows = (await tx`
+    SELECT id, pipeline_id, revision_id, stage_key, stage_category,
+           stage_entered_at, display_name, owner_tenant_user_id, status,
+           merged_into_lead_id, external_customer_ref, version, created_at,
+           updated_at, deleted_at, anonymized_at
+    FROM awcms_crm_leads
+    WHERE tenant_id = ${tenantId}
+      AND id = ANY(${tx.array(leadIds, "uuid")})
+    ORDER BY created_at DESC, id DESC
+  `) as LeadRow[];
+  const points = await contactPointsFor(
+    tx,
+    tenantId,
+    rows.map((row) => row.id)
+  );
+
+  return rows.map((row) => ({
+    ...toLead(row),
+    contactPoints: points.get(row.id) ?? []
+  }));
 }
 
 export type LeadHistory = {
@@ -802,7 +922,14 @@ export async function assignLead(
   actor: string,
   leadId: string,
   input: AssignLeadInput,
-  emit: EmitContext
+  emit: EmitContext,
+  /**
+   * Write-time eligibility of a NAMED owner (Issue #1672): the route supplies
+   * the shared staff-directory predicate, so the server never trusts the
+   * client's pick. Not asked for the caller's own id (they just passed the
+   * `assign` chokepoint) nor for an unassign.
+   */
+  isEligibleOwner: (ownerTenantUserId: string) => Promise<boolean>
 ): Promise<AssignLeadResult> {
   const lead = await lockLead(tx, tenantId, leadId);
   const refused = writeRefusal(lead, input.expectedVersion);
@@ -818,8 +945,11 @@ export async function assignLead(
 
   if (
     input.ownerTenantUserId &&
-    !(await isAssignableUser(tx, tenantId, input.ownerTenantUserId))
+    (!(await isAssignableUser(tx, tenantId, input.ownerTenantUserId)) ||
+      (input.ownerTenantUserId !== actor &&
+        !(await isEligibleOwner(input.ownerTenantUserId))))
   ) {
+    // Unknown, inactive and ineligible are ONE answer (no existence oracle).
     return { outcome: "owner_not_found" };
   }
 
@@ -874,8 +1004,12 @@ export type CandidateView = {
 export async function findCandidates(
   tx: Sql,
   tenantId: string,
-  leadId: string
+  leadId: string,
+  /** See {@link LeadListFilter.pipelineIds}: a confined caller sees candidates of covered pipelines only. */
+  pipelineIds: readonly string[] | null = null
 ): Promise<CandidateView[]> {
+  if (pipelineIds !== null && pipelineIds.length === 0) return [];
+
   const rows = (await tx`
     SELECT other.lead_id, l.status, l.stage_category,
            array_agg(DISTINCT other.kind ORDER BY other.kind) AS kinds
@@ -893,6 +1027,7 @@ export async function findCandidates(
       AND mine.revoked_at IS NULL
       AND l.deleted_at IS NULL
       AND l.status = 'open'
+      AND ${pipelinePredicate(tx, pipelineIds, "l.")}
     GROUP BY other.lead_id, l.status, l.stage_category
     ORDER BY other.lead_id
     LIMIT ${MAX_CANDIDATES}
@@ -916,8 +1051,12 @@ export async function lookupByContact(
   tx: Sql,
   tenantId: string,
   input: LookupInput,
-  rings: CrmLeadsRings
+  rings: CrmLeadsRings,
+  /** See {@link LeadListFilter.pipelineIds}: a confined caller finds leads of covered pipelines only. */
+  pipelineIds: readonly string[] | null = null
 ): Promise<{ leadId: string; contactPointId: string }[]> {
+  if (pipelineIds !== null && pipelineIds.length === 0) return [];
+
   const candidates = keyedHashCandidates(
     input.normalized,
     hashDomain(tenantId, input.kind, input.platform),
@@ -931,6 +1070,7 @@ export async function lookupByContact(
       AND cp.value_hash = ANY(${tx.array(candidates, "text")})
       AND cp.revoked_at IS NULL
       AND l.deleted_at IS NULL
+      AND ${pipelinePredicate(tx, pipelineIds, "l.")}
     ORDER BY cp.lead_id
     LIMIT ${MAX_CANDIDATES}
   `) as { lead_id: string; id: string }[];
@@ -1000,6 +1140,8 @@ export type AnonymizeResult =
   | {
       outcome: "anonymized";
       erasedContactPoints: number;
+      /** The staff notes whose text was erased with the lead (Issue #1677). */
+      erasedNotes: number;
       survivorOfLeadIds: string[];
     }
   | { outcome: "already_anonymized" }
@@ -1007,8 +1149,8 @@ export type AnonymizeResult =
 
 /**
  * Anonymising erasure (ADR-0153 section 7, ADR-0094): the display name, every
- * contact point (ciphertext, hash, masked form) and every free-text reason and
- * note are erased; the lead row, its stage, its source touches, its transition
+ * contact point (ciphertext, hash, masked form), every free-text reason and
+ * note, and the text of every staff note (Issue #1677) are erased; the lead row, its stage, its source touches, its transition
  * facts and its conversion facts are KEPT, so a reported funnel does not change.
  * A lead this one absorbed by merge keeps its own data and is named in the
  * result, so the controller can erase it too when it is the same person.
@@ -1032,6 +1174,9 @@ export async function anonymizeLead(
     RETURNING id
   `) as { id: string }[];
 
+  // The contact-link evidence of this person (#1500): revoked, and the contact
+  // reference erased. The rows stay as proof that a link existed and how.
+  await severContactLinksOfLead(tx, tenantId, actor, leadId);
   await tx`
     UPDATE awcms_crm_lead_transitions SET reason = NULL
     WHERE tenant_id = ${tenantId} AND lead_id = ${leadId} AND reason IS NOT NULL
@@ -1040,6 +1185,16 @@ export async function anonymizeLead(
     UPDATE awcms_crm_lead_conversions SET note = NULL
     WHERE tenant_id = ${tenantId} AND lead_id = ${leadId} AND note IS NOT NULL
   `;
+  // The staff notes on this lead (Issue #1677): free text, so erased with the
+  // person. The rows stay as tombstones (who wrote, when, erased with the lead).
+  const erasedNotes = (await tx`
+    UPDATE awcms_crm_lead_notes
+    SET body = NULL, erased_at = now(), erased_by = ${actor},
+        erase_reason = 'lead_anonymized'
+    WHERE tenant_id = ${tenantId} AND lead_id = ${leadId}
+      AND erased_at IS NULL
+    RETURNING id
+  `) as { id: string }[];
   await tx`
     UPDATE awcms_crm_lead_merges SET note = NULL
     WHERE tenant_id = ${tenantId}
@@ -1069,6 +1224,7 @@ export async function anonymizeLead(
   return {
     outcome: "anonymized",
     erasedContactPoints: erased.length,
+    erasedNotes: erasedNotes.length,
     survivorOfLeadIds: absorbed.map((row) => row.absorbed_lead_id)
   };
 }

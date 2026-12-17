@@ -141,22 +141,9 @@ export const FIXTURE_MAP = [
 
 /**
  * Known contract violations by fixtures. F-03 to F-05 and N-01 were fixed by
- * issue #554 and their entries deleted; what stays is one upstream spec gap.
- * Delete each entry in the change that fixes it; the gate fails if one
- * matches nothing.
+ * issue #554; N-02 (the `videoNews` fields the spec did not declare) was fixed
+ * upstream by ahliweb/awcms#1498 and deleted at the `6f3e0314` subtree sync.
+ * Add an entry only with a dated, reasoned exception, and delete it in the
+ * change that fixes it; the gate fails if one matches nothing.
  */
-export const EXCEPTIONS = [
-  {
-    id: "N-02",
-    fixture: "blog-posts.json",
-    issue: "ahliweb/awcms#1498",
-    reviewBy: "2027-02-28",
-    reason:
-      "Upstream spec gap, reported as ahliweb/awcms#1498 (remove this exception at the subtree sync that brings the fix): the provider emits title, caption, durationSeconds and sourceLabel on a videoNews node (VideoNewsBlockItem in apps/cms/src/modules/_shared/rendering/video-news-block-renderer.ts, validated and rendered by blog_content) and the storefront renders them (apps/storefront/src/lib/portable-text.ts), but PortableTextNode in the OpenAPI spec lists only provider and videoId for that type. The fixture is right and the spec under-declares; no spec change is possible here (apps/cms is upstream-owned).",
-    matches: ["title", "caption", "durationSeconds", "sourceLabel"].map((property) => ({
-      keyword: "unevaluatedProperties",
-      instancePath: "^/data/posts/\\d+/bodyPortableText/\\d+$",
-      property
-    }))
-  }
-];
+export const EXCEPTIONS = [];

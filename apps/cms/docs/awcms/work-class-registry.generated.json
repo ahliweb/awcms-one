@@ -622,6 +622,11 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/channel-accounts/accounts/[id]/publish-authorization.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/channel-accounts/accounts/[id]/webhook-subscription.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -1622,7 +1627,17 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/crm-follow-up/rules/eligible-staff.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/crm-follow-up/rules/index.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-follow-up/rules/pipeline-options.ts",
       "workClass": "interactive",
       "source": "factory"
     },
@@ -1657,6 +1672,21 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/crm-leads/contact-link-evidence/[id]/index.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/contact-link-evidence/[id]/revoke.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/contact-link-evidence/index.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/crm-leads/conversions/[id]/reverse.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -1682,6 +1712,11 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/crm-leads/leads/[id]/eligible-owners.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/crm-leads/leads/[id]/index.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -1692,7 +1727,22 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/crm-leads/leads/[id]/milestones.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/crm-leads/leads/[id]/move.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/leads/[id]/notes/[noteId].ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/leads/[id]/notes/index.ts",
       "workClass": "interactive",
       "source": "factory"
     },
@@ -1723,6 +1773,16 @@
     },
     {
       "path": "src/pages/api/v1/crm-leads/merges/[id]/revert.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/milestone-types/[id].ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/crm-leads/milestone-types/index.ts",
       "workClass": "interactive",
       "source": "factory"
     },
@@ -1852,6 +1912,11 @@
       "source": "default"
     },
     {
+      "path": "src/pages/api/v1/email/progress.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/email/provider-events/[id]/review.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -1868,6 +1933,11 @@
     },
     {
       "path": "src/pages/api/v1/email/senders.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/email/senders/[accountId]/test-send.ts",
       "workClass": "interactive",
       "source": "factory"
     },
@@ -1900,6 +1970,16 @@
       "path": "src/pages/api/v1/email/templates/index.ts",
       "workClass": "interactive",
       "source": "default"
+    },
+    {
+      "path": "src/pages/api/v1/email/test-recipients/[id].ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/email/test-recipients/index.ts",
+      "workClass": "interactive",
+      "source": "factory"
     },
     {
       "path": "src/pages/api/v1/email/webhook-callbacks/[id]/revoke.ts",
@@ -2572,6 +2652,11 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/omnichannel-inbox/conversations/[id]/notes.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/omnichannel-inbox/conversations/[id]/responses.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -2753,6 +2838,11 @@
     },
     {
       "path": "src/pages/api/v1/push/messages/[id]/cancel.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
+      "path": "src/pages/api/v1/push/progress.ts",
       "workClass": "interactive",
       "source": "factory"
     },
@@ -3307,6 +3397,11 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/telegram/progress.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/telegram/settings.ts",
       "workClass": "interactive",
       "source": "factory"
@@ -3764,6 +3859,12 @@
       "workClass": "maintenance",
       "source": "registry",
       "rationale": "Scheduled follow-up dispatcher (crm-follow-up:dispatch, Issue #1165, ADR-0159), every minute — database-only: each tenant pass escalates overdue tasks and settles due staff notices (sql/369), handing a notice to the e-mail outbox through the workflow_notification port (one row; the provider is called by email:dispatch, another process). A late pass delays a staff reminder by a minute and never touches a lead. Both its pass and its --dry-run count pass workClass: \"maintenance\" explicitly."
+    },
+    {
+      "path": "scripts/crm-follow-up-retention-purge.ts",
+      "workClass": "maintenance",
+      "source": "registry",
+      "rationale": "Scheduled retention purge (crm-follow-up:retention:purge, ADR-0159 O4, Issue #1485) — same tolerant-of-delay profile as social-publishing:retention:purge; purgeCrmFollowUp passes workClass: \"maintenance\" explicitly."
     },
     {
       "path": "scripts/data-lifecycle-archive-purge.ts",

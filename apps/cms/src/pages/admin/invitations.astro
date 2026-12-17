@@ -37,6 +37,8 @@
  * in the operator's face after they had composed the whole invitation.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminFormCard from "../../components/AdminFormCard.astro";
+import CheckboxChoiceList from "../../components/CheckboxChoiceList.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -189,80 +191,91 @@ function isPending(invitation: InvitationView): boolean {
       />
 
       {canCreate && (
-        <section class="fade-in-up" aria-labelledby="invitations-new-heading">
-          <h2 id="invitations-new-heading">{t("Invite somebody")}</h2>
+        <AdminFormCard
+          formId="create-invitation-form"
+          headingId="invitations-new-heading"
+          title={t("Invite somebody")}
+        >
+          <label for="create-invitation-address">{t("Email address")}</label>
+          <input
+            id="create-invitation-address"
+            name="loginIdentifier"
+            type="email"
+            required
+            autocomplete="off"
+          />
 
-          <form id="create-invitation-form" class="admin-form">
-            <label for="create-invitation-address">{t("Email address")}</label>
-            <input
-              id="create-invitation-address"
-              name="loginIdentifier"
-              type="email"
-              required
-              autocomplete="off"
-            />
+          <label for="create-invitation-name">{t("Display name")}</label>
+          <input
+            id="create-invitation-name"
+            name="displayName"
+            type="text"
+            required
+            maxlength="120"
+          />
 
-            <label for="create-invitation-name">{t("Display name")}</label>
-            <input
-              id="create-invitation-name"
-              name="displayName"
-              type="text"
-              required
-              maxlength="120"
-            />
-
-            {canAssign ? (
-              <>
-                <label for="create-invitation-roles">
-                  {t("Roles on acceptance")}
-                </label>
-                <select
-                  id="create-invitation-roles"
-                  name="roleIds"
-                  multiple
-                  size="6"
-                >
-                  {roles.map((role) => (
-                    <option value={role.id}>{role.roleCode}</option>
-                  ))}
-                </select>
-                <p class="page-description">
-                  {t(
-                    "System roles are not offered: an invitation cannot grant one, and finding that out after composing the invitation is the worst moment to learn it."
-                  )}
-                </p>
-              </>
-            ) : (
-              <p class="page-description" id="invitations-no-role-picker">
+          {canAssign ? (
+            <>
+              <CheckboxChoiceList
+                name="roleIds"
+                idPrefix="create-invitation-roles"
+                describedby="create-invitation-roles-hint"
+                legend={t("Roles on acceptance")}
+                options={roles.map((role) => ({
+                  value: role.id,
+                  label: role.roleCode
+                }))}
+              />
+              <p class="admin-field-hint" id="create-invitation-roles-hint">
                 {t(
-                  "You may invite people, but not choose their roles \u2014 granting a role is a separate permission. The invitation will carry none, and somebody with that permission can assign one afterwards."
+                  "System roles are not offered: an invitation cannot grant one, and finding that out after composing the invitation is the worst moment to learn it."
                 )}
               </p>
-            )}
+            </>
+          ) : (
+            <p class="admin-card-hint" id="invitations-no-role-picker">
+              {t(
+                "You may invite people, but not choose their roles \u2014 granting a role is a separate permission. The invitation will carry none, and somebody with that permission can assign one afterwards."
+              )}
+            </p>
+          )}
 
-            {canConfigure && (
-              <label class="admin-checkbox">
-                <input
-                  id="create-invitation-skip"
-                  type="checkbox"
-                  name="skipEmailConfirmation"
-                />
-                {t("Skip email confirmation")}
-              </label>
-            )}
-            {canConfigure && (
-              <p class="page-description">
-                {t(
-                  "Only for an address you have already proven belongs to this person. It mints an account with no evidence its holder controls the address."
-                )}
-              </p>
-            )}
+          {canConfigure && (
+            <label class="admin-checkbox">
+              <input
+                id="create-invitation-skip"
+                type="checkbox"
+                name="skipEmailConfirmation"
+              />
+              {t("Skip email confirmation")}
+            </label>
+          )}
+          {canConfigure && (
+            <p class="admin-card-hint">
+              {t(
+                "Only for an address you have already proven belongs to this person. It mints an account with no evidence its holder controls the address."
+              )}
+            </p>
+          )}
 
-            <button id="create-invitation-submit" type="submit">
+          <Fragment slot="actions">
+            <button
+              class="btn-primary"
+              id="create-invitation-submit"
+              type="submit"
+            >
               {t("Send invitation")}
             </button>
-          </form>
-        </section>
+          </Fragment>
+          <Fragment slot="aside">
+            <h3>{t("What happens next")}</h3>
+            <p>
+              {t(
+                "The invitation is sent to the address you enter. While it is pending you can send it again or revoke it from the list below."
+              )}
+            </p>
+          </Fragment>
+        </AdminFormCard>
       )}
 
       <section class="fade-in-up" aria-labelledby="invitations-list-heading">
@@ -335,7 +348,7 @@ function isPending(invitation: InvitationView): boolean {
                             {canCreate && (
                               <button
                                 type="button"
-                                class="js-resend-invitation"
+                                class="js-resend-invitation btn-inline"
                                 data-invitation-id={invitation.id}
                               >
                                 {t("Resend")}
@@ -344,7 +357,7 @@ function isPending(invitation: InvitationView): boolean {
                             {canRevoke && (
                               <button
                                 type="button"
-                                class="js-revoke-invitation"
+                                class="js-revoke-invitation btn-inline btn-inline--danger"
                                 data-invitation-id={invitation.id}
                               >
                                 {t("Revoke")}
@@ -391,6 +404,9 @@ function isPending(invitation: InvitationView): boolean {
     sendJsonForData,
     showFlash
   } from "../../lib/ui/admin-form-client";
+  import { initChoiceLists } from "../../lib/ui/checkbox-choice-list-client";
+
+  initChoiceLists();
 
   const actionError = messageBox("invitations-action-error");
   const noticeBox = messageBox("invitations-notice");
@@ -414,10 +430,6 @@ function isPending(invitation: InvitationView): boolean {
     if (!submit) return;
     clearBoxes();
 
-    const rolesSelect = document.getElementById(
-      "create-invitation-roles"
-    ) as HTMLSelectElement | null;
-
     const unlock = lockElement(submit, "Please wait…");
     const result = await sendJsonForData<{ delivery?: string }>(
       "POST",
@@ -425,9 +437,10 @@ function isPending(invitation: InvitationView): boolean {
       {
         loginIdentifier: field(data, "loginIdentifier"),
         displayName: field(data, "displayName"),
-        roleIds: rolesSelect
-          ? [...rolesSelect.selectedOptions].map((option) => option.value)
-          : [],
+        // One entry per ticked box (the picker is absent without the assign
+        // permission, which yields []). Same array of ids as the old
+        // `<select multiple>`.
+        roleIds: data.getAll("roleIds").map(String),
         skipEmailConfirmation: data.get("skipEmailConfirmation") === "on"
       },
       // REQUIRED by the endpoint — it answers 400 without one. A fresh id per

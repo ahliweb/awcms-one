@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:63d3d02bf717ebb182a62d875160902ed5556be95e1f82febe338c6aff2d2e34 -->
+<!-- i18n-source-hash: sha256:21982e8526d5866dc60b4f069aca73d463da684c7b4c188bb1827c4f0a1d8233 -->
 
 # Email
 
@@ -191,6 +191,18 @@ sebagai `WORKER_COLUMN_GRANTS`).
   (`email.suppression.{read,create,delete}`). Dispatcher memeriksa ulang supresi
   tepat sebelum mengirim, jadi penerima yang disupresi setelah enqueue tetap
   dikecualikan (langsung dipindah ke `suppressed`, tanpa percobaan pengiriman).
+- **Retensi supresi: tidak ada, atas keputusan (Issue #1689, ADR-0179 jawaban 2).**
+  `awcms_email_suppression_list` tidak punya batas waktu dan tidak punya purge
+  berbasis umur: satu entri adalah catatan kepatuhan, dan menghapusnya karena
+  umur akan melanjutkan pengiriman surel ke orang yang berhenti berlangganan,
+  mengadu, atau hard-bounce. Ini penolakan beralasan yang dinyatakan modul ini
+  (`exemptions.boundedByDesign`), bukan deskriptor `dataLifecycle`. Pertumbuhannya
+  dibatasi populasi penerima tenant (satu baris per alamat lewat indeks unik,
+  setiap penulis `ON CONFLICT DO NOTHING`), satu baris hanya keluar bila
+  administrator menghapusnya (`email.suppression.delete`), dan penghapusan
+  aktor menganonimkannya di tempat (`subjectData`).
+  `tests/email-suppression-retention.test.ts` memerah bila muncul DELETE
+  berbasis umur atau grant `DELETE` untuk worker.
 - **Gangguan provider** — circuit breaker terbuka setelah 5 kegagalan
   beruntun; dispatcher berhenti mengklaim (`email.dispatch.breaker_open`) dan
   menguras otomatis begitu ia tertutup. Karena panggilan provider secara ketat
@@ -209,19 +221,34 @@ sebagai `WORKER_COLUMN_GRANTS`).
 
 ## Konfigurasi
 
-| Var                             | Wajib           | Bawaan  | Fungsi                              |
-| ------------------------------- | --------------- | ------- | ----------------------------------- |
-| `EMAIL_ENABLED`                 | –               | `false` | Mengaktifkan modul email            |
-| `EMAIL_PROVIDER`                | saat aktif      | –       | `"mailketing"` atau `"log"`         |
-| `EMAIL_FROM_ADDRESS`            | saat aktif      | –       | Alamat pengirim bawaan              |
-| `EMAIL_FROM_NAME`               | –               | `AWCMS` | Nama pengirim bawaan                |
-| `EMAIL_SEND_TIMEOUT_MS`         | –               | `10000` | Timeout kirim per percobaan         |
-| `EMAIL_SEND_MAX_RETRIES`        | –               | `5`     | Batas coba ulang sebelum `failed`   |
-| `EMAIL_MAILKETING_ACCOUNT_ID`   | saat mailketing | –       | Label operator (tak pernah dikirim) |
-| `EMAIL_MAILKETING_API_TOKEN`    | saat mailketing | –       | Token API Mailketing (rahasia)      |
-| `EMAIL_MAILKETING_API_BASE_URL` | saat mailketing | –       | URL basis API Mailketing            |
-| `EMAIL_MAILKETING_API_VERSION`  | –               | `v1`    | `v1` (bawaan) atau `v2`             |
-| `EMAIL_MAILKETING_V2_VERIFIED`  | –               | kosong  | Flag pengakuan tahap 2              |
+| Var                                      | Wajib           | Bawaan  | Fungsi                              |
+| ---------------------------------------- | --------------- | ------- | ----------------------------------- |
+| `EMAIL_ENABLED`                          | –               | `false` | Mengaktifkan modul email            |
+| `EMAIL_PROVIDER`                         | saat aktif      | –       | `"mailketing"` atau `"log"`         |
+| `EMAIL_FROM_ADDRESS`                     | saat aktif      | –       | Alamat pengirim bawaan              |
+| `EMAIL_FROM_NAME`                        | –               | `AWCMS` | Nama pengirim bawaan                |
+| `EMAIL_SEND_TIMEOUT_MS`                  | –               | `10000` | Timeout kirim per percobaan         |
+| `EMAIL_SEND_MAX_RETRIES`                 | –               | `5`     | Batas coba ulang sebelum `failed`   |
+| `EMAIL_MAILKETING_ACCOUNT_ID`            | saat mailketing | –       | Label operator (tak pernah dikirim) |
+| `EMAIL_MAILKETING_API_TOKEN`             | saat mailketing | –       | Token API Mailketing (rahasia)      |
+| `EMAIL_MAILKETING_API_BASE_URL`          | saat mailketing | –       | URL basis API Mailketing            |
+| `EMAIL_MAILKETING_API_VERSION`           | –               | `v1`    | `v1` (bawaan) atau `v2`             |
+| `EMAIL_MAILKETING_V1_DEPRECATION_NOTICE` | –               | kosong  | Peringatan usang v1 (opt-in)        |
+| `EMAIL_MAILKETING_V2_VERIFIED`           | –               | kosong  | Flag pengakuan tahap 2              |
+| `EMAIL_RECIPIENT_HASH_KEYS`              | –               | kosong  | Cincin hash penerima (rahasia)      |
+
+**Cincin hash penerima (Issue #1663, ADR-0179).** `EMAIL_RECIPIENT_HASH_KEYS`
+adalah cincin HMAC rahasia (pasangan `keyId:base64`, tepat 32 byte acak per
+kunci, kunci pertama menulis, semua kunci membaca) yang mengunci hash alamat
+penerima pada tabel yang menyimpan hash tanpa alamatnya. Tanpa bawaan dan tanpa
+fallback hash tak berkunci: tanpa cincin yang dapat dipakai, penerima uji baru
+ditolak (`503 KEY_RING_UNAVAILABLE`) dan daftar izin menjawab "tidak terdaftar".
+`config:validate` menolak cincin yang malformed atau berbagi kunci dengan cincin
+dataset lain dan **memperingatkan** bila `EMAIL_ENABLED=true` dengan cincin
+kosong; cincin ini hanya dipegang role request (`awcms_worker` dan semua job
+tetap tanpa kunci, sehingga ia `WEB_ONLY` di `jobs:env-allowlist`). Cadangkan
+bersama cincin lain: kunci yang hilang membuat baris hanya-hash tak dapat
+dicocokkan. Rincian di bagian "Hash penerima berkunci" di bawah.
 
 **v2 produksi BELUM disetujui** sampai pemeriksaan live tahap 2 (nama field body
 kirim, skema auth, bentuk `/credits`) selesai. Selama
@@ -230,7 +257,16 @@ kirim, skema auth, bentuk `/credits`) selesai. Selama
 mencatat "Mailketing v2 contract UNVERIFIED". Flag itu hanya membungkam
 peringatan; tidak mengubah perilaku.
 
-**Kesalahan konfigurasi tidak pernah menggagalkan pesan.** Token hilang, versi
+**Pemberitahuan usang v1 (opt-in).** `EMAIL_MAILKETING_V1_DEPRECATION_NOTICE=true`
+membuat `config:validate`, `email:dispatch`, dan tiap putaran dispatch memperingatkan
+"Mailketing v1 is DEPRECATED" selama `EMAIL_PROVIDER=mailketing` berjalan di v1
+(kosong atau eksplisit). Hanya peringatan: v1 tetap default, tidak ada peralihan
+diam-diam, tidak ada pesan terdampak. Senyap untuk v2, provider lain, dan versi
+tak dikenal. Mengganti default ke v2 dan menghapus v1 tetap keputusan pemilik
+(ADR-0151 tahap 3-4) setelah pemeriksaan live tahap 2.
+
+### Token hilang, versi
+
 tak dikenal, base URL buruk, atau token yang tak bisa jadi nilai header membuat
 resolver mengembalikan provider yang pengirimannya _ditunda_ (`skipped`): claim
 dibatalkan, baris tetap `queued` (ditahan 5 menit), tanpa baris attempt dan
@@ -291,7 +327,7 @@ token di JSON pengaturan atau di browser.
   token induknya hanya selama induk `connected`. Kapabilitas (`dm` untuk email
   transaksional) diberikan dengan bukti lewat rute `channel_accounts` yang ada.
 - **Terverifikasi berarti provider yang menyatakannya.**
-  `bun run email:senders:verify` (sebagai `awcms_app`) memanggil
+  `bun run email:senders:verify` (sebagai role-nya sendiri `awcms_email_senders_verify`) memanggil
   `GET /api/v2/credits` dan `GET /api/v2/senders` yang hanya-baca per akun dan
   mencatat health: pengirim yang terdaftar terverifikasi menjadi `connected`;
   yang tidak terdaftar `degraded`/`SENDER_UNVERIFIED`; respons yang tak
@@ -299,10 +335,23 @@ token di JSON pengaturan atau di browser.
   401 mengeluarkan akun dari layanan; probe yang tak mempelajari apa pun tidak
   menulis apa pun (faktanya menjadi basi); hasil dibuang bila token akun diganti
   selama probe berjalan. **Job ini dijadwalkan per jam di crontab yang
-  di-generate** (`0 * * * *`, ADR-0162), sebagai pengecualian `awcms_app`
-  bernama (ia menulis health channel-account, yang hanya boleh `awcms_app`;
-  pengecualiannya terdaftar di `APP_ROLE_SCHEDULED_EXCEPTIONS` dan diuji dua
-  arah). Ia tetap no-op kecuali `EMAIL_SENDER_ROUTING_ENABLED` bernilai `true`.
+  di-generate** (`0 * * * *`, ADR-0162), sebagai **job ber-role khusus**
+  (ADR-0162 O1, keputusan pemilik K19.1, Isu #1479): ia terhubung HANYA lewat
+  `EMAIL_SENDERS_VERIFY_DATABASE_URL` (tanpa fallback; runner menahan setiap
+  login bersama dan job menolak mulai bila ada satu pun atau bila server tidak
+  menyatakan ia role itu) sebagai `awcms_email_senders_verify` (`sql/460`), yang
+  dari secret kanal hanya membaca `api_token` akun ESP Mailketing yang hidup dan
+  hanya menulis nilai status dan health yang ditulis job ini, masing-masing
+  dibatasi per baris dan per nilai; `security:readiness` mem-pin dan mengujinya.
+  **Bukti DNS advisory** (`sql/461`, ADR-0151 Q9, K19.2): setelah vonis provider,
+  job juga mencari record SPF, DMARC dan (dengan `EMAIL_SENDER_DKIM_SELECTORS`)
+  DKIM domain tiap pengirim dari container jobs saja, lalu menyimpan kode
+  tertutup dan tanggal cek di `awcms_email_sender_dns_evidence`. Ia bukan vonis:
+  tidak pernah mengubah status pengirim, tidak pernah dibaca dispatcher, dan
+  resolver yang tak bisa memastikan tidak menulis apa pun
+  (`EMAIL_SENDER_DNS_EVIDENCE_ENABLED=false` mematikannya). Aktivasi ada di
+  operator: `ALTER ROLE awcms_email_senders_verify LOGIN PASSWORD '<secret>'`,
+  lalu atur `EMAIL_SENDERS_VERIFY_DATABASE_URL`. Ia tetap no-op kecuali `EMAIL_SENDER_ROUTING_ENABLED` bernilai `true`.
   Ia harus terus berjalan lebih sering dari
   `EMAIL_SENDER_HEALTH_MAX_AGE_MINUTES` (360): tanpa jalannya, setiap pengirim
   tenant menjadi basi setelah 360 menit, emailnya ditahan lalu GAGAL
@@ -359,7 +408,7 @@ token di JSON pengaturan atau di browser.
 Keputusan terbuka (pilihan fail-closed diambil, perlu konfirmasi maintainer):
 bentuk respons live `/senders` dan `/credits` belum diverifikasi (parser hanya
 menerima `verified: true` / `status: "verified"` eksplisit dan saldo numerik);
-`email:senders:verify` berjalan sebagai `awcms_app` di crontab, pilihan yang dibuat di PR implementasi dan sementara sampai pemilik mengonfirmasi (ADR-0162 O1: konfirmasi, atau pindahkan ke role database khusus; sementara itu runner menahan `WORKER_DATABASE_URL` darinya dan job keluar non-nol bila secret store tak tersedia atau tak ada yang bisa diperiksa); 401/403 saat kirim tidak langsung menurunkan status akun (worker tak bisa menulis
+`email:senders:verify` berjalan di crontab sebagai role database-nya sendiri `awcms_email_senders_verify` (ADR-0162 O1, diputuskan pemilik 24 November 2026; job keluar non-nol bila login-nya tak ada, secret store tak tersedia atau tak ada yang bisa diperiksa); 401/403 saat kirim tidak langsung menurunkan status akun (worker tak bisa menulis
 health; breaker per akun menghentikan jalur dan putaran verify berikutnya
 mencatatnya); notifikasi workflow tidak memakai kebijakan default (hanya
 pengumuman).
@@ -490,16 +539,58 @@ Yang dibangun, fail-closed:
 
 Keputusan terbuka (pilihan fail-closed diambil, perlu konfirmasi maintainer):
 
-- **Q1 / Q6 ADR-0151 tetap terbuka.** Hanya `strict` yang ada;
-  `restrictive-only` (suppression otomatis pada bounce atau unsubscribe yang
-  terikat pesan) dan `authenticated` butuh keputusan ADR, dan vendor belum
-  dimintai tanda tangan, daftar IP sumber, atau id event dalam perubahan ini.
+- **Q1 diputuskan, Q6 belum (pemilik, 24 Nov 2026, K19.3-K19.5, Issue #1478).**
+  `restrictive-only` diadmisi dan dikirim sebagai `EMAIL_WEBHOOK_MODE=restrictive-only`
+  (bawaan dan setiap nilai lain, termasuk `authenticated`: `strict`). Pada mode
+  itu bounce yang terikat id pesan provider dan penerima (keras, atau lunak
+  melewati `EMAIL_WEBHOOK_SOFT_BOUNCE_THRESHOLD` pada pesan BERBEDA) MENAMBAH
+  suppression sendiri. **Keputusan pemilik, 1 Des 2026:** unsubscribe TIDAK
+  (tanpa id); ia tetap `pending` seperti `strict` kecuali flag terpisah
+  `EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE=true` (bawaan false; nilai lain = false)
+  dinyalakan, yang memakai ulang pengikatan penerima-30-hari. Otomatis berarti: `source = 'provider_report'` (tidak pernah
+  memblokir email keamanan), event `confirmed` dengan `reviewed_by IS NULL`
+  (itulah penanda otomatis), audit `email_provider_event.auto_confirmed` pada
+  `warning` hanya berisi id. Dapat dibalik (operator menghapus suppression),
+  dibatasi per tenant `EMAIL_WEBHOOK_AUTO_SUPPRESS_PER_HOUR` (bawaan 200;
+  melewatinya, atau di bawah ambang bounce lunak, event tetap `pending`
+  persis seperti `strict`), dan tidak pernah membuat persetujuan, subscriber,
+  status pesan, atau pelanggan. Mode `authenticated` masih menunggu vendor (Q6:
+  header bertanda tangan atau secret, daftar IP sumber, id event, API
+  unsubscribe; permintaannya tindakan pemilik) lalu amendemen ADR satu baris.
+- **`EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE` adalah risiko yang diterima operator
+  (keputusan pemilik, 1 Des 2026).** Bila menyala, jalur unsubscribe terikat
+  lewat penerima, bukan id pesan (payload tak membawanya), sehingga pemegang URL
+  callback dapat men-suppress penerima MANA PUN yang dikirimi akun ini dalam 30
+  hari terakhir, dan suppression `unsubscribed` memblokir email transaksional
+  (email keamanan tetap terkirim). Batas per jam membatasi lonjakan, bukan
+  penyalahgunaan. Biarkan mati kecuali trade-off itu diinginkan, rahasiakan URL
+  callback, dan redaksi path `/api/v1/email/webhooks/mailketing/*` di log
+  reverse-proxy dan akses (token ada di path).
+- **Batasan yang diketahui: penghapusan suppression otomatis oleh operator
+  tidak bertahan bila event baru datang.** Menghapus suppression membalikkannya,
+  tetapi bounce/unsubscribe berikutnya untuk penerima yang sama (pesan baru, atau
+  kunci dedupe hari berikutnya) diterapkan lagi pada `restrictive-only`; belum
+  ada override "jangan pernah auto-suppress" per penerima.
+- **Batas per jam bersifat keras.** Intake mengambil `pg_advisory_xact_lock`
+  per tenant sebelum menghitung, sehingga permintaan paralel satu tenant
+  berurutan dan tidak bisa bersama-sama melampaui batas pending atau per jam.
+  Konfirmasi operator (`reviewed_by IS NOT NULL`) tidak pernah memakan kuota
+  otomatis.
 - **`unsubscribed` masih memblokir email transaksional.** Aturan 2 ADR-0151
   membolehkan unsubscribe hanya menghentikan `marketing`, tetapi purpose
   `marketing` belum ada, sehingga hari ini itulah satu-satunya cara seseorang
   menghentikan pengumuman tenant. Penyempitannya milik issue kampanye yang
   menambah `marketing` dan gerbang persetujuannya.
-- **Opt-out newsletter tidak dipropagasi.** Unsubscribe yang dikonfirmasi
+- **Opt-out newsletter masih tidak dipropagasi (K19.5 TIDAK diimplementasi di
+  sini, dan belum bisa).** K19.5 mencabut persetujuan newsletter untuk brand itu
+  saja, atas unsubscribe email MARKETING. Kedua prasyaratnya belum ada: CHECK
+  `purpose` hanya mengadmisi `transactional`/`security` (tidak ada email
+  marketing yang pernah dikirim, jadi tak ada unsubscribe yang bisa berupa itu),
+  dan `awcms_newsletter_subscribers` berkunci `(tenant, email)` tanpa dimensi
+  brand. Memasangnya sekarang berarti kode mati atau mencabut persetujuan atas
+  pesan transaksional, yang dilarang K19.5. Itu milik issue kampanye yang
+  menambah `marketing` dan scope brand pada persetujuan. Unsubscribe yang
+  dikonfirmasi
   men-suppress alamat di `email`; ia tidak mengubah subscriber `newsletter`
   (ADR-0103 pemilik persetujuan) dan tidak ada yang dipanggil di Mailketing
   (API-nya tidak ada).
@@ -574,17 +665,16 @@ ditampilkan **nonaktif beserta alasannya** (tidak diizinkan, routing mati, belum
 terhubung, belum siap, tidak ditugaskan sebagai operator, cakupan merek tidak
 dipegang). Berlaku untuk pesan berikutnya saja.
 
-**Ditampilkan sebagai belum tersedia, nonaktif dan dijelaskan:** kirim uji
-(butuh alamat daftar izin dan langkah konfirmasi yang belum ada) dan pengelolaan
+**Ditampilkan sebagai belum tersedia, nonaktif dan dijelaskan:** pengelolaan
 daftar/kampanye jarak jauh (Mailketing tidak punya API terdokumentasi untuk itu).
-Mailketing hanya keluar; halaman menyatakan tidak ada kotak masuk.
+Mailketing hanya keluar; halaman menyatakan tidak ada kotak masuk. Kirim uji
+(#1521) punya bagian sendiri di bawah.
 
-Bukan di sini (tindak lanjut tercatat #1162): pengelolaan URL callback webhook
-Mailketing dan antrean tinjauan karantina event penyedia (`email.webhook.*`,
-`email.provider_events.approve`), daftar antrean tingkat pesan, "pakai pengirim
-deployment" sebagai default eksplisit, wizard hubungkan (`channel_accounts`
-#1154), kirim uji, dan alur persetujuan untuk pemutusan atau rotasi (endpoint-nya
-ada di `channel_accounts` dengan step-up dan audit).
+Bukan di sini (tindak lanjut tercatat #1162): wizard hubungkan
+(`channel_accounts` #1154) dan alur persetujuan untuk
+pemutusan atau rotasi (endpoint-nya ada di `channel_accounts` dengan step-up dan
+audit). Callback webhook, karantina, antrean pesan dan "pakai pengirim
+deployment" ada di bawah.
 
 Keputusan terbuka: alamat pengirim disamarkan di layar ini (API tidak pernah
 mengembalikannya); apakah operator perlu melihatnya utuh adalah keputusan
@@ -598,6 +688,232 @@ tidak terlihat pemanggil, "adalah default" pada lajur deployment menjadi tidak
 diketahui (`null`) dan halaman menyatakan default tidak ditampilkan, bukan
 mengklaim pengirim deployment; fakta kesehatan hanya dimuat untuk akun yang
 boleh dilihat pemanggil.
+
+## Layar admin: webhook, antrean dan pengirim deployment (Issue #1162)
+
+Tiga tambahan pada grup admin email, masing-masing dengan entri navigasi pada
+perubahan yang sama, halaman nyata, serta izin milik endpoint yang ditegakkan dan
+sudah di-seed (tanpa migrasi baru: `sql/014`, `sql/347` dan `sql/380` sudah
+men-seed semua kunci).
+
+**`/admin/email-webhooks`** (`email.webhook.read`; `.configure` dan
+`email.provider_events.approve` menggerbangi kontrol):
+
+- alamat callback tiap akun Mailketing (status, peristiwa terakhir, waktu
+  terbit); **terbitkan atau putar** (`POST /email/webhook-callbacks`, dengan
+  konfirmasi lebih dulu bila akun sudah punya alamat aktif) dan **cabut**
+  (`POST .../{id}/revoke`). Alamat baru ditampilkan **sekali**, ditulis ke kolom
+  baca-saja oleh skrip halaman dari satu-satunya respons yang membawanya; ia tidak
+  pernah ada di HTML yang dikirim server, hanya hash-nya yang disimpan, dan
+  alamat yang hilang dipulihkan dengan menerbitkan yang baru. Alamat memakai
+  origin yang sedang dibuka operator, jadi di balik proxy yang menulis ulang host
+  ia harus diperiksa sebelum ditempel ke dasbor vendor;
+- **karantina** peristiwa yang dilaporkan penyedia, disaring menurut status
+  tinjauan (bawaan `pending`), berpaging keyset dengan kursor buram (`?cursor=`,
+  tanpa offset), tiap baris ditandai tidak terautentikasi, penerima disamarkan,
+  klik hanya sebagai host tautannya. **Konfirmasi ke daftar supresi** dan
+  **Abaikan** (`POST /email/provider-events/{id}/review`) hanya ditawarkan kepada
+  pemegang `provider_events.approve`, hanya untuk bounce atau berhenti
+  berlangganan berstatus `pending`, dan masing-masing meminta konfirmasi. Bounce
+  lunak di bawah ambang ditolak endpoint dan halaman menyebut alasannya;
+- visibilitas adalah milik API: per akun lewat `canUseAccount(..., "viewer")`,
+  sehingga tenant lain, akun yang ditugaskan ke orang lain dan akun di luar
+  cakupan bisnis pemanggil tidak menyumbang callback maupun peristiwa. Registri
+  kanal yang tidak dapat dimuat adalah "tidak tersedia", bukan daftar kosong;
+  yang dimatikan menyatakannya. Fungsi aplikasinya
+  `application/email-webhooks-screen.ts`.
+
+**`/admin/email-queue`** (`email.message.read`; `email.message.cancel`
+menggerbangi kontrol): antrean email keluar, terbaru lebih dulu, opsional per
+status, berpaging keyset (kursor buram, pergantian filter membuangnya). Penerima
+adalah kolom tersamar; alamat mentah tidak pernah dipilih. **Batalkan pesan**
+hanya ditawarkan untuk `queued` dan `retry_wait`, status yang masih dapat
+dibatalkan endpoint; baris lain menyatakan "Tidak dapat dibatalkan sekarang".
+Pembatalan idempoten menurut status (ulangan adalah `409 NOT_CANCELLABLE`),
+sehingga tidak mengirim `Idempotency-Key`. "Terkirim" berarti diterima penyedia,
+bukan sampai.
+
+**`/admin/email-senders`** mendapat **Pakai pengirim deployment sebagai
+default**: `PUT /email/sender-policy` tenant-wide eksplisit dengan
+`defaultSenderAccountId: null`. Ditawarkan hanya kepada pemegang
+`sender_policy.configure`, saat routing menyala dan sebuah pengirim tenant sedang
+menjadi default (jadi tidak pernah no-op), bukan kepada pemanggil yang terkurung
+merek, dan berlaku untuk pesan berikutnya saja. "Pakai pengirim deployment" per
+merek tidak ditawarkan; endpoint mendukungnya, halaman tidak.
+
+Keputusan terbuka: apakah operator boleh melihat alamat pengirim utuh. Alamat
+tetap **disamarkan** di semua layar (fail-closed; API tidak pernah
+mengembalikannya) sampai maintainer memutuskan. Kirim uji terbatas ada di bagian berikut.
+
+## Kirim uji (Issue #1521, tindak lanjut #1162)
+
+`POST /api/v1/email/senders/{accountId}/test-send` memasukkan SATU pesan tetap ke
+antrean sebagai pengirim Mailketing milik tenant yang siap, dan **Kirim email
+uji** di `/admin/email-senders` menjalankannya. Tujuannya agar operator dapat
+membuktikan "pengirim ini bisa mengirim" tanpa menulis email, dan bentuknya
+dibuat agar tidak bisa dipakai untuk hal lain:
+
+- **Izin:** kunci BARU, `email.senders.test` (`sql/468`, dideklarasikan di
+  `module.ts`, ditegakkan route; `test` adalah aksi berisiko tinggi). Bukan
+  `email.senders.use`: boleh memilih pengirim pengumuman tidak berarti boleh
+  menembakkan email uji. Tenant yang sudah ada perlu
+  `bun run identity-access:permissions:backfill` sebelum perannya memegangnya.
+- **Siapa yang boleh dikirimi:** alamat login pemanggil SENDIRI (`login_identifier`
+  identitas aktifnya), atau alamat dalam daftar izin tenant
+  (`awcms_email_test_recipients`, hash BERKUNCI dan bentuk tersamar, tidak pernah alamatnya,
+  terbatas tenant di bawah FORCE RLS). Selain itu satu jawaban
+  `422 RECIPIENT_NOT_ALLOWED`, yang tidak mengatakan apakah alamat itu milik orang
+  lain, tidak dikenal, atau sekadar tidak terdaftar.
+- **Pengirim mana:** identitas pengirim terhubung dan terverifikasi milik tenant INI
+  yang dioperasikan pemanggil menurut aturan `channel_accounts`, lolos putusan
+  (`resolveEmailSender`) dan gerbang kesegaran (`evaluateEmailSenderHealth`) yang
+  sama dengan dispatcher. Id tak dikenal, id tenant lain, pengirim yang tak bisa
+  dioperasikan dan yang belum siap adalah satu jawaban `422 SENDER_UNAVAILABLE`.
+- **Caranya:** satu baris outbox biasa (`category = template_key =
+system.test_send`, `purpose = transactional`, `sender_selection = explicit`)
+  dengan isi milik kode (`domain/email-test-send.ts`), bukan templat tenant, tanpa
+  variabel. Tidak ada panggilan provider di dalam request. `email:dispatch`
+  mengirimnya kemudian, dengan pemeriksaan ulang suppression dan gerbang
+  kesehatan pengirim seperti pesan lain, dan hasilnya tampak di
+  `/admin/email-queue`. Suppression sengaja TIDAK diputuskan saat enqueue, agar
+  endpoint bukan oracle daftar suppression: penerima yang ditekan tetap masuk
+  antrean lalu ditandai `suppressed`.
+- **Pengaman:** `confirm: true` di body (`400` bila tidak; dialog UI menyebut
+  pengirim dan penerima tersamar, tetapi endpoint-lah kontrolnya),
+  `Idempotency-Key` wajib (replay menjawab respons tersimpan dan tidak mengirim
+  lagi; hash request memuat hash penerima, tidak pernah alamatnya), orang yang
+  masuk (kredensial mesin ditolak), paling banyak 3 uji per pengirim dan 10 per
+  tenant per jam yang dihitung dari antrean di bawah advisory lock per tenant
+  (`429 RATE_LIMITED`; uji yang dibatalkan tetap dihitung), dan baris audit pada
+  `warning` hanya berisi id dan kode. Penerima mentah ada di baris antrean
+  (dispatcher memerlukannya) dan tidak di tempat lain; respons dan baris audit
+  hanya membawa bentuk tersamar atau tidak ada.
+- **Layar:** kontrol hidup hanya untuk pemanggil pemegang kunci, saat pengirim
+  tenant menyala, dan untuk pengirim yang siap sekarang; selain itu nonaktif
+  beserta alasannya.
+
+Keputusan terbuka: (1) Sistem tidak punya bendera "alamat login terverifikasi"
+terpisah, jadi "alamat login terverifikasi sendiri" berarti login identifier
+aktif pemanggil bila berupa alamat email. (2) Baris subjek disimpan dalam locale
+default tenant saat enqueue; isi dirender dalam locale yang sama saat dispatch.
+
+### Mengelola daftar penerima uji (Issue #1627)
+
+Daftar izin pada bagian di atas punya permukaan pengelolaan sendiri, sehingga
+operator tidak lagi menambah baris lewat SQL:
+
+- **Route:** `GET /api/v1/email/test-recipients` (daftar, tersamar),
+  `POST /api/v1/email/test-recipients` (`{ recipient }`) dan
+  `DELETE /api/v1/email/test-recipients/{id}`. Di `/admin/email-senders`, bagian
+  "Daftar penerima uji" (hanya untuk pemegang kunci) menampilkan alamat tersamar
+  dengan **Hapus** dan formulir **Tambah**.
+- **Izin:** `email.test_recipients.manage` (`sql/490`, dideklarasikan di
+  `module.ts`, ditegakkan ketiga route; `manage` adalah aksi berisiko tinggi).
+  Bukan `email.senders.test`: yang boleh menembakkan email uji tidak otomatis
+  menentukan siapa yang boleh menerimanya. Tenant baru menerimanya pada `owner`;
+  tenant lama menjalankan `bun run identity-access:permissions:backfill`
+  (dry-run secara bawaan, `--commit` untuk menulis) sebelum role-nya memegangnya.
+- **Pengaman:** `Idempotency-Key` wajib pada kedua mutasi (hash permintaan
+  membawa hash pencarian BERKUNCI alamat, tidak pernah alamatnya), orang yang sedang
+  masuk (kredensial mesin ditolak), paling banyak 25 alamat per tenant
+  (`409 LIST_FULL`, dihitung di bawah advisory lock per tenant), menambah alamat
+  yang sudah terdaftar adalah no-op (`200 alreadyListed`), dan penghapusan adalah
+  DELETE keras dengan id tak dikenal, milik tenant lain, dan malformed menjadi
+  satu `404`. Tiap perubahan menulis baris audit `warning` dengan id dan alamat
+  TERSAMAR saja.
+- **Grant:** `awcms_app` mendapat tepat INSERT dan DELETE pada
+  `awcms_email_test_recipients` (SELECT sudah dipegang); UPDATE tetap dicabut
+  karena baris tidak pernah diedit. FORCE RLS dan kebijakan isolasi tenant tidak
+  disentuh. `security:readiness` mengunci himpunan persisnya
+  (`RETIRED_TENANT_TABLE_PRIVILEGES`) dan `checkEmailTestRecipientsGrants`
+  membuktikannya lewat perilaku sebagai `awcms_app`.
+- **Keputusan tercatat:** tanpa step-up. ADR-0151 meminta step-up untuk
+  pengelolaan kredensial; daftar ini tidak memuat kredensial, setiap pengiriman
+  tetap butuh `email.senders.test`, konfirmasi wajib, dan batas laju, dan
+  mutasi email saudaranya (kebijakan pengirim, callback webhook) tidak
+  memakainya. Perubahan
+  berikutnya yang menginginkan lebih dapat mendeklarasikan
+  `requiresMfaEnrolment: true` pada izin ini (ADR-0141) tanpa migrasi.
+
+## Progres realtime (Issue #1597, ADR-0178)
+
+`GET /api/v1/email/progress` (snapshot, fallback polling) dan `GET /api/v1/email/progress/stream` (SSE, diotorisasi ulang tiap tick) memproyeksikan `awcms_email_messages` sebagai topik `email.delivery.progress`, di bawah izin `email.progress.read` (`sql/590`, terpisah dari `email.message.read`). Satu frame membawa hitungan per status selama tujuh hari terakhir dan, per pesan yang berubah, hanya id, status dan waktunya: tidak pernah alamat penerima (mentah, ter-mask atau hash), subjek, kunci atau variabel template, pengirim, business scope, nama atau id pesan provider, kategori, correlation id maupun teks galat. Hitungan dibatasi per status 10.000 (`countCap`; nilai sama dengan batas berarti "setidaknya"), masing-masing dihitung atas rentang indeks ber-LIMIT pada `awcms_email_messages_progress_status_idx`, sehingga satu tick paling banyak membaca tujuh kali batas entri indeks sebesar apa pun antreannya (`tests/integration/email-progress-query-budget.integration.test.ts`). `sql/590` menambah dua indeks dan dua trigger wake-hint (hanya INSERT dan perubahan STATUS; mati kecuali `awcms.realtime_wake = 'on'`); baca catatan kunci-nya sebelum menjalankannya pada antrean yang sibuk. Belum ada layar admin yang memakainya (`screensPending` pada descriptor).
+
+**Keputusan terbuka (alternatif fail-closed dicatat).** Pesan boleh membawa business scope (`sql/346`). Tidak ada filter baris: `email.message.read` pun tidak membatasi baris dengan scope, dan topik ini menampilkan lebih sedikit daripada daftar itu. Pemegang `email.progress.read` karena itu melihat seluruh antrean tenant sebagai hitungan, id dan status. Bila pemilik memutuskan pemanggil yang dibatasi scope hanya boleh melihat baris scope-nya sendiri, polanya adalah `whatsapp.sender.progress` (filter baris pada hitungan, perubahan, daftar terbaru dan cursor); itu juga harus berlaku pada `GET /api/v1/email/messages`.
+
+## Hash penerima berkunci (Issue #1663, ADR-0179)
+
+Beberapa tabel menyimpan HASH alamat penerima, dan dua di antaranya tidak
+menyimpan hal lain tentangnya. Sampai #1663 hash itu `sha256(lowercase(trim(
+alamat)))`: tanpa kunci, sehingga kamus alamat yang mungkin memulihkan alamat dari
+salinan basis data atau cadangan, dan baris hanya-hash tidak pernah dapat
+dimigrasikan belakangan. Kini hash-nya `keyedHash(alamat, { purpose:
+"email.recipient", tenantId }, key)` (`domain/email-recipient-hash.ts`, helper
+bersama ADR-0137 bagian 2-3): `keyId:hex` di bawah `EMAIL_RECIPIENT_HASH_KEYS`,
+terikat pada tenant dan satu purpose yang dipakai bersama semua tabel `email`
+agar tetap dapat di-join.
+
+**Keadaan setelah irisan pertama (perubahan ini).** Hanya
+`awcms_email_test_recipients.recipient_hash` yang berkunci. Kolom hash email lain
+(`awcms_email_messages.to_address_hash`,
+`awcms_email_suppression_list.recipient_hash`,
+`awcms_email_provider_events.recipient_hash`) masih nilai tak berkunci dan
+berpindah bersama pada irisan berikutnya, karena saling di-join dengan
+kesetaraan (ADR-0179 bagian 4); `tests/email-recipient-hash-coverage.test.ts`
+mendaftar berkas yang masih men-hash tanpa kunci dan daftar itu hanya boleh
+menyusut.
+
+- **Tulis berkunci, baca keduanya.** Entri baru ditulis di bawah kunci PERTAMA
+  cincin. Pencarian mencocokkan satu kandidat per kunci cincin (selalu sebanyak
+  ukuran cincin, agar waktu tidak mengungkap kunci mana yang menulis baris)
+  DITAMBAH nilai tak berkunci lama selama baris lama masih ada.
+- **Upgrade saat disentuh, tanpa backfill.** Baris dari sebelum perubahan tidak
+  memuat apa pun untuk di-hash, sehingga tidak ada job massal. Setiap kali
+  aplikasi melihat alamat mentah dan mencocokkan baris lama (menambah alamat yang
+  sama lagi, atau pengiriman uji yang diloloskan baris itu), baris ditulis ulang di
+  bawah kunci aktif dalam transaksi yang sama, dengan id, bentuk tersamar, penulis
+  dan waktu pembuatan yang sama. Role request tidak memegang UPDATE pada tabel
+  (`sql/490`), sehingga penulisan ulang adalah DELETE dan INSERT baris yang sama,
+  aman dibalap (DELETE menyebut nilai lama yang persis, INSERT adalah `ON CONFLICT
+DO NOTHING`). Baris yang tak pernah disentuh tetap selemah semula, tidak lebih
+  lemah. Upgrade mengambil kunci advisory per-tenant yang sama dengan tambah dan
+  hapus (`email_test_recipients:<tenant>`, ditahan sampai akhir transaksi),
+  sehingga hapus yang berjalan bersamaan menunggu lalu menghapus baris yang sudah
+  ditulis ulang, bukan menjawab 404 sementara baris tetap ada.
+- **Upgrade tidak diaudit.** Ia juga berjalan dari pengiriman uji (tanpa baris
+  audit sendiri: pengiriman itu diaudit sebagai pengiriman). Ia hanya mengubah
+  REPRESENTASI PENYIMPANAN hash; baris, id, bentuk tersamar, penulis dan waktu
+  pembuatannya sama, dan tidak ada yang berubah tentang siapa yang boleh menerima
+  email uji. Tambah dan hapus tetap diaudit dengan alamat tersamar saja.
+- **Gagal tertutup.** Tanpa cincin yang dapat dipakai: menambah adalah satu
+  `503 KEY_RING_UNAVAILABLE` seragam (sesudah otorisasi dan validasi, sebelum
+  penulisan apa pun, tidak dicatat di bawah `Idempotency-Key`); pencarian daftar
+  izin pada pengiriman uji menjawab `RECIPIENT_NOT_ALLOWED` yang sama dengan
+  alamat tak terdaftar mana pun (tanpa oracle), sedangkan alamat login milik orang
+  itu sendiri, yang tidak butuh hash, tetap berfungsi. Tidak pernah ada yang
+  ditulis di bawah hash tak berkunci.
+- **Rotasi.** Tambahkan `k2` di depan cincin lalu deploy: baris baru memakai `k2`,
+  pencarian mencocokkan keduanya. Baris tanpa nilai mentah tidak dapat di-key-ulang,
+  sehingga key id dipensiunkan hanya bila hitungan baca-saja atas prefiks key id
+  tersimpan (`split_part(recipient_hash, ':', 1)`) menunjukkan tak ada baris di
+  atasnya di basis data maupun cadangan yang disimpan (ADR-0137 bagian 2). Untuk
+  tabel ini itu retensi, bukan key-ulang. Nilai lama tidak punya key id; batas
+  waktu bertanggal untuk baris lama pada tabel sementara (keputusan 3 ADR-0179)
+  hadir bersama irisan yang menambah retensinya.
+- **Di luar jangkauan cincin.** `awcms_worker` dan semua job tidak memegang cincin
+  (ADR-0179 bagian 2, Opsi D ditolak); tidak ada yang diimpor job boleh mengimpor
+  `domain/email-recipient-hash.ts`.
+
+### Keputusan terbuka irisan ini
+
+- `config:validate` hanya **memperingatkan** bila email aktif dan cincin kosong
+  (ADR-0179 bagian 4.5 menyebut cincin wajib di produksi selama modul aktif). Ia
+  menjadi syarat keras pada irisan yang membuat jalur suppression bergantung
+  padanya; menjadikannya keras sekarang akan menghentikan `config:validate`
+  deployment yang ada demi fitur yang sekadar menolak penerima uji baru.
+- Hash permintaan `Idempotency-Key` pada `POST /email/test-recipients` membawa hash
+  primer BERKUNCI. Setelah rotasi, percobaan ulang permintaan yang sedang berjalan
+  di bawah kunci yang sama menjawab `409 IDEMPOTENCY_CONFLICT` satu kali.
 
 ## Perilaku saat nonaktif / offline-LAN
 

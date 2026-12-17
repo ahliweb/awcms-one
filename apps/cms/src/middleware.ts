@@ -1,3 +1,7 @@
+import {
+  isBackgroundRequest,
+  withoutSessionActivity
+} from "./modules/identity-access/application/session-activity";
 import type { APIContext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import type { MiddlewareHandler } from "astro";
@@ -31,7 +35,11 @@ import {
   isCustomerBearerBodyEndpoint,
   requiresAuthenticatedCallerBeforeBody
 } from "./lib/security/api-body-auth-boundary";
-import { buildSecurityHeaders } from "./lib/security/security-headers";
+import {
+  buildSecurityHeaders,
+  documentKindForContentType
+} from "./lib/security/security-headers";
+import { resolvePublicFormChallengeCspOrigins } from "./lib/security/public-form-challenge";
 import { isTurnstileRequired } from "./lib/security/turnstile";
 import { isVideoEmbedEnabled } from "./lib/security/video-embed";
 import {
@@ -70,6 +78,11 @@ function applyResponseHeaders(
 
   for (const [name, value] of buildSecurityHeaders({
     isProduction: process.env.APP_ENV === "production",
+    // Issue #1798 — an XML document (sitemap, feed) gets the XML policy so the
+    // browser's XML viewer can draw; HTML and JSON keep the page policy.
+    documentKind: documentKindForContentType(
+      response.headers.get("content-type")
+    ),
     // Issue #186 — opens the one Cloudflare Turnstile origin in the CSP ONLY on
     // a full-online deployment that requires Turnstile; false (no extra origin)
     // on every LAN/offline deployment.
@@ -77,7 +90,10 @@ function applyResponseHeaders(
     // ADR-0110 — opens the one `youtube-nocookie.com` origin in `frame-src`
     // ONLY when an operator asked for video embeds; false (no extra origin) on
     // every deployment that has not.
-    videoEmbedEnabled: isVideoEmbedEnabled()
+    videoEmbedEnabled: isVideoEmbedEnabled(),
+    // Issue #1353 — the origins the enabled challenge provider's widget
+    // declared; none when no provider is on (and on any error).
+    challengeWidgetOrigins: resolvePublicFormChallengeCspOrigins()
   })) {
     response.headers.set(name, value);
   }
@@ -465,6 +481,12 @@ const handleRequest: MiddlewareHandler = async (context, next) => {
 export const onRequest = defineMiddleware((context, next) =>
   instrumentHttpRequest(
     { method: context.request.method, routePattern: context.routePattern },
-    async () => (await handleRequest(context, next)) as Response
+    // #1642 — an automatic request (`x-awcms-background: 1`, set by the admin
+    // polling clients) is checked for liveness but does not slide the
+    // session's inactivity clock.
+    async () =>
+      (isBackgroundRequest(context.request)
+        ? await withoutSessionActivity(() => handleRequest(context, next))
+        : await handleRequest(context, next)) as Response
   )
 );

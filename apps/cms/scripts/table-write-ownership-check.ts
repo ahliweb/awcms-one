@@ -66,7 +66,8 @@ const SOURCE_GLOBS = ["src/**/*.ts", "src/**/*.astro", "scripts/**/*.ts"];
  */
 export const INFRASTRUCTURE_OWNER = "(src/lib infrastructure)";
 const INFRASTRUCTURE = INFRASTRUCTURE_OWNER;
-const TOOLING = "(scripts tooling)";
+export const TOOLING_OWNER = "(scripts tooling)";
+const TOOLING = TOOLING_OWNER;
 const UNCLAIMED_ROUTE = "(unclaimed route)";
 
 export type TableWriter = {
@@ -148,6 +149,35 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
       "tables."
   })),
   ...[
+    "awcms_crm_follow_up_tasks",
+    "awcms_crm_follow_up_task_actions",
+    "awcms_crm_follow_up_notifications"
+  ].map((table) => ({
+    table,
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/security-readiness.ts` `probeCrmFollowUpRetentionFloors` " +
+      "(Issue #1485) seeds a throwaway tenant and back-dated follow-up tasks, " +
+      "actions and notifications inside ONE transaction that it ALWAYS rolls " +
+      "back (it throws a sentinel), assumes `awcms_worker`, and proves the " +
+      "retention DELETE removes exactly the three rows past their window. " +
+      "Nothing it writes is ever committed, so it is a behavioural probe of " +
+      "the floors, not a second writer of these tables."
+  })),
+  {
+    table: "awcms_visitor_sessions",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/security-readiness.ts` `probeVisitorSessionRetentionFloors` " +
+      "(Issue #1686) seeds a throwaway tenant and visitor sessions idle for 10, " +
+      "100 and 400 days inside ONE transaction that it ALWAYS rolls back (it " +
+      "throws a sentinel), assumes `awcms_worker`, and proves the sql/610 guard, " +
+      "column grant and DELETE floor allow exactly the writes the retention " +
+      "purge makes and refuse the rest. Nothing it writes is ever committed, " +
+      "so it is a behavioural probe of the floors, not a second writer of this " +
+      "table."
+  },
+  ...[
     "awcms_tenants",
     "awcms_channel_accounts",
     "awcms_channel_webhook_subscriptions",
@@ -207,6 +237,31 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
       "opt-in, domain events and deliveries) are expected to be REFUSED, never " +
       "succeed, and roll back with the rest."
   })),
+  {
+    table: "awcms_passkey_challenges",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/lib/passkey-store-readiness.ts` `findChallengePurgeFloorDrift` " +
+      "(used by `security:readiness`, Issue #1608) seeds three back-dated " +
+      "challenges inside ONE transaction that it ALWAYS rolls back (it throws " +
+      "a sentinel), with triggers and foreign keys suspended through " +
+      "`session_replication_role` (superuser only), assumes `awcms_worker`, and " +
+      "proves the purge floor removes exactly the challenge that expired two " +
+      "days ago. Nothing it writes is ever committed: a behavioural probe of a " +
+      "row policy, not a second writer of the table. Confined to that one " +
+      "function."
+  },
+  {
+    table: "awcms_email_sender_dns_evidence",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/lib/email-senders-verify-readiness.ts` (used by " +
+      "`security:readiness`, Issue #1479) assumes `awcms_email_senders_verify` " +
+      "INSIDE one transaction it ALWAYS rolls back (it throws a sentinel) and " +
+      "attempts the evidence writes the role must be refused (another domain, an " +
+      "ESP account) plus its one legitimate upsert. Nothing is committed: a " +
+      "behavioural probe of a row policy, not a second writer."
+  },
   ...[
     "awcms_channel_account_assignments",
     "awcms_profiles",
@@ -250,6 +305,7 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
   ...[
     "awcms_social_publications",
     "awcms_social_publish_jobs",
+    "awcms_social_publish_attempts",
     "awcms_channel_account_health",
     "awcms_audit_events",
     "awcms_domain_events",
@@ -259,7 +315,8 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
     excusedOwner: TOOLING,
     reason:
       "`scripts/security-readiness.ts` `probeSocialDispatchWriteBoundary` " +
-      "(Issue #1146, sql/373) seeds a throwaway tenant, a publication and jobs, " +
+      "(Issue #1146, sql/373; the #1145 credential-path review, sql/426 and " +
+      "sql/427) seeds a throwaway tenant, a publication and jobs, " +
       "then, as `awcms_social_dispatch`, attempts the legitimate and the " +
       "forbidden writes (each in a savepoint) inside ONE transaction that it " +
       "ALWAYS rolls back (it throws a sentinel). Nothing it writes is ever " +

@@ -149,11 +149,20 @@ const BASE_CSP_DIRECTIVES = [
  * `script-src` at all stops the fall-through to `default-src`, and the
  * Astro-bundled admin/login clients still have to load from this origin.
  */
-function scriptSrcSources(turnstileEnabled: boolean): string {
+function scriptSrcSources(
+  turnstileEnabled: boolean,
+  challengeOrigins: readonly string[]
+): string {
   const sources = ["'self'", `'${THEME_INIT_SCRIPT_HASH}'`];
 
   if (turnstileEnabled) {
     sources.push(TURNSTILE_ORIGIN);
+  }
+
+  for (const origin of challengeOrigins) {
+    if (!sources.includes(origin)) {
+      sources.push(origin);
+    }
   }
 
   return sources.join(" ");
@@ -257,12 +266,19 @@ function connectSrcSources(
  */
 function frameSrcSources(
   turnstileEnabled: boolean,
-  videoEmbedEnabled: boolean
+  videoEmbedEnabled: boolean,
+  challengeOrigins: readonly string[]
 ): string | null {
   const sources: string[] = [];
 
   if (turnstileEnabled) {
     sources.push(TURNSTILE_ORIGIN);
+  }
+
+  for (const origin of challengeOrigins) {
+    if (!sources.includes(origin)) {
+      sources.push(origin);
+    }
   }
 
   if (videoEmbedEnabled) {
@@ -277,18 +293,25 @@ function buildContentSecurityPolicy(
   videoEmbedEnabled: boolean,
   mediaPublicBaseUrl: string,
   uploadAccountId: string,
-  uploadEndpointOverride: string
+  uploadEndpointOverride: string,
+  challengeOrigins: readonly string[]
 ): string {
   const directives: string[] = [...BASE_CSP_DIRECTIVES];
 
-  directives.push(`script-src ${scriptSrcSources(turnstileEnabled)}`);
+  directives.push(
+    `script-src ${scriptSrcSources(turnstileEnabled, challengeOrigins)}`
+  );
   directives.push(`img-src ${imgSrcSources(mediaPublicBaseUrl)}`);
   directives.push(`media-src ${mediaSrcSources(mediaPublicBaseUrl)}`);
   directives.push(
     `connect-src ${connectSrcSources(uploadAccountId, uploadEndpointOverride)}`
   );
 
-  const frameSrc = frameSrcSources(turnstileEnabled, videoEmbedEnabled);
+  const frameSrc = frameSrcSources(
+    turnstileEnabled,
+    videoEmbedEnabled,
+    challengeOrigins
+  );
 
   if (frameSrc !== null) {
     directives.push(`frame-src ${frameSrc}`);
@@ -297,7 +320,58 @@ function buildContentSecurityPolicy(
   return directives.join("; ");
 }
 
+/**
+ * The policy for an XML document response (Issue #1798): the blog sitemap, the
+ * feed, any downstream sitemap.
+ *
+ * The page policy above blocks the browser's built-in XML viewer, which draws
+ * its tree with an inline style and a script; a sitemap opened in a tab then
+ * shows one raw line of text and "..." in every element. An XML document runs
+ * no script and loads nothing, so everything is closed except the one inline
+ * style the viewer needs. `'unsafe-inline'` therefore appears ONLY here, on a
+ * response that is never HTML and never carries a page; HTML and JSON keep the
+ * page policy, which has no `'unsafe-inline'` at all. This is still the single
+ * CSP owner: callers pass `documentKind`, they never write a policy.
+ */
+export const XML_DOCUMENT_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+export type DocumentKind = "html" | "xml";
+
+/**
+ * `application/xml`, `text/xml` and `application/*+xml` are XML documents;
+ * `image/svg+xml` is deliberately NOT (an SVG is an image the page embeds, and
+ * a navigation to one must keep the page policy). Anything else, including a
+ * missing Content-Type, is `"html"` — the closed default.
+ */
+export function documentKindForContentType(
+  contentType: string | null | undefined
+): DocumentKind {
+  const essence =
+    (contentType ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
+
+  if (essence === "image/svg+xml") {
+    return "html";
+  }
+
+  if (
+    essence === "application/xml" ||
+    essence === "text/xml" ||
+    /^application\/[a-z0-9.!#$&^_-]+\+xml$/.test(essence)
+  ) {
+    return "xml";
+  }
+
+  return "html";
+}
+
 export type SecurityHeaderOptions = {
+  /**
+   * `"xml"` swaps the page CSP for `XML_DOCUMENT_CSP` (Issue #1798). Defaults
+   * to `"html"` — omit it and the policy is exactly the page policy. Callers
+   * derive it with `documentKindForContentType`.
+   */
+  documentKind?: DocumentKind;
   /** Gates `Strict-Transport-Security` — only meaningful once TLS is real. */
   isProduction: boolean;
   /**
@@ -349,7 +423,19 @@ export type SecurityHeaderOptions = {
    * an upload test pass or fail for a reason unrelated to what it tests.
    */
   mediaUploadEndpoint?: string;
+  /**
+   * Origins the ENABLED public-form challenge provider's widget needs in
+   * `script-src`/`frame-src` (Issue #1353; the middleware passes
+   * `resolvePublicFormChallengeCspOrigins()`). Defaults to none, so the policy
+   * is unchanged unless a provider is on. Only plain `https://host[:port]`
+   * origins are admitted (no path, no wildcard, no scheme-only source): anything
+   * else is dropped here even if a descriptor slipped past its gate, because a
+   * malformed entry would otherwise widen the policy.
+   */
+  challengeWidgetOrigins?: readonly string[];
 };
+
+const CHALLENGE_ORIGIN_SHAPE = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/;
 
 export function buildSecurityHeaders(
   options: SecurityHeaderOptions
@@ -357,13 +443,20 @@ export function buildSecurityHeaders(
   const headers: Array<[string, string]> = [
     [
       "Content-Security-Policy",
-      buildContentSecurityPolicy(
-        options.turnstileEnabled === true,
-        options.videoEmbedEnabled === true,
-        options.mediaPublicBaseUrl ?? resolveNewsMediaR2Config().publicBaseUrl,
-        options.mediaUploadAccountId ?? resolveNewsMediaR2Config().accountId,
-        options.mediaUploadEndpoint ?? ""
-      )
+      options.documentKind === "xml"
+        ? XML_DOCUMENT_CSP
+        : buildContentSecurityPolicy(
+            options.turnstileEnabled === true,
+            options.videoEmbedEnabled === true,
+            options.mediaPublicBaseUrl ??
+              resolveNewsMediaR2Config().publicBaseUrl,
+            options.mediaUploadAccountId ??
+              resolveNewsMediaR2Config().accountId,
+            options.mediaUploadEndpoint ?? "",
+            (options.challengeWidgetOrigins ?? []).filter((origin) =>
+              CHALLENGE_ORIGIN_SHAPE.test(origin)
+            )
+          )
     ],
     ["X-Content-Type-Options", "nosniff"],
     // Kept alongside `frame-ancestors 'none'` as a second, independent

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](PROJECT_STATE.md)
 
-<!-- i18n-source-hash: sha256:4927a5122df70f5f7b1b2cfdc1daafbfe822d801fdded6ed4f93b2edb4ca69d0 -->
+<!-- i18n-source-hash: sha256:8263e96b0f3a86b8304d338e867d4fd27bdda2bb53fbe533fb7994f0922dd9bc -->
 
 # AWCMS — Project State & Continuation
 
@@ -130,18 +130,18 @@ Model tata kelola dipakai-langsung/tanpa-repo-turunan (ADR-0034 §2/§3) **tidak
 
 <!-- Dihasilkan `bun run project-state:inventory:generate`. JANGAN diedit tangan; gerbangnya `bun run project-state:inventory:check`. -->
 
-| Aspek                              | Nilai (ter-generate)                                                                                                                | Sumber kebenaran                                                                        |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Versi                              | **10.12.0**                                                                                                                         | `package.json`                                                                          |
-| Changeset menunggu (per tipe bump) | _jalankan perintah di kolom kanan_                                                                                                  | `grep -h '^"awcms":' .changeset/*.md \| sort \| uniq -c`                                |
-| Commit sejak rilis terakhir        | _jalankan perintah di kolom kanan_                                                                                                  | `git rev-list --count v10.12.0..HEAD`                                                   |
-| Modul base                         | **41** (lihat daftar di ARCHITECTURE.md)                                                                                            | `src/modules/index.ts`                                                                  |
-| Migrasi                            | **437** (`sql/001`–`1070`)                                                                                                          | `ls sql/`                                                                               |
-| ADR                                | **0000**–**0173** (`0000` = template; status ADR tertinggi: **Accepted**)                                                           | `ls docs/adr/`                                                                          |
-| Layar admin                        | **127** berkas `.astro` di `src/pages/admin/`; **2 dari 41** modul tanpa `navigation:` (`social-publishing`, `telegram-engagement`) | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
-| Berkas `.astro`                    | **162** (101.000 baris) — soal typecheck lihat §6                                                                                   | `find src -name '*.astro'`                                                              |
-| Gerbang                            | **74** di rantai `bun run check`                                                                                                    | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
-| Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.8.0**                                                           | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
+| Aspek                              | Nilai (ter-generate)                                                                                           | Sumber kebenaran                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Versi                              | **10.12.0**                                                                                                    | `package.json`                                                                          |
+| Changeset menunggu (per tipe bump) | _jalankan perintah di kolom kanan_                                                                             | `grep -h '^"awcms":' .changeset/*.md \| sort \| uniq -c`                                |
+| Commit sejak rilis terakhir        | _jalankan perintah di kolom kanan_                                                                             | `git rev-list --count v10.12.0..HEAD`                                                   |
+| Modul base                         | **41** (lihat daftar di ARCHITECTURE.md)                                                                       | `src/modules/index.ts`                                                                  |
+| Migrasi                            | **490** (`sql/001`–`1070`)                                                                                     | `ls sql/`                                                                               |
+| ADR                                | **0000**–**0185** (`0000` = template; status ADR tertinggi: **Accepted**)                                      | `ls docs/adr/`                                                                          |
+| Layar admin                        | **140** berkas `.astro` di `src/pages/admin/`; **1 dari 41** modul tanpa `navigation:` (`telegram-engagement`) | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
+| Berkas `.astro`                    | **179** (110.042 baris) — soal typecheck lihat §6                                                              | `find src -name '*.astro'`                                                              |
+| Gerbang                            | **79** di rantai `bun run check`                                                                               | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
+| Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.21.0**                                     | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
 
 <!-- project-state-inventory:selesai -->
 
@@ -512,7 +512,86 @@ knowledge:check` (`graph:artifacts:check` + dry run `--check` sync wrapper)
   Ready. Semuanya di balik `AUTH_PASSKEY_ENABLED=false`. Q1 sampai Q9 dijawab di
   ADR. #1406 tidak boleh bersandar pada passkey untuk pengikatan perangkat.
   Berikutnya: S1 (spike verifier murni) beserta gerbangnya.
+- **KEPUTUSAN 24 NOVEMBER 2026 (K19.1-K19.23), PERSETUJUAN PEMILIK.** Setelah
+  triase 75 isu, pemilik memilih "setujui semua rekomendasi" untuk ke-23 butir
+  di bawah (persetujuan massal lewat dialog pilihan baku; opsi yang tidak
+  dipilih tidak dicatat sebagai persetujuan). Berbeda dari K1-K14, ini
+  keputusan pemilik sendiri, bukan keputusan agen di bawah delegasi. Catatan
+  keputusan bertanggal ditambahkan ke ADR-0151, ADR-0152, ADR-0159, ADR-0160
+  dan ADR-0162; bagian Keputusan-nya tidak berubah. ADR-0172 Accepted di PR-nya
+  sendiri (#1481). Hanya dokumen; tanpa migrasi.
+  Email. K19.1 (#1479, ADR-0162 O1) `email:senders:verify` pindah ke role DB
+  khusus `awcms_email_senders_verify` (NOLOGIN bawaan, pola
+  `awcms_social_dispatch`), SELECT rahasia dibatasi akun ESP Mailketing, UPDATE
+  hanya kolom; bukan `awcms_app`. K19.2 DNS keluar hanya dari container jobs;
+  bukti SPF/DKIM/DMARC advisory dan tidak pernah mengubah status sender. K19.3
+  (#1478, ADR-0151 Q1) mode webhook `restrictive-only`: bounce atau unsubscribe
+  yang terikat message-id hanya boleh MENAMBAH suppression yang teraudit dan
+  dapat dibalik, tidak pernah membuat consent atau subscriber. K19.4 (ADR-0151
+  Q6) pemilik meminta Mailketing header bertanda tangan atau secret, daftar IP
+  sumber, event id, dan API unsubscribe; mode `authenticated` menunggu vendor
+  (tindakan pemilik, eksternal). K19.5 unsubscribe yang dilaporkan penyedia atas
+  surel marketing mencabut consent newsletter untuk brand itu saja; surel
+  transaksional dan keamanan tidak tersentuh.
+  CRM, Telegram, inbox. K19.6 (#1485, ADR-0159 O1) v1 tidak mengirim apa pun ke
+  lead; outbound kemudian, satu ADR per kanal, setelah inbox, dengan consent
+  dicek ulang saat penjadwalan dan saat kirim. K19.7 (O2) `CrmFollowUpStopPort`
+  diadmisi bersama produsen pertamanya. K19.8 (O4) task tertutup dan notifikasi
+  selesai dihapus setelah 12 bulan (selaras ADR-0153 O4); deskriptor sweep
+  menggantikan `BOUNDED_BY_DESIGN`. K19.9 (#1156, ADR-0148 bagian 6)
+  `contact_link_evidence` menjadi isu baru milik `crm_leads` (tabel bukti
+  bersama dengan metode deterministik tertutup; T-C2 pindah ke sana); #1156
+  ditutup setelah PR batas peran dispatcher Telegram merge. K19.10 (ADR-0152
+  O3/O10) jendela retensi dan batas harian modul adalah default yang hanya bisa
+  DITURUNKAN tenant. K19.11 (#1164, ADR-0160 Q2) visibilitas antrean = izin
+  ditambah scope, tanpa syarat penugasan akun kanal. K19.12 (Q3) breach SLA yang
+  belum ditugaskan berupa ringkasan harian, bukan satu surel per kejadian.
+  K19.13 (Q4) catatan internal ditunda; bila dibangun, hanya kode tertutup tanpa
+  teks bebas sampai ada keputusan retensi.
+  Tata kelola, kontrak, retensi. K19.14 (#1173) ditutup dengan bukti: workflow
+  mingguan `dependency-freshness.yml` plus `deps:issues:sync --create` adalah
+  mekanisme berulang dan jam umur changelog tetap di `bun run check`
+  (menggantikan K14 untuk #1173). K19.15 (#1394) awcms-astro#194 dihitung sebagai
+  permintaan konsumen; dibuka setelah #1446 merge; kanalnya konsumen mem-pin
+  `fixtures/api-contract/contract-fixtures.json` pada SHA commit immutable dan
+  memverifikasi SHA-256 bundle tertanam serta hash manifest (tanpa infrastruktur
+  baru). K19.16 (#1397) sub-isu (1), inventaris kolom PII dan peringkat 102 tabel
+  warisan, dibuka sekarang (dokumen saja, tanpa ubah ledger atau deskriptor);
+  orchestrator mengusulkan periode retensi per tabel dengan dasar tertulis,
+  pemilik menyetujui per kelompok modul.
+  ADR-0172 (#1454, PR #1481). K19.17 supervisor di dalam image (A) adalah
+  default, replika (B) hanya lintas node. K19.18 kemampuan replika Coolify pada
+  satu host belum diperiksa; jalan dengan A. K19.19 latensi pencabutan policy =
+  cek versi per request yang eksak seperti #1487, TTL 5 menit hanya cadangan.
+  K19.20 offline-LAN tetap satu proses kecuali Redis lokal ada (gagal tertutup).
+  K19.21 target ADR-0161 "2.000 rps tanpa cache per node 2 vCPU" dinyatakan ulang
+  sebagai rps origin pada rasio hit tepi yang dinyatakan. K19.22 `node:cluster`
+  bagian runtime Bun, tanpa pengecualian tertulis (Bun-only tidak berubah).
+  K19.23 nilai produksi yang direkomendasikan tetap 1 proses sampai baseline
+  mirip-produksi (#1281) ada.
+  Tindak lanjut dicatat saat dikerjakan: komentar keputusan di tiap isu, label
+  `status:diblokir` dicabut dari #1394 dan #1397, #1173 ditutup. Isu baru: tabel
+  `contact_link_evidence` milik `crm_leads`, sub-isu #1397 (1), dan pemecahan
+  ADR-0172 menjadi isu implementasi di bawah #1454.
 
+- **ADR-0173 DITERIMA — 24 November 2026 (#1436, keputusan pemilik Q1 = A,
+  Q2 = A).** Pemeriksaan katalog payroll pindah dari pemindaian deny-list ke
+  allow-list: fungsi `SECURITY DEFINER` non-keluarga (termasuk anggota
+  ekstensi) yang pemiliknya menjangkau payroll adalah entri
+  `PAYROLL_SECURITY_DEFINER_ALLOWLIST` (kosong) yang dipatok pada pemilik,
+  digest definisi, dan penerima EXECUTE, atau temuan; badan `BEGIN ATOMIC`
+  dibaca dan panggilan `pg_depend`-nya dihitung; tabel payroll wajib dipatok
+  oleh `PAYROLL_REQUIRED_TABLE_FINGERPRINTS` (kolom, trigger dengan digest
+  fungsi dan bentuk netral, foreign key enforced dan tervalidasi). Q1 = A:
+  entri ditambahkan lewat PR yang disetujui satu maintainer di bawah security
+  review GOVERNANCE.md, dengan nomor issue di `approvedIn`. Q2 = A: hanya
+  definer yang pemiliknya menjangkau payroll yang dicatat. Audit keamanan
+  independen (PASS-WITH-FOLLOWUPS: H1, M1 sampai M4, L1 sampai L4) ditutup di
+  PR yang sama; celah di luar cakupan (definer bernama keluarga,
+  `SET ON PARAMETER session_replication_role`, RLS/FORCE mati) dicatat di ADR,
+  bukan sebagai issue publik. Migrasi yang mengubah tabel payroll wajib atau
+  salah satu fungsi trigger-nya harus memperbarui sidik jarinya di PR yang
+  sama.
 - **`email:senders:verify` DIJADWALKAN — 14 November 2026 (#1160, ADR-0162).**
   Melaksanakan keputusan pemilik 11 November 2026 (entri ADR-0159 di bawah).
   Job kini ada di crontab ter-generate per jam (`0 * * * *`), sebagai job
@@ -1102,7 +1181,7 @@ NOT NULL`, jadi ia menurunkan petanya **dari baris yang ADA**. Impor sepuluh
   terbelah menjadi terkirim dan tercabut, dirinci di masing-masing issue.
   Pemblokir media ~25.031 unggahan / 4,1 GB larut, karena secara bawaan tak ada
   yang diimpor. Sepuluh kategori tujuan menjadi prasyarat impor selektif alih-
-  alih prasyarat platform. `data/seputarborneo-legacy/` dipertahankan sebagai
+  alih prasyarat platform. `data/legacy-news-example/` dipertahankan sebagai
   bahan rujukan. **Nasib domain legacy TIDAK diputuskan di sini** — itu
   infrastruktur, di luar kedua repositori, dan ADR-0114 sudah menaruh 301-nya di
   tepi; bila domainnya disajikan, ADR-0116 §2 memberi aturan yang wajib diikuti
@@ -1524,11 +1603,11 @@ NOT NULL`, jadi ia menurunkan petanya **dari baris yang ADA**. Impor sepuluh
   **Karena itu peta ter-commit-nya 68 entri dan 63 aturan, dan setiap hitungan
   yang lebih awal di putaran ini (67 entri, 62 aturan, 32 mati, 27 dipindah ke
   induk) DIGANTIKAN olehnya** — hitung
-  `data/seputarborneo-legacy/rubrik-redirects.json`, yang kini di-assert sebuah
+  `data/legacy-news-example/rubrik-redirects.json`, yang kini di-assert sebuah
   test pada 68.
 
   **Tarikan CDX-nya 5.170, bukan 5.174** — di-commit apa adanya sebagai
-  `data/seputarborneo-legacy/wayback-cdx-2026-08-26.txt`. `showNumPages=true`
+  `ekspor Wayback CDX (kemudian dihapus dari repositori)`. `showNumPages=true`
   MEMANG menjawab **2**, tetapi hanya pada query telanjang; tambahkan `collapse`
   atau `pageSize` dan ia menjawab `-`. Kedua halaman memuat 2.975 dan 2.196,
   berjumlah 5.171 karena `collapse` diterapkan per halaman, dan gabungannya
@@ -1622,7 +1701,7 @@ NOT NULL`, jadi ia menurunkan petanya **dari baris yang ADA**. Impor sepuluh
 
   1. **Generator id→path itu TIDAK ADA.** Artefak artikel ADR-0114 adalah tabel
      id → path post yang di-generate dari tenant;
-     `data/seputarborneo-legacy/README.md` §"The ARTICLE map is deliberately NOT
+     `data/legacy-news-example/README.md` §"The ARTICLE map is deliberately NOT
      committed" menyatakannya terus terang — _"the generator is not built yet"_.
      Tenant hidup adalah apa yang ia generate TERHADAPnya, bukan apa yang sedang
      ia tunggu.
@@ -1806,7 +1885,7 @@ NOT NULL`, jadi ia menurunkan petanya **dari baris yang ADA**. Impor sepuluh
   menghasilkan tautan rubrik dari nilai kolom; semuanya literal ketik-tangan.
   Itu membuat himpunannya **terenumerasi dan LENGKAP, bukan sampel** — crawler
   hanya bisa menjangkau apa yang ditautkan. Jumlahnya 67, kini di-commit bersama
-  provenance-nya di `data/seputarborneo-legacy/`.
+  provenance-nya di `data/legacy-news-example/`.
 
   Dua sifat menentukan pekerjaannya, dan keduanya tak terlihat dari rencana:
 
@@ -3475,10 +3554,10 @@ initialization` sebelum merender apa pun. Ia lolos review, `bun run check`,
 
      Satu penyimpangan dari "resolve statusnya sekali di dalam kedua factory": MENGHILANGKAN
      deklarasinya berarti MENOLAK, dan rute yang harus tetap terjangkau menyatakan
-     `allowedWhileTenantSuspended: "<alasan>"`. Empat rute melakukannya, dengan satu aturan
+     `allowedWhileTenantSuspended: "<alasan>"`. Lima rute melakukannya, dengan satu aturan
      — tenant yang ditangguhkan masih boleh MELIHAT keadaan keamanannya sendiri dan masih
      boleh melakukan hal yang hanya MENGHAPUS aksesnya sendiri (melihat daftar sesi,
-     mengakhiri satu, mengakhiri semua, mencabut pendaftaran perangkat push). Penangguhan
+     mengakhiri satu, mengakhiri semua, mengakhiri semua di setiap tenant, mencabut pendaftaran perangkat push). Penangguhan
      yang menghalangi pelanggan mengakhiri sesi curian justru melindungi penyerangnya.
      `_shared/tenant-route.ts:247-301` dan `:342-379`;
      `auth/profile.ts:125`; `session-handoff/{issue,redeem}.ts`; `auth/password/change.ts:118`.

@@ -36,7 +36,7 @@ export const pushDeliveryModule = defineModule({
     routes: ["/api/v1/push"]
   },
   /**
-   * Three permissions, and the absence of three more is the deliberate part.
+   * Four permissions (three, plus the progress read of Issue #1597), and the absence of three more is the deliberate part.
    *
    * Registering, listing and retiring one's OWN device is self-service
    * (`defineSelfServiceTenantRoute`, ADR-0049 §7): the subject is the caller,
@@ -60,6 +60,16 @@ export const pushDeliveryModule = defineModule({
       action: "check",
       description:
         "Send a test push notification to your own registered devices to verify delivery end to end"
+    },
+    {
+      // Issue #1597, ADR-0178: the realtime topic `push.delivery.progress`
+      // (REST snapshot + SSE stream), seeded by `sql/495`. Separate from
+      // `diagnostics.read` so live progress can be granted without the device
+      // list: it carries counts and message ids with their status, nothing else.
+      activityCode: "progress",
+      action: "read",
+      description:
+        "Watch the tenant's push delivery progress live (counts per status and message ids with their status; never a device, an endpoint, a recipient, a title or body, or a provider response)"
     },
     {
       activityCode: "messages",
@@ -88,6 +98,79 @@ export const pushDeliveryModule = defineModule({
       requiredPermission: "push_delivery.diagnostics.read"
     }
   ],
+  environment: {
+    rules: [
+      { name: "PUSH_SEND_MAX_RETRIES", type: "int", min: 0 },
+      { name: "PUSH_SEND_TIMEOUT_MS", type: "int", min: 1 }
+    ],
+    // Secrets narrowed to the jobs that read them (Issue #1120); moved from the
+    // central JOB_SCOPED table by Issue #1466.
+    jobScoped: [
+      {
+        name: "PUSH_VAPID_PRIVATE_KEY",
+        reason:
+          "signs Web Push requests; a leaked key lets anyone push to every subscribed browser as this application",
+        jobs: [
+          {
+            target: "push:dispatch",
+            reason: "the only job that sends Web Push (signs each VAPID JWT)"
+          },
+          // awcms-one (issue #432): commerce's customer Web Push dispatcher
+          // signs with the same application server key. A descriptor cannot
+          // claim a name another module already scopes, so the grant lives
+          // here; a candidate to propose upstream as a cross-module extension.
+          {
+            target: "commerce:customer-push:dispatch",
+            reason:
+              "signs each customer Web Push VAPID JWT (the same application server key, a second dispatcher; #432)"
+          }
+        ]
+      },
+      {
+        name: "PUSH_AUTH_SECRET_ENCRYPTION_KEYS",
+        reason:
+          "the ring that encrypts the RFC 8291 auth secret at rest; whoever holds it can decrypt every stored subscription secret",
+        jobs: [
+          {
+            target: "push:dispatch",
+            reason: "decrypts the auth secret to encrypt each payload"
+          },
+          // awcms-one (issues #430, #432): commerce's customer push devices
+          // are encrypted under the same ring.
+          {
+            target: "commerce:customer-push:dispatch",
+            reason:
+              "decrypts the customer device endpoint and auth secret to address and encrypt each payload (#432)"
+          },
+          {
+            target: "commerce:customer-push:rekey",
+            reason:
+              "operator run: re-encrypts the customer push endpoint and auth secret under the new first key (#430)"
+          },
+          {
+            target: "push:auth-secret:backfill",
+            reason:
+              "operator run: encrypts legacy plaintext auth secrets (#1089)"
+          },
+          {
+            target: "push:auth-secret:rekey",
+            reason: "operator run: re-encrypts under the new first key (#1098)"
+          }
+        ]
+      },
+      {
+        name: "PUSH_FCM_CREDENTIALS_BASE64",
+        reason:
+          "a Firebase service-account key; it authorises sending to every registered mobile device",
+        jobs: [
+          {
+            target: "push:dispatch",
+            reason: "mints the FCM access token for native-device deliveries"
+          }
+        ]
+      }
+    ]
+  },
   jobs: [
     {
       command: "bun run push:auth-secret:backfill",

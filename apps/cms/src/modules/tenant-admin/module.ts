@@ -1,4 +1,6 @@
 import { defineModule } from "../_shared/module-contract";
+import { PUBLIC_FORM_NAMES } from "../_shared/public-form-names";
+import { PLATFORM_SECTION_TENANT } from "../_shared/platform-sidebar-sections";
 
 export const tenantAdminModule = defineModule({
   key: "tenant_admin",
@@ -8,6 +10,10 @@ export const tenantAdminModule = defineModule({
   description:
     "Tenant root entity, office hierarchy, tenant settings, and the one-time setup wizard that bootstraps the first tenant, owner, office, role, and access assignment.",
   dependencies: [],
+  // Issue #1353: the one-time setup form sits behind the challenge seam.
+  publicFormChallengeForms: [
+    { formName: PUBLIC_FORM_NAMES.setup, routes: ["/api/v1/setup/initialize"] }
+  ],
   // ADR-0060: this module owns `awcms_offices`, the only real hierarchy the
   // base has, so it provides the `business_scope_hierarchy` adapter that
   // `identity_access` consumes (optionally) for scope resolution. A `provides`
@@ -112,12 +118,16 @@ export const tenantAdminModule = defineModule({
     {
       labelKey: "admin.layout.nav_tenants",
       path: "/admin/tenants",
+      sectionLabelKey: PLATFORM_SECTION_TENANT,
+      sectionScope: "shared",
       order: 29,
       requiredPermission: "tenant_admin.tenant_provisioning.read"
     },
     {
       labelKey: "admin.layout.nav_offices",
       path: "/admin/offices",
+      sectionLabelKey: PLATFORM_SECTION_TENANT,
+      sectionScope: "shared",
       order: 30,
       requiredPermission: "tenant_admin.office_management.read"
     }

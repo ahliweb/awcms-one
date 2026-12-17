@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](hr-payroll.md)
 
-<!-- i18n-source-hash: sha256:5a961d59048bef52414efd707d87919e531bed1c4fc70a0bf73178c906bbf0bb -->
+<!-- i18n-source-hash: sha256:fc10e104946cf01707a6e951c7a57082248c6f03bc7db6a4346409654dece2b6 -->
 
 # HR dan payroll — workforce, komisi, payroll (paket desain)
 
@@ -1426,8 +1426,10 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
   helper di atas terbatas; tabel non-keluarga dengan RLS mati yang diberi grant
   ke `awcms_worker` atau `PUBLIC` tidak ditandai secara umum (terlalu banyak
   tabel global yang sah), hanya bila menyerupai tabel payroll wajib; pembangunan
-  ulang kolom-demi-kolom yang mengubah lebih dari 30% kolom ledger lolos dari
-  pemeriksaan tiruan; SLOT replikasi logis PostgreSQL tidak dibaca (slot dengan plugin
+  ulang kolom-demi-kolom yang mengubah lebih dari 30% NAMA kolom ledger lolos dari
+  pemeriksaan tiruan 70%, tetapi tidak lagi dari sidik jari tanpa-nama kecuali
+  salinannya juga kekurangan lebih dari dua TIPE kolom ledger (kolom tambahan
+  dan domain tidak menolong; ADR-0175, di bawah); SLOT replikasi logis PostgreSQL tidak dibaca (slot dengan plugin
   decoding membaca WAL, jadi setiap baris payroll, tanpa publication maupun entri
   ACL; slot milik operator dan tidak ada di lapisan katalog); dan superuser
   dipercaya secara definisi. Selain itu: katalog tidak membaca objek
@@ -1448,6 +1450,52 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
   berkas, bukan di setiap jalur handler.
   Pengecualian ada di `PAYROLL_CATALOG_EXEMPTIONS` (kosong; jalan keluarnya
   adalah nama keluarga payroll).
+- _Allow-list sebagai ganti pemindaian deny-list (Issue #1436, ADR-0175,
+  Diterima 2026-11-24)._ Tiga aturan katalog tidak lagi bergantung pada
+  pembuktian bahwa sebuah badan fungsi tidak berbahaya. (1) Fungsi
+  `SECURITY DEFINER` non-keluarga, termasuk anggota ekstensi, yang PEMILIK-nya
+  menjangkau payroll (pemilik relasi payroll atau fungsi keluarga, pemilik
+  ledger migrasi, `PAYROLL_EXPECTED_OWNERS`, penerima grant pada relasi
+  payroll, penerima EXECUTE atas fungsi SECURITY DEFINER keluarga,
+  `pg_read_all_data`, `pg_write_all_data`, `pg_maintain`,
+  `pg_execute_server_program`, `pg_read_server_files`, `pg_write_server_files`,
+  superuser, role `BYPASSRLS` atau `REPLICATION`, atau anggota salah satunya
+  secara transitif) adalah temuan (`security-definer-not-allow-listed`) kecuali
+  menjadi entri `PAYROLL_SECURITY_DEFINER_ALLOWLIST`, berkunci
+  `schema.name(identity args)` dan dipatok pada pemiliknya, digest seluruh
+  definisinya (`functionDefinitionSha256`: badan, bahasa, jenis, volatilitas,
+  strict, leakproof, SECURITY DEFINER, tipe kembalian, argumen, dan setiap
+  klausa `SET`) serta penerima EXECUTE persisnya; perbedaan apa pun
+  (`RESET search_path`, `GRANT EXECUTE ... TO PUBLIC`, badan atau pemilik
+  baru) adalah `security-definer-allowlist-drift`, fungsi yang hilang adalah
+  entri basi. `PAYROLL_CATALOG_EXEMPTIONS` tidak membungkam kode-kode ini.
+  Daftarnya KOSONG: setiap fungsi SECURITY DEFINER di `sql/` dimiliki role
+  `NOLOGIN` khusus yang tidak memegang hak payroll apa pun, dan itulah jalan
+  keluar yang tidak butuh entri. Entri ditambahkan lewat PR yang disetujui
+  satu maintainer di bawah security review, dengan nomor issue di
+  `approvedIn` (keputusan pemilik Q1 = A). (2) Badan standar SQL
+  (`BEGIN ATOMIC`, atau `RETURN expr`) dibaca dari `pg_get_function_sqlbody`
+  (`prosrc`-nya kosong) dan edge `pg_depend`-nya ke fungsi lain dihitung
+  sebagai panggilan, sehingga aturan badan, panggilan-keluarga, dan rantai
+  melihatnya; badan atomik yang kembali kosong adalah
+  `function-body-unreadable`. (3) Setiap tabel payroll wajib dipatok oleh
+  `PAYROLL_REQUIRED_TABLE_FINGERPRINTS`: setiap kolom dengan tipenya; setiap
+  trigger wajib dengan fungsinya, `tgtype`, dan digest definisi fungsi
+  trigger-nya, serta tanpa `WHEN`, tanpa `UPDATE OF`, tanpa argumen, bukan
+  deferrable dan bukan constraint trigger; setiap foreign key dengan kolom
+  perujuk, kolom yang dirujuk, dan aksinya, enforced, tervalidasi, dan bukan
+  deferrable. Perbedaan adalah `payroll-fingerprint-drift`, jadi perubahan
+  skema tabel wajib, atau fungsi trigger yang diganti, memperbarui sidik jari
+  di PR yang sama. Relasi non-keluarga yang kekurangan paling banyak
+  `nameFreeTolerance` TIPE kolom ledger (nama diabaikan, kolom tambahan tidak
+  dihitung, domain dihitung sebagai tipe dasarnya) adalah
+  `payroll-fingerprint-match` (toleransi 2; tabel biasa terdekat di katalog
+  termigrasi kekurangan 5, dan tes integrasi menjaga marginnya di atas dua
+  kali toleransi). Sembilan kolom generik log transisi termuat di tabel event
+  biasa, jadi ia tidak punya toleransi tanpa-nama dan tetap dijaga oleh
+  foreign key-nya ke ledger dan trigger-nya. Lapisan statis juga menolak
+  `CREATE OR REPLACE TRIGGER` pada tabel payroll atau trigger wajib. Celah yang
+  diketahui dicatat di ADR-0175.
 - _Hasil mutasi tersamar (Issue #1095, keputusan pemilik K3 22 Nov 2026)._
   `POST /api/v1/hr-commission/accruals/{id}/approve|release|pay|void` dan
   `CommissionAccrualPort` in-process (kontrak `commission_accrual` **2.0.0**,
@@ -1470,7 +1518,14 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
   mengembalikan tanda terima, pada accrual pertama maupun replay, dan menyimpan
   tanda terima itu untuk Idempotency-Key-nya, jadi replay pun tidak butuh audit
   baca), dan replay body yang tersimpan sebelum penyamaran diproyeksikan ke
-  kunci tanda terima (`pickReceipt`), bukan dikembalikan apa adanya. Batas
+  kunci tanda terima (`pickReceipt`), bukan dikembalikan apa adanya. Proyeksi
+  itu fail-closed: body replay DIBANGUN ULANG sebagai
+  `{ success: true, data, meta: {} }` dengan `data` disusutkan ke kunci tanda
+  terima (dan, untuk `POST /accruals`, ke `replayed` dan `accrual`), sehingga
+  body tersimpan berbentuk apa pun yang tidak pernah ditulis kode ini (tanpa
+  amplop, tanpa `data`, kunci tambahan di tingkat atas atau di `data`, string
+  atau array) diproyeksikan ke penanda polos `{ masked: true }`, bukan
+  dikembalikan apa adanya. Batas
   gerbangnya sendiri: ia membuktikan penyamar _dipanggil_ di berkas, bukan bahwa
   hasilnya yang dikembalikan; handler yang memanggil penyamar lalu mengembalikan
   accrual penuh (penyamar "dipanggil lalu dibuang") lolos pemindaian teks, dan
@@ -1479,9 +1534,8 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
   divalidasi dengan `ajv` terhadap body respons sungguhan). Sisa entri `auditExemptImporters` hanya pembaca own-only
   (penghasilan karyawan sendiri) dan poster intake, yang membuang accrual yang
   ia posting. **Residual:** gerbang membuktikan penyamar dipanggil di berkas,
-  bukan di setiap jalur handler (batas dead-branch), dan replay idempoten yang
-  tersimpan SEBELUM perubahan ini masih mengembalikan isi penuh lama sampai
-  catatan idempotensinya kedaluwarsa.
+  bukan di setiap jalur handler (batas dead-branch). Replay body yang tersimpan
+  SEBELUM penyamaran BUKAN residual: setiap replay melewati proyeksi di atas.
 - _Pemeriksaan katalog terjadwal (Issue #1095, keputusan pemilik K3)._
   `bun run payroll:catalog-boundary:job` berjalan harian (03:17, entri job
   registry `hr_commission`, jadi `ops/awcms-jobs.crontab` memuatnya) terhadap

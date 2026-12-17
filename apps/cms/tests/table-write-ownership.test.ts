@@ -118,6 +118,12 @@ describe("findSharedTableWrites", () => {
       "awcms_channel_provider_connections",
       "awcms_channel_secrets",
       "awcms_channel_account_capabilities",
+      // #1686: the rolled-back visitor-session retention-floor probe.
+      "awcms_visitor_sessions",
+      // #1485: the rolled-back crm_follow_up retention-floor probe.
+      "awcms_crm_follow_up_tasks",
+      "awcms_crm_follow_up_task_actions",
+      "awcms_crm_follow_up_notifications",
       "awcms_telegram_engagement_endpoints",
       "awcms_telegram_engagement_contacts",
       // #1268: the telegram probe's refused forged-opt-in attempt.
@@ -133,6 +139,8 @@ describe("findSharedTableWrites", () => {
       // #1146: the social dispatch write-boundary probe.
       "awcms_social_publications",
       "awcms_social_publish_jobs",
+      // The #1145 credential-path review, L1: the same probe's attempt rows.
+      "awcms_social_publish_attempts",
       "awcms_channel_account_health",
       "awcms_audit_events",
       "awcms_domain_events",
@@ -152,7 +160,11 @@ describe("findSharedTableWrites", () => {
       "awcms_hr_attendance_events",
       // Issue #1482: the policy-version probe (scripts/lib/abac-policy-version-readiness.ts).
       "awcms_abac_policies",
-      "awcms_abac_policy_versions"
+      "awcms_abac_policy_versions",
+      // Issue #1479: the sender-verify role probe (scripts/lib/email-senders-verify-readiness.ts).
+      "awcms_email_sender_dns_evidence",
+      // Issue #1608: the passkey challenge purge-floor probe (scripts/lib/passkey-store-readiness.ts).
+      "awcms_passkey_challenges"
     ];
 
     for (const entry of DOCUMENTED_EXCEPTIONS) {

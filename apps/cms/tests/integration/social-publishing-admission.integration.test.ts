@@ -309,29 +309,33 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
       });
     });
 
-    test("it decrypts the token of a live social account with a granted publish capability, through the real credential adapter", async () => {
+    test("it decrypts the token of a live Facebook Page with a granted publish capability, through the real credential adapter; a provider with no admitted connector stays sealed (L3)", async () => {
       const fb = await seedSocial(TENANT_A, { provider: "facebook" });
       const yt = await seedSocial(TENANT_A, { provider: "youtube" });
-
-      for (const seeded of [fb, yt]) {
-        const result = await asRole(SOCIAL_ROLE, TENANT_A, (tx) =>
+      const resolve = (accountId: string) =>
+        asRole(SOCIAL_ROLE, TENANT_A, (tx) =>
           credentials.resolvePublishCredential(tx, {
             tenantId: TENANT_A,
-            accountId: seeded.accountId
+            accountId
           })
         );
 
-        expect(result).toEqual({ ok: true, credential: seeded.token });
-      }
+      expect(await resolve(fb.accountId)).toEqual({
+        ok: true,
+        credential: fb.token
+      });
+      // The #1145 credential-path review, L3 (sql/427): only Facebook has an
+      // admitted connector, so a YouTube token is not readable by the role.
+      expect((await resolve(yt.accountId)).ok).toBe(false);
     });
 
-    test("M2: only connected/degraded accounts, active/expired grants and a GRANTED publish capability are visible", async () => {
-      const visible = [
-        await seedSocial(TENANT_A, { status: "connected" }),
-        await seedSocial(TENANT_A, { status: "degraded" }),
-        await seedSocial(TENANT_A, { grantState: "expired" })
-      ];
+    test("M2, narrowed by MEDIUM-1 of the #1145 credential-path review: only a connected account, an active grant and a GRANTED publish capability are visible", async () => {
+      const visible = [await seedSocial(TENANT_A, { status: "connected" })];
       const hidden = [
+        // sql/427: the adapter never decrypts these, so the role cannot read them.
+        await seedSocial(TENANT_A, { status: "degraded" }),
+        await seedSocial(TENANT_A, { grantState: "expired" }),
+        await seedSocial(TENANT_A, { provider: "instagram" }),
         await seedSocial(TENANT_A, { status: "revoked" }),
         await seedSocial(TENANT_A, { status: "disabled" }),
         await seedSocial(TENANT_A, { status: "pending" }),
@@ -356,7 +360,7 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
 
     test("a revocation leaves the role's view at once: the next read no longer sees the token", async () => {
       const fb = await seedSocial(TENANT_A);
-      const ig = await seedSocial(TENANT_A, { provider: "instagram" });
+      const ig = await seedSocial(TENANT_A);
 
       expect((await visibleSecretIds(SOCIAL_ROLE, TENANT_A)).sort()).toEqual(
         [fb.secretId, ig.secretId].sort()
@@ -503,7 +507,7 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
       expect(ids).toContain(wa.secretId);
     });
 
-    test("L-6: the role sees only the accounts and connections of the six social providers", async () => {
+    test("L-6: the role sees only the accounts of the six social providers and Telegram (sql/570), and the connections of the six", async () => {
       const fb = await seedSocial(TENANT_A);
       const wa = await seedWhatsapp(TENANT_A);
       const admin = getAdminSql();
@@ -523,12 +527,24 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
         await admin`
           INSERT INTO awcms_channel_accounts
             (tenant_id, provider, account_kind, external_id, display_name,
-             auth_mode, status, connection_id)
+             auth_mode, status, connection_id, publish_authorized,
+             publish_authorized_at)
           VALUES (${TENANT_A}, ${provider}, ${kind},
                   ${String((externalSeq += 1))}, 'x', ${mode}, 'connected',
-                  ${connection[0]!.id})
+                  ${connection[0]!.id}, ${provider === "telegram"},
+                  ${provider === "telegram" ? new Date() : null})
         `;
       }
+
+      // Issue #1712 (sql/661): a second Telegram bot that no person authorised
+      // to publish is NOT visible to the role.
+      await admin`
+        INSERT INTO awcms_channel_accounts
+          (tenant_id, provider, account_kind, external_id, display_name,
+           auth_mode, status)
+        VALUES (${TENANT_A}, 'telegram', 'bot', ${String((externalSeq += 1))},
+                'unauthorised', 'bot_token', 'connected')
+      `;
 
       const seen = await asRole(SOCIAL_ROLE, TENANT_A, async (tx) => ({
         accounts: (
@@ -544,7 +560,12 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
         ).map((row) => row.provider)
       }));
 
-      expect(seen.accounts).toEqual(["facebook"]);
+      // sql/570 (Issue #1157): the Telegram bot account is now visible to the
+      // role (its id, `secret_id` and status: it is the parent of a publishing
+      // channel) and, since sql/661 (Issue #1712), ONLY the one a person
+      // authorised to publish; a Mailketing or WhatsApp account still is not,
+      // and no Telegram CONNECTION exists to see (a bot holds its own token).
+      expect([...seen.accounts].sort()).toEqual(["facebook", "telegram"]);
       expect(seen.connections).toEqual(["facebook"]);
       expect(wa.accountId).not.toBe(fb.accountId);
     });
@@ -1105,7 +1126,20 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
       }
     }
 
-    const SECRETS_FILE = "sql/358_awcms_social_dispatch_credential_role.sql";
+    // The secret policy as sql/427 narrowed it (MEDIUM-1, L3 of the #1145
+    // credential-path review); the account and connection policies are still
+    // the sql/358 ones.
+    // sql/570 (Issue #1157) re-created the secret policy and the accounts
+    // policy (now with the Telegram branch / provider); the CURRENT definition
+    // is what a mutation is restored to. The connections policy is still sql/358's.
+    // sql/661 (Issue #1712) re-created both again, now requiring the bot's
+    // "may publish" marker.
+    const SECRETS_FILE =
+      "sql/661_awcms_social_dispatch_require_bot_publish_authorization.sql";
+    const PROVIDER_POLICIES_FILE =
+      "sql/358_awcms_social_dispatch_credential_role.sql";
+    const ACCOUNT_POLICY_FILE =
+      "sql/661_awcms_social_dispatch_require_bot_publish_authorization.sql";
     const SECRETS_POLICY = "awcms_channel_secrets_social_dispatch_publish";
     const FLOOR_FILE = "sql/357_awcms_social_publishing_retention.sql";
 
@@ -1177,7 +1211,7 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
         "an inverted status list",
         (s) =>
           s.replace(
-            "a.status IN ('connected', 'degraded')",
+            "a.status = 'connected'",
             "a.status NOT IN ('disconnected')"
           )
       ],
@@ -1185,8 +1219,8 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
         "a WhatsApp provider added",
         (s) =>
           s.replace(
-            "'facebook', 'instagram'",
-            "'whatsapp_cloud', 'facebook', 'instagram'"
+            "c.provider = 'facebook'",
+            "c.provider IN ('whatsapp_cloud', 'facebook')"
           )
       ]
     ];
@@ -1254,7 +1288,12 @@ suite("social_publishing admission conditions against PostgreSQL", () => {
           "awcms_channel_provider_connections_social_dispatch_providers"
         ]
       ] as const) {
-        const original = policyStatement(SECRETS_FILE, name);
+        const original = policyStatement(
+          table === "awcms_channel_accounts"
+            ? ACCOUNT_POLICY_FILE
+            : PROVIDER_POLICIES_FILE,
+          name
+        );
         const outcome = await withPolicy(
           table,
           name,

@@ -415,14 +415,21 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // itself needs no change — membership is read from the generated block.
     // 1 December 2026 (`c8beaf22` sync): `payroll:catalog-boundary:job`
     // joined the two dispatchers that arrived with `f476fdbb`.
+    // 8 December 2026 (`6f3e0314` sync): `email:senders:verify` left the app
+    // role for its own (`awcms_email_senders_verify`, sql/460, upstream #1479;
+    // DSN `EMAIL_SENDERS_VERIFY_DATABASE_URL`), and the two social token jobs
+    // arrived on `awcms_social_token` (sql/479; DSN `SOCIAL_TOKEN_DATABASE_URL`).
     const dedicated = new Set(dedicatedTargets());
     expect(
       crontabTargets()
         .filter((t) => dedicated.has(t))
         .sort(),
     ).toEqual([
+      "email:senders:verify",
       "payroll:catalog-boundary:job",
       "social-publishing:dispatch",
+      "social-publishing:token-exchange",
+      "social-publishing:token-refresh",
       "telegram-engagement:dispatch",
     ]);
   });
@@ -435,13 +442,16 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // hourly) and `omnichannel-inbox:sla` (ADR-0160) as named app-role exceptions
     // (`APP_ROLE_SCHEDULED_EXCEPTIONS` in apps/cms/scripts/jobs-env-allowlist.ts);
     // the wrapper routes both to `jobs-app` by itself.
+    // 8 December 2026 (`6f3e0314` sync): `email:senders:verify` moved to a role
+    // of its own (see the dedicated-role pin above), and upstream scheduled
+    // `channel-accounts:oauth-state:sweep` (#1526) on the app role.
     const app = new Set(appTargets());
     expect(
       crontabTargets()
         .filter((t) => app.has(t))
         .sort(),
     ).toEqual([
-      "email:senders:verify",
+      "channel-accounts:oauth-state:sweep",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla",
     ]);

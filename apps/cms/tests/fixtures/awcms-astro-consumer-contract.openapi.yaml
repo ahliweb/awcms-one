@@ -107,6 +107,7 @@ paths:
       description: "PUBLIC, unauthenticated visit-ingest beacon. Resolves the tenant from the request body's `tenantCode` (the RLS-free tenant root), records a privacy-preserving page-view for `public`-area paths only (IP/user-agent stored as salted hashes; anonymous — no identity). Fire-and-forget: always 202 for a well-formed request whether or not anything was recorded (module disabled, unknown tenant, non-public/non-trackable path all still return 202 without leaking tenant existence). Requires no auth."
       operationId: analyticsCollect
       security: []
+      x-awcms-session-free: The reader beacon. Rate-limited per IP in the handler; a session would defeat its purpose.
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
       requestBody:
@@ -880,6 +881,7 @@ paths:
         - Newsletter
       summary: Confirm a pending subscription
       security: []
+      x-awcms-session-free: Carries the confirmation token from that email.
       description: |-
         Anonymous and per-IP rate-limited. The moment consent is recorded: `consent_at` and `consent_ip_hash` are written here, because what happened is that somebody followed a link from an inbox.
 
@@ -915,6 +917,7 @@ paths:
         - Newsletter
       summary: Subscribe an address to this tenant's newsletter
       security: []
+      x-awcms-session-free: A reader subscribes; confirmation is by email.
       description: |-
         Anonymous and per-IP rate-limited. Idempotent (FR-NWL-005): a second POST for the same address does not create a second row — the unique index over `(tenant_id, email_normalized)` and one `ON CONFLICT` statement do that, not a read-then-write two concurrent submissions could interleave with.
 
@@ -949,6 +952,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
               examples:
+                challenge_required:
+                  summary: "`TURNSTILE_REQUIRED` or `TURNSTILE_INVALID`, answered only while a challenge provider is enabled (off by default)"
+                  value:
+                    success: false
+                    error:
+                      code: TURNSTILE_REQUIRED
+                      message: A challenge response is required.
+                    meta:
+                      correlationId: example-correlation-err
                 validation_error:
                   summary: "`VALIDATION_ERROR`"
                   value:
@@ -986,6 +998,7 @@ paths:
         - Newsletter
       summary: End a subscription
       security: []
+      x-awcms-session-free: Must work from an email link, for someone who may never have had an account.
       description: |-
         Anonymous, and that is a REQUIREMENT rather than a convenience (PRD §30): unsubscribing must be easy and must not require a login. Takes the token and nothing else — no session, no tenant header, no email address. Requiring any of those would mean a person who wants out has to prove who they are first, and the token already proves they hold the link.
 
@@ -2127,6 +2140,22 @@ components:
           nullable: true
           pattern: ^[a-z]{2}(-[A-Z]{2})?$
           description: Language for the confirmation mail. Falls back to `en`.
+        challengeId:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+        challengeAnswer:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353); see `challengeId`."
+        challengeToken:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
+        turnstileToken:
+          type: string
+          maxLength: 4096
+          description: "Legacy spelling of `challengeToken` for the Cloudflare Turnstile provider (Issue #186). Ignored when no provider is switched on."
       description: There is deliberately no consent field. PRD §30 forbids a pre-ticked consent, and having no field at all is stronger than defaulting one to false — consent is recorded when the confirmation link is followed, so it cannot be defaulted, pre-ticked, or inferred from a submission.
     NewsletterTokenRequest:
       type: object
@@ -2215,6 +2244,21 @@ components:
         videoId:
           type: string
           description: Present when _type is videoNews.
+        title:
+          type: string
+          description: Optional. Present only when _type is videoNews.
+        caption:
+          type: string
+          description: Optional. Present only when _type is videoNews.
+        thumbnailMediaObjectId:
+          type: string
+          description: Optional. Present only when _type is videoNews; the id of the media object the renderer resolves to the thumbnail.
+        durationSeconds:
+          type: number
+          description: Optional. Present only when _type is videoNews; whole seconds when written through the legacy block validator.
+        sourceLabel:
+          type: string
+          description: Optional. Present only when _type is videoNews.
     PortableTextSpan:
       type: object
       required:
