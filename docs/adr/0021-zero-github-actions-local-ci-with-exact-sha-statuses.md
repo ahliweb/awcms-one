@@ -2,6 +2,8 @@
 
 # ADR-0021 — Zero GitHub Actions: local CI with exact-SHA commit statuses
 
+**Amended by [ADR-0063](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md):** the zero-GitHub-Actions rule no longer holds. This repository is public, and the internal cross-portfolio standard DL-170 (owner decision of 13 December 2026) requires every public repository to run its CI, required checks included, on standard GitHub-hosted runners. `.github/workflows/ci.yml` now runs the twelve legs there with the same leg runners, and `bun run ci:pr` with the `local-ci/*` statuses stays as a supplement that is no longer the only merge gate. The reasoning below is the record of the 26 September 2026 decision.
+
 **Superseded in part by [ADR-0060](0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.md):** D7 below describes the `local-ci/security` leg running the CodeQL CLI, and the rejected alternatives turn down a Semgrep-only leg. CodeQL is no longer run anywhere (owner decision of 27 November 2026, internal cross-portfolio standard DL-098), so the leg now runs OpenGrep with vendored, pinned rules beside the unchanged gitleaks and `bun audit`; `--upload-sarif` and `.github/codeql/codeql-config.yml` are gone, and the status credential needs `statuses:write` only. The rest of this ADR, zero GitHub Actions with exact-SHA `local-ci/*` statuses, stands unchanged.
 
 - **Status:** Accepted
@@ -83,7 +85,7 @@ This PR (#225 part 1) is deliberately incomplete on its own: `.github/workflows/
 
 `.github/workflows/images.yml` and `release.yml` are out of scope for this migration; they are not required status checks and this ADR does not touch them (see [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.md) for their own replacement).
 
-**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. There is no longer a parallel GitHub Actions run checking the same commits — `tests/tanpa-github-actions.test.mjs` now guards against one being reintroduced.
+**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. There is no longer a parallel GitHub Actions run checking the same commits — `tests/github-actions-policy.test.mjs` (named `tanpa-github-actions` until ADR-0063) now guards against one being reintroduced.
 
 ## Consequences
 

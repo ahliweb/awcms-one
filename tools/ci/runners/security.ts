@@ -47,9 +47,9 @@
  *     lockfiles OSV-Scanner supports today. The OSV snapshot is dated, not
  *     signed by its source, and only critical or high advisories that already
  *     have a fix block (no tier below). Bandit and PHPStan have nothing to scan
- *     in this tree. There are no root `.github/workflows/` (ADR-0021), so
- *     zizmor and actionlint find nothing to check; `apps/cms`'s own workflows
- *     are not scanned. ShellCheck and hadolint warnings, and Betterleaks
+ *     in this tree. The root `.github/workflows/ci.yml` (ADR-0063) is the only
+ *     workflow zizmor and actionlint check; `apps/cms`'s own workflows are
+ *     upstream's and are not checked by them. ShellCheck and hadolint warnings, and Betterleaks
  *     findings, are reported, not gated.
  *   - Only ERROR findings block; WARNING/INFO ones are counted and kept in the
  *     evidence report, not gated.

@@ -1,26 +1,26 @@
-# Graph Report - .  (2026-12-06)
+# Graph Report - .  (2026-12-13)
 
 ## Corpus Check
 - cluster-only mode — file stats not available
 
 ## Summary
-- 4225 nodes · 10108 edges · 155 communities (143 shown, 12 thin omitted)
+- 4279 nodes · 10238 edges · 160 communities (148 shown, 12 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 75 edges (avg confidence: 0.61)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `29d032ad`
+- Built from commit: `34d4bad1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - News feed, rubric and pagination
-- Release images and translation stamp tooling
+- Documentation translation checks and stamping
 - Booking contract and account reservations
 - L1 tool installer and signature verification
 - Dependency freshness report tooling
 - Storefront build-id and stub lifecycle
-- Storefront: marketing catalogue and site profile
+- Storefront: site profile, static pages and footer
 - CMS seed CLI
 - Formal-document generator: model, status and rendering
 - Storefront dev stub server (awcms API)
@@ -33,7 +33,7 @@
 - Storefront: account scripts (affiliate, reviews, orders, cart)
 - Site build-profile config
 - Storefront: social meta and section pages
-- Storefront theme and brand tokens
+- Storefront: PWA icon rendering
 - Repo: Scripts
 - Storefront: customer account session
 - Commerce catalog wire types
@@ -41,9 +41,9 @@
 - L1 Bandit and PHPStan pinned install
 - Shared profile-route test harness
 - Share-row (bagikan) tests
-- Blog & ad-placement fetch helpers
+- Storefront: blog posts, ad slots and legacy news redirects
 - Storefront: news and profile navigation
-- Storefront: AWCMS API client
+- Storefront: media URLs and partner institutions
 - Customer session & wishlist sync
 - Local CI: process execution, L1 layer and baselines
 - L1 dated OSV database snapshot
@@ -55,25 +55,25 @@
 - Storefront: Masuk
 - Storefront: search listing client
 - Checkout region & courier lookups
-- Dev server routing & Daerah panel
+- Storefront server: page renderer and redirect rules
 - Static page & portable text rendering
 - Push enrolment and sign-out flow
 - Local CI: orchestration, fork and commit statuses
-- Storefront: rubric pages and profile navigation
+- Local CI: SAST rule pack and lock
 - Storefront: order page renderer
 - Storefront: booking order script
-- Storefront: push stub for builds
-- Storefront: checkout, region select and points contract
+- Storefront: customer push worker tests
+- Storefront: latest news and product catalogue index
 - Gate: document audit
 - DNS manifest: CLI tests and fakes
-- Storefront: footer and install-app prompt
-- Tooling: Lib storefront consumer contract
+- Release: image build and signing pipeline
+- Storefront consumer contract tooling
 - Storefront: shopping cart contract and client
-- Storefront: server redirect rules
-- Storefront: customer push enrolment flow
+- Local CI: OpenGrep command runner
+- Storefront: booking search and availability
 - Storefront: Akun notifikasi
 - E2E accessibility and responsive specs
-- Storefront: Awcms analitik
+- Storefront: analytics, theme and AWCMS client
 - Root tests: temp-tree cleanup and the document audit gate
 - Legacy seputarborneo importer
 - Gates: Audit data pribadi
@@ -97,13 +97,13 @@
 - Local CI: L1 security layer
 - E2E ports and global setup entry
 - Storefront customer push
-- Consumer contract: the root gate's own tests
+- Storefront: colour contrast and accessible theme tokens
 - DNS manifest: command line
 - PWA web manifest
-- Storefront: CSP media origins artifact
+- Release: cosign, buildx and pinned image evidence
 - Read-aloud (dengar) player
 - Storefront: affiliate contract and capture
-- Storefront: legacy news redirects
+- Release: tag derivation and publish
 - Legacy importer tests
 - Production compose tests
 - Gates: Data pribadi config
@@ -125,7 +125,7 @@
 - Deploy shell common library
 - Product JSON-LD and catalog
 - Product detail variant pricing
-- Customer push device and status contract
+- Storefront: push configuration guards and no service worker
 - Consumer contract: schema reference collection
 - Storefront package scripts
 - Push browser port permissions and subscription
@@ -133,9 +133,9 @@
 - kontrak package manifest
 - Log redaction helpers
 - Subtree-write guard tests
-- Consumer contract: fixture build and slice compare
+- Template: no StarSender check and git worktrees
 - Graph-update tool (knowledge:graph:update)
-- Storefront: product price filter and index
+- Local CI: OpenGrep JSON result parsing
 - Single-flight contract test
 - Obsidian export tool tests
 - Push-only service worker click handling
@@ -146,9 +146,9 @@
 - Stale-phrase prose check
 - packages/config manifest
 - packages/gerbang manifest
-- Release backlog audit tests
-- Storefront consumer contract slices
-- Consumer contract: bundle and fixture paths
+- Gate: personal data detection rules
+- CI: GitHub Actions runner policy
+- Local CI: dependency audit exceptions
 - Promo popup script
 - Root dependency overrides
 - Kontrak tsconfig compiler options
@@ -166,6 +166,11 @@
 - Remote deploy trigger
 - Production healthcheck
 - Production rollback
+- Storefront: push stub for builds
+- Local CI: fork pull request policy
+- Local CI: run lock
+- Storefront: build ID writer
+- Storefront: product label stylesheet
 
 ## God Nodes (most connected - your core abstractions)
 1. `bun` - 85 edges
@@ -194,23 +199,23 @@
 ## Import Cycles
 - 2-file cycle: `apps/storefront/src/lib/toko-klien.ts -> apps/storefront/src/lib/toko-permintaan.ts -> apps/storefront/src/lib/toko-klien.ts`
 
-## Communities (155 total, 12 thin omitted)
+## Communities (160 total, 12 thin omitted)
 
 ### Community 0 - "News feed, rubric and pagination"
-Cohesion: 0.04
-Nodes (81): absoluteShareUrl, avatarInitials, bodyHtml, breadcrumbItems, heroCaption, heroCredit, readingMinutes, wasUpdated (+73 more)
+Cohesion: 0.05
+Nodes (70): absoluteShareUrl, avatarInitials, bodyHtml, breadcrumbItems, heroCaption, heroCredit, readingMinutes, wasUpdated (+62 more)
 
-### Community 1 - "Release images and translation stamp tooling"
-Cohesion: 0.06
-Nodes (80): ADR-0020, DOCS_AWAITING_MIRROR, gitList(), listMirrors(), listSources(), ROOT, runChecks(), checkMirrorCoverage() (+72 more)
+### Community 1 - "Documentation translation checks and stamping"
+Cohesion: 0.13
+Nodes (28): DOCS_AWAITING_MIRROR, gitList(), listMirrors(), listSources(), ROOT, runChecks(), checkMirrorCoverage(), checkTranslationPair() (+20 more)
 
 ### Community 2 - "Booking contract and account reservations"
-Cohesion: 0.05
-Nodes (91): ADR-0045, labelTombolBayar(), alasanTidakBisaBatal(), bandingkanUang(), BarisUang, BOOKING_AKTIF_KEY, buatPathDetailReservasi(), buatPathPesan() (+83 more)
+Cohesion: 0.06
+Nodes (81): ADR-0045, HasilBayar, labelTombolBayar(), mulaiPembayaranGateway(), alasanTidakBisaBatal(), bandingkanUang(), BarisUang, BOOKING_AKTIF_KEY (+73 more)
 
 ### Community 3 - "L1 tool installer and signature verification"
-Cohesion: 0.05
-Nodes (76): cachedState(), enc(), FAKE_COSIGN, fakeSignatureSpec(), ADR-0060, serveSignatureFile(), sha256Text(), Biner (+68 more)
+Cohesion: 0.07
+Nodes (56): Biner, argValue(), bacaCatatanVerifikasi(), cetakVerifikasi(), ekstrakAnggota(), HasilPasang, main(), NAMA_BINER (+48 more)
 
 ### Community 4 - "Dependency freshness report tooling"
 Cohesion: 0.06
@@ -218,11 +223,11 @@ Nodes (81): fixture(), FIXTURES, HOLD, json(), argValue(), collectAdvisories(), 
 
 ### Community 5 - "Storefront build-id and stub lifecycle"
 Cohesion: 0.04
-Nodes (45): canSpawnBun(), canSpawnBun(), canSpawnBun(), canSpawnBun(), runBuild(), ARTICLE_PAGE, canSpawnBun(), VIDEO_PAGE (+37 more)
+Nodes (43): canSpawnBun(), canSpawnBun(), canSpawnBun(), canSpawnBun(), runBuild(), ARTICLE_PAGE, canSpawnBun(), VIDEO_PAGE (+35 more)
 
-### Community 6 - "Storefront: marketing catalogue and site profile"
+### Community 6 - "Storefront: site profile, static pages and footer"
 Cohesion: 0.06
-Nodes (46): socialIcons, tokoAktif, ROUTES, DEFAULT_IDENTITY, CustomerLevel, DEFAULT_CUSTOMER_LEVELS, EMPTY_STORE_SETTINGS, FlashSaleProductEntry (+38 more)
+Nodes (47): socialIcons, tokoAktif, [], channelCandidates, footerLinks, publishedSlugs, year, SEARCH_SURFACE (+39 more)
 
 ### Community 7 - "CMS seed CLI"
 Cohesion: 0.06
@@ -238,15 +243,15 @@ Nodes (67): ACCOUNTS, ANALYTICS_RANGES, analyticsPages(), bookingStub, buildAffi
 
 ### Community 10 - "L1 runner: ecosystem detection, linters and gate"
 Cohesion: 0.06
-Nodes (72): adalahDockerfile(), adalahPemblokir(), adalahWorkflow(), anak, bacaJson(), bandingkanBaseline(), barisPertama(), BASELINE_REL (+64 more)
+Nodes (71): adalahDockerfile(), adalahPemblokir(), adalahWorkflow(), anak, bacaJson(), bandingkanBaseline(), barisPertama(), BASELINE_REL (+63 more)
 
 ### Community 11 - "Gate: Bun-only scan and runtime entrypoints"
 Cohesion: 0.06
 Nodes (62): token(), COMPOSE_FILES, composeViolations(), DOCKERFILES, EXEMPT_DOCKERFILES, EXEMPT_IMAGE_SERVICES, isTestFixture(), MANIFESTS (+54 more)
 
 ### Community 12 - "Template init: CLI and colour"
-Cohesion: 0.07
-Nodes (56): ADR-0053, NOTE: this test file is NOT excluded from the copy any more. It used to, runTemplateInitTests(), applyPlan(), describeChecklist(), POST_INIT_CHECKLIST, applyColorDefaults(), BOOLEAN_FLAGS (+48 more)
+Cohesion: 0.06
+Nodes (57): ADR-0053, canSpawnBun(), NOTE: this test file is NOT excluded from the copy any more. It used to, runTemplateInitTests(), applyPlan(), describeChecklist(), POST_INIT_CHECKLIST, applyColorDefaults() (+49 more)
 
 ### Community 13 - "Storefront: Akun klien"
 Cohesion: 0.08
@@ -254,27 +259,27 @@ Nodes (62): Afiliasi, AfiliasiKomisi, ambilAfiliasi(), ambilAlamat(), ambilDetai
 
 ### Community 14 - "Storefront: accessibility preferences panel"
 Cohesion: 0.06
-Nodes (45): A11Y_CHANGE_EVENT, A11Y_STORAGE_KEY, A11Y_STORAGE_VERSION, A11yPreferences, applyPreferences(), ATTRIBUTES, AttributeTarget, clearAppliedPreferences() (+37 more)
+Nodes (47): A11Y_CHANGE_EVENT, A11Y_STORAGE_KEY, A11Y_STORAGE_VERSION, A11yPreferences, applyPreferences(), ATTRIBUTES, AttributeTarget, clearAppliedPreferences() (+39 more)
 
 ### Community 15 - "Release & changeset tooling"
 Cohesion: 0.06
-Nodes (54): ADR-0023, changelogSection(), findChangelogHeadings(), normalizeLineEndings(), normalizeRequestedVersion(), CHANGESET_IMPACTS, CHANGESET_TYPES, changesetBody() (+46 more)
+Nodes (55): ADR-0023, changelogSection(), findChangelogHeadings(), normalizeLineEndings(), normalizeRequestedVersion(), CHANGESET_IMPACTS, CHANGESET_TYPES, changesetBody() (+47 more)
 
 ### Community 16 - "Storefront: account scripts (affiliate, reviews, orders, cart)"
-Cohesion: 0.07
-Nodes (54): AfiliasiKomisiHalaman, Percakapan, PercakapanHalaman, UlasanAkun, formatPrice(), quoteCart(), QuoteLine, buildWhatsappAccountMessage() (+46 more)
+Cohesion: 0.08
+Nodes (44): AfiliasiKomisiHalaman, UlasanAkun, formatPrice(), Cart, CartLineRequest, quoteCart(), QuoteLine, buildWhatsappCartMessage() (+36 more)
 
 ### Community 17 - "Site build-profile config"
 Cohesion: 0.06
-Nodes (43): activeRouteKeys(), CSP_NEEDS, CspNeeds, cspNeedsFor(), DEFAULT_SITE_PROFILE, describeProfile(), excludedRouteKeys(), FeedEntry (+35 more)
+Nodes (43): CspNeeds, cspNeedsFor(), DEFAULT_SITE_PROFILE, describeProfile(), FeedEntry, FEEDS, FEEDS_ALL, feedsFor() (+35 more)
 
 ### Community 18 - "Storefront: social meta and section pages"
-Cohesion: 0.07
-Nodes (44): SITEMAP_SOURCES, absoluteUrl(), DefaultIdentity, siteUrl, ResolvedMedia, PostDetail, ADR-0109, BreadcrumbItem (+36 more)
+Cohesion: 0.08
+Nodes (35): getRelatedPosts(), PostDetail, ADR-0109, BreadcrumbItem, breadcrumbListSchema(), combineSchemas(), newsArticleSchema(), NewsArticleSchemaInput (+27 more)
 
-### Community 19 - "Storefront theme and brand tokens"
-Cohesion: 0.06
-Nodes (41): DEFAULT_THEME_COLORS, apiOrigin(), extractThemeToken(), fetchSiteTheme(), getSiteTheme(), tenantCode(), ThemeColors, chunk() (+33 more)
+### Community 19 - "Storefront: PWA icon rendering"
+Cohesion: 0.14
+Nodes (18): chunk(), crc32(), CRC_TABLE, encodePng(), GLYPHS, hexToRgb(), iconInitial(), IconSpec (+10 more)
 
 ### Community 20 - "Repo: Scripts"
 Cohesion: 0.04
@@ -285,8 +290,8 @@ Cohesion: 0.09
 Nodes (42): Akun, AKUN_EVENT_NAME, AKUN_STORAGE_KEY, isIsoDateString(), isSesiKedaluwarsa(), parseSesi(), SesiAkun, ADR-0007 (+34 more)
 
 ### Community 22 - "Commerce catalog wire types"
-Cohesion: 0.07
-Nodes (41): assertNeverProductStatus(), buildCategoryTree(), buildPriceTiers(), buildProdukIndex(), CategoryNode, collectCategorySubtreeIds(), CommerceBundle, CommerceBundleComponent (+33 more)
+Cohesion: 0.08
+Nodes (26): assertNeverProductStatus(), buildPriceTiers(), CategoryNode, collectCategorySubtreeIds(), CommerceBundle, CommerceBundleComponent, CommercePage, CommerceProductImage (+18 more)
 
 ### Community 23 - "Knowledge-graph gate (audit:graf)"
 Cohesion: 0.09
@@ -294,43 +299,43 @@ Nodes (39): graphPath, ignoreExists, ignorePath, manifestPath, outputDir, report
 
 ### Community 24 - "L1 Bandit and PHPStan pinned install"
 Cohesion: 0.11
-Nodes (42): cariEkosistem(), EkosistemSiap, Konteks, bacaPin(), BerkasPin, cacheDir(), Pengunduh, PIN_BAWAAN (+34 more)
+Nodes (43): cariEkosistem(), EkosistemSiap, bacaPin(), BerkasPin, cacheDir(), Pengunduh, PIN_BAWAAN, sha256Bytes() (+35 more)
 
 ### Community 25 - "Shared profile-route test harness"
 Cohesion: 0.11
-Nodes (30): dead, excludedHits, failures, profile, sitemapDead, sitemapLeaks, sitemapPaths, isSiteProfile() (+22 more)
+Nodes (32): dead, excludedHits, failures, profile, sitemapDead, sitemapLeaks, sitemapPaths, activeRouteKeys() (+24 more)
 
 ### Community 26 - "Share-row (bagikan) tests"
 Cohesion: 0.09
 Nodes (32): followLinks, shareLinks, buildShareLinks(), FOLLOW_LABEL, FOLLOW_ORDER, FollowLink, FollowPlatform, resolveFollowLinks() (+24 more)
 
-### Community 27 - "Blog & ad-placement fetch helpers"
+### Community 27 - "Storefront: blog posts, ad slots and legacy news redirects"
 Cohesion: 0.08
-Nodes (30): AD_PLACEMENT_KEYS, AdPlacementKey, fetchActiveAdPlacements(), fetchAllInstitutions(), fetchAllTerms(), fetchLegacyRedirectRows(), getActiveAdPlacements(), getAllInstitutions() (+22 more)
+Nodes (30): AD_PLACEMENT_KEYS, AdPlacementKey, fetchActiveAdPlacements(), fetchAllInstitutions(), fetchAllTerms(), fetchLegacyRedirectRows(), getActiveAdPlacements(), getAllPosts() (+22 more)
 
 ### Community 28 - "Storefront: news and profile navigation"
-Cohesion: 0.09
-Nodes (33): daerahActive, buildRegionIndex(), findKaltengProvince(), getProvinces(), getRegenciesOf(), getResolvableRegionsByCode(), listLintasKalimantanProvinces(), listRegions() (+25 more)
+Cohesion: 0.06
+Nodes (55): rubrikColumn, year, daerahActive, buildRegionIndex(), findKaltengProvince(), getProvinces(), getRegenciesOf(), getResolvableRegionsByCode() (+47 more)
 
-### Community 29 - "Storefront: AWCMS API client"
+### Community 29 - "Storefront: media URLs and partner institutions"
 Cohesion: 0.09
-Nodes (32): SITE_PROFILE_ENV, chunk(), fetchMediaPublicOrigin(), getMediaPublicOrigin(), isExpectedRefusal(), markUnresolved(), MediaPublicOrigin, RawResolvedMediaItem (+24 more)
+Nodes (28): getAllInstitutions(), RawInstitution, buildMitraList(), getMitraBySlug(), getMitraList(), MitraSummary, toMitraSummary(), chunk() (+20 more)
 
 ### Community 30 - "Customer session & wishlist sync"
 Cohesion: 0.13
 Nodes (29): laporkanKegagalan(), pasangSinkronisasiWishlist(), sinkronkanWishlistSaatMasuk(), statusElement(), tulisKeAkunJikaMasuk(), loadWishlist(), removeFromWishlist(), saveWishlist() (+21 more)
 
 ### Community 31 - "Local CI: process execution, L1 layer and baselines"
-Cohesion: 0.12
-Nodes (33): valid, ADR-0060, main(), today(), ADR-0060, AuditException, auditIgnoreArgs(), loadAuditIgnoreArgs() (+25 more)
+Cohesion: 0.19
+Nodes (19): ADR-0060, main(), today(), ADR-0060, BaselineEntry, isBaselined(), parseBaseline(), partitionBlockingFindings() (+11 more)
 
 ### Community 32 - "L1 dated OSV database snapshot"
 Cohesion: 0.08
 Nodes (33): periksaBasisDataOsv(), sementara, adalahZip(), ambilBasisData(), argValue(), bacaSnapshot(), ekosistemDariBerkas(), ekosistemDariDaftar() (+25 more)
 
 ### Community 33 - "Storefront: shop client and region select"
-Cohesion: 0.07
-Nodes (34): KetersediaanMenginap, KuotaBooking, TawaranBooking, ambilTawaranBooking(), bearerHeader(), CartLineStatus, createOrder(), CreateOrderRequest (+26 more)
+Cohesion: 0.06
+Nodes (48): KetersediaanMenginap, KuotaBooking, TawaranBooking, bacaPoinInput(), bolehPakaiPoin(), parsePoinAkun(), perkiraanDiskonPoin(), pesanKesalahanPoin() (+40 more)
 
 ### Community 34 - "Storefront: Akun privasi"
 Cohesion: 0.09
@@ -341,60 +346,60 @@ Cohesion: 0.08
 Nodes (22): BuletinApiError, buletinErrorMessage(), BuletinFormRoot, confirmNewsletterSubscription(), Envelope, request(), showStatus(), subscribeToNewsletter() (+14 more)
 
 ### Community 36 - "Seed-profile validation tests"
-Cohesion: 0.10
-Nodes (30): ALL_PROFILES, HAS_CONTOH_SEED, HAS_DEPRECATION_SHIM, NEUTRAL_PROFILES, SEED_ASSETS_ROOT, SEED_DATA_ROOT, canSpawn(), configFiles() (+22 more)
+Cohesion: 0.15
+Nodes (23): ALL_PROFILES, HAS_CONTOH_SEED, HAS_DEPRECATION_SHIM, NEUTRAL_PROFILES, SEED_ASSETS_ROOT, SEED_DATA_ROOT, check(), isNonEmptyString() (+15 more)
 
 ### Community 37 - "Local CI: step execution and leg runners"
-Cohesion: 0.17
-Nodes (29): alive(), waitGone(), DEFAULT_KILL_GRACE_MS, describeFailure(), installSignalForwarders(), liveGroups, run(), RunOptions (+21 more)
+Cohesion: 0.15
+Nodes (33): alive(), waitGone(), DEFAULT_KILL_GRACE_MS, describeFailure(), installSignalForwarders(), liveGroups, run(), RunOptions (+25 more)
 
 ### Community 38 - "Storefront: Masuk"
-Cohesion: 0.11
-Nodes (32): mintaKode(), OtpChannel, buatKunciBaru(), buatPengelolaKunci(), galatKonflikKunci(), jawabanFinal(), KODE_KONFLIK_KUNCI, kunciValid() (+24 more)
+Cohesion: 0.08
+Nodes (44): mintaKode(), OtpChannel, Percakapan, PercakapanHalaman, buatKunciBaru(), buatPengelolaKunci(), galatKonflikKunci(), jawabanFinal() (+36 more)
 
 ### Community 39 - "Storefront: search listing client"
-Cohesion: 0.10
-Nodes (31): preferredScrollBehavior(), ScrollWindow, paginateProdukIndex(), ProductSort, ProdukIndexEntry, ProdukIndexFilter, emptyState, grid (+23 more)
+Cohesion: 0.11
+Nodes (29): paginateProdukIndex(), ProductSort, ProdukIndexEntry, ProdukIndexFilter, emptyState, grid, heading, paginationEl (+21 more)
 
 ### Community 40 - "Checkout region & courier lookups"
 Cohesion: 0.10
 Nodes (27): ConcurrencyLimiter, configuredProvinceCodes(), createConcurrencyLimiter(), DEFAULT_PROVINCE_CODES, districtsCache, getAllCheckoutRegencies(), getCheckoutDistricts(), getCheckoutProvinces() (+19 more)
 
-### Community 41 - "Dev server routing & Daerah panel"
-Cohesion: 0.13
-Nodes (30): applyHeaders(), CACHE_ASSET, CACHE_PAGE, cacheControlFor(), createServer(), discoverCssPreloadPaths(), discoverShadowedHtmlPaths(), EMPTY_SET (+22 more)
+### Community 41 - "Storefront server: page renderer and redirect rules"
+Cohesion: 0.06
+Nodes (66): canonicalRubrikSlug(), DAERAH_ENTRIES, DAERAH_NAMES, DAERAH_SLUG_BY_ALIAS, decodeSegment(), findNewsRowTargetById(), findVideoRowTargetById(), lastPathSegment() (+58 more)
 
 ### Community 42 - "Static page & portable text rendering"
-Cohesion: 0.11
-Nodes (32): toPostSummary(), ALLOWED_LINK_SCHEMES, annotationMap(), BLOCK_STYLES, blockText(), documentHasPlayableVideo(), escapeHtml(), extractPlayableVideoInfo() (+24 more)
+Cohesion: 0.06
+Nodes (53): absoluteUrl(), DefaultIdentity, siteConfig, siteUrl, BeritaFeedItem, getPost(), getPosts(), renderBeritaRssXml() (+45 more)
 
 ### Community 43 - "Push enrolment and sign-out flow"
-Cohesion: 0.09
-Nodes (23): adalah401(), adalah404(), bersihkanLokalBilaPerlu(), cabutPerangkatLain(), keluarAman(), keluarLokal(), LanggananInfo, matikanPerangkatIni() (+15 more)
+Cohesion: 0.08
+Nodes (34): adalah401(), adalah404(), base64Url(), bersihkanLokalBilaPerlu(), cabutPerangkatLain(), DepsPush, HasilAktifkan, HasilMatikan (+26 more)
 
 ### Community 44 - "Local CI: orchestration, fork and commit statuses"
-Cohesion: 0.15
-Nodes (25): ADR-0021, gitRunOrThrow(), main(), parseArgs(), main(), parseArgs(), enforceForkPolicyOrThrow(), fetchPullRequestInfo() (+17 more)
+Cohesion: 0.20
+Nodes (17): ADR-0021, main(), parseArgs(), main(), parseArgs(), LegDefinition, parseGitHubRemoteUrl(), RepoRef (+9 more)
 
-### Community 45 - "Storefront: rubric pages and profile navigation"
-Cohesion: 0.11
-Nodes (28): NavItem, PROFILE_NAV_DYNAMIC, flattenRubrikTree(), getRubrik(), getRubrikTree(), paginate(), toPublicRubrikNode(), getNavUtama() (+20 more)
+### Community 45 - "Local CI: SAST rule pack and lock"
+Cohesion: 0.10
+Nodes (38): COMMIT, dirs, fixture(), ADR-0060, put(), temp(), writeRules(), main() (+30 more)
 
 ### Community 46 - "Storefront: order page renderer"
 Cohesion: 0.11
 Nodes (28): AkunPesananHalaman, ambilPesananAkunByKode(), PESAN_KONFLIK_KUNCI, createPesananRenderer(), PesananRenderer, PesananRenderRefs, STATUS_LABELS, STATUS_TONE_CLASS (+20 more)
 
 ### Community 47 - "Storefront: booking order script"
-Cohesion: 0.17
-Nodes (32): buatHoldAktif(), parseHoldAktif(), pengumumanAmbang(), sidikPermintaan(), teksSisa(), ambilKuotaBooking(), backToSearchHref(), focusHeading() (+24 more)
+Cohesion: 0.19
+Nodes (29): buatHoldAktif(), parseHoldAktif(), sidikPermintaan(), backToSearchHref(), focusHeading(), forgetHold(), handleSubmitError(), hideError() (+21 more)
 
-### Community 48 - "Storefront: push stub for builds"
-Cohesion: 0.08
-Nodes (24): APPLICATION_SERVER_KEY, CONSENT_TEXT_VERSION, createPushStub(), maskEndpoint(), PURPOSES, PUSH_HOSTS, iosMendukungPush(), kunciSama() (+16 more)
+### Community 48 - "Storefront: customer push worker tests"
+Cohesion: 0.20
+Nodes (7): PUSH_PURPOSES, PUSH_TARGET_PATHS, FakeClient, Harness, Listener, Shown, SOURCE
 
-### Community 49 - "Storefront: checkout, region select and points contract"
-Cohesion: 0.13
-Nodes (26): Alamat, bacaPoinInput(), bolehPakaiPoin(), parsePoinAkun(), perkiraanDiskonPoin(), pesanKesalahanPoin(), PoinAkun, keepDigitsAndLeadingPlus() (+18 more)
+### Community 49 - "Storefront: latest news and product catalogue index"
+Cohesion: 0.11
+Nodes (18): getActiveFlashSales(), BeritaLoader, BeritaModule, defaultLoader(), getRecentPosts(), RecentPost, buildCategoryTree(), buildProdukIndex() (+10 more)
 
 ### Community 50 - "Gate: document audit"
 Cohesion: 0.15
@@ -404,57 +409,57 @@ Nodes (30): actualCount(), adrStatus(), auditAdrCitations(), auditAdrIndex(), au
 Cohesion: 0.10
 Nodes (26): byHand(), cloudflareZone(), DESIRED, managed(), manifestText(), run(), runCloudflare(), seededZone() (+18 more)
 
-### Community 52 - "Storefront: footer and install-app prompt"
-Cohesion: 0.10
-Nodes (18): rubrikColumn, year, [], channelCandidates, footerLinks, publishedSlugs, year, SEARCH_SURFACE (+10 more)
+### Community 52 - "Release: image build and signing pipeline"
+Cohesion: 0.22
+Nodes (24): ADR-0020, gitRun(), cosignSign(), cosignVerify(), ensureBuilder(), fail(), headIsExactlyTag(), log() (+16 more)
 
-### Community 53 - "Tooling: Lib storefront consumer contract"
-Cohesion: 0.10
-Nodes (28): ADR-0024, ALL, bop(), BROWSER_DIRS, COMPOSITION, direct(), extractPathLiterals(), findNegativeCaseProblems() (+20 more)
+### Community 53 - "Storefront consumer contract tooling"
+Cohesion: 0.06
+Nodes (66): ADR-0024, breaksFor(), bundle, clone(), currentSlice(), find(), frozen, mutated() (+58 more)
 
 ### Community 54 - "Storefront: shopping cart contract and client"
-Cohesion: 0.19
-Nodes (22): addToCart(), clearCart(), loadCart(), newCartId(), removeCartLine(), saveCart(), updateCartLineQuantity(), addOrMergeLine() (+14 more)
+Cohesion: 0.21
+Nodes (21): addToCart(), clearCart(), loadCart(), newCartId(), removeCartLine(), saveCart(), updateCartLineQuantity(), addOrMergeLine() (+13 more)
 
-### Community 55 - "Storefront: server redirect rules"
+### Community 55 - "Local CI: OpenGrep command runner"
 Cohesion: 0.14
-Nodes (25): canonicalRubrikSlug(), DAERAH_ENTRIES, DAERAH_NAMES, DAERAH_SLUG_BY_ALIAS, decodeSegment(), findNewsRowTargetById(), findVideoRowTargetById(), lastPathSegment() (+17 more)
+Nodes (23): cachedState(), enc(), FAKE_COSIGN, fakeSignatureSpec(), ADR-0060, ADR-0062, serveSignatureFile(), sha256Text() (+15 more)
 
-### Community 56 - "Storefront: customer push enrolment flow"
-Cohesion: 0.12
-Nodes (21): base64Url(), buatPortPemberitahuan(), buatPortPenanda(), buatPortPeramban(), DepsPush, HasilAktifkan, HasilMatikan, HasilSesiBaru (+13 more)
+### Community 56 - "Storefront: booking search and availability"
+Cohesion: 0.22
+Nodes (19): labelZonaWaktu(), parseParamCari(), periksaTanggal(), tanggalLokal(), ambilKetersediaanBooking(), ambilKuotaBooking(), ambilTawaranBooking(), bearerHeader() (+11 more)
 
 ### Community 57 - "Storefront: Akun notifikasi"
-Cohesion: 0.18
-Nodes (26): ambilPemberitahuan(), pushDidukungPeramban(), deteksiPlatform(), perangkatIni(), tujuanDitawarkan(), ambilHasil(), bersihkan(), buatCheckbox() (+18 more)
+Cohesion: 0.17
+Nodes (27): ambilPemberitahuan(), buatPortPenanda(), buatPortPeramban(), pushDidukungPeramban(), deteksiPlatform(), perangkatIni(), tujuanDitawarkan(), ambilHasil() (+19 more)
 
 ### Community 58 - "E2E accessibility and responsive specs"
 Cohesion: 0.09
-Nodes (19): axePanel(), axeSerious(), describeViolations(), fab(), FAILING_IMPACT, openPanel(), panel(), PANEL_TAGS (+11 more)
+Nodes (22): axePanel(), axeSerious(), describeViolations(), fab(), FAILING_IMPACT, openPanel(), panel(), PANEL_TAGS (+14 more)
 
-### Community 59 - "Storefront: Awcms analitik"
-Cohesion: 0.14
-Nodes (18): fetchTopPaths(), getTopPaths(), hitungTayangPerSlug(), isExpectedRefusal(), pilihTerpopuler(), resetAnalitikCacheForTests(), slugDariPath(), TERPOPULER_RANGE (+10 more)
+### Community 59 - "Storefront: analytics, theme and AWCMS client"
+Cohesion: 0.06
+Nodes (33): DEFAULT_THEME_COLORS, fetchTopPaths(), getTopPaths(), hitungTayangPerSlug(), isExpectedRefusal(), pilihTerpopuler(), resetAnalitikCacheForTests(), slugDariPath() (+25 more)
 
 ### Community 60 - "Root tests: temp-tree cleanup and the document audit gate"
-Cohesion: 0.09
-Nodes (15): ADR-0042, cleanup, run(), SCRIPT, cleanup, fixture(), run(), SCRIPT (+7 more)
+Cohesion: 0.08
+Nodes (18): ADR-0002, ADR-0042, cleanup, run(), SCRIPT, cleanup, fixture(), run() (+10 more)
 
 ### Community 61 - "Legacy seputarborneo importer"
 Cohesion: 0.09
 Nodes (25): ADR-0114, RFC-3986, BASE_URL, BuildResult, DAERAH_LEAF_LABELS, ExportOptions, LegacyImportRecordJson, Manifest (+17 more)
 
 ### Community 62 - "Gates: Audit data pribadi"
-Cohesion: 0.13
-Nodes (23): entries, HERE, historyMode, hits, inScope, listing, problems, reporter (+15 more)
+Cohesion: 0.14
+Nodes (14): entries, HERE, historyMode, hits, inScope, listing, problems, reporter (+6 more)
 
 ### Community 63 - "Storefront: price formatting and product page"
-Cohesion: 0.12
-Nodes (10): BeritaLoader, BeritaModule, defaultLoader(), getRecentPosts(), RecentPost, formatDiscountPercent(), PRICE_FORMATTER, ADR-0003 (+2 more)
+Cohesion: 0.13
+Nodes (13): filterProdukIndex(), normalizeSearchTerm(), comparePrices(), formatDiscountPercent(), PRICE_FORMATTER, priceToNumber(), ADR-0003, formatRemaining() (+5 more)
 
 ### Community 64 - "Local CI: watcher state and locking"
-Cohesion: 0.19
-Nodes (18): hasRecordedResult(), listOpenPrs(), main(), OpenPr, recordResult(), ghApiJson(), ciDefinitionHash(), listFilesRecursive() (+10 more)
+Cohesion: 0.27
+Nodes (15): hasRecordedResult(), listOpenPrs(), main(), OpenPr, recordResult(), fetchPullRequestInfo(), ghApiJson(), resolveRepo() (+7 more)
 
 ### Community 65 - "CMS API fetch client"
 Cohesion: 0.12
@@ -485,8 +490,8 @@ Cohesion: 0.14
 Nodes (18): files, HERE, listing, reporter, rootFlag, tracked, checkInstructionText(), FILLER_NAMES (+10 more)
 
 ### Community 72 - "Sitemap XML rendering"
-Cohesion: 0.20
-Nodes (17): chunkSitemapEntries(), collectSitemapEntries(), escapeXml(), getAllSitemapEntries(), registerSitemapSource(), renderSitemapIndexXml(), renderUrlsetXml(), resetSitemapEntriesCacheForTests() (+9 more)
+Cohesion: 0.16
+Nodes (21): SITEMAP_SOURCES, chunkSitemapEntries(), collectSitemapEntries(), escapeXml(), getAllSitemapEntries(), KATALOG_SITEMAP_SOURCE_NAMES, registerSitemapSource(), renderSitemapIndexXml() (+13 more)
 
 ### Community 73 - "E2E global setup"
 Cohesion: 0.16
@@ -497,8 +502,8 @@ Cohesion: 0.14
 Nodes (16): ALLOWED_EXTENSIONS, basenameOf(), checkCuratedCollision(), classifyEntry(), extensionOf(), isAbsoluteLike(), KNOWN_HOUSEKEEPING_BASENAMES, resolveWithin() (+8 more)
 
 ### Community 75 - "DNS manifest: Cloudflare provider"
-Cohesion: 0.13
-Nodes (12): planAll(), PlannedZone, CLOUDFLARE_API_BASE, CloudflareEnvelope, CloudflareOptions, PROXIABLE_TYPES, recordBody(), ZonePlan (+4 more)
+Cohesion: 0.16
+Nodes (9): planAll(), CLOUDFLARE_API_BASE, CloudflareEnvelope, CloudflareOptions, PROXIABLE_TYPES, recordBody(), DnsProvider, ProviderError (+1 more)
 
 ### Community 76 - "DNS manifest: plan diff"
 Cohesion: 0.21
@@ -509,8 +514,8 @@ Cohesion: 0.18
 Nodes (16): SITE, BERANDA_ALIAS, berandaVariantPath(), collectInjectedRoutes(), ENDPOINT_EXTENSIONS, listPageFiles(), PAGE_EXTENSIONS, profil() (+8 more)
 
 ### Community 78 - "Storefront: marketing catalogue and CSP"
-Cohesion: 0.18
-Nodes (16): findFlashSaleForProduct(), FlashSale, getActiveFlashSales(), getActivePopup(), getActiveSliders(), getActiveTestimonials(), getPublicVouchers(), isGoogleMapsEmbedUrl() (+8 more)
+Cohesion: 0.08
+Nodes (36): CSP_NEEDS, CustomerLevel, DEFAULT_CUSTOMER_LEVELS, EMPTY_STORE_SETTINGS, findFlashSaleForProduct(), FlashSale, FlashSaleProductEntry, FlashSaleStatus (+28 more)
 
 ### Community 79 - "Ad popup widget"
 Cohesion: 0.15
@@ -522,39 +527,39 @@ Nodes (18): adalahLockfile(), describeL1Failure(), describeL1Success(), firstLin
 
 ### Community 81 - "E2E ports and global setup entry"
 Cohesion: 0.16
-Nodes (13): resolveSiteProfile(), api(), register(), Sesi, buildAndServe(), BuildAndServeOptions, BuiltSite, waitForHttp() (+5 more)
+Nodes (13): isSiteProfile(), resolveSiteProfile(), api(), register(), Sesi, buildAndServe(), BuildAndServeOptions, BuiltSite (+5 more)
 
 ### Community 82 - "Storefront customer push"
-Cohesion: 0.20
-Nodes (18): DeskripsiTujuan, HasilMuat, isPushPurpose(), isRecord(), KeadaanPush, parseCapability(), parseDevice(), parseDevices() (+10 more)
-
-### Community 83 - "Consumer contract: the root gate's own tests"
 Cohesion: 0.13
-Nodes (17): breaksFor(), bundle, clone(), currentSlice(), find(), frozen, mutated(), BROWSER_OPERATIONS (+9 more)
+Nodes (28): DeskripsiTujuan, HasilMuat, iosMendukungPush(), isPushPurpose(), isRecord(), KeadaanPush, kunciSama(), kunciServerKeBytes() (+20 more)
+
+### Community 83 - "Storefront: colour contrast and accessible theme tokens"
+Cohesion: 0.16
+Nodes (14): contrastingForeground(), contrastRatio(), isValidHexColor(), relativeLuminance(), WCAG_AA_TEXT_CONTRAST, GET(), prerender, ATTRIBUTE_SECTION (+6 more)
 
 ### Community 84 - "DNS manifest: command line"
-Cohesion: 0.19
-Nodes (17): CliDeps, describeError(), parseArgs(), ParsedArgs, ProviderContext, ProviderFactory, renderZonePlan(), runCli() (+9 more)
+Cohesion: 0.16
+Nodes (20): CliDeps, describeError(), parseArgs(), ParsedArgs, PlannedZone, ProviderContext, ProviderFactory, renderZonePlan() (+12 more)
 
 ### Community 85 - "PWA web manifest"
-Cohesion: 0.16
-Nodes (14): run, { values }, SITE_PROFILE, SITE_PROFILES, buildManifest(), ICON_PATHS, MANIFEST_ID, MANIFEST_SCOPE (+6 more)
+Cohesion: 0.22
+Nodes (12): SITE_PROFILE, getSiteTheme(), buildManifest(), ICON_PATHS, MANIFEST_ID, MANIFEST_SCOPE, MANIFEST_START_URL, ManifestInput (+4 more)
 
-### Community 86 - "Storefront: CSP media origins artifact"
-Cohesion: 0.18
-Nodes (13): buildCsp(), CSP, readCspOrigins(), sanitizeOrigins(), buildCspOriginsArtifact(), collectOrigins(), CspOriginsArtifact, originOf() (+5 more)
+### Community 86 - "Release: cosign, buildx and pinned image evidence"
+Cohesion: 0.16
+Nodes (13): buildBuildxArgs(), ociLabels(), cosignSignArgs(), cosignVerifyArgs(), shouldUploadTlog(), buildEvidence(), validateEvidence(), COSIGN_IMAGE (+5 more)
 
 ### Community 87 - "Read-aloud (dengar) player"
-Cohesion: 0.20
+Cohesion: 0.21
 Nodes (11): bacaSimpanan(), DILEWATI, initDengar(), KELAS_DIBACA, kumpulkanUnit(), pasangPemutar(), pecahKalimat(), suaraIndonesia() (+3 more)
 
 ### Community 88 - "Storefront: affiliate contract and capture"
 Cohesion: 0.23
 Nodes (14): AFILIASI_STORAGE_KEY, AFILIASI_TTL_MS, AfiliasiTertangkap, bacaKodeAfiliasi(), bacaStorage(), isAfiliasiKedaluwarsa(), isIsoDateString(), parseAfiliasi() (+6 more)
 
-### Community 89 - "Storefront: legacy news redirects"
-Cohesion: 0.16
-Nodes (13): getLegacyRedirectRows(), getVideo(), buildLegacyRedirectMap(), lastPathSegment(), LegacyRedirectRow, normalizeLegacyPath(), ADR-0071, GET() (+5 more)
+### Community 89 - "Release: tag derivation and publish"
+Cohesion: 0.30
+Nodes (13): gitRunInherit(), computeLatestFlag(), deriveImageTags(), highestTag(), isValidTag(), matchesOwnRelease(), parseTag(), TAG_REGEX (+5 more)
 
 ### Community 90 - "Legacy importer tests"
 Cohesion: 0.22
@@ -573,16 +578,16 @@ Cohesion: 0.22
 Nodes (14): createReporter(), checkDistForToken(), checkStorefrontEnvShape(), collectFiles(), isHttpsUrl(), loadEnv(), looksLikeToken(), main() (+6 more)
 
 ### Community 94 - "Account address book"
-Cohesion: 0.28
-Nodes (15): AlamatInput, clearFieldErrors(), closeForm(), deleteAlamat(), hideSubmitError(), loadList(), openFormForCreate(), openFormForEdit() (+7 more)
+Cohesion: 0.17
+Nodes (25): Alamat, AlamatInput, applyRegionSelection(), fetchRegionJson(), fillRegionOptions(), loadKabupaten(), loadKecamatan(), loadProvinces() (+17 more)
 
 ### Community 95 - "Storefront: AWCMS origin configuration guard"
-Cohesion: 0.21
+Cohesion: 0.22
 Nodes (10): AwcmsOriginConfigError, requireAwcmsOrigin(), ADR-0007, AnalyticsBeaconPayload, buildAnalyticsPayload(), isTrackingOptedOut(), reportPageView(), sendAnalyticsBeacon() (+2 more)
 
 ### Community 96 - "Storefront tests: commerce isolation of berita and landing"
-Cohesion: 0.20
-Nodes (15): ALL_PINNED_EDGES, BUILD_TIME_GATED_EDGES, Closure, closureFor(), importSpecifiers(), injectedRoutes(), isShopOnly(), KNOWN_SHARED_CHROME_EDGES (+7 more)
+Cohesion: 0.15
+Nodes (18): run, { values }, SITE_PROFILES, ALL_PINNED_EDGES, BUILD_TIME_GATED_EDGES, Closure, closureFor(), importSpecifiers() (+10 more)
 
 ### Community 97 - "Repo: Package"
 Cohesion: 0.12
@@ -609,8 +614,8 @@ Cohesion: 0.20
 Nodes (15): row(), buildRedirectEntry(), buildSiteProfileUpdateFromConfig(), collectPendingAssignments(), flag(), main(), runAssignInstitutions(), runExport() (+7 more)
 
 ### Community 103 - "Local CI: leg definitions and derived product"
-Cohesion: 0.25
-Nodes (12): EXPECTED_CONTEXTS, DISABLED_LEG_GROUPS, filterDisabledGroups(), findLeg(), LEG_CONTEXTS, LEG_GROUPS, LegDefinition, LegGroup (+4 more)
+Cohesion: 0.31
+Nodes (10): EXPECTED_CONTEXTS, DISABLED_LEG_GROUPS, filterDisabledGroups(), findLeg(), LEG_CONTEXTS, LEG_GROUPS, LegGroup, LEGS (+2 more)
 
 ### Community 104 - "Deploy scenario test harness"
 Cohesion: 0.18
@@ -633,20 +638,20 @@ Cohesion: 0.22
 Nodes (7): deploy_acquire_lock(), deploy_audit_append(), deploy_ensure_state_dir(), deploy_fail(), deploy_log(), deploy_write_current_release(), common.sh script
 
 ### Community 109 - "Product JSON-LD and catalog"
-Cohesion: 0.26
-Nodes (8): CommerceCategory, CommerceProduct, CommerceProductVariant, BreadcrumbItem, breadcrumbListNode(), buildCategoryPageSchema(), buildProductPageSchema(), ProductSchemaInput
+Cohesion: 0.29
+Nodes (7): CommerceCategory, CommerceProduct, BreadcrumbItem, breadcrumbListNode(), buildCategoryPageSchema(), buildProductPageSchema(), ProductSchemaInput
 
 ### Community 110 - "Product detail variant pricing"
-Cohesion: 0.26
-Nodes (11): findVariantForSelection(), currentVariant(), effectiveMaxQuantity(), effectivePrice(), FlashSalePayload, hasSelection(), ProdukDetailPayload, refresh() (+3 more)
+Cohesion: 0.23
+Nodes (12): CommerceProductVariant, findVariantForSelection(), currentVariant(), effectiveMaxQuantity(), effectivePrice(), FlashSalePayload, hasSelection(), ProdukDetailPayload (+4 more)
 
-### Community 111 - "Customer push device and status contract"
-Cohesion: 0.18
-Nodes (9): ADR-0049, dockerfile, DOCKERFILE_PATH, REPO_ROOT, code(), files, filesMatching(), ROOTS (+1 more)
+### Community 111 - "Storefront: push configuration guards and no service worker"
+Cohesion: 0.10
+Nodes (17): adaPenanda(), jagaPenandaPush(), PUSH_WORKER_PATH, PUSH_WORKER_SCOPE, ADR-0049, PUSH_MARKER_KEY, PUSH_NOTICE_KEY, prerender (+9 more)
 
 ### Community 112 - "Consumer contract: schema reference collection"
-Cohesion: 0.27
-Nodes (12): asSet(), browserKeysOf(), componentRoles(), dereference(), findContractBreaks(), findRequestProblems(), HTTP_METHODS, isAdditiveSuperset() (+4 more)
+Cohesion: 0.24
+Nodes (13): asSet(), browserKeysOf(), collectRefs(), componentRoles(), dereference(), findContractBreaks(), findRequestProblems(), HTTP_METHODS (+5 more)
 
 ### Community 113 - "Storefront package scripts"
 Cohesion: 0.18
@@ -672,17 +677,17 @@ Nodes (6): redactLine(), redactText(), fakeBearerValue, fakeDsnPassword, fakeGit
 Cohesion: 0.24
 Nodes (9): buildFixture(), cleanup, COMBINE_SCRIPT, EXPORT_SCRIPT, fakeGraph(), fakeGraphifyBin(), REPO_ROOT, runTool() (+1 more)
 
-### Community 119 - "Consumer contract: fixture build and slice compare"
-Cohesion: 0.27
-Nodes (11): problemsFor(), tree(), compareBrowserScanToSlice(), compareScanToSlice(), findFixtureDrift(), findRequestBodyGaps(), findResolvedPending(), findUndeclaredQueryParams() (+3 more)
+### Community 119 - "Template: no StarSender check and git worktrees"
+Cohesion: 0.20
+Nodes (10): gitRunOrThrow(), canSpawn(), configFiles(), FORBIDDEN_ASSIGNMENTS, listFiles(), makeTempCopy(), PROFILES, tempDirs (+2 more)
 
 ### Community 120 - "Graph-update tool (knowledge:graph:update)"
-Cohesion: 0.19
-Nodes (7): buildId, OUT_PATH, resolveBuildId(), COST_PATH, GRAPHIFY_ENV, ROOT, run()
+Cohesion: 0.40
+Nodes (4): COST_PATH, GRAPHIFY_ENV, ROOT, run()
 
-### Community 121 - "Storefront: product price filter and index"
-Cohesion: 0.31
-Nodes (8): filterProdukIndex(), normalizeSearchTerm(), comparePrices(), priceToNumber(), HARGA_FILE, SCANNABLE_EXTENSIONS, SRC_ROOT, walk()
+### Community 121 - "Local CI: OpenGrep JSON result parsing"
+Cohesion: 0.29
+Nodes (10): SAST_RULE_ID_PREFIX, EngineError, fatalReason(), isInRulesDir(), normalizeRuleId(), OpengrepReport, OpengrepSummary, parseOpengrepReport() (+2 more)
 
 ### Community 122 - "Single-flight contract test"
 Cohesion: 0.28
@@ -724,25 +729,25 @@ Nodes (5): description, name, private, type, version
 Cohesion: 0.33
 Nodes (5): description, name, private, type, version
 
-### Community 132 - "Release backlog audit tests"
-Cohesion: 0.33
-Nodes (3): cleanup, run(), SCRIPT
+### Community 132 - "Gate: personal data detection rules"
+Cohesion: 0.38
+Nodes (9): applyAllowList(), covers(), isFakeNationalId(), isFakePhone(), isPlaceholderDomain(), longestRepeatedRun(), longestSequentialRun(), looksFake() (+1 more)
 
-### Community 133 - "Storefront consumer contract slices"
-Cohesion: 0.33
-Nodes (6): buildFixture(), buildSlice(), collectRefs(), PROSE_KEYS, sortedObject(), stripProse()
+### Community 133 - "CI: GitHub Actions runner policy"
+Cohesion: 0.25
+Nodes (6): ci, CI_WORKFLOW, ciText, ADR-0063, STANDARD_RUNNERS, WORKFLOWS_DIR
 
-### Community 134 - "Consumer contract: bundle and fixture paths"
-Cohesion: 0.33
-Nodes (5): BUNDLE_PATH, FIXTURE_PATH, serializeFixture(), args, bundle
+### Community 134 - "Local CI: dependency audit exceptions"
+Cohesion: 0.46
+Nodes (6): valid, AuditException, auditIgnoreArgs(), loadAuditIgnoreArgs(), parseAuditExceptions(), runBunAuditWithExceptions()
 
 ### Community 135 - "Promo popup script"
 Cohesion: 0.60
 Nodes (4): dialog, markShown(), shouldShow(), storageKey()
 
 ### Community 136 - "Root dependency overrides"
-Cohesion: 0.40
-Nodes (5): overrides, sharp, shell-quote, smol-toml, source-map-js
+Cohesion: 0.33
+Nodes (6): overrides, css-what, sharp, shell-quote, smol-toml, source-map-js
 
 ### Community 137 - "Kontrak tsconfig compiler options"
 Cohesion: 0.40
@@ -756,25 +761,45 @@ Nodes (3): orchestrate, pkg, VERSION
 Cohesion: 0.83
 Nodes (3): fail(), smoke-bun-runtime.sh script, usage()
 
+### Community 155 - "Storefront: push stub for builds"
+Cohesion: 0.33
+Nodes (6): APPLICATION_SERVER_KEY, CONSENT_TEXT_VERSION, createPushStub(), maskEndpoint(), PURPOSES, PUSH_HOSTS
+
+### Community 156 - "Local CI: fork pull request policy"
+Cohesion: 0.48
+Nodes (5): enforceForkPolicyOrThrow(), isFromFork(), PullRequestInfo, pullRequestInfoFromRest(), RestPullRequest
+
+### Community 157 - "Local CI: run lock"
+Cohesion: 0.48
+Nodes (5): acquireLock(), isProcessAlive(), Lock, readHolder(), tryCreate()
+
+### Community 158 - "Storefront: build ID writer"
+Cohesion: 0.50
+Nodes (3): buildId, OUT_PATH, resolveBuildId()
+
+### Community 159 - "Storefront: product label stylesheet"
+Cohesion: 0.67
+Nodes (3): labelClassName(), GET(), prerender
+
 ## Knowledge Gaps
-- **1082 isolated node(s):** `Envelope`, `EnvSource`, `name`, `type`, `version` (+1077 more)
+- **1105 isolated node(s):** `Envelope`, `EnvSource`, `name`, `type`, `version` (+1100 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `bun` connect `Storefront build-id and stub lifecycle` to `Release images and translation stamp tooling`, `L1 tool installer and signature verification`, `Release backlog audit tests`, `Dependency freshness report tooling`, `L1 runner: ecosystem detection, linters and gate`, `Release & changeset tooling`, `L1 Bandit and PHPStan pinned install`, `Shared profile-route test harness`, `Local CI: process execution, L1 layer and baselines`, `Seed-profile validation tests`, `Local CI: step execution and leg runners`, `Local CI: orchestration, fork and commit statuses`, `Root tests: temp-tree cleanup and the document audit gate`, `Local CI: watcher state and locking`, `Gate: agent-instruction audit`, `E2E ports and global setup entry`, `Deploy preflight checks`, `Storefront tests: commerce isolation of berita and landing`, `Repo: Package`, `MySQL dump reader`, `Root tests: Audit data pribadi tests`, `BPS table row fixtures`, `Deploy scenario test harness`, `Subtree-write guard tests`, `Graph-update tool (knowledge:graph:update)`, `Obsidian export tool tests`?**
-  _High betweenness centrality (0.319) - this node is a cross-community bridge._
-- **Why does `ROUTES` connect `Storefront: marketing catalogue and site profile` to `News feed, rubric and pagination`, `Booking contract and account reservations`, `Storefront: Masuk`, `Storefront: rubric pages and profile navigation`, `Storefront: order page renderer`, `Storefront: account scripts (affiliate, reviews, orders, cart)`, `Site build-profile config`, `Storefront: social meta and section pages`, `Storefront: footer and install-app prompt`, `Shared profile-route test harness`, `Storefront: legacy news redirects`, `Blog & ad-placement fetch helpers`, `Storefront: news and profile navigation`, `News search page`, `Storefront: price formatting and product page`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
+- **Why does `bun` connect `Storefront build-id and stub lifecycle` to `L1 tool installer and signature verification`, `Dependency freshness report tooling`, `Local CI: dependency audit exceptions`, `L1 runner: ecosystem detection, linters and gate`, `Template init: CLI and colour`, `Release & changeset tooling`, `L1 Bandit and PHPStan pinned install`, `Shared profile-route test harness`, `Storefront: build ID writer`, `Local CI: process execution, L1 layer and baselines`, `Local CI: step execution and leg runners`, `Local CI: orchestration, fork and commit statuses`, `Release: image build and signing pipeline`, `Local CI: OpenGrep command runner`, `Root tests: temp-tree cleanup and the document audit gate`, `Local CI: watcher state and locking`, `Gate: agent-instruction audit`, `E2E ports and global setup entry`, `Release: tag derivation and publish`, `Deploy preflight checks`, `Storefront tests: commerce isolation of berita and landing`, `Repo: Package`, `MySQL dump reader`, `Root tests: Audit data pribadi tests`, `BPS table row fixtures`, `Deploy scenario test harness`, `Subtree-write guard tests`, `Template: no StarSender check and git worktrees`, `Graph-update tool (knowledge:graph:update)`, `Obsidian export tool tests`?**
+  _High betweenness centrality (0.314) - this node is a cross-community bridge._
+- **Why does `ROUTES` connect `Storefront: site profile, static pages and footer` to `News feed, rubric and pagination`, `Booking contract and account reservations`, `Storefront: Masuk`, `Sitemap XML rendering`, `Static page & portable text rendering`, `Storefront: order page renderer`, `Site build-profile config`, `Storefront: social meta and section pages`, `Storefront: latest news and product catalogue index`, `Storefront: customer account session`, `Shared profile-route test harness`, `E2E accessibility and responsive specs`, `Storefront: blog posts, ad slots and legacy news redirects`, `Storefront: news and profile navigation`, `Storefront: media URLs and partner institutions`, `News search page`, `Storefront: price formatting and product page`?**
+  _High betweenness centrality (0.087) - this node is a cross-community bridge._
 - **Why does `buildProfile()` connect `Shared profile-route test harness` to `Storefront build-id and stub lifecycle`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
+  _High betweenness centrality (0.071) - this node is a cross-community bridge._
 - **What connects `Envelope`, `EnvSource`, `name` to the rest of the system?**
-  _1082 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1105 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `News feed, rubric and pagination` be split into smaller, more focused modules?**
-  _Cohesion score 0.03901098901098901 - nodes in this community are weakly interconnected._
-- **Should `Release images and translation stamp tooling` be split into smaller, more focused modules?**
-  _Cohesion score 0.055134925257231605 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04542124542124542 - nodes in this community are weakly interconnected._
+- **Should `Documentation translation checks and stamping` be split into smaller, more focused modules?**
+  _Cohesion score 0.13174603174603175 - nodes in this community are weakly interconnected._
 - **Should `Booking contract and account reservations` be split into smaller, more focused modules?**
-  _Cohesion score 0.05194805194805195 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05694586312563841 - nodes in this community are weakly interconnected._

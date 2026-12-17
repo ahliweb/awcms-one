@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0021-zero-github-actions-local-ci-with-exact-sha-statuses.md)
 
-<!-- i18n-source-hash: sha256:49dcbda74a1b77fba32dba0b2fe99d8fcfb06625f0cd0c50e25b44c4fd4e7552 -->
+<!-- i18n-source-hash: sha256:27e988462b32bc28c4f84804f8dc9aa58baffef7cdc165d234e468e1e5e7d24d -->
 
 # ADR-0021 — Nol GitHub Actions: CI lokal dengan status komit ber-SHA-eksak
+
+**Diubah oleh [ADR-0063](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.id.md):** aturan nol-GitHub-Actions tidak lagi berlaku. Repositori ini publik, dan standar lintas-portofolio internal DL-170 (keputusan pemilik 13 Desember 2026) mewajibkan setiap repositori publik menjalankan CI-nya, termasuk pemeriksaan wajib, di runner standar yang dihosting GitHub. `.github/workflows/ci.yml` kini menjalankan dua belas leg di sana dengan runner leg yang sama, dan `bun run ci:pr` beserta status `local-ci/*` tetap sebagai pelengkap yang tidak lagi menjadi satu-satunya gerbang merge. Penalaran di bawah adalah catatan keputusan 26 September 2026.
 
 **Digantikan sebagian oleh [ADR-0060](0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.id.md):** D7 di bawah menggambarkan leg `local-ci/security` yang menjalankan CLI CodeQL, dan alternatif yang ditolak menolak leg yang hanya memakai Semgrep. CodeQL tidak lagi dijalankan di mana pun (keputusan pemilik 27 November 2026, standar lintas-portofolio internal DL-098), sehingga leg kini menjalankan OpenGrep dengan aturan tersalin dan terpin di samping gitleaks dan `bun audit` yang tidak berubah; `--upload-sarif` dan `.github/codeql/codeql-config.yml` sudah tidak ada, dan kredensial status hanya butuh `statuses:write`. Bagian lain ADR ini, nol GitHub Actions dengan status `local-ci/*` ber-SHA-eksak, tetap berlaku tanpa perubahan.
 
@@ -85,7 +87,7 @@ PR ini (#225 bagian 1) sengaja belum lengkap sendirian: `.github/workflows/*.yml
 
 `.github/workflows/images.yml` dan `release.yml` di luar lingkup migrasi ini; keduanya bukan status check wajib dan ADR ini tidak menyentuhnya (lihat [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.id.md) untuk pengganti keduanya).
 
-**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Tidak ada lagi run GitHub Actions paralel yang memeriksa commit yang sama — `tests/tanpa-github-actions.test.mjs` kini menjaga agar itu tidak diperkenalkan ulang.
+**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Tidak ada lagi run GitHub Actions paralel yang memeriksa commit yang sama — `tests/github-actions-policy.test.mjs` (bernama `tanpa-github-actions` sampai ADR-0063) kini menjaga agar itu tidak diperkenalkan ulang.
 
 ## Konsekuensi
 

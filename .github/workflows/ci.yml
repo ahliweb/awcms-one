@@ -1,0 +1,87 @@
+# CI on standard GitHub-hosted runners (ADR-0063; internal cross-portfolio
+# standard DL-170).
+#
+# One job per leg of tools/ci/legs.ts. Each job runs the SAME leg runner the
+# local gate runs (`bun tools/ci/cli/ci.ts --leg local-ci/<leg>`), so there is
+# no second implementation of any leg. The job name is the leg name without
+# the `local-ci/` prefix and is what branch protection marks as required.
+#
+# Public repository: standard runners only (ubuntu-24.04). No larger runner
+# and no self-hosted runner label may appear here (tests/github-actions-policy.test.mjs).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  leg:
+    name: ${{ matrix.leg }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: check-toko, timeout: 120 }
+          - { leg: check-berita, timeout: 60 }
+          - { leg: check-landing, timeout: 60 }
+          - { leg: check-cms, timeout: 330 }
+          - { leg: template-toko, timeout: 90 }
+          - { leg: template-berita, timeout: 90 }
+          - { leg: template-landing, timeout: 90 }
+          - { leg: template-root, timeout: 120 }
+          - { leg: e2e-toko, timeout: 120 }
+          - { leg: e2e-berita, timeout: 120 }
+          - { leg: e2e-landing, timeout: 120 }
+          - { leg: security, timeout: 120 }
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The leg runners fail closed unless the running Bun equals the
+      # `packageManager` pin in package.json (tools/ci/lib/bun-pin.ts), and
+      # tests/github-actions-policy.test.mjs fails if this version drifts.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      - name: Install the PostgreSQL 18 client
+        # check-cms runs the restore drill, whose pg_dump must match the
+        # ephemeral postgres:18.7 test server; the runner image ships 16.
+        if: matrix.leg == 'check-cms'
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      - name: Run leg
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          # Keep the leg runner's state (evidence, tool caches) under the
+          # runner temp directory so the evidence upload below can find it.
+          export XDG_STATE_HOME="${RUNNER_TEMP}/ci-state"
+          bun tools/ci/cli/ci.ts --leg "local-ci/${LEG}"
+
+      - name: Upload leg evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-${{ matrix.leg }}
+          path: ${{ runner.temp }}/ci-state/awcms-one-ci/evidence
+          if-no-files-found: ignore
+          retention-days: 7

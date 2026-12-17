@@ -394,21 +394,21 @@ describe("OpenGrep signature verification (ensureOpengrepCli, no network)", () =
 });
 
 describe("vendored rules (the real tree)", () => {
-  test("the tree holds exactly the pinned set: 203 JS/TS rules and the LICENSE, every hash equal to rules.lock", () => {
+  test("the tree holds exactly the pinned set: 203 JS/TS rules, the 9 workflow rules and the LICENSE, every hash equal to rules.lock", () => {
     const result = checkVendoredRules(".");
     assert.deepEqual(result.problems, []);
     assert.equal(result.ok, true);
     assert.equal(result.jsts, RULES_FILE_COUNT);
-    assert.equal(result.gha, 0);
+    assert.equal(result.gha, 9);
     assert.equal(result.commit, RULES_COMMIT);
   });
 
-  test("the lock is the complete set: 203 rules plus the LICENSE, all javascript/ or typescript/, no fixture", () => {
+  test("the lock is the complete set: 203 JS/TS rules, the 9 workflow rules and the LICENSE, no fixture", () => {
     const lock = loadRulesLock();
     assert.equal(lock.commit, RULES_COMMIT);
-    assert.equal(lock.entries.length, RULES_FILE_COUNT + 1);
+    assert.equal(lock.entries.length, RULES_FILE_COUNT + 9 + 1);
     const rules = lock.entries.filter((e) => e.path !== "LICENSE");
-    for (const e of rules) assert.ok(e.path.startsWith("javascript/") || e.path.startsWith("typescript/"), e.path);
+    for (const e of rules) assert.ok(e.path.startsWith("javascript/") || e.path.startsWith("typescript/") || e.path.startsWith("yaml/github-actions/"), e.path);
     for (const e of rules) assert.ok(!/\.(test|fixed)\.ya?ml$/.test(e.path), `test fixture locked as a rule: ${e.path}`);
     assert.ok(rules.some((e) => e.path.endsWith(".yml")), "the .yml rule files are included");
   });
@@ -431,14 +431,14 @@ describe("vendored rules (the real tree)", () => {
   test("the provenance README records the commit, the count and the licence", () => {
     const readme = readFileSync(join(SAST_RULES_DIR, "README.md"), "utf8");
     assert.ok(readme.includes(RULES_COMMIT));
-    assert.ok(readme.includes(`${RULES_FILE_COUNT} rule files`));
+    assert.ok(readme.includes(`${RULES_FILE_COUNT} JS/TS rule files`));
     assert.match(readFileSync(join(SAST_RULES_DIR, "LICENSE"), "utf8"), /Commons Clause/);
   });
 
-  test("this repository has no root GitHub Actions workflow, so no workflow rules are vendored or required", () => {
-    assert.equal(existsSync(".github/workflows"), false);
-    assert.equal(existsSync(join(SAST_RULES_DIR, "yaml")), false);
-    assert.equal(hasGithubWorkflows("."), false);
+  test("this repository has a root GitHub Actions workflow (ADR-0063), so the nine workflow rules are vendored and required", () => {
+    assert.equal(existsSync(".github/workflows/ci.yml"), true);
+    assert.equal(existsSync(join(SAST_RULES_DIR, "yaml", "github-actions")), true);
+    assert.equal(hasGithubWorkflows("."), true);
   });
 });
 

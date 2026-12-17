@@ -11,8 +11,9 @@
  *     test fixtures excluded), plus the upstream `LICENSE`. A subset that
  *     matches a lock listing only that subset must not pass: the lock itself is
  *     checked for its count. The nine `yaml/github-actions/` rules are required
- *     only when the repository has workflows (it has none: ADR-0021); when it
- *     does, the lock must list all nine, or the check fails.
+ *     only when the repository has workflows (it has one since ADR-0063, so
+ *     they are vendored); when it does, the lock must list all nine, or the
+ *     check fails.
  *   - Unaltered: every file's sha256, taken over its content with CRLF turned
  *     into LF, must equal the lock's. The normalisation keeps a checkout made
  *     with `core.autocrlf` or `eol=crlf` from being refused; any other change
