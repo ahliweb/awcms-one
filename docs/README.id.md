@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:d72f5ca25fae9b9e71d36ad25d1e0d47a789e0e56075f3160a29553793f1871f -->
+<!-- i18n-source-hash: sha256:43cdc701646b6b5ad7634be303440f59776a3f0d5a04e79417216476fee3aa75 -->
 
 # Dokumentasi
 
@@ -40,6 +40,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`plan-identity-aware-rate-limit-adoption.md`](plan-identity-aware-rate-limit-adoption.id.md) | Rencana (issue #600), tanpa perubahan runtime: baseline yang disematkan dan status pekerjaan rate limit upstream (ahliweb/awcms#1503, #1540, #1541, #1508), inventaris pemanggil limiter dan idempotency di `commerce`, aturan tanpa fork dan sinkron subtree dengan merge commit, spesifikasi regresi Given/When/Then (NAT bersama, isolasi tenant, `429` dan retry, Redis padam, terdistribusi, tiga profil, `template:init`), kepemilikan, rollout dan rollback, serta apa yang masih belum diketahui. |
 | [`research-ai-assisted-design-evidence-2026-11-28.md`](research-ai-assisted-design-evidence-2026-11-28.id.md) | Usulan riset (issue #596): bagaimana bukti desain dan spesifikasi berbantuan AI dapat melayani tiga profil build, dengan batas, kontrak bukti, dan usulan koordinasi siklus hidup. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`ai-quality-adoption.md`](ai-quality-adoption.id.md) | Usulan (issue #665): panduan tidak mengikat tentang pemeriksaan kualitas keluaran AI per tugas dan adopsi konsep eksternal saja, untuk template dan deployment referensi. |
+| [`input-validation-and-sanitization.md`](input-validation-and-sanitization.id.md) | Standar lintas-portofolio internal yang diadopsi (DL-190): validasi daftar putih di sisi server, penyandian keluaran per konteks, SQL berparameter, dan checklist review untuk masukan tidak tepercaya; dirujuk dari `AGENTS.md` |
 | [`research-downstream-security-adoption.md`](research-downstream-security-adoption.id.md) | Usulan riset (issue #595): apa yang ditemui perubahan identitas atau sesi upstream (passkey, pencabutan sesi) di template ini, dengan inventaris override template di jalur autentikasi, matriks bukti dengan unknown yang ditandai, spesifikasi regresi sintetis khusus CI untuk principal yang dicabut dan media lintas-tenant, serta pembagian antara CI template dan UAT hilir. Hanya usulan; bukan gerbang, bukan implementasi. |
 | [`booking-ux-flows.md`](booking-ux-flows.id.md)                                       | Spesifikasi desain (belum dibangun) alur pemesanan menginap di storefront, pembayaran uang muka, tampilan pembatalan dan pengembalian dana, dan check-in kasir, dengan aturan aksesibilitas, 360px, dan profil build        |
 | [`booking-commerce-adapter-data-model.md`](booking-commerce-adapter-data-model.id.md) | Usulan (belum dimigrasi) ERD dan kamus data tabel adapter booking-commerce, dan aturan bahwa pelanggan diturunkan lewat pesanan                                                                                             |
