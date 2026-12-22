@@ -17,6 +17,7 @@ import { enforceForkPolicyOrThrow, fetchPullRequestInfo } from "../lib/fork.ts";
 import { resolveRepo, resolveToken } from "../lib/github.ts";
 import { orchestrate } from "../lib/orchestrate.ts";
 import { assertHeadUnchanged } from "../lib/statuses.ts";
+import { sweepAndReport } from "../lib/sweep.ts";
 
 function parseArgs(argv: string[]) {
   const legs: string[] = [];
@@ -36,6 +37,8 @@ function parseArgs(argv: string[]) {
 async function main() {
   const repoRoot = process.cwd();
   const { legs, keep, allowFork, prNumber } = parseArgs(process.argv.slice(2));
+
+  sweepAndReport(repoRoot);
 
   const pr = await fetchPullRequestInfo(prNumber, repoRoot);
   enforceForkPolicyOrThrow(pr, allowFork);

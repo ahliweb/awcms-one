@@ -20,6 +20,7 @@ import { acquireLock } from "../lib/lock.ts";
 import { ciDefinitionHash } from "../lib/hash.ts";
 import { resolveRepo, resolveToken } from "../lib/github.ts";
 import { orchestrate } from "../lib/orchestrate.ts";
+import { sweepAndReport } from "../lib/sweep.ts";
 import { lockFilePath, resultKey, resultsDir } from "../lib/state-dir.ts";
 import { fetchPullRequestInfo, ghApiJson } from "../lib/fork.ts";
 
@@ -53,6 +54,8 @@ async function main() {
   const lock = acquireLock(lockFilePath());
 
   try {
+    sweepAndReport(repoRoot);
+
     const repo = resolveRepo(repoRoot);
     const ciVersion = ciDefinitionHash(repoRoot);
     const openPrs = await listOpenPrs(repoRoot);
