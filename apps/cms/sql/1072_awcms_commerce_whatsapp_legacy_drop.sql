@@ -58,28 +58,37 @@ DECLARE
   attempt_rows bigint := 0;
 BEGIN
   IF to_regclass('public.awcms_commerce_whatsapp_messages') IS NOT NULL THEN
-    EXECUTE 'ALTER TABLE awcms_commerce_whatsapp_messages NO FORCE ROW LEVEL SECURITY';
-    EXECUTE $q$
-      SELECT coalesce(sum(n), 0),
-             coalesce(string_agg(status || '=' || n, ', ' ORDER BY status), 'none')
-      FROM (
-        SELECT status, count(*) AS n
-        FROM awcms_commerce_whatsapp_messages
-        GROUP BY status
-      ) AS by_status
-    $q$ INTO message_rows, message_detail;
+    ALTER TABLE awcms_commerce_whatsapp_messages NO FORCE ROW LEVEL SECURITY;
+    SELECT coalesce(sum(by_status.n), 0),
+           coalesce(string_agg(by_status.status || '=' || by_status.n, ', '
+                               ORDER BY by_status.status), 'none')
+      INTO message_rows, message_detail
+    FROM (
+      SELECT status, count(*) AS n
+      FROM awcms_commerce_whatsapp_messages
+      GROUP BY status
+    ) AS by_status;
   END IF;
 
   IF to_regclass('public.awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
-    EXECUTE 'ALTER TABLE awcms_commerce_whatsapp_delivery_attempts NO FORCE ROW LEVEL SECURITY';
-    EXECUTE 'SELECT count(*) FROM awcms_commerce_whatsapp_delivery_attempts'
-      INTO attempt_rows;
+    ALTER TABLE awcms_commerce_whatsapp_delivery_attempts NO FORCE ROW LEVEL SECURITY;
+    SELECT count(*) INTO attempt_rows
+    FROM awcms_commerce_whatsapp_delivery_attempts;
   END IF;
 
   IF message_rows > 0 OR attempt_rows > 0 THEN
     RAISE EXCEPTION
       'The legacy commerce WhatsApp tables are not empty, so nothing was dropped: % message row(s) (by status: %), % delivery attempt row(s), all tenants counted. ADR-0065 drops them only when both are empty. Stay on the previous release and follow the upgrade section of docs/deployment.md before running this migration again.',
       message_rows, message_detail, attempt_rows;
+  END IF;
+
+  -- A drop ends the worker's grants by itself. They are revoked by name because
+  -- the least-privilege check replays GRANT and REVOKE from these files.
+  IF to_regclass('public.awcms_commerce_whatsapp_messages') IS NOT NULL THEN
+    REVOKE SELECT, INSERT, UPDATE, DELETE ON awcms_commerce_whatsapp_messages FROM awcms_worker;
+  END IF;
+  IF to_regclass('public.awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
+    REVOKE SELECT, INSERT, DELETE ON awcms_commerce_whatsapp_delivery_attempts FROM awcms_worker;
   END IF;
 END $$;
 
