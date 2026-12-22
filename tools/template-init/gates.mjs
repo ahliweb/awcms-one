@@ -3,7 +3,7 @@
  * `template:init` (ADR-0018 D5 / `docs/template.md`'s "After it runs"),
  * run in the exact documented order: `docs:i18n:stamp --force-restamp`,
  * `bun install`, `audit:dokumen`, `audit:translation`, `audit:rilis`,
- * `bun test`.
+ * `audit:data-pribadi`, `bun test`.
  *
  * `--force-restamp` is this tool's own flag on `docs:i18n:stamp`, not an
  * existing one on `tools/docs-i18n-stamp.mjs` — the underlying script is
@@ -88,6 +88,7 @@ export function runFollowUpGates(root, opts = {}) {
   run(root, ["run", "audit:dokumen"], "audit:dokumen");
   run(root, ["run", "audit:translation"], "audit:translation");
   run(root, ["run", "audit:rilis"], "audit:rilis");
+  run(root, ["run", "audit:data-pribadi"], "audit:data-pribadi");
   const scope = opts.testScope ?? process.env.TEMPLATE_INIT_TEST_SCOPE ?? "all";
   const label = scope === "root" ? "bun test ./tests/ (root gate tests only)" : "bun test";
   run(root, testScopeArgs(scope), label);

@@ -26,6 +26,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readFileIfPresent } from "../../packages/gerbang/lib/files.mjs";
+import { ALLOW_LIST_PATH, pruneAllowList } from "./allow-list.mjs";
 import { planDocCitationCleanup } from "./docs-cleanup.mjs";
 import {
   rewriteBunLock,
@@ -210,6 +211,15 @@ export function buildPlan({ root, flags, today, originSha }) {
     rewriteOverlay
   );
 
+  // Every removal target counts, not only the ones still on disk: a run on an
+  // already-initialised tree drops entries an earlier version left behind.
+  const allowListBefore = readFileIfPresent(join(root, ALLOW_LIST_PATH));
+  let allowList = null;
+  if (allowListBefore !== null) {
+    const after = pruneAllowList(allowListBefore, { removals, rewrites });
+    if (after !== allowListBefore) allowList = { path: ALLOW_LIST_PATH, after };
+  }
+
   return {
     selfGuardTriggered,
     alreadyInitialized,
@@ -219,7 +229,8 @@ export function buildPlan({ root, flags, today, originSha }) {
     packageJson,
     changelog,
     changesetsToClear,
-    docCitationEdits
+    docCitationEdits,
+    allowList
   };
 }
 
@@ -234,7 +245,8 @@ export function isEmptyPlan(plan) {
     !plan.packageJson.changed &&
     plan.changelog === null &&
     plan.changesetsToClear.length === 0 &&
-    plan.docCitationEdits.length === 0
+    plan.docCitationEdits.length === 0 &&
+    plan.allowList === null
   );
 }
 
@@ -256,7 +268,8 @@ export function describePlan(plan) {
     !plan.packageJson.changed &&
     plan.changelog === null &&
     plan.changesetsToClear.length === 0 &&
-    plan.docCitationEdits.length === 0
+    plan.docCitationEdits.length === 0 &&
+    plan.allowList === null
   ) {
     return "nothing to do — every rewrite target already matches these flags, and every removal target is already absent.";
   }
@@ -265,6 +278,7 @@ export function describePlan(plan) {
   lines.push(plan.packageJson.changed ? "  - package.json (name/description/homepage/repository)" : "  - package.json — unchanged");
   for (const r of changedRewrites) lines.push(`  - ${r.path}`);
   if (changedRewrites.length === 0) lines.push("  (no other file needs a rewrite)");
+  if (plan.allowList) lines.push(`  - ${plan.allowList.path} (drop entries that no longer cover anything)`);
 
   lines.push("");
   lines.push("Remove:");
