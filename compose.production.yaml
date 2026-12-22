@@ -270,6 +270,8 @@ services:
       dockerfile: apps/storefront/Dockerfile
       args:
         SITE_PROFILE: ${SITE_PROFILE:-toko}
+        # The UI language of the build (ADR-0064): id (default) or en.
+        SITE_LOCALE: ${SITE_LOCALE:-id}
         SITE_URL: ${SITE_URL:?SITE_URL is required}
         AWCMS_API_URL: ${AWCMS_API_URL:?AWCMS_API_URL is required}
         PUBLIC_AWCMS_ORIGIN: ${PUBLIC_AWCMS_ORIGIN:?PUBLIC_AWCMS_ORIGIN is required}

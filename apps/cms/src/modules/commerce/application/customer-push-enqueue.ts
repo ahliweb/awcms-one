@@ -25,13 +25,15 @@
  *     blocked; a cancellation the customer made themselves is not announced to
  *     them.
  *  6. The preference for the purpose is explicitly ON under the CURRENT consent
- *     wording version. Otherwise stop: the inbox is the fallback.
+ *     wording version of the language it was granted in (ADR-0064 D6). Otherwise
+ *     stop: the inbox is the fallback.
  *  7. The account's devices that are active, whose enrolling session is live and
  *     whose storefront origin is still one of the tenant's domains. None: stop.
  *  8. One outbox row per device through `enqueueCustomerPushMessage`: the dedupe
  *     key is (event, device) so a replay writes nothing, the per-account cap
  *     (12 per hour, 40 per day) is applied under a lock, and the text is the
- *     catalogue string in the tenant's locale.
+ *     catalog string in the language of the grant: the one the customer read
+ *     the consent text in, not the tenant's default locale (ADR-0064 D9).
  *
  * The send-time eligibility (`customer-push-dispatch.ts`) re-checks 5 to 7: the
  * world can change between the event and the send.
@@ -39,7 +41,10 @@
 import { log } from "../../../lib/logging/logger";
 import type { DomainEventForHandler } from "../../_shared/domain-event-consumer-contract";
 import { isPushEnabled } from "../../push-delivery/domain/push-config";
-import { CUSTOMER_PUSH_CONSENT_TEXT_VERSION } from "../domain/customer-push";
+import {
+  isCurrentConsentText,
+  isCustomerPushLocale
+} from "../domain/customer-push";
 import {
   asEventUuid,
   isStorefrontOriginStillValid,
@@ -50,7 +55,6 @@ import {
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 import {
   loadActiveDomainHostnames,
-  loadTenantPushLocale,
   resolveAdminOrigin
 } from "./customer-push-facts";
 import { enqueueCustomerPushMessage } from "./customer-push-outbox";
@@ -227,14 +231,21 @@ export async function enqueueCustomerPushForEvent(
 
   // Opt-in, explicit, under the wording the customer currently has (T13).
   const preference = (await tx`
-    SELECT enabled, consent_text_version
+    SELECT enabled, consent_text_version, consent_text_locale
     FROM awcms_commerce_push_preferences
     WHERE tenant_id = ${tenantId} AND account_id = ${account.account_id}
       AND purpose = ${policy.purpose}
-  `) as { enabled: boolean; consent_text_version: string }[];
+  `) as {
+    enabled: boolean;
+    consent_text_version: string;
+    consent_text_locale: string;
+  }[];
+  const grant = preference[0];
+  const grantLocale = grant?.consent_text_locale;
   if (
-    !preference[0]?.enabled ||
-    preference[0].consent_text_version !== CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+    !grant?.enabled ||
+    !isCustomerPushLocale(grantLocale) ||
+    !isCurrentConsentText(grantLocale, grant.consent_text_version)
   ) {
     return skip("purpose_off");
   }
@@ -257,10 +268,9 @@ export async function enqueueCustomerPushForEvent(
   );
   if (devices.length === 0) return skip("no_device");
 
-  const text = renderCustomerPushText(
-    policy.purpose,
-    await loadTenantPushLocale(tx, tenantId)
-  );
+  // The customer gets the language of the consent text they agreed to, which
+  // is also the language of the example that text shows (ADR-0064 D9).
+  const text = renderCustomerPushText(policy.purpose, grantLocale);
 
   let enqueued = 0;
   let duplicates = 0;

@@ -27,8 +27,8 @@
  * Everything about the account's push data that is not a credential: masked
  * endpoints, a coarse browser description, status and timestamps, the consent
  * evidence (every purpose including the reserved `marketing` row, the wording
- * version, grant and withdrawal times) and the generic messages queued for the
- * account. NEVER the endpoint, its hash, the keys or the ciphertexts.
+ * version and its language, grant and withdrawal times) and the generic messages
+ * queued for the account. NEVER the endpoint, its hash, the keys or the ciphertexts.
  */
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { CUSTOMER_PUSH_AUDIT_ACTIONS } from "./customer-push-audit";
@@ -108,6 +108,7 @@ export type CustomerPushExport = {
     purpose: string;
     enabled: boolean;
     consentTextVersion: string;
+    consentTextLocale: string;
     grantedAt: string | null;
     revokedAt: string | null;
   }[];
@@ -139,6 +140,7 @@ type PreferenceExportRow = {
   purpose: string;
   enabled: boolean;
   consent_text_version: string;
+  consent_text_locale: string;
   granted_at: Date | null;
   revoked_at: Date | null;
 };
@@ -166,7 +168,8 @@ export async function exportCustomerPushData(
   `) as DeviceExportRow[];
 
   const preferences = (await tx`
-    SELECT purpose, enabled, consent_text_version, granted_at, revoked_at
+    SELECT purpose, enabled, consent_text_version, consent_text_locale,
+           granted_at, revoked_at
     FROM awcms_commerce_push_preferences
     WHERE tenant_id = ${tenantId} AND account_id = ${accountId}
     ORDER BY purpose
@@ -196,6 +199,7 @@ export async function exportCustomerPushData(
       purpose: row.purpose,
       enabled: row.enabled,
       consentTextVersion: row.consent_text_version,
+      consentTextLocale: row.consent_text_locale,
       grantedAt: row.granted_at?.toISOString() ?? null,
       revokedAt: row.revoked_at?.toISOString() ?? null
     })),

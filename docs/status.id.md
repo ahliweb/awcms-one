@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](status.md)
 
-<!-- i18n-source-hash: sha256:7e5a0b03b7094991cda5d7c08fc19aea5ed111d89de22a573573c087610b9640 -->
+<!-- i18n-source-hash: sha256:d6fcccb44a07674785f73be9fcf04a425624f35ee62cea07965af82b8bc943a1 -->
 
 # Status
 
@@ -207,6 +207,10 @@ Kapabilitas data referensi global yang netral di samping `idn_admin_regions`: `a
 
 Media (fotografi produk, hero artikel, kreatif iklan) diresolusi lewat `GET /api/v1/media/objects`, dan CSP diturunkan saat build dari apa yang sungguh terresolusi ([ADR-0011](adr/0011-storefront-media-resolves-through-the-media-objects-endpoint.md)). Lihat [`docs/template.md`](template.id.md) untuk mekanisme dan matriks profil lengkap, [`docs/routing.md`](routing.id.md) untuk setiap rute, dan [`docs/ui-ux.md`](ui-ux.id.md) untuk sistem desain (token, gambar produk, kontras lencana terhitung, presentasi harga/stok) — termasuk redesign 2026-09 yang mencakup chrome admin dan publik (issue #166–#171).
 
+## `apps/storefront` — bahasa antarmuka per build (ADR-0064, issue #634)
+
+`SITE_LOCALE` (`id` bawaan, `en`) memilih bahasa antarmuka sebuah build; teks tinggal di katalog bertipe di `apps/storefront/src/i18n/`. Satu permukaan sudah diterjemahkan: halaman pengaturan notifikasi pelanggan `/akun/notifikasi`, beserta skripnya, alur push yang dipanggilnya, dan teks cadangan pekerja push. Persetujuan push menyebut bahasa teks persetujuan yang dibaca pembeli. **Belum ada:** semua permukaan lain, header, footer, dan panel aksesibilitas bersama (ditandai `lang="id"` pada halaman terjemahan di build `en`), pengujian end-to-end build `en` di CI, dan beberapa bahasa dalam satu build.
+
 ## Aplikasi persona Lynx: arah disetujui, belum diimplementasikan ([ADR-0050](adr/0050-lynxjs-for-separate-persona-apps-astro-stays-for-admin-and-public-profiles.id.md))
 
 Diputuskan sebagai arah (issue #445): LynxJS/ReactLynx adalah kandidat utama untuk aplikasi persona terpisah; admin dan semua profil publik tetap Astro dan storefront tetap SSG statis. **Tidak ada apa pun dari Lynx di repo ini**: tanpa kode, workspace atau dependensi, dan aplikasi persona hidup di repositori terpisah yang membuka issue sendiri. PoC menjadi gerbang pilihan tiap konsumen. upstream `awcms` ADR-0146 (#1133, Proposed) mencapai arah yang sama dan tiba bersama sinkronisasi #452: konsisten, tanpa revisi.
@@ -237,6 +241,7 @@ Dibangun, di balik dua saklar yang keduanya mati secara bawaan: flag build store
 
 ## Belum ada — daftar singkat
 
+- Teks antarmuka storefront dalam bahasa kedua di luar halaman pengaturan notifikasi: semua permukaan lain, header dan footer bersama, run end-to-end `en` di CI, dan beberapa bahasa dalam satu build ([ADR-0064](adr/0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.id.md), issue #634).
 - Proyeksi KPI CRM dan dasbor pemilik (funnel lead, konversi terverifikasi, atribusi sentuhan pertama, SLA respons pertama staf): hanya kontrak draf [`crm-kpi-contract.id.md`](crm-kpi-contract.id.md) yang ada (isu #464); tidak ada proyeksi, rute, ekspor, atau layar yang dibangun sampai pemilik menuntaskan daftar periksa persetujuannya (S1 sampai S15), dan bagian SLA juga menunggu upstream memberi inbox instan penerimaan yang dapat di-replay (Q1).
 - Web Push pelanggan: **perangkat, persetujuan, tabel outbox, rute pelanggan, diagnostik staf, dan job pemeliharaan sudah dibangun (issue #430)**; UI storefront dan service worker juga sudah dibangun (issue #431, di balik flag build `PUBLIC_CUSTOMER_PUSH`, dengan UAT perangkat dan tinjauan penasihat hukum masih tertunda), begitu pula konsumen dan job pengiriman (#432), yang belum dicoba terhadap layanan push sungguhan: tes penerimaan itu memerlukan pasangan VAPID asli dan peramban di host tepercaya, dan belum ada deployment yang menyalakan flag. [ADR-0048](adr/0048-customer-web-push-identity-subscription-and-cross-origin-contract.md) berstatus **Diterima**; flag `customerPush` mati secara default dan aktivasi produksi tetap dihalangi (tinjauan penasihat hukum atas teks persetujuan, VAPID dan cincin kunci, matriks uji operator, UAT perangkat; ADR-0048 D8).
 - Ubah e-mail/telepon pada akun pelanggan yang sudah ada, dan verifikasi telepon ([ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) D6).

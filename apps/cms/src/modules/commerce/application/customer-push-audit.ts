@@ -19,7 +19,7 @@ export const CUSTOMER_PUSH_AUDIT_ACTIONS = {
   dataErased: "commerce.customer_push.data_erased"
 } as const;
 
-/** One audit event per preference change set: the purposes, their new state and the wording version, never a device. */
+/** One audit event per preference change set: the purposes, their new state and the wording shown (version and language; both null for a plain withdrawal), never a device. */
 export async function auditPreferences(
   tx: Bun.SQL,
   tenantId: string,
@@ -37,7 +37,8 @@ export async function auditPreferences(
     attributes: {
       accountId,
       changes: result.changed,
-      textVersion: result.textVersion
+      textVersion: result.textVersion,
+      textLocale: result.textLocale
     },
     correlationId
   });

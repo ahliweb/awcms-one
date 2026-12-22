@@ -13,9 +13,13 @@
  * decides which one shows (the server's answer and the browser's capabilities
  * only exist at run time) and fills the consent text of the version the server
  * publishes. Nothing here asks for a permission or subscribes: that happens
- * only from the click on "Aktifkan Notifikasi", after the consent text has
- * been shown. `noindex`, never in the sitemap.
+ * only from the click on the enable button, after the consent text has been
+ * shown. `noindex`, never in the sitemap.
+ *
+ * The first translated surface (ADR-0064 D4): every word comes from the
+ * catalog, `@i18n/catalog`, and the layout is told so (`translated`).
  */
+import { push } from "@i18n/catalog";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getSiteIdentity } from "../lib/awcms/profil";
 import { ROUTES } from "../config/routes";
@@ -24,22 +28,24 @@ import { PUSH_SETTINGS_PATH } from "../lib/push-konfig";
 import "../styles/toko.css";
 import "../styles/akun.css";
 
+const t = push.page;
 const identity = await getSiteIdentity();
 const bantuanPasang = isInstallHelpEnabled() ? INSTALL_HELP_PATH : "";
 ---
 
 <BaseLayout
-  title="Notifikasi"
-  description={`Atur notifikasi pesanan dan pembayaran dari ${identity.name}.`}
+  title={t.title}
+  description={t.description(identity.name)}
   canonicalPath={PUSH_SETTINGS_PATH}
+  translated
 >
   <meta slot="head" name="robots" content="noindex, follow" />
 
   <noscript>
     <div class="container">
       <div class="toko-banner toko-banner--info">
-        Pengaturan notifikasi memerlukan JavaScript aktif di peramban Anda. Pembaruan pesanan tetap bisa dilihat di
-        <a href={ROUTES.accountOrders}>halaman pesanan</a> dan <a href={ROUTES.accountMessages}>kotak pesan</a>.
+        {t.noscript.lead}
+        <a href={ROUTES.accountOrders}>{t.noscript.ordersLink}</a> {t.noscript.joiner} <a href={ROUTES.accountMessages}>{t.noscript.inboxLink}</a>.
       </div>
     </div>
   </noscript>
@@ -53,8 +59,8 @@ const bantuanPasang = isInstallHelpEnabled() ? INSTALL_HELP_PATH : "";
     data-bantuan-pasang={bantuanPasang}
   >
     <div class="page-heading">
-      <h1>Notifikasi</h1>
-      <p><a href={ROUTES.account}>&larr; Kembali ke akun</a></p>
+      <h1>{t.heading}</h1>
+      <p><a href={ROUTES.account}>&larr; {t.back}</a></p>
     </div>
 
     <div
@@ -70,171 +76,164 @@ const bantuanPasang = isInstallHelpEnabled() ? INSTALL_HELP_PATH : "";
     <div data-notif-galat class="toko-banner toko-banner--danger" role="alert" tabindex="-1" hidden>
       <p data-notif-galat-pesan></p>
       <div class="akun-actions">
-        <button type="button" class="btn btn--primary btn--sm" data-notif-coba-lagi hidden>Coba lagi</button>
+        <button type="button" class="btn btn--primary btn--sm" data-notif-coba-lagi hidden>{t.retry}</button>
         <button type="button" class="btn btn--secondary btn--sm" data-notif-muat-ulang hidden>
-          Muat ulang halaman
+          {t.reload}
         </button>
-        <a class="btn btn--primary btn--sm" href={ROUTES.login} data-notif-masuk-ulang hidden>Masuk lagi</a>
+        <a class="btn btn--primary btn--sm" href={ROUTES.login} data-notif-masuk-ulang hidden>{t.signInAgain}</a>
       </div>
     </div>
 
     <section data-panel="memuat" class="akun-card" aria-busy="true">
-      <p>Memuat pengaturan notifikasi&hellip;</p>
+      <p>{t.loading}&hellip;</p>
     </section>
 
     <section data-panel="tamu" class="akun-card" hidden>
-      <h2>Masuk dulu</h2>
-      <p>Anda belum masuk. Masuk ke akun untuk mengatur notifikasi.</p>
+      <h2>{t.guest.heading}</h2>
+      <p>{t.guest.body}</p>
       <div class="akun-actions">
-        <a href={ROUTES.login} class="btn btn--primary btn--sm">Masuk</a>
-        <a href={ROUTES.register} class="btn btn--secondary btn--sm">Daftar akun baru</a>
+        <a href={ROUTES.login} class="btn btn--primary btn--sm">{t.guest.signIn}</a>
+        <a href={ROUTES.register} class="btn btn--secondary btn--sm">{t.guest.register}</a>
       </div>
     </section>
 
     <section data-panel="disembunyikan" class="akun-card" hidden>
-      <h2>Notifikasi belum tersedia</h2>
-      <p>Toko ini belum menyediakan notifikasi. Pembaruan tetap ada di halaman pesanan dan kotak pesan Anda.</p>
+      <h2>{t.hidden.heading}</h2>
+      <p>{t.hidden.body}</p>
       <div class="akun-actions">
-        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">Pesanan saya</a>
-        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">Kotak pesan</a>
+        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">{t.ordersButton}</a>
+        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">{t.inboxButton}</a>
       </div>
     </section>
 
     <section data-panel="diblokir" class="akun-card" hidden>
-      <h2>Akun diblokir</h2>
-      <p>Akun Anda sedang diblokir, sehingga notifikasi tidak bisa diatur. Hubungi toko untuk bantuan.</p>
+      <h2>{t.blocked.heading}</h2>
+      <p>{t.blocked.body}</p>
     </section>
 
     <section data-panel="belum_verifikasi" class="akun-card" hidden>
-      <h2>E-mail belum diverifikasi</h2>
-      <p>Verifikasi alamat e-mail Anda terlebih dahulu sebelum mengaktifkan notifikasi.</p>
+      <h2>{t.unverified.heading}</h2>
+      <p>{t.unverified.body}</p>
     </section>
 
     <section data-panel="server_nonaktif" class="akun-card" hidden>
-      <h2>Notifikasi sedang tidak tersedia</h2>
+      <h2>{t.serverOff.heading}</h2>
       <p data-alasan="push_not_configured" hidden>
-        Toko ini belum menyiapkan layanan notifikasi. Anda tetap bisa melihat pembaruan di halaman pesanan dan kotak pesan.
+        {t.serverOff.notConfigured}
       </p>
       <p data-alasan="origin_not_supported" hidden>
-        Notifikasi tidak tersedia untuk alamat situs yang sedang Anda buka. Pembaruan tetap ada di halaman pesanan dan kotak pesan.
+        {t.serverOff.originNotSupported}
       </p>
       <p data-alasan="kunci_rusak" hidden>
-        Layanan notifikasi toko ini belum siap. Coba lagi nanti; pembaruan tetap ada di halaman pesanan dan kotak pesan.
+        {t.serverOff.brokenKey}
       </p>
       <div class="akun-actions">
-        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">Pesanan saya</a>
-        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">Kotak pesan</a>
+        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">{t.ordersButton}</a>
+        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">{t.inboxButton}</a>
       </div>
     </section>
 
     <section data-panel="tidak_didukung" class="akun-card" hidden>
-      <h2>Browser ini belum mendukung notifikasi</h2>
+      <h2>{t.unsupported.heading}</h2>
       <p>
-        Notifikasi tidak bisa diaktifkan di browser ini. Ini umum terjadi pada browser yang terbuka di dalam aplikasi lain
-        (misalnya dari tautan di aplikasi pesan) atau browser yang sudah lama. Buka {identity.name} langsung di Chrome,
-        Edge, Firefox, atau Safari versi terbaru.
+        {t.unsupported.body(identity.name)}
       </p>
-      <p>Pembaruan pesanan dan pembayaran tetap ada di akun Anda.</p>
+      <p>{t.unsupported.stillAvailable}</p>
       <div class="akun-actions">
-        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">Pesanan saya</a>
-        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">Kotak pesan</a>
+        <a href={ROUTES.accountOrders} class="btn btn--secondary btn--sm">{t.ordersButton}</a>
+        <a href={ROUTES.accountMessages} class="btn btn--secondary btn--sm">{t.inboxButton}</a>
       </div>
     </section>
 
     <section data-panel="ios_pasang" class="akun-card" aria-labelledby="notif-ios-judul" hidden>
-      <h2 id="notif-ios-judul">Pasang di Layar Utama dulu</h2>
+      <h2 id="notif-ios-judul">{t.iosInstall.heading}</h2>
       <p>
-        Di iPhone dan iPad, notifikasi hanya bisa diterima oleh situs yang sudah ditambahkan ke Layar Utama
-        (iOS atau iPadOS 16.4 atau lebih baru). Tab Safari tidak bisa menerimanya.
+        {t.iosInstall.intro}
       </p>
       <ol>
-        <li>Buka <strong>{identity.name}</strong> di Safari.</li>
-        <li>Ketuk tombol <strong>Bagikan</strong> (kotak dengan panah ke atas).</li>
-        <li>Pilih <strong>Tambahkan ke Layar Utama</strong>, pastikan <strong>Buka sebagai Aplikasi Web</strong> aktif, lalu ketuk <strong>Tambah</strong>.</li>
-        <li>Buka {identity.name} dari ikonnya di Layar Utama, lalu kembali ke halaman ini untuk mengaktifkan notifikasi.</li>
+        <li>{t.iosInstall.openLead} <strong>{identity.name}</strong> {t.iosInstall.openTail}</li>
+        <li>{t.iosInstall.shareLead} <strong>{t.iosInstall.shareButton}</strong> {t.iosInstall.shareTail}</li>
+        <li>{t.iosInstall.addLead} <strong>{t.iosInstall.addToHome}</strong>{t.iosInstall.addEnsure} <strong>{t.iosInstall.openAsWebApp}</strong> {t.iosInstall.addThenTap} <strong>{t.iosInstall.addButton}</strong>.</li>
+        <li>{t.iosInstall.reopen(identity.name)}</li>
       </ol>
       <p data-bantuan-pasang-tautan hidden>
-        <a href={bantuanPasang || "#"}>Lihat panduan lengkap dengan langkah-langkahnya</a>
+        <a href={bantuanPasang || "#"}>{t.iosInstall.fullGuide}</a>
       </p>
     </section>
 
     <section data-panel="ios_lama" class="akun-card" hidden>
-      <h2>Versi iOS perlu diperbarui</h2>
+      <h2>{t.iosOld.heading}</h2>
       <p>
-        Notifikasi dari situs web memerlukan iOS atau iPadOS 16.4 atau lebih baru. Perbarui sistem Anda lewat
-        Pengaturan &rarr; Umum &rarr; Pembaruan Perangkat Lunak, lalu coba lagi.
+        {t.iosOld.body}
       </p>
     </section>
 
     <section data-panel="izin_ditolak" class="akun-card" hidden>
-      <h2>Izin notifikasi diblokir</h2>
+      <h2>{t.denied.heading}</h2>
       <p>
-        Browser ini memblokir notifikasi untuk situs ini. Halaman ini tidak bisa mengubah izin tersebut; Anda perlu
-        mengizinkannya sendiri:
+        {t.denied.body}
       </p>
       <ul>
-        <li><strong>iPhone/iPad:</strong> Pengaturan &rarr; Notifikasi &rarr; pilih aplikasi {identity.name} &rarr; Izinkan Notifikasi.</li>
-        <li><strong>Android (Chrome):</strong> ketuk ikon di samping alamat situs &rarr; Izin &rarr; Notifikasi &rarr; Izinkan.</li>
-        <li><strong>Komputer:</strong> klik ikon gembok di bilah alamat &rarr; Notifikasi &rarr; Izinkan.</li>
+        <li><strong>{t.denied.iosLabel}</strong> {t.denied.iosSteps(identity.name)}</li>
+        <li><strong>{t.denied.androidLabel}</strong> {t.denied.androidSteps}</li>
+        <li><strong>{t.denied.desktopLabel}</strong> {t.denied.desktopSteps}</li>
       </ul>
-      <p>Setelah mengubahnya, muat ulang halaman ini.</p>
+      <p>{t.denied.afterChange}</p>
       <div class="akun-actions">
-        <button type="button" class="btn btn--secondary btn--sm" data-notif-muat-ulang-izin>Muat ulang halaman</button>
+        <button type="button" class="btn btn--secondary btn--sm" data-notif-muat-ulang-izin>{t.reload}</button>
       </div>
     </section>
 
     <section data-panel="aktifkan" class="akun-card" aria-labelledby="notif-aktifkan-judul" hidden>
-      <h2 id="notif-aktifkan-judul">Aktifkan notifikasi di perangkat ini</h2>
+      <h2 id="notif-aktifkan-judul">{t.enable.heading}</h2>
       <div data-notif-teks></div>
-      <p class="akun-countdown">Versi teks persetujuan: <span data-notif-versi class="is-mono"></span></p>
+      <p class="akun-countdown">{t.enable.versionLabel} <span data-notif-versi class="is-mono"></span></p>
 
       <form data-notif-form novalidate>
         <fieldset class="akun-fieldset">
-          <legend class="field-label">Pilih jenis notifikasi yang ingin Anda terima</legend>
+          <legend class="field-label">{t.enable.legend}</legend>
           <div data-notif-tujuan></div>
           <p class="toko-field-error" data-notif-tujuan-galat role="alert"></p>
         </fieldset>
         <p class="akun-countdown">
-          Browser akan meminta izin notifikasi setelah Anda mengetuk tombol di bawah.
-          Perangkat bersama? Aktifkan hanya di perangkat pribadi. Saat Anda keluar dari akun,
-          notifikasi di perangkat ini otomatis dimatikan.
+          {t.enable.hint}
         </p>
         <div class="akun-actions">
-          <button type="submit" class="btn btn--primary" data-notif-aktifkan>Aktifkan Notifikasi</button>
+          <button type="submit" class="btn btn--primary" data-notif-aktifkan>{t.enable.submit}</button>
         </div>
       </form>
     </section>
 
     <section data-panel="aktif" class="akun-card" aria-labelledby="notif-aktif-judul" hidden>
-      <h2 id="notif-aktif-judul">Notifikasi aktif di perangkat ini</h2>
+      <h2 id="notif-aktif-judul">{t.enabled.heading}</h2>
       <fieldset class="akun-fieldset">
-        <legend class="field-label">Jenis notifikasi</legend>
+        <legend class="field-label">{t.enabled.legend}</legend>
         <div data-notif-prefs></div>
       </fieldset>
       <p class="akun-countdown" data-notif-prefs-kosong hidden>
-        Tidak ada jenis yang dipilih, jadi tidak ada notifikasi yang dikirim ke perangkat ini.
+        {t.enabled.none}
       </p>
       <details class="akun-teks-persetujuan">
-        <summary>Teks persetujuan (versi <span data-notif-versi-aktif class="is-mono"></span>)</summary>
+        <summary>{t.enabled.consentSummary} <span data-notif-versi-aktif class="is-mono"></span>)</summary>
         <div data-notif-teks-aktif></div>
       </details>
       <div class="akun-actions">
         <button type="button" class="btn btn--secondary btn--sm" data-notif-nonaktifkan>
-          Nonaktifkan di perangkat ini
+          {t.enabled.turnOff}
         </button>
       </div>
       <p class="akun-countdown">
-        Izin notifikasi di browser tidak dicabut dari halaman ini; untuk mencabutnya, buka pengaturan browser atau perangkat Anda.
+        {t.enabled.permissionNote}
       </p>
     </section>
 
     <section data-panel="perangkat" class="akun-card" aria-labelledby="notif-perangkat-judul" hidden>
-      <h2 id="notif-perangkat-judul" tabindex="-1">Perangkat Anda</h2>
+      <h2 id="notif-perangkat-judul" tabindex="-1">{t.devices.heading}</h2>
       <p class="akun-countdown">
-        Perangkat yang saat ini terdaftar menerima notifikasi untuk akun Anda (maksimum <span data-notif-maks>5</span>).
+        {t.devices.intro} <span data-notif-maks>5</span>).
       </p>
       <ul class="akun-nav-grid" data-notif-perangkat></ul>
-      <p data-notif-perangkat-kosong hidden>Belum ada perangkat yang terdaftar.</p>
+      <p data-notif-perangkat-kosong hidden>{t.devices.empty}</p>
     </section>
   </div>
 

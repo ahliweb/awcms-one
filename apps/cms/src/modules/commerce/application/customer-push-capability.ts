@@ -24,8 +24,10 @@ import { isPushEnabled } from "../../push-delivery/domain/push-config";
 import { parseVapidConfig } from "../../push-delivery/domain/vapid-config";
 import {
   CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
   CUSTOMER_PUSH_MAX_DEVICES,
-  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES
+  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES,
+  type CustomerPushLocale
 } from "../domain/customer-push";
 import type { KeyRing } from "../../../lib/security/field-encryption";
 
@@ -36,7 +38,10 @@ export type CustomerPushCapability = {
   applicationServerKey: string | null;
   transports: ["web_push"];
   purposes: readonly string[];
+  /** The Indonesian text's version, for storefront builds older than ADR-0064. */
   consentTextVersion: string;
+  /** The current consent text version of each language (ADR-0064 D6). */
+  consentTextVersions: Readonly<Record<CustomerPushLocale, string>>;
   maxDevices: number;
 };
 
@@ -119,6 +124,7 @@ export function buildCustomerPushCapability(
     transports: ["web_push"] as ["web_push"],
     purposes: CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES,
     consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+    consentTextVersions: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
     maxDevices: CUSTOMER_PUSH_MAX_DEVICES
   };
 
