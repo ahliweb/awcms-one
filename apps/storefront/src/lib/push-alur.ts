@@ -34,6 +34,9 @@
  *
  * The service worker never holds the token: everything here runs on the page.
  */
+import { locale, push } from "@i18n/catalog";
+import type { SiteLocale } from "../config/locale";
+import { pushErrors as indonesianErrors } from "../i18n/id/push-errors";
 import { TokoApiError } from "./toko-permintaan";
 import {
   PUSH_MARKER_KEY,
@@ -41,12 +44,14 @@ import {
   PUSH_WORKER_PATH,
   PUSH_WORKER_SCOPE,
   kunciSama,
+  consentVersionForPage,
   kunciServerKeBytes,
   parsePenanda,
   parseRegistrasi,
   petakanGalat,
   petakanGalatPeramban,
   teksPersetujuan,
+  textLocaleToSend,
   type GalatPush,
   type PemberitahuanPush,
   type PenandaPush,
@@ -84,7 +89,7 @@ export interface PortServer {
   daftar(input: {
     endpoint: string;
     keys: { p256dh: string; auth: string };
-    consent: { purposes: string[]; textVersion: string };
+    consent: { purposes: string[]; textVersion: string; textLocale?: SiteLocale };
   }): Promise<unknown>;
   cabut(id: string): Promise<void>;
   /** `POST .../account/logout` with the stored (old) token. */
@@ -150,13 +155,14 @@ export async function aktifkanPerangkat(
 ): Promise<HasilAktifkan> {
   const { capability, purposes, akunId } = input;
 
-  const teks = teksPersetujuan(capability.consentTextVersion);
+  const version = consentVersionForPage(capability, locale);
+  const teks = version === null ? null : teksPersetujuan(version);
   if (!teks) {
     return {
       ok: false,
       galat: {
         kode: "CONSENT_TEXT_UNKNOWN",
-        pesan: "Teks persetujuan di halaman ini belum cocok dengan versi terbaru toko. Muat ulang halaman, lalu coba lagi.",
+        pesan: push.flowErrors.consentTextUnknown,
         tindakan: "muat_ulang",
         tunggu: null
       }
@@ -167,7 +173,7 @@ export async function aktifkanPerangkat(
       ok: false,
       galat: {
         kode: "NO_PURPOSE",
-        pesan: "Pilih minimal satu jenis notifikasi yang ingin Anda terima.",
+        pesan: push.flowErrors.noPurpose,
         tindakan: "tidak_ada",
         tunggu: null
       }
@@ -179,7 +185,7 @@ export async function aktifkanPerangkat(
       ok: false,
       galat: {
         kode: "KEY_INVALID",
-        pesan: "Notifikasi belum siap di toko ini. Coba lagi nanti.",
+        pesan: push.flowErrors.keyInvalid,
         tindakan: "tidak_ada",
         tunggu: null
       }
@@ -201,7 +207,7 @@ export async function aktifkanPerangkat(
       ok: false,
       galat: {
         kode: "PERMISSION_DISMISSED",
-        pesan: "Izin notifikasi belum diberikan. Ketuk Aktifkan Notifikasi lagi, lalu pilih Izinkan.",
+        pesan: push.flowErrors.permissionDismissed,
         tindakan: "coba_lagi",
         tunggu: null
       }
@@ -223,7 +229,11 @@ export async function aktifkanPerangkat(
     const jawaban = await deps.server.daftar({
       endpoint: langganan.info.endpoint,
       keys: { p256dh: langganan.info.p256dh, auth: langganan.info.auth },
-      consent: { purposes, textVersion: teks.version }
+      consent: {
+        purposes,
+        textVersion: teks.version,
+        ...(textLocaleToSend(capability, locale) ? { textLocale: locale } : {})
+      }
     });
     const registrasi = parseRegistrasi(jawaban);
     if (!registrasi) throw new TokoApiError("The registration answer could not be read.", 200, "INVALID_RESPONSE");
@@ -320,7 +330,10 @@ export async function keluarAman(deps: DepsPush): Promise<HasilKeluar> {
     await deps.server.keluar();
   } catch (error) {
     // A 401 means the server already considers this session over.
-    if (!adalah401(error)) return { hasil: "belum_terkonfirmasi", galat: petakanGalat(error) };
+    // Shown on `/akun`, which is not translated: Indonesian in every build.
+    if (!adalah401(error)) {
+      return { hasil: "belum_terkonfirmasi", galat: petakanGalat(error, { copy: indonesianErrors }) };
+    }
   }
 
   await putusLokal(deps);

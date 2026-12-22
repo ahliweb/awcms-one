@@ -1,12 +1,10 @@
 /**
  * Small read helpers the customer-push fan-out consumer and the dispatcher share
  * (Issue #432, ADR-0048 sections 5.4 and 5.5): the tenant's active storefront
- * hostnames, the CMS/admin origin and the tenant's default locale. Plain reads
- * on an already-open RLS-scoped transaction; no network, no credential, no
- * `push_delivery` import (so the consumer that uses them reaches no secret).
+ * hostnames and the CMS/admin origin. Plain reads on an already-open RLS-scoped
+ * transaction; no network, no credential, no `push_delivery` import (so the
+ * consumer that uses them reaches no secret).
  */
-import { resolveCustomerPushLocale } from "../domain/customer-push-policy";
-import type { CustomerPushLocale } from "../domain/customer-push-policy";
 
 /**
  * The normalised hostnames of the tenant's ACTIVE, non-deleted domains: the set a
@@ -43,16 +41,4 @@ export function resolveAdminOrigin(
   } catch {
     return null;
   }
-}
-
-/** The tenant's default locale reduced to a catalogue language (`awcms_tenants` has no RLS). */
-export async function loadTenantPushLocale(
-  tx: Bun.SQL,
-  tenantId: string
-): Promise<CustomerPushLocale> {
-  const rows = (await tx`
-    SELECT default_locale FROM awcms_tenants WHERE id = ${tenantId}
-  `) as { default_locale: string | null }[];
-
-  return resolveCustomerPushLocale(rows[0]?.default_locale);
 }

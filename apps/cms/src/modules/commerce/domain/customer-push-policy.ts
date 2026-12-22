@@ -298,16 +298,6 @@ export const CUSTOMER_PUSH_TEXT_CATALOGUE: Readonly<
   }
 };
 
-/** The tenant's default locale reduced to a catalogue language; anything not Indonesian is English. */
-export function resolveCustomerPushLocale(
-  tenantLocale: string | null | undefined
-): CustomerPushLocale {
-  return typeof tenantLocale === "string" &&
-    tenantLocale.trim().toLowerCase().startsWith("id")
-    ? "id"
-    : "en";
-}
-
 export function renderCustomerPushText(
   purpose: CustomerPushPurpose,
   locale: CustomerPushLocale

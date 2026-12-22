@@ -36,7 +36,7 @@ Setiap halaman memiliki tepat satu group profil build — `shared`, `toko`, atau
 3. Jika halaman merender gambar yang origin-nya bukan `'self'`, atau butuh origin eksternal baru, cek bagian CSP di [`docs/arsitektur.md`](../../../docs/arsitektur.id.md) — `img-src` *diturunkan*, bukan dikonfigurasi; field gambar baru biasanya tidak butuh perubahan CSP sama sekali, karena `csp-asal-media.ts` mengumpulkan origin dari konten secara otomatis.
 4. Jika halaman itu harus muncul di sitemap, daftarkan sumbernya: `registerSitemapSource(name, asyncFn)` di `apps/storefront/src/lib/sitemap-sources.ts` atau `sitemap-katalog.ts`.
 5. Jika halaman itu transaksional/personal (halaman akun, halaman hasil pencarian, apa pun yang tidak boleh terindeks), tambahkan `<meta slot="head" name="robots" content="noindex, follow" />` lewat slot `head` milik `BaseLayout`, dan tambahkan ke daftar `Disallow` di `robots.txt.ts`.
-6. Setiap string yang tampak ke pengguna adalah Bahasa Indonesia, tanpa syarat — tidak ada framework i18n di aplikasi ini (lihat [`docs/ui-ux.md`](../../../docs/ui-ux.id.md)).
+6. String yang tampak ke pengguna tinggal di katalog (`apps/storefront/src/i18n/`), dan bentuk `id`-nya adalah bawaan; permukaan yang belum dipindah tetap memuat teks Indonesia di tempatnya (lihat [`docs/ui-ux.md`](../../../docs/ui-ux.id.md)).
 7. Jaga kontrak landmark/skip-link: `BaseLayout` tidak merender `<h1>` — halaman Anda memiliki tepat satu. Setiap elemen interaktif adalah elemen HTML asli yang bisa di-focus — jangan pernah `<div>` dengan click handler.
 
 ## Menambah halaman atau skrip runtime (browser memanggil `apps/cms`)
