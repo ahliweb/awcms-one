@@ -332,6 +332,16 @@ export const REVIEWED_PERMISSIVE_POLICIES: readonly ReviewedPermissivePolicy[] =
       "awcms_delegated_expiry",
       "true",
       "true"
+    ),
+    // awcms-one (sql/926, Issue #113): the payment webhook route resolves a
+    // hashed URL token to its tenant before any tenant context exists. The
+    // role is the NOLOGIN, memberless owner of that one SECURITY DEFINER
+    // function, which returns the tenant and the provider and never the hash.
+    REVIEWED_NARROW(
+      "awcms_commerce_webhook_endpoints",
+      "awcms_commerce_webhook_endpoints_bootstrap_read",
+      "r",
+      "awcms_webhook_endpoint_bootstrap"
     )
   ];
 

@@ -2071,8 +2071,11 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // Issue #87 — `commerce:customer-auth:purge` (`sql/918`): expired OTPs and
   // expired/revoked sessions older than 7 days, SELECT + DELETE only, never
   // UPDATE (this job never rewrites a row, only removes ones already past
-  // their own useful life).
-  awcms_commerce_customer_otps: ["SELECT", "DELETE"],
+  // their own useful life). Since sql/1073 the SELECT is COLUMN-only on this
+  // table and on customer_sessions, document_deliveries,
+  // stored_value_accounts and webhook_endpoints below (WORKER_COLUMN_GRANTS):
+  // each of the five holds a credential hash no job reads.
+  awcms_commerce_customer_otps: ["DELETE"],
   // Issue #111 (contract #106 D8, `sql/927`) — the commerce inbox.
   // `commerce.conversations`/`commerce.messages` (`module.ts`'s
   // `dataLifecycle`) both declare `executionMode: "generic"`, same
@@ -2098,7 +2101,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // SELECT needed for the same ON CONFLICT arbiter read sql/127's header
   // documents for awcms_email_delivery_attempts.
   awcms_commerce_whatsapp_delivery_attempts: ["SELECT", "INSERT", "DELETE"],
-  awcms_commerce_customer_sessions: ["SELECT", "DELETE"],
+  awcms_commerce_customer_sessions: ["DELETE"],
   // Issue #430 (ADR-0048, sql/1058) — customer Web Push. The devices table is
   // table-level SELECT + DELETE (the tombstone purge) with a COLUMN-ONLY UPDATE
   // (see WORKER_COLUMN_GRANTS): the worker can never INSERT a device or rewrite
@@ -2159,7 +2162,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   awcms_commerce_payment_allocations: ["SELECT", "DELETE"],
   // Issue #295 (`sql/967`): the delivery-request table's generic hard_delete
   // descriptor, executed by the retention worker only.
-  awcms_commerce_document_deliveries: ["SELECT", "DELETE"],
+  awcms_commerce_document_deliveries: ["DELETE"],
   // Issue #284 (`sql/970`/`sql/973`): the six POS register tables'
   // `dataLifecycle` descriptors (`commerce/domain/register-lifecycle.ts`) are
   // `executionMode: "generic"` with `hard_delete`; the retention worker is the
@@ -2236,7 +2239,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // never set - the guard trigger forbids it) and the ledger only past the
   // ten-year ceiling.
   awcms_commerce_stored_value_programs: ["SELECT", "DELETE"],
-  awcms_commerce_stored_value_accounts: ["SELECT", "DELETE"],
+  awcms_commerce_stored_value_accounts: ["DELETE"],
   awcms_commerce_stored_value_ledger: ["SELECT", "DELETE"],
   // Issue #268 (`sql/939`): the protected-media link table's `dataLifecycle`
   // descriptor (`commerce/module.ts`) is `executionMode: "generic"` with a
@@ -2335,7 +2338,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   ],
   awcms_commerce_report_src_booking_legs: ["SELECT"],
   awcms_commerce_payment_events: ["SELECT", "DELETE"],
-  awcms_commerce_webhook_endpoints: ["SELECT", "DELETE"],
+  awcms_commerce_webhook_endpoints: ["DELETE"],
   // omes_control — the generic data_lifecycle purge engine (sql/154's
   // descriptors, all `mode: "hard_delete"`, `executionMode: "generic"`). No
   // scheduled job in this module writes any of these eight tables — the
@@ -2652,6 +2655,25 @@ export const WORKER_COLUMN_GRANTS: Record<
       "auth_secret",
       "auth_secret_ciphertext"
     ]
+  },
+  // awcms-one (sql/1073): five commerce tables hold a credential hash, so the
+  // worker's SELECT names the columns a job reads and nothing else. The purges
+  // read the key, the tenant and their cursor; the push jobs join a session for
+  // its two end dates; the stored-value report joins an account for its kind.
+  awcms_commerce_customer_otps: {
+    SELECT: ["id", "tenant_id", "expires_at"]
+  },
+  awcms_commerce_customer_sessions: {
+    SELECT: ["id", "tenant_id", "expires_at", "revoked_at"]
+  },
+  awcms_commerce_document_deliveries: {
+    SELECT: ["id", "tenant_id", "created_at"]
+  },
+  awcms_commerce_stored_value_accounts: {
+    SELECT: ["id", "tenant_id", "kind", "deleted_at"]
+  },
+  awcms_commerce_webhook_endpoints: {
+    SELECT: ["id", "tenant_id", "revoked_at"]
   },
   // sql/1058 (Issue #430, ADR-0048 section 3.5): the maintenance job and the
   // dispatcher (#432) settle a customer push device's status and the re-key job
@@ -5797,7 +5819,15 @@ export const CREDENTIAL_COLUMNS: readonly string[] = [
   // WORKER_CREDENTIAL_COLUMN_EXCEPTIONS. It stays a credential for every OTHER
   // role (the setup role checks exceptions as ordinary credential columns).
   "awcms_channel_webhook_subscriptions.callback_token_hash",
-  "awcms_channel_oauth_states.state_hash"
+  "awcms_channel_oauth_states.state_hash",
+  // awcms-one commerce (sql/1073): a shopper's one-time code and bearer session,
+  // the private link of a delivered document, a gift-card or store-credit code
+  // (a bearer instrument), and the token of the payment webhook URL.
+  "awcms_commerce_customer_otps.code_hash",
+  "awcms_commerce_customer_sessions.token_hash",
+  "awcms_commerce_document_deliveries.link_token_hash",
+  "awcms_commerce_stored_value_accounts.code_hash",
+  "awcms_commerce_webhook_endpoints.token_hash"
 ];
 
 /**
@@ -5923,7 +5953,26 @@ export const NON_CREDENTIAL_LOOKALIKES: Readonly<Record<string, string>> = {
   "awcms_whatsapp_suppressions.recipient_hash":
     "keyed hash of a suppressed number; not a login secret",
   "awcms_whatsapp_service_windows.recipient_hash":
-    "keyed hash of the number that wrote to a Meta sender, for the 24-hour window (Issue #1143); not a login secret"
+    "keyed hash of the number that wrote to a Meta sender, for the 24-hour window (Issue #1143); not a login secret",
+  // awcms-one commerce.
+  "awcms_commerce_booking_refund_decisions.request_hash":
+    "keyed hash of the decision request that binds a replay to its first request (ADR-0145, sql/1043); not a login secret",
+  "awcms_commerce_booking_reschedules.request_hash":
+    "keyed hash of the reschedule request that binds a replay to its first request (ADR-0145, sql/1045); not a login secret",
+  "awcms_commerce_booking_reservation_links.request_hash":
+    "keyed hash of the reservation request that binds a replay to its first request (ADR-0145, sql/1035); not a login secret",
+  "awcms_commerce_catalog_import_batches.idempotency_key_hash":
+    "SHA-256 of the caller's Idempotency-Key, kept so a retry finds the batch it already created (sql/964); the key authorizes nothing",
+  "awcms_commerce_customer_sessions.client_ip_hash":
+    "keyed hash of the client IP recorded at sign-in (sql/917); not the session token (token_hash is a credential column)",
+  "awcms_commerce_document_deliveries.content_hash":
+    "SHA-256 over the message variables handed to the outbox, kept to show what was sent (sql/965); it is one-way and opens nothing (link_token_hash is the credential column)",
+  "awcms_commerce_documents.content_hash":
+    "SHA-256 over an issued document's canonical snapshot, kept as tamper evidence (sql/980); it unlocks nothing",
+  "awcms_commerce_quotation_versions.content_hash":
+    "SHA-256 over a quotation version's canonical content, kept as tamper evidence (sql/980); it unlocks nothing",
+  "awcms_commerce_whatsapp_messages.to_phone_hash":
+    "SHA-256 of the recipient number for matching (sql/925); the same row holds the number itself, so the hash discloses nothing more, and it is not a login secret"
 };
 
 export type WorkerPurgePolicyRow = {
