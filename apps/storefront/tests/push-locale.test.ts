@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { CONSENT_TEXT_VERSION, createPushStub } from "../scripts/stub-push.mjs";
 import { push as en } from "../src/i18n/en";
+import { push as id } from "../src/i18n/id";
 import { aktifkanPerangkat, type DepsPush } from "../src/lib/push-alur";
 import {
   consentVersionForPage,
@@ -90,7 +91,7 @@ describe("which version a page uses", () => {
   });
 
   test("a refused textLocale reads as a changed consent text", () => {
-    const error = new TokoApiError("x", 400, "VALIDATION_ERROR", [{ field: "textLocale", message: "x" }]);
+    const error = new TokoApiError("x", 422, "VALIDATION_ERROR", [{ field: "textLocale", message: "x" }]);
     expect(petakanGalat(error).tindakan).toBe("muat_ulang");
     expect(petakanGalat(error).pesan).toContain("Teks persetujuan");
   });
@@ -162,8 +163,43 @@ describe("the stub's consent language", () => {
 
   test("refuses an unknown language or another language's version, and stores nothing", async () => {
     const instance = stub();
-    expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12", textLocale: "fr" }).status).toBe(400);
+    expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12", textLocale: "fr" }).status).toBe(422);
     expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12" }).status).toBe(422);
     expect(await stored(instance)).toMatchObject({ enabled: false, consentTextVersion: null });
+  });
+});
+
+describe("one consent version per language, in the catalogue, the stub and the CMS", () => {
+  test("the stub publishes the version of each catalogue", async () => {
+    const instance = createPushStub({
+      envelope: (data: unknown) => Response.json({ success: true, data }),
+      envelopeError: (status: number, code: string, message: string, details: unknown) =>
+        Response.json({ success: false, error: { code, message, details } }, { status }),
+      findAccountByBearer: () => ({ id: "account-1" }),
+      sessionTokenOf: () => "session-1"
+    });
+    const response = instance.handle(new Request("http://stub.test/"), "/push/subscriptions", null, {}) as Response;
+    const body = (await response.json()) as { data: { capability: Record<string, unknown> } };
+    expect(body.data.capability.consentTextVersion).toBe(id.consent.version);
+    expect(body.data.capability.consentTextVersions).toEqual({ id: id.consent.version, en: en.consent.version });
+  });
+
+  test("the Indonesian consent text's lock-screen example is the server's Indonesian title (ADR-0064 D9)", () => {
+    const example = /misalnya "([^"]+)"/.exec(id.consent.paragraf("Toko Contoh").join("\n"))?.[1];
+    expect(example).toBe("Pesanan Anda ada pembaruan");
+    const policy = new URL("../../cms/src/modules/commerce/domain/customer-push-policy.ts", import.meta.url).pathname;
+    if (existsSync(policy)) expect(readFileSync(policy, "utf8")).toContain(`title: "${example}"`);
+  });
+
+  test("the CMS's current version of each language is the catalogue's", () => {
+    const cmsFile = new URL("../../cms/src/modules/commerce/domain/customer-push.ts", import.meta.url).pathname;
+    if (!existsSync(cmsFile)) return; // a checkout without apps/cms cannot compare
+    const source = readFileSync(cmsFile, "utf8");
+    const indonesian = /export const CUSTOMER_PUSH_CONSENT_TEXT_VERSION\s*=\s*"([^"]+)"/.exec(source)?.[1];
+    const byLanguage = /export const CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS[^=]*=\s*\{([^}]*)\}/.exec(source)?.[1] ?? "";
+    // Indonesian is the one constant both names share; English is spelled out.
+    expect(byLanguage).toMatch(/\bid:\s*CUSTOMER_PUSH_CONSENT_TEXT_VERSION\b/);
+    expect(indonesian).toBe(id.consent.version);
+    expect(/\ben:\s*"([^"]+)"/.exec(byLanguage)?.[1]).toBe(en.consent.version);
   });
 });

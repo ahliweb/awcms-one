@@ -44,7 +44,7 @@ const CONSENT_TEXT_VERSIONS = { id: CONSENT_TEXT_VERSION, en: "draft-2026-12" };
 /** The stated language, `"id"` when none is stated, or `null` for one the contract does not know. */
 function statedLocale(value) {
   if (value === undefined) return "id";
-  return Object.hasOwn(CONSENT_TEXT_VERSIONS, value) ? value : null;
+  return typeof value === "string" && Object.hasOwn(CONSENT_TEXT_VERSIONS, value) ? value : null;
 }
 
 const PURPOSES = ["order_updates", "payment_updates", "support_replies"];
@@ -187,7 +187,9 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
         }
         const locale = statedLocale(consent.textLocale);
         if (locale === null) {
-          return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: "consent.textLocale", message: "Unknown consent text locale." }], headers);
+          // As the CMS answers: a value that is not a string is a malformed body (400), an unknown language is a refused one (422).
+          const status = typeof consent.textLocale === "string" ? 422 : 400;
+          return envelopeError(status, "VALIDATION_ERROR", "Invalid request.", [{ field: "consent.textLocale", message: "textLocale is not supported." }], headers);
         }
         if (consent.textVersion !== CONSENT_TEXT_VERSIONS[locale]) {
           return envelopeError(
@@ -263,7 +265,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
         const turningOn = Object.values(purposes).some((value) => value === true);
         const locale = statedLocale(body.textLocale);
         if (locale === null) {
-          return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: "textLocale", message: "Unknown consent text locale." }], headers);
+          return envelopeError(422, "VALIDATION_ERROR", "Invalid request.", [{ field: "textLocale", message: "textLocale is not supported." }], headers);
         }
         if (turningOn && body.textVersion !== CONSENT_TEXT_VERSIONS[locale]) {
           return envelopeError(
