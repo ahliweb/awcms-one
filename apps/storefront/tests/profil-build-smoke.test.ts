@@ -13,9 +13,14 @@
  * - `csp.json` widens `connect-src` to the CMS origin on every profile
  *   (the visitor beacon runs everywhere) and `frame-src` only where the
  *   news video facade can appear;
+ * - the shop's header scripts (cart count, wishlist, account link) are in the
+ *   built JavaScript of `toko` and of no other profile (issue #642);
  * - the header nav and `<head>` links of a shared page (`/kontak`) belong
  *   to the profile, and every internal link on every page resolves;
- * - no inline `<script>`/`<style>` anywhere (`script-src 'self'`).
+ * - no inline `<script>`/`<style>` anywhere (`script-src 'self'`);
+ * - no build secret and no personal data in `dist/` (`buildProfile` runs the
+ *   canary of `./build-canary.ts`), and the canary fails once the stub token
+ *   is planted in one of the built client scripts (issue #639).
  *
  * Which profiles: `SITE_PROFILE` set → that one only (CI's matrix, D7:
  * each leg proves its own build); unset → all three in turn, so a bare
@@ -24,7 +29,7 @@
  * page-group file appears in its `dist/`.
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   SITE_PROFILES,
@@ -33,7 +38,9 @@ import {
   isSiteProfile,
   type SiteProfile
 } from "../src/config/profil";
+import { assertCleanBuildOutput } from "./build-canary";
 import {
+  BUILD_SECRETS,
   BUILD_TIMEOUT_MS,
   DIST_CLIENT,
   GROUP_FILES,
@@ -44,6 +51,8 @@ import {
   distServes,
   excludedRoutesHit,
   listBuiltHtml,
+  listFiles,
+  STOREFRONT_ROOT,
   readDistText,
   readSitemapPaths
 } from "./profil-uji-bersama";
@@ -51,6 +60,20 @@ import {
 const PROFILES_UNDER_TEST: readonly SiteProfile[] = isSiteProfile(process.env.SITE_PROFILE)
   ? [process.env.SITE_PROFILE]
   : SITE_PROFILES;
+
+/**
+ * Strings only the shop's header scripts carry, which survive minification
+ * (issue #642). `toko` must hold each one, which keeps the absence checks of
+ * the other profiles from passing on a renamed key or selector.
+ */
+const SHOP_SCRIPT_MARKERS = [
+  "data-cart-count",
+  "awcms-one:keranjang:v1",
+  "data-wishlist",
+  "awcms-one:wishlist:v1",
+  "data-akun-tautan",
+  "awcms-one:akun:v1"
+];
 
 function exists(relativePath: string): boolean {
   return existsSync(join(DIST_CLIENT, relativePath));
@@ -85,6 +108,15 @@ describe("profil build smoke: every profile builds against the stub CMS and ship
           for (const dir of ["berita", "rubrik", "daerah", "mitra", "tag", "penulis", "arsip", "video", "newsletter"]) {
             expect(exists(dir)).toBe(false);
           }
+        }
+
+        // --- built JavaScript, not the source: a `<script>` Astro bundled but no page loads still ships
+        const scripts = listFiles(DIST_CLIENT)
+          .filter((file) => file.endsWith(".js"))
+          .map((file) => readDistText(file))
+          .join("\n");
+        for (const marker of SHOP_SCRIPT_MARKERS) {
+          expect(`${marker}:${scripts.includes(marker)}`).toBe(`${marker}:${isGroupActive("toko", profile)}`);
         }
 
         // --- sitemap: no excluded route, every active group's static entries present
@@ -184,6 +216,14 @@ describe("profil build smoke: every profile builds against the stub CMS and ship
         }
         expect(excludedHits).toEqual([]);
         expect(dead).toEqual([]);
+
+        // --- the canary is live on THIS build: last, because it spoils the output
+        const planted = listFiles(DIST_CLIENT).find((file) => file.endsWith(".js") && file.startsWith("_astro/"));
+        expect(planted).toBeDefined();
+        appendFileSync(join(DIST_CLIENT, planted!), `\n"${BUILD_SECRETS.AWCMS_API_TOKEN}";\n`);
+        expect(() => assertCleanBuildOutput(join(STOREFRONT_ROOT, "dist"), BUILD_SECRETS)).toThrow(
+          `client/${planted}:`
+        );
       },
       BUILD_TIMEOUT_MS
     );

@@ -60,6 +60,14 @@
  * (login/logout/profile-edit, this tab) and the native `storage` event
  * (another tab).
  *
+ * ## Issue #642: the shop's scripts are not part of a non-shop build
+ *
+ * The `<script>` that imports the three shop modules lives in
+ * `src/profil/toko/ShopHeaderScripts.astro`, imported here through the
+ * `@profil/shop-header-scripts` alias (`integrations/profil.mjs`). Without the
+ * `toko` group the alias resolves to an empty component, so `berita` and
+ * `landing` builds neither load nor emit them.
+ *
  * ## Issue #137: the header renders only what the build profile has
  *
  * `src/config/profil.ts` is the single source: the primary nav comes from
@@ -97,6 +105,7 @@ import { ROUTES } from "../config/routes";
 import { SEARCH_SURFACE, isGroupActive } from "../config/profil";
 import { getPrimaryNav } from "../lib/navigasi-profil";
 import SearchForm from "./SearchForm.astro";
+import ShopHeaderScripts from "@profil/shop-header-scripts";
 
 interface Props {
   identity: SiteIdentity;
@@ -177,8 +186,4 @@ const brandInitial = identity.name.trim().charAt(0).toUpperCase() || "•";
   </div>
 </header>
 
-<script>
-  import "../scripts/keranjang-hitung";
-  import "../scripts/wishlist-tombol";
-  import "../scripts/akun-header";
-</script>
+<ShopHeaderScripts />

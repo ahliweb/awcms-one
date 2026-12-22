@@ -27,24 +27,20 @@
  * for the groups the profile composes (`profil-konfig.test.ts` and the build
  * smoke prove the gating).
  *
- * `KNOWN_SHARED_CHROME_EDGES` are the browser-side ones. The shared chrome currently mounts three shop scripts on EVERY page of EVERY
- * profile: `Header.astro` imports the cart badge, the wishlist button and the
- * account link updater, and `BaseLayout.astro` imports the referral capture
- * (`afiliasi-tangkap`, a documented decision: `docs/seo.md`, `docs/routing.md`).
- * Each is a no-op without its element, but it is shop code in a news or
- * landing bundle, and `afiliasi-tangkap` stores a `?ref=` code in the
- * visitor's `localStorage` on a site that sells nothing. They are recorded
- * here as `KNOWN_SHARED_CHROME_EDGES`, each with its reason, so the leak is a
- * visible, counted fact and the list can only shrink: an edge that stops
- * existing fails the test until its line is removed, and a NEW edge from
- * shared code to a shop module fails as a leak. Removing the edges (gate the
- * scripts on the profile) is a storefront change that belongs to its own
- * issue; this test is what will prove it.
+ * `KNOWN_SHARED_CHROME_EDGES` are the browser-side ones. One remains:
+ * `BaseLayout.astro` mounts the referral capture (`afiliasi-tangkap`) on every
+ * page of every profile, a documented decision (`docs/seo.md`,
+ * `docs/routing.md`) that issue #642 kept. The cart badge, wishlist button and
+ * account link scripts are behind `@profil/*` aliases since #642; imports are
+ * resolved here through the same alias map the build uses
+ * (`profileAliases`). An edge that stops existing fails the test until its line
+ * is removed, and a NEW edge from shared code to a shop module fails as a leak.
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { profileAliases } from "../integrations/profil.mjs";
 import { SITE_PROFILES, type SiteProfile } from "../src/config/profil";
 
 const ROOT = new URL("../", import.meta.url).pathname;
@@ -83,11 +79,13 @@ export function importSpecifiers(source: string): string[] {
   for (const pattern of patterns) {
     for (const match of code.matchAll(pattern)) found.add(match[1] ?? "");
   }
-  return [...found].filter((specifier) => specifier.startsWith("."));
+  return [...found].filter((specifier) => specifier.startsWith(".") || specifier.startsWith("@profil/"));
 }
 
-function resolveImport(importer: string, specifier: string): string | null {
-  const base = resolve(dirname(importer), specifier);
+function resolveImport(importer: string, specifier: string, profile: SiteProfile): string | null {
+  const aliases: Record<string, string> = profileAliases(profile);
+  const alias = aliases[specifier];
+  const base = alias ? join(ROOT, alias) : resolve(dirname(importer), specifier);
   const candidates = [
     base,
     ...SOURCE_EXTENSIONS.map((extension) => base + extension),
@@ -137,16 +135,8 @@ export function isShopOnly(path: string): boolean {
  * in every profile.
  */
 export const KNOWN_SHARED_CHROME_EDGES: Record<string, string> = {
-  "src/components/Header.astro -> src/scripts/keranjang-hitung.ts":
-    "cart badge; the element renders only when the shop group is active, the script is mounted regardless",
-  "src/components/Header.astro -> src/scripts/wishlist-tombol.ts":
-    "wishlist button; same: mounted regardless of the group",
-  "src/components/Header.astro -> src/scripts/akun-header.ts":
-    "account link updater; the news layout also mounts it for the news utility bar (BeritaLayout.astro)",
   "src/layouts/BaseLayout.astro -> src/scripts/afiliasi-tangkap.ts":
-    "referral capture on every page by decision (docs/seo.md, docs/routing.md); stores ?ref= in localStorage even where nothing is sold",
-  "src/layouts/BeritaLayout.astro -> src/scripts/akun-header.ts":
-    "the news utility bar shows the signed-in account when the shop group is present; a no-op otherwise"
+    "referral capture on every page by decision (docs/seo.md, docs/routing.md); stores ?ref= in localStorage even where nothing is sold"
 };
 
 /**
@@ -201,7 +191,7 @@ function closureFor(profile: SiteProfile, options: { stopAtExcused: boolean }): 
     reached.add(file);
 
     for (const specifier of importSpecifiers(readFileSync(file, "utf8"))) {
-      const target = resolveImport(file, specifier);
+      const target = resolveImport(file, specifier, profile);
       if (target === null) continue;
 
       if (isShopOnly(target) && !isShopOnly(file)) {
@@ -304,8 +294,8 @@ describe("the pinned shared-chrome edges are real and only shrink (Issue #566)",
     expect([...observed].sort()).toEqual(Object.keys(ALL_PINNED_EDGES).sort());
   });
 
-  test("the counts are five browser-side and two build-time: they may go down, and going up needs a decision, not a line", () => {
-    expect(Object.keys(KNOWN_SHARED_CHROME_EDGES)).toHaveLength(5);
+  test("the counts are one browser-side and two build-time: they may go down, and going up needs a decision, not a line", () => {
+    expect(Object.keys(KNOWN_SHARED_CHROME_EDGES)).toHaveLength(1);
     expect(Object.keys(BUILD_TIME_GATED_EDGES)).toHaveLength(2);
   });
 });

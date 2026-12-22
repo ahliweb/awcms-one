@@ -56,7 +56,7 @@ function pageExists(name: string): boolean {
 /**
  * The lazily loaded chunk of the push flows (`push-alur`, imported with a
  * dynamic `import()` by the header's safety net and the sign-out path). It exists
- * in EVERY build - it is what cleans up a browser that enabled notifications on a
+ * in every `toko` build - it is what cleans up a browser that enabled notifications on a
  * build that later switched the feature off - but it is only ever fetched when
  * the enrolment marker exists, so "flag off" is judged on everything else.
  */
