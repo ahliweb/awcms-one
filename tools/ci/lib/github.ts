@@ -18,12 +18,15 @@ export interface RepoRef {
 /**
  * Parse `owner/repo` out of a git remote URL, HTTPS or SSH.
  *
+ * A repository name may contain dots (a site repository named after its
+ * domain); only a trailing `.git` is stripped.
+ *
  * @param {string} url
  * @returns {RepoRef | null}
  */
 export function parseGitHubRemoteUrl(url: string): RepoRef | null {
   const patterns = [
-    /github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?\/?$/
+    /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(url.trim());
