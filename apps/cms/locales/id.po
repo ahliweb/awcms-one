@@ -10670,8 +10670,11 @@ msgstr "Struk harus berupa berkas privat terverifikasi yang Anda unggah."
 msgid "That file is already used as a receipt or a protected download."
 msgstr "Berkas itu sudah dipakai sebagai struk atau unduhan terlindungi."
 
-msgid "The receipt could not be opened. Please try again."
-msgstr "Struk tidak dapat dibuka. Silakan coba lagi."
+msgid "The receipt could not be downloaded. Please try again."
+msgstr "Struk tidak dapat diunduh. Silakan coba lagi."
+
+msgid "The receipt file is not available. Ask your administrator to check the private file storage."
+msgstr "Berkas struk tidak tersedia. Minta administrator memeriksa penyimpanan berkas privat."
 
 msgid "Category defined."
 msgstr "Kategori ditetapkan."
@@ -10859,8 +10862,8 @@ msgstr "Entri penyeimbang ditambahkan dan entri asli tetap disimpan. Jika dibaya
 msgid "Why is it reversed? (required)"
 msgstr "Mengapa dibalik? (wajib)"
 
-msgid "View receipt"
-msgstr "Lihat struk"
+msgid "Download receipt"
+msgstr "Unduh struk"
 
 msgid "Attach a private receipt"
 msgstr "Lampirkan struk privat"
