@@ -10672,6 +10672,7 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 | 401    | Missing or invalid session.                                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC.                                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 409    | ATTRIBUTE_KEY_ALREADY_EXISTS (the key is taken by a live definition) or ATTRIBUTE_DEFINITION_LIMIT_REACHED (100 live definitions). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                     | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/attributes/{id}` — Issue #291. Fetch one attribute definition. Gated on attributes.read.
 
@@ -10696,14 +10697,15 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 
 **Responses**
 
-| Status | Description                                             | Schema                                 |
-| ------ | ------------------------------------------------------- | -------------------------------------- |
-| 200    | The updated definition.                                 | object                                 |
-| 400    | Validation error.                                       | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                             | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                     | [`ApiError`](#standard-error-envelope) |
-| 409    | ATTRIBUTE_OPTION_IN_USE or ATTRIBUTE_APPLIES_TO_IN_USE. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The updated definition.                                                                                        | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | ATTRIBUTE_OPTION_IN_USE or ATTRIBUTE_APPLIES_TO_IN_USE.                                                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/attributes/{id}` — Issue #291. Soft delete (audited). The key becomes free to reuse; stored values stay in the database but are no longer read. Gated on attributes.manage.
 
@@ -10712,12 +10714,13 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Deleted.                    | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Deleted.                                                                                                       | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/barcodes` — Issue #292 (ADR-0032). Pages the products (without variants) and variants of the tenant with their barcode. Gated on `commerce.barcodes.read`.
 
@@ -10763,6 +10766,7 @@ Name-ordered, offset-paginated (an operator screen, not a hot path). `q` matches
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 404    | An unknown id, another tenant's id and a variant that does not belong to the named product - one neutral answer.                                                     | [`ApiError`](#standard-error-envelope) |
 | 409    | `BARCODE_DUPLICATE` (already used by another live product or variant of the tenant) or `FEATURE_DISABLED` - the tenant's `barcode` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/barcodes/lookup` — Issue #292 (ADR-0032). Resolves a scanned barcode to the ONE product or variant it names in the caller's tenant. Gated on `commerce.barcodes.read`.
 
@@ -10827,14 +10831,15 @@ An equality probe on the tenant's partial unique barcode index. A barcode is an 
 
 **Responses**
 
-| Status | Description                                    | Schema                                 |
-| ------ | ---------------------------------------------- | -------------------------------------- |
-| 201    | The draft version.                             | object                                 |
-| 400    | Validation error.                              | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                    | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                            | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED`, or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The draft version.                                                                                             | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED`, or `IDEMPOTENCY_CONFLICT`.                                                                 | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/booking/cancellation-policies/{id}/approve` — Issue #381 (ADR-0045 D6; access matrix 4 and 8). Activate a DRAFT policy version: the scope's active version is retired in the same transaction. Gated on `commerce.booking_cancellation_policies.approve` (high-risk) AND a fresh step-up, the tenant's `booking` feature and an `Idempotency-Key`.
 
@@ -10852,14 +10857,15 @@ From then on the version decides the refund of every NEW booking of the scope; a
 
 **Responses**
 
-| Status | Description                                                                                            | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 200    | The activated version, the version it replaced and `replayed`.                                         | object                                 |
-| 400    | Validation error.                                                                                      | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                            | [`ApiError`](#standard-error-envelope) |
-| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED`, `INVALID_STATE` (not a draft), `POLICY_WINDOWS_INVALID` or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The activated version, the version it replaced and `replayed`.                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                                                             | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED`, `INVALID_STATE` (not a draft), `POLICY_WINDOWS_INVALID` or `IDEMPOTENCY_CONFLICT`.         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/booking/cancellation-policies/{id}/retire` — Issue #381 (ADR-0045 D6). End the ACTIVE version of a scope without a successor; the scope falls back to the tenant default and, with none, to no refund. Gated on `commerce.booking_cancellation_policies.approve` AND a fresh step-up, the tenant's `booking` feature and an `Idempotency-Key`.
 
@@ -10875,14 +10881,15 @@ From then on the version decides the refund of every NEW booking of the scope; a
 
 **Responses**
 
-| Status | Description                                                                 | Schema                                 |
-| ------ | --------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The retired version and `replayed`.                                         | object                                 |
-| 400    | Validation error.                                                           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                 | [`ApiError`](#standard-error-envelope) |
-| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                         | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED`, `INVALID_STATE` (not active) or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The retired version and `replayed`.                                                                            | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                                                             | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED`, `INVALID_STATE` (not active) or `IDEMPOTENCY_CONFLICT`.                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/booking/offering-links` — Issue #378 (ADR-0045 D1). The links between Booking offerings and service products, keyset-paginated, newest first. Identifiers and a status only - no price, no customer. Gated on `commerce.booking_offering_links.read` and the tenant's `booking` feature (default OFF).
 
@@ -10931,6 +10938,7 @@ One offering has at most one active link and one product has at most one active 
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED`, `OFFERING_ALREADY_LINKED`, `PRODUCT_ALREADY_LINKED`, `PRODUCT_NOT_SERVICE`, `QUANTITY_BASIS_MISMATCH`, `OFFERING_NOT_LINKABLE`, `BOOKING_SERVICE_ACTOR_NOT_CONFIGURED`, `RESOURCE_MODE_MISMATCH`, `RESOURCE_NOT_ACTIVE` or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/booking/offering-links/{id}` — Issue #378 (ADR-0045 D1). One offering link. Gated on `commerce.booking_offering_links.read` and the tenant's `booking` feature. An unknown id and another tenant's id are the same 404.
 
@@ -10969,14 +10977,15 @@ One offering has at most one active link and one product has at most one active 
 
 **Responses**
 
-| Status | Description                                                                 | Schema                                 |
-| ------ | --------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The updated link (the stored row, unchanged, when it was already unlinked). | object                                 |
-| 400    | Validation error.                                                           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                 | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                 | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                         | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` or `IDEMPOTENCY_CONFLICT`.                               | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The updated link (the stored row, unchanged, when it was already unlinked).                                    | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` or `IDEMPOTENCY_CONFLICT`.                                                                  | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/booking/reconciliation` — Issue #380 (threat control C-09). The read-only booking reconciliation: active reservation links whose order's ledger and whose Booking reservation disagree - `paid_without_confirm` (money at or above the release threshold, reservation still held, expired or cancelled) and `confirmed_without_deposit` (reservation confirmed, ledger below the threshold) - plus, since Issue #382, the reschedule findings `booking_reference_missing` (an active link whose Booking reservation does not name the order), `commerce_link_missing` (a live Booking reservation names the order but no active link does; `linkId` null) and `reschedule_difference_unpaid` (the supplementary order of a reschedule that added nights expired, was cancelled or is unpaid while the longer stay is live). Writes and repairs nothing; bounded to 200 rows (`truncated`). Gated on `commerce.booking_reservation_links.read` and the tenant's `booking` feature.
 
@@ -11081,6 +11090,7 @@ The refund is the one the SERVER computes (policy version in force when the book
 | 403    | `FORBIDDEN` (a cancel permission, the decision permission or - with an override - the override permission is missing; nothing is written) or `STEP_UP_REQUIRED` (an override without a fresh step-up).                           | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED`, `BOOKING_SERVICE_ACTOR_NOT_CONFIGURED`, `INVALID_STATE` (already decided or past cancelling), `REFUND_EXCEEDS_PAID` (`details.amountPaid`), `IDEMPOTENCY_CONFLICT`, or a Booking refusal under its own code. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/booking/reservations/{id}/cancellation-quote` — Issue #381 (ADR-0045 D6; contracts 3.5). The non-binding refund quote of a reservation: which policy version applies, the whole hours before the ORIGINAL arrival, the amount paid and the refund the policy computes. Writes nothing. `id` is Booking's reservation id. Gated on `commerce.booking_reservation_links.read` and the tenant's `booking` feature.
 
@@ -11131,6 +11141,7 @@ Booking measures the arrival plus the tenant's grace: before it the answer is `4
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED`, `INVALID_STATE` (not confirmed, not active or already decided), `NO_SHOW_TOO_EARLY` (the arrival plus the grace has not passed), `IDEMPOTENCY_CONFLICT`, or another Booking refusal under its own code. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                              | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/booking/reservations/{id}/refund-decision` — Issue #381 (ADR-0045 D8). The refund decision of a cancelled reservation and the state of its refund legs. `id` is Booking's reservation id. Gated on `commerce.booking_refund_decisions.read` and the tenant's `booking` feature. Carries every figure and whether the refund was overridden - never the override reason or the actor, and no customer (X7).
 
@@ -11188,6 +11199,9 @@ The body is exactly one of `startsAt` and `stay`, optionally the `resourceId` to
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: `FEATURE_DISABLED`, `BOOKING_SERVICE_ACTOR_NOT_CONFIGURED`, `INVALID_STATE`, `QUANTITY_BASIS_MISMATCH`, `RESCHEDULE_NOT_A_CHANGE`, `BOOKING_REFERENCE_MISMATCH`, `BALANCE_OUTSTANDING`, `REDUCTION_NOT_SUPPORTED`, `SUPPLEMENT_ORDER_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, or a Booking refusal under its own code (`SLOT_UNAVAILABLE`, ...).
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
   - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `GET /api/v1/commerce/booking/reservations/{id}/reschedule-quote` — Issue #382 (ADR-0045 D7; contracts 3.7; control C-39). The non-binding price of moving a confirmed reservation to new dates: how the night count changes, how the difference would be carried and every figure the server computed. Writes nothing. `id` is Booking's reservation id. Gated on `commerce.booking_reservation_links.update` and the tenant's `booking` feature.
@@ -11256,6 +11270,7 @@ Issue #362 (ADR-0042 Amendment): `segmentId` (with an optional `segmentVersion`)
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 404    | Issue #362. `RESOURCE_NOT_FOUND` - the segment (or the pinned version) does not exist for this tenant; another tenant's segment is the same answer.                | [`ApiError`](#standard-error-envelope) |
 | 409    | Issue #362. `FEATURE_DISABLED` (one of `campaigns`, `segments`, `campaignSegmentAudience` is off) or `SEGMENT_RETIRED` (a retired segment cannot be newly chosen). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                     | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/campaigns/{id}` — Issue #114 (contract #106 ADR-0017 D9). One campaign. Gated on `commerce.campaigns.read`.
 
@@ -11302,6 +11317,7 @@ Issue #362: `segmentId` attaches (re-pins) a segment as the whole audience and c
 | 403    | Access denied by RBAC/ABAC.                                                                                           | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 409    | CAMPAIGN_NOT_EDITABLE — not `draft`; or (Issue #362) `FEATURE_DISABLED` / `SEGMENT_RETIRED` when attaching a segment. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.        | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/campaigns/{id}/cancel` — Issue #114 (contract #106 ADR-0017 D9). Cancel a campaign before (or while) it sends; already-dispatched recipient rows are not un-sent. Gated on `commerce.campaigns.send`.
 
@@ -11317,13 +11333,14 @@ Issue #362: `segmentId` attaches (re-pins) a segment as the whole audience and c
 
 **Responses**
 
-| Status | Description                                          | Schema                                 |
-| ------ | ---------------------------------------------------- | -------------------------------------- |
-| 200    | Campaign moved to `cancelled`.                       | object                                 |
-| 401    | Missing or invalid session.                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                  | [`ApiError`](#standard-error-envelope) |
-| 409    | CAMPAIGN_ALREADY_FINAL — already `sent`/`cancelled`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Campaign moved to `cancelled`.                                                                                 | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | CAMPAIGN_ALREADY_FINAL — already `sent`/`cancelled`.                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/campaigns/{id}/preview` — Issue #114 (contract #106 ADR-0017 D9). Resolve the audience filter into a recipient COUNT, without sending anything. Gated on `commerce.campaigns.read`.
 
@@ -11406,13 +11423,14 @@ Issue #362: a campaign whose audience is a segment is checked when it is ENQUEUE
 
 **Responses**
 
-| Status | Description                                                                             | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Category created.                                                                       | object                                 |
-| 400    | Validation error.                                                                       | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                             | [`ApiError`](#standard-error-envelope) |
-| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Category created.                                                                                              | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS).                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/categories/{id}` — Fetch one category.
 
@@ -11451,14 +11469,15 @@ No parentId here — a category's position in the hierarchy is set once, at crea
 
 **Responses**
 
-| Status | Description                                                                             | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Category updated.                                                                       | object                                 |
-| 400    | Validation error.                                                                       | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                             | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Category updated.                                                                                              | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS).                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/categories/{id}` — Soft-delete a category (audited).
 
@@ -11475,12 +11494,13 @@ Sets deleted_at; the slug is freed for reuse. Restore it with POST /api/v1/comme
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Category soft-deleted.      | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Category soft-deleted.                                                                                         | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/categories/{id}/restore` — Restore a soft-deleted category (Issue 23).
 
@@ -11497,13 +11517,14 @@ Sets deleted_at; the slug is freed for reuse. Restore it with POST /api/v1/comme
 
 **Responses**
 
-| Status | Description                                                                             | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Category restored.                                                                      | object                                 |
-| 401    | Missing or invalid session.                                                             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                             | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Category restored.                                                                                             | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | slug is already taken by a live category in this tenant (CATEGORY_SLUG_ALREADY_EXISTS).                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/commission/settings` — Issue #391 (ADR-0046). Whether employee-commission sale attribution is on for the tenant, which `hr_commission` rule key it applies and the source type that rule declares. Gated on `commerce.commission_settings.read`.
 
@@ -11546,6 +11567,9 @@ Live since Issue #391 (ADR-0046 D12): the paid-order consumer submits each count
 - **409**
   - Description: `COMMISSION_SOURCE_LOCKED` - the commission intake already holds accruals reported under the stored `sourceType` and `ruleKey`, which form the accrual source identity, so a request that changes either is refused (audited as `commerce.commission.settings_refused`). Re-sending the stored values, or changing only `enabled`, is accepted.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `GET /api/v1/commerce/commission/staff-links` — Issue #391 (ADR-0046). Which employment earns the commission of which login's counter (POS) sales, newest first (at most 200). Live links only unless `includeRetired=true`. Gated on `commerce.commission_staff_links.read`.
 
@@ -11577,14 +11601,15 @@ The employment id is opaque to commerce: it is not checked against `hr_workforce
 
 **Responses**
 
-| Status | Description                                                                                               | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | The new link.                                                                                             | object                                 |
-| 400    | Validation error.                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                               | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                               | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | `COMMISSION_LOGIN_ALREADY_LINKED` or `COMMISSION_EMPLOYMENT_ALREADY_LINKED` - retire the live link first. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The new link.                                                                                                  | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `COMMISSION_LOGIN_ALREADY_LINKED` or `COMMISSION_EMPLOYMENT_ALREADY_LINKED` - retire the live link first.      | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/commission/staff-links/{id}/retire` — Issue #391 (ADR-0046). End a staff link: sales paid afterwards are no longer attributed to that employment. A link is retired, never deleted, and a retired link is final. Gated on `commerce.commission_staff_links.manage` (a high-risk action); audited.
 
@@ -11601,13 +11626,14 @@ A sale already reported keeps the accrual it produced. Retiring an already-retir
 
 **Responses**
 
-| Status | Description                        | Schema                                 |
-| ------ | ---------------------------------- | -------------------------------------- |
-| 200    | The retired link.                  | object                                 |
-| 401    | Missing or invalid session.        | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.        | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                | [`ApiError`](#standard-error-envelope) |
-| 409    | `COMMISSION_LINK_ALREADY_RETIRED`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The retired link.                                                                                              | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `COMMISSION_LINK_ALREADY_RETIRED`.                                                                             | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/conversations` — Issue #111 (contract #106 D8). Staff list of every customer conversation, newest-activity-first, keyset-paginated. Gated on `commerce.conversations.read`.
 
@@ -11665,13 +11691,14 @@ A sale already reported keeps the accrual it produced. Retiring an already-retir
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Updated.                    | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Updated.                                                                                                       | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/conversations/{id}/messages` — Issue #111 (contract #106 D8). Staff reply — implicitly reopens a closed conversation. Enqueues one `derived.commerce_conversation_reply` e-mail through the existing `email` module outbox (no new delivery channel), auto-seeding its template on first miss. `Idempotency-Key` header required (high-risk mutation). Gated on `commerce.conversations.update`.
 
@@ -11689,14 +11716,15 @@ A sale already reported keeps the accrual it produced. Retiring an already-retir
 
 **Responses**
 
-| Status | Description                                                                                | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 201    | Message added.                                                                             | object                                 |
-| 400    | Validation error.                                                                          | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                        | [`ApiError`](#standard-error-envelope) |
-| 409    | IDEMPOTENCY_CONFLICT — the Idempotency-Key was already used with a different request body. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Message added.                                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | IDEMPOTENCY_CONFLICT — the Idempotency-Key was already used with a different request body.                     | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/crm-lead-links` — Issue #463 (ADR-0056). Which CRM leads were confirmed as commerce customers, newest first (at most 100): opaque ids, the evidence kind and the link state, never a name or contact. Optional filters `leadId`, `customerId`, `state`. Gated on `commerce.crm_lead_links.read`.
 
@@ -11740,6 +11768,7 @@ The caller names the lead and the customer; nothing is matched on a phone, e-mai
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 409    | `CRM_LEADS_UNAVAILABLE`, `CRM_EVIDENCE_NOT_VERIFIED` (with `details.reason`), `CRM_LEAD_ALREADY_LINKED`, `CRM_EVIDENCE_REUSED` or `CRM_CONVERSION_REFUSED` (with `details.reason`, a `crm_leads` outcome such as `version_conflict`, `not_open` or `already_converted`). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/crm-lead-links/{id}/reverse` — Issue #463 (ADR-0056). Reverse a confirmed lead-to-customer link: the CRM conversion is reversed through the port (a stamped reversal, never an edit of history) and the link becomes `reversed`, which is final. Gated on `commerce.crm_lead_links.approve` (a high-risk action) AND `crm_leads.conversions.approve`; audited at warning.
 
@@ -11764,6 +11793,7 @@ Meant for a link a consumer flagged `reversal_pending` because the order its con
 | 404    | Resource not found.                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 409    | `CRM_LEAD_LINK_ALREADY_REVERSED`, `CRM_LEADS_UNAVAILABLE`, `CRM_CONVERSION_NOT_FOUND` or `CRM_EVIDENCE_REUSED`. | [`ApiError`](#standard-error-envelope) |
 | 422    | `VALIDATION_ERROR` - the reversal request was rejected by `crm_leads` as invalid.                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.  | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/customer-subject-requests` — Issue #529 (ADR-0055 D3). The tenant's shopper data-subject requests, newest first, at most 100. Gated on `commerce.customer_subject_requests.read`.
 
@@ -11804,14 +11834,15 @@ Body `{ "decision": "approve" | "reject" }`. Approving runs the erasure in this 
 
 **Responses**
 
-| Status | Description                                                   | Schema                                 |
-| ------ | ------------------------------------------------------------- | -------------------------------------- |
-| 200    | The decided request.                                          | object                                 |
-| 400    | Validation error.                                             | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                   | [`ApiError`](#standard-error-envelope) |
-| 403    | `FORBIDDEN`, `STEP_UP_REQUIRED` or `SEPARATION_OF_DUTIES`.    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                           | [`ApiError`](#standard-error-envelope) |
-| 409    | `INVALID_STATE`, `ERASURE_REFUSED` or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The decided request.                                                                                           | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | `FORBIDDEN`, `STEP_UP_REQUIRED` or `SEPARATION_OF_DUTIES`.                                                     | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `INVALID_STATE`, `ERASURE_REFUSED` or `IDEMPOTENCY_CONFLICT`.                                                  | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/customers` — Admin customer list (Issue 29). Keyset-paginated, newest first. Gated on customers.read.
 
@@ -11867,13 +11898,14 @@ Body `{ "decision": "approve" | "reject" }`. Approving runs the erasure in this 
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Customer updated.           | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Customer updated.                                                                                              | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/customers/{id}/subject-erasure` — Issue #529 (ADR-0055 D2/D3). Request the erasure of a shopper's personal data. Erases nothing: records a request a second person approves. Gated on `commerce.customer_subject_requests.delete` (high-risk), a fresh step-up and an `Idempotency-Key`.
 
@@ -11893,14 +11925,15 @@ Runs the precondition check first. `202` records a `pending_approval` request; `
 
 **Responses**
 
-| Status | Description                                                            | Schema                                 |
-| ------ | ---------------------------------------------------------------------- | -------------------------------------- |
-| 202    | The pending request (or the same request, `replayed: true`).           | object                                 |
-| 400    | Validation error.                                                      | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                            | [`ApiError`](#standard-error-envelope) |
-| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                    | [`ApiError`](#standard-error-envelope) |
-| 409    | `ERASURE_REFUSED` (with `details.refusals`) or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 202    | The pending request (or the same request, `replayed: true`).                                                   | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | `FORBIDDEN` or `STEP_UP_REQUIRED`.                                                                             | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `ERASURE_REFUSED` (with `details.refusals`) or `IDEMPOTENCY_CONFLICT`.                                         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/customers/{id}/subject-export` — Issue #529 (ADR-0055 D3/D4). An administrator produces a shopper's data-subject export bundle on their behalf. Gated on `commerce.customer_subject_requests.export` (high-risk) and an `Idempotency-Key`.
 
@@ -11918,14 +11951,15 @@ The bundle is returned once with `Cache-Control: no-store` and never stored; the
 
 **Responses**
 
-| Status | Description                    | Schema                                 |
-| ------ | ------------------------------ | -------------------------------------- |
-| 200    | The request id and the bundle. | object                                 |
-| 400    | Validation error.              | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.    | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.            | [`ApiError`](#standard-error-envelope) |
-| 409    | `IDEMPOTENCY_REPLAYED`.        | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The request id and the bundle.                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `IDEMPOTENCY_REPLAYED`.                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/document-deliveries` — Issue #295 (ADR-0034). The delivery history of one receipt, invoice, quotation or work order, newest first. Gated on `commerce.document_deliveries.read`.
 
@@ -12041,6 +12075,7 @@ The document is a frozen snapshot of the order (seller, customer, lines, totals,
 | 403    | Access denied by RBAC/ABAC.                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `ORDER_NOT_FINAL`, `ORDER_NOT_PAID`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/documents/{id}` — Issue #286 (ADR-0029). One stored document with its immutable snapshot and content hash. Gated on `commerce.documents.read`.
 
@@ -12128,13 +12163,14 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 
 **Responses**
 
-| Status | Description                                | Schema                                 |
-| ------ | ------------------------------------------ | -------------------------------------- |
-| 200    | Entitlement revoked.                       | object                                 |
-| 401    | Missing or invalid session.                | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                        | [`ApiError`](#standard-error-envelope) |
-| 409    | This entitlement has already been revoked. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Entitlement revoked.                                                                                           | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | This entitlement has already been revoked.                                                                     | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expense-categories` — Issue #294 (ADR-0031). The tenant's expense categories, active first then by code (limit 200). Gated on `commerce.expense_categories.read` and the tenant's `expenses` feature (default OFF).
 
@@ -12165,13 +12201,14 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 
 **Responses**
 
-| Status | Description                                                                                            | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 201    | The new category.                                                                                      | object                                 |
-| 400    | `VALIDATION_ERROR`.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                            | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                            | [`ApiError`](#standard-error-envelope) |
-| 409    | `EXPENSE_CATEGORY_CODE_TAKEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The new category.                                                                                              | object                                 |
+| 400    | `VALIDATION_ERROR`.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | `EXPENSE_CATEGORY_CODE_TAKEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF).         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expense-categories/{id}` — Issue #294 (ADR-0031). One expense category. Gated on `commerce.expense_categories.read`. An unknown id and another tenant's id are the same 404.
 
@@ -12209,14 +12246,15 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 
 **Responses**
 
-| Status | Description                                                           | Schema                                 |
-| ------ | --------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The updated category.                                                 | object                                 |
-| 400    | `VALIDATION_ERROR`.                                                   | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                           | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                   | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The updated category.                                                                                          | object                                 |
+| 400    | `VALIDATION_ERROR`.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF).                                          | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expenses` — Issue #294 (ADR-0031). Expenses, keyset-paginated, newest first. Gated on `commerce.expenses.read` and the tenant's `expenses` feature (default OFF).
 
@@ -12269,6 +12307,7 @@ A draft touches no register and no cash-up; posting is `/expenses/{id}/post`. A 
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF), or the `register` feature for a drawer expense. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                            | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expenses/{id}` — Issue #294 (ADR-0031). One expense. Gated on `commerce.expenses.read`. An unknown id and another tenant's id are the same 404. A receipt is only ever a `hasReceipt` boolean here — read it through `/receipt-url`.
 
@@ -12316,6 +12355,7 @@ Only the draft's creator, or a supervisor (a caller who also holds `commerce.exp
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_NOT_DRAFT` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                            | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/expenses/{id}/cancel` — Issue #294 (ADR-0031). Discards a DRAFT expense (terminal `cancelled`). Gated on `commerce.expenses.update`; requires `Idempotency-Key`. Only the creator or a supervisor; a posted expense is reversed, never deleted.
 
@@ -12339,6 +12379,7 @@ Only the draft's creator, or a supervisor (a caller who also holds `commerce.exp
 | 403    | Access denied by RBAC/ABAC.                                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_NOT_DRAFT` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                          | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/expenses/{id}/decision` — Issue #294 (ADR-0031). Approves or rejects a `pending_approval` expense. Gated on `commerce.expense_postings.approve` (a high-risk verb); requires `Idempotency-Key`.
 
@@ -12366,6 +12407,7 @@ Segregation of duties: an expense cannot be approved by the person who created i
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_NOT_PENDING` (`details.status`), `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                         | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/expenses/{id}/post` — Issue #294 (ADR-0031). Submits a draft for posting. Gated on `commerce.expense_postings.create`; requires `Idempotency-Key`.
 
@@ -12391,6 +12433,7 @@ Within the tenant's `expenses.approvalThreshold` the expense is posted outright 
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_NOT_POSTABLE` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/expenses/{id}/receipt` — Issue #294 (ADR-0031). Attaches a PRIVATE receipt (a media-library object) to an expense. Gated on `commerce.expense_receipts.create`.
 
@@ -12417,6 +12460,7 @@ The object must exist in this tenant, be `visibility: private`, verified, and up
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_RECEIPT_NOT_ELIGIBLE`, `EXPENSE_RECEIPT_ALREADY_USED`, `EXPENSE_RECEIPT_ALREADY_ATTACHED`, `EXPENSE_NOT_ATTACHABLE` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                        | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expenses/{id}/receipt-url` — Issue #294 (ADR-0031). A short-lived presigned GET URL for the expense's PRIVATE receipt. Gated on `commerce.expense_receipts.read` — not implied by `commerce.expenses.read`.
 
@@ -12468,6 +12512,7 @@ A drawer-paid expense appends a `correction` cash-IN movement for the same amoun
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_NOT_REVERSIBLE` (`details.status`), `REGISTER_SESSION_REQUIRED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                            | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/expenses/export.csv` — Issue #294 (ADR-0031). The expenses of a date range as CSV. Gated on `commerce.expenses.export` — the high-risk `export` verb; reading expenses grants none.
 
@@ -12546,13 +12591,14 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                                                                                 | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Flash sale created.                                                                         | object                                 |
-| 400    | Validation error.                                                                           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                 | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                 | [`ApiError`](#standard-error-envelope) |
-| 409    | slug is already taken by a live flash sale in this tenant (FLASH_SALE_SLUG_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Flash sale created.                                                                                            | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | slug is already taken by a live flash sale in this tenant (FLASH_SALE_SLUG_ALREADY_EXISTS).                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/flash-sales/{id}` — Fetch one flash sale (Issue 26). Gated on flash_sales.read.
 
@@ -12589,14 +12635,15 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                                                                                 | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Flash sale updated.                                                                         | object                                 |
-| 400    | Validation error.                                                                           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                 | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                 | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                         | [`ApiError`](#standard-error-envelope) |
-| 409    | slug is already taken by a live flash sale in this tenant (FLASH_SALE_SLUG_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Flash sale updated.                                                                                            | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | slug is already taken by a live flash sale in this tenant (FLASH_SALE_SLUG_ALREADY_EXISTS).                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/flash-sales/{id}` — Soft-delete a flash sale (Issue 26). Gated on flash_sales.delete.
 
@@ -12611,12 +12658,13 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Flash sale soft-deleted.    | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Flash sale soft-deleted.                                                                                       | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/flash-sales/{id}/products` — List the product rows of one flash sale (Issue 26). Gated on flash_sales.read.
 
@@ -12661,6 +12709,7 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 | 403    | Access denied by RBAC/ABAC.                                                                                                                           | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 409    | The (product, variant) pair is already in this sale (FLASH_SALE_PRODUCT_ALREADY_EXISTS), or the sale is no longer editable (FLASH_SALE_NOT_EDITABLE). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                        | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/flash-sales/{id}/products/{productRowId}` — Change a flash-sale product row's sale price, quota or order (Issue 26). Gated on flash_sales.update.
 
@@ -12678,13 +12727,14 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                     | Schema                                 |
-| ------ | ------------------------------- | -------------------------------------- |
-| 200    | Flash-sale product row updated. | object                                 |
-| 400    | Validation error.               | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.     | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.             | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Flash-sale product row updated.                                                                                | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/flash-sales/{id}/products/{productRowId}` — Remove a product row from a flash sale (Issue 26). Gated on flash_sales.update.
 
@@ -12700,12 +12750,13 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Row removed.                | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Row removed.                                                                                                   | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/flash-sales/active` — Public read model (Issue 26) — every non-draft flash sale whose window has not ended, with its products and sale prices. Gated on flash_sales.read (the storefront's read-only build token).
 
@@ -12772,6 +12823,7 @@ Stores the cart's lines (`productId`, `variantId`, `quantity`), an optional cust
 | 403    | Access denied by RBAC/ABAC.                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `HELD_SALE_LIMIT` (`details.limit`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/held-sales/{id}/discard` — Issue #286 (ADR-0029). Throws a parked cart away. Gated on `commerce.held_sales.update`; requires `Idempotency-Key`.
 
@@ -12797,6 +12849,7 @@ Same ownership rule, idempotency and errors as `resume`; the cart is wiped and n
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 404    | An unknown id, another tenant's id AND another cashier's cart (unless the caller holds `commerce.held_sales.approve`) - one neutral answer.                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `HELD_SALE_EXPIRED` (the expiry is persisted), `HELD_SALE_NOT_HELD` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                    | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/held-sales/{id}/resume` — Issue #286 (ADR-0029). Resumes a parked cart. Gated on `commerce.held_sales.update`; requires `Idempotency-Key`.
 
@@ -12822,6 +12875,7 @@ Single-use: the cart's lines (and optional customer and notes) are returned once
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 404    | An unknown id, another tenant's id AND another cashier's cart (unless the caller holds `commerce.held_sales.approve`) - one neutral answer.                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `HELD_SALE_EXPIRED` (the expiry is persisted), `HELD_SALE_NOT_HELD` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                    | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/inventory` — Issue #282 (ADR-0038). Which stock authority the store runs on: `counter` or `ledger`, and the sales location the ledger is posted at. Gated on `commerce.inventory.read`.
 
@@ -12898,13 +12952,14 @@ The ledger is always the truth: only the cache is rewritten, and the body can ne
 
 **Responses**
 
-| Status | Description                                                       | Schema                                 |
-| ------ | ----------------------------------------------------------------- | -------------------------------------- |
-| 200    | The page that was scanned and how many units were repaired.       | object                                 |
-| 400    | Validation error.                                                 | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                       | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | `NOT_LEDGER_MODE` - the store still runs on the commerce counter. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The page that was scanned and how many units were repaired.                                                    | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | `NOT_LEDGER_MODE` - the store still runs on the commerce counter.                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/inventory/rollback` — Issue #282 (ADR-0038). Puts the stock authority back on the commerce counter. Gated on `commerce.inventory.configure` (high-risk).
 
@@ -12915,11 +12970,12 @@ No body. Waits for every in-flight stock write, then sets the mode to `counter`;
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Whether the mode changed.   | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Whether the mode changed.                                                                                      | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/accounts` — Issue #289 (ADR-0026). Keyset list of loyalty accounts (newest first) with the customer's name and masked phone; `customerId` narrows to one customer and `phone` is the counter lookup, which also returns a `customer` block (balance 0 for a customer with no account yet). Gated on `commerce.loyalty.read`; `409 FEATURE_DISABLED` when the tenant's `loyalty` feature is off.
 
@@ -12985,14 +13041,15 @@ Same key + same body replays the stored 201; same key + different body is `409 I
 
 **Responses**
 
-| Status | Description                                                   | Schema                                 |
-| ------ | ------------------------------------------------------------- | -------------------------------------- |
-| 201    | Adjustment recorded (or replayed).                            | object                                 |
-| 400    | Validation error.                                             | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                   | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                   | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                           | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED, WOULD_GO_NEGATIVE, or IDEMPOTENCY_CONFLICT. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Adjustment recorded (or replayed).                                                                             | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED, WOULD_GO_NEGATIVE, or IDEMPOTENCY_CONFLICT.                                                  | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/accounts/{customerId}/ledger` — Issue #289. The customer's append-only points history, newest first, keyset-paginated. Staff view: carries the actor and the reason that the customer-facing history omits. Gated on `commerce.loyalty.read`.
 
@@ -13036,14 +13093,15 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 
 **Responses**
 
-| Status | Description                                                                                               | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Points redeemed (or replayed).                                                                            | object                                 |
-| 400    | Validation error.                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                               | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                               | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED, INSUFFICIENT_POINTS (details carry `balance` and `requested`), or IDEMPOTENCY_CONFLICT. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Points redeemed (or replayed).                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED, INSUFFICIENT_POINTS (details carry `balance` and `requested`), or IDEMPOTENCY_CONFLICT.      | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/programs` — Issue #289. Every loyalty program VERSION, newest first. Gated on `commerce.loyalty.read`.
 
@@ -13076,6 +13134,7 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 | 403    | Access denied by RBAC/ABAC.                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | FEATURE_DISABLED (`loyalty`, or - when a segment is named - `loyaltySegments` or `segments`).                     | [`ApiError`](#standard-error-envelope) |
 | 422    | `SEGMENT_NOT_FOUND` (Issue #361) - the segment does not exist in this tenant, is retired, or has no such version. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.    | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/programs/{id}` — Issue #289. One program version. Gated on `commerce.loyalty.read`.
 
@@ -13123,6 +13182,7 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 | 404    | Resource not found.                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 409    | FEATURE_DISABLED (`loyalty`, or - when a segment is named - `loyaltySegments` or `segments`) or PROGRAM_NOT_EDITABLE. | [`ApiError`](#standard-error-envelope) |
 | 422    | `SEGMENT_NOT_FOUND` (Issue #361) - the segment does not exist in this tenant, is retired, or has no such version.     | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.        | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/loyalty/programs/{id}/activate` — Issue #289. Activate a draft version NOW: `effectiveFrom` = this instant, and the version open at that instant is closed (`effectiveTo` = this instant, `retired`) in the same transaction under a per-tenant lock. A high-risk `manage` action. A second call finds the version no longer a draft (`409 PROGRAM_NOT_DRAFT`).
 
@@ -13137,14 +13197,15 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 
 **Responses**
 
-| Status | Description                            | Schema                                 |
-| ------ | -------------------------------------- | -------------------------------------- |
-| 200    | Version activated.                     | object                                 |
-| 400    | Validation error.                      | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.            | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.            | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                    | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED or PROGRAM_NOT_DRAFT. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Version activated.                                                                                             | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED or PROGRAM_NOT_DRAFT.                                                                         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/loyalty/programs/{id}/retire` — Issue #289. End the open active version NOW. Orders paid afterwards earn nothing until another version is activated; points already earned are untouched. `409 PROGRAM_NOT_ACTIVE` for anything but the open active version.
 
@@ -13159,14 +13220,15 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 
 **Responses**
 
-| Status | Description                             | Schema                                 |
-| ------ | --------------------------------------- | -------------------------------------- |
-| 200    | Version retired.                        | object                                 |
-| 400    | Validation error.                       | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.             | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                     | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED or PROGRAM_NOT_ACTIVE. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Version retired.                                                                                               | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED or PROGRAM_NOT_ACTIVE.                                                                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/loyalty/reconcile` — Issue #289. Recompute every account's balance from the ledger and report drift (projection disagrees with the ledger) and ledger breaks (a row whose running `balanceAfter` is not the running sum). `repair: true` additionally rewrites each drifted account's PROJECTION — never the ledger — with one audit event per repair. Gated on `commerce.loyalty.manage` (a high-risk action) in both modes.
 
@@ -13177,13 +13239,14 @@ Records the points DEBIT only, with no order: it is the manual, out-of-band spen
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | The reconcile report.       | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED.           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The reconcile report.                                                                                          | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/redemption-settings` — Issue #363 (ADR-0043). The tenant's loyalty point value and cap, or `null` when none was ever set. Gated on `commerce.loyalty.read`.
 
@@ -13212,13 +13275,14 @@ A change affects only orders created afterwards: each redemption snapshots the r
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | The saved settings.         | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED.           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The saved settings.                                                                                            | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/loyalty/redemption-settings` — Issue #363 (ADR-0043). Remove the point value: points can no longer be spent until a new value is saved. Orders that already used points keep their discount. Gated on `commerce.loyalty.manage`.
 
@@ -13227,12 +13291,13 @@ A change affects only orders created afterwards: each redemption snapshots the r
 
 **Responses**
 
-| Status | Description                  | Schema                                 |
-| ------ | ---------------------------- | -------------------------------------- |
-| 200    | Whether a value was removed. | object                                 |
-| 401    | Missing or invalid session.  | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.  | [`ApiError`](#standard-error-envelope) |
-| 409    | FEATURE_DISABLED.            | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Whether a value was removed.                                                                                   | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | FEATURE_DISABLED.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/loyalty/summary` — Issue #289. Earned / redeemed / expired / reversed / net for a window plus the all-time outstanding points, every figure SUMMED FROM THE LEDGER by `kind` so no point is counted twice. Gated on `commerce.loyalty.read`.
 
@@ -13313,13 +13378,14 @@ A change affects only orders created afterwards: each redemption snapshots the r
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Reviewed.                   | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Reviewed.                                                                                                      | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` — Issue #113 (contract #106's D2). The order detail admin screen's "Cek status" action — a SCOPED, single-order reconcile (never the full `commerce:payments:reconcile` batch). Gated on `commerce.orders.update`; `Idempotency-Key` required.
 
@@ -13337,15 +13403,16 @@ Calls `provider.fetchStatus` for this order's most recent payment-gateway sessio
 
 **Responses**
 
-| Status | Description                                                                          | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------ | -------------------------------------- |
-| 200    | Checked (the session may or may not have changed status).                            | object                                 |
-| 400    | Validation error.                                                                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                  | [`ApiError`](#standard-error-envelope) |
-| 409    | NO_PAYMENT_SESSION — this order has no gateway payment session at all.               | [`ApiError`](#standard-error-envelope) |
-| 503    | GATEWAY_UNAVAILABLE — no payment-gateway provider is configured for this deployment. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Checked (the session may or may not have changed status).                                                      | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | NO_PAYMENT_SESSION — this order has no gateway payment session at all.                                         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
+| 503    | GATEWAY_UNAVAILABLE — no payment-gateway provider is configured for this deployment.                           | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/orders/{id}/payments` — Issue #285 (ADR-0025). The order's payment-allocation ledger: the derived settlement (total, paid, reversed, settled, outstanding, overpaid, cached payment status) and every ledger row, oldest first. Gated on `commerce.payments.read`. An unknown order and another tenant's order are the same 404.
 
@@ -13444,6 +13511,9 @@ The order row is locked for the write, so two concurrent final payments cannot o
 - **409**
   - Description: `IDEMPOTENCY_CONFLICT` (also a key reused against another order, or with a different amount), `REVERSAL_EXCEEDS_PAYMENT` (`details.reversible`), `PAYMENT_NOT_REVERSIBLE` (`details.reason`: `not_a_payment`, `not_succeeded`, `fully_reversed`; Issue #288: `stored_value_refund_not_allowed` — the program does not allow a refund back onto the card, there is no cash alternative — or `stored_value_account_unavailable` — the card is disabled, expired or gone), `REGISTER_SESSION_NOT_OPEN` (`details.status`) or `NOT_SESSION_CASHIER` for a `registerSessionId` that is not an open session of the caller. An unknown or other-tenant `registerSessionId` is `404`.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `GET /api/v1/commerce/orders/{id}/returns` — Issue #287 (ADR-0033). The returns and exchanges recorded against one order, with their lines, refund legs and compensations. Gated on `commerce.returns.read` and the tenant's `returns` feature.
 
@@ -13502,6 +13572,9 @@ Quantities are bounded by what remains eligible per order line, under the order-
 - **409**
   - Description: `ORDER_NOT_RETURNABLE`, `RETURN_QUANTITY_EXCEEDED` (details: `orderItemId`, `requested`, `remaining`), `SHIPPING_REFUND_EXCEEDED`, `EXCHANGE_ORDER_INVALID`, `REFUND_EXCEEDS_REFUNDABLE`, `REFUND_NOT_REFUNDABLE`, `PAYMENT_NOT_REVERSIBLE`, `REGISTER_SESSION_NOT_OPEN`, `NOT_SESSION_CASHIER`, `STORE_CREDIT_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `PATCH /api/v1/commerce/orders/{id}/status` — Admin status transition, enforced through the legal-transition table (Issue 29). Gated on orders.update.
 
@@ -13535,6 +13608,9 @@ Quantities are bounded by what remains eligible per order line, under the order-
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: `ILLEGAL_STATUS_TRANSITION` (the requested transition is not legal from the order's current status) or `PAYMENT_NOT_SETTLED` (Issue #285 — a manual `-> paid` for an order that HAS payment-allocation legs but whose ledger has not reached the order's release threshold; `details.outstanding` carries what is still owed. Record the payment with `POST /api/v1/commerce/orders/{id}/payments` and the order moves to `paid` by itself. An order with NO ledger leg at all is not refused: the call records one full-amount succeeded leg and releases the order).
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
   - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `GET /api/v1/commerce/orders/export.csv` — Admin CSV export of the most recent orders (Issue 29, bounded to ~2000 rows). Gated on orders.read.
@@ -13579,13 +13655,14 @@ Quantities are bounded by what remains eligible per order line, under the order-
 
 **Responses**
 
-| Status | Description                                                                                   | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Popup created.                                                                                | object                                 |
-| 400    | Validation error.                                                                             | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 409    | Another popup is already active — at most one active popup per tenant (POPUP_ALREADY_ACTIVE). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Popup created.                                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | Another popup is already active — at most one active popup per tenant (POPUP_ALREADY_ACTIVE).                  | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/popups/{id}` — Fetch one popup (Issue 26). Gated on popups.read.
 
@@ -13622,14 +13699,15 @@ Quantities are bounded by what remains eligible per order line, under the order-
 
 **Responses**
 
-| Status | Description                                                                                   | Schema                                 |
-| ------ | --------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Popup updated.                                                                                | object                                 |
-| 400    | Validation error.                                                                             | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                           | [`ApiError`](#standard-error-envelope) |
-| 409    | Another popup is already active — at most one active popup per tenant (POPUP_ALREADY_ACTIVE). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Popup updated.                                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | Another popup is already active — at most one active popup per tenant (POPUP_ALREADY_ACTIVE).                  | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/popups/{id}` — Soft-delete a popup (Issue 26). Gated on popups.delete.
 
@@ -13644,12 +13722,13 @@ Quantities are bounded by what remains eligible per order line, under the order-
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Popup soft-deleted.         | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Popup soft-deleted.                                                                                            | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/popups/active` — Public read model (Issue 26) — the single active popup inside its window, or null. Gated on popups.read.
 
@@ -13751,6 +13830,7 @@ The POS writes no reservation state: the transition is `BookingPort.checkIn` (id
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED` (`booking`, `pos` or `register`), `REGISTER_SESSION_REQUIRED`, `REGISTER_SESSION_CLOSING`, `NOT_SESSION_CASHIER` (audited as a warning), `INVALID_STATE`, `BALANCE_NOT_SETTLED`, `CHECK_IN_TOO_EARLY`, `IDEMPOTENCY_CONFLICT`, or another Booking refusal under its own code. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/pos/booking/reservations/{id}/check-out` — Issue #383 (ADR-0045 D19; controls C-35, C-36). Check a checked-in guest out at the till. `id` is Booking's reservation id. Gated on `commerce.booking_check_outs.create`, the tenant's `booking`, `pos` and `register` features and an `Idempotency-Key`; the register must have an open session whose current cashier is the caller.
 
@@ -13778,6 +13858,7 @@ The transition is `BookingPort.checkOut` (`checked_in` to `completed`; idempoten
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED` (`booking`, `pos` or `register`), `REGISTER_SESSION_REQUIRED`, `REGISTER_SESSION_CLOSING`, `NOT_SESSION_CASHIER` (audited as a warning), `INVALID_STATE`, `IDEMPOTENCY_CONFLICT`, or another Booking refusal under its own code. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/pos/orders` — Issue #116 (ADR-0017 D6). POS order history — the owner order-list summary plus `paymentMethod`/`cashierTenantUserId`, filtered `channel=pos`, with optional date/cashier filters. Gated on `commerce.orders.read`; `409 FEATURE_DISABLED` when the tenant's `pos` feature is off (#118).
 
@@ -13931,6 +14012,9 @@ The 201 carries `payments` (every ledger row — one per tender, for the receipt
 - **409**
   - Description: slug or sku is already taken by a live product in this tenant (PRODUCT_SLUG_ALREADY_EXISTS / PRODUCT_SKU_ALREADY_EXISTS). In `ledger` inventory mode (ADR-0038) a request that would CHANGE a stock count is refused with STOCK_MANAGED_BY_INVENTORY; sending the value the row already holds is accepted, and a create may only start at zero.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `GET /api/v1/commerce/products/{id}` — Fetch one product, with images[]/variants[] resolved.
 
@@ -13987,6 +14071,9 @@ There is no dedicated status-transition endpoint — status travels through this
 - **409**
   - Description: slug or sku is already taken by a live product in this tenant (PRODUCT_SLUG_ALREADY_EXISTS / PRODUCT_SKU_ALREADY_EXISTS). In `ledger` inventory mode (ADR-0038) a request that would CHANGE a stock count is refused with STOCK_MANAGED_BY_INVENTORY; sending the value the row already holds is accepted, and a create may only start at zero.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `DELETE /api/v1/commerce/products/{id}` — Soft-delete a product (audited).
 
@@ -14003,12 +14090,13 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Product soft-deleted.       | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Product soft-deleted.                                                                                          | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/products/{id}/attributes` — Issue #291. The product's FULL (admin) attribute set — product-level and per-variant values of every visible_admin definition — plus the applicable definitions. Gated on attributes.read, not products.read, so a storefront machine credential holding products.read cannot read back-office-only attributes.
 
@@ -14033,13 +14121,14 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                          | Schema                                 |
-| ------ | ------------------------------------ | -------------------------------------- |
-| 200    | The keys whose stored value changed. | object                                 |
-| 400    | Validation error.                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                  | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The keys whose stored value changed.                                                                           | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/products/{id}/deposit-policy` — Issue #378 (ADR-0045 D5, ADR-0041 D4). A product's deposit policy: the active policy, or null when the product is paid in full (there is no tenant default). Gated on `commerce.booking_deposit_policies.read` and the tenant's `booking` feature. An unknown id and another tenant's id are the same 404.
 
@@ -14079,14 +14168,15 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                                        | Schema                                 |
-| ------ | -------------------------------------------------- | -------------------------------------- |
-| 200    | The product's deposit policy after the write.      | object                                 |
-| 400    | Validation error.                                  | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                        | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                        | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` - the `booking` feature is off. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The product's deposit policy after the write.                                                                  | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` - the `booking` feature is off.                                                             | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/products/{id}/images` — Attach a media object to a product (Issue 23). Gated on products.update.
 
@@ -14103,13 +14193,14 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 201    | Product image created.      | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Product image created.                                                                                         | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/products/{id}/images/{imageId}` — Edit a product image's altText/sortOrder (Issue 23). mediaObjectId is immutable once attached.
 
@@ -14127,13 +14218,14 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Product image updated.      | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Product image updated.                                                                                         | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/products/{id}/images/{imageId}` — Soft-delete a product image (audited) (Issue 23).
 
@@ -14149,12 +14241,13 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Product image soft-deleted. | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Product image soft-deleted.                                                                                    | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PUT /api/v1/commerce/products/{id}/protected-media` — Link a product to the PRIVATE media object its entitlement gates (Issue #268, IRMbyDUS). Gated on products.update.
 
@@ -14176,13 +14269,14 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                                          | Schema                                 |
-| ------ | ---------------------------------------------------- | -------------------------------------- |
-| 200    | The link, created or updated.                        | object                                 |
-| 400    | Validation error.                                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                          | [`ApiError`](#standard-error-envelope) |
-| 409    | Idempotency-Key was reused with a different request. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The link, created or updated.                                                                                  | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | Idempotency-Key was reused with a different request.                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/products/{id}/protected-media` — Remove a product's protected-media link (Issue #268, IRMbyDUS). Gated on products.update. Idempotent.
 
@@ -14198,13 +14292,14 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                                                | Schema                                 |
-| ------ | ---------------------------------------------------------- | -------------------------------------- |
-| 200    | Unlinked (or already unlinked — same response either way). | object                                 |
-| 400    | Validation error.                                          | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                | [`ApiError`](#standard-error-envelope) |
-| 409    | Idempotency-Key was reused with a different request.       | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Unlinked (or already unlinked — same response either way).                                                     | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | Idempotency-Key was reused with a different request.                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/products/{id}/restore` — Restore a soft-deleted product (Issue 23).
 
@@ -14235,6 +14330,9 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: slug or sku is already taken by a live product in this tenant (PRODUCT_SLUG_ALREADY_EXISTS / PRODUCT_SKU_ALREADY_EXISTS). In `ledger` inventory mode (ADR-0038) a request that would CHANGE a stock count is refused with STOCK_MANAGED_BY_INVENTORY; sending the value the row already holds is accepted, and a create may only start at zero.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
   - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `POST /api/v1/commerce/products/{id}/variants` — Add a variant to a product (Issue 23). Gated on products.update.
@@ -14269,6 +14367,9 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: sku is already used by a live product or variant in this tenant (VARIANT_SKU_ALREADY_EXISTS). In `ledger` inventory mode (ADR-0038) a request that would CHANGE a stock count is refused with STOCK_MANAGED_BY_INVENTORY; sending the value the row already holds is accepted, and a create may only start at zero.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
   - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `PATCH /api/v1/commerce/products/{id}/variants/{variantId}` — Edit a product variant (Issue 23).
@@ -14305,6 +14406,9 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 - **409**
   - Description: sku is already used by a live product or variant in this tenant (VARIANT_SKU_ALREADY_EXISTS). In `ledger` inventory mode (ADR-0038) a request that would CHANGE a stock count is refused with STOCK_MANAGED_BY_INVENTORY; sending the value the row already holds is accepted, and a create may only start at zero.
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `DELETE /api/v1/commerce/products/{id}/variants/{variantId}` — Soft-delete a product variant (audited) (Issue 23).
 
@@ -14320,12 +14424,13 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                   | Schema                                 |
-| ------ | ----------------------------- | -------------------------------------- |
-| 200    | Product variant soft-deleted. | object                                 |
-| 401    | Missing or invalid session.   | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.   | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Product variant soft-deleted.                                                                                  | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PUT /api/v1/commerce/products/{id}/variants/{variantId}/attributes` — Issue #291. Variant-level twin of PUT /products/{id}/attributes, restricted to definitions whose appliesTo covers variants; the variant must belong to the product. Gated on products.update.
 
@@ -14336,13 +14441,14 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                          | Schema                                 |
-| ------ | ------------------------------------ | -------------------------------------- |
-| 200    | The keys whose stored value changed. | object                                 |
-| 400    | Validation error.                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                  | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The keys whose stored value changed.                                                                           | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/products/by-slug/{slug}` — Fetch one product by its URL slug (Issue 23) — the storefront's detail fetch.
 
@@ -14394,16 +14500,17 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                                                                                          | Schema                                 |
-| ------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The per-row report (dry-run), or the applied report with `batchId`.                                  | object                                 |
-| 400    | Validation error.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                          | [`ApiError`](#standard-error-envelope) |
-| 409    | IMPORT_FILE_MISMATCH, IMPORT_CONFLICT (details carry the report) or IDEMPOTENCY_CONFLICT.            | [`ApiError`](#standard-error-envelope) |
-| 413    | The body exceeds 5 MiB.                                                                              | [`ApiError`](#standard-error-envelope) |
-| 415    | The body is not text/csv.                                                                            | [`ApiError`](#standard-error-envelope) |
-| 422    | IMPORT_VALIDATION_FAILED — the file has errors; nothing was imported. `error.details` is the report. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The per-row report (dry-run), or the applied report with `batchId`.                                            | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | IMPORT_FILE_MISMATCH, IMPORT_CONFLICT (details carry the report) or IDEMPOTENCY_CONFLICT.                      | [`ApiError`](#standard-error-envelope) |
+| 413    | The body exceeds 5 MiB.                                                                                        | [`ApiError`](#standard-error-envelope) |
+| 415    | The body is not text/csv.                                                                                      | [`ApiError`](#standard-error-envelope) |
+| 422    | IMPORT_VALIDATION_FAILED — the file has errors; nothing was imported. `error.details` is the report.           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/quotations` — Issue #286 (ADR-0029). Lists quotations, newest first. Gated on `commerce.quotations.read`.
 
@@ -14453,6 +14560,7 @@ The lines are priced by the ordinary quote engine (self-pickup, the customer's t
 | 401    | Missing or invalid session.                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 409    | `CART_CHANGED` (`details.quote`: a line cannot be priced), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                       | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/quotations/{id}` — Issue #286 (ADR-0029). One quotation with every version. Gated on `commerce.quotations.read`.
 
@@ -14504,6 +14612,7 @@ Each version carries its lines, totals, validity, pricing context and content ha
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `QUOTATION_EXPIRED`, `QUOTATION_STATUS_CONFLICT` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/quotations/{id}/convert` — Issue #286 (ADR-0029). Converts an ACCEPTED quotation into a commerce order. Gated on `commerce.quotation_conversions.create` AND `commerce.pos_due.create`; requires `Idempotency-Key`.
 
@@ -14532,6 +14641,7 @@ The order is written by the ordinary POS order path (`channel: pos`, `allowDue`,
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
 | 409    | `QUOTATION_NOT_ACCEPTED` (`details.status`), `QUOTATION_PRICE_CHANGED` (`details.quotedTotal`, `details.currentTotal`), `CART_CHANGED`, `QUOTATION_CUSTOMER_INVALID`, `REGISTER_SESSION_REQUIRED`, `REGISTER_SESSION_CLOSING`, `NOT_SESSION_CASHIER`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/quotations/{id}/versions` — Issue #286 (ADR-0029). Adds a revised version. Gated on `commerce.quotations.create`; requires `Idempotency-Key`.
 
@@ -14559,6 +14669,7 @@ Re-prices the new lines and freezes them as version N+1 with their own validity;
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 409    | `QUOTATION_NOT_REVISABLE` (`details.status`), `CART_CHANGED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                          | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/register-sessions` — Issue #284 (ADR-0028). Register sessions, keyset-paginated, newest first. Gated on `commerce.register_sessions.read` and the `register` feature.
 
@@ -14609,6 +14720,7 @@ One ACTIVE (open/closing) session per register: a second open is `409 REGISTER_S
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_SESSION_ALREADY_OPEN`, `REGISTER_INACTIVE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/register-sessions/{id}` — Issue #284 (ADR-0028). One session with its cash-up report: opening float, sales, expected / counted / difference per tender, movements, close history and corrections. Gated on `commerce.register_sessions.read`.
 
@@ -14659,6 +14771,7 @@ The expected amount per tender is DERIVED (opening float + the session's stamped
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_SESSION_NOT_OPEN` (`details.status`), `NOT_SESSION_CASHIER`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                  | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/register-sessions/{id}/close-decision` — Issue #284 (ADR-0028). Approves or rejects a `closing` session's pending close request. Gated on `commerce.register_cash_ups.approve` (a high-risk verb); requires `Idempotency-Key`.
 
@@ -14696,6 +14809,9 @@ The expected amount per tender is DERIVED (opening float + the session's stamped
 - **409**
   - Description: `REGISTER_CLOSE_NOT_PENDING` (`details.status`), `SOD_MAKER_IS_CHECKER` (an approval by the user who requested the close, unless the tenant set `cashUp.allowSelfApproval`; rejecting your own count is allowed), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF).
   - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `POST /api/v1/commerce/register-sessions/{id}/corrections` — Issue #284 (ADR-0028). Posts a compensating correction to a CLOSED session. Gated on `commerce.register_corrections.approve` (a high-risk verb); requires `Idempotency-Key`.
 
@@ -14723,6 +14839,7 @@ A closed session is immutable: a correction adds signed per-tender `adjustment`s
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_SESSION_NOT_CLOSED` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                             | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/register-sessions/{id}/handover` — Issue #284 (ADR-0028). Hands the drawer to another cashier. Gated on `commerce.register_sessions.update`; requires `Idempotency-Key`.
 
@@ -14750,6 +14867,7 @@ Allowed for the session's CURRENT cashier, or for a supervisor holding `commerce
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_SESSION_NOT_OPEN`, `SAME_CASHIER`, `UNKNOWN_CASHIER`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                           | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/register-sessions/{id}/movements` — Issue #284 (ADR-0028). Records a cash drawer movement against an OPEN session. Gated on `commerce.register_sessions.update`; requires `Idempotency-Key`.
 
@@ -14777,6 +14895,7 @@ Append-only and cash only. `cash_in` is always `in`; `cash_out`, `safe_drop` and
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_SESSION_NOT_OPEN` (`details.status`), `NOT_SESSION_CASHIER`, `EXPENSE_REQUIRES_EXPENSE_RECORD` (an `expense` movement while the `expenses` feature is on), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/register-sessions/{id}/report.csv` — Issue #284 (ADR-0028). The session's cash-up as CSV: summary, per-tender expected/counted/difference, every movement and every correction. Gated on `commerce.register_sessions.export` (the platform's high-risk `export` verb).
 
@@ -14830,13 +14949,14 @@ One `section` column (`summary`, `tender`, `movement`, `correction`) keeps the w
 
 **Responses**
 
-| Status | Description                                                                                             | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | The new register.                                                                                       | object                                 |
-| 400    | `VALIDATION_ERROR`.                                                                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                             | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                             | [`ApiError`](#standard-error-envelope) |
-| 409    | `REGISTER_CODE_TAKEN` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The new register.                                                                                              | object                                 |
+| 400    | `VALIDATION_ERROR`.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | `REGISTER_CODE_TAKEN` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF).        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/registers/{id}` — Issue #284 (ADR-0028). One register. Gated on `commerce.registers.read`. An unknown id and another tenant's id are the same 404.
 
@@ -14882,6 +15002,7 @@ One `section` column (`summary`, `tender`, `movement`, `correction`) keeps the w
 | 403    | Access denied by RBAC/ABAC.                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 409    | `REGISTER_HAS_ACTIVE_SESSION` or `FEATURE_DISABLED` — the tenant's `register` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.  | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/returns` — Issue #287 (ADR-0033). The tenant's returns, newest first, keyset paged. Gated on `commerce.returns.read` and the tenant's `returns` feature.
 
@@ -14953,6 +15074,7 @@ An exchange is a return plus a SEPARATE new order created through the normal ord
 | 403    | Access denied by RBAC/ABAC.                                                                                           | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 409    | `NOT_AN_EXCHANGE`, `EXCHANGE_ALREADY_LINKED`, `EXCHANGE_ORDER_INVALID`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.        | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/returns/{id}/refunds` — Issue #287 (ADR-0033). Plans and creates the refund legs for the part of a return that has none yet. Gated on `commerce.refunds.create` and `commerce.payments.revoke` and the tenant's `returns` feature; requires `Idempotency-Key`.
 
@@ -14980,6 +15102,7 @@ Same `refund` object as on the return itself (the body may be that object direct
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
 | 409    | `NOTHING_TO_REFUND`, `REFUND_EXCEEDS_REFUNDABLE`, `REFUND_NOT_REFUNDABLE`, `PAYMENT_NOT_REVERSIBLE`, `REGISTER_SESSION_NOT_OPEN`, `NOT_SESSION_CASHIER`, `STORE_CREDIT_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/returns/{id}/refunds/{refundId}/execute` — Issue #287 (ADR-0033). Settles one still-open refund leg: a gateway leg is sent to the payment provider (with NO database transaction open), any other open leg is settled in the ledger. Gated on `commerce.refunds.create` and `commerce.payments.revoke` and the tenant's `returns` feature; requires `Idempotency-Key`.
 
@@ -15008,6 +15131,7 @@ The provider is given the refund leg's id as its idempotency key on EVERY attemp
 | 403    | Access denied by RBAC/ABAC.                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
 | 409    | `REFUND_NOT_REFUNDABLE`, `PAYMENT_NOT_REVERSIBLE`, `REGISTER_SESSION_NOT_OPEN`, `NOT_SESSION_CASHIER`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                       | [`ApiError`](#standard-error-envelope) |
 | 502    | `PROVIDER_REFUND_FAILED` - the provider did not complete it (`details.failureCode`); retry or settle offline.                                        | [`ApiError`](#standard-error-envelope) |
 | 503    | `GATEWAY_UNAVAILABLE` - no adapter that can refund is configured; settle offline.                                                                    | [`ApiError`](#standard-error-envelope) |
 
@@ -15030,14 +15154,15 @@ For a leg the provider refused or no adapter can make. The stated `reason` and t
 
 **Responses**
 
-| Status | Description                                                                                      | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 200    | The settled leg.                                                                                 | object                                 |
-| 400    | `VALIDATION_ERROR` or `IDEMPOTENCY_REQUIRED`.                                                    | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                      | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                      | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                              | [`ApiError`](#standard-error-envelope) |
-| 409    | `REFUND_NOT_REFUNDABLE`, `PAYMENT_NOT_REVERSIBLE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The settled leg.                                                                                               | object                                 |
+| 400    | `VALIDATION_ERROR` or `IDEMPOTENCY_REQUIRED`.                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `REFUND_NOT_REFUNDABLE`, `PAYMENT_NOT_REVERSIBLE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`.               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/returns/reconcile` — Issue #287 (ADR-0033). Read-only reconciliation of returns, refunds and the payment ledger. Gated on `commerce.refunds.read` and the tenant's `returns` feature.
 
@@ -15090,13 +15215,14 @@ Reports an over-returned line, a settled refund with no matching reversal, a ref
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Review moderated.           | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Review moderated.                                                                                              | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/reviews/{id}` — Admin soft delete of a review (Issue 29). Gated on reviews.delete.
 
@@ -15111,12 +15237,13 @@ Reports an over-returned line, a settled refund with no matching reversal, a ref
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Review deleted.             | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Review deleted.                                                                                                | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/segments` — Issue #360 (ADR-0042). CRM segments, keyset-paginated, newest first. Definitions only - never a customer. Gated on `commerce.segments.read` and the tenant's `segments` feature (default OFF).
 
@@ -15158,6 +15285,7 @@ The rule tree is validated against the closed vocabulary (PRD 6.1, owner answer 
 | 401    | Missing or invalid session.                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC.                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED` (the `segments` feature is off) or `SEGMENT_NAME_TAKEN` (a live segment already has this name, compared case-insensitively). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                  | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/segments/{id}` — Issue #360 (ADR-0042). One segment with its versions (rules only, newest first, at most 100). Gated on `commerce.segments.read`. An unknown id and another tenant's id are the same 404.
 
@@ -15203,6 +15331,7 @@ The rule tree is validated against the closed vocabulary (PRD 6.1, owner answer 
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 409    | `FEATURE_DISABLED`, `SEGMENT_VERSION_CONFLICT` (`details.latestVersion` is the current one - a stale tab or a double submit), `SEGMENT_RETIRED` or `SEGMENT_NAME_TAKEN`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                           | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/segments/{id}` — Issue #360 (ADR-0042). Retire a segment. Every version is KEPT so a past campaign or earn that recorded `(segment, version)` stays explainable (control C-29). Gated on `commerce.segments.delete` (high-risk).
 
@@ -15217,13 +15346,14 @@ The rule tree is validated against the closed vocabulary (PRD 6.1, owner answer 
 
 **Responses**
 
-| Status | Description                                                | Schema                                 |
-| ------ | ---------------------------------------------------------- | -------------------------------------- |
-| 200    | The retired segment, with all its versions.                | object                                 |
-| 401    | Missing or invalid session.                                | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                        | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` or `SEGMENT_RETIRED` (already retired). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The retired segment, with all its versions.                                                                    | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` or `SEGMENT_RETIRED` (already retired).                                                     | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/segments/{id}/export.csv` — Issue #360 (ADR-0042, control C-27). The members of a segment version as CSV. Gated on `commerce.segment_members.export` - the high-risk `export` verb; reading members grants none - AND `commerce.customers.read`. Issue #390: a version whose rules read a booking-derived field also needs `commerce.booking_reservation_links.read` (403).
 
@@ -15353,12 +15483,13 @@ Read-only and bounded (control C-26): at most 2 concurrent evaluations per tenan
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 201    | Slider created.             | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Slider created.                                                                                                | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/sliders/{id}` — Fetch one slider (Issue 26). Gated on sliders.read.
 
@@ -15395,13 +15526,14 @@ Read-only and bounded (control C-26): at most 2 concurrent evaluations per tenan
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Slider updated.             | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Slider updated.                                                                                                | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/sliders/{id}` — Soft-delete a slider (Issue 26). Gated on sliders.delete.
 
@@ -15416,12 +15548,13 @@ Read-only and bounded (control C-26): at most 2 concurrent evaluations per tenan
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Slider soft-deleted.        | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Slider soft-deleted.                                                                                           | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/sliders/active` — Public read model (Issue 26) — active sliders inside their optional window, ordered by sortOrder, with the media object resolved to a public URL. Gated on sliders.read.
 
@@ -15464,6 +15597,7 @@ Read-only and bounded (control C-26): at most 2 concurrent evaluations per tenan
 | 400    | Validation error.                                                                                                                               | [`ApiError`](#standard-error-envelope) |
 | 401    | Missing or invalid session.                                                                                                                     | [`ApiError`](#standard-error-envelope) |
 | 403    | `FORBIDDEN`, or `STEP_UP_REQUIRED` (the body turns `checkinRequiresSettlement` from true to false without a fresh step-up; nothing is written). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                  | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/store-settings` — Reset the tenant's store settings to the defaults (Issue 26). Gated on settings.update. Stamps deleted_at rather than removing the singleton row; the next PUT clears it. Idempotent.
 
@@ -15472,11 +15606,12 @@ Read-only and bounded (control C-26): at most 2 concurrent evaluations per tenan
 
 **Responses**
 
-| Status | Description                                  | Schema                                 |
-| ------ | -------------------------------------------- | -------------------------------------- |
-| 200    | Settings reset (or already at the defaults). | object                                 |
-| 401    | Missing or invalid session.                  | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                  | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Settings reset (or already at the defaults).                                                                   | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/store-settings/public` — Public read model (Issue 26) — the subset a storefront may publish. Never carries a bank account number, account holder, or QRIS payload; manual-bank lists bank NAMES only. Gated on settings.read.
 
@@ -15543,6 +15678,7 @@ Generates a CSPRNG code (20 characters from an unambiguous 32-symbol alphabet = 
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 409    | `STORED_VALUE_PROGRAM_DISABLED`, `STORED_VALUE_BALANCE_CEILING` (`details.ceiling`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                   | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/stored-value/accounts/{id}` — Issue #288 (ADR-0030). One account. Gated on `commerce.stored_value.read` and the tenant's `storedValue` feature.
 
@@ -15593,6 +15729,7 @@ The ledger is append-only: this is a NEW `adjust` entry, never an edit. A downwa
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 409    | `STORED_VALUE_INSUFFICIENT`, `STORED_VALUE_ACCOUNT_EXPIRED`, `STORED_VALUE_ACCOUNT_UNAVAILABLE`, `STORED_VALUE_BALANCE_CEILING`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                               | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/stored-value/accounts/{id}/ledger` — Issue #288 (ADR-0030). An account's append-only history, newest first. Gated on `commerce.stored_value.read` and the tenant's `storedValue` feature.
 
@@ -15645,6 +15782,7 @@ A replay returns the original entry and never loads twice. Refused when the prog
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 409    | `STORED_VALUE_PROGRAM_DISABLED`, `STORED_VALUE_ACCOUNT_EXPIRED`, `STORED_VALUE_ACCOUNT_UNAVAILABLE`, `STORED_VALUE_BALANCE_CEILING`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/stored-value/accounts/{id}/status` — Issue #288 (ADR-0030). Disables or re-enables an account. Gated on `commerce.stored_value.update` and the tenant's `storedValue` feature; requires `Idempotency-Key`.
 
@@ -15672,6 +15810,7 @@ A disabled account refuses every redemption and refund but keeps its balance (st
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 409    | `STORED_VALUE_STATUS_UNCHANGED`, `STORED_VALUE_ACCOUNT_EXPIRED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                               | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/stored-value/expire` — Issue #288 (ADR-0030). Releases the balance of every lapsed account. Gated on `commerce.stored_value.update` and the tenant's `storedValue` feature.
 
@@ -15682,12 +15821,13 @@ One `expire` ledger entry per account past its expiry, bounded to one batch (`mo
 
 **Responses**
 
-| Status | Description                                                                       | Schema                                 |
-| ------ | --------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | What the run released.                                                            | object                                 |
-| 401    | Missing or invalid session.                                                       | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | What the run released.                                                                                         | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF).                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/stored-value/programs` — Issue #288 (ADR-0030). The tenant's gift-card and store-credit program configuration. Gated on `commerce.stored_value_programs.read` and the tenant's `storedValue` feature.
 
@@ -15722,8 +15862,15 @@ A PUT by nature (the same body leaves the same row), so it takes no `Idempotency
 
 **Responses**
 
-| Status | Description | Schema |
-| ------ | ----------- | ------ |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The saved program.                                                                                             | object                                 |
+| 400    | `VALIDATION_ERROR`.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF).                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/stored-value/reconcile` — Issue #288 (ADR-0030). Compares every account's projected balance with its ledger, the ledger with itself and every redemption with its payment leg. `repair: false` needs `commerce.stored_value.read`; `repair: true` also needs `commerce.stored_value_reconcile.approve`.
 
@@ -15736,13 +15883,14 @@ Read-only by default. `repair: true` rebuilds ONLY the `balance` and `version` o
 
 **Responses**
 
-| Status | Description                                                                       | Schema                                 |
-| ------ | --------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The findings.                                                                     | object                                 |
-| 400    | `VALIDATION_ERROR`.                                                               | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                       | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The findings.                                                                                                  | object                                 |
+| 400    | `VALIDATION_ERROR`.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | `FEATURE_DISABLED` — the tenant's `storedValue` feature is off (it defaults OFF).                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/privacy/erasure` — Issue #529 (ADR-0055 D2/D3). The shopper's own erasure: anonymise the identity, delete personal rows, retain the ledgers, revoke every session.
 
@@ -16287,12 +16435,13 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 201    | Testimonial created.        | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Testimonial created.                                                                                           | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/testimonials/{id}` — Fetch one testimonial (Issue 26). Gated on testimonials.read.
 
@@ -16329,13 +16478,14 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Testimonial updated.        | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Testimonial updated.                                                                                           | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/testimonials/{id}` — Soft-delete a testimonial (Issue 26). Gated on testimonials.delete.
 
@@ -16350,12 +16500,13 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Testimonial soft-deleted.   | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Testimonial soft-deleted.                                                                                      | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/testimonials/active` — Public read model (Issue 26) — active testimonials ordered by sortOrder, avatar resolved to a public URL. Gated on testimonials.read.
 
@@ -16399,13 +16550,14 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                                                                           | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Voucher created.                                                                      | object                                 |
-| 400    | Validation error.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                           | [`ApiError`](#standard-error-envelope) |
-| 409    | code is already taken by a live voucher in this tenant (VOUCHER_CODE_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Voucher created.                                                                                               | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 409    | code is already taken by a live voucher in this tenant (VOUCHER_CODE_ALREADY_EXISTS).                          | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/vouchers/{id}` — Fetch one voucher (Issue 26). Gated on vouchers.read.
 
@@ -16442,14 +16594,15 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                                                                           | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Voucher updated.                                                                      | object                                 |
-| 400    | Validation error.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                           | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 409    | code is already taken by a live voucher in this tenant (VOUCHER_CODE_ALREADY_EXISTS). | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Voucher updated.                                                                                               | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | code is already taken by a live voucher in this tenant (VOUCHER_CODE_ALREADY_EXISTS).                          | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/vouchers/{id}` — Soft-delete a voucher (Issue 26). Gated on vouchers.delete.
 
@@ -16464,12 +16617,13 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Voucher soft-deleted.       | object                                 |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Voucher soft-deleted.                                                                                          | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/vouchers/public` — Public read model (Issue 26) — vouchers marked isPublic, inside their window, with quota remaining. Gated on vouchers.read.
 
@@ -16495,12 +16649,13 @@ Arithmetic is exact (integer cents) — a percentage discount is capped by maxDi
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | The evaluation.             | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The evaluation.                                                                                                | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/webhook-endpoints` — Issue #106 (ADR-0017 D2/D3; implemented by #110). Staff list of this tenant's inbound webhook endpoints — the token itself is NEVER re-shown after creation. Gated on `commerce.webhook_endpoints.update`.
 
@@ -16524,12 +16679,13 @@ Arithmetic is exact (integer cents) — a percentage discount is capped by maxDi
 
 **Responses**
 
-| Status | Description                                           | Schema                                 |
-| ------ | ----------------------------------------------------- | -------------------------------------- |
-| 201    | Endpoint created; `data.token` is shown exactly once. | object                                 |
-| 400    | Validation error.                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Endpoint created; `data.token` is shown exactly once.                                                          | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/webhook-endpoints/{id}` — Issue #106 (ADR-0017 D2/D3; implemented by #110). Revoke a webhook endpoint token — the fastest available rotation path if a URL leaks. Gated on `commerce.webhook_endpoints.update`.
 
@@ -16544,12 +16700,13 @@ Arithmetic is exact (integer cents) — a percentage discount is capped by maxDi
 
 **Responses**
 
-| Status | Description                                                                                     | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Revoked. Idempotent — revoking an already-revoked endpoint still answers 200 with the same row. | object                                 |
-| 401    | Missing or invalid session.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                             | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Revoked. Idempotent — revoking an already-revoked endpoint still answers 200 with the same row.                | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/webhooks/{provider}/{endpointToken}` — Issue #113 (contract #106's D2/D3). Public inbound payment-gateway callback. Tenant resolved from `endpointToken` via the SECURITY DEFINER `awcms_resolve_commerce_webhook_endpoint`; the provider's own signature (`verifyWebhook`) is verified timing-safe before anything else happens.
 
@@ -16625,6 +16782,7 @@ Optionally from an ACCEPTED (or converted) quotation - the accepted version beco
 | 401    | Missing or invalid session.                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC.                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 409    | `QUOTATION_NOT_ACCEPTED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                      | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/work-orders/{id}` — Issue #286 (ADR-0029). One work order with its append-only status history. Gated on `commerce.work_orders.read`.
 
@@ -16675,6 +16833,7 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 | 403    | Access denied by RBAC/ABAC.                                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `WORK_ORDER_TRANSITION_ILLEGAL` (`details.from`, `details.to`), `WORK_ORDER_CLOSED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/reports/commerce/booking-pipeline` — Issue #389 (ADR-0045 amendment note; metrics spec sections 4.3 and 8.2). The booking hold pipeline AS OF NOW: the holds the booking adapter is waiting to see paid (an active reservation link on an order still `pending_payment`, not yet expired), with the held units (resource-nights for a stay product, one per slot), their value (the order totals), the age of the oldest hold and the soonest expiry. Held space is neither occupancy nor revenue. A live, read-only, tenant-scoped query over the adapter's link table and the order - a hold is a current state, not an event sum - so it is as fresh as the database. Counts and money only. While the tenant's `booking` feature is OFF the answer is `200` with `enabled: false`. Gated on `reporting.dashboard.read`.
 
@@ -17770,13 +17929,14 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                          | Schema                                 |
-| ------ | ---------------------------------------------------- | -------------------------------------- |
-| 200    | Approved.                                            | object                                 |
-| 401    | Missing or invalid session.                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                  | [`ApiError`](#standard-error-envelope) |
-| 409    | COMMISSION_NOT_APPROVABLE — not in `pending` status. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Approved.                                                                                                      | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | COMMISSION_NOT_APPROVABLE — not in `pending` status.                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/affiliate-commissions/{id}/pay` — Issue #86 (design only). Staff marks an approved commission paid. Gated on `commerce.affiliate_commissions.update`.
 
@@ -17792,13 +17952,14 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                        | Schema                                 |
-| ------ | -------------------------------------------------- | -------------------------------------- |
-| 200    | Paid.                                              | object                                 |
-| 401    | Missing or invalid session.                        | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                        | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                | [`ApiError`](#standard-error-envelope) |
-| 409    | COMMISSION_NOT_PAYABLE — not in `approved` status. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Paid.                                                                                                          | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | COMMISSION_NOT_PAYABLE — not in `approved` status.                                                             | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/affiliate-commissions/{id}/void` — Issue #86 (design only). Staff voids a commission (e.g. the order was refunded). Gated on `commerce.affiliate_commissions.update`.
 
@@ -17814,13 +17975,14 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                          | Schema                                 |
-| ------ | ---------------------------------------------------- | -------------------------------------- |
-| 200    | Voided.                                              | object                                 |
-| 401    | Missing or invalid session.                          | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                          | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                  | [`ApiError`](#standard-error-envelope) |
-| 409    | COMMISSION_ALREADY_FINAL — already `paid` or `void`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Voided.                                                                                                        | object                                 |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | COMMISSION_ALREADY_FINAL — already `paid` or `void`.                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/affiliates` — Issue #92 (contract #86 D5). Staff list of affiliates, keyset-paginated. Gated on `commerce.affiliates.read`.
 
@@ -17856,13 +18018,14 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                 | Schema                                 |
-| ------ | --------------------------- | -------------------------------------- |
-| 200    | Updated.                    | object                                 |
-| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Updated.                                                                                                       | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ## Commerce Customer Push
 
@@ -18068,6 +18231,7 @@ A tenant is in exactly one mode at a time (ADR-0133 section 6). Under the exclus
 | 401    | Missing or invalid session.                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied, or `STEP_UP_REQUIRED` (the session has no recent second-factor proof), or a segregation-of-duties conflict.                                               | [`ApiError`](#standard-error-envelope) |
 | 409    | Refused: `MODE_CHANGED`, `DRAIN_PENDING`, `TARGET_CHANNEL_UNAVAILABLE`, `WARNINGS_NOT_ACKNOWLEDGED` (`error.details` is the evidence record), or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                           | [`ApiError`](#standard-error-envelope) |
 
 ## OMES Control Center
 

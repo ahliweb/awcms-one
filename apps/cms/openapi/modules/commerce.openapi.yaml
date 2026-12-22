@@ -122,6 +122,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/categories/{id}:
     get:
       operationId: getCommerceCategory
@@ -210,6 +212,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceCategory
       tags:
@@ -251,6 +255,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/categories/{id}/restore:
     post:
       operationId: restoreCommerceCategory
@@ -291,6 +297,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products:
     get:
       operationId: listCommerceProducts
@@ -422,6 +430,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/attributes:
     get:
       operationId: listCommerceAttributeDefinitions
@@ -488,6 +498,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/attributes/{id}:
     parameters:
       - name: id
@@ -560,6 +572,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceAttributeDefinition
       tags:
@@ -588,6 +602,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/attributes:
     parameters:
       - name: id
@@ -674,6 +690,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/variants/{variantId}/attributes:
     parameters:
       - name: id
@@ -726,6 +744,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/export.csv:
     get:
       operationId: exportCommerceProductsCsv
@@ -827,6 +847,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/by-slug/{slug}:
     get:
       operationId: getCommerceProductBySlug
@@ -939,6 +961,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceProduct
       tags:
@@ -980,6 +1004,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/restore:
     post:
       operationId: restoreCommerceProduct
@@ -1020,6 +1046,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/protected-media:
     put:
       operationId: setCommerceProductProtectedMedia
@@ -1091,6 +1119,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: clearCommerceProductProtectedMedia
       tags:
@@ -1135,6 +1165,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/images:
     post:
       operationId: createCommerceProductImage
@@ -1189,6 +1221,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/images/{imageId}:
     patch:
       operationId: updateCommerceProductImage
@@ -1242,6 +1276,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceProductImage
       tags:
@@ -1288,6 +1324,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/variants:
     post:
       operationId: createCommerceProductVariant
@@ -1335,6 +1373,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/products/{id}/variants/{variantId}:
     patch:
       operationId: updateCommerceProductVariant
@@ -1388,6 +1428,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceProductVariant
       tags:
@@ -1434,6 +1476,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/flash-sales:
     get:
       operationId: listCommerceFlashSales
@@ -1512,6 +1556,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/flash-sales/{id}:
     get:
       operationId: getCommerceFlashSale
@@ -1591,6 +1637,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceFlashSale
       tags:
@@ -1631,6 +1679,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/flash-sales/active:
     get:
       operationId: listActiveCommerceFlashSales
@@ -1739,6 +1789,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/flash-sales/{id}/products/{productRowId}:
     patch:
       operationId: updateCommerceFlashSaleProduct
@@ -1786,6 +1838,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceFlashSaleProduct
       tags:
@@ -1832,6 +1886,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/vouchers:
     get:
       operationId: listCommerceVouchers
@@ -1910,6 +1966,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/vouchers/{id}:
     get:
       operationId: getCommerceVoucher
@@ -1989,6 +2047,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceVoucher
       tags:
@@ -2029,6 +2089,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/vouchers/public:
     get:
       operationId: listPublicCommerceVouchers
@@ -2101,6 +2163,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/sliders:
     get:
       operationId: listCommerceSliders
@@ -2173,6 +2237,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/sliders/{id}:
     get:
       operationId: getCommerceSlider
@@ -2246,6 +2312,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceSlider
       tags:
@@ -2286,6 +2354,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/sliders/active:
     get:
       operationId: listActiveCommerceSliders
@@ -2384,6 +2454,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/testimonials/{id}:
     get:
       operationId: getCommerceTestimonial
@@ -2457,6 +2529,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceTestimonial
       tags:
@@ -2497,6 +2571,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/testimonials/active:
     get:
       operationId: listActiveCommerceTestimonials
@@ -2601,6 +2677,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/popups/{id}:
     get:
       operationId: getCommercePopup
@@ -2680,6 +2758,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommercePopup
       tags:
@@ -2720,6 +2800,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/popups/active:
     get:
       operationId: getActiveCommercePopup
@@ -2805,6 +2887,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: resetCommerceStoreSettings
       tags:
@@ -2836,6 +2920,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/shipping/destinations:
     get:
       operationId: searchCommerceShippingDestinations
@@ -3085,6 +3171,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/entitlements:
     get:
       operationId: listCommerceEntitlements
@@ -3190,6 +3278,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/accounts:
     get:
       operationId: listCommerceLoyaltyAccounts
@@ -3385,6 +3475,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/accounts/{customerId}/ledger:
     get:
       operationId: listCommerceLoyaltyLedger
@@ -3521,6 +3613,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/programs:
     get:
       operationId: listCommerceLoyaltyPrograms
@@ -3599,6 +3693,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/programs/{id}:
     get:
       operationId: getCommerceLoyaltyProgram
@@ -3720,6 +3816,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/programs/{id}/activate:
     post:
       operationId: activateCommerceLoyaltyProgram
@@ -3767,6 +3865,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/programs/{id}/retire:
     post:
       operationId: retireCommerceLoyaltyProgram
@@ -3808,6 +3908,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/redemption-settings:
     get:
       operationId: getCommerceLoyaltyRedemptionSettings
@@ -3900,6 +4002,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceLoyaltyRedemptionSettings
       tags:
@@ -3932,6 +4036,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/commission/settings:
     get:
       operationId: getCommerceCommissionSettings
@@ -4038,6 +4144,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/commission/staff-links:
     get:
       operationId: listCommerceCommissionStaffLinks
@@ -4130,6 +4238,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/commission/staff-links/{id}/retire:
     post:
       operationId: retireCommerceCommissionStaffLink
@@ -4173,6 +4283,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/crm-lead-links:
     get:
       operationId: listCommerceCrmLeadLinks
@@ -4321,6 +4433,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/crm-lead-links/{id}/reverse:
     post:
       operationId: reverseCommerceCrmLeadLink
@@ -4372,6 +4486,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/reconcile:
     post:
       operationId: reconcileCommerceLoyalty
@@ -4414,6 +4530,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/loyalty/summary:
     get:
       operationId: getCommerceLoyaltySummary
@@ -4509,6 +4627,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           description: GATEWAY_UNAVAILABLE — no payment-gateway provider is configured for this deployment.
           content:
@@ -4573,6 +4693,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   # --- Issue #285 (ADR-0025) — payment-allocation ledger. ----------------------
   /api/v1/commerce/orders/{id}/payments:
     get:
@@ -4811,6 +4933,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/registers:
     get:
       operationId: listCommerceRegisters
@@ -4912,6 +5036,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/registers/{id}:
     get:
       operationId: getCommerceRegister
@@ -5012,6 +5138,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions:
     get:
       operationId: listCommerceRegisterSessions
@@ -5148,6 +5276,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}:
     get:
       operationId: getCommerceRegisterSession
@@ -5287,6 +5417,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}/handover:
     post:
       operationId: handOverCommerceRegisterSession
@@ -5357,6 +5489,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}/close:
     post:
       operationId: closeCommerceRegisterSession
@@ -5437,6 +5571,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}/close-decision:
     post:
       operationId: decideCommerceRegisterClose
@@ -5507,6 +5643,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}/corrections:
     post:
       operationId: correctCommerceRegisterSession
@@ -5597,6 +5735,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/register-sessions/{id}/report.csv:
     get:
       operationId: exportCommerceRegisterSessionCsv
@@ -5757,6 +5897,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/reviews:
     get:
       operationId: listCommerceReviews
@@ -5853,6 +5995,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceReview
       tags:
@@ -5888,6 +6032,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/cart/quote:
     post:
       operationId: quoteCommerceStorefrontCart
@@ -8464,6 +8610,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/affiliates:
     get:
       operationId: listCommerceAffiliates
@@ -8552,6 +8700,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/affiliate-commissions:
     get:
       operationId: listCommerceAffiliateCommissions
@@ -8640,6 +8790,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/affiliate-commissions/{id}/pay:
     post:
       operationId: payCommerceAffiliateCommission
@@ -8680,6 +8832,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/affiliate-commissions/{id}/void:
     post:
       operationId: voidCommerceAffiliateCommission
@@ -8720,6 +8874,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   # --- Issue #116 (ADR-0017 D6) — POS counter sales. ------------------------
   /api/v1/commerce/pos/orders:
     get:
@@ -9186,6 +9342,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/conversations/{id}/messages:
     post:
       operationId: createCommerceConversationMessage
@@ -9244,6 +9402,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/campaigns:
     get:
       operationId: listCommerceCampaigns
@@ -9364,6 +9524,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/campaigns/{id}:
     get:
       operationId: getCommerceCampaign
@@ -9460,6 +9622,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/campaigns/{id}/preview:
     post:
       operationId: previewCommerceCampaign
@@ -9636,6 +9800,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/webhook-endpoints:
     get:
       operationId: listCommerceWebhookEndpoints
@@ -9712,6 +9878,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/webhook-endpoints/{id}:
     delete:
       operationId: deleteCommerceWebhookEndpoint
@@ -9748,6 +9916,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/webhooks/{provider}/{endpointToken}:
     post:
       operationId: receiveCommercePaymentWebhook
@@ -10930,6 +11100,7 @@ paths:
                   type: string
                   nullable: true
                   description: "`numeric(14,2)` string, > 0; `null` = no ceiling. Does not apply to a refund."
+      responses:
         "200":
           description: The saved program.
           content:
@@ -10961,6 +11132,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/accounts:
     get:
       operationId: listCommerceStoredValueAccounts
@@ -11127,6 +11300,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/accounts/{id}:
     get:
       operationId: getCommerceStoredValueAccount
@@ -11298,6 +11473,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/accounts/{id}/adjust:
     post:
       operationId: adjustCommerceStoredValueAccount
@@ -11368,6 +11545,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/accounts/{id}/status:
     post:
       operationId: changeCommerceStoredValueAccountStatus
@@ -11438,6 +11617,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/expire:
     post:
       operationId: sweepCommerceStoredValueExpiry
@@ -11483,6 +11664,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/stored-value/reconcile:
     post:
       operationId: reconcileCommerceStoredValue
@@ -11535,6 +11718,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/reports/commerce/stored-value:
     get:
       operationId: getCommerceStoredValueReport
@@ -11749,6 +11934,8 @@ paths:
         "409":
           description: "`HELD_SALE_LIMIT` (`details.limit`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/held-sales/{id}/resume:
     post:
       operationId: resumeCommerceHeldSale
@@ -11790,6 +11977,8 @@ paths:
         "409":
           description: "`HELD_SALE_EXPIRED` (the expiry is persisted), `HELD_SALE_NOT_HELD` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/held-sales/{id}/discard:
     post:
       operationId: discardCommerceHeldSale
@@ -11825,6 +12014,8 @@ paths:
         "409":
           description: "`HELD_SALE_EXPIRED` (the expiry is persisted), `HELD_SALE_NOT_HELD` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/quotations:
     get:
       operationId: listCommerceQuotations
@@ -11936,6 +12127,8 @@ paths:
         "409":
           description: "`CART_CHANGED` (`details.quote`: a line cannot be priced), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/quotations/{id}:
     get:
       operationId: getCommerceQuotation
@@ -12015,6 +12208,8 @@ paths:
         "409":
           description: "`QUOTATION_NOT_REVISABLE` (`details.status`), `CART_CHANGED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/quotations/{id}/actions/{action}:
     post:
       operationId: applyCommerceQuotationAction
@@ -12069,6 +12264,8 @@ paths:
         "409":
           description: "`QUOTATION_EXPIRED`, `QUOTATION_STATUS_CONFLICT` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/quotations/{id}/convert:
     post:
       operationId: convertCommerceQuotation
@@ -12129,6 +12326,8 @@ paths:
         "409":
           description: "`QUOTATION_NOT_ACCEPTED` (`details.status`), `QUOTATION_PRICE_CHANGED` (`details.quotedTotal`, `details.currentTotal`), `CART_CHANGED`, `QUOTATION_CUSTOMER_INVALID`, `REGISTER_SESSION_REQUIRED`, `REGISTER_SESSION_CLOSING`, `NOT_SESSION_CASHIER`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/work-orders:
     get:
       operationId: listCommerceWorkOrders
@@ -12259,6 +12458,8 @@ paths:
         "409":
           description: "`QUOTATION_NOT_ACCEPTED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/work-orders/{id}:
     get:
       operationId: getCommerceWorkOrder
@@ -12356,6 +12557,8 @@ paths:
         "409":
           description: "`WORK_ORDER_TRANSITION_ILLEGAL` (`details.from`, `details.to`), `WORK_ORDER_CLOSED`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/documents:
     get:
       operationId: listCommerceDocuments
@@ -12469,6 +12672,8 @@ paths:
         "409":
           description: "`ORDER_NOT_FINAL`, `ORDER_NOT_PAID`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF)."
           content: *id001
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/documents/{id}:
     get:
       operationId: getCommerceDocument
@@ -12648,6 +12853,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expense-categories/{id}:
     get:
       operationId: getCommerceExpenseCategory
@@ -12743,6 +12950,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses:
     get:
       operationId: listCommerceExpenses
@@ -12918,6 +13127,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}:
     get:
       operationId: getCommerceExpense
@@ -13043,6 +13254,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/post:
     post:
       operationId: postCommerceExpense
@@ -13100,6 +13313,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/decision:
     post:
       operationId: decideCommerceExpense
@@ -13172,6 +13387,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/reverse:
     post:
       operationId: reverseCommerceExpense
@@ -13238,6 +13455,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/cancel:
     post:
       operationId: cancelCommerceExpense
@@ -13284,6 +13503,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/receipt:
     post:
       operationId: attachCommerceExpenseReceipt
@@ -13350,6 +13571,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/receipt-url:
     get:
       operationId: getCommerceExpenseReceiptUrl
@@ -13829,6 +14052,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/barcodes/lookup:
     get:
       operationId: lookupCommerceBarcode
@@ -14072,6 +14297,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/inventory/rollback:
     post:
       operationId: rollbackCommerceInventory
@@ -14109,6 +14336,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/orders/{id}/returns:
     get:
       operationId: listCommerceOrderReturns
@@ -14301,6 +14530,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/returns:
     get:
       operationId: listCommerceReturns
@@ -14509,6 +14740,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/returns/{id}/refunds:
     post:
       operationId: createCommerceReturnRefunds
@@ -14592,6 +14825,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/returns/{id}/refunds/{refundId}/execute:
     post:
       operationId: executeCommerceRefund
@@ -14663,6 +14898,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "502":
           description: "`PROVIDER_REFUND_FAILED` - the provider did not complete it (`details.failureCode`); retry or settle offline."
           content:
@@ -14744,6 +14981,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/segments:
     get:
       operationId: listCommerceSegments
@@ -14845,6 +15084,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/segments/preview:
     post:
       operationId: previewCommerceSegment
@@ -15001,6 +15242,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: retireCommerceSegment
       tags:
@@ -15039,6 +15282,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/segments/{id}/members:
     get:
       operationId: listCommerceSegmentMembers
@@ -15312,6 +15557,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/offering-links/{id}:
     get:
       operationId: getCommerceBookingOfferingLink
@@ -15405,6 +15652,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/reservations:
     post:
       operationId: createCommerceBookingReservation
@@ -15644,6 +15893,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/reservations/{id}/reschedule-quote:
     get:
       operationId: getCommerceBookingRescheduleQuote
@@ -15798,6 +16049,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/reservations/{id}/no-show:
     post:
       operationId: markCommerceBookingNoShow
@@ -15863,6 +16116,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/pos/booking/lookup:
     post:
       operationId: lookupCommercePosBookingReservation
@@ -15999,6 +16254,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/pos/booking/reservations/{id}/check-out:
     post:
       operationId: checkOutCommercePosBookingReservation
@@ -16058,6 +16315,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/pos/booking/reservations/{id}/balance-payments:
     post:
       operationId: collectCommercePosBookingBalance
@@ -16315,6 +16574,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/cancellation-policies/{id}/approve:
     post:
       operationId: approveCommerceBookingCancellationPolicy
@@ -16377,6 +16638,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/cancellation-policies/{id}/retire:
     post:
       operationId: retireCommerceBookingCancellationPolicy
@@ -16428,6 +16691,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/booking/reconciliation:
     get:
       operationId: getCommerceBookingReconciliation
@@ -17060,6 +17325,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
   /api/v1/commerce/storefront/account/privacy/otp:
     post:
@@ -17335,6 +17602,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/customers/{id}/subject-erasure:
     post:
       operationId: requestCommerceCustomerSubjectErasure
@@ -17403,6 +17672,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/customer-subject-requests:
     get:
       operationId: listCommerceCustomerSubjectRequests
@@ -17523,6 +17794,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 components:
   schemas:
     CommerceWhatsappQueueDrain:

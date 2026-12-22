@@ -581,6 +581,20 @@ const EXCLUDED_PATHS = new Map([
     }
   ],
   [
+    "apps/cms/tests/support/commerce-contract-parity-exemptions.ts",
+    {
+      reason:
+        "deleted at the AWCMS v11.0.0 sync, when its last entry stopped being an exception. The changelog, the sync log and the dated rate-limit plan keep the name of the file they describe.",
+      onlyIn: [
+        "CHANGELOG.md",
+        "docs/plan-identity-aware-rate-limit-adoption.md",
+        "docs/plan-identity-aware-rate-limit-adoption.id.md",
+        "docs/subtree-sync-log.md",
+        "docs/subtree-sync-log.id.md"
+      ]
+    }
+  ],
+  [
     "apps/cms/tests/commerce-migrations-range.test.ts",
     {
       reason:

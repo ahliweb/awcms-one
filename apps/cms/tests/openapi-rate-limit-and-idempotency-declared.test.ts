@@ -39,25 +39,6 @@ import {
   routesDir,
   walkTs
 } from "../scripts/lib/route-handler-graph";
-// awcms-one local divergence (issue #557): see the file's own docblock.
-import { COMMERCE_CONTRACT_PARITY_EXEMPTIONS as EXEMPT } from "./support/commerce-contract-parity-exemptions";
-
-/**
- * awcms-one (issue #557): `found` is the set of operations that break a rule
- * today. The exempt ones are removed from it, and an exemption that no longer
- * breaks the rule is itself a failure (the list may only shrink).
- */
-function withoutExempt(
-  found: string[],
-  exempt: readonly string[]
-): { unexpected: string[]; stale: string[] } {
-  const exemptSet = new Set(exempt);
-  const foundSet = new Set(found);
-  return {
-    unexpected: found.filter((k) => !exemptSet.has(k)),
-    stale: exempt.filter((k) => !foundSet.has(k))
-  };
-}
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const ROUTES = routesDir(ROOT);
@@ -163,9 +144,7 @@ describe("rate limiting is declared where a handler applies it (#1385, F-09)", (
       const missing = limited
         .filter((h) => !h.op.responses?.["429"])
         .map((h) => h.key);
-      const { unexpected, stale } = withoutExempt(missing, EXEMPT.missing429);
-      expect(unexpected).toEqual([]);
-      expect(stale).toEqual([]);
+      expect(missing).toEqual([]);
     }
   );
 
@@ -196,12 +175,7 @@ describe("rate limiting is declared where a handler applies it (#1385, F-09)", (
         if (sends && !declares) wrong.push(`${h.key}: sends, does not declare`);
         if (!sends && declares) wrong.push(`${h.key}: declares, never sends`);
       }
-      const { unexpected, stale } = withoutExempt(
-        wrong,
-        EXEMPT.retryAfterUndeclared.map((k) => `${k}: sends, does not declare`)
-      );
-      expect(unexpected).toEqual([]);
-      expect(stale).toEqual([]);
+      expect(wrong).toEqual([]);
     }
   );
 
@@ -228,6 +202,16 @@ describe("rate limiting is declared where a handler applies it (#1385, F-09)", (
           "POST /api/v1/auth/preferences",
           "POST /api/v1/booking/reservations",
           "POST /api/v1/channel-accounts/connections/oauth/start",
+          // awcms-one: a commerce refusal with a code of its own.
+          "POST /api/v1/commerce/booking/reservations",
+          "POST /api/v1/commerce/campaigns/{id}/preview",
+          "POST /api/v1/commerce/campaigns/{id}/send",
+          "POST /api/v1/commerce/document-deliveries",
+          "POST /api/v1/commerce/orders/{id}/payments",
+          "POST /api/v1/commerce/pos/booking/lookup",
+          "POST /api/v1/commerce/pos/booking/reservations/{id}/balance-payments",
+          "POST /api/v1/commerce/pos/orders",
+          "POST /api/v1/commerce/segments/preview",
           "POST /api/v1/crm-leads/intake",
           "POST /api/v1/crm-leads/leads/lookup",
           "POST /api/v1/email/senders/{accountId}/test-send",
@@ -289,22 +273,16 @@ describe("Idempotency-Key is declared where a handler reads it (#1385, F-08)", (
     const missing = reading
       .filter((h) => !parameterRefs(h).some((r) => KEY_REFS.includes(r)))
       .map((h) => h.key);
-    const { unexpected, stale } = withoutExempt(missing, EXEMPT.keyUndeclared);
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
+    expect(missing).toEqual([]);
   });
 
-  // awcms-one: an explicit budget. The scan walks the call graph once per
-  // declaring handler, and this embed adds the commerce routes.
   test("an operation that declares the header has a handler that reads it", () => {
     const claims = handlers
       .filter((h) => parameterRefs(h).some((r) => KEY_REFS.includes(r)))
       .filter((h) => !reaches(IDEMPOTENCY_READ, h.file, h.name))
       .map((h) => h.key);
-    const { unexpected, stale } = withoutExempt(claims, EXEMPT.keyUnread);
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
-  }, 30_000);
+    expect(claims).toEqual([]);
+  });
 
   test("an operation that applies the key only in some cases uses the optional component", () => {
     const handler = handlers.find(

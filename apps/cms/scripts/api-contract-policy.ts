@@ -84,6 +84,8 @@ import {
   CONTRACT_POLICY_EXCEPTIONS,
   type ContractPolicyException
 } from "./api-contract-policy-baseline";
+// awcms-one: the operations this repository had when the gate arrived.
+import { COMMERCE_CONTRACT_POLICY_BASELINE } from "./commerce-contract-policy-baseline";
 import { isRecord, seg } from "./api-contract-lint";
 import { BUNDLED_PATH } from "./openapi-bundle";
 import {
@@ -670,7 +672,10 @@ if (import.meta.main) {
     await readFile(path.resolve(process.cwd(), BUNDLED_PATH), "utf8")
   ) as AnyRecord;
   const result = checkContractPolicy(doc, {
-    baseline: CONTRACT_POLICY_BASELINE,
+    baseline: [
+      ...CONTRACT_POLICY_BASELINE,
+      ...COMMERCE_CONTRACT_POLICY_BASELINE
+    ],
     exceptions: CONTRACT_POLICY_EXCEPTIONS,
     isRateLimited: createRouteRateLimitProbe()
   });

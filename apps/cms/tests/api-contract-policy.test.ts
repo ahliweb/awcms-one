@@ -30,6 +30,7 @@ import {
   CONTRACT_POLICY_BASELINE,
   CONTRACT_POLICY_EXCEPTIONS
 } from "../scripts/api-contract-policy-baseline";
+import { COMMERCE_CONTRACT_POLICY_BASELINE } from "../scripts/commerce-contract-policy-baseline";
 import { RATE_LIMIT_HELPER } from "../scripts/lib/route-handler-graph";
 
 type Doc = Record<string, any>;
@@ -697,7 +698,11 @@ describe("the real contract, baseline and routes", () => {
 
   test("the gate is green on the committed contract", () => {
     const r = checkContractPolicy(bundle, {
-      baseline: CONTRACT_POLICY_BASELINE,
+      // awcms-one: this repository's own operations have a baseline too.
+      baseline: [
+        ...CONTRACT_POLICY_BASELINE,
+        ...COMMERCE_CONTRACT_POLICY_BASELINE
+      ],
       exceptions: CONTRACT_POLICY_EXCEPTIONS,
       isRateLimited: createRouteRateLimitProbe()
     });
