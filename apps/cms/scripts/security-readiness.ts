@@ -5047,14 +5047,24 @@ export type PinnedInvokerFunction = {
   body: string;
 };
 
-/** sql/870: the two functions that say where a media object is referenced. */
+/**
+ * sql/870: the two functions that say where a media object is referenced, and
+ * (awcms-one, sql/1076) the commerce function that the first one calls.
+ */
 export const MEDIA_REGISTRY_REFERENCE_FUNCTIONS: readonly PinnedInvokerFunction[] =
   [
     {
       signature: "awcms_media_object_has_column_reference(uuid,uuid)",
       returns: "boolean",
       executors: [WORKER_ROLE, LEAST_PRIVILEGE_APP_ROLE],
-      body: "SELECT EXISTS ( SELECT 1 FROM awcms_news_portal_ad_placements r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_blog_posts r WHERE r.tenant_id = p_tenant_id AND (r.featured_media_id = p_media_object_id OR r.seo_image_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_blog_pages r WHERE r.tenant_id = p_tenant_id AND r.featured_media_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_blog_institutions r WHERE r.tenant_id = p_tenant_id AND r.logo_media_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_seo_tenant_settings r WHERE r.tenant_id = p_tenant_id AND (r.default_social_media_id = p_media_object_id OR r.feed_logo_media_id = p_media_object_id OR r.organization_logo_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_site_profile r WHERE r.tenant_id = p_tenant_id AND (r.logo_media_id = p_media_object_id OR r.favicon_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_social_publications r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id)"
+      body: "SELECT EXISTS ( SELECT 1 FROM awcms_news_portal_ad_placements r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_blog_posts r WHERE r.tenant_id = p_tenant_id AND (r.featured_media_id = p_media_object_id OR r.seo_image_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_blog_pages r WHERE r.tenant_id = p_tenant_id AND r.featured_media_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_blog_institutions r WHERE r.tenant_id = p_tenant_id AND r.logo_media_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_seo_tenant_settings r WHERE r.tenant_id = p_tenant_id AND (r.default_social_media_id = p_media_object_id OR r.feed_logo_media_id = p_media_object_id OR r.organization_logo_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_site_profile r WHERE r.tenant_id = p_tenant_id AND (r.logo_media_id = p_media_object_id OR r.favicon_media_id = p_media_object_id)) OR EXISTS ( SELECT 1 FROM awcms_social_publications r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR awcms_commerce_media_object_is_referenced(p_tenant_id, p_media_object_id)"
+    },
+    {
+      // awcms-one, sql/1076: the ten places of the commerce module.
+      signature: "awcms_commerce_media_object_is_referenced(uuid,uuid)",
+      returns: "boolean",
+      executors: [WORKER_ROLE, LEAST_PRIVILEGE_APP_ROLE],
+      body: "SELECT EXISTS ( SELECT 1 FROM awcms_commerce_products r WHERE r.tenant_id = p_tenant_id AND r.size_chart_media_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_product_images r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_product_variants r WHERE r.tenant_id = p_tenant_id AND r.image_media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_sliders r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_testimonials r WHERE r.tenant_id = p_tenant_id AND r.avatar_media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_popups r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_protected_media_links r WHERE r.tenant_id = p_tenant_id AND r.media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_expenses r WHERE r.tenant_id = p_tenant_id AND r.receipt_media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_payment_confirmations r WHERE r.tenant_id = p_tenant_id AND r.proof_media_object_id = p_media_object_id) OR EXISTS ( SELECT 1 FROM awcms_commerce_store_settings r WHERE r.tenant_id = p_tenant_id AND strpos(lower(r.settings::text), p_media_object_id::text) > 0)"
     },
     {
       signature:

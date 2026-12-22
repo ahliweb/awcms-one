@@ -6,14 +6,22 @@
  * media reference but is not read by the column function, or when a document
  * table the function scans disappears.
  *
+ * awcms-one: the functions are read in their LAST definition, with the function
+ * that `commerce` adds (`tests/support/media-reference-functions.ts`).
+ *
  * Pure: reads `sql/` only.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 
+import {
+  columnReferenceBody,
+  lastFunctionBody,
+  lastFunctionDefinition
+} from "./support/media-reference-functions";
+
 const SQL_DIR = join(import.meta.dir, "..", "sql");
-const FILE = "870_awcms_media_registry_retention.sql";
 
 /**
  * Words that make a uuid column LOOK like a reference to a media object. Wider
@@ -26,18 +34,6 @@ const REFERENCE_WORDS =
 
 /** Columns that match the name shape but are not a reference to a registry row, with the reason. */
 const NOT_A_REFERENCE: Readonly<Record<string, string>> = {};
-
-function functionBody(name: string): string {
-  const text = readFileSync(join(SQL_DIR, FILE), "utf8");
-  const start = text.indexOf(`FUNCTION ${name}(`);
-
-  expect(start, `${name} is defined in ${FILE}`).toBeGreaterThan(-1);
-
-  const open = text.indexOf("$function$", start);
-  const close = text.indexOf("$function$", open + 1);
-
-  return text.slice(open, close);
-}
 
 /** `table.column` of every uuid column named like a media reference, in every migration. */
 function mediaReferenceColumns(): Map<string, string> {
@@ -67,7 +63,7 @@ function mediaReferenceColumns(): Map<string, string> {
 
 describe("media registry reference catalogue (sql/870)", () => {
   test("every uuid column that looks like a media reference is read by the column function", () => {
-    const body = functionBody("awcms_media_object_has_column_reference");
+    const body = columnReferenceBody();
     const unread: string[] = [];
 
     for (const [key, file] of mediaReferenceColumns()) {
@@ -105,14 +101,26 @@ describe("media registry reference catalogue (sql/870)", () => {
       "awcms_site_profile.logo_media_id",
       "awcms_site_profile.favicon_media_id",
       "awcms_social_publications.media_object_id",
-      "awcms_news_portal_ad_placements.media_object_id"
+      "awcms_news_portal_ad_placements.media_object_id",
+      // awcms-one: the commerce columns, the last one without a foreign key.
+      "awcms_commerce_products.size_chart_media_id",
+      "awcms_commerce_product_images.media_object_id",
+      "awcms_commerce_product_variants.image_media_object_id",
+      "awcms_commerce_sliders.media_object_id",
+      "awcms_commerce_testimonials.avatar_media_object_id",
+      "awcms_commerce_popups.media_object_id",
+      "awcms_commerce_protected_media_links.media_object_id",
+      "awcms_commerce_expenses.receipt_media_object_id",
+      "awcms_commerce_payment_confirmations.proof_media_object_id"
     ]) {
       expect(keys).toContain(expected);
     }
   });
 
   test("the document function scans every table known to hold a media id inside jsonb", () => {
-    const body = functionBody("awcms_media_registry_document_referenced_ids");
+    const body = lastFunctionBody(
+      "awcms_media_registry_document_referenced_ids"
+    );
 
     for (const table of [
       "awcms_blog_posts",
@@ -129,17 +137,26 @@ describe("media registry reference catalogue (sql/870)", () => {
     expect(body).toContain("a.image_url = e.public_url");
   });
 
-  test("both functions are SECURITY INVOKER and static (no dynamic statement)", () => {
+  test("the commerce function searches the store settings document (logo, favicon, QRIS image)", () => {
+    const body = columnReferenceBody();
+
+    expect(body).toContain("FROM awcms_commerce_store_settings r");
+    expect(body).toContain(
+      "strpos(lower(r.settings::text), p_media_object_id::text) > 0"
+    );
+  });
+
+  test("the functions are SECURITY INVOKER and static (no dynamic statement)", () => {
     for (const name of [
       "awcms_media_object_has_column_reference",
-      "awcms_media_registry_document_referenced_ids"
+      "awcms_media_registry_document_referenced_ids",
+      "awcms_commerce_media_object_is_referenced"
     ]) {
-      const text = readFileSync(join(SQL_DIR, FILE), "utf8");
-      const start = text.indexOf(`FUNCTION ${name}(`);
-      const header = text.slice(start, text.indexOf("$function$", start));
+      const definition = lastFunctionDefinition(name);
+      const header = definition.slice(0, definition.indexOf("$function$"));
 
       expect(header).not.toMatch(/SECURITY\s+DEFINER/i);
-      expect(functionBody(name)).not.toMatch(/\bEXECUTE\b/);
+      expect(lastFunctionBody(name)).not.toMatch(/\bEXECUTE\b/);
     }
   });
 });

@@ -14,19 +14,22 @@
  * (`sql/870`) already looks at. A new caller is a red test until its storage is
  * either named in the purge functions or declared read-time only, with a reason.
  *
- * Pure: reads `src/` and `sql/870` only.
+ * awcms-one: the functions are read in their LAST definition, with the function
+ * that `commerce` adds (`tests/support/media-reference-functions.ts`).
+ *
+ * Pure: reads `src/` and `sql/` only.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 
 import { stripComments } from "../scripts/lib/source-text";
+import {
+  columnReferenceBody,
+  lastFunctionBody
+} from "./support/media-reference-functions";
 
 const ROOT = join(import.meta.dir, "..");
-const SQL = readFileSync(
-  join(ROOT, "sql", "870_awcms_media_registry_retention.sql"),
-  "utf8"
-);
 
 /** The files that DEFINE the two calls, not consumers of them. */
 const DEFINITIONS = new Set([
@@ -38,7 +41,8 @@ const DEFINITIONS = new Set([
 
 /**
  * `column:<table>.<column>`: a uuid column the column function reads.
- * `document:<table>`: a jsonb table the document function scans.
+ * `document:<table>`: a jsonb table the document function scans, or (awcms-one)
+ * the store settings document that the commerce function searches.
  * `read-time:<why>`: the file only resolves an id it was handed, it stores none.
  */
 const CALLERS: Readonly<Record<string, readonly string[]>> = {
@@ -64,6 +68,40 @@ const CALLERS: Readonly<Record<string, readonly string[]>> = {
   ],
   "src/modules/blog-content/application/video-news-thumbnail-reference-gate.ts":
     ["document:awcms_blog_posts"],
+  // awcms-one: the commerce module. The four files that show the first image of a
+  // product read it from `awcms_commerce_product_images`.
+  "src/modules/commerce/application/cart-quote-service.ts": [
+    "column:awcms_commerce_product_images.media_object_id"
+  ],
+  "src/modules/commerce/application/customer-account-resources.ts": [
+    "column:awcms_commerce_product_images.media_object_id"
+  ],
+  "src/modules/commerce/application/flash-sale-directory.ts": [
+    "column:awcms_commerce_product_images.media_object_id"
+  ],
+  "src/modules/commerce/application/order-directory.ts": [
+    "column:awcms_commerce_product_images.media_object_id"
+  ],
+  "src/modules/commerce/application/popup-directory.ts": [
+    "column:awcms_commerce_popups.media_object_id"
+  ],
+  "src/modules/commerce/application/product-directory.ts": [
+    "column:awcms_commerce_product_images.media_object_id",
+    "column:awcms_commerce_product_variants.image_media_object_id",
+    "column:awcms_commerce_products.size_chart_media_id"
+  ],
+  "src/modules/commerce/application/product-image-directory.ts": [
+    "column:awcms_commerce_product_images.media_object_id"
+  ],
+  "src/modules/commerce/application/slider-directory.ts": [
+    "column:awcms_commerce_sliders.media_object_id"
+  ],
+  "src/modules/commerce/application/store-settings-directory.ts": [
+    "document:awcms_commerce_store_settings"
+  ],
+  "src/modules/commerce/application/testimonial-directory.ts": [
+    "column:awcms_commerce_testimonials.avatar_media_object_id"
+  ],
   "src/modules/seo-distribution/application/seo-discovery-service.ts": [
     "column:awcms_seo_tenant_settings.default_social_media_id",
     "column:awcms_seo_tenant_settings.feed_logo_media_id"
@@ -92,16 +130,6 @@ const CALLERS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const CALL = /\b(?:isMediaReferenceSafe|resolveMediaReferences)\s*\(/;
-
-function functionBody(name: string): string {
-  const start = SQL.indexOf(`FUNCTION ${name}(`);
-
-  expect(start, `${name} is defined in sql/870`).toBeGreaterThan(-1);
-
-  const open = SQL.indexOf("$function$", start);
-
-  return SQL.slice(open, SQL.indexOf("$function$", open + 1));
-}
 
 async function actualCallers(): Promise<string[]> {
   const found: string[] = [];
@@ -153,10 +181,8 @@ describe("every caller of the media reference calls is tied to the purge catalog
   });
 
   test("every declared storage place is one the purge functions really read", () => {
-    const columnFunction = functionBody(
-      "awcms_media_object_has_column_reference"
-    );
-    const documentFunction = functionBody(
+    const columnFunction = columnReferenceBody();
+    const documentFunction = lastFunctionBody(
       "awcms_media_registry_document_referenced_ids"
     );
     const unread: string[] = [];
@@ -190,7 +216,10 @@ describe("every caller of the media reference calls is tied to the purge catalog
             unread.push(`${file}: ${store}`);
           }
         } else if (kind === "document") {
-          if (!documentFunction.includes(`FROM ${rest} d`)) {
+          if (
+            !documentFunction.includes(`FROM ${rest} d`) &&
+            !columnFunction.includes(`FROM ${rest} r`)
+          ) {
             unread.push(`${file}: ${store}`);
           }
         } else {
