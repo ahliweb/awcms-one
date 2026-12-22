@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)
 
-<!-- i18n-source-hash: sha256:83134793138a684e60d787cacdc83de2643ea413b2e3a203ba8a3f9e0d80dd0b -->
+<!-- i18n-source-hash: sha256:931454cd607a3f4a5f45d1fba90de3daf1f2a619264acd3a1de9a4b60e819f91 -->
 
 # ADR-0064 — Bahasa antarmuka storefront adalah satu locale per build, dan persetujuan push pelanggan mencatat bahasa teks yang ditampilkan
 
@@ -54,7 +54,7 @@ Halaman `/akun/notifikasi`, skripnya, alur push yang dipanggilnya, dan teks cada
 
 ### D5 — Format
 
-Permukaan terjemahan pada build `en` memformat tanggal dan angka dengan `en-ID`: kata-kata Inggris dengan konvensi regional Indonesia. Mata uang tetap Rupiah dan zona waktu tetap WIB, karena modul commerce memberi harga dalam satu mata uang. Karena itu sebuah harga terbaca sama di kedua build satu toko.
+Permukaan terjemahan pada build `en` memformat tanggal dan angka dengan `en-ID`: kata-kata Inggris dengan konvensi regional Indonesia. Mata uang tetap Rupiah, karena modul commerce memberi harga dalam satu mata uang, sehingga sebuah harga terbaca sama di kedua build satu toko. Locale build tidak pernah mengubah zona waktu: tiap permukaan tetap memakai zona yang dipakainya pada build `id`, yaitu zona pembeli sendiri untuk waktu di daftar perangkat.
 
 ### D6 — Persetujuan mencatat bahasanya, dan tiap bahasa punya versinya sendiri
 
@@ -71,6 +71,7 @@ Kedua teks tetap draf. Tinjauan penasihat hukum, untuk tiap bahasa yang dibangun
 - Build storefront yang dibuat sebelum ADR ini tidak mengirim `textLocale` dan membaca `consentTextVersion`. Backend baru memperlakukannya sebagai Indonesia, sesuai yang ditampilkannya.
 - Build `id` baru yang bertemu backend tanpa `consentTextVersions` memakai `consentTextVersion` dan tidak mengirim `textLocale`.
 - Build `en` baru yang bertemu backend semacam itu tidak punya versi Inggris untuk ditampilkan. Ia tidak mendaftar dan memberi tahu pembeli bahwa notifikasi tidak tersedia.
+- Backend yang dikembalikan ke rilis sebelum ADR ini mengabaikan kolom bahasa. Ia memperlakukan persetujuan Inggris sebagai tidak diberikan dan berhenti mengirim ke sana. Pembeli yang lalu menyalakan lagi tujuan itu, yang hanya dimungkinkan halaman Indonesia, mendapat versi Indonesia yang tersimpan di samping `en` yang lama. Setelah maju lagi ke rilis baru, pasangan itu tidak berlaku, sehingga pengiriman kepada pembeli itu tetap mati sampai barisnya dikoreksi atau ia menyalakan tujuan itu sekali lagi. [Panduan deployment](../deployment.id.md) memuat pernyataan yang mengoreksi baris semacam itu.
 
 ### D8 — Profil, `template:init`, dan CI
 

@@ -1,7 +1,7 @@
 /**
  * The push-only worker's fallback text in a locale other than the source's
  * (ADR-0064 D4). The worker is plain JavaScript, served unbundled, so it cannot
- * import the catalogue: the build replaces exactly its two fallback literals.
+ * import the catalog: the build replaces exactly its two fallback literals.
  * It FAILS rather than ship a worker whose text it did not replace.
  */
 export type WorkerFallback = { title: string; body: string };

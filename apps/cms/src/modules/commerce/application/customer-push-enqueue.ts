@@ -32,7 +32,7 @@
  *  8. One outbox row per device through `enqueueCustomerPushMessage`: the dedupe
  *     key is (event, device) so a replay writes nothing, the per-account cap
  *     (12 per hour, 40 per day) is applied under a lock, and the text is the
- *     catalogue string in the language of the grant: the one the customer read
+ *     catalog string in the language of the grant: the one the customer read
  *     the consent text in, not the tenant's default locale (ADR-0064 D9).
  *
  * The send-time eligibility (`customer-push-dispatch.ts`) re-checks 5 to 7: the

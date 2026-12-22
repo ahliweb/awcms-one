@@ -1091,9 +1091,11 @@ describe("TS-S3 the enqueue consumer reaches no network, provider or credential 
   );
 
   test("customer-push-enqueue.ts and customer-push-facts.ts import no push_delivery code but the config flag", () => {
+    // The scan does find imports: the consumer has some. customer-push-facts.ts
+    // has none since ADR-0064 D9, which is the rule in its strictest form.
+    expect(importSpecifiers(enqueue).length).toBeGreaterThan(0);
     for (const file of [enqueue, facts]) {
       const specifiers = importSpecifiers(file);
-      expect(specifiers.length).toBeGreaterThan(0);
       const pushImports = specifiers.filter((s) => s.includes("push-delivery"));
       for (const specifier of pushImports) {
         expect(specifier).toEndWith("push-delivery/domain/push-config");

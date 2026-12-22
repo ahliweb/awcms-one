@@ -350,7 +350,7 @@ if (root) {
 
       if (version === null) {
         // The server names no consent version for this page's language, so there
-        // is nothing to enrol under. The device list stays: removing a device
+        // is nothing to enroll under. The device list stays: removing a device
         // needs no text.
         if (keadaan.jenis === "siap" || keadaan.jenis === "aktif") pasangKeadaan("disembunyikan", tampilPerangkat);
         return;

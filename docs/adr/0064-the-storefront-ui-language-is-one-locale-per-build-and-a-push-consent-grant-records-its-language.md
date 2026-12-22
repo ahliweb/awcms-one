@@ -52,7 +52,7 @@ The page `/akun/notifikasi`, its script, the push flows it calls and the fallbac
 
 ### D5 — Formats
 
-A translated surface of an `en` build formats dates and numbers with `en-ID`: English words with Indonesia's regional conventions. The currency stays Rupiah and the time zone stays WIB, because the commerce module prices in one currency. A price therefore reads the same in both builds of one store.
+A translated surface of an `en` build formats dates and numbers with `en-ID`: English words with Indonesia's regional conventions. The currency stays Rupiah, because the commerce module prices in one currency, so a price reads the same in both builds of one store. The build locale never changes a time zone: each surface keeps the one it uses in an `id` build, which for the times in the device list is the shopper's own.
 
 ### D6 — A grant records its language, and each language has its own version
 
@@ -69,6 +69,7 @@ Both texts remain drafts. Counsel's review, for each language a deployment build
 - A storefront build made before this ADR sends no `textLocale` and reads `consentTextVersion`. A new backend treats it as Indonesian, which is what it showed.
 - A new `id` build that meets a backend without `consentTextVersions` falls back to `consentTextVersion` and sends no `textLocale`.
 - A new `en` build that meets such a backend has no English version to show. It does not enrol and tells the shopper that notifications are not available.
+- A backend rolled back to a release before this ADR ignores the language column. It treats an English grant as not given and stops sending to it. A shopper who then turns the purpose on again, which only an Indonesian page allows, gets the Indonesian version stored beside the old `en`. After the roll-forward that pair is not valid, so sending stays off for that shopper until the row is corrected or the shopper turns the purpose on once more. The [deployment guide](../deployment.md) has the statement that corrects such rows.
 
 ### D8 — Profiles, `template:init` and CI
 

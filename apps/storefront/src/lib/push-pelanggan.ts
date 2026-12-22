@@ -435,7 +435,7 @@ function lamaTunggu(detik: number | null, copy: PushErrorsCatalog): string {
  * by `code` first (the contract is defined in codes, as `toko-permintaan.ts`
  * says), then by status for the ones that have no dedicated code.
  *
- * The sentences come from the active catalogue. `copy` overrides them for a
+ * The sentences come from the active catalog. `copy` overrides them for a
  * caller whose page is not in the site locale (the sign-out on `/akun`).
  */
 export function petakanGalat(
@@ -554,7 +554,7 @@ export type TeksPersetujuan = {
  * (`consentVersionForPage`) and refuses a registration that names any other
  * (ADR-0048 section 6.1). The page may therefore show a text only if it has
  * THAT version: an unknown version means the page is older (or newer) than the
- * server, and the page refuses to enrol rather than record a grant against
+ * server, and the page refuses to enroll rather than record a grant against
  * wording the shopper never saw.
  *
  * The words live in `src/i18n/<locale>/push.ts`. Changing a word of a text

@@ -5,7 +5,7 @@
  * `SITE_PROFILE`: `id` (default) or `en`. Anything else fails the BUILD with a
  * message naming the variable. It is not a `PUBLIC_` variable and no browser
  * code reads it: a browser module gets its text and its `Intl` tag from the
- * catalogue (`@i18n/catalog`, `integrations/locale.mjs`).
+ * catalog (`@i18n/catalog`, `integrations/locale.mjs`).
  */
 import { readEnv } from "../lib/env";
 

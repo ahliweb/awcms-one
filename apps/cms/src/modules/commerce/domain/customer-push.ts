@@ -163,7 +163,7 @@ export const CUSTOMER_PUSH_RATE_LIMITS = {
 
 /**
  * The languages customer push has text in: the one closed list, for the consent
- * wording a customer is shown and for the notification catalogue. Mirrors the
+ * wording a customer is shown and for the notification catalog. Mirrors the
  * CHECK on `consent_text_locale` (sql/1071).
  */
 export const CUSTOMER_PUSH_LOCALES = ["id", "en"] as const;

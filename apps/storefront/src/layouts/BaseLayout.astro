@@ -47,7 +47,7 @@ import "../styles/global.css";
 import "../styles/a11y.css";
 // Last on purpose: Astro orders a page's stylesheet links by the position of
 // each import inside its importer, so an import placed above the two
-// stylesheets changes that order on every news page. The catalogue has no CSS.
+// stylesheets changes that order on every news page. The catalog has no CSS.
 import { shellLang, tags } from "@i18n/catalog";
 
 interface Props {
@@ -80,7 +80,7 @@ interface Props {
   meta?: readonly MetaTag[];
   /**
    * ADR-0064 D3: set by a page ALL of whose own UI text comes from the
-   * catalogue. Its `<html lang>` and `og:locale` follow the site locale; every
+   * catalog. Its `<html lang>` and `og:locale` follow the site locale; every
    * other page stays Indonesian.
    */
   translated?: boolean;

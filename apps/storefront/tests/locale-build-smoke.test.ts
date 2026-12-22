@@ -27,19 +27,15 @@ const INDONESIAN_MARKERS = [
   "belum", "tidak", "Muat", "Coba", "Kembali", "Pengaturan", "Izin", "Kotak"
 ];
 
-async function buildWith(env: Record<string, string | undefined>): Promise<void> {
-  const original = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
-  const apply = (values: Record<string, string | undefined>) => {
-    for (const [name, value] of Object.entries(values)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  };
-  apply(env);
+/** Builds `toko` with customer push on, in `siteLocale` (empty: the default locale). */
+async function buildWithPush(siteLocale = ""): Promise<void> {
+  const original = process.env.PUBLIC_CUSTOMER_PUSH;
+  process.env.PUBLIC_CUSTOMER_PUSH = "1";
   try {
-    await buildProfile("toko");
+    await buildProfile("toko", siteLocale);
   } finally {
-    apply(original);
+    if (original === undefined) delete process.env.PUBLIC_CUSTOMER_PUSH;
+    else process.env.PUBLIC_CUSTOMER_PUSH = original;
   }
 }
 
@@ -90,7 +86,7 @@ describe("build locale smoke", () => {
   test(
     "default locale: Indonesian attributes, nothing added to the shared regions",
     async () => {
-      await buildWith({ SITE_LOCALE: undefined, PUBLIC_CUSTOMER_PUSH: "1" });
+      await buildWithPush();
       const page = readDistText("akun/notifikasi.html");
 
       expect(languageTags(page)).toEqual(['<html lang="id">']);
@@ -107,7 +103,7 @@ describe("build locale smoke", () => {
   test(
     "SITE_LOCALE=en: the settings page is English, the rest stays Indonesian and says so",
     async () => {
-      await buildWith({ SITE_LOCALE: "en", PUBLIC_CUSTOMER_PUSH: "1" });
+      await buildWithPush("en");
       const page = readDistText("akun/notifikasi.html");
 
       expect(page).toContain('<html lang="en">');

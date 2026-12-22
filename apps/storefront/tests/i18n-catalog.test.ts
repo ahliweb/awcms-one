@@ -1,5 +1,5 @@
 /**
- * The typed text catalogue (issue #634, ADR-0064 D2): every locale has the keys
+ * The typed text catalog (issue #634, ADR-0064 D2): every locale has the keys
  * of `id` at every depth, the same function parameter counts and no empty text.
  */
 import { describe, expect, test } from "bun:test";

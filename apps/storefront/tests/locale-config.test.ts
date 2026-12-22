@@ -36,7 +36,7 @@ describe("resolveSiteLocale", () => {
 });
 
 describe("localeAliases", () => {
-  test("each locale points the alias at its own catalogue, which exists", () => {
+  test("each locale points the alias at its own catalog, which exists", () => {
     for (const locale of SITE_LOCALES) {
       expect(localeAliases(locale)).toEqual({ [CATALOG_ALIAS]: `src/i18n/${locale}/index.ts` });
       expect(existsSync(join(STOREFRONT_ROOT, localeAliases(locale)[CATALOG_ALIAS]!))).toBe(true);

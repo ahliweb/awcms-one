@@ -32,7 +32,7 @@ export default defineConfig({
    * route and a file-based one are resolved together and a collision
    * would fail the build rather than shadow a page silently.
    */
-  // `locale()` (issue #634, ADR-0064) points `@i18n/catalog` at the catalogue
+  // `locale()` (issue #634, ADR-0064) points `@i18n/catalog` at the catalog
   // of `SITE_LOCALE`.
   integrations: [profil(), locale()],
 

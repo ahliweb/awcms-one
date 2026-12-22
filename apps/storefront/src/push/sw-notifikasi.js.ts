@@ -12,7 +12,7 @@
  * environment value and no tenant data is ever interpolated into it, so the
  * file is byte-identical on every deployment of one locale. A build in another
  * locale than the source's replaces its two fallback literals with the
- * catalogue's (ADR-0064 D4, `localize-worker.ts`).
+ * catalog's (ADR-0064 D4, `localize-worker.ts`).
  */
 import { locale, push } from "@i18n/catalog";
 import { push as sourceCatalog } from "../i18n/id/push";
