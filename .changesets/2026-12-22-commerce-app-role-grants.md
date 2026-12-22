@@ -11,4 +11,5 @@ impact: internal
 - The fifteen tables and the grants on the six views are declared. One table lets the web application change a single column; the check now compares that column with its declaration.
 - Migration `1074` makes the six views read-only for the web application. It never wrote through them.
 - A database that already runs v0.23.x needs only the ordinary `bun run db:migrate`.
+- On the six views the check accepts the two application roles only. If you gave another login access to every table, for a reporting tool for example, the check names it: revoke that login's access to the six views.
 - An integration test runs both checks in `local-ci/check-cms`, where they did not run against a database before.

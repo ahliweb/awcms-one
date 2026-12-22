@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import {
+  RETIRED_TENANT_TABLE_PRIVILEGES,
   TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS,
   checkNoViewBypassesRls,
   checkRuntimeRoleGrants
@@ -36,6 +37,19 @@ const REFUND_DECISIONS = "awcms_commerce_booking_refund_decisions";
 const REPORT_VIEWS = [
   ...new Set(REVIEWED_VIEW_GRANTS.map((grant) => grant.view))
 ].filter((view) => view.startsWith("public.awcms_commerce_"));
+
+describe("the web role's column declarations", () => {
+  // The check reads a column declaration only for a narrowed table without a
+  // table-level UPDATE. On any other table it would look reviewed and do nothing.
+  test.each(Object.entries(TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS))(
+    "%s is a narrowed table without a table-level UPDATE",
+    (table, columns) => {
+      expect(columns.length).toBeGreaterThan(0);
+      expect(RETIRED_TENANT_TABLE_PRIVILEGES[table]).toBeDefined();
+      expect(RETIRED_TENANT_TABLE_PRIVILEGES[table]).not.toContain("UPDATE");
+    }
+  );
+});
 
 suite("awcms_app and the commerce report source views (sql/1074)", () => {
   beforeAll(async () => {
