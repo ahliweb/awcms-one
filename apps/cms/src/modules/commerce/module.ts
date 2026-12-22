@@ -1367,6 +1367,21 @@ export const commerceModule = defineModule({
       safeInOfflineLan: true
     },
     {
+      command: "bun run commerce:private-media:relocate",
+      schedule: {
+        mode: "manual",
+        because:
+          "A one-time move after the upgrade to AWCMS v11 (Issue #268): new private files go straight to the private bucket, so a timer would find nothing."
+      },
+      purpose:
+        "Move private files (expense receipts, protected downloads) that were stored in the public media bucket to the private one, where they can be served again. Compares each file with its recorded size and checksum before and after the copy, removes the public original and then updates the record. Changes nothing without --commit. Safe to stop and run again; audited.",
+      recommendedSchedule:
+        "on demand, once after the upgrade to AWCMS v11 (docs/deployment.md)",
+      environmentNotes:
+        "Runs as `awcms_app`: `awcms_worker` may not change the bucket of a record (sql/870). Needs both key pairs of the media buckets (NEWS_MEDIA_R2_* and NEWS_MEDIA_R2_PRIVATE_*) and outbound HTTPS to the storage provider; without the private bucket it stops before it reads a file.",
+      safeInOfflineLan: false
+    },
+    {
       command: "bun run commerce:entitlements:backfill",
       schedule: {
         mode: "manual",

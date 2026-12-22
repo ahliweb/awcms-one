@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0031-expenses-are-commerce-local-register-linked-petty-cash.md)
 
-<!-- i18n-source-hash: sha256:9f3d79c683f92f57f080a1d6240fec8f6b07c189d5e9138d798e882a9167d2e4 -->
+<!-- i18n-source-hash: sha256:422d12e237a56363231adac9c7b276a08d5d0fcad1ab53955207a93080c2deca -->
 
 # ADR-0031 — Pengeluaran adalah kas kecil lokal-commerce yang terhubung ke register, bukan buku besar: pengeluaran yang diposting menambah mutasi register dan tidak pernah mengedit tutup kas
 
@@ -72,6 +72,8 @@ Struk memakai ulang kelas `visibility = 'private'` pustaka media dan GET presign
 - satu objek melayani **satu** pengeluaran (indeks UNIQUE parsial), dan objek yang menjaga unduhan produk ditolak;
 - `GET …/receipt-url` memerlukan `commerce.expense_receipts.read`, yang **tidak** tersirat oleh `commerce.expenses.read` (struk dapat menampilkan nama orang atau nomor rekening) dan tidak dipenuhi oleh `media_library.media.download`; ia memverifikasi ulang setiap panggilan bahwa objek masih objek privat terverifikasi, gagal tertutup (objek publik-karena-kesalahan atau yang di-soft-delete tidak pernah ditandatangani), mengaudit setiap keputusan penerbitan yang menjangkau objek nyata lewat penulis `media.download` bersama, mengembalikan `Cache-Control: no-store`, dan memendekkan umur URL dengan batas TTL pustaka media yang ada;
 - badan pengeluaran hanya mengekspos `hasReceipt`; id media dan kunci objek tidak pernah keluar lewatnya, dan CSV hanya membawa boolean itu.
+
+  **Diamandemen oleh [ADR-0068](0068-private-files-of-commerce-live-in-the-private-bucket-and-are-refused-until-they-are-moved.id.md) (23 Desember 2026).** Sejak AWCMS v11 struk hanya dilayani dari bucket media privat, dan tautannya menyimpan berkas. Struk yang disimpan sebelum itu ditolak (`409`) sampai operator memindahkannya.
 
 **Lingkup karyawan.** Pengeluaran milik pembuatnya: mengedit atau membuang draf, dan melampirkan struk pada keadaan apa pun yang dapat dilampiri (draf, diposting, dibalik — jika tidak, siapa pun pemegang `receipts.create` dapat menempati satu-satunya slot struk pengeluaran yang diposting), diizinkan untuk pembuat atau supervisor (pemanggil yang juga memegang kunci approve, diselesaikan lewat chokepoint akses hanya bila perlu), tidak pernah untuk karyawan lain yang sekadar memegang `commerce.expenses.update` (`403 NOT_EXPENSE_OWNER`). Membaca tetap pada `commerce.expenses.read`.
 

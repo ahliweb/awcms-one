@@ -9978,7 +9978,10 @@ msgstr ""
 msgid "That file is already used as a receipt or a protected download."
 msgstr ""
 
-msgid "The receipt could not be opened. Please try again."
+msgid "The receipt could not be downloaded. Please try again."
+msgstr ""
+
+msgid "The receipt file is not available. Ask your administrator to check the private file storage."
 msgstr ""
 
 msgid "Category defined."
@@ -10277,7 +10280,7 @@ msgstr ""
 msgid "Why is it reversed? (required)"
 msgstr ""
 
-msgid "View receipt"
+msgid "Download receipt"
 msgstr ""
 
 msgid "Attach a private receipt"

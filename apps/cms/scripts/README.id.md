@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:5fc63ae0643afadd7148fac0162d2f358e00e8172a433491e4563d1b44b2705a -->
+<!-- i18n-source-hash: sha256:317f6a095aba39b4a0a9ac970183dc269f0e0197dafaaef616f3b0c231b812cb -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-226 target menjalankan berkas di `scripts/`; 80 di antaranya
+227 target menjalankan berkas di `scripts/`; 80 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -101,6 +101,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `commerce:loyalty:reconcile`                        | `commerce-loyalty-reconcile.ts`                     | —    |
 | `commerce:orders:expire`                            | `commerce-orders-expire.ts`                         | —    |
 | `commerce:payments:reconcile`                       | `commerce-payments-reconcile.ts`                    | —    |
+| `commerce:private-media:relocate`                   | `commerce-private-media-relocate.ts`                | —    |
 | `commerce:shipping-rates:purge`                     | `commerce-shipping-rates-purge.ts`                  | —    |
 | `commerce:tax:cutover`                              | `commerce-tax-cutover.ts`                           | —    |
 | `commerce:whatsapp:cutover`                         | `commerce-whatsapp-cutover.ts`                      | —    |

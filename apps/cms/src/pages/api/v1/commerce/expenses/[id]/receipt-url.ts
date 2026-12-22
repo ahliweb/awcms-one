@@ -1,7 +1,6 @@
 /**
  * `GET /api/v1/commerce/expenses/{id}/receipt-url` — a short-lived presigned GET
- * URL for an expense's PRIVATE receipt (Issue #294, ADR-0031; the same issuance
- * mechanism as `GET /api/v1/media/objects/{id}/download-url`, #268).
+ * URL for an expense's PRIVATE receipt (Issue #294, ADR-0031).
  *
  * Gated on `commerce.expense_receipts.read` - deliberately NOT implied by
  * `commerce.expenses.read` (a receipt can show a person's name or an account
@@ -10,24 +9,28 @@
  * to THIS expense, resolved server-side - never a caller-supplied media id, which
  * would turn the route into a read of any private object).
  *
- * Fails closed: the object is re-verified on EVERY issuance (it must still be a
- * verified `private` object); a missing receipt, a soft-deleted or
- * public-by-mistake object, and an expense of another tenant are all
- * non-issuing answers. Every issuance decision that reaches a real object is
- * audited (`media.download`, `recordMediaDownloadIssuance`), granted or refused.
- * `presignDownloadUrl` is a pure local HMAC computation (no network round trip),
- * so signing inside the transaction does not breach ADR-0006 - the same
- * reasoning as the media route. The URL is returned with `Cache-Control:
- * no-store` and is never logged.
+ * Fails closed: the object is re-verified on EVERY call by the media library's
+ * own rule (`resolvePrivateDownloadTarget`: private, verified and recorded in the
+ * private bucket), and there is no fallback to the public bucket. Every decision
+ * about a receipt is audited (`media.download`), granted or refused.
+ *
+ * The link is signed before the transaction commits, which is safe here: signing
+ * is a local computation (ADR-0006), and the answer leaves only after the commit,
+ * so nobody receives a link whose audit row was lost. The URL is returned with
+ * `Cache-Control: no-store` and is never logged.
  */
-import { fail } from "../../../../../../modules/_shared/api-response";
+import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import { fetchExpenseReceiptObjectId } from "../../../../../../modules/commerce/application/expense-directory";
 import { requireExpenseFeature } from "../../../../../../modules/commerce/application/expense-http";
+import {
+  recordMediaDownloadIssuance,
+  signPrivateMediaLink
+} from "../../../../../../modules/commerce/application/private-media-download";
 import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { COMMERCE_EXPENSE_RECEIPTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
-import { recordMediaDownloadIssuance } from "../../../../../../modules/media-library/application/media-download-audit";
-import { fetchNewsMediaObjectById } from "../../../../../../modules/media-library/application/media-object-directory";
+import { resolvePrivateDownloadTarget } from "../../../../../../modules/media-library/application/media-private-download";
+import { resolveReadyPrivateMediaConfig } from "../../../../../../modules/media-library/domain/private-media-readiness";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -53,31 +56,40 @@ export const GET = defineTenantRoute({
       return fail(404, "RESOURCE_NOT_FOUND", "This expense has no receipt.");
     }
 
-    const media = await fetchNewsMediaObjectById(
+    const storage = resolveReadyPrivateMediaConfig();
+    if (!storage) {
+      return fail(
+        502,
+        "PROVIDER_ERROR",
+        "Private media storage is not configured for this deployment."
+      );
+    }
+
+    const file = await resolvePrivateDownloadTarget(
       tx,
       tenantId,
-      receipt.mediaObjectId
+      receipt.mediaObjectId,
+      storage.config.bucket
     );
-    if (!media) {
-      return fail(404, "RESOURCE_NOT_FOUND", "This expense has no receipt.");
-    }
-    // awcms-one (sync v11, stage B): private objects now live in their own
-    // private bucket (upstream ADR-0186). Signing with the public-bucket
-    // configuration this route used would mint a link into the wrong bucket, so
-    // no URL is issued until the route is ported to upstream's
-    // `resolvePrivateDownloadTarget`. Every request is refused and audited.
     await recordMediaDownloadIssuance(tx, {
       tenantId,
-      mediaObjectId: media.id,
-      objectKey: media.objectKey,
-      outcome: "denied_not_downloadable",
+      mediaObjectId: receipt.mediaObjectId,
+      outcome: file.kind === "eligible" ? "issued" : "denied_not_downloadable",
       actorTenantUserId: auth.context.tenantUserId,
       correlationId: locals.correlationId
     });
-    return fail(
-      409,
-      "EXPENSE_RECEIPT_UNAVAILABLE",
-      "The receipt is not in a state that can be downloaded."
+    if (file.kind !== "eligible") {
+      return fail(
+        409,
+        "EXPENSE_RECEIPT_UNAVAILABLE",
+        "The receipt is not in a state that can be downloaded."
+      );
+    }
+
+    return ok(
+      { expenseId: params.id, ...signPrivateMediaLink(storage, file) },
+      {},
+      { "cache-control": "no-store" }
     );
   }
 });
