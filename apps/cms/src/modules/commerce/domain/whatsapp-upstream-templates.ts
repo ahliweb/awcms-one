@@ -32,8 +32,9 @@
  * set: with `WHATSAPP_PROVIDER=meta` these messages fail terminally rather than
  * fall back to free text (ADR-0133 section 10, Q4), so that
  * provider does not count as a sender for commerce
- * (`canProviderSendCommerceTemplates`) until the approved names
- * are added here (issue #675). Fonnte and `log` need nothing.
+ * (`canProviderSendCommerceTemplates`). Issue #675 lists what Meta needs.
+ * Declare the identities last: a sign-in code also needs a button component that
+ * the adapter does not send yet. Fonnte and `log` need nothing.
  */
 import type { ModuleWhatsappTemplate } from "../../_shared/module-contract";
 import type { WhatsappPurpose } from "../../whatsapp-delivery/domain/whatsapp-templates";
@@ -83,8 +84,9 @@ export const COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS: readonly ModuleWhatsappTem
 /**
  * Whether `provider` can carry every commerce template. Meta sends a
  * business-initiated message only under a pre-approved identity, so it cannot
- * while any template lacks its `providerTemplate` (issue #675); declaring them
- * opens the channel with no other change. Other providers send the body.
+ * while any template lacks its `providerTemplate`. Declaring them opens the
+ * channel at once, so that is the last step of issue #675. Other providers send
+ * the body.
  */
 export function canProviderSendCommerceTemplates(
   provider: string | undefined,

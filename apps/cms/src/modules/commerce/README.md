@@ -724,7 +724,7 @@ AND a provider is configured, never a raw copy of the stored flag.
 `commerce` has no WhatsApp table, provider, dispatcher or purge job of its own.
 v0.24.0 removes the legacy outbox of `sql/925` (writer, dispatcher, purge, the
 Fonnte, Meta Cloud and `log` senders), the per-tenant delivery mode with its
-router and `commerce:whatsapp:cutover`, and `/admin/commerce-whatsapp`.
+router and `commerce:whatsapp:cutover`, and the admin screen of that outbox.
 `sql/1072` drops the two tables and the two mode columns, and refuses to drop
 anything while either table holds a row. The applied migrations are unchanged.
 

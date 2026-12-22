@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:29c95ffd58ef9f312c93787d3d28cc307bbea0fb8ecaa6f89d3183e49671431c -->
+<!-- i18n-source-hash: sha256:ad462d2b590d7b7c5fb66278e8a050671f54d6ed247c5a1c531f6b65825c9bd4 -->
 
 # `commerce`
 
@@ -781,9 +781,9 @@ dikonfigurasi, tidak pernah salinan mentah dari flag yang tersimpan.
 `commerce` tidak punya tabel, provider, dispatcher, atau job purge WhatsApp
 sendiri. v0.24.0 menghapus outbox legacy dari `sql/925` (penulis, dispatcher,
 purge, pengirim Fonnte, Meta Cloud, dan `log`), mode pengiriman per tenant
-beserta router-nya dan `commerce:whatsapp:cutover`, serta
-`/admin/commerce-whatsapp`. `sql/1072` men-drop dua tabel dan dua kolom mode,
-dan menolak men-drop apa pun selama salah satu tabel masih berisi baris.
+beserta router-nya dan `commerce:whatsapp:cutover`, serta layar admin outbox
+itu. `sql/1072` men-drop dua tabel dan dua kolom mode, dan menolak men-drop apa
+pun selama salah satu tabel masih berisi baris.
 Migrasi yang sudah diterapkan tidak diubah.
 
 **Satu fungsi.** `enqueueUpstreamWhatsappMessage`
