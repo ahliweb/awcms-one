@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:077ca399767d3e5dbb466ba0a28e3997a3bcc7f8c7ae73bf3f9736c52ac8734c -->
+<!-- i18n-source-hash: sha256:116d160d20e14884fe541491c428ebd61350dbbf1a76ed331bd343b5e2cfe71a -->
 
 # Deployment
 
@@ -634,7 +634,7 @@ Struk pengeluaran dan unduhan terlindungi pindah ke bucket tersendiri. Sampai se
 1. **Beri tahu staf apa yang berubah.** Sesi kini berakhir setelah 12 jam tanpa aktivitas, atau 60 menit bagi yang masuk dengan MFA (`AUTH_SESSION_IDLE_TIMEOUT_AAL1_MIN`, `AUTH_SESSION_IDLE_TIMEOUT_AAL2_MIN`). Kata sandi baru minimal 12 karakter, atau 8 pada akun dengan MFA; kata sandi yang sudah ada tetap berlaku. Orang yang dibatasi pada satu merek atau kantor hanya melihat lead dan tindak lanjut dalam cakupan itu.
 2. **Tinjau empat job sebelum mengaktifkannya.** `crm-leads:retention:sweep`, `data-lifecycle:retained-profile-anonymization:run`, `sync:retention:purge`, dan `workflow:purge` dikirim dalam keadaan dikomentari, karena run pertamanya menghapus atau menganonimkan semua yang sudah melewati masanya, untuk selamanya. Jalankan masing-masing dengan `--dry-run` dan baca jumlahnya dulu.
 3. **Ketahui apa yang dihapus job harian yang baru.** `domain-events:events:purge` menghapus domain event yang lebih tua dari 120 hari, `reporting:exports:purge` menghapus berkas ekspor yang kedaluwarsa dan harus berjalan di host yang menyimpannya, dan `news-media:reconcile` kini juga menghapus catatan media 180 hari setelah dipindahkan ke tempat sampah, bila tidak ada yang merujuknya. `commerce` mendaftarkan rujukannya sendiri, sehingga gambar produk, struk, dan bukti pembayaran yang masih dipakai tetap ada.
-4. **Baca dua log sebelum memperketat.** `ROUTE_RATE_LIMIT_MODE` dan `IDENTITY_ACCESS_GRANTER_BOUND_MODE` mulai sebagai `report`: keduanya mencatat apa yang akan ditolak dan tidak menolak apa pun. Ubah ke `enforce` hanya setelah log-nya bersih.
+4. **Baca dua log sebelum memperketat.** `ROUTE_RATE_LIMIT_MODE` dan `IDENTITY_ACCESS_GRANTER_BOUND_MODE` mulai sebagai `report`: keduanya mencatat apa yang akan ditolak dan tidak menolak apa pun. Ubah ke `enforce` hanya setelah log-nya bersih. Untuk yang pertama, isi `ROUTE_RATE_LIMIT_REPORT_UNTIL` dengan tanggal batas Anda memutuskannya (upstream: 60 hari setelah deployment). Pada deployment produksi, `bun run security:readiness` memberi peringatan selama tanggal itu kosong, dan lagi setelah tanggal itu lewat.
 5. **Sesuaikan klien API** untuk endpoint berikut di bawah `/api/v1/`:
    - `GET channel-accounts/connections` dan `GET channel-accounts/accounts/{id}/assignments` menjawab per halaman (`items`, `nextCursor`);
    - endpoint `POST` dari `hr-commission/accruals` tidak lagi mengembalikan jumlah, karyawan, atau rujukannya: baca lewat `GET hr-commission/accruals/{id}`;

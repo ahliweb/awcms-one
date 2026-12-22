@@ -1,18 +1,18 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](gateway-resilience-adoption.md)
 
-<!-- i18n-source-hash: sha256:001b1c402a1ca1ec3f2e85976c63fe5251499a8033e4cac5f7e47b6dfd2df72a -->
+<!-- i18n-source-hash: sha256:20c3b76348405983a6120621aecc133a1130405da5dd6af0b758224bfba31145 -->
 
 # Ketahanan gateway: catatan adopsi upstream dan matriks keputusan
 
 Catatan untuk issue [#566](https://github.com/ahliweb/awcms-one/issues/566). Isinya: perubahan ketahanan upstream mana yang dibawa repositori ini, di mana ia bertemu `commerce`, apa yang membuktikannya, dan apakah layak lanjut. Dokumen ini tidak menambah perilaku runtime: kebijakannya adalah [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md) (tanpa failover lintas-penyedia otomatis, kebijakan per operasi, `commerce` memegang status penyedianya sendiri) dan kepemilikan mengikuti [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md): repositori ini adalah template, sehingga uji penerimaan pengguna dan aktivasi produksi tetap berada di repositori konsumen masing-masing.
 
-Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `apps/cms` terakhir disinkronkan ke upstream `c8beaf22a`).
+Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `apps/cms` terakhir disinkronkan ke upstream `c8beaf22a`), dan untuk #1411 pada 23 Desember 2026 di sinkronisasi AWCMS v11.0.0 (upstream `e163ba67`).
 
 ## Putusan
 
 - **#1409 (satu probe half-open): lanjut.** Ada di pohon sejak sinkronisasi `ff876138`, diikuti klien penyedia dan dispatcher `commerce` sendiri, kini dengan rangkaian uji regresi yang sebelumnya tidak ada.
 - **#1410 (taksonomi hasil bertipe): lanjut sebagai kontrak yang tersedia, belum dipakai `commerce`.** Berkasnya ada di pohon dan diuji upstream; tidak ada kode `commerce` yang memanggilnya, sesuai keputusan ADR-0059 D3. Invarian yang dijaganya (hasil tak diketahui tidak pernah berpindah penyedia) dibuktikan untuk `commerce` secara struktural, di bawah.
-- **#1411 (injeksi kegagalan penyedia): tidak lanjut, belum diadopsi.** Arahan orchestrator mengira ia sudah ada di pohon. Ternyata belum: PR upstream #1494 (commit `c0577f8c5`, bersama perbaikan upstream #1432 dan parser Retry-After bersama) digabung pada 30 November 2026 dan sinkronisasi `c8beaf22` dipotong sebelum itu. `git cat-file -t c0577f8c5` gagal di klon ini dan ref lokal `awcms/main` ada di `c8beaf22a`. Ia datang bersama sinkronisasi subtree berikutnya, yang merupakan perubahan tersendiri dan digabung dengan merge commit.
+- **#1411 (injeksi kegagalan penyedia): lanjut, sejak sinkronisasi AWCMS v11.0.0.** Rangkaian uji upstream dan tiga perbaikan yang lahir darinya ada di pohon. Yang berubah adalah adapter milik upstream; `commerce` tidak perlu disunting.
 
 ## Matriks keputusan
 
@@ -20,7 +20,7 @@ Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `a
 | --------------------------------------------------------- | -------------------------------------------------- | -------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------- |
 | #1409 satu probe half-open (PR #1416, #1431)              | Sinkronisasi `ff876138` (merge commit `04b06225e`) | Empat klien penyedia, dua dispatcher   | Pecah tipe, diperbaiki di `commerce` (`6cbe1ba00`) | Rangkaian uji unit baru, uji upstream, uji DB (lihat bawah)            | Lanjut                                |
 | #1410 taksonomi hasil (PR #1426)                          | Sinkronisasi `ff876138` (merge yang sama)          | Tidak ada (tidak dipanggil `commerce`) | Tidak perlu                                        | `provider-outcome-contract.test.ts` upstream; uji tanpa-pindah di sini | Lanjut, hanya tersedia                |
-| #1411 injeksi kegagalan penyedia (PR #1494, dengan #1432) | Tidak ada di pohon                                 | Belum ada                              | Tidak berlaku                                      | Tidak berlaku                                                          | Tidak, sampai sinkronisasi berikutnya |
+| #1411 injeksi kegagalan penyedia (PR #1494, dengan #1432) | Sinkronisasi AWCMS v11.0.0                         | Tidak ada (adapter milik upstream)     | Tidak perlu                                        | Rangkaian injeksi kegagalan upstream; `retry-after.test.ts`            | Lanjut                                |
 
 ### #1409, satu probe half-open
 
@@ -43,10 +43,11 @@ Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `a
 
 ### #1411, injeksi kegagalan penyedia
 
-- **Upstream.** Issue ditutup 30 November 2026 lewat PR #1494 (commit `c0577f8c5`): rangkaian uji injeksi kegagalan untuk adapter antrean objek R2, e-mail, WhatsApp, dan push milik upstream, ditambah tiga perbaikan yang ditemukannya (penolakan breaker tidak lagi menghabiskan percobaan ulang di antrean objek, galat berkas lokal tidak lagi membuka breaker R2 bersama, parser Retry-After bersama). Ia belum ada di pohon ini.
-- **Integrasi lokal.** Belum ada. Ia menyentuh modul milik upstream (sinkronisasi objek, kontrak e-mail, satu berkas pustaka untuk Retry-After) dan daftar divergensi `AGENTS.md` tidak menyebut satu pun, jadi tidak diharapkan ada konflik, tetapi itu masih perkiraan sampai sinkronisasi dijalankan. Parser Retry-After bersama adalah kandidat untuk klien penyedia `commerce` sesudahnya; tidak ada yang mengadopsinya di sini.
-- **Penggantinya untuk sementara.** Untuk adapter milik `commerce`, uji baru dari perubahan ini. Untuk adapter milik upstream, uji upstream yang lebih awal dan sudah ada di pohon (`provider-adapters-single-probe.test.ts`, `whatsapp-delivery.integration.test.ts`).
-- **Lanjut / tidak.** Tidak. Jangan mengklaim adopsi sampai sinkronisasi berikutnya masuk, lalu jalankan ulang matriks ini.
+- **Upstream.** Issue ditutup 30 November 2026 lewat PR #1494 (commit `c0577f8c5`): rangkaian uji injeksi kegagalan untuk adapter antrean objek R2, e-mail, WhatsApp, dan push milik upstream, ditambah tiga perbaikan yang ditemukannya (penolakan breaker tidak lagi menghabiskan percobaan ulang di antrean objek, galat berkas lokal tidak lagi membuka breaker R2 bersama, parser Retry-After bersama).
+- **Integrasi lokal.** Tidak ada. Kelima berkas sumber yang berubah milik upstream dan identik byte demi byte di sini. Parsernya (`apps/cms/src/lib/integration/retry-after.ts`) tetap kandidat untuk klien penyedia `commerce`, yang saat ini tidak membaca `Retry-After` dari penyedia.
+- **Penyelesaian konflik.** Tidak ada: tidak ada perubahan lokal yang menyentuh berkas-berkas itu.
+- **Bukti.** `apps/cms/tests/integration/provider-fault-injection.integration.test.ts` (PostgreSQL) untuk adapter milik upstream dan `apps/cms/tests/retry-after.test.ts` untuk parsernya. Untuk `commerce`, rangkaian uji dari dua bagian di atas, dijalankan lagi pada revisi baru.
+- **Lanjut / tidak.** Lanjut.
 
 ## Perilaku per operasi saat pemadaman
 
@@ -83,7 +84,8 @@ Pemeriksaan keluaran hasil build tetap di tempatnya dan berjalan di server CI: `
 
 - **Di mesin kerja** (dijalankan untuk perubahan ini): rangkaian uji unit baru `apps/cms/tests/commerce-provider-outage.test.ts` (28 uji), uji storefront baru `apps/storefront/tests/profil-commerce-isolation.test.ts` (13 uji), typecheck `apps/cms`, pemeriksaan `apps/storefront`, dan gerbang dokumen.
 - **Hanya di server CI**: `apps/cms/tests/integration/commerce-gateway-outage.integration.test.ts` memerlukan PostgreSQL (`local-ci/check-cms`; dilewati tanpa `DATABASE_URL`); rangkaian uji pembayaran, refund, dan push yang disebut di atas juga memerlukannya; pemeriksaan profil dari hasil build memerlukan `astro build` (`local-ci/check-*`, `local-ci/e2e-*`). Tidak satu pun dijalankan di mesin kerja untuk perubahan ini, dan tidak ada hasil yang diklaim untuknya di sini.
-- **Tidak dikerjakan di repositori ini**: uji penerimaan pengguna serta aktivasi produksi atau kredensial penyedia apa pun, yang milik repositori konsumen masing-masing (ADR-0024); tanpa konversi SSR; tanpa subtree pull.
+- **Di sinkronisasi AWCMS v11.0.0** (23 Desember 2026): rangkaian uji yang disebut di bawah #1409, #1410, dan #1411, serta rangkaian pembayaran, refund, dan push, lolos di mesin kerja; yang memakai database berjalan terhadap PostgreSQL 18.7 sekali pakai. Leg build dan browser ketiga profil berjalan di pull request itu.
+- **Tidak dikerjakan di repositori ini**: uji penerimaan pengguna serta aktivasi produksi atau kredensial penyedia apa pun, yang milik repositori konsumen masing-masing (ADR-0024); tanpa konversi SSR.
 
 ## Terkait
 
