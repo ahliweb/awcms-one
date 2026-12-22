@@ -34,7 +34,11 @@ const PUBLIC = "public-bucket";
 const PRIVATE = "private-bucket";
 
 type Stored = { bytes: Uint8Array<ArrayBuffer>; type: string | null };
-type SeededFile = { id: string; objectKey: string; bytes: Uint8Array };
+type SeededFile = {
+  id: string;
+  objectKey: string;
+  bytes: Uint8Array<ArrayBuffer>;
+};
 
 const suite = integrationEnabled ? describe : describe.skip;
 
