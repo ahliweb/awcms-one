@@ -39,6 +39,10 @@ export function applyPlan(plan, root) {
     unlinkSync(join(root, ".changesets", name));
   }
 
+  if (plan.allowList) {
+    writeFileSync(join(root, plan.allowList.path), plan.allowList.after);
+  }
+
   if (plan.packageJson.changed) {
     writeFileSync(join(root, "package.json"), plan.packageJson.after);
   }

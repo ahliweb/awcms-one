@@ -186,7 +186,9 @@ export function rewriteRootEnvExample(content, flags) {
   next = setEnvValue(next, "SEED_TENANT_NAME", flags.nama, ".env.example SEED_TENANT_NAME");
   next = setEnvValue(next, "SEED_OFFICE_CODE", `HQ-${flags.slug.toUpperCase()}`, ".env.example SEED_OFFICE_CODE");
   next = setEnvValue(next, "SEED_OFFICE_NAME", `${flags.nama} Head Office`, ".env.example SEED_OFFICE_NAME");
-  next = setEnvValue(next, "SEED_OWNER_EMAIL", flags.kontakEmail, ".env.example SEED_OWNER_EMAIL");
+  // A placeholder on a reserved domain, never `--kontak-email`: this is the
+  // seeded owner's login, and the file is committed (issue #651).
+  next = setEnvValue(next, "SEED_OWNER_EMAIL", `owner@${flags.slug}.local`, ".env.example SEED_OWNER_EMAIL");
   return next;
 }
 
