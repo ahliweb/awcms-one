@@ -125,6 +125,14 @@ const copyright = identity.copyrightNotice ?? `© ${year} ${identity.name} · Se
 
   <div class="container site-footer-bottom">
     <p>{copyright}</p>
-    <p class="site-footer-lang is-mono">Bahasa Indonesia · html lang="id"</p>
+    {
+      /* The note states the document language, so it is said only where it is true:
+         on a page in another language this region alone is Indonesian (ADR-0064 D3). */
+      lang ? (
+        <p class="site-footer-lang is-mono">Bahasa Indonesia · lang="id"</p>
+      ) : (
+        <p class="site-footer-lang is-mono">Bahasa Indonesia · html lang="id"</p>
+      )
+    }
   </div>
 </footer>

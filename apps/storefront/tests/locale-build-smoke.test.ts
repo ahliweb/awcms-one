@@ -96,6 +96,8 @@ describe("build locale smoke", () => {
       expect(languageTags(page)).toEqual(['<html lang="id">']);
       expect(page).toContain('property="og:locale" content="id_ID"');
       for (const region of SHARED_REGIONS) expect(openingTag(page, region)).not.toContain(" lang=");
+      // The footer note states the document language, which is Indonesian here.
+      expect(page).toContain('Bahasa Indonesia · html lang="id"');
       expect(readDistText("sw-notifikasi.js")).toBe(WORKER_SOURCE);
       expect(scripts()).not.toContain(en.script.enabling);
     },
@@ -112,6 +114,10 @@ describe("build locale smoke", () => {
       expect(page).toContain('property="og:locale" content="en_US"');
       for (const region of SHARED_REGIONS) expect(openingTag(page, region)).toContain('lang="id"');
       expect(languageTags(page)).toHaveLength(SHARED_REGIONS.length + 1);
+      // The document is English, so nothing on the page may say `html lang="id"`:
+      // the footer note claims Indonesian for its own region only.
+      expect(page).not.toContain('html lang="id"');
+      expect(page).toContain('Bahasa Indonesia · lang="id"');
 
       const text = mainText(page);
       expect(text).toContain(en.page.enable.heading);
