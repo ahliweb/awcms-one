@@ -39,9 +39,11 @@ import { SWITCH_KEYS, TEXT_SIZES, type SwitchKey, type TextSize } from "../lib/a
 interface Props {
   /** The site name shown in the panel's eyebrow, e.g. "BjekMart · Ramah baca". */
   siteName: string;
+  /** Set only when this region's language differs from its page's (ADR-0064 D3). */
+  lang?: string;
 }
 
-const { siteName } = Astro.props;
+const { siteName, lang } = Astro.props;
 
 const TEXT_LABELS: Record<TextSize, string> = {
   normal: "Normal",
@@ -59,7 +61,7 @@ const SWITCH_COPY: Record<SwitchKey, { label: string; description?: string }> = 
 };
 ---
 
-<div class="a11y" data-a11y-root>
+<div class="a11y" data-a11y-root lang={lang}>
   <button
     type="button"
     class="a11y__fab"

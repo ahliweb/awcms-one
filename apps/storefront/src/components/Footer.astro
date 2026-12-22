@@ -41,9 +41,11 @@ import { FOOTER_PAGE_LINKS, SEARCH_SURFACE, isRouteActive } from "../config/prof
 interface Props {
   identity: SiteIdentity;
   staticPages: StaticPageSummary[];
+  /** Set only when this region's language differs from its page's (ADR-0064 D3). */
+  lang?: string;
 }
 
-const { identity, staticPages } = Astro.props;
+const { identity, staticPages, lang } = Astro.props;
 
 const publishedSlugs = new Set(staticPages.map((page) => page.slug));
 const footerLinks = FOOTER_PAGE_LINKS.filter((link) => publishedSlugs.has(link.slug));
@@ -61,7 +63,7 @@ const year = new Date().getFullYear();
 const copyright = identity.copyrightNotice ?? `© ${year} ${identity.name} · Semua harga dalam Rupiah`;
 ---
 
-<footer class="site-footer band-inverse">
+<footer class="site-footer band-inverse" lang={lang}>
   <div class="container site-footer-grid">
     <div class="site-footer-column">
       <h2>{identity.name}</h2>

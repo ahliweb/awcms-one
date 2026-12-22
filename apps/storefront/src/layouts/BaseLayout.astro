@@ -31,6 +31,7 @@
  *   before", so every store page's `<head>` is unchanged; the news pages
  *   pass what `src/lib/meta-sosial.ts` builds for them.
  */
+import { shellLang, tags } from "@i18n/catalog";
 import { absoluteUrl } from "../config/site";
 import { getSiteIdentity } from "../lib/awcms/profil";
 import { listStaticPages } from "../lib/awcms/pages";
@@ -74,9 +75,20 @@ interface Props {
    * slot at the end of `<head>` is for.
    */
   meta?: readonly MetaTag[];
+  /**
+   * ADR-0064 D3: set by a page ALL of whose own UI text comes from the
+   * catalogue. Its `<html lang>` and `og:locale` follow the site locale; every
+   * other page stays Indonesian.
+   */
+  translated?: boolean;
 }
 
-const { title, description, canonicalPath, schema, ogType = "website", meta = [] } = Astro.props;
+const { title, description, canonicalPath, schema, ogType = "website", meta = [], translated = false } = Astro.props;
+
+const pageLang = translated ? tags.html : "id";
+const ogLocale = translated ? tags.og : "id_ID";
+/** The `lang` of a shared region: set only where it differs from the page's, so a default build carries none. */
+const sharedLang = shellLang === pageLang ? undefined : shellLang;
 
 const identity = await getSiteIdentity();
 const staticPages = await listStaticPages();
@@ -137,7 +149,7 @@ function jsonForScript(value: unknown): string {
 ---
 
 <!doctype html>
-<html lang="id">
+<html lang={pageLang}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -230,7 +242,7 @@ function jsonForScript(value: unknown): string {
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={metaDescription} />
     <meta property="og:site_name" content={identity.name} />
-    <meta property="og:locale" content="id_ID" />
+    <meta property="og:locale" content={ogLocale} />
 
     {/* Page-specific meta (issue #54, A8): `og:image` and its dimensions,
         `article:*`/`video:*`, `twitter:*` — built by
@@ -291,24 +303,24 @@ function jsonForScript(value: unknown): string {
     <slot name="head" />
   </head>
   <body data-analytics-tenant-code={analyticsTenantCode} data-ga-measurement-id={gaId ?? ""}>
-    <a class="skip-link" href="#konten">Lewati ke konten utama</a>
+    <a class="skip-link" href="#konten" lang={sharedLang}>Lewati ke konten utama</a>
 
     {/* The one polite status every guarded form writes "Memproses..." to (issue #513, `src/lib/kirim-tunggal.ts`). Visually hidden, so it costs no layout; present in the markup from the first paint, because a live region announces reliably only when it exists before its text changes. Empty until a guarded request is pending. */}
-    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-proses-status></div>
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-proses-status lang={sharedLang}></div>
 
     {/* Named slots, store chrome as the DEFAULT content — issue #48 fills these with the news chrome on every `/berita/**` page while every other page keeps this fallback, with no change to its own rendered HTML (a named slot with no filler renders its default verbatim). */}
-    <slot name="header"><Header identity={identity} /></slot>
+    <slot name="header"><Header identity={identity} lang={sharedLang} /></slot>
 
     <main id="konten">
       <slot />
     </main>
 
-    <slot name="footer"><Footer identity={identity} staticPages={staticPages} /></slot>
+    <slot name="footer"><Footer identity={identity} staticPages={staticPages} lang={sharedLang} /></slot>
 
     {/* The reading-preferences panel (issue #539, ADR-0057): the one place it is
         mounted, so every page of every profile — store, news and landing — has
         it. Rendered `hidden`; `src/scripts/a11y-panel.ts` reveals the button. */}
-    <A11yPanel siteName={identity.name} />
+    <A11yPanel siteName={identity.name} lang={sharedLang} />
 
     {/* Referral capture (issue #93, S3 of #32) — mounted on EVERY page, the
         same "external module, mounted once from a layout" rule the read-

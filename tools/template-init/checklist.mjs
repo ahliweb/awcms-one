@@ -76,6 +76,16 @@ export const POST_INIT_CHECKLIST = [
       "compose.production.yaml is not rewritten: its project, container, volume and image names and the AWCMS_ONE_* variables may name resources that already persist. Do not search-and-replace them; inventory them and change them only through a separate reviewed migration with a rollback."
   },
   {
+    id: "ui-locale",
+    area: "UI language",
+    handling: "manual",
+    automaticPaths: [],
+    manualPaths: ["apps/storefront/src/config/locale.ts"],
+    automatic: "",
+    manual:
+      "template:init does not write the UI language: a derived repository builds in Indonesian (id). Set SITE_LOCALE=en for an English build; only the surfaces docs/status.md names are translated."
+  },
+  {
     id: "ui-ux",
     area: "UI/UX inheritance versus local adaptation",
     handling: "partial",

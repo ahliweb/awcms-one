@@ -1,0 +1,169 @@
+/**
+ * The language of a push consent grant (issue #634, ADR-0064 D6 and D7): the
+ * English wording, which version a page of each language uses against an old
+ * and a new server, and the stub's side of the contract.
+ */
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { CONSENT_TEXT_VERSION, createPushStub } from "../scripts/stub-push.mjs";
+import { push as en } from "../src/i18n/en";
+import { aktifkanPerangkat, type DepsPush } from "../src/lib/push-alur";
+import {
+  consentVersionForPage,
+  isGrantedUnderPageText,
+  parseCapability,
+  parsePreferences,
+  petakanGalat,
+  textLocaleToSend,
+  type PushCapability
+} from "../src/lib/push-pelanggan";
+import { TokoApiError } from "../src/lib/toko-permintaan";
+
+const OLD = { enabled: true, purposes: ["order_updates"], consentTextVersion: "draft-2026-10", maxDevices: 5 };
+const VERSIONS = { id: "draft-2026-10", en: "draft-2026-12" };
+
+function capability(extra: Record<string, unknown> = {}): PushCapability {
+  return parseCapability({ ...OLD, ...extra })!;
+}
+
+describe("the English consent text", () => {
+  const text = en.consent.paragraf("Example Store").join("\n");
+
+  test("says what ADR-0048 section 7 requires, keyed by the store name", () => {
+    expect(text).toContain("Example Store");
+    expect(text).toMatch(/lock screen shows only general text/);
+    expect(text).toMatch(/sent encrypted through the notification service of your browser's maker/);
+    expect(text).toMatch(/Google, Apple, Mozilla or Microsoft/);
+    expect(text).toMatch(/turn off each kind/);
+    expect(text).toMatch(/this page cannot withdraw it/);
+    expect(text).toMatch(/do not send promotions/);
+    expect(text).toMatch(/do not record whether you open/);
+    expect(text).toMatch(/about 30 days/);
+  });
+
+  test("its lock-screen example is the server's English title", () => {
+    const example = /for example "([^"]+)"/.exec(text)?.[1];
+    expect(example).toBe("Your order has an update");
+    const policy = new URL("../../cms/src/modules/commerce/domain/customer-push-policy.ts", import.meta.url).pathname;
+    if (existsSync(policy)) expect(readFileSync(policy, "utf8")).toContain(`title: "${example}"`);
+  });
+});
+
+describe("which version a page uses", () => {
+  test("a server without consentTextVersions serves an id build and not an en one", () => {
+    const old = capability();
+    expect(old).not.toHaveProperty("consentTextVersions");
+    expect(consentVersionForPage(old, "id")).toBe("draft-2026-10");
+    expect(consentVersionForPage(old, "en")).toBeNull();
+    expect(textLocaleToSend(old, "id")).toBeUndefined();
+    expect(textLocaleToSend(old, "en")).toBeUndefined();
+  });
+
+  test("a server that publishes versions is asked with the page's language", () => {
+    const current = capability({ consentTextVersions: VERSIONS });
+    expect(consentVersionForPage(current, "id")).toBe("draft-2026-10");
+    expect(consentVersionForPage(current, "en")).toBe("draft-2026-12");
+    expect(textLocaleToSend(current, "id")).toBe("id");
+    expect(textLocaleToSend(current, "en")).toBe("en");
+  });
+
+  test("a malformed consentTextVersions is treated as absent", () => {
+    for (const bad of [null, "draft-2026-12", [], {}, { id: "a" }, { en: "b" }, { id: "a", en: "" }, { id: 1, en: "b" }]) {
+      expect(capability({ consentTextVersions: bad })).not.toHaveProperty("consentTextVersions");
+    }
+  });
+
+  test("an already granted purpose counts only under the same version and language", () => {
+    const current = capability({ consentTextVersions: VERSIONS });
+    const [legacy] = parsePreferences([{ purpose: "order_updates", enabled: true, consentTextVersion: "draft-2026-10" }]);
+    const [english] = parsePreferences([
+      { purpose: "order_updates", enabled: true, consentTextVersion: "draft-2026-12", consentTextLocale: "en" }
+    ]);
+
+    expect(legacy).not.toHaveProperty("consentTextLocale");
+    expect(isGrantedUnderPageText(legacy, current, "id")).toBe(true);
+    expect(isGrantedUnderPageText(legacy, current, "en")).toBe(false);
+    expect(isGrantedUnderPageText(english, current, "en")).toBe(true);
+    expect(isGrantedUnderPageText(english, current, "id")).toBe(false);
+    expect(isGrantedUnderPageText({ ...english!, enabled: false }, current, "en")).toBe(false);
+    expect(isGrantedUnderPageText(undefined, current, "id")).toBe(false);
+  });
+
+  test("a refused textLocale reads as a changed consent text", () => {
+    const error = new TokoApiError("x", 400, "VALIDATION_ERROR", [{ field: "textLocale", message: "x" }]);
+    expect(petakanGalat(error).tindakan).toBe("muat_ulang");
+    expect(petakanGalat(error).pesan).toContain("Teks persetujuan");
+  });
+});
+
+describe("enrolment sends textLocale only when the server published versions", () => {
+  async function consentSent(cap: PushCapability): Promise<unknown> {
+    let sent: unknown;
+    const deps = {
+      browser: {
+        izin: () => "granted" as const,
+        daftarkanPekerja: async () => {},
+        berlangganan: async () => ({ info: { endpoint: "https://fcm.googleapis.com/x", p256dh: "p", auth: "a" }, baru: false })
+      },
+      server: {
+        daftar: async (input: { consent: unknown }) => {
+          sent = input.consent;
+          return { device: { id: "d", endpointMasked: "m", registeredAt: "t" }, preferences: [] };
+        }
+      },
+      penanda: { tulis: () => {} }
+    } as unknown as DepsPush;
+    const key = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url");
+    await aktifkanPerangkat(deps, {
+      capability: { ...cap, applicationServerKey: key },
+      purposes: ["order_updates"],
+      akunId: "a"
+    });
+    return sent;
+  }
+
+  test("old server: the request is the one a previous build sent", async () => {
+    expect(await consentSent(capability())).toEqual({ purposes: ["order_updates"], textVersion: "draft-2026-10" });
+  });
+
+  test("new server: the language is stated", async () => {
+    expect(await consentSent(capability({ consentTextVersions: VERSIONS }))).toEqual({
+      purposes: ["order_updates"],
+      textVersion: "draft-2026-10",
+      textLocale: "id"
+    });
+  });
+});
+
+describe("the stub's consent language", () => {
+  const stub = () =>
+    createPushStub({
+      envelope: (data: unknown) => Response.json({ success: true, data }),
+      envelopeError: (status: number, code: string, message: string, details: unknown) =>
+        Response.json({ success: false, error: { code, message, details } }, { status }),
+      findAccountByBearer: () => ({ id: "account-1" }),
+      sessionTokenOf: () => "session-1"
+    });
+  const put = (instance: ReturnType<typeof stub>, body: unknown) =>
+    instance.handle(new Request("http://stub.test/", { method: "PUT" }), "/push/preferences", body, {}) as Response;
+  const stored = async (instance: ReturnType<typeof stub>) => {
+    const response = instance.handle(new Request("http://stub.test/"), "/push/preferences", null, {}) as Response;
+    const body = (await response.json()) as { data: { preferences: unknown[] } };
+    return body.data.preferences[0];
+  };
+
+  test("stores the stated language, with id when none is stated", async () => {
+    const instance = stub();
+    expect(put(instance, { purposes: { order_updates: true }, textVersion: CONSENT_TEXT_VERSION }).status).toBe(200);
+    expect(await stored(instance)).toMatchObject({ consentTextLocale: "id" });
+    expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12", textLocale: "en" }).status).toBe(200);
+    expect(await stored(instance)).toMatchObject({ consentTextVersion: "draft-2026-12", consentTextLocale: "en" });
+  });
+
+  test("refuses an unknown language or another language's version, and stores nothing", async () => {
+    const instance = stub();
+    expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12", textLocale: "fr" }).status).toBe(400);
+    expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12" }).status).toBe(422);
+    expect(await stored(instance)).toMatchObject({ enabled: false, consentTextVersion: null });
+  });
+});
