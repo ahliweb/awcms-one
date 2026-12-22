@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
 
-<!-- i18n-source-hash: sha256:d9af647cc0bd12c559992e8f4eadbe96bece2b735c7a6dd5039a5d16df0daaaf -->
+<!-- i18n-source-hash: sha256:7f533182dd32558a3eacfdc62fe53032e6ce3b7b31893efdc1ca630eeedfb7b0 -->
 
 # ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
 
@@ -159,7 +159,7 @@ Bila pekerjaan ini mengambil pilihan yang dibiarkan terbuka oleh keputusan, mene
 - Rilis minor menunggu pernyataan. Sampai penghapusan di-merge, hanya rilis patch yang dibuat; perubahan yang butuh bump minor boleh di-merge dan menunggu.
 - Deployment Meta tidak punya jalur naik versi sampai issue #675 selesai.
 - Perintah bukti hilang setelah naik versi. Deployment yang naik versi tanpa mengambil catatannya tidak bisa mengambilnya kemudian; penjaga migrasi tetap membuktikan bahwa tabelnya kosong.
-- ADR-0047, ADR-0054, ADR-0061 dan ADR-0017 mendapat catatan yang menunjuk ke sini. Teksnya dipertahankan sebagaimana diputuskan. ADR-0133 upstream tidak disunting.
+- ADR-0047, ADR-0054, ADR-0061 dan ADR-0017 mendapat catatan yang menunjuk ke sini. Teksnya dipertahankan sebagaimana diputuskan. ADR-0133 milik `awcms` upstream tidak disunting.
 
 ## Alternatif yang ditolak
 

@@ -157,7 +157,7 @@ Where the work made a choice the decisions left open, found something, or stops 
 - Minor releases wait for the attestations. Until the removal merges, only patch releases are cut; a change that needs a minor bump can merge and waits.
 - A Meta deployment has no upgrade path until issue #675 is done.
 - The evidence command is gone after the upgrade. A deployment that upgrades without taking the record cannot take it later; the migration guard still proves the tables were empty.
-- ADR-0047, ADR-0054, ADR-0061 and ADR-0017 gain a note that points here. Their text is kept as decided. Upstream ADR-0133 is not edited.
+- ADR-0047, ADR-0054, ADR-0061 and ADR-0017 gain a note that points here. Their text is kept as decided. The upstream `awcms` ADR-0133 is not edited.
 
 ## Alternatives rejected
 
