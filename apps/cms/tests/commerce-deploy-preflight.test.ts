@@ -1,14 +1,19 @@
+import { randomBytes } from "node:crypto";
+
 import { describe, expect, test } from "bun:test";
 
 import {
   checkOtpDelivery,
   checkPaymentAndShipping,
   checkPublicUrls,
+  checkRemovedWhatsappVariables,
   checkRuntimeRoleShape,
+  checkWhatsappChannel,
   dsnUser,
   isProduction,
   isValidHttpsUrl,
-  redact
+  redact,
+  REMOVED_COMMERCE_WHATSAPP_VARIABLES
 } from "../scripts/commerce-deploy-preflight";
 
 /**
@@ -111,56 +116,224 @@ describe("checkOtpDelivery — customer accounts always require OTP delivery", (
     const results = checkOtpDelivery({}, false);
     expect(statusOf(results, "e-mail delivery")).toBe("SKIP");
   });
+});
 
-  test("WhatsApp disabled is skipped regardless of environment", () => {
-    const results = checkOtpDelivery(
-      { COMMERCE_WHATSAPP_ENABLED: "false" },
-      true
-    );
-    expect(statusOf(results, "WhatsApp")).toBe("SKIP");
+/** Generated: only its shape matters. */
+const HASH_KEYS = `test1:${randomBytes(32).toString("base64")}`;
+
+describe("checkWhatsappChannel — the whatsapp_delivery channel commerce sends through (ADR-0065)", () => {
+  const usable = {
+    WHATSAPP_ENABLED: "true",
+    WHATSAPP_PROVIDER: "fonnte",
+    WHATSAPP_FONNTE_TOKEN: "placeholder-token",
+    WHATSAPP_RECIPIENT_HASH_KEYS: HASH_KEYS
+  };
+
+  test("disabled is skipped regardless of environment", async () => {
+    for (const production of [true, false]) {
+      expect((await checkWhatsappChannel({}, production)).status).toBe("SKIP");
+      expect(
+        (
+          await checkWhatsappChannel(
+            { ...usable, WHATSAPP_ENABLED: "false" },
+            production
+          )
+        ).status
+      ).toBe("SKIP");
+    }
   });
 
-  test("WhatsApp enabled with fonnte but no token fails", () => {
-    const results = checkOtpDelivery(
-      {
-        COMMERCE_WHATSAPP_ENABLED: "true",
-        COMMERCE_WHATSAPP_PROVIDER: "fonnte"
-      },
-      true
+  test("a complete fonnte channel passes", async () => {
+    const result = await checkWhatsappChannel(usable, true);
+
+    expect(result.status).toBe("PASS");
+    expect(result.name).toBe(
+      "WhatsApp OTP delivery is production-capable when enabled"
     );
-    expect(statusOf(results, "WhatsApp")).toBe("FAIL");
   });
 
-  test("WhatsApp enabled with fonnte and a token passes", () => {
-    const results = checkOtpDelivery(
+  test("a missing, unknown or removed-style provider fails", async () => {
+    for (const WHATSAPP_PROVIDER of [undefined, "", "twilio", "FONNTE"]) {
+      const result = await checkWhatsappChannel(
+        { ...usable, WHATSAPP_PROVIDER },
+        true
+      );
+
+      expect(result.status).toBe("FAIL");
+      expect(result.reason).toContain("WHATSAPP_PROVIDER");
+    }
+  });
+
+  test("the log provider fails in production and is skipped outside it", async () => {
+    const env = { ...usable, WHATSAPP_PROVIDER: "log" };
+
+    expect((await checkWhatsappChannel(env, true)).status).toBe("FAIL");
+    expect((await checkWhatsappChannel(env, false)).status).toBe("SKIP");
+  });
+
+  test("the log provider in production passes only while tenants can have a number of their own", async () => {
+    const env = { ...usable, WHATSAPP_PROVIDER: "log" };
+    const on = await checkWhatsappChannel(
+      { ...env, CHANNEL_ACCOUNTS_ENABLED: "true" },
+      true
+    );
+    expect(on.status).toBe("PASS");
+    expect(on.reason).toContain(
+      "the deployment itself sends nothing, only tenants with a number of their own do"
+    );
+
+    for (const CHANNEL_ACCOUNTS_ENABLED of [undefined, "false", "TRUE"]) {
+      const off = await checkWhatsappChannel(
+        { ...env, CHANNEL_ACCOUNTS_ENABLED },
+        true
+      );
+      expect(off.status).toBe("FAIL");
+      expect(off.reason).toContain("CHANNEL_ACCOUNTS_ENABLED");
+    }
+  });
+
+  test("missing or unusable recipient hash keys fail without printing them", async () => {
+    for (const WHATSAPP_RECIPIENT_HASH_KEYS of [undefined, "k1:short-value"]) {
+      const result = await checkWhatsappChannel(
+        { ...usable, WHATSAPP_RECIPIENT_HASH_KEYS },
+        true
+      );
+
+      expect(result.status).toBe("FAIL");
+      expect(result.reason).toContain("WHATSAPP_RECIPIENT_HASH_KEYS");
+      expect(result.reason).not.toContain("short-value");
+    }
+  });
+
+  test("missing provider credentials fail; the removed COMMERCE_* credentials do not count", async () => {
+    const fonnte = await checkWhatsappChannel(
       {
-        COMMERCE_WHATSAPP_ENABLED: "true",
-        COMMERCE_WHATSAPP_PROVIDER: "fonnte",
+        ...usable,
+        WHATSAPP_FONNTE_TOKEN: undefined,
         COMMERCE_FONNTE_TOKEN: "placeholder-token"
       },
       true
     );
-    expect(statusOf(results, "WhatsApp")).toBe("PASS");
-  });
+    expect(fonnte.status).toBe("FAIL");
+    expect(fonnte.reason).toContain("WHATSAPP_FONNTE_TOKEN");
 
-  test("WhatsApp enabled with meta but missing phone number id fails", () => {
-    const results = checkOtpDelivery(
+    const meta = await checkWhatsappChannel(
       {
-        COMMERCE_WHATSAPP_ENABLED: "true",
-        COMMERCE_WHATSAPP_PROVIDER: "meta",
-        COMMERCE_META_WA_TOKEN: "placeholder-token"
+        ...usable,
+        WHATSAPP_PROVIDER: "meta",
+        WHATSAPP_META_ACCESS_TOKEN: "placeholder-token"
       },
       true
     );
-    expect(statusOf(results, "WhatsApp")).toBe("FAIL");
+    expect(meta.status).toBe("FAIL");
+    expect(meta.reason).toContain("WHATSAPP_META_PHONE_NUMBER_ID");
   });
 
-  test("WhatsApp enabled with log provider fails in production", () => {
-    const results = checkOtpDelivery(
-      { COMMERCE_WHATSAPP_ENABLED: "true", COMMERCE_WHATSAPP_PROVIDER: "log" },
+  test("a configured Meta channel passes, and the reason says commerce sends nothing through it yet (issue #675)", async () => {
+    const result = await checkWhatsappChannel(
+      {
+        ...usable,
+        WHATSAPP_PROVIDER: "meta",
+        WHATSAPP_META_ACCESS_TOKEN: "placeholder-token",
+        WHATSAPP_META_PHONE_NUMBER_ID: "100000000000001"
+      },
       true
     );
-    expect(statusOf(results, "WhatsApp")).toBe("FAIL");
+
+    expect(result.status).toBe("PASS");
+    expect(result.reason).toContain(
+      "Commerce sends nothing through this provider yet (issue #675)"
+    );
+    expect(result.reason).not.toContain("placeholder-token");
+    expect((await checkWhatsappChannel(usable, true)).reason).not.toContain(
+      "Commerce sends nothing"
+    );
+  });
+});
+
+describe("checkRemovedWhatsappVariables — the ten names nothing reads any more (ADR-0065 D7)", () => {
+  test("the legacy flag on while the channel is off fails", () => {
+    for (const WHATSAPP_ENABLED of [undefined, "false", "TRUE"]) {
+      const result = checkRemovedWhatsappVariables({
+        COMMERCE_WHATSAPP_ENABLED: "true",
+        WHATSAPP_ENABLED
+      });
+
+      expect(result.status).toBe("FAIL");
+      expect(result.reason).toContain("COMMERCE_WHATSAPP_ENABLED");
+      expect(result.reason).toContain("WHATSAPP_ENABLED");
+    }
+  });
+
+  test("the legacy flag on while the channel is on passes and asks for its deletion", () => {
+    const result = checkRemovedWhatsappVariables({
+      COMMERCE_WHATSAPP_ENABLED: "true",
+      WHATSAPP_ENABLED: "true"
+    });
+
+    expect(result.status).toBe("PASS");
+    expect(result.reason).toContain("delete them: COMMERCE_WHATSAPP_ENABLED.");
+  });
+
+  test("the legacy flag on fails while the provider cannot carry commerce's templates (issue #675)", () => {
+    const result = checkRemovedWhatsappVariables({
+      COMMERCE_WHATSAPP_ENABLED: "true",
+      WHATSAPP_ENABLED: "true",
+      WHATSAPP_PROVIDER: "meta"
+    });
+
+    expect(result.status).toBe("FAIL");
+    for (const part of [
+      "WHATSAPP_PROVIDER=meta",
+      "#675",
+      "Stay on v0.23.x",
+      "use another provider",
+      "delete COMMERCE_WHATSAPP_ENABLED"
+    ]) {
+      expect(result.reason).toContain(part);
+    }
+    // Without the legacy flag nobody relied on commerce WhatsApp.
+    expect(
+      checkRemovedWhatsappVariables({
+        WHATSAPP_ENABLED: "true",
+        WHATSAPP_PROVIDER: "meta"
+      }).status
+    ).toBe("PASS");
+  });
+
+  test("a value the removed parser read as off is a leftover, not a deployment that expects WhatsApp", () => {
+    for (const value of ["TRUE", " true ", "1", "yes", "false", ""]) {
+      const result = checkRemovedWhatsappVariables({
+        COMMERCE_WHATSAPP_ENABLED: value
+      });
+
+      expect(result.status).toBe("PASS");
+      expect(result.reason).toContain("COMMERCE_WHATSAPP_ENABLED");
+    }
+  });
+
+  test("every leftover is listed by name and no value is printed", () => {
+    expect(REMOVED_COMMERCE_WHATSAPP_VARIABLES).toHaveLength(10);
+
+    const env = Object.fromEntries(
+      REMOVED_COMMERCE_WHATSAPP_VARIABLES.map((name, index) => [
+        name,
+        `placeholder-value-${index}`
+      ])
+    );
+    const result = checkRemovedWhatsappVariables(env);
+
+    expect(result.status).toBe("PASS");
+    for (const name of REMOVED_COMMERCE_WHATSAPP_VARIABLES) {
+      expect(result.reason).toContain(name);
+    }
+    expect(result.reason).not.toContain("placeholder-value");
+  });
+
+  test("with none of them set there is nothing to delete", () => {
+    expect(
+      checkRemovedWhatsappVariables({ WHATSAPP_ENABLED: "true" })
+    ).toMatchObject({ status: "PASS", reason: "none of them is set." });
   });
 });
 
@@ -306,7 +479,7 @@ describe("redact — issue #205, masks credential shapes before anything is prin
 });
 
 describe("happy path — a fully-configured production env bag has no FAIL among the pure checks", () => {
-  test("every pure check passes for a complete production-shaped env", () => {
+  test("every pure check passes for a complete production-shaped env", async () => {
     const env = {
       APP_ENV: "production",
       APP_URL: "https://cms.example.test",
@@ -314,7 +487,10 @@ describe("happy path — a fully-configured production env bag has no FAIL among
       DATABASE_URL: "postgres://awcms_app:pw@db:5432/awcms",
       EMAIL_ENABLED: "true",
       EMAIL_PROVIDER: "mailketing",
-      COMMERCE_WHATSAPP_ENABLED: "false",
+      WHATSAPP_ENABLED: "true",
+      WHATSAPP_PROVIDER: "fonnte",
+      WHATSAPP_FONNTE_TOKEN: "placeholder-token",
+      WHATSAPP_RECIPIENT_HASH_KEYS: HASH_KEYS,
       COMMERCE_PAYMENT_GATEWAY: "midtrans",
       COMMERCE_MIDTRANS_SERVER_KEY: "placeholder-key",
       COMMERCE_MIDTRANS_IS_PRODUCTION: "true",
@@ -325,6 +501,8 @@ describe("happy path — a fully-configured production env bag has no FAIL among
     expect(checkRuntimeRoleShape(env).status).toBe("PASS");
     for (const r of checkOtpDelivery(env, true))
       expect(r.status).not.toBe("FAIL");
+    expect((await checkWhatsappChannel(env, true)).status).toBe("PASS");
+    expect(checkRemovedWhatsappVariables(env).status).toBe("PASS");
     for (const r of checkPaymentAndShipping(env, true))
       expect(r.status).not.toBe("FAIL");
     for (const r of checkPublicUrls(env, true))

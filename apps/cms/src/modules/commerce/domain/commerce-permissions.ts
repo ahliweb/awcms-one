@@ -262,11 +262,9 @@ export const COMMERCE_AFFILIATE_COMMISSION_PERMISSIONS = {
 
 /**
  * WhatsApp outbox diagnostics (Issue #108, contract #106/ADR-0017 D5).
- * `read`-only — this issue ships one owner route
- * (`GET /api/v1/commerce/whatsapp/messages`), no admin create/update/delete
- * surface (a message is only ever created by the enqueue application
- * functions, never directly by an operator — same "no permission with
- * nothing to enforce it" reasoning `COMMERCE_ORDER_PERMISSIONS` states).
+ * Commerce has no outbox of its own any more (issue #394, ADR-0065 D5): the
+ * one route this key still guards (`GET /api/v1/commerce/whatsapp/messages`)
+ * answers `308`. Route and key are both deleted in v0.25.0 (issue #676).
  */
 export const COMMERCE_WHATSAPP_ACTIVITY_CODE = "whatsapp";
 
@@ -906,11 +904,10 @@ export const COMMERCE_SEGMENT_MEMBER_PERMISSIONS = {
 } as const;
 
 /**
- * Issue #393 (ADR-0047 "Cutover") - the guarded per-tenant WhatsApp mode flip.
- * `read` shows the mode and the drain state of both queues; `manage` (high-risk)
- * flips it or dry-runs a flip. Two keys because "may see where messages go" is
- * not "may move every OTP and receipt of the tenant to the other queue", and a
- * single high-risk key keeps the segregation-of-duties hook on one name.
+ * Issue #393 (ADR-0047 "Cutover") - the per-tenant WhatsApp mode, removed by
+ * issue #394 (ADR-0065 D5). The two keys still guard `GET`/`POST
+ * /api/v1/commerce/whatsapp/mode`, which answer `410`; route and keys are both
+ * deleted in v0.25.0 (issue #676).
  */
 export const COMMERCE_WHATSAPP_MODE_ACTIVITY_CODE = "whatsapp_mode";
 

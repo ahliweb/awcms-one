@@ -2,9 +2,8 @@
  * Midtrans + `log` payment-gateway adapter unit tests (Issue #110, contract
  * #106's D3). Midtrans is driven against a LOCAL fake HTTP server
  * (`Bun.serve`) injected via its own `snapBaseUrl`/`statusBaseUrl`
- * overrides — the same seam `commerce-whatsapp-providers.test.ts` and
- * `commerce-rajaongkir-provider.test.ts` already use for this module's other
- * provider adapters. No real network call is ever made.
+ * overrides — the same seam `commerce-rajaongkir-provider.test.ts` already
+ * uses. No real network call is ever made.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 

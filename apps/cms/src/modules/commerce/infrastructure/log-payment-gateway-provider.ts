@@ -1,8 +1,8 @@
 /**
  * `log` payment-gateway provider (Issue #110, contract #106's D3) — a
  * deterministic, in-repo dev/CI adapter with NO external HTTP call, mirroring
- * `log-shipping-rate-provider.ts`/`log-whatsapp-provider.ts`'s own role for
- * their ports.
+ * `log-shipping-rate-provider.ts`'s own role for
+ * its port.
  *
  * `fetchStatus` must answer `paid` once 60 REAL seconds have elapsed since
  * the session was created, without sleeping in a test and without any

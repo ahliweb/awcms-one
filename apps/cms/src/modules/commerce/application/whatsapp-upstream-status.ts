@@ -1,12 +1,12 @@
 /**
- * Reads the live status of `upstream`-mode WhatsApp messages back from the
+ * Reads the live status of commerce's WhatsApp messages back from the
  * `whatsapp_delivery` queue by correlation id (Issue #392, ADR-0133 section 8:
  * "status is read back by `correlationId` and is never copied into the caller's
  * table, so it cannot drift"). The one reader a commerce screen uses for a
  * message that left through the port - the document-delivery history today.
  *
  * Same import rules as `whatsapp-upstream-enqueue.ts`: the port's shapes and the
- * `whatsapp_delivery` adapter, never the legacy table.
+ * `whatsapp_delivery` adapter, never a table.
  */
 import type { WhatsappStatus } from "../../_shared/ports/whatsapp-delivery-port";
 import { whatsappDeliveryPortAdapter } from "../../whatsapp-delivery/application/whatsapp-enqueue";

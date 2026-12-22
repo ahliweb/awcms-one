@@ -34,6 +34,7 @@ describe("resolveCommerceFeatures", () => {
     expect(DEFAULT_COMMERCE_FEATURES.segments).toBe(false);
     expect(DEFAULT_COMMERCE_FEATURES.campaignSegmentAudience).toBe(false);
     expect(DEFAULT_COMMERCE_FEATURES.customerPush).toBe(false);
+    expect(DEFAULT_COMMERCE_FEATURES.whatsappSignIn).toBe(false);
     expect(
       Object.entries(DEFAULT_COMMERCE_FEATURES)
         .filter(
@@ -52,7 +53,8 @@ describe("resolveCommerceFeatures", () => {
             key !== "loyaltySegments" &&
             key !== "campaignSegmentAudience" &&
             key !== "booking" &&
-            key !== "customerPush"
+            key !== "customerPush" &&
+            key !== "whatsappSignIn"
         )
         .every(([, value]) => value === true)
     ).toBe(true);
@@ -88,7 +90,8 @@ describe("resolveCommerceFeatures", () => {
       loyaltySegments: false,
       campaignSegmentAudience: false,
       booking: false,
-      customerPush: false
+      customerPush: false,
+      whatsappSignIn: false
     });
   });
 
@@ -114,7 +117,8 @@ describe("resolveCommerceFeatures", () => {
       loyaltySegments: false,
       campaignSegmentAudience: false,
       booking: false,
-      customerPush: false
+      customerPush: false,
+      whatsappSignIn: false
     });
   });
 
@@ -128,6 +132,20 @@ describe("resolveCommerceFeatures", () => {
     expect(
       resolveCommerceFeatures({ features: { loyaltyRedemption: true } })
         .loyaltyRedemption
+    ).toBe(true);
+  });
+
+  test("whatsappSignIn (Issue #394, ADR-0065) is off for a tenant that never chose it, and only `true` turns it on", () => {
+    for (const settings of [undefined, {}, { features: { pos: true } }]) {
+      expect(resolveCommerceFeatures(settings).whatsappSignIn).toBe(false);
+    }
+    expect(
+      resolveCommerceFeatures({ features: { whatsappSignIn: "true" } })
+        .whatsappSignIn
+    ).toBe(false);
+    expect(
+      resolveCommerceFeatures({ features: { whatsappSignIn: true } })
+        .whatsappSignIn
     ).toBe(true);
   });
 
@@ -182,7 +200,8 @@ describe("resolveCommerceFeatures", () => {
       loyaltySegments: false,
       campaignSegmentAudience: false,
       booking: false,
-      customerPush: false
+      customerPush: false,
+      whatsappSignIn: false
     });
     // ...and the flags that default off can be turned on.
     expect(
@@ -458,7 +477,7 @@ describe("toPublicRecord — feature composition (Issue #118)", () => {
     expect(record.campaignsEnabled).toBe(true);
   });
 
-  test("whatsappOtpEnabled reflects the provider-configured parameter, independent of features", async () => {
+  test("whatsappOtpEnabled is the sign-in answer it is given, which already includes the feature", async () => {
     const settings = defaultSettings();
     const record = await toPublicRecord(
       {} as never,

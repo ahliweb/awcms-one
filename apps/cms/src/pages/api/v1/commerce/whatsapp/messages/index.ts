@@ -1,21 +1,19 @@
-import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
-import {
-  decodeKeysetCursor,
-  type KeysetCursor
-} from "../../../../../../modules/_shared/keyset-pagination";
-import {
-  fetchWhatsappMessageEntries,
-  type WhatsappMessageStatus
-} from "../../../../../../modules/commerce/application/whatsapp-message-directory";
 import { COMMERCE_WHATSAPP_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 
 /**
- * `GET /api/v1/commerce/whatsapp/messages` (Issue #108, contract
- * #106/ADR-0017 D5) — read-only owner diagnostics over the WhatsApp outbox,
- * `commerce.whatsapp.read`. Mirrors `GET /api/v1/email/messages` /
- * `GET /api/v1/commerce/affiliates`'s keyset-pagination shape. Never
- * returns `to_phone` — only `to_phone_masked`.
+ * `GET /api/v1/commerce/whatsapp/messages` (Issue #108) - moved.
+ *
+ * Commerce no longer has a WhatsApp outbox of its own (issue #394, ADR-0065
+ * D5). For one minor release this operation keeps its guard and answers `308`
+ * to upstream's view of the one queue. It is a redirect and not a second
+ * handler: that view covers every module's messages under its own permission
+ * (`whatsapp_delivery.messages.read`), and serving it here would widen what
+ * `commerce.whatsapp.read` grants. The query string is not forwarded, because
+ * the upstream view has its own filters and no cursor.
+ *
+ * v0.25.0 deletes this file and the permission only it still enforces (issue
+ * #676).
  */
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -23,55 +21,11 @@ const READ_GUARD = {
   action: "read"
 } as const;
 
-const VALID_STATUS_FILTERS = new Set<WhatsappMessageStatus>([
-  "queued",
-  "sending",
-  "sent",
-  "failed"
-]);
-
-type PreparedQuery = {
-  status?: WhatsappMessageStatus;
-  cursor?: KeysetCursor;
-};
+const SUCCESSOR_PATH = "/api/v1/whatsapp/diagnostics";
 
 export const GET = defineTenantRoute({
   workClass: "interactive",
-  prepare: ({ url }): PreparedQuery | Response => {
-    const statusParam = url.searchParams.get("status");
-
-    if (
-      statusParam !== null &&
-      !VALID_STATUS_FILTERS.has(statusParam as WhatsappMessageStatus)
-    ) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "status must be one of queued, sending, sent, failed."
-      );
-    }
-
-    const cursorParam = url.searchParams.get("cursor");
-    const cursor = cursorParam ? decodeKeysetCursor(cursorParam) : null;
-
-    if (cursorParam && !cursor) {
-      return fail(400, "VALIDATION_ERROR", "cursor is malformed.");
-    }
-
-    return {
-      status: (statusParam as WhatsappMessageStatus | null) ?? undefined,
-      cursor: cursor ?? undefined
-    };
-  },
   authorize: READ_GUARD,
-  handler: async ({ tx, tenantId, prepared }) => {
-    const { messages, nextCursor } = await fetchWhatsappMessageEntries(
-      tx,
-      tenantId,
-      prepared.status,
-      prepared.cursor
-    );
-
-    return ok({ messages, nextCursor });
-  }
+  handler: () =>
+    new Response(null, { status: 308, headers: { Location: SUCCESSOR_PATH } })
 });

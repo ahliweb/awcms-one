@@ -163,27 +163,24 @@ export async function resetStoreSettings(
   actorTenantUserId: string,
   correlationId?: string
 ): Promise<boolean> {
-  // Issue #282 (ADR-0038 D1), issue #293 (ADR-0039), issue #392 and issue #378: this row
+  // Issue #282 (ADR-0038 D1), issue #293 (ADR-0039) and issue #378: this row
   // also carries the tenant's stock authority (`inventory_mode`), tax mode
-  // (`tax_mode`), WhatsApp delivery mode (`whatsapp_mode`) and the booking
-  // adapter's service-account user (`booking_service_tenant_user_id`) in real columns. A
-  // stamped row is hard-purged by the retention engine once it ages out, which
-  // would silently put a ledger-authoritative tenant back on the counter, an
-  // engine tenant back on the flat percentage, an `upstream` WhatsApp tenant
-  // back on the legacy queue, or a booking tenant without its service actor. So while any mode is non-default a reset REPLACES
-  // the blob with the defaults in place and never stamps `deleted_at`: same
-  // visible result.
+  // (`tax_mode`) and the booking adapter's service-account user
+  // (`booking_service_tenant_user_id`) in real columns. A stamped row is
+  // hard-purged by the retention engine once it ages out, which would silently
+  // put a ledger-authoritative tenant back on the counter, an engine tenant back
+  // on the flat percentage, or leave a booking tenant without its service actor.
+  // So while any of them is non-default a reset REPLACES the blob with the
+  // defaults in place and never stamps `deleted_at`: same visible result.
   const rows = (await tx`
     UPDATE awcms_commerce_store_settings
     SET deleted_at = CASE
           WHEN tax_mode = 'engine' OR inventory_mode = 'ledger'
-               OR whatsapp_mode = 'upstream'
             OR booking_service_tenant_user_id IS NOT NULL THEN NULL
           ELSE now()
         END,
         settings = CASE
           WHEN tax_mode = 'engine' OR inventory_mode = 'ledger'
-               OR whatsapp_mode = 'upstream'
             OR booking_service_tenant_user_id IS NOT NULL
             THEN ${buildDefaultStoreSettings(await fetchTenantName(tx, tenantId))}::jsonb
           ELSE settings
@@ -359,11 +356,11 @@ export type StoreSettingsPublicRecord = {
    * `campaignsEnabled`, have no separate "owner turned it on" store-setting
    * to AND against (unlike gateway/courier, which layer a feature flag on
    * top of an existing settings toggle), so they are the raw feature flag
-   * verbatim. `whatsappOtpEnabled` is not a `features.*` flag at all — it
-   * depends only on whether a `WhatsappProvider` is actually configured for
-   * this deployment (`isWhatsappProviderConfigured()`), the storefront's own
-   * `masuk.astro`/`daftar.astro` (`ahliweb/awcms-one` `apps/storefront`)
-   * already reading it at this exact top-level key name.
+   * verbatim. `whatsappOtpEnabled` is `features.whatsappSignIn` AND a WhatsApp
+   * channel that is available for this tenant, the same answer the OTP request
+   * asks for (`isWhatsappOtpChannelAvailableForTenant`, ADR-0065 D4). The
+   * storefront's own `masuk.astro`/`daftar.astro` (`ahliweb/awcms-one`
+   * `apps/storefront`) read it at this exact top-level key name.
    */
   inboxEnabled: boolean;
   campaignsEnabled: boolean;
@@ -412,8 +409,8 @@ export async function toPublicRecord(
   gatewayProviderConfigured: boolean = false,
   /** Issue #118 — `resolveCommerceFeatures(...)`'s result, passed in for the same "no live settings lookup inside a pure-ish function" reason every other `*Configured` parameter here is. Defaults to every flag ON (`DEFAULT_COMMERCE_FEATURES`) — a caller that never adopts this parameter (an existing test literal) keeps computing the SAME `gatewayEnabled`/`courierEnabled` it always did. */
   features: CommerceFeatures = DEFAULT_COMMERCE_FEATURES,
-  /** Issue #118 — `isWhatsappProviderConfigured()`, passed in for the same reason. */
-  whatsappProviderConfigured: boolean = false,
+  /** Issue #118 — `isWhatsappOtpChannelAvailableForTenant(tx, tenantId)`'s result, the feature switch included, passed in for the same reason. */
+  whatsappSignInAvailable: boolean = false,
   /** Issue #324 — the tenant's tax mode (`"flat"` | `"engine"`, the default). Passed in for the same reason every other `*Configured` parameter here is, so a test can control it without querying the database. */
   taxMode: "flat" | "engine" = "flat"
 ): Promise<StoreSettingsPublicRecord> {
@@ -511,6 +508,6 @@ export async function toPublicRecord(
     affiliateProgramEnabled,
     inboxEnabled: features.inbox,
     campaignsEnabled: features.campaigns,
-    whatsappOtpEnabled: whatsappProviderConfigured
+    whatsappOtpEnabled: whatsappSignInAvailable
   };
 }

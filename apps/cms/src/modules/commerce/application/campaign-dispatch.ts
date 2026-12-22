@@ -7,9 +7,9 @@
  * rate-limit story (ADR-0017 D9's own words).
  *
  * ## Three phases, all pure database work (no provider call happens here —
- * ADR-0006 — this file only ever INSERTs into `awcms_email_messages`/
- * `awcms_commerce_whatsapp_messages`; `email-dispatch.ts`/
- * `whatsapp-dispatch.ts` send from there, later, on their own tick)
+ * ADR-0006 — this file only ever enqueues, through the `email` module and the
+ * `whatsapp_delivery` port; `email:dispatch`/`whatsapp:dispatch` send from
+ * those queues, later, on their own tick)
  *
  * 1. **CLAIM** — one short transaction: `FOR UPDATE SKIP LOCKED` over every
  *    campaign that is either due (`status = 'scheduled' AND scheduled_at <=
@@ -83,7 +83,7 @@ import {
   type CampaignSegmentPin,
   type DeferralReason
 } from "./campaign-segment-audience";
-import { enqueueWhatsappMessage } from "./whatsapp-enqueue";
+import { enqueueUpstreamWhatsappMessage } from "./whatsapp-upstream-enqueue";
 
 const MODULE_KEY = "commerce";
 const MAX_PAGES_PER_CAMPAIGN_PER_RUN = 25;
@@ -341,19 +341,21 @@ async function dispatchOnePage(
           addressMasked = maskPhone(recipient.phone);
           if (recipient.phone) {
             // `idempotencyKey` is the (campaign, customer) pair the recipient
-            // table is unique on. `legacy` ignores it. In `upstream` mode it
-            // makes a replayed page answer `duplicate` instead of queueing the
-            // message twice, and the queue can REFUSE a recipient (no recorded
-            // WhatsApp opt-in, opted out, rate limited): that recipient is
-            // `skipped`, exactly like a suppressed e-mail address.
-            const result = await enqueueWhatsappMessage(tx, {
-              tenantId,
-              toPhone: recipient.phone,
-              templateKey: "commerce.campaign",
-              variables: { body: renderedBody, storeName },
-              correlationId,
-              idempotencyKey: `campaign:${campaign.id}:${recipient.customer_id}`
-            });
+            // table is unique on: a replayed page answers `duplicate` instead of
+            // queueing the message twice. The queue can REFUSE a recipient (no
+            // recorded WhatsApp opt-in, opted out, rate limited): that recipient
+            // is `skipped`, exactly like a suppressed e-mail address.
+            const result = await enqueueUpstreamWhatsappMessage(
+              tx as Bun.TransactionSQL,
+              {
+                tenantId,
+                toPhone: recipient.phone,
+                templateKey: "commerce.campaign",
+                variables: { body: renderedBody, storeName },
+                correlationId,
+                idempotencyKey: `campaign:${campaign.id}:${recipient.customer_id}`
+              }
+            );
             enqueued = result.enqueued;
           }
         }

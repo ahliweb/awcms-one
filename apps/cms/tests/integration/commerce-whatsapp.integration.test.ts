@@ -1,19 +1,22 @@
 /**
- * WhatsApp outbox + OTP-via-WhatsApp integration (Issue #108, contract
- * #106/ADR-0017 D5) against a REAL migrated PostgreSQL, through
- * `tests/integration/harness.ts` — same ephemeral-database world
- * `commerce-customer-auth.integration.test.ts` (#89) already exercises.
- * Gated on `DATABASE_URL`; skips cleanly without one.
+ * OTP via WhatsApp (Issue #108, contract #106/ADR-0017 D5) against a REAL
+ * migrated PostgreSQL, through `tests/integration/harness.ts` - same
+ * ephemeral-database world `commerce-customer-auth.integration.test.ts` (#89)
+ * already exercises. Gated on `DATABASE_URL`; skips cleanly without one.
  *
- * Covers exactly the three cases the issue calls for:
- * - enqueue -> dispatch with the `log` provider -> `sent`.
- * - OTP via WhatsApp: request (login, phone, channel enabled) -> verify by
- *   phone -> a live bearer session, resolved against an account that
- *   already existed (created here through the ordinary e-mail
- *   register/verify flow, then logged into by phone).
- * - channel unavailable: `via: "whatsapp"` with `COMMERCE_WHATSAPP_ENABLED`
- *   not `"true"` answers `channel_unavailable` — the outcome the route maps
- *   to `409 CHANNEL_UNAVAILABLE` — WITHOUT issuing an OTP row at all.
+ * - OTP via WhatsApp: request (login, phone, channel available) -> verify by
+ *   phone -> a live bearer session, resolved against an account that already
+ *   existed (created here through the ordinary e-mail register/verify flow,
+ *   then logged into by phone).
+ * - the real channel puts the message in the `whatsapp_delivery` queue in the
+ *   OTP row's own transaction.
+ * - channel unavailable for the tenant - switched off for the deployment, the
+ *   `whatsapp_delivery` module disabled for this tenant, or the tenant's own
+ *   `whatsappSignIn` feature off - answers
+ *   `channel_unavailable`, the outcome the route maps to `409
+ *   CHANNEL_UNAVAILABLE`, WITHOUT issuing an OTP row at all.
+ *
+ * The queue itself is `commerce-whatsapp-compat.integration.test.ts`.
  */
 import {
   afterAll,
@@ -30,12 +33,7 @@ import {
   verifyCustomerOtp
 } from "../../src/modules/commerce/application/customer-auth";
 import { createEmailCustomerOtpChannel } from "../../src/modules/commerce/application/customer-otp-channel-adapters";
-import {
-  createWhatsappCustomerOtpChannel,
-  isWhatsappOtpChannelAvailable
-} from "../../src/modules/commerce/application/whatsapp-otp-channel-adapter";
-import { enqueueWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-enqueue";
-import { dispatchWhatsappQueue } from "../../src/modules/commerce/application/whatsapp-dispatch";
+import { createWhatsappCustomerOtpChannel } from "../../src/modules/commerce/application/whatsapp-otp-channel-adapter";
 import type { CustomerOtpChannel } from "../../src/modules/commerce/domain/customer-otp-channel";
 import {
   getAdminSql,
@@ -45,10 +43,19 @@ import {
   setupIntegrationDatabase,
   teardownIntegrationDatabase
 } from "./harness";
+import {
+  installUsableWhatsappEnv,
+  setWhatsappSignIn,
+  USABLE_WHATSAPP_ENV
+} from "../support/commerce-whatsapp-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
 const TENANT_A = "11111111-1111-1111-1111-111111111111";
+const TENANT_B = "22222222-2222-2222-2222-222222222222";
+
+const WHATSAPP_ON = USABLE_WHATSAPP_ENV as NodeJS.ProcessEnv;
+let restoreEnv = () => {};
 
 async function seedTenant(id: string, code: string): Promise<void> {
   const admin = getAdminSql();
@@ -67,87 +74,24 @@ function inTenant<T>(
   return withTenantOrThrow(getRuntimeSql(), tenantId, fn);
 }
 
-suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
+suite("commerce OTP via WhatsApp (Issues #108, #394)", () => {
   beforeAll(async () => {
+    restoreEnv = installUsableWhatsappEnv();
     await setupIntegrationDatabase();
   }, 120000);
 
   afterAll(async () => {
+    restoreEnv();
     await teardownIntegrationDatabase();
   }, 60000);
 
   beforeEach(async () => {
     await resetDatabase();
     await seedTenant(TENANT_A, "tenant-a");
+    await seedTenant(TENANT_B, "tenant-b");
+    await setWhatsappSignIn(getAdminSql(), TENANT_A, true);
+    await setWhatsappSignIn(getAdminSql(), TENANT_B, true);
   }, 30000);
-
-  test("enqueue -> dispatch with the log provider -> sent", async () => {
-    const enqueued = await inTenant(TENANT_A, (tx) =>
-      enqueueWhatsappMessage(tx, {
-        tenantId: TENANT_A,
-        toPhone: "+6281234567890",
-        templateKey: "commerce.customer_otp",
-        variables: {
-          code: "123456",
-          expiresInMinutes: "10",
-          storeName: "Toko A"
-        }
-      })
-    );
-    expect(enqueued.bodyRendered).toContain("123456");
-
-    const admin = getAdminSql();
-    const queuedRows = await admin<{ status: string; to_phone: string }[]>`
-      SELECT status, to_phone FROM awcms_commerce_whatsapp_messages WHERE id = ${enqueued.id}
-    `;
-    expect(queuedRows[0]!.status).toBe("queued");
-    expect(queuedRows[0]!.to_phone).toBe("+6281234567890");
-
-    const runtimeSql = getRuntimeSql();
-    const result = await dispatchWhatsappQueue(runtimeSql, TENANT_A, {
-      env: {
-        ...process.env,
-        COMMERCE_WHATSAPP_ENABLED: "true",
-        COMMERCE_WHATSAPP_PROVIDER: "log"
-      } as NodeJS.ProcessEnv
-    });
-
-    expect(result.claimed).toBe(1);
-    expect(result.sent).toBe(1);
-    expect(result.failed).toBe(0);
-
-    const sentRows = await admin<{ status: string; sent_at: Date | null }[]>`
-      SELECT status, sent_at FROM awcms_commerce_whatsapp_messages WHERE id = ${enqueued.id}
-    `;
-    expect(sentRows[0]!.status).toBe("sent");
-    expect(sentRows[0]!.sent_at).not.toBeNull();
-  });
-
-  test("dispatchWhatsappQueue is a no-op when COMMERCE_WHATSAPP_ENABLED is not true", async () => {
-    await inTenant(TENANT_A, (tx) =>
-      enqueueWhatsappMessage(tx, {
-        tenantId: TENANT_A,
-        toPhone: "+6281234567891",
-        templateKey: "commerce.customer_otp",
-        variables: {
-          code: "654321",
-          expiresInMinutes: "10",
-          storeName: "Toko A"
-        }
-      })
-    );
-
-    const runtimeSql = getRuntimeSql();
-    const result = await dispatchWhatsappQueue(runtimeSql, TENANT_A, {
-      env: {
-        ...process.env,
-        COMMERCE_WHATSAPP_ENABLED: "false"
-      } as NodeJS.ProcessEnv
-    });
-
-    expect(result.claimed).toBe(0);
-    expect(result.sent).toBe(0);
-  });
 
   test("OTP via WhatsApp: an existing account (registered by e-mail) can log in by phone", async () => {
     // Create the account the ordinary e-mail way first — ADR-0017 D5 keeps
@@ -245,7 +189,7 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
         whatsappCapturingChannel,
         undefined,
         new Date(),
-        { COMMERCE_WHATSAPP_ENABLED: "true" } as NodeJS.ProcessEnv
+        WHATSAPP_ON
       )
     );
     expect(whatsappRequested.kind).toBe("sent");
@@ -277,7 +221,7 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
     expect(phoneOtpRows[0]!.n).toBeGreaterThan(0);
   });
 
-  test("the real WhatsApp channel enqueues into the outbox inside the same transaction as the OTP row", async () => {
+  test("the real WhatsApp channel enqueues into the queue inside the same transaction as the OTP row", async () => {
     // Reuse the register/verify dance above just far enough to have a
     // real account bound to a phone.
     const emailChannel = createEmailCustomerOtpChannel();
@@ -322,54 +266,90 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
         whatsappChannel,
         undefined,
         new Date(),
-        { COMMERCE_WHATSAPP_ENABLED: "true" } as NodeJS.ProcessEnv
+        WHATSAPP_ON
       )
     );
     expect(outcome.kind).toBe("sent");
 
     const admin = getAdminSql();
     const messages = await admin<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM awcms_commerce_whatsapp_messages
-      WHERE tenant_id = ${TENANT_A} AND to_phone = '+6281234567893'
+      SELECT count(*)::int AS n FROM awcms_whatsapp_messages
+      WHERE tenant_id = ${TENANT_A} AND recipient = '+6281234567893'
         AND template_key = 'commerce.customer_otp'
     `;
     expect(messages[0]!.n).toBe(1);
   });
 
-  test("via: whatsapp answers channel_unavailable — configuration, not enumeration — before an OTP row is ever issued", async () => {
-    expect(isWhatsappOtpChannelAvailable({} as NodeJS.ProcessEnv)).toBe(false);
-
+  /** Asks for a WhatsApp login code; the channel throws if it is ever reached. */
+  async function requestUnavailable(tenantId: string, env: NodeJS.ProcessEnv) {
     const explodingChannel: CustomerOtpChannel = {
       sendOtp: () => {
         throw new Error("must not send when the channel is unavailable");
       }
     };
-
-    const outcome = await inTenant(TENANT_A, (tx) =>
+    const outcome = await inTenant(tenantId, (tx) =>
       requestCustomerOtp(
         tx,
-        TENANT_A,
+        tenantId,
         "Toko A",
-        {
-          email: "",
-          purpose: "login",
-          via: "whatsapp",
-          phone: "081234567894"
-        },
+        { email: "", purpose: "login", via: "whatsapp", phone: "081234567894" },
         explodingChannel,
         undefined,
         new Date(),
-        {} as NodeJS.ProcessEnv
+        env
       )
     );
-
-    expect(outcome.kind).toBe("channel_unavailable");
-
-    const admin = getAdminSql();
-    const otpRows = await admin<{ n: number }[]>`
+    const otpRows = (await getAdminSql()`
       SELECT count(*)::int AS n FROM awcms_commerce_customer_otps
-      WHERE tenant_id = ${TENANT_A} AND phone_normalized = '+6281234567894'
+      WHERE tenant_id = ${tenantId} AND phone_normalized = '+6281234567894'
+    `) as { n: number }[];
+
+    return { kind: outcome.kind, otpRows: otpRows[0]!.n };
+  }
+
+  test("channel switched off: channel_unavailable - configuration, not enumeration - before an OTP row is ever issued", async () => {
+    expect(await requestUnavailable(TENANT_A, {} as NodeJS.ProcessEnv)).toEqual(
+      { kind: "channel_unavailable", otpRows: 0 }
+    );
+  });
+
+  test("the tenant's own switch is off: channel_unavailable and no OTP row, although the channel works", async () => {
+    await setWhatsappSignIn(getAdminSql(), TENANT_A, false);
+
+    expect(await requestUnavailable(TENANT_A, WHATSAPP_ON)).toEqual({
+      kind: "channel_unavailable",
+      otpRows: 0
+    });
+  });
+
+  test("whatsapp_delivery disabled for ONE tenant: that tenant gets channel_unavailable and no OTP row, another tenant is served", async () => {
+    await getAdminSql()`
+      INSERT INTO awcms_modules (module_key, module_name)
+      VALUES ('whatsapp_delivery', 'WhatsApp Delivery') ON CONFLICT DO NOTHING
     `;
-    expect(otpRows[0]!.n).toBe(0);
+    await getAdminSql()`
+      INSERT INTO awcms_tenant_modules (tenant_id, module_key, enabled)
+      VALUES (${TENANT_A}, 'whatsapp_delivery', false)
+      ON CONFLICT (tenant_id, module_key) DO UPDATE SET enabled = false
+    `;
+
+    expect(await requestUnavailable(TENANT_A, WHATSAPP_ON)).toEqual({
+      kind: "channel_unavailable",
+      otpRows: 0
+    });
+
+    const served = await inTenant(TENANT_B, (tx) =>
+      requestCustomerOtp(
+        tx,
+        TENANT_B,
+        "Toko B",
+        { email: "", purpose: "login", via: "whatsapp", phone: "081234567894" },
+        createWhatsappCustomerOtpChannel(),
+        undefined,
+        new Date(),
+        WHATSAPP_ON
+      )
+    );
+    expect(served.kind).toBe("sent");
   });
 });

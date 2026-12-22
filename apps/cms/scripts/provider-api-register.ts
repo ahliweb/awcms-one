@@ -380,50 +380,6 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
   // awcms-one: the `commerce` module's own provider adapters. Rows beside
   // upstream's, never edited by it; keep them on conflict.
   {
-    id: "commerce-meta-whatsapp",
-    hosts: ["graph.facebook.com"],
-    provider: "Meta WhatsApp Business Cloud API (commerce legacy-mode sender)",
-    surface:
-      "Message send (`/{phone-number-id}/messages`) by commerce's own legacy-mode adapter",
-    status: "active",
-    usedVersion: "Graph API v20.0 (the adapter's default base URL)",
-    changelogUrl:
-      "https://developers.facebook.com/docs/whatsapp/cloud-api/changelog",
-    pins: [
-      {
-        file: "src/modules/commerce/infrastructure/meta-whatsapp-provider.ts",
-        literal: 'DEFAULT_BASE_URL = "https://graph.facebook.com/v20.0"'
-      }
-    ],
-    files: ["src/modules/commerce/infrastructure/meta-whatsapp-provider.ts"],
-    recordedOn: "2026-11-18",
-    lastReview: null,
-    maxAgeDays: 90,
-    owner: "maintainer",
-    note: "A separate pin from `meta-whatsapp-cloud` (v21.0): commerce's legacy-mode adapter has its own base URL. Retired with the legacy mode once every tenant runs in `upstream` mode (ADR-0047)."
-  },
-  {
-    id: "commerce-fonnte-whatsapp",
-    hosts: ["api.fonnte.com"],
-    provider: "Fonnte (commerce legacy-mode sender)",
-    surface: "WhatsApp send by commerce's own legacy-mode adapter",
-    status: "active",
-    usedVersion: "Unversioned HTTP API (default base URL)",
-    changelogUrl: "https://docs.fonnte.com/",
-    pins: [
-      {
-        file: "src/modules/commerce/infrastructure/fonnte-provider.ts",
-        literal: 'DEFAULT_BASE_URL = "https://api.fonnte.com"'
-      }
-    ],
-    files: ["src/modules/commerce/infrastructure/fonnte-provider.ts"],
-    recordedOn: "2026-11-18",
-    lastReview: null,
-    maxAgeDays: 90,
-    owner: "maintainer",
-    note: "Unofficial gateway with no dated changelog; compare its docs with the adapter at each review. Retired with the legacy mode (ADR-0047)."
-  },
-  {
     id: "commerce-midtrans",
     hosts: [
       "app.midtrans.com",

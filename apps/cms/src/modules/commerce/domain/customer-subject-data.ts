@@ -507,31 +507,25 @@ export const CONTACT_MATCHED_TABLES: Readonly<
     reason:
       "A one-time code row is keyed by the e-mail address or phone number it was sent to and is deleted by the erasure by that contact; it expires within minutes in any case.",
     erasedByContact: true
-  },
-  awcms_commerce_whatsapp_messages: {
-    reason:
-      "The outbound WhatsApp message log is keyed by the recipient phone, which commerce can only match through the keyed recipient hash held by the delivery job; it is purged by its own age-based retention and is not rewritten by an erasure.",
-    erasedByContact: false
-  },
-  awcms_commerce_whatsapp_delivery_attempts: {
-    reason:
-      "Delivery attempts of the WhatsApp messages above: reached only through them, purged by the same retention.",
-    erasedByContact: false
   }
 };
 
 /**
  * Copies of the shopper's e-mail address in upstream's `awcms_email_messages`
  * (sign-in and data-request codes, order and document-delivery mails, campaign
- * mails). That table belongs to the `email` module and is keyed by recipient
- * address and template, not by a commerce customer, so neither the export nor
- * the erasure reaches it; each row ages out through the e-mail module's own
- * retention. Listed in the bundle's `unanswered` section (ADR-0055 D2/D4); the
- * proper fix is an upstream subject-data hook (ADR-0055 appendix).
+ * mails) and of the phone number in `awcms_whatsapp_messages` (sign-in codes,
+ * documents, campaigns; ADR-0065). Those tables belong to the `email` and
+ * `whatsapp_delivery` modules and are keyed by the recipient and template, not
+ * by a commerce customer, so neither the export nor the erasure reaches them;
+ * each row ages out through its own module's retention. Listed in the bundle's
+ * `unanswered` section (ADR-0055 D2/D4); the proper fix is an upstream
+ * subject-data hook (ADR-0055 appendix).
  */
 export const UPSTREAM_CONTACT_COPIES: Readonly<Record<string, string>> = {
   awcms_email_messages:
-    "Outbound e-mail (sign-in and data-request codes, order and document mails, campaign mails) is stored by the e-mail module under the recipient address; commerce cannot match it to you by customer id, so it is not in this bundle and an erasure does not rewrite it. It is removed by the e-mail module's own retention."
+    "Outbound e-mail (sign-in and data-request codes, order and document mails, campaign mails) is stored by the e-mail module under the recipient address; commerce cannot match it to you by customer id, so it is not in this bundle and an erasure does not rewrite it. It is removed by the e-mail module's own retention.",
+  awcms_whatsapp_messages:
+    "Outbound WhatsApp messages (sign-in codes, documents, campaigns) are stored by the WhatsApp delivery module under the recipient phone number; commerce cannot match them to you by customer id, so they are not in this bundle and an erasure does not rewrite them. They are removed by that module's own retention."
 };
 
 const catalog =

@@ -7,10 +7,11 @@
  * Nothing here talks to a provider, retries, backs off or claims a lease. A
  * delivery request turns one immutable source into ONE row in the outbox that
  * already exists for the channel - `awcms_email_messages` (the `email` module,
- * via `enqueueDirectAddressEmail`) or `awcms_commerce_whatsapp_messages`
- * (`enqueueWhatsappMessage`) - in the caller's own transaction, and records the
- * request in `awcms_commerce_document_deliveries`. The two dispatchers
- * (`bun run email:dispatch`, `bun run commerce:whatsapp:dispatch`) call the
+ * via `enqueueDirectAddressEmail`) or `awcms_whatsapp_messages` (the
+ * `whatsapp_delivery` module, via `enqueueUpstreamWhatsappMessage`) - in the
+ * caller's own transaction, and records the request in
+ * `awcms_commerce_document_deliveries`. The two dispatchers
+ * (`bun run email:dispatch`, `bun run whatsapp:dispatch`) call the
  * provider later, outside any transaction, with their own lease, retry and
  * backoff; this module only READS their rows back (joined on the shared
  * `correlation_id`, which is the delivery id) to show a history.
@@ -106,16 +107,12 @@ import {
 import { contentHash, renderDocument } from "../domain/documents";
 import { maskPhone } from "../domain/phone-normalisation";
 import { normalizeMoney } from "../domain/price-calculation";
-import { isWhatsappChannelEnabled } from "../domain/whatsapp-config";
 import { documentDeliveryFailureReason } from "../domain/whatsapp-enqueue-types";
 import { fetchDocument } from "./document-directory";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { fetchStoreSettings } from "./store-settings-directory";
-import {
-  enqueueWhatsappMessage,
-  isWhatsappChannelAvailable
-} from "./whatsapp-enqueue";
-import { readLegacyWhatsappStatesByCorrelation } from "./whatsapp-message-directory";
+import { isWhatsappChannelAvailable } from "./whatsapp-channel-availability";
+import { enqueueUpstreamWhatsappMessage } from "./whatsapp-upstream-enqueue";
 import { readUpstreamWhatsappStates } from "./whatsapp-upstream-status";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -412,21 +409,11 @@ const TARGET_COLUMN: Record<DeliveryTargetType, string> = {
 // Channel availability
 // ---------------------------------------------------------------------------
 
-/** Whether the channel's dispatcher would ever send what we enqueue (the same gates the dispatchers use). */
-export function isDeliveryChannelEnabled(
-  channel: DeliveryChannel,
-  env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return channel === "whatsapp"
-    ? isWhatsappChannelEnabled(env)
-    : env.EMAIL_ENABLED === "true";
-}
-
 /**
- * The tenant-aware form (Issue #392): the WhatsApp channel asks the flag of the
- * queue the tenant's mode points at (`legacy`: `COMMERCE_WHATSAPP_ENABLED`,
- * `upstream`: `WHATSAPP_ENABLED`), so a delivery is never recorded as `queued`
- * for a queue no dispatcher drains. E-mail is unchanged.
+ * Whether the channel's dispatcher would ever send what we enqueue for this
+ * tenant, so a delivery is never recorded as `queued` for a queue nothing
+ * drains. WhatsApp shares its answer with the customer OTP and the storefront
+ * (`whatsapp-channel-availability.ts`); e-mail asks the flag its dispatcher asks.
  */
 export async function isDeliveryChannelEnabledForTenant(
   tx: Bun.SQL,
@@ -436,7 +423,7 @@ export async function isDeliveryChannelEnabledForTenant(
 ): Promise<boolean> {
   return channel === "whatsapp"
     ? isWhatsappChannelAvailable(tx, tenantId, env)
-    : isDeliveryChannelEnabled(channel, env);
+    : env.EMAIL_ENABLED === "true";
 }
 
 function resolveLinkBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
@@ -746,17 +733,20 @@ export async function requestDocumentDelivery(
     );
   } else {
     templateKey = DOCUMENT_DELIVERY_WHATSAPP_TEMPLATE_KEY;
-    const queued = await enqueueWhatsappMessage(tx, {
-      tenantId,
-      toPhone: recipient,
-      templateKey: DOCUMENT_DELIVERY_WHATSAPP_TEMPLATE_KEY,
-      variables: message.variables,
-      correlationId: deliveryId,
-      idempotencyKey: `document:${deliveryId}`
-    });
-    // `legacy` always enqueues. In `upstream` mode the queue can refuse or
-    // suppress; the delivery is then recorded `not_enqueued`, like a suppressed
-    // e-mail address, and no private link is stored for it.
+    const queued = await enqueueUpstreamWhatsappMessage(
+      tx as Bun.TransactionSQL,
+      {
+        tenantId,
+        toPhone: recipient,
+        templateKey: DOCUMENT_DELIVERY_WHATSAPP_TEMPLATE_KEY,
+        variables: message.variables,
+        correlationId: deliveryId,
+        idempotencyKey: `document:${deliveryId}`
+      }
+    );
+    // The queue can refuse or suppress; the delivery is then recorded
+    // `not_enqueued`, like a suppressed e-mail address, and no private link is
+    // stored for it.
     enqueue = queued.enqueued
       ? { enqueued: true }
       : {
@@ -953,35 +943,14 @@ async function readOutboxStates(
     }
   }
   if (whatsappIds.length > 0) {
-    // The legacy queue first (the statement the history has always run), then
-    // the `upstream` queue for every id it does not hold: a delivery requested
-    // while the tenant was in `upstream` mode left through the port (Issue #392),
-    // one requested before that is still a legacy row. A tenant that never
-    // leaves `legacy` finds every id in the first read and never reaches the
-    // second.
-    const legacy = await readLegacyWhatsappStatesByCorrelation(
-      tx,
-      tenantId,
-      whatsappIds
-    );
-    for (const [correlationId, row] of legacy) {
+    // A delivery whose queue row is gone (purged, or sent before v0.24.0 through
+    // commerce's own removed outbox) is absent here and reads as `EMPTY_OUTBOX`.
+    const states = await readUpstreamWhatsappStates(tx, tenantId, whatsappIds);
+    for (const [correlationId, row] of states) {
       result.set(correlationId, {
-        status: row.status as OutboxStatus,
-        providerMessageId: row.providerMessageId,
-        retryCount: row.retryCount,
-        lastError: truncate(row.lastError),
-        sentAt: row.sentAt
+        ...row,
+        lastError: truncate(row.lastError)
       });
-    }
-    const missing = whatsappIds.filter((id) => !legacy.has(id));
-    if (missing.length > 0) {
-      const upstream = await readUpstreamWhatsappStates(tx, tenantId, missing);
-      for (const [correlationId, row] of upstream) {
-        result.set(correlationId, {
-          ...row,
-          lastError: truncate(row.lastError)
-        });
-      }
     }
   }
   return result;

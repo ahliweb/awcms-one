@@ -37,6 +37,8 @@ import {
   setupIntegrationDatabase,
   teardownIntegrationDatabase
 } from "./harness";
+import { grantMarketingConsent } from "../../src/modules/whatsapp-delivery/application/whatsapp-consent-directory";
+import { installUsableWhatsappEnv } from "../support/commerce-whatsapp-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -80,17 +82,27 @@ async function seedAccount(
     });
     if (consent) {
       await updateMarketingConsent(tx, tenantId, account, true);
+      // The WhatsApp queue has its own consent store, which commerce does not
+      // write (an ADR-0047 known gap): without this row it skips the customer.
+      await grantMarketingConsent(tx, tenantId, null, {
+        phone,
+        source: "commerce_test"
+      });
     }
     return account;
   });
 }
 
 suite("commerce campaigns integration (Issue #114)", () => {
+  let restoreEnv = () => {};
+
   beforeAll(async () => {
+    restoreEnv = installUsableWhatsappEnv();
     await setupIntegrationDatabase();
   }, 120000);
 
   afterAll(async () => {
+    restoreEnv();
     await teardownIntegrationDatabase();
   }, 60000);
 
@@ -263,17 +275,22 @@ suite("commerce campaigns integration (Issue #114)", () => {
     const whatsappMessages = (await inTenant(
       TENANT_A,
       (tx) => tx`
-      SELECT template_key, body_rendered, to_phone FROM awcms_commerce_whatsapp_messages
+      SELECT template_key, purpose, body, recipient FROM awcms_whatsapp_messages
       WHERE tenant_id = ${TENANT_A} AND template_key = 'commerce.campaign'
     `
-    )) as { template_key: string; body_rendered: string; to_phone: string }[];
+    )) as {
+      template_key: string;
+      purpose: string;
+      body: string;
+      recipient: string;
+    }[];
     expect(whatsappMessages.length).toBe(2);
     expect(
       whatsappMessages.every((m) =>
-        m.body_rendered.includes("Hi Campaign Shopper, check out")
+        m.body.includes("Hi Campaign Shopper, check out")
       )
     ).toBe(true);
-    expect(whatsappMessages.some((m) => m.to_phone === "+6281300000012")).toBe(
+    expect(whatsappMessages.some((m) => m.recipient === "+6281300000012")).toBe(
       false
     );
   }, 30000);
@@ -337,9 +354,9 @@ suite("commerce campaigns integration (Issue #114)", () => {
     `) as { n: number }[];
     expect(emails[0]!.n).toBe(1);
     const whatsapp = (await admin`
-      SELECT count(*)::int AS n FROM awcms_commerce_whatsapp_messages
+      SELECT count(*)::int AS n FROM awcms_whatsapp_messages
       WHERE tenant_id = ${TENANT_A} AND template_key = 'commerce.campaign'
-        AND to_phone = '+6281300000060'
+        AND recipient = '+6281300000060'
     `) as { n: number }[];
     expect(whatsapp[0]!.n).toBe(1);
   }, 30000);

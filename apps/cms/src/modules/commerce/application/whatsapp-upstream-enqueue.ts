@@ -1,18 +1,19 @@
 /**
- * The `upstream` path of `enqueueWhatsappMessage` (Issue #392, ADR-0133 section
- * 6 phase 2): commerce's call into the `whatsapp_delivery` queue through
- * `WhatsappDeliveryPort`, in the CALLER's transaction.
+ * The ONE function every commerce sender (customer OTP, campaigns, document
+ * delivery) uses to send a WhatsApp message: commerce's call into the
+ * `whatsapp_delivery` queue through `WhatsappDeliveryPort`, in the CALLER's
+ * transaction (Issue #392, ADR-0133 section 6; issue #394, ADR-0065 D3). It never
+ * calls a provider (ADR-0006).
  *
  * ## What this file may and may not import
  *
  * Only `_shared/ports/whatsapp-delivery-port.ts` (the shapes), the
  * `whatsapp_delivery` in-process adapter and config (the composition seam, the
  * way `commerce-inventory.ts` names the inventory adapter) and commerce's PURE
- * `domain/` files. Never the legacy table, the legacy writer, the legacy
- * provider or the legacy dispatcher: `tests/commerce-whatsapp-upstream-boundary.test.ts`
- * fails if this file, or any other file on the upstream path, names one. That is
- * ADR-0133 section 6 end condition 1 made checkable before the end condition
- * itself, and it is what keeps "one queue per channel" true by construction.
+ * `domain/` files. Never a WhatsApp table, provider or dispatcher of commerce's
+ * own: `tests/commerce-whatsapp-upstream-boundary.test.ts` fails if any commerce
+ * file names one. That is ADR-0133 section 6 end condition 1, and it is what
+ * keeps "one queue per channel" true by construction.
  *
  * ## What the mapping does
  *
@@ -79,7 +80,7 @@ export function otpExpiresAt(
   return new Date(now.getTime() + validFor * 60_000);
 }
 
-/** The port's outcome, in the legacy result shape plus `enqueued`. Pure. */
+/** The port's outcome, as commerce callers read it. Pure. */
 export function toEnqueueResult(
   outcome: EnqueueWhatsappResult,
   bodyRendered: string
@@ -114,9 +115,8 @@ export async function enqueueUpstreamWhatsappMessage(
   now: Date = new Date()
 ): Promise<EnqueueWhatsappMessageResult> {
   const plan = COMMERCE_UPSTREAM_TEMPLATE_PLANS[input.templateKey];
-  // The wording as commerce renders it: returned to the caller exactly as the
-  // legacy writer returned it. The queue renders (and, for an OTP, later clears)
-  // its own copy.
+  // The wording as commerce renders it, for the caller. The queue renders (and,
+  // for an OTP, later clears) its own copy.
   const bodyRendered = renderWhatsappTemplate(
     input.templateKey,
     input.variables

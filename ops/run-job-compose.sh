@@ -21,7 +21,7 @@
 # Usage (from a host crontab, after `crontab ops/awcms-jobs.crontab` with
 # AWCMS_RUN_JOB pointed here):
 #   run-job-compose.sh <bun-run-target> [extra args...]
-#   run-job-compose.sh commerce:whatsapp:dispatch --dry-run
+#   run-job-compose.sh whatsapp:dispatch --dry-run
 #
 # Which database role a job runs as (issue #391 unblock):
 #   The `jobs` compose service holds the WORKER DSN as DATABASE_URL; the
@@ -67,7 +67,7 @@
 #                             and exit without calling docker (tests/ops).
 set -euo pipefail
 
-JOB="${1:?usage: run-job-compose.sh <bun-run-target> [args...]   e.g. run-job-compose.sh commerce:whatsapp:dispatch --dry-run}"
+JOB="${1:?usage: run-job-compose.sh <bun-run-target> [args...]   e.g. run-job-compose.sh whatsapp:dispatch --dry-run}"
 shift
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

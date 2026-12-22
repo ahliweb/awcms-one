@@ -1,8 +1,8 @@
 /**
  * Issue #245 — adoption of the shared `src/lib/ui/commerce-admin-labels.ts`
- * module (Issue #243) across the twelve commerce admin screens that still
+ * module (Issue #243) across the commerce admin screens that still
  * rendered a raw enum value as visible text: inbox, dashboard, affiliates,
- * reports, WhatsApp, POS, reviews, campaigns, vouchers, flash sales,
+ * reports, POS, reviews, campaigns, vouchers, flash sales,
  * customers, popup. `commerce-orders*.astro` (#246), `commerce.astro` (#247)
  * and `commerce-settings.astro`'s webhook-provider cell are explicitly out
  * of scope here.
@@ -65,7 +65,6 @@ const INBOX_PAGE = "src/pages/admin/commerce-inbox.astro";
 const DASHBOARD_PAGE = "src/pages/admin/commerce-dashboard.astro";
 const AFFILIATES_PAGE = "src/pages/admin/commerce-affiliates.astro";
 const REPORTS_PAGE = "src/pages/admin/commerce-reports.astro";
-const WHATSAPP_PAGE = "src/pages/admin/commerce-whatsapp.astro";
 const POS_PAGE = "src/pages/admin/commerce-pos.astro";
 const REVIEWS_PAGE = "src/pages/admin/commerce-reviews.astro";
 const CAMPAIGNS_PAGE = "src/pages/admin/commerce-campaigns.astro";
@@ -74,12 +73,11 @@ const FLASH_SALES_PAGE = "src/pages/admin/commerce-flash-sales.astro";
 const CUSTOMERS_PAGE = "src/pages/admin/commerce-customers.astro";
 const POPUP_PAGE = "src/pages/admin/commerce-popup.astro";
 
-const ALL_TWELVE = [
+const ALL_ELEVEN = [
   INBOX_PAGE,
   DASHBOARD_PAGE,
   AFFILIATES_PAGE,
   REPORTS_PAGE,
-  WHATSAPP_PAGE,
   POS_PAGE,
   REVIEWS_PAGE,
   CAMPAIGNS_PAGE,
@@ -89,8 +87,8 @@ const ALL_TWELVE = [
   POPUP_PAGE
 ];
 
-describe("every one of the twelve screens imports and calls createCommerceLabels", () => {
-  for (const page of ALL_TWELVE) {
+describe("every one of the eleven screens imports and calls createCommerceLabels", () => {
+  for (const page of ALL_ELEVEN) {
     test(`${page} imports createCommerceLabels/commerceLabel and builds labels from its own t`, async () => {
       const source = await readFile(page, "utf8");
 
@@ -250,56 +248,6 @@ describe("commerce-reports.astro — projection-freshness and export-run status 
     expect(
       hasNormalized(source, "commerceLabel(labels.reportRunStatus, run.status)")
     ).toBe(true);
-  });
-});
-
-describe("commerce-whatsapp.astro — status filter/cell are labelled and the table gets a real empty state", () => {
-  test("the status filter <select> renders through commerceLabel(labels.whatsappMessageStatus, …)", async () => {
-    const source = await readFile(WHATSAPP_PAGE, "utf8");
-
-    expect(
-      hasNormalized(
-        source,
-        "<option value={status} selected={statusFilter === status}> {status}"
-      )
-    ).toBe(false);
-    expect(
-      hasNormalized(
-        source,
-        "commerceLabel(labels.whatsappMessageStatus, status)"
-      )
-    ).toBe(true);
-  });
-
-  test("the Status column renders through commerceLabel(labels.whatsappMessageStatus, …) and carries data-status", async () => {
-    const source = await readFile(WHATSAPP_PAGE, "utf8");
-
-    expect(source).not.toContain('<td data-label="Status">{entry.status}</td>');
-    expect(source).toContain("data-status={entry.status}");
-    expect(
-      hasNormalized(
-        source,
-        "commerceLabel(labels.whatsappMessageStatus, entry.status)"
-      )
-    ).toBe(true);
-  });
-
-  test('an empty result now renders a <td class="data-table-empty"> row inside the table, matching the other commerce tables\' empty-state pattern', async () => {
-    const source = await readFile(WHATSAPP_PAGE, "utf8");
-
-    expect(source).toContain('class="data-table-empty"');
-    expect(source).toContain('class="empty-state"');
-    expect(source).toContain('class="empty-state-icon"');
-    expect(source).toContain('id="commerce-whatsapp-empty"');
-    // The table itself must always render (headers visible even when
-    // empty) — the old bare `<div class="empty-state">` short-circuit that
-    // skipped the table entirely is gone.
-    expect(
-      hasNormalized(
-        source,
-        '{entries.length === 0 ? ( <div class="empty-state">'
-      )
-    ).toBe(false);
   });
 });
 

@@ -54,6 +54,15 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { isChannelAccountsEnabled } from "../src/modules/channel-accounts/domain/channel-accounts-constants";
+import { canProviderSendCommerceTemplates } from "../src/modules/commerce/domain/whatsapp-upstream-templates";
+import {
+  isKnownWhatsappProvider,
+  isWhatsappEnabled
+} from "../src/modules/whatsapp-delivery/domain/whatsapp-config";
+import { parseRecipientHashKeys } from "../src/modules/whatsapp-delivery/domain/whatsapp-recipient";
+import { resolveWhatsappProvider } from "../src/modules/whatsapp-delivery/infrastructure/whatsapp-provider-resolver";
+
 type EnvBag = Record<string, string | undefined>;
 type CheckStatus = "PASS" | "FAIL" | "SKIP";
 type CheckResult = { name: string; status: CheckStatus; reason: string };
@@ -416,48 +425,137 @@ export function checkOtpDelivery(
     });
   }
 
-  const waName = "WhatsApp OTP delivery is production-capable when enabled";
-  if (env.COMMERCE_WHATSAPP_ENABLED !== "true") {
-    results.push({
-      name: waName,
+  return results;
+}
+
+/**
+ * Commerce sends WhatsApp only through the `whatsapp_delivery` queue (ADR-0065
+ * D4), so this asks that module's own parsers and its own provider resolver: a
+ * missing or malformed credential resolves to a provider whose health check
+ * reports it. No health check there makes a network call.
+ */
+export async function checkWhatsappChannel(
+  env: EnvBag,
+  production: boolean
+): Promise<CheckResult> {
+  const name = "WhatsApp OTP delivery is production-capable when enabled";
+  const processEnv = env as NodeJS.ProcessEnv;
+
+  if (!isWhatsappEnabled(processEnv)) {
+    return {
+      name,
       status: "SKIP",
-      reason: 'COMMERCE_WHATSAPP_ENABLED is not "true" — WhatsApp OTP is off.'
-    });
-  } else {
-    const provider = env.COMMERCE_WHATSAPP_PROVIDER;
-    if (provider !== "fonnte" && provider !== "meta") {
-      results.push({
-        name: waName,
-        status: production ? "FAIL" : "SKIP",
-        reason: `COMMERCE_WHATSAPP_PROVIDER is "${provider ?? "(unset)"}" — must be "fonnte" or "meta" when WhatsApp is enabled${production ? " in production" : ""}.`
-      });
-    } else if (provider === "fonnte" && !env.COMMERCE_FONNTE_TOKEN) {
-      results.push({
-        name: waName,
-        status: "FAIL",
-        reason:
-          "COMMERCE_WHATSAPP_PROVIDER=fonnte but COMMERCE_FONNTE_TOKEN is not set."
-      });
-    } else if (
-      provider === "meta" &&
-      (!env.COMMERCE_META_WA_TOKEN || !env.COMMERCE_META_WA_PHONE_NUMBER_ID)
-    ) {
-      results.push({
-        name: waName,
-        status: "FAIL",
-        reason:
-          "COMMERCE_WHATSAPP_PROVIDER=meta but COMMERCE_META_WA_TOKEN/COMMERCE_META_WA_PHONE_NUMBER_ID is not set."
-      });
-    } else {
-      results.push({
-        name: waName,
-        status: "PASS",
-        reason: `COMMERCE_WHATSAPP_PROVIDER=${provider}, its credential(s) present.`
-      });
-    }
+      reason: 'WHATSAPP_ENABLED is not "true" — WhatsApp OTP is off.'
+    };
   }
 
-  return results;
+  const provider = env.WHATSAPP_PROVIDER;
+  if (!isKnownWhatsappProvider(provider)) {
+    return {
+      name,
+      status: "FAIL",
+      reason:
+        "WHATSAPP_ENABLED=true but WHATSAPP_PROVIDER is missing or not a known provider."
+    };
+  }
+
+  const ring = parseRecipientHashKeys(processEnv);
+  if (!ring.ok) {
+    return { name, status: "FAIL", reason: ring.reason };
+  }
+
+  if (provider === "log") {
+    if (production && isChannelAccountsEnabled(processEnv)) {
+      return {
+        name,
+        status: "PASS",
+        reason:
+          'WHATSAPP_PROVIDER is "log" and CHANNEL_ACCOUNTS_ENABLED=true: the deployment itself sends nothing, only tenants with a number of their own do.'
+      };
+    }
+
+    return {
+      name,
+      status: production ? "FAIL" : "SKIP",
+      reason: `WHATSAPP_PROVIDER is "log", which records a line and sends nothing${production ? ', and CHANNEL_ACCOUNTS_ENABLED is not "true", so no tenant can send through a number of its own — refused in production' : ""}.`
+    };
+  }
+
+  const health = await resolveWhatsappProvider(processEnv).healthCheck();
+  if (!health.ok) {
+    return { name, status: "FAIL", reason: health.error };
+  }
+
+  return {
+    name,
+    status: "PASS",
+    reason:
+      `WHATSAPP_PROVIDER=${provider}, its credentials and the recipient hash keys are present.` +
+      (canProviderSendCommerceTemplates(provider)
+        ? ""
+        : " Commerce sends nothing through this provider yet (issue #675): other modules do, and commerce only for tenants with a number of their own.")
+  };
+}
+
+/** The variables only commerce's removed WhatsApp path read (ADR-0065 D2). */
+export const REMOVED_COMMERCE_WHATSAPP_VARIABLES = [
+  "COMMERCE_WHATSAPP_ENABLED",
+  "COMMERCE_WHATSAPP_PROVIDER",
+  "COMMERCE_WHATSAPP_SEND_TIMEOUT_MS",
+  "COMMERCE_WHATSAPP_SEND_MAX_RETRIES",
+  "COMMERCE_FONNTE_TOKEN",
+  "COMMERCE_FONNTE_API_BASE_URL",
+  "COMMERCE_META_WA_TOKEN",
+  "COMMERCE_META_WA_PHONE_NUMBER_ID",
+  "COMMERCE_META_WA_OTP_TEMPLATE",
+  "COMMERCE_META_WA_API_BASE_URL"
+] as const;
+
+/**
+ * ADR-0065 D7: a deployment whose removed flag is on expects WhatsApp, so it is
+ * stopped while the only channel left is off or cannot carry commerce's
+ * templates. Only the exact `"true"` counts as
+ * on, as the removed parser read it. Everything else is a leftover to delete,
+ * named and never printed with its value.
+ */
+export function checkRemovedWhatsappVariables(env: EnvBag): CheckResult {
+  const name = "removed COMMERCE_* WhatsApp variables are not relied on";
+
+  if (
+    env.COMMERCE_WHATSAPP_ENABLED === "true" &&
+    !isWhatsappEnabled(env as NodeJS.ProcessEnv)
+  ) {
+    return {
+      name,
+      status: "FAIL",
+      reason:
+        'COMMERCE_WHATSAPP_ENABLED is "true" but nothing reads it any more, and WHATSAPP_ENABLED is not "true": commerce would send no WhatsApp message. Configure the WHATSAPP_* channel, or delete COMMERCE_WHATSAPP_ENABLED (ADR-0065).'
+    };
+  }
+
+  if (
+    env.COMMERCE_WHATSAPP_ENABLED === "true" &&
+    !canProviderSendCommerceTemplates(env.WHATSAPP_PROVIDER)
+  ) {
+    return {
+      name,
+      status: "FAIL",
+      reason: `COMMERCE_WHATSAPP_ENABLED is "true", but WHATSAPP_PROVIDER=${env.WHATSAPP_PROVIDER} cannot send commerce messages yet (issue #675, ADR-0065 D9). Stay on v0.23.x, use another provider, or delete COMMERCE_WHATSAPP_ENABLED when commerce sends only through tenants' own numbers.`
+    };
+  }
+
+  const leftovers = REMOVED_COMMERCE_WHATSAPP_VARIABLES.filter(
+    (variable) => env[variable] !== undefined
+  );
+
+  return {
+    name,
+    status: "PASS",
+    reason:
+      leftovers.length === 0
+        ? "none of them is set."
+        : `nothing reads these any more, delete them: ${leftovers.join(", ")}.`
+  };
 }
 
 export function checkPaymentAndShipping(
@@ -644,6 +742,8 @@ async function main() {
   results.push(checkRuntimeRoleShape(env));
   results.push(...(await checkLiveRoleAndRls(env, args.live)));
   results.push(...checkOtpDelivery(env, production));
+  results.push(await checkWhatsappChannel(env, production));
+  results.push(checkRemovedWhatsappVariables(env));
   results.push(...checkPaymentAndShipping(env, production));
   results.push(...checkPublicUrls(env, production));
 

@@ -5,7 +5,7 @@
  * campaign dispatcher
  * (`src/modules/commerce/application/campaign-dispatch.ts`) — intended to
  * run on a schedule (cron/systemd timer/k8s CronJob), not exposed over
- * HTTP. Mirrors `scripts/commerce-whatsapp-dispatch.ts`: iterates every
+ * HTTP. Mirrors `scripts/whatsapp-dispatch.ts`: iterates every
  * `active` tenant and drains its due campaign backlog, looping per tenant
  * until a pass claims nothing.
  */

@@ -284,7 +284,7 @@ describe("the storefront builds and serves on Bun in every profile", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * WhatsApp (upstream queue and the commerce dispatcher), Mailketing e-mail,
+ * WhatsApp, Mailketing e-mail,
  * Web Push (upstream queue and the customer-push dispatcher), plus the
  * Telegram and domain-event dispatchers they sit beside. Add a target here when
  * a new delivery worker is deployed: removing one from `apps/cms` then fails
@@ -292,7 +292,6 @@ describe("the storefront builds and serves on Bun in every profile", () => {
  */
 const WORKER_TARGETS = [
   "whatsapp:dispatch",
-  "commerce:whatsapp:dispatch",
   "commerce:campaigns:dispatch",
   "email:dispatch",
   "push:dispatch",

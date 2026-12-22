@@ -947,37 +947,16 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
         target: "booking:reminders:dispatch",
         reason: "enqueues WhatsApp reminders, which hashes the recipient"
       },
-      // awcms-one (issue #452): commerce's upstream-mode enqueue goes through
+      // awcms-one (issue #452): commerce's WhatsApp enqueue goes through
       // `enqueueWhatsapp`, which parses this ring; a job without it refuses
       // every enqueue as MISCONFIGURED.
       {
         target: "commerce:campaigns:dispatch",
         reason:
-          "fans campaign recipients into the upstream WhatsApp queue for upstream-mode tenants, which hashes each recipient"
-      },
-      {
-        target: "commerce:whatsapp:cutover",
-        reason:
-          "operator run: flipWhatsappMode checks the ring parses in its own process before it lets a tenant into the upstream queue"
+          "fans campaign recipients into the WhatsApp queue, which hashes each recipient"
       }
     ]
   },
-  // awcms-one (issue #452): the two commerce WhatsApp provider tokens. The legacy
-  // direct-send path (`COMMERCE_WHATSAPP_PROVIDER`) is the only reader; the
-  // upstream-queue mode sends through `WHATSAPP_META_ACCESS_TOKEN` /
-  // `WHATSAPP_FONNTE_TOKEN` above and never reads these.
-  ...["COMMERCE_FONNTE_TOKEN", "COMMERCE_META_WA_TOKEN"].map((name) => ({
-    name,
-    reason:
-      "the commerce WhatsApp provider bearer token for the legacy direct-send path; it sends messages as the store's business number",
-    jobs: [
-      {
-        target: "commerce:whatsapp:dispatch",
-        reason:
-          "the only job that sends through the commerce direct-send provider"
-      }
-    ]
-  })),
   {
     name: "TENANT_DOMAIN_CLOUDFLARE_API_TOKEN",
     reason:
@@ -1643,8 +1622,6 @@ export const GLOBAL_SECRETS: readonly {
   ...[
     "COMMERCE_DOCUMENT_LINK_BASE_URL",
     "COMMERCE_STOREFRONT_PUBLIC_URL",
-    "COMMERCE_FONNTE_API_BASE_URL",
-    "COMMERCE_META_WA_API_BASE_URL",
     "COMMERCE_MIDTRANS_SNAP_BASE_URL",
     "COMMERCE_MIDTRANS_STATUS_BASE_URL",
     "COMMERCE_RAJAONGKIR_BASE_URL"

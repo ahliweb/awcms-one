@@ -1,12 +1,12 @@
 /**
- * Commerce's `upstream`-mode WhatsApp path across tenant-configurable senders,
+ * Commerce's WhatsApp path across tenant-configurable senders,
  * against a real migrated PostgreSQL (Issue #466 acceptance items 2, 3 and 5;
  * template-side half). WORLD 1 (see `harness.ts`): the ephemeral database, the
  * least-privilege `awcms_app` role, RLS enforced, `awcms_worker` for dispatch.
  *
  * Commerce adds NO sender routing of its own (ADR-0047, issue #466 non-goals):
- * `enqueueWhatsappMessage` in `upstream` mode calls `WhatsappDeliveryPort.enqueue`
- * and the upstream queue decides the sender from the tenant's default-sender
+ * `enqueueUpstreamWhatsappMessage` calls `WhatsappDeliveryPort.enqueue` and
+ * the upstream queue decides the sender from the tenant's default-sender
  * policy. What this file proves is that commerce, as a CONSUMER, inherits the
  * guarantees and does not undermine them:
  *
@@ -57,8 +57,9 @@ import {
   overrideRiskAcknowledgementCatalogueForTests,
   resolveRiskAcknowledgement
 } from "../../src/modules/channel-accounts/domain/risk-acknowledgements";
-import { enqueueWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-enqueue";
-import { flipWhatsappMode } from "../../src/modules/commerce/application/whatsapp-mode-flip";
+import { requestCustomerOtp } from "../../src/modules/commerce/application/customer-auth";
+import { createWhatsappCustomerOtpChannel } from "../../src/modules/commerce/application/whatsapp-otp-channel-adapter";
+import { enqueueUpstreamWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-upstream-enqueue";
 import {
   dispatchWhatsappQueue,
   type DispatchWhatsappQueueOptions
@@ -81,6 +82,7 @@ import {
   teardownIntegrationDatabase,
   workerRoleActivated
 } from "./harness";
+import { setWhatsappSignIn } from "../support/commerce-whatsapp-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -111,9 +113,7 @@ const ENV_KEYS = [
   "WHATSAPP_RECIPIENT_HASH_KEYS",
   "WHATSAPP_STARSENDER_ENABLED",
   "CHANNEL_ACCOUNTS_ENABLED",
-  "CHANNEL_SECRETS_ENCRYPTION_KEYS",
-  "COMMERCE_WHATSAPP_ENABLED",
-  "COMMERCE_WHATSAPP_PROVIDER"
+  "CHANNEL_SECRETS_ENCRYPTION_KEYS"
 ] as const;
 const SAVED: Record<string, string | undefined> = {};
 
@@ -123,8 +123,6 @@ function setEnv(starsender = true) {
   process.env.WHATSAPP_RECIPIENT_HASH_KEYS = `k1:${HASH_KEY}`;
   process.env.CHANNEL_ACCOUNTS_ENABLED = "true";
   process.env.CHANNEL_SECRETS_ENCRYPTION_KEYS = `k1:${SECRET_KEY}`;
-  process.env.COMMERCE_WHATSAPP_ENABLED = "true";
-  process.env.COMMERCE_WHATSAPP_PROVIDER = "log";
 
   if (starsender) process.env.WHATSAPP_STARSENDER_ENABLED = "true";
   else delete process.env.WHATSAPP_STARSENDER_ENABLED;
@@ -284,26 +282,6 @@ async function setDefault(
   return result;
 }
 
-async function setUpstreamMode(tenantId: string, userId: string) {
-  const result = await inTenant(tenantId, (tx) =>
-    flipWhatsappMode(
-      tx,
-      tenantId,
-      { tenantUserId: userId, surface: "api" },
-      "upstream",
-      {
-        reason: "integration test",
-        acknowledgeWarnings: true,
-        env: process.env
-      }
-    )
-  );
-
-  expect(result.outcome).toBe("flipped");
-
-  return result;
-}
-
 const OTP_VARIABLES = {
   code: "246810",
   expiresInMinutes: "10",
@@ -315,7 +293,7 @@ let correlation = 0;
 /** A commerce message through commerce's OWN entry point (the router), as the customer OTP does. */
 function commerceEnqueue(tenantId: string, phone = PHONE) {
   return inTenant(tenantId, (tx) =>
-    enqueueWhatsappMessage(tx, {
+    enqueueUpstreamWhatsappMessage(tx, {
       tenantId,
       toPhone: phone,
       templateKey: "commerce.customer_otp",
@@ -419,11 +397,51 @@ suite("commerce upstream WhatsApp across tenant senders (Issue #466)", () => {
     await seedTenant(TENANT_B, "matrix-b");
     userA = await seedUser(TENANT_A);
     userB = await seedUser(TENANT_B);
-    await setUpstreamMode(TENANT_A, userA);
-    await setUpstreamMode(TENANT_B, userB);
   }, 60000);
 
   afterEach(() => setEnv());
+
+  test("an OTP leaves through the tenant's own number while the deployment's provider is log in production; a tenant without one is refused before a row", async () => {
+    const device = await seedDevice(TENANT_A, userA);
+    await setDefault(TENANT_A, userA, device.id);
+    for (const tenantId of [TENANT_A, TENANT_B]) {
+      await setWhatsappSignIn(getAdminSql(), tenantId, true);
+    }
+    const request = (tenantId: string) =>
+      inTenant(tenantId, (tx) =>
+        requestCustomerOtp(
+          tx,
+          tenantId,
+          "Toko Uji",
+          {
+            email: undefined,
+            purpose: "login",
+            via: "whatsapp",
+            phone: PHONE_2
+          },
+          createWhatsappCustomerOtpChannel(),
+          undefined,
+          new Date(),
+          { ...process.env, NODE_ENV: "production" } as NodeJS.ProcessEnv
+        )
+      );
+    const rows = async (tenantId: string) =>
+      (
+        (await getAdminSql()`
+          SELECT
+            (SELECT count(*)::int FROM awcms_commerce_customer_otps
+              WHERE tenant_id = ${tenantId}) AS otps,
+            (SELECT array_agg(sender_account_id) FROM awcms_whatsapp_messages
+              WHERE tenant_id = ${tenantId}) AS senders
+        `) as { otps: number; senders: string[] | null }[]
+      )[0];
+
+    expect((await request(TENANT_A)).kind).toBe("sent");
+    expect(await rows(TENANT_A)).toEqual({ otps: 1, senders: [device.id] });
+
+    expect((await request(TENANT_B)).kind).toBe("channel_unavailable");
+    expect(await rows(TENANT_B)).toEqual({ otps: 0, senders: null });
+  });
 
   test("a queued commerce message stays pinned to its sender across a default switch; only new messages follow the new default", async () => {
     await requireWorkerRole();

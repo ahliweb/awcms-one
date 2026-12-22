@@ -27,11 +27,13 @@
  *     `whatsapp_delivery`'s consent store, independent of segment membership.
  *
  * The wording and the variable allow-lists are `domain/whatsapp-templates.ts`'s
- * own, read through `whatsappTemplateDefinition`, so they cannot drift while both
- * modes exist. `providerTemplate` (Meta's pre-approved template identity) is NOT
+ * own, read through `whatsappTemplateDefinition`, so they cannot drift.
+ * `providerTemplate` (Meta's pre-approved template identity) is NOT
  * set: with `WHATSAPP_PROVIDER=meta` these messages fail terminally rather than
- * fall back to free text (ADR-0133 section 10, Q4); a deployment on Meta needs
- * the approved names added here first. Fonnte and `log` need nothing.
+ * fall back to free text (ADR-0133 section 10, Q4), so that
+ * provider does not count as a sender for commerce
+ * (`canProviderSendCommerceTemplates`) until the approved names
+ * are added here (issue #675). Fonnte and `log` need nothing.
  */
 import type { ModuleWhatsappTemplate } from "../../_shared/module-contract";
 import type { WhatsappPurpose } from "../../whatsapp-delivery/domain/whatsapp-templates";
@@ -77,3 +79,22 @@ export const COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS: readonly ModuleWhatsappTem
       ...(plan.secretVariables ? { secretVariables: plan.secretVariables } : {})
     };
   });
+
+/**
+ * Whether `provider` can carry every commerce template. Meta sends a
+ * business-initiated message only under a pre-approved identity, so it cannot
+ * while any template lacks its `providerTemplate` (issue #675); declaring them
+ * opens the channel with no other change. Other providers send the body.
+ */
+export function canProviderSendCommerceTemplates(
+  provider: string | undefined,
+  templates: readonly Pick<
+    ModuleWhatsappTemplate,
+    "providerTemplate"
+  >[] = COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS
+): boolean {
+  return (
+    provider !== "meta" ||
+    templates.every((template) => template.providerTemplate !== undefined)
+  );
+}

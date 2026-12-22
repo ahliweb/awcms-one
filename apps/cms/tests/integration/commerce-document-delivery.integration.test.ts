@@ -11,7 +11,7 @@
  * What is proved, end to end:
  *   - the `documentDelivery` feature (default OFF) gates every route;
  *   - a delivery per channel lands as ONE row in the channel's EXISTING outbox
- *     (`awcms_email_messages` / `awcms_commerce_whatsapp_messages`) carrying the
+ *     (`awcms_email_messages` / `awcms_whatsapp_messages`) carrying the
  *     delivery id as its correlation id, with the receipt's own money strings;
  *   - a replayed `Idempotency-Key` never double-sends; a new key is an explicit
  *     re-send with its own row, linked to the one it repeats;
@@ -46,6 +46,7 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
+import { USABLE_WHATSAPP_ENV } from "../support/commerce-whatsapp-env";
 import { hashSessionToken } from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
@@ -64,9 +65,9 @@ import {
   requestDocumentDelivery,
   resolveDocumentLink
 } from "../../src/modules/commerce/application/document-delivery-directory";
-import { dispatchWhatsappQueue } from "../../src/modules/commerce/application/whatsapp-dispatch";
-import { dispatchWhatsappQueue as dispatchUpstreamWhatsappQueue } from "../../src/modules/whatsapp-delivery/application/whatsapp-dispatch";
+import { dispatchWhatsappQueue } from "../../src/modules/whatsapp-delivery/application/whatsapp-dispatch";
 import { createSuppression } from "../../src/modules/whatsapp-delivery/application/whatsapp-consent-directory";
+import { maskPhone } from "../../src/modules/commerce/domain/phone-normalisation";
 import { dispatchEmailQueue } from "../../src/modules/email/application/email-dispatch";
 import { createProduct } from "../../src/modules/commerce/application/product-directory";
 import { saveStoreSettings } from "../../src/modules/commerce/application/store-settings-directory";
@@ -375,8 +376,6 @@ function skipUnlessHandlerReady(): boolean {
 const SAVED_ENV: Record<string, string | undefined> = {};
 const ENV_KEYS = [
   "EMAIL_ENABLED",
-  "COMMERCE_WHATSAPP_ENABLED",
-  // Issue #392: the `whatsapp_delivery` queue a tenant in `upstream` mode uses.
   "WHATSAPP_ENABLED",
   "WHATSAPP_PROVIDER",
   "WHATSAPP_RECIPIENT_HASH_KEYS"
@@ -384,7 +383,8 @@ const ENV_KEYS = [
 
 function setChannels(email: boolean, whatsapp: boolean): void {
   process.env.EMAIL_ENABLED = email ? "true" : "false";
-  process.env.COMMERCE_WHATSAPP_ENABLED = whatsapp ? "true" : "false";
+  Object.assign(process.env, USABLE_WHATSAPP_ENV);
+  process.env.WHATSAPP_ENABLED = whatsapp ? "true" : "false";
 }
 
 const SENDER = [
@@ -517,22 +517,22 @@ suite("transactional document delivery (Issue #295)", () => {
   async function whatsappRows(tenantId: string, correlationId?: string) {
     const admin = getHandlerAdminSql();
     return (await admin`
-      SELECT id, template_key, correlation_id, to_phone, to_phone_masked,
-             body_rendered, status, attempts, provider_ref, last_error
-      FROM awcms_commerce_whatsapp_messages
+      SELECT id, template_key, purpose, correlation_id, idempotency_key,
+             recipient, body, status, retry_count, last_error
+      FROM awcms_whatsapp_messages
       WHERE tenant_id = ${tenantId}
         AND (${correlationId ?? null}::text IS NULL OR correlation_id = ${correlationId ?? null})
       ORDER BY created_at
     `) as {
       id: string;
       template_key: string;
+      purpose: string;
       correlation_id: string;
-      to_phone: string;
-      to_phone_masked: string;
-      body_rendered: string;
+      idempotency_key: string;
+      recipient: string;
+      body: string;
       status: string;
-      attempts: number;
-      provider_ref: string | null;
+      retry_count: number;
       last_error: string | null;
     }[];
   }
@@ -631,12 +631,17 @@ suite("transactional document delivery (Issue #295)", () => {
     const waId = wa.body.data.id;
     const waMessages = await whatsappRows(w.owner.tenantId, waId);
     expect(waMessages).toHaveLength(1);
-    expect(waMessages[0]!.template_key).toBe("commerce.document");
-    expect(waMessages[0]!.to_phone).toBe("+6281234567890");
-    expect(waMessages[0]!.body_rendered).toContain(w.number);
-    expect(waMessages[0]!.body_rendered).toContain("30000.00");
-    expect(waMessages[0]!.body_rendered).not.toContain("{{");
-    expect(wa.body.data.recipientMasked).toBe(waMessages[0]!.to_phone_masked);
+    expect(waMessages[0]).toMatchObject({
+      template_key: "commerce.document",
+      purpose: "transactional",
+      idempotency_key: `commerce:document:${waId}`,
+      status: "queued",
+      recipient: "+6281234567890"
+    });
+    expect(waMessages[0]!.body).toContain(w.number);
+    expect(waMessages[0]!.body).toContain("30000.00");
+    expect(waMessages[0]!.body).not.toContain("{{");
+    expect(wa.body.data.recipientMasked).toBe(maskPhone("+6281234567890"));
 
     // The history reads both back, newest first, joined on the correlation id.
     const list = await history(w.owner, "document", w.documentId);
@@ -653,7 +658,7 @@ suite("transactional document delivery (Issue #295)", () => {
       email:
         await tx`SELECT count(*)::int AS n FROM awcms_email_messages WHERE correlation_id = ${e.id}`,
       whatsapp:
-        await tx`SELECT count(*)::int AS n FROM awcms_commerce_whatsapp_messages WHERE correlation_id = ${waId}`
+        await tx`SELECT count(*)::int AS n FROM awcms_whatsapp_messages WHERE correlation_id = ${waId}`
     }));
     expect(asRuntime.email[0].n).toBe(1);
     expect(asRuntime.whatsapp[0].n).toBe(1);
@@ -732,14 +737,14 @@ suite("transactional document delivery (Issue #295)", () => {
     const after = (
       await whatsappRows(w.owner.tenantId, second.body.data.id)
     )[0]!;
-    expect(after.body_rendered).toBe(before.body_rendered);
+    expect(after.body).toBe(before.body);
     expect(second.body.data.contentHash).toBe(first.body.data.contentHash);
-    expect(after.body_rendered).not.toContain("Orang Lain");
-    expect(after.body_rendered).not.toContain("Barang Lain");
-    expect(after.body_rendered).toContain("30000.00");
+    expect(after.body).not.toContain("Orang Lain");
+    expect(after.body).not.toContain("Barang Lain");
+    expect(after.body).toContain("30000.00");
   });
 
-  test("the real dispatchers move the outbox row to sent, and the history shows the provider message id and retries read back from it", async () => {
+  test("the real dispatchers move the outbox row to sent, and the history shows what each channel reports back", async () => {
     if (skipUnlessHandlerReady()) return;
     const w = await world();
     const email = await deliver(w.owner, DOC(w, "email"));
@@ -773,11 +778,12 @@ suite("transactional document delivery (Issue #295)", () => {
     expect(sentEmails[0]!.textBody).not.toContain("{{");
 
     const waResult = await dispatchWhatsappQueue(db, w.owner.tenantId, {
-      env: { ...process.env, COMMERCE_WHATSAPP_ENABLED: "true" },
+      env: process.env,
       resolveProvider: () => ({
         send: async () => ({
           ok: false as const,
           error: "gateway timeout",
+          failureCode: "timeout" as const,
           retryable: true
         }),
         healthCheck: async () => ({ ok: true })
@@ -792,10 +798,12 @@ suite("transactional document delivery (Issue #295)", () => {
       providerMessageId: "fake-mail-1",
       retryCount: 0
     });
+    // The WhatsApp port reports a status and a failure code, no provider id and
+    // no attempt count.
     expect(byId.get(wa.body.data.id)!.outbox).toMatchObject({
-      status: "queued",
-      retryCount: 1,
-      lastError: expect.stringContaining("gateway timeout")
+      status: "retry_wait",
+      providerMessageId: null,
+      lastError: "timeout"
     });
     // The failure surfaces on the document's own history; nothing was written
     // to the delivery row (it is append-only).
@@ -876,13 +884,13 @@ suite("transactional document delivery (Issue #295)", () => {
     const message = (
       await whatsappRows(w.owner.tenantId, sent.body.data.id)
     )[0]!;
-    const match = message.body_rendered.match(
+    const match = message.body.match(
       /\/api\/v1\/commerce\/storefront\/document-links\/(dl_[A-Za-z0-9_-]{43})/
     );
     expect(match).not.toBeNull();
     const token = match![1]!;
-    expect(message.body_rendered).not.toContain(w.documentId);
-    expect(message.body_rendered).toContain("berlaku sampai");
+    expect(message.body).not.toContain(w.documentId);
+    expect(message.body).toContain("berlaku sampai");
 
     const stored = (await getHandlerAdminSql()`
       SELECT link_token_hash, link_expires_at FROM awcms_commerce_document_deliveries
@@ -1098,7 +1106,7 @@ suite("transactional document delivery (Issue #295)", () => {
     expect(list.body.data.items[0]!.failureReason).toBe("RECIPIENT_SUPPRESSED");
     expect(list.body.data.items[0]!.outbox.status).toBeNull();
 
-    // WhatsApp has no suppression list: the other channel is unaffected.
+    // The suppression is the e-mail channel's own: WhatsApp is unaffected.
     expect((await deliver(w.owner, DOC(w, "whatsapp"))).status).toBe(201);
 
     // Un-suppress, retry with the SAME key: it was not stored, so it succeeds.
@@ -1108,96 +1116,73 @@ suite("transactional document delivery (Issue #295)", () => {
     expect(await emailRows(w.owner.tenantId)).toHaveLength(1);
   });
 
-  /** Issue #392: puts the tenant's WhatsApp channel on the `whatsapp_delivery` queue (the guarded flip is #393). */
-  async function useUpstreamQueue(tenantId: string) {
-    process.env.WHATSAPP_ENABLED = "true";
-    process.env.WHATSAPP_PROVIDER = "log";
-    process.env.WHATSAPP_RECIPIENT_HASH_KEYS = `k1:${Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 13 + 7) % 251)).toString("base64")}`;
-    await getHandlerAdminSql()`
-      INSERT INTO awcms_commerce_store_settings (tenant_id, whatsapp_mode, whatsapp_mode_changed_at)
-      VALUES (${tenantId}, 'upstream', now())
-      ON CONFLICT (tenant_id) DO UPDATE SET whatsapp_mode = 'upstream', whatsapp_mode_changed_at = now()
-    `;
-  }
-
-  async function upstreamQueueRows(tenantId: string) {
-    return (await getHandlerAdminSql()`
-      SELECT id, template_key, purpose, correlation_id, idempotency_key, status, body
-      FROM awcms_whatsapp_messages WHERE tenant_id = ${tenantId} ORDER BY created_at
-    `) as {
-      id: string;
-      template_key: string;
-      purpose: string;
-      correlation_id: string;
-      idempotency_key: string;
-      status: string;
-      body: string;
-    }[];
-  }
-
-  test("in upstream mode a WhatsApp delivery is one row in the whatsapp_delivery queue, read back by correlation id, and the legacy table stays untouched (Issue #392)", async () => {
+  test("the WhatsApp queue's own dispatcher sends a delivery, and the history shows it sent", async () => {
     if (skipUnlessHandlerReady()) return;
     const w = await world();
-    const db = getHandlerDatabaseClient();
+    const sent = await deliver(w.owner, DOC(w, "whatsapp"));
+    expect(sent.status).toBe(201);
 
-    // A delivery requested while the tenant is still `legacy` ...
-    const old = await deliver(w.owner, DOC(w, "whatsapp"));
-    expect(old.status).toBe(201);
-    // ... then the tenant moves to the queue (by hand; the guarded flip is #393).
-    await useUpstreamQueue(w.owner.tenantId);
-    const fresh = await deliver(w.owner, DOC(w, "whatsapp"));
-    expect(fresh.status).toBe(201);
-
-    // No copy and no dual write: the old delivery is the only legacy row, the new one the only queue row.
-    expect(
-      (await whatsappRows(w.owner.tenantId)).map((r) => r.correlation_id)
-    ).toEqual([old.body.data.id]);
-    const queued = await upstreamQueueRows(w.owner.tenantId);
-    expect(queued).toHaveLength(1);
-    expect(queued[0]).toMatchObject({
-      template_key: "commerce.document",
-      purpose: "transactional",
-      correlation_id: fresh.body.data.id,
-      idempotency_key: `commerce:document:${fresh.body.data.id}`,
-      status: "queued"
-    });
-    expect(queued[0]!.body).toContain(w.number);
-    expect(queued[0]!.body).toContain("30000.00");
-    expect(JSON.stringify(fresh.body)).not.toContain("81234567890");
-
-    // The history joins BOTH queues: the old delivery from the legacy table, the new one through the port.
-    let list = await history(w.owner, "document", w.documentId);
-    const byId = new Map(list.body.data.items.map((item) => [item.id, item]));
-    expect(byId.get(old.body.data.id)!.outbox.status).toBe("queued");
-    expect(byId.get(fresh.body.data.id)!.outbox.status).toBe("queued");
-
-    // The queue's own dispatcher sends it, and the history shows it sent.
-    const result = await dispatchUpstreamWhatsappQueue(db, w.owner.tenantId, {
-      env: process.env
-    });
+    const result = await dispatchWhatsappQueue(
+      getHandlerDatabaseClient(),
+      w.owner.tenantId,
+      { env: process.env }
+    );
     expect(result).toMatchObject({ claimed: 1, sent: 1 });
-    list = await history(w.owner, "document", w.documentId);
-    expect(
-      list.body.data.items.find((item) => item.id === fresh.body.data.id)!
-        .outbox.status
-    ).toBe("sent");
-    expect(
-      list.body.data.items.find((item) => item.id === old.body.data.id)!.outbox
-        .status
-    ).toBe("queued");
+
+    const list = await history(w.owner, "document", w.documentId);
+    expect(list.body.data.items[0]).toMatchObject({
+      id: sent.body.data.id,
+      outbox: { status: "sent" }
+    });
   });
 
-  test("in upstream mode the channel is gated by the queue's flag, and a suppressed number is recorded not_enqueued (Issue #392)", async () => {
+  test("a delivery whose WhatsApp message is no longer in the queue keeps its history row with an empty outbox state", async () => {
     if (skipUnlessHandlerReady()) return;
     const w = await world();
-    await useUpstreamQueue(w.owner.tenantId);
+    const sent = await deliver(w.owner, DOC(w, "whatsapp"));
+    expect(sent.status).toBe(201);
+    // What retention does, and what a message sent before v0.24.0 looks like.
+    await getHandlerAdminSql()`
+      DELETE FROM awcms_whatsapp_messages WHERE tenant_id = ${w.owner.tenantId}
+    `;
 
-    // The legacy flag being on is irrelevant to this tenant: its dispatcher is the queue's.
-    process.env.WHATSAPP_ENABLED = "false";
+    const list = await history(w.owner, "document", w.documentId);
+    expect(list.status).toBe(200);
+    expect(list.body.data.items).toHaveLength(1);
+    expect(list.body.data.items[0]).toMatchObject({
+      id: sent.body.data.id,
+      status: "queued",
+      outbox: { status: null }
+    });
+  });
+
+  test("WhatsApp is refused on a provider that cannot carry commerce's templates, and no delivery is recorded (issue #675)", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const w = await world();
+    process.env.WHATSAPP_PROVIDER = "meta";
+
+    const refused = await deliver(w.owner, DOC(w, "whatsapp"));
+    expect(refused.status).toBe(409);
+    expect(refused.body.error?.code).toBe("CHANNEL_UNAVAILABLE");
+    expect(await whatsappRows(w.owner.tenantId)).toHaveLength(0);
+    const list = await history(w.owner, "document", w.documentId);
+    expect(list.body.data.items).toHaveLength(0);
+  });
+
+  test("WhatsApp is refused where the whatsapp_delivery module is disabled for the tenant, and a suppressed number is recorded not_enqueued", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const w = await world();
+    const setModule = (enabled: boolean) => getHandlerAdminSql()`
+      INSERT INTO awcms_tenant_modules (tenant_id, module_key, enabled)
+      VALUES (${w.owner.tenantId}, 'whatsapp_delivery', ${enabled})
+      ON CONFLICT (tenant_id, module_key) DO UPDATE SET enabled = EXCLUDED.enabled
+    `;
+
+    await setModule(false);
     const off = await deliver(w.owner, DOC(w, "whatsapp"));
     expect(off.status).toBe(409);
     expect(off.body.error?.code).toBe("CHANNEL_UNAVAILABLE");
-    process.env.WHATSAPP_ENABLED = "true";
+    await setModule(true);
 
     await withTenantOrThrow(
       getHandlerDatabaseClient(),
@@ -1211,7 +1196,6 @@ suite("transactional document delivery (Issue #295)", () => {
     const refused = await deliver(w.owner, DOC(w, "whatsapp"));
     expect(refused.status).toBe(409);
     expect(refused.body.error?.code).toBe("RECIPIENT_SUPPRESSED");
-    expect(await upstreamQueueRows(w.owner.tenantId)).toHaveLength(0);
     expect(await whatsappRows(w.owner.tenantId)).toHaveLength(0);
 
     const list = await history(w.owner, "document", w.documentId);
@@ -1265,10 +1249,10 @@ suite("transactional document delivery (Issue #295)", () => {
     const message = (
       await whatsappRows(w.owner.tenantId, sent.body.data.id)
     )[0]!;
-    expect(message.body_rendered).toContain("Quotation");
-    expect(message.body_rendered).toContain("Version: 1");
-    expect(message.body_rendered).toContain(`Total: ${quote.body.data.total}`);
-    expect(message.body_rendered).toContain(
+    expect(message.body).toContain("Quotation");
+    expect(message.body).toContain("Version: 1");
+    expect(message.body).toContain(`Total: ${quote.body.data.total}`);
+    expect(message.body).toContain(
       `Valid until: ${resolveSalesReportDay(new Date(Date.now() + 14 * 86_400_000))}`
     );
     const qHistory = await history(
@@ -1353,7 +1337,7 @@ suite("transactional document delivery (Issue #295)", () => {
           tenantId: otherTenant,
           actorTenantUserId: w.owner.tenantUserId,
           overrideAllowed: false,
-          env: { ...process.env, COMMERCE_WHATSAPP_ENABLED: "true" }
+          env: process.env
         },
         {
           idempotencyKey: "bola-1",

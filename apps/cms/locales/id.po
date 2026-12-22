@@ -5505,32 +5505,8 @@ msgstr "Endpoint webhook yang dibuat untuk tenant ini akan muncul di sini."
 msgid "FAQs, social links, customer levels, shipping (except courier rates, above), payment (including bank accounts — never shown publicly), promo section, and per-page meta titles."
 msgstr "FAQ, tautan sosial, level pelanggan, pengiriman (kecuali tarif kurir, di atas), pembayaran (termasuk rekening bank — tidak pernah ditampilkan publik), bagian promo, dan judul meta per halaman."
 
-msgid "WhatsApp outbox"
-msgstr "Kotak keluar WhatsApp"
-
-msgid "Every WhatsApp message this tenant has queued or sent — OTP codes, order notifications, campaigns — with its delivery status. Phone numbers are shown masked."
-msgstr "Setiap pesan WhatsApp yang diantrekan atau dikirim oleh tenant ini — kode OTP, notifikasi pesanan, kampanye — beserta status pengirimannya. Nomor telepon ditampilkan tersamar."
-
-msgid "You do not have permission to view the WhatsApp outbox."
-msgstr "Anda tidak memiliki izin untuk melihat kotak keluar WhatsApp."
-
-msgid "Could not load the WhatsApp outbox. Please try again."
-msgstr "Tidak dapat memuat kotak keluar WhatsApp. Silakan coba lagi."
-
-msgid "Messages"
-msgstr "Pesan"
-
-msgid "No WhatsApp messages match this filter."
-msgstr "Tidak ada pesan WhatsApp yang cocok dengan filter ini."
-
-msgid "Messages queued or sent through the WhatsApp outbox will appear here."
-msgstr "Pesan yang dimasukkan ke antrean atau dikirim melalui kotak keluar WhatsApp akan muncul di sini."
-
 msgid "Template"
 msgstr "Templat"
-
-msgid "Newest 100 for the selected filter. Codes and message bodies are never shown here."
-msgstr "100 terbaru untuk filter yang dipilih. Kode dan isi pesan tidak pernah ditampilkan di sini."
 
 msgid "View gateway status"
 msgstr "Lihat status gateway"
@@ -11913,6 +11889,10 @@ msgstr "Pengiriman ke segmen dimatikan untuk toko ini."
 
 msgid "Send campaigns to a customer segment"
 msgstr "Kirim kampanye ke segmen pelanggan"
+
+msgid "Sign in with a WhatsApp code"
+msgstr "Masuk dengan kode WhatsApp"
+
 msgid "Waiting to retry"
 msgstr "Menunggu percobaan ulang"
 

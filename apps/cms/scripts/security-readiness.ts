@@ -2088,16 +2088,6 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // `executionMode: "generic"` reasoning `sql/928`'s own tail gives.
   awcms_commerce_campaigns: ["SELECT", "UPDATE", "DELETE"],
   awcms_commerce_campaign_recipients: ["SELECT", "INSERT", "DELETE"],
-  // Issue #108 (contract #106/ADR-0017 D5) — commerce:whatsapp:dispatch
-  // (SELECT/UPDATE, the claim/finalize lease) and commerce:whatsapp:purge
-  // (DELETE, terminal rows past retention) both run as awcms_worker,
-  // mirroring the email outbox's own split (sql/022/sql/127).
-  // INSERT added by `sql/1013` (Issue #403): the campaign dispatcher enqueues
-  // WhatsApp messages as the worker.
-  awcms_commerce_whatsapp_messages: ["SELECT", "INSERT", "UPDATE", "DELETE"],
-  // SELECT needed for the same ON CONFLICT arbiter read sql/127's header
-  // documents for awcms_email_delivery_attempts.
-  awcms_commerce_whatsapp_delivery_attempts: ["SELECT", "INSERT", "DELETE"],
   awcms_commerce_customer_sessions: ["SELECT", "DELETE"],
   // Issue #430 (ADR-0048, sql/1058) — customer Web Push. The devices table is
   // table-level SELECT + DELETE (the tombstone purge) with a COLUMN-ONLY UPDATE

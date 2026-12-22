@@ -5527,31 +5527,7 @@ msgstr ""
 msgid "FAQs, social links, customer levels, shipping (except courier rates, above), payment (including bank accounts — never shown publicly), promo section, and per-page meta titles."
 msgstr ""
 
-msgid "WhatsApp outbox"
-msgstr ""
-
-msgid "Every WhatsApp message this tenant has queued or sent — OTP codes, order notifications, campaigns — with its delivery status. Phone numbers are shown masked."
-msgstr ""
-
-msgid "You do not have permission to view the WhatsApp outbox."
-msgstr ""
-
-msgid "Could not load the WhatsApp outbox. Please try again."
-msgstr ""
-
-msgid "Messages"
-msgstr ""
-
-msgid "No WhatsApp messages match this filter."
-msgstr ""
-
-msgid "Messages queued or sent through the WhatsApp outbox will appear here."
-msgstr ""
-
 msgid "Template"
-msgstr ""
-
-msgid "Newest 100 for the selected filter. Codes and message bodies are never shown here."
 msgstr ""
 
 msgid "View gateway status"
@@ -11947,6 +11923,9 @@ msgid "Sending to a segment is turned off for this store."
 msgstr ""
 
 msgid "Send campaigns to a customer segment"
+msgstr ""
+
+msgid "Sign in with a WhatsApp code"
 msgstr ""
 
 msgid "Waiting to retry"
