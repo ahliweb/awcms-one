@@ -9,8 +9,21 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
+import { freePorts } from "../lib/net.ts";
 import type { LegContext, LegOutcome } from "../lib/types.ts";
 import type { Profile } from "./check.ts";
+
+/** The environment of one Playwright run, with two free ports: another leg can be running on this host. */
+export async function e2eEnvironment(profile: Profile): Promise<Record<string, string | undefined>> {
+  const [stubPort, previewPort] = await freePorts(2);
+  return {
+    ...process.env,
+    SITE_PROFILE: profile,
+    E2E_SCREENSHOT_DIR: "test-results/screenshots",
+    E2E_STUB_PORT: String(stubPort),
+    E2E_PREVIEW_PORT: String(previewPort)
+  };
+}
 
 export async function runE2eLeg(context: string, profile: Profile, ctx: LegContext): Promise<LegOutcome> {
   const start = performance.now();
@@ -56,11 +69,7 @@ export async function runE2eLeg(context: string, profile: Profile, ctx: LegConte
 
   const test = await run(["bun", "run", "test:e2e"], {
     cwd: storefrontDir,
-    env: {
-      ...process.env,
-      SITE_PROFILE: profile,
-      E2E_SCREENSHOT_DIR: "test-results/screenshots"
-    },
+    env: await e2eEnvironment(profile),
     logFile: join(evidenceDir, "playwright-test.log"),
     timeoutMs: stepBudgetMs(60)
   });
