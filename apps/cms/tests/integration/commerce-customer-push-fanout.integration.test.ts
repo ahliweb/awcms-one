@@ -766,9 +766,10 @@ suite("customer Web Push fan-out (Issue #432)", () => {
           expect(message.status).toBe("queued");
           expect(message.source_event_id).toBe(entry.event.id);
           expect(message.account_id).toBe(shopper.accountId);
-          // The text is the catalogue's, in the tenant's locale: no order data.
+          // The text is the catalogue's, in the language of the grant (the
+          // shopper consented under the Indonesian text): no order data.
           expect(message.title).toBe(
-            renderCustomerPushText(entry.purpose as never, "en").title
+            renderCustomerPushText(entry.purpose as never, "id").title
           );
           expect(`${message.title} ${message.body}`).not.toMatch(/\d/);
           expect(
@@ -822,23 +823,42 @@ suite("customer Web Push fan-out (Issue #432)", () => {
       expect(priorities).toEqual(["normal", "high", "low"]);
     });
 
-    test("the text follows the tenant's default locale", async () => {
+    test("the text follows the language of the grant, not the tenant's default locale (ADR-0064 D9)", async () => {
+      const paid = async (customerId: string) => {
+        const orderId = await seedOrder(TENANT_A, customerId);
+        await runConsumer(
+          TENANT_A,
+          eventFor(
+            COMMERCE_ORDER_PAID_EVENT_TYPE,
+            COMMERCE_ORDER_AGGREGATE_TYPE,
+            orderId,
+            { orderId }
+          )
+        );
+      };
+      const titlesOf = async (accountId: string) =>
+        (await messageRows())
+          .filter((row) => row.account_id === accountId)
+          .map((row) => row.title);
+
+      // The tenant's default locale is English here (the fixture's default):
+      // a shopper who agreed to the Indonesian text is still written to in
+      // Indonesian.
+      const indonesian = await seedShopper(TENANT_A);
+      await addDevice(indonesian);
+      await paid(indonesian.customerId);
+      expect(await titlesOf(indonesian.accountId)).toEqual([
+        "Pembaruan pembayaran"
+      ]);
+
+      // And the other way round: an Indonesian tenant, an English grant.
       await getAdminSql()`
         UPDATE awcms_tenants SET default_locale = 'id' WHERE id = ${TENANT_A}
       `;
-      const shopper = await seedShopper(TENANT_A);
-      await addDevice(shopper);
-      const orderId = await seedOrder(TENANT_A, shopper.customerId);
-      await runConsumer(
-        TENANT_A,
-        eventFor(
-          COMMERCE_ORDER_PAID_EVENT_TYPE,
-          COMMERCE_ORDER_AGGREGATE_TYPE,
-          orderId,
-          { orderId }
-        )
-      );
-      expect((await messageRows())[0]!.title).toBe("Pembaruan pembayaran");
+      const english = await seedShopper(TENANT_A);
+      await addDevice(english, { textLocale: "en" });
+      await paid(english.customerId);
+      expect(await titlesOf(english.accountId)).toEqual(["Payment update"]);
     });
 
     test("a replay of the same event writes nothing more (one row per event and device)", async () => {

@@ -4,8 +4,8 @@
 
 - **Status:** Accepted
 - **Date:** 22 December 2026
-- **Decision maker:** ahliweb. The owner chose D1 (one language per build) and D6 (a language column with a version per language) through the standard choice dialog on 22 December 2026; both choices are recorded on issue #634. D2 to D5, D7 and D8 are the design that follows from those two choices.
-- **Related:** issue [#634](https://github.com/ahliweb/awcms-one/issues/634) (this decision and its first implementation); [ADR-0002](0002-static-output-with-build-time-fetch-for-the-storefront.md) and [ADR-0050](0050-lynxjs-for-separate-persona-apps-astro-stays-for-admin-and-public-profiles.md) (the storefront stays static); [ADR-0018](0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.md) (`SITE_PROFILE`, the build-time mechanism this ADR copies); [ADR-0048](0048-customer-web-push-identity-subscription-and-cross-origin-contract.md) (customer Web Push: the versioned consent text, Q8 and D8); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.md) (the shopper's data export); [ADR-0024](0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (this repository is a template)
+- **Decision maker:** ahliweb. The owner chose D1 (one language per build), D6 (a language column with a version per language) and D9 (a notification is written in the language of the grant) through the standard choice dialog on 22 December 2026; the three choices are recorded on issue #634. D2 to D5, D7 and D8 are the design that follows from the first two.
+- **Related:** issue [#634](https://github.com/ahliweb/awcms-one/issues/634) (this decision and its first implementation); [ADR-0002](0002-static-output-with-build-time-fetch-for-the-storefront.md) and [ADR-0050](0050-lynxjs-for-separate-persona-apps-astro-stays-for-admin-and-public-profiles.md) (the storefront stays static); [ADR-0018](0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.md) (`SITE_PROFILE`, the build-time mechanism this ADR copies); [ADR-0048](0048-customer-web-push-identity-subscription-and-cross-origin-contract.md) (customer Web Push: the versioned consent text, Q8 and D8; D9 amends step 7 of its section 5.4); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.md) (the shopper's data export); [ADR-0024](0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (this repository is a template)
 
 ## Context
 
@@ -18,7 +18,7 @@ Two things now need more than one language:
 
 The consent record is part of the problem. `awcms_commerce_push_preferences.consent_text_version` stores which wording a shopper agreed to, the server accepts exactly one version, and a grant under an older version stops being valid. Nothing stores the language, because only one existed.
 
-One thing already exists and is not changed here: the text of a notification itself has an English and an Indonesian form on the server (`CUSTOMER_PUSH_TEXT_CATALOGUE`), chosen from the tenant's default locale.
+One thing already existed: the text of a notification itself has an English and an Indonesian form on the server (`CUSTOMER_PUSH_TEXT_CATALOGUE`). It was chosen from the tenant's default locale, which D9 changes.
 
 ## Decision
 
@@ -77,6 +77,15 @@ Both texts remain drafts. Counsel's review, for each language a deployment build
 - The twelve `local-ci/*` legs keep building the default locale. The `en` catalogue is held by unit tests and by one build-smoke test inside the existing check legs. No required context is added.
 - `apps/storefront/Dockerfile` and `compose.production.yaml` pass `SITE_LOCALE` to the build like `SITE_PROFILE`.
 
+### D9 — A notification is written in the language of the grant
+
+The fan-out consumer chooses the form of the notification text from `consent_text_locale` of the purpose's preference row, which it already reads to check the grant. It no longer reads the tenant's default locale. This amends step 7 of ADR-0048 section 5.4.
+
+- A shopper is written to in the language of the consent text they agreed to. Each consent text shows an example of the lock-screen title in its own language ("Pesanan Anda ada pembaruan", "Your order has an update"), and that example is the title that arrives.
+- Two builds of one store, one per language, each get their own language. A preference belongs to the account and not to a device, so a shopper who grants again on the other build is written to in the language of the latest grant on every device.
+- Every grant made before migration `1071` is recorded as `id`. A tenant whose default locale is Indonesian, which is the column's default, sees no change. A tenant with another default locale sent English text to shoppers who had agreed to the Indonesian consent text; it now sends them Indonesian text.
+- The text is written into the outbox row when the row is queued. A row queued before a deployment keeps the text it has.
+
 ## What was weighed
 
 ### The mechanism (D1)
@@ -108,11 +117,22 @@ Three shapes: **(a)** a language column and a version per language (chosen); **(
 
 Rejected: (b), because consent evidence should be readable from the record alone; (c), because it makes a spelling fix in one language a privacy event for readers of the other.
 
+### The language of the notification text (D9)
+
+Two sources: **(a)** the language of the grant (chosen); **(b)** the tenant's default locale, as before, with a documented duty for the operator to keep it equal to the locale of the build.
+
+- **Truth of the consent text.** Under (a) the example a consent text shows is the title that arrives. Under (b) that holds only while the operator keeps two settings in step, and `awcms_tenants.default_locale` defaults to `id`, so an English build would send Indonesian notifications until someone changed the second setting.
+- **Two builds of one store.** (a) serves both languages. (b) serves one language per tenant.
+- **Cost.** (a) is one changed line in a consumer that already holds the row. (b) costs nothing.
+- **Existing deployments.** (a) changes the language for a tenant whose default locale is not Indonesian. (b) changes nothing.
+
+Rejected: (b), because the page a shopper agrees on would describe a text the server does not send by default.
+
 ## Consequences
 
 - A default build is unchanged: the same routes, the same text, the same language attributes. The proof is a comparison of the built HTML before and after, with hashed asset names set aside.
 - An `en` build exists and is honest about being partial: one surface in English, the rest Indonesian and marked as such.
 - The rule "every user-facing string is Indonesian" changes to "a string lives in the catalogue, and its `id` form is the default". [`docs/ui-ux.md`](../ui-ux.md) and the storefront skill carry the new rule. A surface that has not moved yet keeps its inline Indonesian text.
 - The push contract grows by three fields, and a schema migration is added. Both are additive.
-- The notification text is still chosen from the tenant's default locale, not from the language of the grant. An operator sets both for a deployment. Tying the two together is not decided here.
+- A notification is written in the language of the grant (D9), and the tenant's default locale no longer chooses it. A tenant whose default locale is not Indonesian now sends Indonesian text to the shoppers who agreed to the Indonesian consent text.
 - Moving the remaining surfaces, translating the shared header and footer, an `en` end-to-end run in CI, the CMS admin, seed content and several languages in one build are all outside this ADR.

@@ -246,6 +246,7 @@ Consumer dideklarasikan di descriptor `commerce` (`domainEventConsumers`, seam y
 5. Pilih perangkat akun yang `active`, yang sesinya hidup dan yang originnya masih valid. Tidak ada: berhenti (kotak masuk adalah fallback).
 6. Terapkan batas notifikasi akun (12 per jam bergulir, 40 per hari bergulir, nilai awal untuk Q7). Melebihi batas: tidak menyisipkan apa pun dan hitung `suppressed_rate_limit`.
 7. Sisipkan satu baris per perangkat: `dedupe_key = <id peristiwa>:<id perangkat>`, `ON CONFLICT DO NOTHING`, judul dan isi generik dalam locale bawaan tenant, path tetap untuk tujuan itu, `expires_at` dari kebijakan.
+   - **Diamandemen oleh [ADR-0064](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.id.md) D9 (22 Desember 2026).** Judul dan isi memakai bahasa persetujuan (`consent_text_locale` pada baris preferensi tujuan itu), bukan locale bawaan tenant.
 
 ### 5.5 Kelayakan saat kirim (satu query, dievaluasi per pesan dalam transaksi pendeknya sendiri)
 
@@ -623,6 +624,7 @@ Pemilik menjawab setiap pertanyaan dengan rekomendasinya pada 24 Oktober 2026 ("
 **Yang tidak ditutup ini**
 
 - UAT perangkat fisik (D8), tinjauan penasihat hukum (Q8/D8), teks persetujuan Inggris (storefront belum punya mekanisme locale), sisi pengiriman (#432). E2E browser mengganti stack push dengan mock di dalam halaman dan ditulis tanpa browser tersedia; ia berjalan di host tepercaya.
+  - **Diamandemen oleh [ADR-0064](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.id.md) (22 Desember 2026).** Storefront kini punya locale per build (`SITE_LOCALE`), dan teks persetujuan Inggris ada sebagai versi `draft-2026-12`. Kedua teks masih draf.
 - `pushsubscriptionchange` tidak ditangani: kunjungan berikutnya ke halaman pengaturan merekonsiliasi (penanda tanpa langganan hidup dibuang dan opt-in ditawarkan lagi).
 
 **Tes.** TS-E1 (ganti akun dan keluar, `push-alur.test.ts` dan `akun-notifikasi.e2e.ts`), TS-E2 (prompt hanya dari klik, statis di penjaga root dan di e2e), TS-E3 (worker, `push-pekerja.test.ts`), TS-E4 (`push-build-smoke.test.ts`, ketiga profil, flag mati dan menyala), TS-E5 (axe dan 360px di `akun-notifikasi.e2e.ts` dan gerbang halaman kunci). TS-D1 tetap gerbang perangkat fisik.
