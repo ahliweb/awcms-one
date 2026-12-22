@@ -1,0 +1,14 @@
+---
+/**
+ * The shop's header scripts: cart count, wishlist buttons and account link
+ * (issue #642). `Header.astro` renders this through the
+ * `@profil/shop-header-scripts` alias, so it is in the module graph, and its
+ * script in `dist/`, only when the build profile has the `toko` group.
+ */
+---
+
+<script>
+  import "../../scripts/keranjang-hitung";
+  import "../../scripts/wishlist-tombol";
+  import "../../scripts/akun-header";
+</script>

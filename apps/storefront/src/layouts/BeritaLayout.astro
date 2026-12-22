@@ -51,11 +51,12 @@
  * two token pages already import for the identical markup; 3 kB, every
  * selector class-scoped, no effect on anything else on a news page.
  *
- * ## `akun-header.ts`, mounted here too (issue #169)
+ * ## `akun-header.ts`, mounted here too (issue #169, profile-gated by #642)
  *
  * `BilahUtilitas.astro`'s "Akun" link (rendered only when the `toko` group
  * is active) reuses `Header.astro`'s own `[data-akun-tautan]` swap —
- * `src/scripts/akun-header.ts` already updates EVERY matching element via
+ * `src/scripts/akun-header.ts` (mounted through
+ * `@profil/shop-account-script`) already updates EVERY matching element via
  * `querySelectorAll` (see that script's own docblock), so mounting it a
  * second time, here, is what makes the news chrome's own "Akun" link
  * behave identically to the store header's, on a page where
@@ -67,6 +68,7 @@ import NavBerita from "../components/berita/NavBerita.astro";
 import Ticker from "../components/berita/Ticker.astro";
 import FooterBerita from "../components/berita/FooterBerita.astro";
 import FormBuletin from "../components/berita/FormBuletin.astro";
+import ShopAccountScript from "@profil/shop-account-script";
 import { getSiteIdentity } from "../lib/awcms/profil";
 import { resolveOneMedia } from "../lib/awcms/media";
 import { listingSocialMeta, type MetaTag, type OgType } from "../lib/meta-sosial";
@@ -136,11 +138,15 @@ const meta: readonly MetaTag[] =
   */}
   <script>
     import "../scripts/buletin";
-    // Issue #169: `BilahUtilitas.astro`'s "Akun" link reuses `Header.astro`'s
-    // own `[data-akun-tautan]` contract — mounted here so it works on a
-    // news page too (`Header.astro` itself never renders on this layout).
-    import "../scripts/akun-header";
   </script>
+
+  {/*
+    Issue #169: `BilahUtilitas.astro`'s "Akun" link reuses `Header.astro`'s
+    own `[data-akun-tautan]` contract, mounted here because `Header.astro`
+    never renders on this layout. An alias (issue #642): empty without the
+    `toko` group, where that link is not rendered either.
+  */}
+  <ShopAccountScript />
 
   {/*
     Transferring a slot: `<slot name="buletin" />` receives whatever this

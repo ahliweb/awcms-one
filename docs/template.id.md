@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](template.md)
 
-<!-- i18n-source-hash: sha256:d979fbdbf0d5da8791584e0dc552d20cb766871dbb0ec4cd80da427a1384225a -->
+<!-- i18n-source-hash: sha256:7a993076494084472811c28223a5cb538a8e2850218891e0e5ba7062cf71d57a -->
 
 # Menggunakan awcms-one sebagai template
 
@@ -226,6 +226,8 @@ Setiap file di bawah `apps/storefront/src/pages/**` termasuk tepat satu kelompok
 | `wishlist.astro` | toko | Wishlist commerce |
 
 **Total:** shared 10, `toko` 26, `berita` 19 (total 55).
+
+Skrip header toko (hitungan keranjang, wishlist, tautan akun) hanya dicapai lewat alias `@profil/shop-header-scripts` dan `@profil/shop-account-script` milik `apps/storefront/integrations/profil.mjs`, yang kosong tanpa grup `toko`, sehingga build `berita` dan `landing` tidak mengirim satu pun ([#642](https://github.com/ahliweb/awcms-one/issues/642)). Penangkapan referral (`?ref=`) tetap ada di setiap profil berdasarkan keputusan ([`docs/routing.md`](routing.md)).
 
 ### Navigasi, sitemap, feed, robots, CSP, dan fixture per profil
 

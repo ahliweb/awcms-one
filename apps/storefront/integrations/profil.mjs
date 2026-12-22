@@ -65,7 +65,7 @@ import { readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { SITE_PROFILE, ACTIVE_GROUPS } from "../src/config/profil";
+import { SITE_PROFILE, ACTIVE_GROUPS, isGroupActive } from "../src/config/profil";
 import { INSTALL_HELP_PATH, isInstallHelpEnabled } from "../src/lib/pasang-aplikasi";
 import { PUSH_SETTINGS_PATH, PUSH_WORKER_PATH, isCustomerPushEnabled } from "../src/lib/push-konfig";
 
@@ -74,6 +74,30 @@ export const PROFIL_ROOT = "src/profil";
 
 /** The import specifier `src/pages/index.astro` uses for its per-profile body. */
 export const BERANDA_ALIAS = "@profil/beranda";
+
+/** The specifiers the shared header and the news layout use for the shop's client scripts (issue #642). */
+export const SHOP_HEADER_SCRIPTS_ALIAS = "@profil/shop-header-scripts";
+export const SHOP_ACCOUNT_SCRIPT_ALIAS = "@profil/shop-account-script";
+
+/** What a profile without the `toko` group gets for a shop script alias: a component with no script. */
+const NO_SHOP_SCRIPT_PATH = "src/components/NoShopScript.astro";
+
+/**
+ * Every `@profil/*` alias of `profile`, mapped to a project-root-relative
+ * file. An alias, not a conditional render: Astro bundles a component's
+ * `<script>` for every component in the module graph, rendered or not, so the
+ * only way to keep a shop script out of `dist/` is to keep its component out of
+ * the graph. `tests/profil-commerce-isolation.test.ts` resolves imports through
+ * this same map.
+ */
+export function profileAliases(profile) {
+  const shop = isGroupActive("toko", profile);
+  return {
+    [BERANDA_ALIAS]: berandaVariantPath(profile),
+    [SHOP_HEADER_SCRIPTS_ALIAS]: shop ? `${PROFIL_ROOT}/toko/ShopHeaderScripts.astro` : NO_SHOP_SCRIPT_PATH,
+    [SHOP_ACCOUNT_SCRIPT_ALIAS]: shop ? `${PROFIL_ROOT}/toko/ShopAccountScript.astro` : NO_SHOP_SCRIPT_PATH
+  };
+}
 
 const PAGE_EXTENSIONS = new Set([".astro", ".md", ".mdx", ".markdown", ".mdown", ".mkdn", ".mkd", ".mdwn"]);
 const ENDPOINT_EXTENSIONS = new Set([".ts", ".js", ".mts", ".mjs"]);
@@ -206,7 +230,9 @@ export default function profil() {
         updateConfig({
           vite: {
             resolve: {
-              alias: { [BERANDA_ALIAS]: beranda }
+              alias: Object.fromEntries(
+                Object.entries(profileAliases(SITE_PROFILE)).map(([alias, path]) => [alias, join(root, path)])
+              )
             }
           }
         });

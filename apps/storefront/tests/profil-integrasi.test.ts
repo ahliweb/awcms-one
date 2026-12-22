@@ -23,6 +23,7 @@ import {
   collectInjectedRoutes,
   listPageFiles,
   berandaVariantPath,
+  profileAliases,
   BERANDA_ALIAS,
   PROFIL_ROOT
 } from "../integrations/profil.mjs";
@@ -144,5 +145,16 @@ describe("integrations/profil: the real src/profil tree", () => {
     }
     const index = readFileSync(join(STOREFRONT_ROOT, "src", "pages", "index.astro"), "utf8");
     expect(index).toContain(`from "${BERANDA_ALIAS}"`);
+  });
+
+  test("every @profil alias of every profile points at a file, and the shop script aliases are empty without the toko group (issue #642)", () => {
+    for (const profile of SITE_PROFILES) {
+      for (const [alias, path] of Object.entries(profileAliases(profile)) as [string, string][]) {
+        expect(existsSync(join(STOREFRONT_ROOT, path))).toBe(true);
+        if (alias === BERANDA_ALIAS) continue;
+        const source = readFileSync(join(STOREFRONT_ROOT, path), "utf8");
+        expect(`${profile}:${alias}:${/^<script>/m.test(source)}`).toBe(`${profile}:${alias}:${profile === "toko"}`);
+      }
+    }
   });
 });
