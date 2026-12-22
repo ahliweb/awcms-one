@@ -2766,7 +2766,7 @@ export const WORKER_COLUMN_GRANTS: Record<
     SELECT: ["id", "tenant_id", "revoked_at"]
   },
   // sql/1075 (Issue #683): the paid-order consumer adds an active entitlement.
-  // NOT writable: `granted_at` and `revoked_at`, and nothing after the insert -
+  // NOT writable: `granted_at` and `revoked_at`. There is no UPDATE either:
   // revoking is an owner action, as awcms_app.
   awcms_commerce_entitlements: {
     INSERT: [

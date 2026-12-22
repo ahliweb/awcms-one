@@ -14,8 +14,8 @@
 -- default, so it cannot back-date one. There is no UPDATE: revoking stays with
 -- `awcms_app` (revokeEntitlementByAdmin).
 --
--- Dead letters are not redelivered by this file; `docs/deployment.md` says how
--- to replay them.
+-- Orders paid before this file keep their gap until an operator runs
+-- `bun run commerce:entitlements:backfill` (docs/deployment.md).
 --
 -- Idempotent: GRANT is repeatable. The file depends only on sql/936.
 
