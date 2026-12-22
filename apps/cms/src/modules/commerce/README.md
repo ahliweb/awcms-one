@@ -1146,11 +1146,14 @@ this tick. A session past `expires_at` gets one LAST `fetchStatus` before
 it is expired (Issue #567, ADR-0059 D2, `domain/payment-expiry-
 decision.ts`): a terminal provider fact (`paid`/`failed`/`refunded`) takes
 the same path a webhook would, a provider that confirms no payment expires
-the session and the order as before, and a probe that cannot be completed
+the session and the order as before, and a probe without an answer
 expires the session — the payment page is dead — but leaves the ORDER
 `pending_payment`, because unknown is not `expired` and the money claim is
 not destroyed on an unanswered question. Those are counted separately as
-`expiryProbeFailures`. `application/payment-reconcile.ts` also exposes
+`expiryProbeFailures`, and a log line names each order. A probe that the
+open circuit breaker held back was never sent: it changes nothing, is
+counted as `expiryDeferred`, and the next run asks (Issue #683, awcms-one
+ADR-0067). `application/payment-reconcile.ts` also exposes
 `reconcileOneOrderPaymentSession` — the admin "Cek status" action's own
 SCOPED single-order variant (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, gated `commerce.orders.update`, `Idempotency-Key`

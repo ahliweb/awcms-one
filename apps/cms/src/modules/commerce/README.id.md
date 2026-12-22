@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:6cb9a2a3ba8f63ea506c2b19a8ac11c4c39583bc0a408245b7808c4c65760fcb -->
+<!-- i18n-source-hash: sha256:cda06bef93fc682abbc48496b92d81df498557f46d084b84f1dc91798fafc0c0 -->
 
 # `commerce`
 
@@ -1229,10 +1229,14 @@ di-expire (Isu #567, ADR-0059 D2, `domain/payment-expiry-decision.ts`):
 fakta provider yang terminal (`paid`/`failed`/`refunded`) menempuh jalur
 yang sama dengan webhook, provider yang memastikan tidak ada pembayaran
 meng-expire sesi beserta order-nya seperti sebelumnya, dan probe yang tidak
-dapat diselesaikan meng-expire sesi — halaman pembayarannya mati — tetapi
+mendapat jawaban meng-expire sesi — halaman pembayarannya mati — tetapi
 membiarkan ORDER tetap `pending_payment`, karena tidak-diketahui bukan
 `expired` dan klaim uangnya tidak dihancurkan atas pertanyaan yang tak
-terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`.
+terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`,
+dan satu baris log menyebut setiap pesanannya. Probe yang ditahan circuit
+breaker yang sedang terbuka tidak pernah dikirim: ia tidak mengubah apa
+pun, dihitung sebagai `expiryDeferred`, dan run berikutnya yang bertanya
+(Isu #683, awcms-one ADR-0067).
 `application/payment-reconcile.ts` juga mengekspos
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-

@@ -9,7 +9,8 @@
  * `getProviderCircuitBreaker` INSIDE the adapter itself — see
  * `infrastructure/midtrans-provider.ts`'s header) and applies the same
  * transition path the webhook route uses. A session past its own `expires_at`
- * is asked one last time before it is expired (Issue #567).
+ * is asked one last time before it is expired (Issue #567); when the open circuit
+ * breaker holds that question back, the next run asks it (Issue #683).
  *
  * ## It runs as `awcms_app`, on purpose (Issue #683, awcms-one ADR-0067)
  *
@@ -50,7 +51,7 @@ async function main() {
       {
         name: "commerce:payments:reconcile",
         description:
-          "Polls every pending, aged payment-gateway session across every active tenant via provider.fetchStatus and applies the same paid/expired transition the webhook route uses; a session past expires_at is asked one last time before it is expired, and when that probe cannot be completed the session is expired but its order is left pending_payment (issue #567, ADR-0059 D2).",
+          "Polls every pending, aged payment-gateway session across every active tenant via provider.fetchStatus and applies the same paid/expired transition the webhook route uses; a session past expires_at is asked one last time before it is expired, and when the provider gives no answer the session is expired but its order is left as it is (issue #567, ADR-0059 D2). A question that the open circuit breaker held back changes nothing and is asked by the next run (issue #683).",
         handler: async (ctx) => {
           const providerKey = resolvePaymentGatewayProviderKey();
           const provider = resolvePaymentGatewayProvider();
@@ -65,7 +66,8 @@ async function main() {
                 expiredSessions: 0,
                 expiredOrders: 0,
                 fetchFailures: 0,
-                expiryProbeFailures: 0
+                expiryProbeFailures: 0,
+                expiryDeferred: 0
               },
               detail:
                 "No payment-gateway provider configured (COMMERCE_PAYMENT_GATEWAY) — nothing to reconcile."
@@ -84,7 +86,8 @@ async function main() {
                 expiredSessions: 0,
                 expiredOrders: 0,
                 fetchFailures: 0,
-                expiryProbeFailures: 0
+                expiryProbeFailures: 0,
+                expiryDeferred: 0
               },
               detail: "dry-run: no session was checked."
             };
@@ -96,6 +99,7 @@ async function main() {
           let totalExpiredOrders = 0;
           let totalFetchFailures = 0;
           let totalExpiryProbeFailures = 0;
+          let totalExpiryDeferred = 0;
 
           for (const tenant of tenants) {
             if (ctx.signal.aborted) break;
@@ -115,6 +119,7 @@ async function main() {
             totalExpiredOrders += tenantResult.expiredOrders;
             totalFetchFailures += tenantResult.fetchFailures;
             totalExpiryProbeFailures += tenantResult.expiryProbeFailures;
+            totalExpiryDeferred += tenantResult.expiryDeferred;
           }
 
           return {
@@ -126,7 +131,8 @@ async function main() {
               expiredSessions: totalExpiredSessions,
               expiredOrders: totalExpiredOrders,
               fetchFailures: totalFetchFailures,
-              expiryProbeFailures: totalExpiryProbeFailures
+              expiryProbeFailures: totalExpiryProbeFailures,
+              expiryDeferred: totalExpiryDeferred
             },
             detail:
               [
@@ -136,11 +142,14 @@ async function main() {
                 // Issue #567: a different signal from the line above, and a
                 // louder one. These sessions are GONE (past expires_at, now
                 // expired) without the provider confirming it, so their orders
-                // were left pending_payment for a human or a later provider
+                // were left as they are for a human or a later provider
                 // fact. A non-zero figure on a healthy provider is worth
                 // looking at.
                 totalExpiryProbeFailures > 0
-                  ? `${totalExpiryProbeFailures} expiring session(s) could not be confirmed with the provider — expired anyway, their orders left pending_payment (ADR-0059 D2: unknown is not expired).`
+                  ? `${totalExpiryProbeFailures} expiring session(s) got no answer from the provider — expired anyway, their orders not changed (ADR-0059 D2: unknown is not expired). The log line commerce.payments.reconcile.expiry_unconfirmed names each order.`
+                  : null,
+                totalExpiryDeferred > 0
+                  ? `${totalExpiryDeferred} expiring session(s) were not asked about because the circuit breaker is open — left as they are, asked by the next run.`
                   : null
               ]
                 .filter((line): line is string => line !== null)

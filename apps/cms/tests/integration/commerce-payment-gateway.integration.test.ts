@@ -33,6 +33,7 @@ import {
   expect,
   test
 } from "bun:test";
+import { resolve } from "node:path";
 
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { createProduct } from "../../src/modules/commerce/application/product-directory";
@@ -412,6 +413,7 @@ suite("commerce payment-gateway integration (Issue #110)", () => {
     workerUrl.password = password;
 
     const job = Bun.spawn(["bun", "scripts/commerce-payments-reconcile.ts"], {
+      cwd: resolve(import.meta.dir, "../.."),
       env: {
         ...process.env,
         DATABASE_URL: appUrl,
@@ -428,6 +430,7 @@ suite("commerce payment-gateway integration (Issue #110)", () => {
 
     expect(exitCode, `${output}\n${errors}`).toBe(0);
     expect(output).toContain('"markedPaid": 1');
+    expect(output).toContain('"expiryDeferred": 0');
     const recorded = async (orderCode: string) => {
       const rows = (await inTenant(
         TENANT_A,

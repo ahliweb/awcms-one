@@ -32,15 +32,16 @@ import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker
 import { withTimeout } from "../../../lib/integration/timeout";
 import { mapMidtransStatus } from "../domain/gateway-status-mapping";
 import { verifyMidtransSignature } from "../domain/midtrans-signature";
-import type {
-  PaymentGatewayCreateSessionInput,
-  PaymentGatewayProvider,
-  PaymentGatewayRefundInput,
-  PaymentGatewayRefundResult,
-  PaymentGatewaySessionResult,
-  PaymentGatewayStatusResult,
-  PaymentGatewayWebhookInput,
-  PaymentGatewayWebhookResult
+import {
+  PaymentGatewayCallNotSentError,
+  type PaymentGatewayCreateSessionInput,
+  type PaymentGatewayProvider,
+  type PaymentGatewayRefundInput,
+  type PaymentGatewayRefundResult,
+  type PaymentGatewaySessionResult,
+  type PaymentGatewayStatusResult,
+  type PaymentGatewayWebhookInput,
+  type PaymentGatewayWebhookResult
 } from "../domain/payment-gateway-provider";
 
 const PROVIDER_KEY = "commerce-midtrans";
@@ -147,7 +148,7 @@ export function createMidtransProvider(
     const permit = breaker.tryAcquire(now);
 
     if (!permit) {
-      throw new PaymentGatewayProviderCallFailedError(
+      throw new PaymentGatewayCallNotSentError(
         "commerce-midtrans circuit is open."
       );
     }

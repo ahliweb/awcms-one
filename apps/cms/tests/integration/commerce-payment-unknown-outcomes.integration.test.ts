@@ -34,6 +34,7 @@
  *                   admin 'check status' on a failing provider "R2"
  *                   the last look before expiry ...... "K1", "R3" (issue #567)
  *                   the same on the admin path ....... "R4", "R5"
+ *                   a last look that was never sent .. "R6", "R7", "H4" (issue #683)
  *   tenancy / BOLA  cross-tenant webhook, reconcile, session, ledger "T1".."T3"
  */
 import {
@@ -43,6 +44,7 @@ import {
   beforeEach,
   describe,
   expect,
+  spyOn,
   test
 } from "bun:test";
 
@@ -1148,6 +1150,55 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect((await orderRow(orderId)).status).toBe("pending_payment");
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
     });
+
+    test("R6 a last look that was never sent changes nothing, and the next tick settles the payment (Issue #683)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+      gateway.script("fetchStatus", "not_sent");
+
+      await ageSessions(TENANT_A);
+      const held = await reconcile(gateway, LATER);
+      expect(held.expiryDeferred).toBe(1);
+      expect(held.expiryProbeFailures).toBe(0); // nobody asked, so nobody was silent
+      expect(held.expiredSessions).toBe(0);
+      // One question per session and tick: step 2 does not pick it up again.
+      expect(held.checked).toBe(0);
+      expect((await sessionsOf(orderId))[0]!.status).toBe("pending");
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+
+      const next = await reconcile(gateway, LATER);
+      expect(next.expiryDeferred).toBe(0);
+      expect(next.markedPaid).toBe(1);
+      expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
+      expect((await orderRow(orderId)).status).toBe("paid");
+      expect(succeededCredits(await legs(orderId))).toHaveLength(1);
+    });
+
+    test("R7 the admin path leaves an expired session alone too when the question was never sent (Issue #683)", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+      gateway.script("fetchStatus", "not_sent");
+      await inTenant(
+        TENANT_A,
+        (tx) =>
+          tx`UPDATE awcms_commerce_payment_gateway_sessions
+             SET expires_at = now() - interval '1 minute' WHERE id = ${session.id}`
+      );
+
+      const checked = await reconcileOneOrderPaymentSession(
+        getRuntimeSql(),
+        TENANT_A,
+        orderId,
+        gateway,
+        PROVIDER_KEY
+      );
+      expect(checked).toEqual({ outcome: "checked", status: "pending" });
+      expect((await sessionsOf(orderId))[0]!.status).toBe("pending");
+      expect((await orderRow(orderId)).status).toBe("pending_payment");
+    });
   });
 
   // =========================================================================
@@ -1264,6 +1315,9 @@ suite(
     let server: ReturnType<typeof Bun.serve>;
     let behaviour: Behaviour = { kind: "ok" };
     let accepted: string[] = [];
+    /** How the status API answers: it has never seen the reference, it is down, or the money arrived. */
+    let statusApi: "unknown" | "down" | "settled" = "unknown";
+    let asked: string[] = [];
 
     function adapter(timeoutMs = 150) {
       return createMidtransProvider({
@@ -1286,6 +1340,18 @@ suite(
           // answer for a transaction it has never seen (HTTP 404 carrying
           // `status_code: "404"`), whatever `behaviour` scripts for the create.
           if (request.method === "GET") {
+            const reference = new URL(request.url).pathname.split("/")[2]!;
+            asked.push(reference);
+            if (statusApi === "down")
+              return new Response("{}", { status: 500 });
+            if (statusApi === "settled") {
+              return Response.json({
+                status_code: "200",
+                order_id: reference,
+                transaction_status: "settlement",
+                gross_amount: "10000.00"
+              });
+            }
             return Response.json(
               {
                 status_code: "404",
@@ -1335,6 +1401,8 @@ suite(
       resetProviderCircuitBreakersForTests();
       behaviour = { kind: "ok" };
       accepted = [];
+      statusApi = "unknown";
+      asked = [];
       await resetDatabase();
       await seedTenant(TENANT_A, "uo-a", STAFF_A);
       await seedProduct(TENANT_A, STAFF_A);
@@ -1380,5 +1448,80 @@ suite(
       expect(await sessionsOf(orderId)).toEqual([]);
       expect(await legs(orderId)).toEqual([]);
     });
+
+    test("H4 an outage retires only the sessions that were asked about; the open breaker keeps the others for the next run (Issue #683)", async () => {
+      const orders: { orderCode: string; orderId: string }[] = [];
+      for (let i = 0; i < 8; i += 1) {
+        const order = await placeOrder(TENANT_A, "gateway");
+        expect((await create(order.orderCode, adapter())).kind).toBe("created");
+        orders.push(order);
+      }
+      await ageSessions(TENANT_A);
+      const tick = () =>
+        reconcilePendingSessionsForTenant(
+          getRuntimeSql(),
+          TENANT_A,
+          LATER,
+          adapter(),
+          PROVIDER_KEY
+        );
+      const withSession = async (status: string) => {
+        const found: string[] = [];
+        for (const { orderCode, orderId } of orders) {
+          const [session] = await sessionsOf(orderId);
+          if (session!.status === status) found.push(orderCode);
+        }
+        return found.sort();
+      };
+      const codesOf = (references: string[]) =>
+        references.map((reference) => reference.replace(/-1$/, "")).sort();
+
+      statusApi = "down";
+      asked = [];
+      const lines: string[] = [];
+      const spy = spyOn(console, "log").mockImplementation((...args) => {
+        lines.push(args.join(" "));
+      });
+      const outage = await tick().finally(() => spy.mockRestore());
+      const unanswered = codesOf(asked);
+
+      expect(unanswered.length).toBeGreaterThan(0);
+      expect(unanswered.length).toBeLessThan(orders.length);
+      expect(outage).toMatchObject({
+        expiryProbeFailures: unanswered.length,
+        expiredSessions: unanswered.length,
+        expiryDeferred: orders.length - unanswered.length,
+        expiredOrders: 0,
+        checked: 0,
+        fetchFailures: 0
+      });
+      expect(await withSession("expired")).toEqual(unanswered);
+      // Only the log says which orders lost their session without an answer.
+      const named = lines
+        .filter((line) =>
+          line.includes("payments.reconcile.expiry_unconfirmed")
+        )
+        .map((line) => (JSON.parse(line) as { orderId: string }).orderId);
+      expect(named.sort()).toEqual(
+        orders
+          .filter(({ orderCode }) => unanswered.includes(orderCode))
+          .map(({ orderId }) => orderId)
+          .sort()
+      );
+
+      // The next run is a new process, so its breaker starts closed.
+      resetProviderCircuitBreakersForTests();
+      statusApi = "settled";
+      const next = await tick();
+      expect(next).toMatchObject({
+        markedPaid: orders.length - unanswered.length,
+        expiryDeferred: 0,
+        expiryProbeFailures: 0
+      });
+      expect(await withSession("expired")).toEqual(unanswered);
+      expect(await withSession("paid")).toHaveLength(
+        orders.length - unanswered.length
+      );
+    }, 60000);
   }
 );
