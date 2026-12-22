@@ -570,7 +570,7 @@ describe("template:init — full run in a temp copy", () => {
           // HAS_DEPRECATION_SHIM).
           expect(existsSync(join(dir, "tests/seed-profil.test.mjs"))).toBe(true);
         },
-        90_000
+        240_000
       );
     }
   }

@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { allowListedPublicValues, assertCleanBuildOutput, scanBuildOutput } from "./build-canary";
+import { allowListedPublicValues, assertCleanBuildOutput, privateFixtureValues, scanBuildOutput } from "./build-canary";
 
 const TOKEN = ["planted", "build", "token"].join("-");
 const EMAIL = ["someone", "a-real-domain.co"].join("@");
@@ -60,15 +60,29 @@ describe("build canary", () => {
   });
 
   test("only the exact values the gate's allow-list accepts are excused, in any prefix form", () => {
-    const { emails, phones } = allowListedPublicValues();
-    expect(emails.size).toBeGreaterThan(0);
-    expect(phones.size).toBeGreaterThan(0);
+    // Injected, so the case does not depend on which contact a derived
+    // repository publishes.
+    const emails = new Set([["store", "a-real-domain.co"].join("@")]);
+    const phones = new Set([["62813", "3450", "9876"].join("")]);
 
     const root = dist({
       "client/a.html": `${[...emails].join(" ")}\n${[...phones].join(" ")} ${[...phones].map((p) => p.replace(/^62/, "0")).join(" ")}\n${EMAIL}`
     });
 
-    expect(scanBuildOutput(root, {})).toEqual([{ path: "client/a.html", line: 3, category: "email" }]);
+    expect(scanBuildOutput(root, {}, { emails, phones })).toEqual([{ path: "client/a.html", line: 3, category: "email" }]);
+  });
+
+  test("the gate's allow-list can be read for the values it accepts", () => {
+    expect(() => allowListedPublicValues()).not.toThrow();
+  });
+
+  test("the stub customer's e-mail address in the published output is a finding", () => {
+    const [customer] = privateFixtureValues();
+    const root = dist({ "client/a.js": `const who = "${customer}";`, "server/entry.mjs": `// ${customer}` });
+
+    expect(scanBuildOutput(root, {})).toEqual([
+      { path: "client/a.js", line: 1, category: "private-fixture:customer-email" }
+    ]);
   });
 
   test("the failure message never carries the value", () => {

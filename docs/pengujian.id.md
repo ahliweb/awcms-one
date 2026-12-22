@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:52ec3ad8c5f9785424f59d70e01dc068c1dc56df3a0870ab8392a94be0fdbb51 -->
+<!-- i18n-source-hash: sha256:5e67b8cf7bb6e265221e8d33c6d7049eb16f25e019b31a724ce9837db5d4db65 -->
 
 # Pengujian
 
@@ -75,6 +75,7 @@ AWCMS_API_URL=http://localhost:4310 AWCMS_API_TOKEN=stub-token \
 
 - **Rahasia:** setiap nilai di `BUILD_SECRETS` (kini `AWCMS_API_TOKEN` milik stub) dicari di setiap berkas di bawah `dist/`. Rahasia waktu-build yang baru ditambahkan ke daftar itu.
 - **Data pribadi:** `dist/client/`, keluaran yang dipublikasikan, dipindai dengan detektor `bun run audit:data-pribadi`. `dist/server/` tidak dipindai untuk ini: ia tidak dipublikasikan dan memuat baris hak cipta pihak ketiga.
+- **Data privat stub:** alamat email pelanggan stub adalah placeholder yang diabaikan detektor, jadi ia juga dicari sebagai nilai persis di `dist/client/`.
 - **Yang dikecualikan:** hanya alamat dan nomor persis yang sudah diterima allow-list gerbang di `apps/storefront/src/` dan fixture stub (kontak terbit toko rujukan dan sebuah placeholder formulir). `dist/` tidak punya allow-list sendiri.
 - **Keluaran:** path, baris, dan kategori, tidak pernah nilainya.
 
@@ -250,7 +251,7 @@ Kode keluar `bun run ci:pr -- <number>` (dua nilai yang sama berlaku untuk `bun 
 
 PR hanya dapat di-merge bila kedua belas konteks `SUCCESS` pada SHA head terkininya. Repositori ini tidak memiliki GitHub Actions (ADR-0021): merge menunggu server CI tepercaya menjalankan `bun run ci:pr -- <number>` (sekitar tiga setengah jam) dan memposting status; mesin kerja hanya menjalankan gerbang murah.
 
-**Worktree sisa disapu di awal `ci:pr` dan `ci:watch`** (`tools/ci/lib/sweep.ts`, issue #667). Run yang dimatikan paksa, atau `--keep`, meninggalkan worktree sekali pakainya di direktori temp. Direktori bernama `awcms-one-ci-*` di sana dihapus, diikuti `git worktree prune`, hanya bila ia worktree dari clone yang sama ini, milik pengguna saat ini dengan mode 0700, tidak dikunci, tidak berubah di level teratasnya selama lebih dari 6 jam, dan tidak dipakai proses mana pun (cwd, executable, berkas terbuka atau terpetakan, atau baris perintah). Apa pun yang tidak bisa diperiksa dipertahankan, dan log menyebut alasannya; jumlah dan ukuran yang dihapus juga dicatat. Nama saja tidak pernah cukup, karena repositori turunan template ini memakai prefiks yang sama di host yang sama. Karena itu worktree yang dipertahankan dengan `--keep` dihapus oleh run berikutnya setelah umurnya lebih dari 6 jam. Dua batas: sisa dari clone lain tidak disentuh, dan proses pengguna lain (termasuk root) hanya bisa dicocokkan lewat baris perintah.
+**Worktree sisa disapu di awal `ci:pr` dan `ci:watch`** (`tools/ci/lib/sweep.ts`, issue #667). Run yang dimatikan paksa, atau `--keep`, meninggalkan worktree sekali pakainya di direktori temp. Direktori bernama `awcms-one-ci-*` di sana dihapus, diikuti `git worktree prune`, hanya bila ia worktree dari clone yang sama ini, milik pengguna saat ini dengan mode 0700, tidak dikunci, tidak ada berkas di dalamnya yang diubah selama lebih dari 6 jam, dan tidak dipakai proses mana pun (cwd, executable, berkas terbuka atau terpetakan, atau baris perintah). Apa pun yang tidak bisa diperiksa dipertahankan, dan log menyebut alasannya; jumlah dan ukuran yang dihapus juga dicatat. Nama saja tidak pernah cukup, karena repositori turunan template ini memakai prefiks yang sama di host yang sama. Karena itu worktree yang dipertahankan dengan `--keep` dihapus oleh run berikutnya setelah umurnya lebih dari 6 jam. Dua batas: sisa dari clone lain tidak disentuh, dan proses pengguna lain (termasuk root) hanya bisa dicocokkan lewat baris perintah.
 
 Setiap run menegakkan pin Bun dulu (`tools/ci/lib/bun-pin.ts`): sebuah leg tidak pernah berjalan di bawah Bun yang tidak cocok dengan `packageManager` milik root `package.json`. Setelah itu ia menetapkan `CI=true` untuk setiap leg, seperti yang dilakukan GitHub Actions untuk setiap langkah: kedua konfigurasi Playwright mengaitkan `forbidOnly` (sebuah `test.only` yang tertinggal menggagalkan run alih-alih diam-diam melewati sisanya), satu retry, dan laporan HTML dengannya (`tools/ci/lib/orchestrate.ts`). Evidence — log leg, laporan JSON OpenGrep, laporan/screenshot Playwright — dan lock/hasil tercatat watcher sendiri hidup di bawah `${XDG_STATE_HOME:-~/.local/state}/awcms-one-ci/`, tidak pernah di dalam repositori ini, dan setiap log dilewatkan lewat helper redaksi bersama sebelum ditulis (`tools/ci/lib/redact.ts`) sehingga password DSN atau bearer token tidak pernah mencapai disk dalam bentuk polos.
 

@@ -22,11 +22,17 @@
  * files hold before scanning. Any other address or number still fails, and no
  * allow-list entry exists for `dist/`.
  *
+ * ## Private stub data
+ *
+ * The stub's customer is made of placeholder values, which the detector
+ * ignores by design. So the customer's e-mail address is also searched for, as
+ * an exact value, in the published output: no page may be built with it.
+ *
  * A finding names a path, a line and a category. It never carries the value.
  *
  * Not a test file itself (no `.test.` in the name).
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import { scanText } from "../../../packages/gerbang/lib/data-pribadi.mjs";
@@ -36,6 +42,8 @@ const REPO_ROOT = new URL("../../../", import.meta.url).pathname;
 const ALLOWLIST_PATH = "packages/gerbang/data-pribadi-allowlist.json";
 /** Allow-list entries under these paths describe content a stub build renders. */
 const BUILD_INPUT_PREFIXES = ["apps/storefront/src/", "apps/storefront/tests/fixtures/"];
+
+const CUSTOMER_FIXTURE_PATH = "apps/storefront/tests/fixtures/awcms/customer-accounts.json";
 
 export type CanaryFinding = { path: string; line: number; category: string };
 
@@ -58,17 +66,29 @@ export function allowListedPublicValues(): PublicValues {
     if (!BUILD_INPUT_PREFIXES.some((prefix) => entry.path.startsWith(prefix))) continue;
     const file = join(REPO_ROOT, entry.path);
     if (!existsSync(file)) continue;
-    const source = readFileSync(file, "utf8");
-    const text = entry.line === undefined ? source : (source.split("\n")[entry.line - 1] ?? "");
-    if (entry.category === "email") {
-      for (const match of text.matchAll(EMAIL_PATTERN)) emails.add(match[0].toLowerCase());
-    }
-    if (entry.category === "mobile-phone") {
-      for (const match of text.matchAll(MOBILE_PHONE_PATTERN)) phones.add(phoneKey(match[0]));
+    // An entry may name one file or a directory prefix.
+    const sources = statSync(file).isDirectory() ? listAllFiles(file) : [file];
+    for (const sourcePath of sources) {
+      const source = readFileSync(sourcePath, "utf8");
+      const text = entry.line === undefined ? source : (source.split("\n")[entry.line - 1] ?? "");
+      if (entry.category === "email") {
+        for (const match of text.matchAll(EMAIL_PATTERN)) emails.add(match[0].toLowerCase());
+      }
+      if (entry.category === "mobile-phone") {
+        for (const match of text.matchAll(MOBILE_PHONE_PATTERN)) phones.add(phoneKey(match[0]));
+      }
     }
   }
 
   return { emails, phones };
+}
+
+/** The stub customers' e-mail addresses, which no published file may hold. */
+export function privateFixtureValues(): string[] {
+  const accounts = JSON.parse(readFileSync(join(REPO_ROOT, CUSTOMER_FIXTURE_PATH), "utf8")) as { email?: string }[];
+  const values = accounts.flatMap((account) => (account.email ? [account.email] : []));
+  if (values.length === 0) throw new Error("build canary: the customer fixture holds no e-mail address to search for");
+  return values;
 }
 
 function listAllFiles(dir: string): string[] {
@@ -85,7 +105,8 @@ function listAllFiles(dir: string): string[] {
 export function scanBuildOutput(
   distDir: string,
   secrets: Readonly<Record<string, string>>,
-  allowed: PublicValues = allowListedPublicValues()
+  allowed: PublicValues = allowListedPublicValues(),
+  privateValues: readonly string[] = privateFixtureValues()
 ): CanaryFinding[] {
   const findings: CanaryFinding[] = [];
 
@@ -93,12 +114,19 @@ export function scanBuildOutput(
     const path = relative(distDir, file).split(sep).join("/");
     const content = readFileSync(file);
 
-    for (const [name, value] of Object.entries(secrets)) {
-      if (value === "") throw new Error(`build canary: ${name} is empty, so there is nothing to search for`);
+    const search = (value: string, category: string) => {
       for (let at = content.indexOf(value); at !== -1; at = content.indexOf(value, at + 1)) {
         const line = content.subarray(0, at).toString("utf8").split("\n").length;
-        findings.push({ path, line, category: `build-secret:${name}` });
+        findings.push({ path, line, category });
       }
+    };
+
+    for (const [name, value] of Object.entries(secrets)) {
+      if (value === "") throw new Error(`build canary: ${name} is empty, so there is nothing to search for`);
+      search(value, `build-secret:${name}`);
+    }
+    if (path.startsWith("client/")) {
+      for (const value of privateValues) search(value, "private-fixture:customer-email");
     }
 
     // A NUL byte near the start means the file is not text, as the gate judges it.

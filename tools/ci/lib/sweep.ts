@@ -16,7 +16,7 @@
  *     `git worktree list` of this repository names it;
  *   - not locked (except git's own `initializing` lock, which a `git worktree
  *     add` killed half way leaves behind);
- *   - older than the age threshold;
+ *   - no file or directory anywhere in it modified within the age threshold;
  *   - no process has its cwd, its executable, an open or mapped file, or a
  *     command-line argument inside it.
  *
@@ -41,7 +41,7 @@ export const DEFAULT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
  * this list the sweeper could never remove anything on a host with a login
  * session.
  */
-export const UNREADABLE_DAEMONS = new Set(["systemd", "(sd-pam)", "gpg-agent", "ssh-agent", "sshd", "fusermount3"]);
+export const UNREADABLE_DAEMONS = new Set(["systemd", "(sd-pam)", "gpg-agent", "ssh-agent", "sshd", "sshd-session", "fusermount3"]);
 
 export interface SweepOptions {
   tempRoot?: string;
@@ -184,21 +184,24 @@ function lastChange(dir: string): number {
   return newest;
 }
 
-/** Disk usage of a tree without following symlinks. Only used for the log line. */
-function diskUsage(path: string, seen: Set<string>): number {
-  try {
-    const stat = lstatSync(path);
-    const inode = `${stat.dev}:${stat.ino}`;
-    if (seen.has(inode)) return 0;
-    seen.add(inode);
-    let total = stat.blocks * 512;
-    if (stat.isDirectory()) {
-      for (const name of readdirSync(path)) total += diskUsage(join(path, name), seen);
+/**
+ * Disk usage and newest mtime of a whole tree, without following symlinks.
+ * An edit deep inside a kept worktree changes no top-level mtime, so the age
+ * check needs the whole tree. A read error throws, which keeps the directory.
+ */
+function measure(path: string, seen: Set<string>): { bytes: number; newest: number } {
+  const stat = lstatSync(path);
+  const inode = `${stat.dev}:${stat.ino}`;
+  const measured = { bytes: seen.has(inode) ? 0 : stat.blocks * 512, newest: stat.mtimeMs };
+  seen.add(inode);
+  if (stat.isDirectory()) {
+    for (const name of readdirSync(path)) {
+      const child = measure(join(path, name), seen);
+      measured.bytes += child.bytes;
+      measured.newest = Math.max(measured.newest, child.newest);
     }
-    return total;
-  } catch {
-    return 0;
   }
+  return measured;
 }
 
 /**
@@ -248,7 +251,11 @@ export function sweepLeftoverWorktrees(repoRoot: string, options: SweepOptions =
         keep("younger than the age threshold");
         continue;
       }
-      const size = diskUsage(dir, seen);
+      const { bytes, newest } = measure(dir, seen);
+      if (now - newest <= maxAgeMs) {
+        keep("younger than the age threshold");
+        continue;
+      }
       // Last check, right before the removal.
       const user = processUsing(dir, procRoot, uid);
       if (user !== null) {
@@ -258,19 +265,25 @@ export function sweepLeftoverWorktrees(repoRoot: string, options: SweepOptions =
 
       if (listed.get(dir)?.locked === "initializing") gitRun(repoRoot, "worktree", "unlock", dir);
       gitRun(repoRoot, "worktree", "remove", "--force", dir);
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+      if (existsSync(dir)) {
+        rmSync(dir, { recursive: true, force: true });
+        // git drops the entry of a worktree whose directory is gone.
+        gitRun(repoRoot, "worktree", "remove", "--force", dir);
+      }
       if (existsSync(dir)) {
         keep("removal left it in place");
         continue;
       }
       result.swept.push(dir);
-      result.bytes += size;
+      result.bytes += bytes;
     } catch (error) {
       keep(`could not be checked or removed: ${(error as Error).message}`);
     }
   }
 
-  gitRun(repoRoot, "worktree", "prune");
+  // With an age limit: a worktree this process merely cannot see (a private
+  // temp directory, a sandbox) must not lose its entry.
+  gitRun(repoRoot, "worktree", "prune", `--expire=${Math.round(maxAgeMs / 1000)}.seconds.ago`);
   return result;
 }
 

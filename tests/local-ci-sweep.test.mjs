@@ -3,7 +3,7 @@
  * case runs against fixture repositories and an injected temp root; the real
  * temp directory is never swept.
  */
-import { afterEach, beforeEach, describe, test } from "bun:test";
+import { afterEach, beforeEach, describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -14,6 +14,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,9 @@ import { join } from "node:path";
 import { gitRunOrThrow } from "../packages/gerbang/lib/git.mjs";
 import { DEFAULT_MAX_AGE_MS, sweepAndReport, sweepLeftoverWorktrees } from "../tools/ci/lib/sweep.ts";
 import { removeTempTree } from "./support/temp-tree.mjs";
+
+// Each case starts many git processes, which is slow on a loaded host.
+setDefaultTimeout(30_000);
 
 const uid = process.getuid();
 const later = () => Date.now() + DEFAULT_MAX_AGE_MS + 60_000;
@@ -94,6 +98,17 @@ describe("tools/ci/lib/sweep.ts", () => {
     const dir = addWorktree(repo, "young");
     assert.deepEqual(sweep({ now: Date.now() }).swept, []);
     assert.ok(existsSync(dir));
+  });
+
+  test("keeps a worktree with a recent edit deep inside it", () => {
+    const dir = addWorktree(repo, "edited");
+    mkdirSync(join(dir, "a", "b"), { recursive: true });
+    const file = join(dir, "a", "b", "note.txt");
+    writeFileSync(file, "work in progress\n");
+    const recent = new Date(later() - 60_000);
+    utimesSync(file, recent, recent);
+    assert.deepEqual(sweep().swept, []);
+    assert.ok(existsSync(file));
   });
 
   test("keeps another repository's worktree with the same prefix", () => {
