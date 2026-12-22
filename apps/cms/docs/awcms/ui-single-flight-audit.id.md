@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-single-flight-audit.md)
 
-<!-- i18n-source-hash: sha256:70aac49b48a47d30c65df8a36511a85a6b2fd79080bebe36a13222b4659589a5 -->
+<!-- i18n-source-hash: sha256:e67ea590a2bfc8bb4f6c8400f0aadde4d364e43c2e82e5e6908b293c34da1aed -->
 
 # Single flight secara bawaan: audit setiap form dan titik masuk mutasi
 
@@ -77,7 +77,7 @@ diklasifikasikan dilaporkan sebagai `none`, tidak pernah dibuang, dan fakta
 
 <!-- BEGIN GENERATED: single-flight-audit -->
 
-434 titik masuk di 132 berkas; 409 mengirim request yang mengubah data dan 25 tidak. Sebelum #1224 ke-409 itu dijaga `lockElement`/`mutateAndReload` pada 340, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 58. Sesudahnya: 428 dari 434 dipasang lewat helper bersama (single flight secara bawaan); 6 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
+435 titik masuk di 132 berkas; 411 mengirim request yang mengubah data dan 24 tidak. Sebelum #1224 ke-411 itu dijaga `lockElement`/`mutateAndReload` pada 340, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 60. Sesudahnya: 428 dari 435 dipasang lewat helper bersama (single flight secara bawaan); 7 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
 
 | Berkas                                             | Target                                         | Dipasang sebagai (kini) | Sebelum #1224                                                                                                                              | Sesudah #1224             | Idempotency-Key dikirim |
 | -------------------------------------------------- | ---------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ----------------------- |
@@ -208,7 +208,8 @@ diklasifikasikan dilaporkan sebagai `none`, tidak pernah dibuang, dan fakta
 | `src/pages/admin/commerce-campaigns.astro`         | `#campaign-preview-btn`                        | onAction                | **tidak ada**                                                                                                                              | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-campaigns.astro`         | `#campaign-send-btn`                           | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | ya                      |
 | `src/pages/admin/commerce-campaigns.astro`         | `.campaign-cancel-btn`                         | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | ya                      |
-| `src/pages/admin/commerce-catalog-import.astro`    | `#catalog-import-validate`                     | onAction                | tanpa request                                                                                                                              | single-flight (helper)    | ya                      |
+| `src/pages/admin/commerce-catalog-import.astro`    | `#catalog-import-validate`                     | onAction                | **tidak ada**                                                                                                                              | single-flight (helper)    | ya                      |
+| `src/pages/admin/commerce-catalog-import.astro`    | `click`                                        | direct click            | **tidak ada**                                                                                                                              | pengecualian (allow-list) | ya                      |
 | `src/pages/admin/commerce-categories.astro`        | `category-create-form`                         | onSubmit                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-categories.astro`        | `.category-save-btn`                           | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-categories.astro`        | `.category-delete-btn`                         | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |

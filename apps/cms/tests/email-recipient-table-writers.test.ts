@@ -41,6 +41,9 @@ const RULES: readonly Rule[] = [
         "announcement enqueue, keyed hash through the wrapper",
       "src/modules/email/application/direct-address-notification.ts":
         "direct-address enqueue, keyed hash through the wrapper",
+      // awcms-one: the worker-role twin of the line above (campaigns).
+      "src/modules/email/application/direct-address-worker-enqueue.ts":
+        "direct-address enqueue as awcms_worker, keyed hash through the wrapper",
       "src/modules/email/application/email-test-send.ts":
         "the one fixed test message, keyed hash through the wrapper"
     }
