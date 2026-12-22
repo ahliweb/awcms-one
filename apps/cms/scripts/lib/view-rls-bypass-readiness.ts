@@ -43,8 +43,7 @@ export type ViewPrivilege = (typeof VIEW_PRIVILEGES)[number];
  * through PUBLIC, or through a column-level grant. Every view is named
  * `schema.view` here, built as `format('%I.%I', nspname, relname)` (always
  * schema-qualified, quoted only where needed, so `public."rep.v"` and `rep.v`
- * cannot collide). Empty today: this
- * repository defines no view. Adding one is a migration AND an edit here, on
+ * cannot collide). Adding a view is a migration AND an edit here, on
  * purpose, the same contract as `REVIEWED_PERMISSIVE_POLICIES`.
  */
 export type ReviewedViewGrant = {
@@ -54,7 +53,29 @@ export type ReviewedViewGrant = {
   privileges: readonly ViewPrivilege[];
 };
 
-export const REVIEWED_VIEW_GRANTS: readonly ReviewedViewGrant[] = [];
+/**
+ * The `commerce` report source views (`sql/998`, `1020`, `1047`; issue #685),
+ * all `security_invoker`. `awcms_worker` reads them to refresh and rebuild the
+ * projections, `awcms_app` to reconcile one on request; since `sql/1074` neither
+ * holds anything but SELECT.
+ */
+const COMMERCE_REPORT_SOURCE_VIEWS = [
+  "awcms_commerce_report_src_allocations",
+  "awcms_commerce_report_src_booking_legs",
+  "awcms_commerce_report_src_close_decisions",
+  "awcms_commerce_report_src_expenses_posted",
+  "awcms_commerce_report_src_expenses_reversed",
+  "awcms_commerce_report_src_retention_reversals"
+];
+
+export const REVIEWED_VIEW_GRANTS: readonly ReviewedViewGrant[] =
+  COMMERCE_REPORT_SOURCE_VIEWS.flatMap((view) =>
+    ["awcms_app", "awcms_worker"].map((role) => ({
+      view: `public.${view}`,
+      role,
+      privileges: ["SELECT"]
+    }))
+  );
 
 export type ViewRow = {
   relname: string;
