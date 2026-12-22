@@ -25,6 +25,7 @@ import {
   test
 } from "bun:test";
 
+import { splitSqlStatements } from "../../scripts/lib/sql-statements";
 import {
   adminUrlForDatabase,
   EPHEMERAL_DATABASE_NAME,
@@ -387,6 +388,28 @@ suite(
       expect(await runMigration()).toContain("nothing was dropped");
       expect(await commerceSettings(TENANT_A)).toEqual(before);
       expect(await commerceSettings(TENANT_B)).toBeNull();
+      expect(await forcedSettingsTables()).toEqual(BOTH_FORCED);
+    });
+
+    test("run outside a transaction, statement by statement as `psql -f` does, a refusal still undoes everything", async () => {
+      await createLegacyObjects();
+      await seedSettings(TENANT_A);
+      await seedMode(TENANT_A, "upstream");
+      await seedMessage(TENANT_B, "queued");
+      const refusals: string[] = [];
+
+      for (const statement of splitSqlStatements(sqlFile(MIGRATION))) {
+        // psql goes on after an error unless ON_ERROR_STOP is set.
+        try {
+          await getOwnerSql().unsafe(statement);
+        } catch (error) {
+          refusals.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      expect(refusals[0]).toContain("nothing was dropped");
+      expect(await legacyState()).toEqual(PRESENT);
+      expect(await commerceSettings(TENANT_A)).toBeNull();
       expect(await forcedSettingsTables()).toEqual(BOTH_FORCED);
     });
 

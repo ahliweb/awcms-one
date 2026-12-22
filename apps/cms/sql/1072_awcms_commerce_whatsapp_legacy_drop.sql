@@ -25,8 +25,14 @@
 -- (the pattern of `sql/103` and `sql/244`) lets the owner read every tenant's
 -- rows; a role that does not own the tables fails on that statement and drops
 -- nothing. `ALTER TABLE` also takes ACCESS EXCLUSIVE, so no row can arrive
--- between the count and the drop. The runner wraps this file in one transaction:
--- a refusal restores FORCE along with everything else.
+-- between the count and the drop.
+--
+-- ## Why the whole file is one block
+--
+-- A refusal must undo everything: FORCE comes back and nothing is dropped. The
+-- runner's transaction does that, but `psql -f` commits each statement and goes
+-- on after an error, so drops in statements of their own would still run after
+-- the refusal. One `DO` block is one statement: all of it happens, or nothing.
 --
 -- ## Why it writes a setting before the drops
 --
@@ -48,8 +54,7 @@
 -- right after it.
 --
 -- Idempotent: once the tables are gone, `to_regclass` is NULL; once the mode
--- column is gone, nothing is carried over; every other statement below is a
--- no-op.
+-- column is gone, nothing is carried over; everything else below is a no-op.
 
 DO $$
 DECLARE
@@ -57,7 +62,7 @@ DECLARE
   message_detail text := 'none';
   attempt_rows bigint := 0;
 BEGIN
-  IF to_regclass('public.awcms_commerce_whatsapp_messages') IS NOT NULL THEN
+  IF to_regclass('awcms_commerce_whatsapp_messages') IS NOT NULL THEN
     ALTER TABLE awcms_commerce_whatsapp_messages NO FORCE ROW LEVEL SECURITY;
     SELECT coalesce(sum(by_status.n), 0),
            coalesce(string_agg(by_status.status || '=' || by_status.n, ', '
@@ -70,7 +75,7 @@ BEGIN
     ) AS by_status;
   END IF;
 
-  IF to_regclass('public.awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
+  IF to_regclass('awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
     ALTER TABLE awcms_commerce_whatsapp_delivery_attempts NO FORCE ROW LEVEL SECURITY;
     SELECT count(*) INTO attempt_rows
     FROM awcms_commerce_whatsapp_delivery_attempts;
@@ -84,19 +89,16 @@ BEGIN
 
   -- A drop ends the worker's grants by itself. They are revoked by name because
   -- the least-privilege check replays GRANT and REVOKE from these files.
-  IF to_regclass('public.awcms_commerce_whatsapp_messages') IS NOT NULL THEN
+  IF to_regclass('awcms_commerce_whatsapp_messages') IS NOT NULL THEN
     REVOKE SELECT, INSERT, UPDATE, DELETE ON awcms_commerce_whatsapp_messages FROM awcms_worker;
   END IF;
-  IF to_regclass('public.awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
+  IF to_regclass('awcms_commerce_whatsapp_delivery_attempts') IS NOT NULL THEN
     REVOKE SELECT, INSERT, DELETE ON awcms_commerce_whatsapp_delivery_attempts FROM awcms_worker;
   END IF;
-END $$;
 
-ALTER TABLE awcms_commerce_store_settings NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE awcms_module_settings NO FORCE ROW LEVEL SECURITY;
+  ALTER TABLE awcms_commerce_store_settings NO FORCE ROW LEVEL SECURITY;
+  ALTER TABLE awcms_module_settings NO FORCE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_attribute
     WHERE attrelid = 'awcms_commerce_store_settings'::regclass
@@ -120,14 +122,14 @@ BEGIN
         ),
       updated_at = now();
   END IF;
+
+  ALTER TABLE awcms_module_settings FORCE ROW LEVEL SECURITY;
+  ALTER TABLE awcms_commerce_store_settings FORCE ROW LEVEL SECURITY;
+
+  DROP TABLE IF EXISTS awcms_commerce_whatsapp_delivery_attempts;
+  DROP TABLE IF EXISTS awcms_commerce_whatsapp_messages;
+
+  ALTER TABLE awcms_commerce_store_settings
+    DROP COLUMN IF EXISTS whatsapp_mode,
+    DROP COLUMN IF EXISTS whatsapp_mode_changed_at;
 END $$;
-
-ALTER TABLE awcms_module_settings FORCE ROW LEVEL SECURITY;
-ALTER TABLE awcms_commerce_store_settings FORCE ROW LEVEL SECURITY;
-
-DROP TABLE IF EXISTS awcms_commerce_whatsapp_delivery_attempts;
-DROP TABLE IF EXISTS awcms_commerce_whatsapp_messages;
-
-ALTER TABLE awcms_commerce_store_settings
-  DROP COLUMN IF EXISTS whatsapp_mode,
-  DROP COLUMN IF EXISTS whatsapp_mode_changed_at;
