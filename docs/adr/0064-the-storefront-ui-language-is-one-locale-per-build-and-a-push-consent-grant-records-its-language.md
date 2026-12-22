@@ -146,11 +146,13 @@ Three slices built this ADR: the consent language in `apps/cms`, the locale mech
 - **The notification language did not follow the consent text.** That finding led to D9.
 - **Each version is written in three places:** the storefront catalogue, the push stub and the CMS constant. Tests now hold them equal, and hold the lock-screen example of each consent text equal to the server's title in that language.
 - **An import can change the order of a page's stylesheets.** Astro orders a page's stylesheet links by the position of each import inside its importer. The catalogue import was the first import of `apps/storefront/src/layouts/BaseLayout.astro`, which linked the base stylesheet after `toko.css` on 121 pages of the default build (60 of 108 in `toko`, 61 of 69 in `berita`) while every CSS file stayed byte-identical. The import now sits last, where it shifts no other import.
+- **The footer note named the wrong document language.** The footer ends with the note `Bahasa Indonesia · html lang="id"`. On a translated page of an `en` build the document is `<html lang="en">`, so there the note now reads `Bahasa Indonesia · lang="id"`, the attribute the footer itself carries on that page.
 
 **What this does not close**
 
 - In the "enabled" view the page shows the consent text and the version of its own language, also when the stored grant was made under the other language. That needs one account used on two builds. The server record keeps the true language.
 - A browser run of an `en` build is evidence recorded on the pull request, not a CI leg (D8).
+- Every link on the translated page leads to a page that is still Indonesian: orders, inbox, sign-in, registration, the account page and the install guide. The links carry no language hint.
 - Counsel's review of either text and physical-device UAT stay with the derived product (ADR-0048 D8, ADR-0024).
 
 **Requirement identities**

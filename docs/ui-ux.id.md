@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-ux.md)
 
-<!-- i18n-source-hash: sha256:60cc21115972bdea2ff11e1e7c2fc62050ae2ec287b7e69923273bc7bacb99df -->
+<!-- i18n-source-hash: sha256:f0bf061da6de6942ae0ae5edb55072b36e871d17a122302e75fd6bfbc846e00f -->
 
 # UI / UX
 
@@ -208,7 +208,7 @@ Semuanya ADITIF — setiap kelas yang sudah ada sebelum issue ini (`.card`, `.ca
 - **Utility bar** (`Header.astro`, hanya grup `toko`): "Lacak pesanan", "Berita" (hanya saat grup `berita` JUGA aktif di build ini), "Akun saya" — di atas `.band-inverse`. Slot notifikasi gratis-ongkir milik mockup dengan sengaja TIDAK dirender: itu adalah teks yang didorong pengaturan toko (`shippingSettings.freeShipping`, `apps/storefront/src/lib/awcms/pemasaran.ts`) yang tidak disambungkan issue ini ke fetch waktu-build header, dan mengarang salinan Bahasa Indonesia sebagai gantinya justru kesalahan yang diperingatkan aturan repo ini sendiri.
 - **Brand tile**: huruf pertama nama situs, `aria-hidden`, di atas `--color-primary`, di samping tautan wordmark yang sudah ada (nama aksesibel `.site-brand` tidak berubah).
 - **Alat header**: tombol "Cari" pencarian, pill hitungan keranjang (`--color-accent`), dan tautan wishlist sudah bernada merek sebelum issue ini (`.search-form button`/`.cart-count` milik increment 1) dan tidak berubah.
-- **Footer**: kolom "Kanal" keempat (Katalog/Flash Sale/Berita/Program Afiliasi), setiap entri digerbangi `isRouteActive` (`apps/storefront/src/config/profil.ts`) persis seperti setiap tautan footer sadar-profil lainnya — build `landing`/khusus-`berita` tidak merender kanal apa pun yang tidak punya rute untuknya. Footer sendiri kini berada di atas `.band-inverse`, dan baris bawahnya berbunyi `© TAHUN nama · Semua harga dalam Rupiah` plus catatan "Bahasa Indonesia · html lang="id"" milik mockup sendiri.
+- **Footer**: kolom "Kanal" keempat (Katalog/Flash Sale/Berita/Program Afiliasi), setiap entri digerbangi `isRouteActive` (`apps/storefront/src/config/profil.ts`) persis seperti setiap tautan footer sadar-profil lainnya — build `landing`/khusus-`berita` tidak merender kanal apa pun yang tidak punya rute untuknya. Footer sendiri kini berada di atas `.band-inverse`, dan baris bawahnya berbunyi `© TAHUN nama · Semua harga dalam Rupiah` plus catatan "Bahasa Indonesia · html lang="id"" milik mockup sendiri; pada halaman terjemahan sebuah build berbahasa lain (ADR-0064 D3) catatan itu berbunyi "Bahasa Indonesia · lang="id"", yaitu atribut yang dibawa footer di sana.
 
 ### Batas aksesibilitas
 

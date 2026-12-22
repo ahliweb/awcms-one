@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)
 
-<!-- i18n-source-hash: sha256:db8afb9082b623da4ebfeb536050a534b9a971a9ddc4854f0172128493cc7992 -->
+<!-- i18n-source-hash: sha256:83134793138a684e60d787cacdc83de2643ea413b2e3a203ba8a3f9e0d80dd0b -->
 
 # ADR-0064 — Bahasa antarmuka storefront adalah satu locale per build, dan persetujuan push pelanggan mencatat bahasa teks yang ditampilkan
 
@@ -148,11 +148,13 @@ Tiga irisan membangun ADR ini: bahasa persetujuan di `apps/cms`, mekanisme local
 - **Bahasa notifikasi tidak mengikuti teks persetujuan.** Temuan itu melahirkan D9.
 - **Tiap versi ditulis di tiga tempat:** katalog storefront, stub push, dan konstanta CMS. Uji kini menjaga ketiganya sama, dan menjaga contoh layar kunci tiap teks persetujuan sama dengan judul server dalam bahasa itu.
 - **Sebuah impor bisa mengubah urutan stylesheet halaman.** Astro mengurutkan tautan stylesheet sebuah halaman menurut posisi tiap impor di dalam pengimpornya. Impor katalog semula menjadi impor pertama `apps/storefront/src/layouts/BaseLayout.astro`, sehingga stylesheet dasar tertaut setelah `toko.css` di 121 halaman build bawaan (60 dari 108 di `toko`, 61 dari 69 di `berita`), sementara setiap berkas CSS tetap identik byte demi byte. Impor itu kini berada di urutan terakhir, tempat ia tidak menggeser impor lain.
+- **Catatan footer menyebut bahasa dokumen yang salah.** Footer diakhiri dengan catatan `Bahasa Indonesia · html lang="id"`. Pada halaman terjemahan build `en`, dokumennya `<html lang="en">`, sehingga di sana catatan itu kini berbunyi `Bahasa Indonesia · lang="id"`, yaitu atribut yang dibawa footer sendiri pada halaman itu.
 
 **Yang tidak ditutup**
 
 - Pada tampilan "aktif", halaman menampilkan teks persetujuan dan versi bahasanya sendiri, juga bila persetujuan tersimpan dibuat di bawah bahasa lain. Itu memerlukan satu akun yang dipakai di dua build. Catatan server tetap menyimpan bahasa yang sebenarnya.
 - Run peramban untuk build `en` adalah bukti yang dicatat di pull request, bukan leg CI (D8).
+- Setiap tautan di halaman terjemahan menuju halaman yang masih berbahasa Indonesia: pesanan, kotak pesan, masuk, daftar, halaman akun, dan panduan pasang. Tautan itu tidak membawa penanda bahasa.
 - Tinjauan penasihat hukum atas kedua teks dan UAT perangkat fisik tetap menjadi urusan produk turunan (ADR-0048 D8, ADR-0024).
 
 **Identitas kebutuhan**
