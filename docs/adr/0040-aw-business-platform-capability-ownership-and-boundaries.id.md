@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0040-aw-business-platform-capability-ownership-and-boundaries.md)
 
-<!-- i18n-source-hash: sha256:d983570b577b1f10ab9071eb1e9988eff705fde145e95fe330518210ba7bcc6e -->
+<!-- i18n-source-hash: sha256:1600feb432b85af4b92bee708da53a3d1210324d9200d5aae9dd2cf3267065e8 -->
 
 # ADR-0040 — AW Business Platform: kepemilikan kapabilitas dan batasnya
 

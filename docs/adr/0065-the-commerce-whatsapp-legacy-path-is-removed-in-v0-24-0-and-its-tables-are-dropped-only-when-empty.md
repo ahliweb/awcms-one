@@ -90,7 +90,7 @@ A product on a release older than v0.17.0 has no `--status` command. It can stat
 **D10 — The release.** The removal's changeset is `bump: minor`. It breaks public contracts (three commands, three API answers, ten variables, two tables), which the changeset rule would call `major`; under `0.x` a break ships in a minor release, as the removal of the BPS datasets did in v0.22.0, and ADR-0061 D1 names this release v0.24.0. Going to `1.0.0` is a decision nobody has made. The v0.24.0 changelog entry:
 
 - announces the alias period of D5 and its end in v0.25.0;
-- gives the steps before the upgrade: take the evidence on v0.23.x, empty the two tables, remove the ten variables from the CMS and jobs environment, and install the new crontab, which no longer lists the two jobs;
+- gives the steps in order: before the upgrade, on v0.23.x, empty the two tables and take the evidence; after the migration, remove the ten variables from the CMS and jobs environment and install the new crontab, which no longer lists the two jobs;
 - says which deployments are not covered (D8 (c), D9) and that they stay on v0.23.x;
 - says that a storefront is rebuilt after the upgrade when `whatsappOtpEnabled` changes.
 

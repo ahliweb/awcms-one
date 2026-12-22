@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
 
-<!-- i18n-source-hash: sha256:83602fa0168a21889a57ce16d67ad860e7d0fbdcbab24d37f5934499b7bf2840 -->
+<!-- i18n-source-hash: sha256:2dd15a554665a990b42ec7b118b57a210d985f31a7be24a99beee18041cd2ce5 -->
 
 # ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
 
@@ -92,7 +92,7 @@ Produk di rilis yang lebih tua dari v0.17.0 tidak punya perintah `--status`. Pro
 **D10 — Rilisnya.** Changeset penghapusan ini `bump: minor`. Perubahan ini memutus kontrak publik (tiga perintah, tiga jawaban API, sepuluh variabel, dua tabel), yang oleh aturan changeset disebut `major`; di `0.x` sebuah pemutusan dirilis dalam rilis minor, seperti penghapusan dataset BPS di v0.22.0, dan ADR-0061 D1 menamai rilis ini v0.24.0. Naik ke `1.0.0` adalah keputusan yang belum dibuat siapa pun. Entri changelog v0.24.0:
 
 - mengumumkan masa alias di D5 dan akhirnya di v0.25.0;
-- memberi langkah sebelum naik versi: ambil bukti di v0.23.x, kosongkan kedua tabel, hapus sepuluh variabel dari lingkungan CMS dan jobs, dan pasang crontab baru, yang tidak lagi memuat kedua job;
+- memberi langkah secara berurutan: sebelum naik versi, di v0.23.x, kosongkan kedua tabel dan ambil bukti; setelah migrasi, hapus sepuluh variabel dari lingkungan CMS dan jobs dan pasang crontab baru, yang tidak lagi memuat kedua job;
 - menyebut deployment mana yang tidak tercakup (D8 (c), D9) dan bahwa mereka tetap di v0.23.x;
 - menyebut bahwa storefront dibangun ulang setelah naik versi bila `whatsappOtpEnabled` berubah.
 
