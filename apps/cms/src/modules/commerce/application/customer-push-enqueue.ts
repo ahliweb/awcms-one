@@ -25,7 +25,8 @@
  *     blocked; a cancellation the customer made themselves is not announced to
  *     them.
  *  6. The preference for the purpose is explicitly ON under the CURRENT consent
- *     wording version. Otherwise stop: the inbox is the fallback.
+ *     wording version of the language it was granted in (ADR-0064 D6). Otherwise
+ *     stop: the inbox is the fallback.
  *  7. The account's devices that are active, whose enrolling session is live and
  *     whose storefront origin is still one of the tenant's domains. None: stop.
  *  8. One outbox row per device through `enqueueCustomerPushMessage`: the dedupe
@@ -39,7 +40,7 @@
 import { log } from "../../../lib/logging/logger";
 import type { DomainEventForHandler } from "../../_shared/domain-event-consumer-contract";
 import { isPushEnabled } from "../../push-delivery/domain/push-config";
-import { CUSTOMER_PUSH_CONSENT_TEXT_VERSION } from "../domain/customer-push";
+import { isCurrentConsentText } from "../domain/customer-push";
 import {
   asEventUuid,
   isStorefrontOriginStillValid,
@@ -227,14 +228,21 @@ export async function enqueueCustomerPushForEvent(
 
   // Opt-in, explicit, under the wording the customer currently has (T13).
   const preference = (await tx`
-    SELECT enabled, consent_text_version
+    SELECT enabled, consent_text_version, consent_text_locale
     FROM awcms_commerce_push_preferences
     WHERE tenant_id = ${tenantId} AND account_id = ${account.account_id}
       AND purpose = ${policy.purpose}
-  `) as { enabled: boolean; consent_text_version: string }[];
+  `) as {
+    enabled: boolean;
+    consent_text_version: string;
+    consent_text_locale: string;
+  }[];
   if (
     !preference[0]?.enabled ||
-    preference[0].consent_text_version !== CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+    !isCurrentConsentText(
+      preference[0].consent_text_locale,
+      preference[0].consent_text_version
+    )
   ) {
     return skip("purpose_off");
   }

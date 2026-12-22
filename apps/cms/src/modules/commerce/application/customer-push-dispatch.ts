@@ -261,6 +261,7 @@ type FactsRow = {
   customer_status: string | null;
   pref_enabled: boolean | null;
   pref_version: string | null;
+  pref_locale: string | null;
 };
 
 /** Everything section 5.5 needs, in ONE statement, with the message row locked. */
@@ -283,7 +284,8 @@ async function loadSendFacts(
       a.status AS account_status, a.email_verified_at,
       a.deleted_at AS account_deleted_at,
       c.status AS customer_status,
-      p.enabled AS pref_enabled, p.consent_text_version AS pref_version
+      p.enabled AS pref_enabled, p.consent_text_version AS pref_version,
+      p.consent_text_locale AS pref_locale
     FROM awcms_commerce_push_messages m
     LEFT JOIN awcms_commerce_push_devices d
       ON d.tenant_id = m.tenant_id AND d.id = m.device_id
@@ -340,9 +342,15 @@ function toEligibilityFacts(
       : null,
     customerStatus: row.customer_status,
     preference:
-      row.pref_enabled === null || row.pref_version === null
+      row.pref_enabled === null ||
+      row.pref_version === null ||
+      row.pref_locale === null
         ? null
-        : { enabled: row.pref_enabled, consentTextVersion: row.pref_version },
+        : {
+            enabled: row.pref_enabled,
+            consentTextVersion: row.pref_version,
+            consentTextLocale: row.pref_locale
+          },
     domainHostnames,
     adminOrigin
   };
