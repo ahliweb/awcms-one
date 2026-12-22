@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](arsitektur.md)
 
-<!-- i18n-source-hash: sha256:6ac3904f16302db1ee83a0e7a20bdf84aecfd7be75aa9df39b8af16c20c66b96 -->
+<!-- i18n-source-hash: sha256:052d188e0f49a55c9b0ce9723591530a528c7f907bc4e62814c66698ca048426 -->
 
 # Arsitektur
 
@@ -157,7 +157,6 @@ flowchart TB
 
   Order["order pending_payment"] -->|createSession| PGP
   Midtrans --> GatewaySessions[("awcms_commerce_payment_gateway_sessions")]
-
 
   Webhook["POST /api/v1/commerce/webhooks/{provider}/{endpointToken}"] -->|"pencarian token SECURITY DEFINER"| Resolve["awcms_resolve_commerce_webhook_endpoint"]
   Resolve --> Verify["verifyWebhook (perbandingan tanda tangan timing-safe)"]

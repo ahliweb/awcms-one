@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md)
 
-<!-- i18n-source-hash: sha256:7999ed4f9c5e9447c27ad876207d2fb236bfe28174fd15414b871e7c97b22b54 -->
+<!-- i18n-source-hash: sha256:b15d94432e172729cc84ed295196582fb8ec928ed58d88476690440a9a461532 -->
 
 # ADR-0061 — Batas akhir jalur legacy WhatsApp commerce pindah ke v0.24.0
 

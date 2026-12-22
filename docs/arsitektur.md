@@ -156,7 +156,6 @@ flowchart TB
   Order["order pending_payment"] -->|createSession| PGP
   Midtrans --> GatewaySessions[("awcms_commerce_payment_gateway_sessions")]
 
-
   Webhook["POST /api/v1/commerce/webhooks/{provider}/{endpointToken}"] -->|"SECURITY DEFINER token lookup"| Resolve["awcms_resolve_commerce_webhook_endpoint"]
   Resolve --> Verify["verifyWebhook (timing-safe signature)"]
   Verify -->|"ok, new event_key"| Events[("awcms_commerce_payment_events\nUNIQUE(tenant_id, provider, event_key)")]

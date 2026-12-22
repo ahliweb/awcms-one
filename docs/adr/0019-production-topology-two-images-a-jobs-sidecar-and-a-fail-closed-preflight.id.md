@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0019-production-topology-two-images-a-jobs-sidecar-and-a-fail-closed-preflight.md)
 
-<!-- i18n-source-hash: sha256:9c178a37b9fde86ddb913965d7180f58a4b499b0a319d842866615dc15340b5b -->
+<!-- i18n-source-hash: sha256:aee73b1de3912a6f1078e369138ef3b5dea53a76383682cc697f94d673e99e3d -->
 
 # ADR-0019 — Topologi produksi: dua image, satu sidecar jobs, dan preflight fail-closed
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-threat-model.md)
 
-<!-- i18n-source-hash: sha256:f97747198642620406fed9cd5e08189d4feb74e39e17b9cee3ac8e46ae0cbeea -->
+<!-- i18n-source-hash: sha256:e7c371f64b660c4d42f16f8c71b3815418c0e8da3d4dd64e8aa161b0b8bacb74 -->
 
 # AW Business Platform — model ancaman adapter, analisis privasi, dan applicability regulasi
 

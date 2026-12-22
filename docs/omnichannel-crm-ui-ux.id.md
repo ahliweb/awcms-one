@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](omnichannel-crm-ui-ux.md)
 
-<!-- i18n-source-hash: sha256:b32c660a5747d861b18da2fcc9690e4d09f8c90587dadc5b4ed15d44e3604347 -->
+<!-- i18n-source-hash: sha256:2111cf4c33c7b911c94b228063c0b669dbf5843e9f93bb11789ef4fe8f0877d1 -->
 
 # AWCMS-One Omnichannel CRM — Spesifikasi UI/UX lengkap v1.0
 

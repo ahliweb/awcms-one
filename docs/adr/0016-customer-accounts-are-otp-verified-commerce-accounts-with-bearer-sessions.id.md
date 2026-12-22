@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md)
 
-<!-- i18n-source-hash: sha256:7eb5ed58a7216a859d1941e7075d527e79e9ed47a047cf3ac45811f852d0dde9 -->
+<!-- i18n-source-hash: sha256:04a70221eca76db264a833d6bb2d6003c573cd695654e25751e772599bbba702 -->
 
 # ADR-0016 — Akun pelanggan adalah akun `commerce` terverifikasi OTP dengan sesi bearer
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-traceability.md)
 
-<!-- i18n-source-hash: sha256:bc9acecdc9d55aad7202dda9ab3d955fa91d414bf38a673b805a8d57ab617431 -->
+<!-- i18n-source-hash: sha256:fa0f4bee5c014da148e2884fccfcdc22fe82849c87972ae2b22e135d0b19185d -->
 
 # AW Business Platform — matriks ketertelusuran (story ke tes, kontrol ke tes)
 

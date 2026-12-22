@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](gateway-resilience-adoption.md)
 
-<!-- i18n-source-hash: sha256:001b1c402a1ca1ec3f2e85976c63fe5251499a8033e4cac5f7e47b6dfd2df72a -->
+<!-- i18n-source-hash: sha256:c7b37bd09220d966fe0ea3e8908090eb36cfc77469c966b082a4e74f9f113187 -->
 
 # Ketahanan gateway: catatan adopsi upstream dan matriks keputusan
 

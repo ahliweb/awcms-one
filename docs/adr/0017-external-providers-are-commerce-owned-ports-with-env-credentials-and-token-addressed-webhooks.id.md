@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md)
 
-<!-- i18n-source-hash: sha256:0a57e47ec8209fa9ae1fb222e5892babd22ff1e5737b0ec22ba6dd0df092a5d8 -->
+<!-- i18n-source-hash: sha256:b1edec184eb90867a3bbf9c970905547cdc09323b588895800d271480d5a17ce -->
 
 # ADR-0017 — Provider eksternal adalah port milik `commerce`, dengan kredensial per-deployment dari env dan webhook beralamat token
 

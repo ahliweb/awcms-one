@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md)
 
-<!-- i18n-source-hash: sha256:b6024bbaf6b9d9265c671256bc6f44899320dddb6b0994e3db3fc24f05553efb -->
+<!-- i18n-source-hash: sha256:98103a35a5cd252f22a7ccd6dbc509badf3db12bd470f9fab09af52b1acf4c73 -->
 
 # ADR-0059 — Gangguan pihak ketiga ditangani per operasi dengan failover otomatis lintas provider mati, dan `commerce` memegang sendiri state providernya
 

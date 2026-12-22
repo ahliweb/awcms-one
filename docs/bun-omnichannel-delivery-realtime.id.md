@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](bun-omnichannel-delivery-realtime.md)
 
-<!-- i18n-source-hash: sha256:01b92504bd57c4c17e0a0ec690d727619a09d3815673772bc515429d0e5293db -->
+<!-- i18n-source-hash: sha256:01deec4cf7a4af71c380ec7e66e66096a7d0101e2a958e317b0ad8177f326f66 -->
 
 # Standar CRM AWCMS-One untuk dispatcher dan real-time Bun-only (usulan)
 

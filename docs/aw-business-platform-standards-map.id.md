@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-standards-map.md)
 
-<!-- i18n-source-hash: sha256:7e94446da582fd65b2f78b57239150cba1172c511650202c6fe1eaf0730b707b -->
+<!-- i18n-source-hash: sha256:2239974f45aceec61b36d0977d858d3d4b4ec78412b218111627c58c3606d6a2 -->
 
 # AW Business Platform — peta bukti standar
 

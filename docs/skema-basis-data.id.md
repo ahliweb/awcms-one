@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](skema-basis-data.md)
 
-<!-- i18n-source-hash: sha256:67af54c4eeccb0fb07d7400eeaae00d660f83bc2ca667413d69c2f2103cd130a -->
+<!-- i18n-source-hash: sha256:ebee3d16033b1274d1bac6bd5e8fa6d1e5fbaf40730651b2e89898b739f62692 -->
 
 # Skema basis data
 

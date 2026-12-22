@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md)
 
-<!-- i18n-source-hash: sha256:5cf4cc8bc6a9d6042ce5d9cbd34b2e734a5352dc16562071b407728bfc10c8b7 -->
+<!-- i18n-source-hash: sha256:2f41c62d8c93477a605c3e7a1685dd7315e87ee618c51f24958a625a6e19740b -->
 
 # ADR-0047 — WhatsApp commerce pindah ke antrean upstream lewat router mode per tenant
 

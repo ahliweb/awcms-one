@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SECURITY.md)
 
-<!-- i18n-source-hash: sha256:b936faef6988d026f2f8d339b8b07ce20790392b19c52902f11977f98562b397 -->
+<!-- i18n-source-hash: sha256:843c7557ac3975aa8e821e23d629d1dddf73c6571cc17d404f15f8e0a8eefb89 -->
 
 # Kebijakan Keamanan
 

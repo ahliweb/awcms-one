@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-dod.md)
 
-<!-- i18n-source-hash: sha256:07f8d03856d52ef0f7ab0c8abd470fb436d2538342ecf38a8b5d50c910b9268f -->
+<!-- i18n-source-hash: sha256:1a90ceb5890c66de4c9d5db04f3886151aacabacb82be4484e250c5a4401c6a0 -->
 
 # AW Business Platform — penelusuran Definition of Done
 
