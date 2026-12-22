@@ -1474,7 +1474,7 @@ channels:
     description: >-
       A delivery of a commercial document (receipt, invoice, quotation version
       or work-order notice) was requested (Issue #295, ADR-0034): handed to the
-      e-mail or commerce WhatsApp outbox, or refused at the hand-off (a
+      e-mail or WhatsApp outbox, or refused at the hand-off (a
       suppressed address). Producer:
       `commerce/application/document-delivery-directory.ts`'s
       `requestDocumentDelivery`, in the same transaction as the outbox row.
