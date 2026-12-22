@@ -10,6 +10,8 @@
  *
  * The generator now imports it too, on the same terms as the gates.
  */
+import { compareMigrationNames } from "./migrations";
+
 export type TableRlsState = {
   table: string;
   /** The migration file that created it — the answer to "where did this come from". */
@@ -42,7 +44,7 @@ export function stripSqlComments(sql: string): string {
 }
 
 /**
- * Fold every migration, in filename order, into the end-state of each
+ * Fold every migration, in the runner's order, into the end-state of each
  * `awcms_%` table. Order is load-bearing: a table may be created, have RLS
  * enabled, have FORCE toggled off for a repair and back on, or be dropped
  * outright — and only the last statement about it is true.
@@ -52,7 +54,11 @@ export function deriveTableRlsStates(
 ): TableRlsState[] {
   const states = new Map<string, TableRlsState>();
 
-  for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+  // awcms-one (issue #394): the runner's order, not `localeCompare`, which folds
+  // `1072_` before `925_` and so keeps a table that a later migration dropped.
+  for (const file of [...files].sort((a, b) =>
+    compareMigrationNames(a.name, b.name)
+  )) {
     const sql = stripSqlComments(file.sql);
 
     for (const match of sql.matchAll(CREATE_TABLE)) {

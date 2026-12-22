@@ -15,6 +15,9 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
+import { loadMigrations } from "../scripts/lib/migrations";
+import { deriveTableRlsStates } from "../scripts/lib/table-rls-states";
+
 const SQL_DIR = path.resolve(import.meta.dir, "..", "sql");
 const FILE_PATTERN = /^(\d{3,4})_awcms_([a-z0-9_]+)\.sql$/;
 
@@ -61,5 +64,28 @@ describe("commerce migrations stay in the reserved 900-9999 range", () => {
     const commerceFiles = migrationFiles().filter((f) => f.isCommerce);
 
     expect(commerceFiles.length).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe("the schema folded out of sql/ follows the runner's order across the 999/1000 line", () => {
+  test("a table created by a three-digit file and dropped by a four-digit one is gone", () => {
+    expect(
+      deriveTableRlsStates([
+        {
+          name: "1072_awcms_b.sql",
+          sql: "DROP TABLE IF EXISTS awcms_commerce_x;"
+        },
+        { name: "925_awcms_a.sql", sql: "CREATE TABLE awcms_commerce_x (id);" }
+      ])
+    ).toEqual([]);
+  });
+
+  test("sql/1072 leaves no commerce WhatsApp table (issue #394)", () => {
+    const tables = deriveTableRlsStates(loadMigrations()).map((s) => s.table);
+
+    expect(tables).toContain("awcms_commerce_store_settings");
+    expect(
+      tables.filter((table) => table.startsWith("awcms_commerce_whatsapp"))
+    ).toEqual([]);
   });
 });
