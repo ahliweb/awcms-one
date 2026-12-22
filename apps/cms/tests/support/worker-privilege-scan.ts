@@ -15,9 +15,12 @@
  *
  *   - It over-reports. A branch that the entry point never takes is followed
  *     too, so the caller keeps a reviewed list of those.
- *   - It does not see a table name that is computed at run time, the columns of
- *     a SELECT, or what lies behind the module registry and a module
- *     descriptor (a port composed there, such as `BookingPort`).
+ *   - It cannot read the columns of a SELECT or a spliced column list. Such a
+ *     need carries `columns: null`, and only a table-wide grant answers it.
+ *   - It does not see a table name that is computed at run time, what lies
+ *     behind the module registry and a module descriptor (a port composed
+ *     there, such as `BookingPort`), or what the database runs by itself:
+ *     triggers, SQL functions and policies.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -29,7 +32,10 @@ export type Privilege = "SELECT" | "INSERT" | "UPDATE" | "DELETE";
 export type TableNeed = {
   table: string;
   privilege: Privilege;
-  /** Columns the statement writes; `null` when the privilege is not tied to a column list. */
+  /**
+   * The columns the statement writes. `[]` when any column will do, which is
+   * all a row lock asks for; `null` when the scan cannot tell.
+   */
   columns: string[] | null;
 };
 
@@ -67,11 +73,14 @@ function queryLevels(source: string): string[] {
   return [...closed, ...open].flatMap((level) => level.split("`"));
 }
 
-function assignedColumns(assignments: string): string[] {
-  return assignments
-    .split(",")
-    .map((assignment) => /^\s*(\w+)\s*=/.exec(assignment)?.[1])
-    .filter((column): column is string => column !== undefined);
+/** `null` when a part is not a plain `column = value`, such as a splice. */
+function assignedColumns(assignments: string): string[] | null {
+  const parts = assignments.split(",").filter((part) => part.trim() !== "");
+  const columns = parts
+    .map((part) => /^\s*(\w+)\s*=/.exec(part)?.[1])
+    .filter((column) => column !== undefined);
+
+  return columns.length > 0 && columns.length === parts.length ? columns : null;
 }
 
 /** Every table privilege that the SQL texts in `source` need. */
@@ -85,13 +94,19 @@ export function tableNeeds(source: string): TableNeed[] {
 
   // On the whole text: the column list is itself a parenthesis group.
   for (const match of source.matchAll(
-    /\bINSERT\s+INTO\s+(awcms_\w+)(?:\s+AS\s+\w+)?\s*\(([^()]*)\)/gi
+    /\bINSERT\s+INTO\s+(awcms_\w+)(?:\s+AS\s+\w+)?(?:\s*\(([^()]*)\))?/gi
   )) {
     need(
       match[1]!,
       "INSERT",
-      match[2]!.split(",").map((column) => column.trim())
+      match[2]?.split(",").map((column) => column.trim()) ?? null
     );
+  }
+  // A conflict target reads its columns; a bare ON CONFLICT DO NOTHING does not.
+  for (const match of source.matchAll(
+    /\bINSERT\s+INTO\s+(awcms_\w+)[^`]*?\bON\s+CONFLICT\s*(?:\(|ON\s+CONSTRAINT\b)/gi
+  )) {
+    need(match[1]!, "SELECT");
   }
 
   for (const sql of queryLevels(source)) {
@@ -101,6 +116,7 @@ export function tableNeeds(source: string): TableNeed[] {
     if (inserted && onConflict) {
       need(inserted, "UPDATE", assignedColumns(onConflict));
     }
+    if (inserted && /\bRETURNING\b/i.test(sql)) need(inserted, "SELECT");
 
     for (const match of sql.matchAll(
       /\bUPDATE\s+(awcms_\w+)(?:\s+(?:AS\s+)?(?!SET\b)\w+)?\s+SET\s+([\s\S]*?)(?=\b(?:FROM|WHERE|RETURNING)\b|$)/gi
@@ -131,7 +147,7 @@ export function tableNeeds(source: string): TableNeed[] {
         lock &&
         (!locked || locked.includes(alias ?? "") || locked.includes(table!))
       ) {
-        need(table!, "UPDATE");
+        need(table!, "UPDATE", []);
       }
     }
   }
@@ -146,6 +162,9 @@ type ParsedFile = {
 };
 
 export class PrivilegeScan {
+  /** Names that `reach` met and could not follow: what it does not see. */
+  readonly unresolved = new Set<string>();
+
   private readonly files = new Map<string, ParsedFile>();
 
   constructor(private readonly root: string) {}
@@ -171,10 +190,10 @@ export class PrivilegeScan {
     const source = stripComments(readFileSync(file, "utf8"));
     const starts = [
       ...source.matchAll(
-        /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*(\w+)|(?:const|let|var)\s+(\w+)|class\s+(\w+))/gm
+        /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class|type|interface|enum)\s+(\w+)/gm
       )
     ].map((match) => ({
-      name: (match[1] ?? match[2] ?? match[3])!,
+      name: match[1]!,
       index: match.index
     }));
     const parsed: ParsedFile = {
@@ -252,9 +271,15 @@ export class PrivilegeScan {
     const queue = [...start];
 
     while (queue.length > 0) {
-      const located = this.locate(queue.shift()!);
+      const ref = queue.shift()!;
+      const located = this.locate(ref);
 
-      if (!located) continue;
+      if (!located) {
+        this.unresolved.add(
+          `${path.relative(this.root, ref.file)}#${ref.name}`
+        );
+        continue;
+      }
 
       const relative = path.relative(this.root, located.file);
       const key = `${relative}#${located.name}`;

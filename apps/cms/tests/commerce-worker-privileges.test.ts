@@ -9,27 +9,30 @@
  * and compares what it finds with the readiness matrices, which
  * `security:readiness` holds to the database.
  *
- * Covered: the scheduled `commerce:*` jobs and the commerce domain-event
- * consumers, which `domain-events:dispatch` runs as the same role. The generic
- * engines that read a commerce descriptor have gates of their own
- * (`data-lifecycle:worker-grants:check`, `reporting-projection-worker-grants`).
+ * Covered: the `commerce:*` commands that open the worker's connection and the
+ * commerce domain-event consumers, which `domain-events:dispatch` runs as the
+ * same role. The generic engines that read a commerce descriptor have gates of
+ * their own (`data-lifecycle:worker-grants:check`,
+ * `reporting-projection-worker-grants`), and the scan file names what it cannot
+ * see.
  *
- * The scan over-reports, so what it finds beyond the grants is reviewed by hand
- * below. Both lists are compared in both directions: a new finding fails, and so
- * does an entry that no longer applies.
+ * What the scan finds beyond the grants is reviewed by hand below. The lists are
+ * compared in both directions: a new finding fails, and so does an entry that no
+ * longer applies.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
-import { APP_ROLE_SCHEDULED_EXCEPTIONS } from "../scripts/jobs-env-allowlist";
+import { stripComments } from "../scripts/lib/source-text";
 import {
   WORKER_COLUMN_GRANTS,
   WORKER_ROLE_GRANTS
 } from "../scripts/security-readiness";
 import { commerceModule } from "../src/modules/commerce/module";
 import {
+  type LocatedNeed,
   PrivilegeScan,
   type SymbolRef,
   type TableNeed,
@@ -83,6 +86,79 @@ const NOT_TAKEN: Reviewed[] = [
   }
 ];
 
+/**
+ * Reads of a table whose columns are granted one by one. The scan cannot tell
+ * which columns a SELECT names. The integration test in `reason` runs each of
+ * these statements as the worker, so a column that is not granted fails there.
+ */
+const COLUMN_READS: Reviewed[] = [
+  {
+    entryPoints: ["commerce:customer-auth:purge"],
+    needs: [
+      "awcms_commerce_customer_otps SELECT in customer-account-store.ts#purgeCustomerAuthForTenant",
+      "awcms_commerce_customer_sessions SELECT in customer-account-store.ts#purgeCustomerAuthForTenant"
+    ],
+    reason: "commerce-worker-credential-columns"
+  },
+  {
+    entryPoints: ["commerce:customer-push:maintenance"],
+    needs: [
+      "awcms_commerce_customer_sessions SELECT in customer-push-maintenance.ts#purgeCustomerPushForTenant"
+    ],
+    reason: "commerce-customer-push"
+  },
+  {
+    entryPoints: ["commerce:customer-push:dispatch"],
+    needs: [
+      "awcms_commerce_customer_sessions SELECT in customer-push-dispatch.ts#loadSendFacts",
+      "awcms_tenant_modules SELECT in auth-context.ts#resolveModuleEnabled"
+    ],
+    reason: "commerce-customer-push-fanout"
+  },
+  {
+    entryPoints: ["commerce.customer_push_enqueuer"],
+    needs: [
+      "awcms_commerce_customer_sessions SELECT in customer-push-enqueue.ts#enqueueCustomerPushForEvent"
+    ],
+    reason: "commerce-customer-push-fanout"
+  },
+  {
+    entryPoints: [
+      "commerce:customer-push:dispatch",
+      "commerce.customer_push_enqueuer"
+    ],
+    needs: [
+      "awcms_tenant_domains SELECT in customer-push-facts.ts#loadActiveDomainHostnames"
+    ],
+    reason: "commerce-customer-push-fanout"
+  },
+  {
+    entryPoints: [
+      "commerce.order_paid_commission_attributor",
+      "commerce.order_cancelled_commission_reverser",
+      "commerce.refund_settled_commission_reverser"
+    ],
+    needs: [
+      "awcms_hr_commission_intake_settings SELECT in hr-commission-intake-store.ts#readIntakeEnabled",
+      "awcms_tenant_modules SELECT in auth-context.ts#resolveModuleEnabled"
+    ],
+    reason: "commerce-commission-attribution, commerce-commission-reversal"
+  },
+  {
+    entryPoints: ["commerce:campaigns:dispatch"],
+    needs: [
+      "awcms_channel_account_capabilities SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
+      "awcms_channel_account_health SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
+      "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
+      "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#loadSenderAccount",
+      "awcms_channel_provider_connections SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
+      "awcms_channel_provider_risk_acknowledgements SELECT in risk-acknowledgement-check.ts#hasActiveRiskAcknowledgement"
+    ],
+    reason:
+      "commerce-whatsapp-sender-matrix, through the upstream dispatcher that shares this lookup"
+  }
+];
+
 /** Real gaps with an open issue. Remove the entry in the change that closes it. */
 const KNOWN_GAPS: Reviewed[] = [
   {
@@ -93,7 +169,8 @@ const KNOWN_GAPS: Reviewed[] = [
       "awcms_commerce_payment_allocations INSERT",
       "awcms_commerce_payment_allocations UPDATE",
       "awcms_commerce_affiliate_commissions INSERT",
-      "awcms_commerce_affiliate_commissions UPDATE"
+      "awcms_commerce_affiliate_commissions UPDATE",
+      "awcms_commerce_stored_value_accounts SELECT in payment-allocation-directory.ts#hydrateStoredValue"
     ],
     reason: "#683: the job records payments, which the worker must not"
   },
@@ -108,6 +185,17 @@ const KNOWN_GAPS: Reviewed[] = [
     ],
     needs: ["awcms_booking_reservations SELECT"],
     reason: "#684: upstream keeps reservations away from the worker"
+  },
+  {
+    entryPoints: [
+      "commerce.booking_order_paid_confirmer",
+      "commerce.booking_order_cancelled_hold_releaser"
+    ],
+    needs: [
+      "awcms_tenant_users SELECT in booking-adapter-settings.ts#fetchBookingServiceActor"
+    ],
+    reason:
+      "#684: the columns are granted, but no test runs these consumers as the worker yet"
   },
   {
     entryPoints: [
@@ -139,32 +227,24 @@ const KNOWN_GAPS: Reviewed[] = [
   }
 ];
 
-function scheduledJobs(): EntryPoint[] {
-  const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
-  const scripts = JSON.parse(read("package.json")).scripts as Record<
-    string,
-    string
-  >;
-  const asWebRole = new Set(
-    APP_ROLE_SCHEDULED_EXCEPTIONS.map((exception) => exception.target)
-  );
+/** The `commerce:*` commands that open the worker's connection. */
+function commands(): EntryPoint[] {
+  const { scripts } = JSON.parse(
+    readFileSync(path.join(ROOT, "package.json"), "utf8")
+  ) as { scripts: Record<string, string> };
 
-  return [
-    ...read("ops/awcms-jobs.crontab").matchAll(
-      /^[^#\n]*\$AWCMS_RUN_JOB (commerce:[\w:-]+)/gm
+  return Object.entries(scripts)
+    .filter(([name]) => name.startsWith("commerce:"))
+    .map(([name, command]) => ({
+      name,
+      file: path.join(ROOT, command.replace(/^bun /, ""))
+    }))
+    .filter(({ file }) =>
+      stripComments(readFileSync(file, "utf8")).includes(
+        "getWorkerDatabaseClient("
+      )
     )
-  ]
-    .map((match) => match[1]!)
-    .filter((target) => !asWebRole.has(target))
-    .map((target) => ({
-      name: target,
-      start: [
-        {
-          file: path.join(ROOT, scripts[target]!.replace(/^bun /, "")),
-          name: "main"
-        }
-      ]
-    }));
+    .map(({ name, file }) => ({ name, start: [{ file, name: "main" }] }));
 }
 
 /** A consumer loads its implementation inside `handle`, by relative path. */
@@ -198,21 +278,29 @@ function consumers(scan: PrivilegeScan): EntryPoint[] {
 
 function isGranted({ table, privilege, columns }: TableNeed): boolean {
   if (WORKER_ROLE_GRANTS[table]?.includes(privilege)) return true;
-  if (privilege === "DELETE") return false;
+  if (privilege === "DELETE" || columns === null) return false;
 
   const granted = WORKER_COLUMN_GRANTS[table]?.[privilege];
 
   return (
-    granted !== undefined &&
-    (columns ?? []).every((column) => granted.includes(column))
+    granted !== undefined && columns.every((column) => granted.includes(column))
   );
 }
 
+/** A read of a column-granted table names its statement: each one is reviewed. */
+function described({ table, privilege, columns, where }: LocatedNeed): string {
+  return columns === null &&
+    privilege !== "DELETE" &&
+    WORKER_COLUMN_GRANTS[table]?.[privilege]
+    ? `${table} ${privilege} in ${where}`
+    : `${table} ${privilege}`;
+}
+
 const scan = new PrivilegeScan(ROOT);
-const entryPoints = [...scheduledJobs(), ...consumers(scan)];
+const entryPoints = [...commands(), ...consumers(scan)];
 
 describe("commerce worker entry points", () => {
-  test("every job and consumer is found in the source", () => {
+  test("every command and consumer is found in the source", () => {
     expect(entryPoints.length).toBeGreaterThan(25);
     expect(
       entryPoints
@@ -231,15 +319,16 @@ describe("commerce worker entry points", () => {
     for (const { name, start } of entryPoints) {
       for (const need of scan.needs(start)) {
         if (!isGranted(need)) {
-          found.set(`${name}: ${need.table} ${need.privilege}`, need.where);
+          found.set(`${name}: ${described(need)}`, need.where);
         }
       }
     }
 
-    const reviewed = [...NOT_TAKEN, ...KNOWN_GAPS].flatMap((entry) =>
-      entry.entryPoints.flatMap((name) =>
-        entry.needs.map((need) => `${name}: ${need}`)
-      )
+    const reviewed = [...NOT_TAKEN, ...COLUMN_READS, ...KNOWN_GAPS].flatMap(
+      (entry) =>
+        entry.entryPoints.flatMap((name) =>
+          entry.needs.map((need) => `${name}: ${need}`)
+        )
     );
 
     expect({
@@ -248,6 +337,8 @@ describe("commerce worker entry points", () => {
         .map(([need, where]) => `${need} (${where})`),
       noLongerFound: reviewed.filter((need) => !found.has(need))
     }).toEqual({ notGranted: [], noLongerFound: [] });
+    // Nothing that `needs` followed ended at a name it could not find.
+    expect([...scan.unresolved]).toEqual([]);
   });
 });
 
@@ -255,14 +346,47 @@ describe("tableNeeds", () => {
   const needs = (sql: string) =>
     tableNeeds(sql).map(
       ({ table, privilege, columns }) =>
-        `${table} ${privilege}${columns ? ` (${columns.join(", ")})` : ""}`
+        `${table} ${privilege}${columns?.length ? ` (${columns.join(", ")})` : ""}`
     );
 
   test("names the columns that an INSERT and its ON CONFLICT write", () => {
     expect(
       needs(`INSERT INTO awcms_a (tenant_id, name) VALUES (1, 'x')
              ON CONFLICT (tenant_id) DO UPDATE SET name = excluded.name`)
-    ).toEqual(["awcms_a INSERT (tenant_id, name)", "awcms_a UPDATE (name)"]);
+    ).toEqual([
+      "awcms_a INSERT (tenant_id, name)",
+      "awcms_a SELECT",
+      "awcms_a UPDATE (name)"
+    ]);
+  });
+
+  test("an INSERT reads the table for a conflict target or RETURNING only", () => {
+    expect(
+      needs("INSERT INTO awcms_a (id) VALUES (1) ON CONFLICT DO NOTHING")
+    ).toEqual(["awcms_a INSERT (id)"]);
+    expect(needs("INSERT INTO awcms_a (id) VALUES (1) RETURNING id")).toEqual([
+      "awcms_a INSERT (id)",
+      "awcms_a SELECT"
+    ]);
+  });
+
+  test("a column list it cannot read needs the whole table", () => {
+    const unknown = (sql: string) =>
+      tableNeeds(sql)
+        .filter(({ privilege }) => privilege !== "SELECT")
+        .map(({ privilege, columns }) => ({ privilege, columns }));
+
+    expect(unknown("INSERT INTO awcms_a SELECT * FROM awcms_b")).toEqual([
+      { privilege: "INSERT", columns: null }
+    ]);
+    expect(
+      unknown(
+        "UPDATE awcms_a SET status = 'x', ${tx.unsafe(more)} WHERE id = 1"
+      )
+    ).toEqual([{ privilege: "UPDATE", columns: null }]);
+    expect(unknown("SELECT id FROM awcms_a FOR UPDATE")).toEqual([
+      { privilege: "UPDATE", columns: [] }
+    ]);
   });
 
   test("reads the columns of an UPDATE and the tables it joins", () => {
