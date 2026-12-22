@@ -145,6 +145,7 @@ Three slices built this ADR: the consent language in `apps/cms`, the locale mech
 - **A withdrawal could fail on its version.** A request that only turned purposes off had its `textVersion` checked for type alone. An empty or over-long value broke the column CHECK and answered with a server error, and any other string was stored and written to the audit event. A version sent with a withdrawal must now be well formed, and a stale one is still accepted. The defect is older than this ADR.
 - **The notification language did not follow the consent text.** That finding led to D9.
 - **Each version is written in three places:** the storefront catalogue, the push stub and the CMS constant. Tests now hold them equal, and hold the lock-screen example of each consent text equal to the server's title in that language.
+- **An import can change the order of a page's stylesheets.** Astro orders a page's stylesheet links by the position of each import inside its importer. The catalogue import was the first import of `apps/storefront/src/layouts/BaseLayout.astro`, which linked the base stylesheet after `toko.css` on 121 pages of the default build (60 of 108 in `toko`, 61 of 69 in `berita`) while every CSS file stayed byte-identical. The import now sits last, where it shifts no other import.
 
 **What this does not close**
 

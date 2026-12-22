@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)
 
-<!-- i18n-source-hash: sha256:6c1d3acbc617085643ac3047e6f4fc4804d90db28bd9699e72755f25b74a2247 -->
+<!-- i18n-source-hash: sha256:db8afb9082b623da4ebfeb536050a534b9a971a9ddc4854f0172128493cc7992 -->
 
 # ADR-0064 — Bahasa antarmuka storefront adalah satu locale per build, dan persetujuan push pelanggan mencatat bahasa teks yang ditampilkan
 
@@ -147,6 +147,7 @@ Tiga irisan membangun ADR ini: bahasa persetujuan di `apps/cms`, mekanisme local
 - **Pencabutan bisa gagal karena versinya.** Permintaan yang hanya mematikan tujuan diperiksa `textVersion`-nya sebatas tipe. Nilai kosong atau terlalu panjang melanggar CHECK kolom dan dijawab dengan galat server, dan string lain apa pun disimpan serta ditulis ke event audit. Versi yang dikirim bersama pencabutan kini harus berbentuk benar, dan versi usang tetap diterima. Cacat ini lebih tua daripada ADR ini.
 - **Bahasa notifikasi tidak mengikuti teks persetujuan.** Temuan itu melahirkan D9.
 - **Tiap versi ditulis di tiga tempat:** katalog storefront, stub push, dan konstanta CMS. Uji kini menjaga ketiganya sama, dan menjaga contoh layar kunci tiap teks persetujuan sama dengan judul server dalam bahasa itu.
+- **Sebuah impor bisa mengubah urutan stylesheet halaman.** Astro mengurutkan tautan stylesheet sebuah halaman menurut posisi tiap impor di dalam pengimpornya. Impor katalog semula menjadi impor pertama `apps/storefront/src/layouts/BaseLayout.astro`, sehingga stylesheet dasar tertaut setelah `toko.css` di 121 halaman build bawaan (60 dari 108 di `toko`, 61 dari 69 di `berita`), sementara setiap berkas CSS tetap identik byte demi byte. Impor itu kini berada di urutan terakhir, tempat ia tidak menggeser impor lain.
 
 **Yang tidak ditutup**
 
