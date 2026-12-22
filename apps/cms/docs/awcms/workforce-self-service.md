@@ -20,6 +20,9 @@ All five live inside the existing `/admin/*` shell, under `/admin/hr/`.
 | `/admin/hr/team`          | the supervisor | `hr_workforce.self_service.read`            | direct reports' facts, their recent attendance and their pending correction requests                                          |
 | `/admin/hr/workforce`     | HR             | `hr_workforce.employments.read`             | employments (number, title, type, status), pending corrections (`corrections.read`) and recent attendance (`attendance.read`) |
 
+My Commission formats accrual amounts from their stored decimal strings so
+currency rounding preserves the correct displayed amount.
+
 ## 2. What decides who sees what
 
 - **The data is bound by the link, not by the key.** Every employee and
@@ -112,7 +115,7 @@ with translated `data-label`, `admin-segmented` filters, `admin-stat-card`
 tiles, `admin-status-pill`). Every status is a translated label, never the raw
 enum. Strings are gettext `t()` entries in `locales/en.po` and `locales/id.po`.
 `tests/e2e/a11y-axe.e2e.ts` covers all five with axe and
-`tests/e2e/responsive-360.e2e.ts` sweeps them at 360, 640, 768 and 1024 px
+`tests/e2e/responsive-360.e2e.ts` sweeps them at 320, 360, 640, 768 and 1024 px
 automatically (it discovers `src/pages/admin/**`).
 
 ## 6. Proof items

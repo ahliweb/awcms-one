@@ -17,7 +17,7 @@
 # mengagregasinya.
 # Sejak Issue #166 ada job `e2e-smoke` (Playwright + Bun):
 # 404 + login render tidak butuh DB, tapi alur admin ter-autentikasi butuh,
-# jadi job-nya menyalakan service `postgres:18.6`, `db:migrate`, lalu men-seed
+# jadi job-nya menyalakan service `postgres:18.7`, `db:migrate`, lalu men-seed
 # satu tenant+owner lewat `POST /api/v1/setup/initialize` (bootstrap
 # sungguhan, bukan seed SQL ad-hoc) dan mengoperkan kredensialnya ke spec via
 # env.
@@ -46,6 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           # `bun run check` memuat `version:check`, yang memverifikasi seluruh
           # namespace tag mematuhi model `vX.Y.Z`. Checkout default itu shallow
           # dan TIDAK mengambil satu tag pun, sehingga aturan itu akan melihat
@@ -118,7 +119,7 @@ jobs:
     # run under a non-superuser role there).
     services:
       postgres:
-        image: postgres:18.6
+        image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         env:
           POSTGRES_USER: awcms
           POSTGRES_PASSWORD: awcms_ci_password
@@ -132,6 +133,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -188,9 +191,41 @@ jobs:
           CHANNEL_ACCOUNTS_ENABLED: "true"
           APP_URL: http://127.0.0.1:4321
           E2E_CHANNEL_ACCOUNTS: "1"
+          # Issue #1166. The crm_leads / crm_follow_up screens are off by
+          # default at the deployment level. Turn both on and tell
+          # `tests/e2e/auth.setup.ts` to seed one lead and one follow-up rule
+          # through the real API (before the read wave), so the nested dynamic
+          # routes have real ids. Key rings are generated at run time below.
+          CRM_LEADS_ENABLED: "true"
+          CRM_FOLLOW_UP_ENABLED: "true"
+          # The inbox listing answers "off" (and so links no conversation) unless
+          # its deployment switch is on; one conversation row is seeded with the
+          # CRM fixtures (see `seedConsumerOwnedRows`).
+          OMNICHANNEL_INBOX_ENABLED: "true"
+          # Issue #1634. The social_publishing listing answers "off" (and so
+          # links no publication) unless its deployment switch is on; with
+          # `E2E_SOCIAL_PUBLISHING=1` `tests/e2e/auth.setup.ts` seeds one inert
+          # publication so `/admin/social-publishing/[id]` gets a real id from
+          # the listing. Only the SCREENS need the switch: no dispatcher runs in
+          # this job, and the Facebook connector stays off.
+          SOCIAL_PUBLISHING_ENABLED: "true"
+          E2E_SOCIAL_PUBLISHING: "1"
+          E2E_CRM: "1"
         run: |
           CHANNEL_SECRETS_ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
           export CHANNEL_SECRETS_ENCRYPTION_KEYS
+          CRM_LEADS_ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
+          CRM_LEADS_HASH_KEYS="h1:$(openssl rand -base64 32)"
+          export CRM_LEADS_ENCRYPTION_KEYS CRM_LEADS_HASH_KEYS
+          # ADR-0182 (Issue #1704): the identifier-protection rings. The
+          # procurement write spec adds a supplier identifier, which is refused
+          # (503) without them. Four DISTINCT keys, generated at run time.
+          PROFILE_IDENTIFIER_ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
+          PROFILE_IDENTIFIER_HASH_KEYS="h1:$(openssl rand -base64 32)"
+          PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
+          PROCUREMENT_IDENTIFIER_HASH_KEYS="h1:$(openssl rand -base64 32)"
+          export PROFILE_IDENTIFIER_ENCRYPTION_KEYS PROFILE_IDENTIFIER_HASH_KEYS
+          export PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS PROCUREMENT_IDENTIFIER_HASH_KEYS
           bun ./dist/standalone-entry.mjs &
           APP_PID=$!
           cleanup() { kill "$APP_PID" 2>/dev/null || true; }
@@ -272,7 +307,7 @@ jobs:
     # pre-migrated here for the DB-gated suites this job exists to run.
     services:
       postgres:
-        image: postgres:18.6
+        image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         env:
           POSTGRES_USER: awcms
           POSTGRES_PASSWORD: awcms_ci_password
@@ -286,6 +321,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -352,6 +389,59 @@ jobs:
         # exactly one shard. The 60s timeout applies to each shard unchanged.
         run: bun test tests/integration/ --shard=${{ matrix.shard }}/5 --timeout 60000
 
+      - name: Real-Redis rate-limit suites (ACL-restricted Redis, shard 1 only)
+        # Issue #1540. `tests/shared-rate-limit-redis.test.ts` skips unless
+        # `REDIS_TEST_URL` is set, and `check` has no Redis — so without this
+        # step it would never run in any pipeline. Runs ONCE (shard 1), not
+        # per shard, so a Redis service is not started five times; a `docker
+        # run` step rather than a `services:` entry because the ACL file must
+        # be mounted and a service container cannot take a file or arguments.
+        #
+        # The ACL mirrors `deploy/redis/docker-compose.yml`: `default` is OFF
+        # and `awcms_app` gets `+ping +@read +@write -@dangerous` on the
+        # `awcms:*` keys only — no EVAL, MULTI, FLUSHALL or CONFIG — so the
+        # suite proves the limiter works under the ACL the deployment ships.
+        # The password is generated here, per run, and masked: nothing secret
+        # is committed. `REQUIRE_REDIS_TEST=1` turns the suites' silent skip
+        # into a failure, so a regression in this step is visible.
+        if: matrix.shard == 1
+        env:
+          REDIS_IMAGE: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        run: |
+          set -eu
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::${password}"
+          password_hash="$(printf '%s' "${password}" | sha256sum | awk '{print $1}')"
+          acl_dir="${RUNNER_TEMP}/redis-acl"
+          mkdir -p "${acl_dir}"
+          {
+            printf 'user default off\n'
+            printf 'user awcms_app on #%s ~awcms:* +ping +@read +@write -@dangerous\n' "${password_hash}"
+          } > "${acl_dir}/users.acl"
+          chmod 0755 "${acl_dir}"
+          chmod 0644 "${acl_dir}/users.acl"
+          docker run -d --name awcms-ci-redis \
+            -p 127.0.0.1:6379:6379 \
+            -v "${acl_dir}:/redis-config:ro" \
+            "${REDIS_IMAGE}" \
+            redis-server --aclfile /redis-config/users.acl --protected-mode yes
+          for _ in $(seq 1 30); do
+            if docker exec -e REDISCLI_AUTH="${password}" awcms-ci-redis \
+              redis-cli --user awcms_app ping | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec -e REDISCLI_AUTH="${password}" awcms-ci-redis \
+            redis-cli --user awcms_app ping | grep -q PONG
+          export REDIS_TEST_URL="redis://awcms_app:${password}@127.0.0.1:6379"
+          export REQUIRE_REDIS_TEST=1
+          # A positional arg without `.test.ts` is a Bun path FILTER: the file
+          # is selected by name, and `tests/db-gated-suite-ci-parity.test.ts`
+          # (which polices the DATABASE_URL-gated list) does not mistake it
+          # for a DB-gated entry.
+          bun test shared-rate-limit-redis rate-limit-effective-instances --timeout 60000
+
       - name: Run DB-gated integration tests (legacy ad-hoc suite)
         # Runs ONCE (shard 1 only, after its harness slice): the suite is not
         # shardable by `--shard` because it is an explicit file list, and
@@ -390,14 +480,21 @@ jobs:
           tests/openapi-office-response-schema-postgres.test.ts
           tests/reporting-projection-rebuild-lock.test.ts
           tests/security-readiness-failclosed.test.ts
+          tests/security-readiness-email-senders-verify.test.ts
+          tests/security-readiness-email-test-recipients.test.ts
           tests/security-readiness-rls.test.ts
           tests/security-readiness-worker-setup-grants.test.ts
           tests/security-readiness-channel-accounts-access.test.ts
           tests/security-readiness-channel-accounts-claim.test.ts
+          tests/security-readiness-crm-follow-up-stamp.test.ts
+          tests/security-readiness-profile-link-evidence-cleanup.test.ts
+          tests/security-readiness-crm-follow-up-scope-reader.test.ts
+          tests/security-readiness-telegram-consent-state.test.ts
           tests/security-readiness-telegram-engagement-dispatch.test.ts
           tests/security-readiness-payroll-catalog-audit-role.test.ts
           tests/security-readiness-schema-create-and-tenant-policy.test.ts
           tests/security-readiness-view-rls-bypass.test.ts
+          tests/security-readiness-trigger-pins.test.ts
           tests/security-readiness-worker-credential-columns.test.ts
           tests/sync-hmac-versioned.test.ts
           tests/tenant-selection-e2e.test.ts
@@ -435,24 +532,26 @@ jobs:
   minimum-supported:
     # Issue #183 AC "CI menguji minimal versi current DAN minimum-supported":
     # the `quality` job pins the CURRENT Bun (1.4.5); this cell actually RUNS
-    # the declared floor `engines.bun >=1.3.0` (Bun 1.3.0) so a regression that
-    # only breaks on the floor can never ship green. Verified locally: Bun 1.3.0
+    # the declared floor `engines.bun >=1.4.0` (Bun 1.4.0) so a regression that
+    # only breaks on the floor can never ship green. Verified locally: Bun 1.4.0
     # runs this exact subset (install/typecheck/build/family-conformance) clean.
     # Astro/@astrojs/node/TS "minimum" == the current caret range, so no separate
     # cell is needed for them (see ADR-0032 §Konsekuensi). The family-conformance
     # gate itself asserts CI runs EXACTLY {current, minimum} Bun versions, so
     # deleting this job turns that gate RED.
-    name: Minimum-supported versions (Bun 1.3.0 floor)
+    name: Minimum-supported versions (Bun floor)
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Bun (minimum-supported floor)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: "1.3.0"
+          bun-version: "1.4.0"
 
       - name: Cache Bun install cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -474,6 +573,36 @@ jobs:
       - name: Family conformance on minimum Bun
         run: bun run family:conformance:check
 
+      # Item 8 of Issue #1608, owner decision: the passkey/WebAuthn unit tests
+      # run on the DECLARED FLOOR too, not only on the pinned Bun. They are the
+      # one module whose correctness depends on what the runtime's crypto
+      # actually supports (ES256, EdDSA, RS256 and the CBOR shapes), so a floor
+      # that cannot verify a passkey is a floor we do not really support.
+      # AWCMS_BUN_FLOOR=1 skips exactly the two tests that assert Bun is the
+      # PINNED version, which by construction cannot hold here; everything else
+      # must pass unchanged. These are pure unit tests: no database, no network.
+      #
+      # The file list lives in the `test:webauthn` script, not here: a root test
+      # file named in a workflow must be DB-gated
+      # (tests/db-gated-suite-ci-parity.test.ts), and these five are the
+      # opposite of DB-gated. The script globs, so it cannot go stale either.
+      - name: Passkey and WebAuthn tests on minimum Bun
+        env:
+          AWCMS_BUN_FLOOR: "1"
+        run: bun run test:webauthn
+
+      # Issue #2048, ADR-0192: `ssrfSafeFetch` pins the validated address and
+      # relies on `fetch` verifying the certificate against `tls.serverName`.
+      # Bun 1.3.0 does not, which is why the floor is 1.4.0; this step sends the
+      # guard's pinned target to a real local TLS server (certificate made with
+      # openssl at run time) on the floor itself. REQUIRE_SSRF_PIN_TLS_TEST=1
+      # makes a missing openssl a failure instead of a skip. As with the step
+      # above, the test file is named in a package script, not here.
+      - name: SSRF address-pin TLS contract on minimum Bun
+        env:
+          REQUIRE_SSRF_PIN_TLS_TEST: "1"
+        run: bun run test:ssrf-pin-tls
+
   hygiene:
     name: Repo hygiene (Bun-only + no secrets)
     runs-on: ubuntu-latest
@@ -481,6 +610,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: No Node.js tooling in package scripts (Bun-only)
         run: |
@@ -497,3 +628,51 @@ jobs:
             exit 1
           fi
           echo "OK: tidak ada berkas .env yang ter-track."
+
+  # Per-commit CI evidence (Issue #2056). Owner decision 2026-12-16: the record
+  # of what ran for a commit is a JSON ARTIFACT of this hosted run, never a file
+  # committed to the repository. This job only RECORDS; it adds no required
+  # check and decides nothing about merging (the ruleset and the required
+  # checks above do). `if: always()` so a failed or cancelled job is recorded
+  # as such instead of leaving no evidence; skipped and cancelled jobs are
+  # `not_run`, never `verified`. `needs` and the run identity arrive through
+  # `env`, not interpolated into the script body.
+  evidence:
+    name: CI evidence (per-SHA JSON artifact)
+    needs:
+      [
+        quality,
+        e2e-smoke,
+        integration-shards,
+        integration-tests,
+        minimum-supported,
+        hygiene
+      ]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Assemble the evidence document
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          # The head commit of a pull request, not the synthetic merge commit.
+          EVIDENCE_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bun scripts/ci-evidence.ts --out ci-evidence.json
+
+      - name: Upload the evidence artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-evidence.json
+          retention-days: 90
+          if-no-files-found: error

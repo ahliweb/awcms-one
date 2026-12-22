@@ -5,7 +5,7 @@ description: Lapisan cache tepi Varnish SUDAH ADA di repo ini (ADR-0042; `src/li
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:bd5fe5eb1aa80dada4ab33ef7bdb3fb24159d92d147d8169c696503a6c21c215 -->
+<!-- i18n-source-hash: sha256:061408faf2a4c06b17b3dace0a2d60bc06a30577ef9c7b2df4bfb3c110d6536d -->
 
 # AWCMS — Edge cache (Varnish)
 
@@ -120,19 +120,25 @@ deployment menunjuk langsung ke Varnish lewat jaringan internal (`http://<varnis
   Varnish memecah ekspresi ban pada whitespace menjadi
   `<field> <operator> <argument>`. Bentuk pertama yang dikirim, `(^| )key( |$)`,
   punya spasi di dalam regex → jumlah token salah → ban ditolak
-  `Wrong number of arguments`. Yang membuatnya berbahaya: handler BAN tetap
+  (`Wrong number of arguments` di Varnish 7.5; di 9.1.1 yang dipin,
+  `std.ban_error()` berbunyi `Regex compile error: missing closing parenthesis`,
+  dan itulah teks yang dicari di log). Yang dulu membuatnya berbahaya: handler BAN tetap
   membalas **200**, jadi `sendEdgeCachePurge` mencatat sukses, baris antrean
   ditandai selesai, dan konten tetap basi sampai TTL habis. Tidak ada test,
   log, atau metrik yang merah. Ditemukan hanya dengan memasang Varnish di depan
-  staging dan melihat `X-Cache` tetap `HIT` sesudah purge. Bentuk benar:
+  staging dan melihat `X-Cache` tetap `HIT` sesudah purge. Sejak Issue #2225
+  handler memanggil `std.ban()` dan menjawab **500** beserta alasan dari Varnish
+  bila ekspresinya ditolak, jadi barisnya dicoba ulang lalu berhenti di `failed`.
+  Jangan kembali ke aksi `ban()`: ia tidak bisa melaporkan penolakan. Bentuk benar:
   `(^|[[:space:]])key([[:space:]]|$)`. **Mengutip regex tidak menolong** —
-  pemecahan token terjadi sebelum penanganan kutip (diverifikasi di Varnish 7.5).
+  pemecahan token terjadi sebelum penanganan kutip (diverifikasi di Varnish 7.5 dan 9.1.1).
   Dijaga `tests/edge-cache.test.ts` yang membaca `infra/varnish/default.vcl`
   langsung; unit test murni tidak bisa menangkap ini karena ekspresi dibangun
   di VCL, bukan di TypeScript.
 - **`varnishcache/varnish` bukan repository Docker Hub.** Compose overlay awal
   menamainya dan gagal `pull access denied` bagi siapa pun yang mencoba
-  memakainya. Image yang benar: `varnish:7.5` (Docker Official Image).
+  memakainya. Image yang benar adalah Docker Official Image `varnish`; versinya
+  di-pin di `infra/varnish/docker-compose.varnish.yml` (9.1 LTS, ADR-0199).
 - **`/blog/{code}/search` adalah TIGA segmen** sehingga cocok dengan pola
   `blog-post` — padahal dokumentasi menyatakan surface query-driven dikecualikan.
   Ditangkap oleh probe gate, bukan oleh review. Sub-rute reserved baru di bawah

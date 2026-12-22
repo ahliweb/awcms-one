@@ -79,6 +79,44 @@ description: The media_library module EXISTS in this repo (ADR-0036 INVERSION, m
   `tests/admin-media-upload-compression-contract.test.ts` guard keeps the page's
   messages and the client's English fallbacks identical.
 
+## Private objects (ADR-0186, Issue #1745) — slices S1 and S2 are in, S3-S4 are not
+
+- `awcms_news_media_objects.visibility` (`public` default | `private`), set once
+  (`sql/892` trigger, every role). `public_url` is NULL exactly for private
+  (`sql/890` CHECK). A private object is never `attached`.
+- `isNewsMediaObjectSafeForPublicReference({ status, visibility })` — never pass
+  a bare status; a private object is never a public reference. `publicUrl` on the
+  registry view is `string | null`; the port DTO's stays `string`.
+- `POST /api/v1/media/objects/{id}/download-url` (S2) is the only enforcer of
+  `media_library.media.download` (HIGH-RISK, no machine credential). Never gate a
+  download with `media.read`. Authorize → rate limits (30/min per principal+tenant,
+  10/min per object) → readiness → lookup → audit in the SAME transaction →
+  commit → ONLY THEN sign; the handler never signs. One 404 for missing / other
+  tenant / soft-deleted / unverified / wrong bucket; a public object is 409.
+- The URL, signature, key, bucket and filename never reach an audit row, a log or
+  the idempotency store; the endpoint takes no `Idempotency-Key`.
+- Private media needs its OWN bucket and key pair (`NEWS_MEDIA_R2_PRIVATE_*`),
+  distinct from the public and `sync-storage` ones, and fails CLOSED (503) without
+  them. The key pair is read in `resolveNewsMediaR2PrivateConfig` (web) and in
+  `private-media-job-storage.ts` (the ONE job, `news-media:reconcile`, granted it
+  in `JOB_SCOPED`); do not import `private-media-readiness.ts` from anything a job
+  reaches (it names sync-storage's secrets), and import the job-storage file only
+  from that script.
+- S3 (built): an upload session takes `visibility` (absent = public; anything but
+  the two exact strings is a 400). Private = private bucket name + no `public_url`
+  - PUT signed with the private pair; no ready private bucket = 503, held until
+    after authorization, never a fall back to the public bucket. Finalize verifies a
+    private row through the private client only. `news-media:reconcile` runs one pass
+    per bucket with its own client; with no private storage it SKIPS private rows and
+    counts them (`privateRowsSkipped`); a key another bucket's row names is never an
+    orphan. The purge tombstone is bucket-agnostic and protects private bytes 30 days.
+- S4 (built): `/admin/media` shows a visibility column, no URL/bucket for any row,
+  a Download action on a live verified private row (only with `media.download` AND
+  a ready private bucket; the endpoint still decides), no `Idempotency-Key` on it,
+  and an upload visibility choice (default public, permanent). The link is used
+  once in a throwaway anchor and never printed, stored or logged
+  (`src/lib/ui/media-download-client.ts`).
+
 ## Rules when changing things
 
 1. Applied migrations are immutable — correct via a new migration (skill `awcms-new-migration`).

@@ -6,11 +6,13 @@ import {
 } from "../../../../../lib/security/request-body-limit";
 import { resolveSessionAssurance } from "../../../../../modules/identity-access/application/mfa-session-assurance";
 import { issueHandoffCode } from "../../../../../modules/identity-access/application/session-handoff-directory";
+import { assuranceGrantOf } from "../../../../../modules/identity-access/domain/mfa-policy";
 import { resolveTenantContext } from "../../../../../modules/identity-access/application/auth-context";
 import { log } from "../../../../../lib/logging/logger";
 import {
   checkSharedRateLimit,
-  resolveClientIp
+  resolveClientIp,
+  rateLimitKeyForIp
 } from "../../../../../lib/security/rate-limit";
 
 /**
@@ -58,13 +60,20 @@ export const POST = defineSelfServiceTenantRoute({
   // minting handoff codes in a loop.
   beforeTransaction: async ({ request, clientAddress }) => {
     const rate = await checkSharedRateLimit(
-      `handoff-issue:${resolveClientIp(request, clientAddress)}`,
+      `handoff-issue:${rateLimitKeyForIp(resolveClientIp(request, clientAddress))}`,
       { maxAttempts: 30, windowMs: 60_000 }
     );
 
     return rate.allowed
       ? undefined
-      : fail(429, "RATE_LIMITED", "Too many requests. Try again shortly.");
+      : fail(
+          429,
+          "RATE_LIMITED",
+          "Too many requests. Try again shortly.",
+          {},
+          undefined,
+          { "retry-after": String(rate.retryAfterSec) }
+        );
   },
   handler: async ({ tx, tenantId, tokenHash, request, locals }) => {
     const bodyRead = await readJsonBody(request);
@@ -117,7 +126,13 @@ export const POST = defineSelfServiceTenantRoute({
         requestedRedirectUri: redirectUri,
         identityId: assurance.identityId,
         sessionId: assurance.sessionId,
-        assuranceLevel: assurance.assuranceLevel,
+        // The ORIGINAL step-up instant travels with the code, so the redeemed
+        // session is exactly as fresh as this one — never refreshed by the hop.
+        assurance: assuranceGrantOf(
+          assurance.assuranceLevel,
+          assurance.steppedUpBy,
+          assurance.steppedUpAt
+        ),
         actorTenantUserId: context.tenantUserId,
         now
       },

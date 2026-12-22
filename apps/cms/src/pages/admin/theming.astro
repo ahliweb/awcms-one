@@ -87,32 +87,32 @@ const screen = await loadAdminScreen({
   ssr,
   workClass: "interactive",
   authorize: { moduleKey: "theming", activityCode: "config", action: "read" },
-  load: async ({ tx, can }) => ({
+  load: async ({ tx, can, canShow }) => ({
     // Sequential on purpose: one transaction connection, one query at a time.
     tenantState: await fetchThemeTenantState(tx, ssr.tenantId),
     draftVersion: await fetchDraftVersion(tx, ssr.tenantId),
     published: await listPublishedVersions(tx, ssr.tenantId, 50),
-    canUpdate: await can({
+    canUpdate: await canShow({
       moduleKey: "theming",
       activityCode: "config",
       action: "update"
     }),
-    canPublish: await can({
+    canPublish: await canShow({
       moduleKey: "theming",
       activityCode: "version",
       action: "publish"
     }),
-    canRollback: await can({
+    canRollback: await canShow({
       moduleKey: "theming",
       activityCode: "version",
       action: "restore"
     }),
-    canRetire: await can({
+    canRetire: await canShow({
       moduleKey: "theming",
       activityCode: "version",
       action: "archive"
     }),
-    canPreview: await can({
+    canPreview: await canShow({
       moduleKey: "theming",
       activityCode: "preview",
       action: "create"
@@ -282,7 +282,7 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
   {canRead && !loadError && selectedTheme && (
     <section class="admin-section fade-in-up" id="theming-picker-section">
       <h2 class="admin-section-title">{t("Theme")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "Each theme declares its own tokens, slots and sections, so switching reloads the editor for that theme and discards any unsaved edits on this page."
         )}
@@ -302,7 +302,7 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
           </select>
         </label>
       </div>
-      <p class="page-description">{selectedTheme.description}</p>
+      <p class="admin-card-hint">{selectedTheme.description}</p>
     </section>
   )}
 
@@ -501,7 +501,16 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
         role="status"
         hidden
       >
-        <span id="theming-validate-summary" />
+        <span
+          id="theming-validate-summary"
+          data-msg-failed={t(
+            "The configuration could not be checked. Please try again."
+          )}
+          data-msg-valid={t(
+            "Valid — this configuration would produce a clean stylesheet."
+          )}
+          data-msg-invalid={t("Not valid — {count} problem(s) to fix:")}
+        />
         <ul id="theming-validate-errors" />
       </div>
     </section>
@@ -510,7 +519,7 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
   {canRead && !loadError && selectedTheme && showLifecycleActions && (
     <section class="admin-section fade-in-up" id="theming-lifecycle">
       <h2 class="admin-section-title">{t("Lifecycle")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "Preview mints a short-lived, non-indexable link to the saved draft. Publish promotes the saved draft to a new immutable version and makes it the live look. Retire clears the live pointer so the site falls back to the default theme; published versions stay intact and can be rolled back to."
         )}
@@ -804,8 +813,7 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
 
     if (!result.ok) {
       if (validateSummary) {
-        validateSummary.textContent =
-          "The configuration could not be checked. Please try again.";
+        validateSummary.textContent = validateSummary.dataset.msgFailed ?? "";
       }
       if (validateResult) validateResult.hidden = false;
       unlock();
@@ -818,9 +826,13 @@ const showLifecycleActions = canPublish || canRetire || canPreview;
       : [];
 
     if (validateSummary) {
-      validateSummary.textContent = valid
-        ? "Valid — this configuration would produce a clean stylesheet."
-        : `Not valid — ${errors.length} problem(s) to fix:`;
+      validateSummary.textContent =
+        (valid
+          ? validateSummary.dataset.msgValid
+          : validateSummary.dataset.msgInvalid?.replace(
+              "{count}",
+              String(errors.length)
+            )) ?? "";
     }
     // `textContent` only: these are field-level messages about the caller's own
     // input, never markup.

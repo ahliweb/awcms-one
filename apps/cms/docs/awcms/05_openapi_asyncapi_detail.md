@@ -104,24 +104,34 @@ The default list/detail response does not show soft-deleted records. Detail of a
 
 ## Error code standard
 
-| Code                         | HTTP | Description                                                           |
-| ---------------------------- | ---: | --------------------------------------------------------------------- |
-| `VALIDATION_ERROR`           |  400 | Invalid data                                                          |
-| `AUTH_REQUIRED`              |  401 | Not logged in                                                         |
-| `TOKEN_EXPIRED`              |  401 | Token expired                                                         |
-| `ACCESS_DENIED`              |  403 | No access                                                             |
-| `TENANT_REQUIRED`            |  400 | Tenant required                                                       |
-| `RESOURCE_NOT_FOUND`         |  404 | Resource not found                                                    |
-| `RESOURCE_DELETED`           |  410 | Resource is already soft-deleted and needs restore/archive permission |
-| `IDEMPOTENCY_REQUIRED`       |  400 | Idempotency header required                                           |
-| `IDEMPOTENCY_CONFLICT`       |  409 | Key used by a different request                                       |
-| `WORKFLOW_APPROVAL_REQUIRED` |  409 | Approval needed                                                       |
-| `STOCK_NOT_AVAILABLE`        |  409 | Not enough stock                                                      |
-| `SYNC_CONFLICT`              |  409 | Sync conflict                                                         |
-| `PAYLOAD_TOO_LARGE`          |  413 | Request body exceeds the size limit                                   |
-| `DATABASE_BUSY`              |  503 | Pool/DB busy                                                          |
-| `PROVIDER_ERROR`             |  502 | External provider failed                                              |
-| `INTERNAL_ERROR`             |  500 | Internal error                                                        |
+| Code                         | HTTP | Description                                                                                         |
+| ---------------------------- | ---: | --------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`           |  400 | Invalid data                                                                                        |
+| `AUTH_REQUIRED`              |  401 | Not logged in                                                                                       |
+| `TOKEN_EXPIRED`              |  401 | Token expired                                                                                       |
+| `ACCESS_DENIED`              |  403 | No access                                                                                           |
+| `SCOPE_CONFINED`             |  403 | Caller is confined to a business scope and the view is tenant-wide only                             |
+| `TENANT_REQUIRED`            |  400 | Tenant required                                                                                     |
+| `RESOURCE_NOT_FOUND`         |  404 | Resource not found                                                                                  |
+| `RESOURCE_DELETED`           |  410 | Resource is already soft-deleted and needs restore/archive permission                               |
+| `IDEMPOTENCY_REQUIRED`       |  400 | Idempotency header required                                                                         |
+| `IDEMPOTENCY_CONFLICT`       |  409 | Key used by a different request                                                                     |
+| `WORKFLOW_APPROVAL_REQUIRED` |  409 | Approval needed                                                                                     |
+| `STOCK_NOT_AVAILABLE`        |  409 | Not enough stock                                                                                    |
+| `SYNC_CONFLICT`              |  409 | Sync conflict                                                                                       |
+| `PAYLOAD_TOO_LARGE`          |  413 | Request body exceeds the size limit                                                                 |
+| `DATABASE_BUSY`              |  503 | Pool/DB busy                                                                                        |
+| `AUTH_BUSY`                  |  503 | Password-hashing gate full; answered before any password is checked (`Retry-After: 2`)              |
+| `RATE_LIMITED`               |  429 | Too many requests; `Retry-After` gives the wait in seconds                                          |
+| `RATE_LIMIT_UNAVAILABLE`     |  503 | The shared rate-limit counter is unavailable on a `costly_write` route (ADR-0193); `Retry-After: 5` |
+| `PROVIDER_ERROR`             |  502 | External provider failed                                                                            |
+| `INTERNAL_ERROR`             |  500 | Internal error                                                                                      |
+
+Audit event of the default route rate limit (ADR-0193): `security.route_rate_limited` (module `security`, action `route_rate_limited`) is written when `enforce` mode refuses a `sensitive_write` or `costly_write` request, once per principal per window. It never carries the token, a budget or a count.
+
+Opting a route out of the default rate limit (ADR-0193 section 7): a route declares `rateLimit: { optOut: "<reason>" }`, or a budget override `rateLimit: { max, reason }`, with a reason of at least 40 characters that is not a deferral word (`TODO`, `temporary`, `legacy`, `later`, `for now`, `placeholder`). `bun run api:tenant-route:check` fails on a missing, empty, short or placeholder reason, and on a declaration that is not in the committed ledger `scripts/lib/route-rate-limit-ledger.ts` (key `<file>#<handler>`, the same reason text). A ledger entry whose route no longer declares it, or declares a different reason, fails with an instruction to delete or update it. A deferral is not an opt-out: it goes in the ADR-0193 migration table with an issue number. Today the ledger has four entries: `POST /api/v1/auth/session-handoff/redeem` (no authenticated principal to key a budget on; it owns its own per-IP limiter and its code is single-use) and the three self-service security-restoring routes under `/api/v1/auth/sessions` (end-everywhere, revoke-all, delete one session), which must work during an incident and whose identity key is shared with an attacker holding a stolen session. The gate reads every `.ts` file under `src/` and fails closed on a `rateLimit` it cannot parse (identifier, shorthand, ternary, spread).
+
+Contract declaration of the default route rate limit (ADR-0193 step 3): every operation a limiter can refuse declares `429` through `components.responses.RateLimited` (code `RATE_LIMITED`, header `Retry-After`), and an operation on a `costly_write` route also declares `503` (`components.responses.RateLimitUnavailable`, code `RATE_LIMIT_UNAVAILABLE`, header `Retry-After`) because it fails closed. The set is derived from code (`FACTORY_RATE_LIMITED` in `scripts/lib/route-handler-graph.ts`), enforced by the whole-bundle sweep and `api:contract:policy:check`, and the committed `FACTORY_LIMITED_OPERATIONS_WITHOUT_429` is `0`, which keeps the `ROUTE_RATE_LIMIT_MODE=enforce` fence open.
 
 ## API endpoint summary per module (planned)
 
@@ -405,6 +415,38 @@ Tests: `tests/api-contract-examples.test.ts` (the real bundle passes; corrupting
 - **Deterministic.** Keys are in a fixed order and no value depends on a clock, randomness or the machine, so two runs are byte-identical. The pack carries `contractSha256` (the SHA-256 of the bundle), so ANY change of the bundle makes the committed pack stale: regenerate with `bun run api:fixtures:generate` and commit it with the contract change. The file is excluded from prettier (`.prettierignore`) because the gate compares bytes.
 - **Synthetic only.** Generated strings are fixed placeholders (`example`, `user@example.test`, `00000000-0000-4000-8000-000000000000`, `2026-01-01T00:00:00Z`); no secret and no personal data.
 - **Known limit (TV-2).** An instance proves only that a body fits the schema: a property renamed in a schema that declares no `required` still validates. The tests apply the vectors of report #1379 section 7 (TV-0 baseline, TV-1 additive passes, TV-2 renamed NOT caught, TV-3 retype, TV-4 new required, TV-5 `additionalProperties: false` caught) and assert TV-2 as the boundary; the contract policy (`required` on new operations, ADR-0167 section 5) is what narrows it.
-- **Out of scope here.** Publishing the pack as a pinned artifact for consumers (#1394) and conformance of real handler responses (#1393).
+- **Manifest and pinning (Issue #1394).** The pack opens with `packVersion` (format, `2`), `contractVersion` (`info.version`), `contractSha256` and `contentSha256`; `api:fixtures:check` also verifies the manifest against the content and the bundle, and scans the pack for secrets, personal data and repository names outside the family (`scripts/lib/contract-fixture-pack-hygiene.ts`). Consumers pin the file at a commit SHA and verify both hashes: [`contract-fixtures-pack-consumer-guide.md`](contract-fixtures-pack-consumer-guide.md) (channel decision, options assessment, freshness rule).
+- **Out of scope here.** Conformance of real handler responses (#1393).
 
 Tests: `tests/api-contract-fixtures.test.ts` (byte-identical regeneration, determinism, the declared examples are used, TV-0..TV-5, generator rules for `oneOf`/`allOf`/cycles/patterns, a mutated contract changes the pack).
+
+### Policy gate for new operations (`api:contract:policy:check`, Issue #1395)
+
+[ADR-0167](../adr/0167-contract-derived-fixtures-and-two-sided-conformance-checks-with-an-in-repo-generator-and-ajv.md) section 5 sets a contract policy for NEW operations; `bun run api:contract:policy:check` (in the `check` chain, right after `api:fixtures:check`) enforces it. Existing operations are not checked (ADR-0167 section 6, no mass retrofit). Gate: `scripts/api-contract-policy.ts`; data: `scripts/api-contract-policy-baseline.ts`.
+
+| Rule               | An operation that is new must...                                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `response-example` | carry a DECLARED example (`example` or `examples` on the media type; the one the fixtures pack uses as `source: "declared"`) on every 2xx response that has a body. A schema-level `example` does not count. |
+| `required-list`    | have a `required` array on every object schema with `properties` reachable from a 2xx response (an explicit `required: []` is allowed; absence is not). Maps (`additionalProperties` only) need none.        |
+| `no-nullable`      | use no `nullable` in the request (body, parameters) or a 2xx response; write `type: [X, "null"]` (OpenAPI 3.1).                                                                                              |
+| `rate-limit-429`   | declare `429` when its handler is rate-limited.                                                                                                                                                              |
+
+- **What is "new".** An operation whose `operationId` is not in `CONTRACT_POLICY_BASELINE`, the frozen list of the 742 operations the contract had when the gate landed. The baseline **only shrinks**: an entry naming an operation that no longer exists fails the gate (delete the line), `tests/api-contract-policy.test.ts` pins its exact length, a hash of each line with its `METHOD route` (so an id swapped onto another route cannot keep the exemption) and that it stays sorted and unique, and the file says never to add a line to turn the gate green. A missing or duplicated `operationId` fails (it cannot be told apart from the baseline). Shared components (`ApiMeta`, `Unauthorized`, ...) that a baseline operation also reaches are pre-existing and not held against a new operation that references them; components only new operations reach are checked in full.
+- **Why a baseline and not a diff against the base branch.** `bun run check` runs in CI on a shallow checkout with no `origin/main`:
+
+  | Criterion (of 11)             | A. Committed frozen baseline (chosen)                                    | B. `git merge-base` diff at check time                                      | C. CI fetches the base branch                           |
+  | ----------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+  | 1 Pros and cons               | + same answer everywhere; - a hand-kept list, one visible edit to cheat  | + no list; - needs history that CI does not have                            | + exact; - network step inside a local-first gate       |
+  | 2 Security                    | fails closed: unknown id = new = checked                                 | degrades to "all new" or "none new" when history is missing (a silent hole) | a failed or stale fetch has the same silent degradation |
+  | 3 Performance                 | one YAML parse, no git                                                   | git calls per run                                                           | network round trip per run                              |
+  | 4 Maintenance                 | shrinks as operations are retrofitted; exact-pin test forces the edit    | none, but fragile on rebases and squash merges                              | workflow plumbing to keep in sync with local runs       |
+  | 5 Scalability                 | O(operations)                                                            | grows with history depth                                                    | grows with repository size                              |
+  | 6-8 Accessibility, SEO, UI/UX | not applicable (tooling only)                                            | not applicable                                                              | not applicable                                          |
+  | 9 Compatibility               | identical locally, in CI, on a shallow clone and in a worktree           | differs between a clone, a shallow clone and a worktree                     | CI-only; local `bun run check` cannot reproduce it      |
+  | 10 Operational complexity     | none                                                                     | needs `fetch-depth: 0` or a fetch step                                      | token, network and base-ref handling                    |
+  | 11 Long-term                  | follows the repository's own one-way ledger pattern (`NOT_YET_SCREENED`) | tied to git hosting behaviour                                               | tied to the CI vendor                                   |
+
+- **"Rate-limited" is derived, not searched.** Rate limiting is applied inside handlers by `checkRateLimit`, `checkSharedRateLimit` or `checkAuthRateLimit` (`src/middleware.ts` applies none). The gate asks whether the handler's call graph reaches one of them, using the walker that backs `tests/openapi-rate-limit-and-idempotency-declared.test.ts` (#1385), now shared in `scripts/lib/route-handler-graph.ts`. **Detection limits** (recorded in that file): a limiter outside the handler call graph (middleware, edge), reached through a path alias, bare specifier, `export *`, dynamic `import()`, a class or object-literal method, or under a helper name not in the pattern, is not seen. A test pins that the pattern names exactly the exported `check*RateLimit` helpers, so a new helper cannot slip by. When the route file of a new operation cannot be found under `src/pages/api/v1`, the rule FAILS (closed): "undetectable" is never read as "not limited".
+- **Exceptions.** `CONTRACT_POLICY_EXCEPTIONS` waives one rule of one new operation and must carry a reason of at least 30 characters. An exception for a baseline or unknown operation or rule, a duplicate, or one waiving a rule the operation does not violate, fails: waivers are cleaned up, not accumulated. Today there are none.
+
+Tests: `tests/api-contract-policy.test.ts` (each rule has a negative case; a pre-existing operation with the same defects is ignored; stale baseline, missing and duplicate `operationId`, exception bookkeeping; call-graph detection against synthetic route files; the real bundle is green; the baseline is pinned exactly; keyword-named properties, `$ref` siblings and path-item parameters cannot hide a `nullable`). Each control was broken in turn and its test turned red.

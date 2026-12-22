@@ -90,6 +90,13 @@ import {
 } from "./env-contract-coverage-check.ts";
 import { resolveTargetEntry, traceImports } from "./lib/job-import-graph.ts";
 import { stripComments } from "./lib/source-text.ts";
+import { RULES } from "./lib/env-rules.ts";
+import { validateModuleEnvironment } from "./lib/module-environment.ts";
+import { listModules } from "../src/modules";
+import {
+  CENTRAL_COMPUTED_ENV_READS,
+  declaredInEnvExample
+} from "./env-contract-coverage-check.ts";
 
 const ROOT = process.cwd();
 const OUTPUT = "ops/awcms-jobs.env-global";
@@ -248,7 +255,7 @@ export const DATABASE_CLIENT_FILE = "src/lib/database/client.ts";
 
 /**
  * Whether one source file (comments already stripped) opens the app connection.
- * Three spellings count: calling the app or the setup client,
+ * Three spellings count: calling the app (or job-app, Issue #2102) or the setup client,
  * IMPORTING either name from anywhere (so `import { getDatabaseClient as open }`
  * is caught even though the call is spelled `open(`, audit L-4 of PR #1301), and
  * naming `DATABASE_URL`. The import form can over-report a file that imports and
@@ -256,9 +263,10 @@ export const DATABASE_CLIENT_FILE = "src/lib/database/client.ts";
  * keeps the credential.
  */
 export function opensAppConnection(source: string): boolean {
-  const call = /\b(getDatabaseClient|getSetupDatabaseClient)\s*\(/;
+  const call =
+    /\b(getDatabaseClient|getJobAppDatabaseClient|getSetupDatabaseClient)\s*\(/;
   const imported =
-    /\bimport\s*(?:type\s*)?\{[^}]*\b(?:getDatabaseClient|getSetupDatabaseClient)\b[^}]*\}\s*from\b/;
+    /\bimport\s*(?:type\s*)?\{[^}]*\b(?:getDatabaseClient|getJobAppDatabaseClient|getSetupDatabaseClient)\b[^}]*\}\s*from\b/;
   const spelled = /\b(?:process\.)?env\.DATABASE_URL\b|["'`]DATABASE_URL["'`]/;
 
   return call.test(source) || imported.test(source) || spelled.test(source);
@@ -363,11 +371,11 @@ export const APP_ROLE_SCHEDULED_EXCEPTIONS: readonly {
       "re-checks an assignee's role grants and enqueues the SLA e-mail; awcms_worker can read neither the role-grant tables nor insert an e-mail (Issue #1164)"
   },
   {
-    target: "email:senders:verify",
-    adr: "ADR-0162",
-    entrypoint: "scripts/email-senders-verify.ts",
+    target: "channel-accounts:oauth-state:sweep",
+    adr: "ADR-0148",
+    entrypoint: "scripts/channel-accounts-oauth-state-sweep.ts",
     reason:
-      "records channel-account health and status, which only awcms_app may write (a worker that could would mark an unverified sender verified); the provider calls are read-only GETs (Issue #1160, owner decision of 11 November 2026)"
+      "deletes expired OAuth state and the ciphertext hanging off it in every tenant; no worker role holds any privilege on the channel tables (Issue #1215 N2)"
   }
 ];
 
@@ -502,13 +510,18 @@ export const DEDICATED_ROLE_CLIENT_FILES: Readonly<Record<string, string>> = {
     "TELEGRAM_ENGAGEMENT_DATABASE_URL",
   "src/lib/database/social-publishing-dispatch-client.ts":
     "SOCIAL_PUBLISHING_DATABASE_URL",
+  "src/lib/database/social-token-client.ts": "SOCIAL_TOKEN_DATABASE_URL",
   "src/lib/database/payroll-catalog-audit-client.ts":
-    "PAYROLL_CATALOG_AUDIT_DATABASE_URL"
+    "PAYROLL_CATALOG_AUDIT_DATABASE_URL",
+  "src/lib/database/email-senders-verify-client.ts":
+    "EMAIL_SENDERS_VERIFY_DATABASE_URL",
+  "src/lib/database/workflow-purge-client.ts": "WORKFLOW_PURGE_DATABASE_URL",
+  "src/lib/database/crm-leads-rekey-client.ts": "CRM_LEADS_REKEY_DATABASE_URL"
 };
 
 /** The shared-role client calls a dedicated-role job must not reach. */
 const SHARED_CLIENT_CALL =
-  /\b(getDatabaseClient|getWorkerDatabaseClient|getSetupDatabaseClient)\s*\(/;
+  /\b(getDatabaseClient|getJobAppDatabaseClient|getWorkerDatabaseClient|getSetupDatabaseClient)\s*\(/;
 
 /**
  * Targets that run as a dedicated role, derived from the import closure (a
@@ -605,6 +618,173 @@ export function renderRunnerDedicatedRoles(targets: readonly string[]): string {
     "esac",
     RUNNER_DEDICATED_END
   ].join("\n");
+}
+
+/** The markers around the generated job-secret-file decision in `ops/run-job.sh`. */
+export const RUNNER_SECRET_FILE_BEGIN =
+  "# BEGIN GENERATED: job-only secret files (bun run jobs:env-allowlist:generate)";
+export const RUNNER_SECRET_FILE_END = "# END GENERATED: job-only secret files";
+
+/**
+ * Secrets that live in a JOB-ONLY FILE on the host instead of the web
+ * container's environment (owner decision of 2026-12-01, ADR-0174 slice S2).
+ *
+ * The web application refuses to start when it holds the Meta app secret or the
+ * token role's login (`config:validate`), and the runner copies a job's scoped
+ * secrets from that same container, so a dedicated-role job could never receive
+ * them. For a listed job, `ops/run-job.sh` reads
+ * `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/<job-target>.env` and hands
+ * its values to the job, and ONLY to that job. The runner refuses the run when:
+ * the file is missing or is a symlink, its mode allows group or other access (or
+ * any execute bit), its owner is not the runner's user, it holds a variable
+ * outside `required` + `optional`, it holds a database login of the shared
+ * roles, a required variable is absent or blank, or a line is malformed. The
+ * values are appended to the 0600 temporary env file `docker run --env-file`
+ * reads and are never echoed, logged or placed on a command line.
+ *
+ * Only a dedicated-role job may be listed (checked at generation time): such a
+ * job already receives none of the shared logins.
+ */
+export type JobSecretFile = {
+  target: string;
+  /** Refused if absent or blank in the file. */
+  required: readonly string[];
+  /** Accepted, never demanded (a rotation value, a feature the job may leave off). */
+  optional: readonly string[];
+  reason: string;
+};
+
+export const JOB_SECRET_FILE: readonly JobSecretFile[] = [
+  {
+    target: "social-publishing:token-exchange",
+    required: ["SOCIAL_TOKEN_DATABASE_URL"],
+    optional: [
+      "SOCIAL_META_APP_SECRET",
+      "SOCIAL_META_APP_SECRET_NEXT",
+      "SOCIAL_META_APP_SECRET_INSTAGRAM"
+    ],
+    reason:
+      "the token exchange connects as awcms_social_token and holds the platform Meta app secret (and its rotation value) and the Instagram App secret (Issue #1147); the web container must not hold any of them, so all come from a 0600 file only the runner reads"
+  },
+  {
+    target: "social-publishing:token-refresh",
+    required: ["SOCIAL_TOKEN_DATABASE_URL"],
+    optional: [],
+    reason:
+      "the token refresh connects as awcms_social_token (ADR-0174 slice S3) and holds no provider client secret: the one refresher registered (Instagram, Issue #1147) sends none (the documented refresh request carries only the token), and a future connector whose refresh needs one adds it to this entry in that connector's change; the login comes from a 0600 file only the runner reads, never from the web container"
+  }
+];
+
+/** The variable names the job-only file of `target` may carry; empty for other jobs. */
+export function jobSecretFileNames(target: string): string[] {
+  const entry = JOB_SECRET_FILE.find((item) => item.target === target);
+
+  return entry === undefined ? [] : [...entry.required, ...entry.optional];
+}
+
+/** Mistakes in `JOB_SECRET_FILE` itself and against the dedicated-role list. */
+export function validateJobSecretFile(
+  dedicatedTargets: readonly string[]
+): string[] {
+  const problems: string[] = [];
+  const shared = new Set([
+    "DATABASE_URL",
+    "WORKER_DATABASE_URL",
+    "SETUP_DATABASE_URL"
+  ]);
+  const seen = new Set<string>();
+
+  for (const entry of JOB_SECRET_FILE) {
+    if (seen.has(entry.target)) {
+      problems.push(`${entry.target}: listed twice in JOB_SECRET_FILE.`);
+    }
+    seen.add(entry.target);
+
+    if (!dedicatedTargets.includes(entry.target)) {
+      problems.push(
+        `${entry.target}: in JOB_SECRET_FILE but not a dedicated-role job; only a job that already receives no shared login may read a job-only file.`
+      );
+    }
+    if (entry.required.length === 0) {
+      problems.push(
+        `${entry.target}: JOB_SECRET_FILE needs at least one required variable (an optional-only file could be empty and still pass).`
+      );
+    }
+    if (entry.reason.trim().length < 20) {
+      problems.push(`${entry.target}: JOB_SECRET_FILE entry needs a reason.`);
+    }
+
+    const names = [...entry.required, ...entry.optional];
+
+    if (new Set(names).size !== names.length) {
+      problems.push(`${entry.target}: a variable is listed twice.`);
+    }
+    for (const name of names) {
+      if (!/^[A-Z][A-Z0-9_]*$/.test(name)) {
+        problems.push(
+          `${entry.target}: "${name}" is not an env variable name.`
+        );
+      }
+      if (shared.has(name)) {
+        problems.push(
+          `${entry.target}: ${name} is a shared database login; a job-only file may never carry it.`
+        );
+      }
+      const scoped = JOB_SCOPED.find((secret) => secret.name === name);
+
+      if (
+        scoped !== undefined &&
+        !scoped.jobs.some((job) => job.target === entry.target)
+      ) {
+        problems.push(
+          `${entry.target}: ${name} is job-scoped to other jobs only; it cannot be delivered to this one by file.`
+        );
+      }
+    }
+  }
+
+  return problems;
+}
+
+/** The generated assignments the runner's job-only-file loader reads. */
+export function renderRunnerSecretFile(
+  entries: readonly JobSecretFile[]
+): string {
+  const lines = [
+    RUNNER_SECRET_FILE_BEGIN,
+    "# Source: JOB_SECRET_FILE in scripts/jobs-env-allowlist.ts. Do not edit between the",
+    "# markers; regenerate.",
+    'case "$JOB" in'
+  ];
+
+  for (const entry of [...entries].sort((a, b) =>
+    a.target < b.target ? -1 : 1
+  )) {
+    for (const value of [...entry.required, ...entry.optional, entry.target]) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9:_-]*$/.test(value)) {
+        throw new Error(
+          `job-only secret file entries must be plain names; got ${JSON.stringify(value)}`
+        );
+      }
+    }
+    lines.push(
+      `  ${entry.target})`,
+      `    JOB_SECRET_REQUIRED="${entry.required.join(" ")}"`,
+      `    JOB_SECRET_OPTIONAL="${entry.optional.join(" ")}"`,
+      "    ;;"
+    );
+  }
+
+  lines.push(
+    "  *)",
+    '    JOB_SECRET_REQUIRED=""',
+    '    JOB_SECRET_OPTIONAL=""',
+    "    ;;",
+    "esac",
+    RUNNER_SECRET_FILE_END
+  );
+
+  return lines.join("\n");
 }
 
 /** The markers around the generated worker-login decision in `ops/run-job.sh`. */
@@ -726,60 +906,26 @@ export type JobScopedSecret = {
   jobs: readonly { target: string; reason: string }[];
 };
 
-export const JOB_SCOPED: readonly JobScopedSecret[] = [
+export const CENTRAL_JOB_SCOPED: readonly JobScopedSecret[] = [
   {
-    name: "PUSH_VAPID_PRIVATE_KEY",
+    name: "APP_DIRECT_DATABASE_URL",
     reason:
-      "signs Web Push requests; a leaked key lets anyone push to every subscribed browser as this application",
+      "a secret: a DIRECT (not PgBouncer) awcms_app connection string for the three app-role runJob jobs, whose session-level advisory lock is unsafe behind PgBouncer transaction pooling (Issue #2102). It is the same login as DATABASE_URL, so it reaches only the jobs that already keep DATABASE_URL under an Accepted ADR; every other job, and the web container's own use, never reads it",
     jobs: [
       {
-        target: "push:dispatch",
-        reason: "signs each staff Web Push VAPID JWT"
-      },
-      {
-        target: "commerce:customer-push:dispatch",
+        target: "hr-commission:intents:post",
         reason:
-          "signs each customer Web Push VAPID JWT (the same application server key, a second dispatcher; #432)"
-      }
-    ]
-  },
-  {
-    name: "PUSH_AUTH_SECRET_ENCRYPTION_KEYS",
-    reason:
-      "the ring that encrypts the RFC 8291 auth secret at rest; whoever holds it can decrypt every stored subscription secret",
-    jobs: [
-      {
-        target: "push:dispatch",
-        reason: "decrypts the auth secret to encrypt each payload"
+          "runs as awcms_app (ADR-0147) and takes its lock on getJobAppDatabaseClient()"
       },
       {
-        target: "commerce:customer-push:dispatch",
+        target: "omnichannel-inbox:sla",
         reason:
-          "decrypts the customer device endpoint and auth secret to address and encrypt each payload (#432)"
+          "runs as awcms_app (ADR-0160) and takes its lock on getJobAppDatabaseClient()"
       },
       {
-        target: "push:auth-secret:backfill",
-        reason: "operator run: encrypts legacy plaintext auth secrets (#1089)"
-      },
-      {
-        target: "push:auth-secret:rekey",
-        reason: "operator run: re-encrypts under the new first key (#1098)"
-      },
-      {
-        target: "commerce:customer-push:rekey",
+        target: "channel-accounts:oauth-state:sweep",
         reason:
-          "operator run: re-encrypts the customer push endpoint and auth secret under the new first key (#430)"
-      }
-    ]
-  },
-  {
-    name: "PUSH_FCM_CREDENTIALS_BASE64",
-    reason:
-      "a Firebase service-account key; it authorises sending to every registered mobile device",
-    jobs: [
-      {
-        target: "push:dispatch",
-        reason: "mints the FCM access token for native-device deliveries"
+          "runs as awcms_app (ADR-0148) and takes its lock on getJobAppDatabaseClient()"
       }
     ]
   },
@@ -806,7 +952,7 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
       {
         target: "email:senders:verify",
         reason:
-          "decrypts each tenant Mailketing account's token once per pass for the read-only GET /credits and GET /senders probes (#1160)"
+          "decrypts each tenant Mailketing account's token once per pass for the read-only GET /credits and GET /senders probes (#1160). It connects ONLY as its own role awcms_email_senders_verify (sql/460, #1479, ADR-0162 O1), whose RESTRICTIVE policy shows it only the api_token of a live Mailketing ESP account; the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets), and the job refuses to start if one is present or if it is not connected as that role, so the ring meets no login that could read a WhatsApp, Telegram or social secret"
       },
       {
         target: "telegram-engagement:dispatch",
@@ -816,7 +962,17 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
       {
         target: "social-publishing:dispatch",
         reason:
-          "decrypts a social account's publishing access token in memory, per claimed job, for that job's tenant, and only while a connector is switched on (#1146, ADR-0157 section 6). It connects ONLY as its own role awcms_social_dispatch (sql/358, sql/373), whose RESTRICTIVE policy shows it only the access token of a live, publish-granted facebook/instagram/threads/tiktok/youtube/linkedin account; the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets), and the job refuses to start if one is present or if it is not connected as that role, so the ring meets no login that could read a WhatsApp, Mailketing or Telegram secret"
+          "decrypts a social account's publishing access token, or the bot token of a Telegram bot that authorises a publishing channel (#1157), in memory, per claimed job or per channel rights check, for that row's tenant, and only while a connector is switched on (#1146, ADR-0157 section 6). It connects ONLY as its own role awcms_social_dispatch (sql/358, sql/373, sql/570), whose RESTRICTIVE policy shows it only the access token of a live, publish-granted facebook/instagram/threads/tiktok/youtube/linkedin account and the bot token of a connected Telegram bot with a live channel; the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets), and the job refuses to start if one is present or if it is not connected as that role, so the ring meets no login that could read a WhatsApp, Mailketing or Telegram secret"
+      },
+      {
+        target: "social-publishing:token-exchange",
+        reason:
+          "decrypts a social OAuth hand-off (authorisation code and PKCE verifier) once, when it claims it, and encrypts the provider tokens it derives (ADR-0174 slice S2). It connects ONLY as its own role awcms_social_token (sql/479, sql/482), which sees the hand-offs and tokens of the six social providers and no WhatsApp, Mailketing or Telegram secret; the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets), and the job refuses to start next to another database login or when it is not connected as that role"
+      },
+      {
+        target: "social-publishing:token-refresh",
+        reason:
+          "decrypts a live social connection's access and refresh token to present them to the provider, and encrypts the refreshed ones (ADR-0174 slice S3). It connects ONLY as the same role awcms_social_token (sql/479, sql/482, sql/670), whose RESTRICTIVE policies show it the tokens of the six social providers only and bound every write; the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets), and the job refuses to start next to another database login or when it is not connected as that role, so the ring meets no login that could read a WhatsApp, Mailketing or Telegram secret"
       }
     ]
   },
@@ -845,14 +1001,115 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
     ]
   },
   {
+    name: "SOCIAL_TOKEN_DATABASE_URL",
+    reason:
+      "the login of the awcms_social_token role (sql/479, sql/482); whoever holds it can read the social OAuth hand-offs and the access and refresh tokens of every tenant's live social connections, and write provider tokens, and nothing else of the channel secrets",
+    jobs: [
+      {
+        target: "social-publishing:token-exchange",
+        reason:
+          "its only database connection, with no fallback to another one (ADR-0174 section 1); delivered by the job-only secret file, never from the app container (JOB_SECRET_FILE)"
+      },
+      {
+        target: "social-publishing:token-refresh",
+        reason:
+          "its only database connection, the same login as the exchange and with no fallback to another one (ADR-0174 section 1, slice S3); delivered by the job-only secret file, never from the app container (JOB_SECRET_FILE)"
+      }
+    ]
+  },
+  {
+    name: "SOCIAL_META_APP_SECRET",
+    reason:
+      "the OAuth client secret of the platform-owned Meta publishing app (ADR-0174 section 3, owner decisions Q4 and Q5); whoever holds it, with a person's authorisation code, can mint that person's tokens. config:validate refuses it in the web application's environment and the publish dispatcher refuses to start with it",
+    jobs: [
+      {
+        target: "social-publishing:token-exchange",
+        reason:
+          "exchanges an authorisation code for tokens (the only reader, social-token-exchangers.ts). It is NOT copied from the app container, which config:validate keeps free of it: it comes from the job-only secret file (JOB_SECRET_FILE, owner decision of 2026-12-01); without that file the job refuses to start"
+      }
+    ]
+  },
+  {
+    name: "SOCIAL_META_APP_SECRET_INSTAGRAM",
+    reason:
+      "the OAuth client secret of the Instagram app of the platform-owned Meta publishing app (Issue #1147, ADR-0174 section 3, owner decisions Q4 and Q5); the Instagram product has its own App ID and secret, distinct from the Meta app's. Whoever holds it, with a person's authorisation code, can mint that person's Instagram token. It keeps the SOCIAL_META_APP_SECRET prefix on purpose, so config:validate refuses it in the web application's environment and the publish dispatcher refuses to start with it. The refresh job holds none: the documented refresh request carries no client secret",
+    jobs: [
+      {
+        target: "social-publishing:token-exchange",
+        reason:
+          "exchanges an Instagram authorisation code for a short-lived and then a long-lived token (the only reader, instagram-token-exchange.ts via social-token-exchangers.ts). It is NOT copied from the app container, which config:validate keeps free of it: it comes from the job-only secret file (JOB_SECRET_FILE); without it the Instagram connector is not composed"
+      }
+    ]
+  },
+  {
     name: "SOCIAL_PUBLISHING_DATABASE_URL",
     reason:
-      "the login of the awcms_social_dispatch role (sql/358, sql/373); whoever holds it can read the publishing access tokens of every tenant's social accounts, and nothing else of the channel secrets",
+      "the login of the awcms_social_dispatch role (sql/358, sql/373, sql/570); whoever holds it can read the publishing access tokens of every tenant's social accounts and the bot tokens of every tenant's Telegram publishing bots, and nothing else of the channel secrets",
     jobs: [
       {
         target: "social-publishing:dispatch",
         reason:
           "its only database connection, with no fallback to another one (#1146, ADR-0157 section 6)"
+      }
+    ]
+  },
+  {
+    name: "EMAIL_SENDERS_VERIFY_DATABASE_URL",
+    reason:
+      "the login of the awcms_email_senders_verify role (sql/460); whoever holds it can read the Mailketing ESP API tokens of every tenant, move the live Mailketing accounts and senders of every tenant between pending, connected and degraded (never a revoked, disabled or deleted one), INCLUDING pending to connected, which the database cannot check against the provider's verdict and which can trigger the global external-id claim of ADR-0170, record sender health and DNS evidence, and nothing else of the channel secrets (Issue #1479)",
+    jobs: [
+      {
+        target: "email:senders:verify",
+        reason:
+          "its only database connection, with no fallback to DATABASE_URL or WORKER_DATABASE_URL (#1479, ADR-0162 O1)"
+      }
+    ]
+  },
+  {
+    name: "WORKFLOW_PURGE_DATABASE_URL",
+    reason:
+      "the login of the awcms_workflow_purge role (sql/792, sql/947); whoever holds it can call the two purge functions of ADR-0185 (candidates, purge one instance) for the tenant it sets in a transaction, which irreversibly removes a finished approval that the database says is old enough, unheld and unreferenced, list the tenant ids, and write its own bounded audit rows; it holds no privilege on any workflow table, so it can neither read nor delete a decision, a task or an instance by itself (Issue #1818)",
+    jobs: [
+      {
+        target: "workflow:purge",
+        reason:
+          "its only database connection, with no fallback to another one (#1818, ADR-0185 section 2); the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets)"
+      }
+    ]
+  },
+  {
+    name: "CRM_LEADS_REKEY_DATABASE_URL",
+    reason:
+      "the login of the awcms_crm_lead_rekey role (sql/954); whoever holds it can read the ciphertext, keyed hash, kind and lead of every live lead contact point of every tenant and rewrite exactly the ciphertext and hash columns of a live one (the guard trigger bounds the shape, not the content), list the tenant ids, and write its own bounded audit rows (one per tenant run: a fixed action and seven integer counters); it holds no privilege on any other table (Issue #1683)",
+    jobs: [
+      {
+        target: "crm-leads:contacts:rekey",
+        reason:
+          "its only database connection, with no fallback to another one (#1683, ADR-0153 section 5); the runner withholds DATABASE_URL, WORKER_DATABASE_URL and SETUP_DATABASE_URL from it unconditionally (dedicatedRoleTargets)"
+      }
+    ]
+  },
+  {
+    name: "CRM_LEADS_ENCRYPTION_KEYS",
+    reason:
+      "a secret: the ring that encrypts lead contact points (ADR-0153, ADR-0137 section 3); whoever holds it can read every stored contact value. Read by the /api/v1/crm-leads routes and by the rekey job; no other job holds it",
+    jobs: [
+      {
+        target: "crm-leads:contacts:rekey",
+        reason:
+          "operator run: decrypts every live contact point and re-encrypts it under the new first key (#1683)"
+      }
+    ]
+  },
+  {
+    name: "CRM_LEADS_HASH_KEYS",
+    reason:
+      "a secret: the HMAC ring that keys lead contact-point hashes (ADR-0153, ADR-0137 section 3); whoever holds it can test a value against a database copy. Read by the /api/v1/crm-leads routes and by the rekey job; no other job holds it",
+    jobs: [
+      {
+        target: "crm-leads:contacts:rekey",
+        reason:
+          "operator run: re-derives every stored hash under the new first key, and resolves both rings together so the distinctness check holds (#1683)"
       }
     ]
   },
@@ -1078,7 +1335,30 @@ export const JOB_SCOPED: readonly JobScopedSecret[] = [
               }
             ]
     }))
-  )
+  ),
+  ...["ACCESS_KEY_ID", "SECRET_ACCESS_KEY"].map((suffix) => ({
+    name: `NEWS_MEDIA_R2_PRIVATE_${suffix}`,
+    reason:
+      "a secret: the key pair of the PRIVATE media bucket (ADR-0186 section 3, Issue #1745), scoped to that bucket and nothing else. It signs the presigned GET that serves private bytes (the web process) and, in slice S3, lets the reconciliation job list that bucket and delete a private row's expired pending upload or an orphan",
+    jobs: [
+      {
+        target: "news-media:reconcile",
+        reason:
+          "reconciles the PRIVATE bucket against the registry (ADR-0186 section 8): listing and deleting there needs the private pair, and the public pair must never be used for it. Read only in private-media-job-storage.ts, which only application/private-reconcile-storage.ts imports (and only the job script imports that). It holds neither sync-storage's R2 pair nor the signing path of the download route"
+      }
+    ]
+  }))
+];
+
+/**
+ * Central entries plus the ones module descriptors declare
+ * (`environment.jobScoped`, Issue #1466). Both are read; a descriptor entry is
+ * held to the central ceiling by `validateDescriptorEnvironment`, which the gate
+ * and the generator run before anything is written.
+ */
+export const JOB_SCOPED: readonly JobScopedSecret[] = [
+  ...CENTRAL_JOB_SCOPED,
+  ...listModules().flatMap((module) => module.environment?.jobScoped ?? [])
 ];
 
 /**
@@ -1125,6 +1405,13 @@ export const REACHES_WITHOUT_READING: readonly {
     ],
     reason:
       "imports telegram-config.ts for the retention-day constants only; it never resolves a ring, so the distinctness check is not on its path"
+  },
+  {
+    name: "CHANNEL_SECRETS_ENCRYPTION_KEYS",
+    target: "channel-accounts:oauth-state:sweep",
+    readerCalls: ["resolveChannelSecretsRing"],
+    reason:
+      "reaches channel-accounts-config.ts through connection-directory.ts (the OAuth redirect URI resolver) but only DELETES expired state and ciphertext through a delete-only store; it encrypts and decrypts nothing and is deliberately given no key ring (Issue #1215 N2)"
   }
 ];
 
@@ -1170,6 +1457,12 @@ export const OPERATOR_ONLY_TARGETS: readonly {
       "the operator-run readiness report; resolves the platform tenant (PLATFORM_TENANT_ID is web-only)"
   },
   {
+    target: "identity-access:granter-bounds:report",
+    kind: "needs-web-only",
+    reason:
+      "the operator-run ADR-0191 impact report; it must read the application's IDENTITY_ACCESS_GRANTER_BOUND_MODE and resolves the platform tenant (PLATFORM_TENANT_ID), both web-only, so it runs where the web environment is loaded"
+  },
+  {
     target: "telegram:webhook:register",
     kind: "needs-web-only",
     reason:
@@ -1211,6 +1504,18 @@ export const OPERATOR_ONLY_TARGETS: readonly {
     kind: "tooling",
     reason:
       "CI gate that walks the module registry; it imports the OMES poller's config module but runs in the repository checkout and calls no provider"
+  },
+  {
+    target: "db:expected-privileges:check",
+    kind: "tooling",
+    reason:
+      "CI gate (#1471) that walks the module registry to compare declared expected privileges with the central matrices; it runs in the repository checkout, reads no secret and calls no provider"
+  },
+  {
+    target: "domain-events:consumers:check",
+    kind: "tooling",
+    reason:
+      "CI gate (#1869) that traces each consumer handler's import closure to hold the requiresEmailRing marker to the code; it loads the tracer and the whole checkout, runs in the repository checkout, reads no secret and calls no provider"
   }
 ];
 
@@ -1250,6 +1555,16 @@ export const READER_FILE_EXCUSES: readonly {
   callers?: readonly string[];
   reason: string;
 }[] = [
+  ...[
+    "NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID",
+    "NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY"
+  ].map((name) => ({
+    name,
+    file: "src/modules/media-library/domain/media-r2-config.ts",
+    readerCalls: ["resolveNewsMediaR2PrivateConfig"],
+    reason:
+      "media-r2-config.ts is imported by news-media:reconcile and blog:publish:scheduled for the PUBLIC block; only the web routes (the download-url and upload-session routes, through private-media-readiness.ts, which no job imports) and security:readiness resolve the private key pair here. The one job that holds the pair reads it in private-media-job-storage.ts (ADR-0186 section 3 and 8)"
+  })),
   ...["SETUP_DATABASE_URL", "DATABASE_POOL_MAX_SETUP"].map((name) => ({
     name,
     file: "src/lib/database/client.ts",
@@ -1295,6 +1610,12 @@ export const UNTRACEABLE_IMPORT_SITES: readonly {
     expression: "`${process.cwd()}/${file}`",
     reason:
       "CI gate that imports module files by computed path inside the repository checkout; it is not a job and no job imports it"
+  },
+  {
+    file: "scripts/harness-hooks-check.ts",
+    expression: "pathToFileURL(path.resolve(hook.file)).href",
+    reason:
+      "CI gate (#1469) that loads each module-declared integration-harness hook file to prove it exports harnessRequestHook; it is not a job and no job imports it"
   },
   ...[
     "scripts/dependency-license-check.ts",
@@ -1419,14 +1740,24 @@ export const WEB_ONLY: readonly { name: string; reason: string }[] = [
       "the RETIRED single ring (Issue #1262), read only so a stale value makes the website_engagement routes refuse by name; no job reads it"
   },
   {
-    name: "CRM_LEADS_ENCRYPTION_KEYS",
+    name: "PROFILE_IDENTIFIER_ENCRYPTION_KEYS",
     reason:
-      "a secret: the ring that encrypts lead contact points (ADR-0153, ADR-0137 section 3); read only by the /api/v1/crm-leads routes. crm_leads has no job (the rekey job is deferred) and awcms_worker holds no grant on its tables"
+      "a secret: the ring that encrypts national_id and tax_id profile identifiers (ADR-0182, ADR-0137 section 3); read only by POST /api/v1/profiles/{id}/identifiers. In release N no job holds it: the backfill and rekey jobs of releases N+1 and later run as a dedicated role with their own scoped grant, and awcms_worker holds no grant on the table"
   },
   {
-    name: "CRM_LEADS_HASH_KEYS",
+    name: "PROFILE_IDENTIFIER_HASH_KEYS",
     reason:
-      "a secret: the HMAC ring that keys lead contact-point hashes (ADR-0153, ADR-0137 section 3); read only by the /api/v1/crm-leads routes. crm_leads has no job and awcms_worker holds no grant on its tables"
+      "a secret: the HMAC ring that keys the national_id and tax_id lookup hash (ADR-0182, ADR-0137 section 3); read only by POST /api/v1/profiles/{id}/identifiers in release N. No job holds it; awcms_worker holds no grant on the table"
+  },
+  {
+    name: "PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS",
+    reason:
+      "a secret: the ring that encrypts supplier identifiers (ADR-0182, ADR-0137 section 3); read only by the /api/v1/procurement/suppliers/{id}/identifiers routes (add and reveal). In release N no job holds it: the backfill and rekey jobs of releases N+1 and later run as a dedicated role, and awcms_worker holds no grant on the table"
+  },
+  {
+    name: "PROCUREMENT_IDENTIFIER_HASH_KEYS",
+    reason:
+      "a secret: the HMAC ring that keys the supplier identifier hash (ADR-0182, ADR-0137 section 3); read only by the supplier identifier add route in release N. No job holds it; awcms_worker holds no grant on the table"
   },
   {
     name: "SETUP_DATABASE_URL",
@@ -1492,6 +1823,11 @@ export const WEB_ONLY: readonly { name: string; reason: string }[] = [
       "encrypts TOTP secrets at rest; read by the login and MFA request paths, never by a job"
   },
   {
+    name: "AUTH_MFA_RECOVERY_PEPPER_KEYS",
+    reason:
+      "keys the stored hash of MFA recovery codes; read by the MFA enrolment, regeneration, login and step-up request paths, never by a job"
+  },
+  {
     name: "AUTH_SSO_CREDENTIAL_ENCRYPTION_KEY",
     reason:
       "encrypts stored SSO provider credentials; read by the SSO admin and login routes only"
@@ -1505,6 +1841,16 @@ export const WEB_ONLY: readonly { name: string; reason: string }[] = [
     name: "COMMENTS_SUBSCRIBER_ENCRYPTION_KEY",
     reason:
       "encrypts comment subscriber e-mail addresses; read by the comment routes only"
+  },
+  {
+    name: "IDENTITY_ACCESS_GRANTER_BOUND_MODE",
+    reason:
+      "switch of the role-grant bound (ADR-0191 step 3a); read only by the access-assignment and role-permission routes. No job grants a role on behalf of an acting administrator"
+  },
+  {
+    name: "COMMENTS_EMAIL_HASH_KEYS",
+    reason:
+      "keys the hash of a comment reply-subscription address (ADR-0179 slice 3, Issue #1663); read by the comment routes only. No job holds it: the only job that touches the table (comments:retention) deletes by age and never matches an address"
   },
   {
     name: "COMMENTS_TIMING_SECRET",
@@ -1549,6 +1895,30 @@ export const GLOBAL_SECRETS: readonly {
   kind: "secret" | "not-a-secret";
   reason: string;
 }[] = [
+  {
+    name: "SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED",
+    kind: "not-a-secret",
+    reason:
+      "a boolean switch of the Facebook token exchange (ADR-0174 slice S2, default off); TOKEN is in its name, not in its value"
+  },
+  {
+    name: "SOCIAL_TOKEN_INSTAGRAM_ENABLED",
+    kind: "not-a-secret",
+    reason:
+      "a boolean switch of the Instagram token jobs, exchange and refresh (Issue #1147, default off, refused outside an explicit non-production deployment); TOKEN is in its name, not in its value"
+  },
+  {
+    name: "SOCIAL_TOKEN_REFRESH_WINDOW_DAYS",
+    kind: "not-a-secret",
+    reason:
+      "a whole number of days before expiry at which the token refresh starts (ADR-0174 slice S3, owner decision Q7, default 14); TOKEN is in its name, not in its value"
+  },
+  {
+    name: "SOCIAL_TOKEN_REFRESH_RETRY_MINUTES",
+    kind: "not-a-secret",
+    reason:
+      "a whole number of minutes between two token refresh attempts after a failure (ADR-0174 slice S3, owner decision Q7, default 60); TOKEN is in its name, not in its value"
+  },
   {
     name: "DATABASE_URL",
     kind: "secret",
@@ -1604,6 +1974,12 @@ export const GLOBAL_SECRETS: readonly {
       "operator acknowledgement that the live Mailketing v2 stage-2 check was done; a flag, not a credential"
   },
   {
+    name: "EMAIL_MAILKETING_V1_DEPRECATION_NOTICE",
+    kind: "not-a-secret",
+    reason:
+      "opt-in flag that prints a Mailketing v1 deprecation warning; changes no behaviour and carries no credential"
+  },
+  {
     name: "EMAIL_MAILKETING_API_VERSION",
     kind: "not-a-secret",
     reason:
@@ -1620,6 +1996,12 @@ export const GLOBAL_SECRETS: readonly {
     kind: "not-a-secret",
     reason:
       "the provider's public API base URL; the token that authenticates against it is job-scoped"
+  },
+  {
+    name: "NEWS_MEDIA_R2_PRIVATE_BUCKET",
+    kind: "not-a-secret",
+    reason:
+      "the NAME of the private media bucket (ADR-0186); a bucket name is not a credential, and the public-media jobs compare it against the public and sync-storage bucket names. The key pair for it is web-only"
   },
   {
     name: "NEWS_MEDIA_R2_PUBLIC_BASE_URL",
@@ -1697,21 +2079,132 @@ export function validateGlobalSecrets(
 /** Every (job, variable) grant in `JOB_SCOPED`, sorted by job then variable. */
 export function scopedPairs(): { job: string; name: string }[] {
   return JOB_SCOPED.flatMap((secret) =>
-    secret.jobs.map((job) => ({ job: job.target, name: secret.name }))
+    secret.jobs
+      .filter((job) => !jobSecretFileNames(job.target).includes(secret.name))
+      .map((job) => ({ job: job.target, name: secret.name }))
   ).sort((a, b) =>
     a.job === b.job ? (a.name < b.name ? -1 : 1) : a.job < b.job ? -1 : 1
   );
 }
 
+/**
+ * The central ceiling over every module's `environment` declaration (Issue
+ * #1466): the facts about the central lists, the code and the filesystem are
+ * gathered here and handed to the pure `validateModuleEnvironment`.
+ */
+export async function validateDescriptorEnvironment(
+  reads: ReadonlyMap<string, string[]>,
+  envExampleNames: ReadonlySet<string>
+): Promise<string[]> {
+  const packageScripts = (
+    JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    }
+  ).scripts;
+
+  return validateModuleEnvironment(listModules(), {
+    centralRuleNames: new Set(RULES.map((rule) => rule.name)),
+    centralScopedNames: new Set(CENTRAL_JOB_SCOPED.map((entry) => entry.name)),
+    webOnlyNames: new Set(WEB_ONLY.map((entry) => entry.name)),
+    toolingOnlyNames: new Set(TOOLING_ONLY.map((entry) => entry.name)),
+    globalSecretNames: new Set(GLOBAL_SECRETS.map((entry) => entry.name)),
+    centralComputed: CENTRAL_COMPUTED_ENV_READS,
+    envExampleNames,
+    reads,
+    packageScripts,
+    readSource: (file) => readIfPresent(path.join(ROOT, file)),
+    secretNamePattern: SECRET_NAME_PATTERN
+  });
+}
+
+/**
+ * Grants that are refused BY DECISION, whatever the import graph says (Issue
+ * #1869). The reach test (`tests/jobs-env-scoped-reach.test.ts`) only forces a
+ * grant for a job that reaches a reader, so a job that starts reading the
+ * secret again and is handed it in the same change would pass it. Each entry
+ * names a job that must stay out of a secret's hands and why; adding the grant
+ * needs a new decision (an ADR amendment), not an edit that happens to turn the
+ * gate green.
+ */
+export const DENIED_JOB_GRANTS: readonly {
+  name: string;
+  target: string;
+  reason: string;
+}[] = [
+  {
+    name: "EMAIL_RECIPIENT_HASH_KEYS",
+    target: "domain-events:dispatch",
+    reason:
+      "ADR-0179 section 2 as amended 2026-12-09 (Issue #1869): the consumers that enqueue e-mail run in domain-events:dispatch-email, the only dispatcher that holds the recipient-hash ring. domain-events:dispatch runs every other consumer and must stay ring-free; a consumer that needs the ring is marked requiresEmailRing and moves, it does not bring the ring here"
+  }
+];
+
+/**
+ * The denied grants that exist in the given maps (audit L-1 of #1897): the
+ * scoped map, the job-only secret file, and the GLOBAL list, which reaches every
+ * job and so the denied one too.
+ */
+export function deniedGrantProblems(maps: {
+  scoped: readonly JobScopedSecret[];
+  secretFiles?: readonly JobSecretFile[];
+  /** Names in the generated global list (`collectJobEnvNames()`); omitted when the caller has none. */
+  globalNames?: readonly string[];
+}): string[] {
+  const problems: string[] = [];
+
+  for (const denied of DENIED_JOB_GRANTS) {
+    const where: string[] = [];
+
+    if (
+      maps.scoped.some(
+        (secret) =>
+          secret.name === denied.name &&
+          secret.jobs.some((job) => job.target === denied.target)
+      )
+    ) {
+      where.push("JOB_SCOPED");
+    }
+    if (
+      (maps.secretFiles ?? []).some(
+        (file) =>
+          file.target === denied.target &&
+          [...file.required, ...file.optional].includes(denied.name)
+      )
+    ) {
+      where.push("JOB_SECRET_FILE");
+    }
+    if (maps.globalNames?.includes(denied.name)) {
+      where.push("the global list (it reaches every job)");
+    }
+
+    if (where.length > 0) {
+      problems.push(
+        `${denied.name}: reaches ${denied.target} through ${where.join(" and ")}, which is denied by decision. ${denied.reason}.`
+      );
+    }
+  }
+
+  return problems;
+}
+
 /** Mistakes in the maps themselves, independent of the code. */
 export function validateJobScoped(
-  reads: ReadonlyMap<string, string[]>
+  reads: ReadonlyMap<string, string[]>,
+  scoped: readonly JobScopedSecret[] = JOB_SCOPED,
+  extra: {
+    secretFiles?: readonly JobSecretFile[];
+    globalNames?: readonly string[];
+  } = {}
 ): string[] {
-  const problems: string[] = [];
+  const problems: string[] = deniedGrantProblems({
+    scoped,
+    secretFiles: extra.secretFiles ?? JOB_SECRET_FILE,
+    globalNames: extra.globalNames
+  });
   const webOnly = new Set(WEB_ONLY.map((entry) => entry.name));
   const seenNames = new Set<string>();
 
-  for (const secret of JOB_SCOPED) {
+  for (const secret of scoped) {
     if (seenNames.has(secret.name)) {
       problems.push(`${secret.name}: listed twice in JOB_SCOPED.`);
     }
@@ -1776,7 +2269,18 @@ function readIfPresent(file: string): string | null {
 }
 
 async function main(): Promise<void> {
-  const problems = validateJobScoped(await collectEnvReads());
+  const allReads = await collectEnvReads();
+  const problems = [
+    ...validateJobScoped(allReads, JOB_SCOPED, {
+      globalNames: await collectJobEnvNames()
+    }),
+    ...(await validateDescriptorEnvironment(
+      allReads,
+      declaredInEnvExample(
+        readFileSync(path.join(ROOT, ".env.example"), "utf8")
+      )
+    ))
+  ];
   if (problems.length > 0) {
     console.error(
       `jobs:env-allowlist FAILED — JOB_SCOPED is inconsistent:\n  ${problems.join("\n  ")}`
@@ -1902,11 +2406,35 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const secretFileProblems = validateJobSecretFile(dedicated.targets);
+
+  if (secretFileProblems.length > 0) {
+    console.error(
+      `jobs:env-allowlist FAILED — JOB_SECRET_FILE is inconsistent:\n  ${secretFileProblems.join("\n  ")}`
+    );
+    process.exit(1);
+  }
+
+  const withSecretFile = spliceBetween(
+    noWorker,
+    RUNNER_SECRET_FILE_BEGIN,
+    RUNNER_SECRET_FILE_END,
+    renderRunnerSecretFile(JOB_SECRET_FILE)
+  );
+
+  if (withSecretFile === null) {
+    console.error(
+      `jobs:env-allowlist FAILED — ${RUNNER} lacks the generated block between\n  ${RUNNER_SECRET_FILE_BEGIN}\n  ${RUNNER_SECRET_FILE_END}\n` +
+        "  Without it a dedicated-role job could not receive its job-only secrets."
+    );
+    process.exit(1);
+  }
+
   const fingerprint = envFingerprint(names, pairs);
   const outputs = [
     { file: OUTPUT, rendered: renderGlobal(names, fingerprint) },
     { file: SCOPED_OUTPUT, rendered: renderScoped(pairs, fingerprint) },
-    { file: RUNNER, rendered: noWorker }
+    { file: RUNNER, rendered: withSecretFile }
   ];
 
   if (CHECK_ONLY) {

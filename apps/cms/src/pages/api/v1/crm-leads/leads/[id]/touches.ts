@@ -2,6 +2,10 @@ import { fail } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import { addTouch } from "../../../../../../modules/crm-leads/application/lead-directory";
 import {
+  leadScopeActorFor,
+  refuseUnlessLeadVisible
+} from "../../../../../../modules/crm-leads/application/lead-scope";
+import {
   asUuid,
   auditCrmLeads,
   badId,
@@ -29,6 +33,10 @@ export const POST = defineTenantRoute<{
   input: AddTouchInput;
 }>({
   workClass: "interactive",
+  machineWrite: {
+    admit:
+      "the handler refuses machine credentials with INTERACTIVE_SESSION_REQUIRED (mutationRefusal, documented in OpenAPI); a guard-level refuse would change that code (owner decision, #2184)"
+  },
   prepare: ({ request }) =>
     prepareMutation(request, (raw) => validateAddTouch(raw)),
   authorize: CRM_LEADS_GUARDS.updateLeads,
@@ -40,6 +48,14 @@ export const POST = defineTenantRoute<{
     const id = asUuid(context.params.id);
 
     if (!id) return badId();
+
+    const scopeRefusal = await refuseUnlessLeadVisible(
+      leadScopeActorFor(context),
+      CRM_LEADS_GUARDS.updateLeads,
+      id
+    );
+
+    if (scopeRefusal) return scopeRefusal;
 
     const { tx, tenantId, auth, prepared } = context;
     const tenantOff = await tenantDisabledResponse(tx, tenantId);

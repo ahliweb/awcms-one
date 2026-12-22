@@ -329,12 +329,21 @@
  * signal), then — in the block at the foot of this file — the brand WORDMARK
  * and the language select's option text.
  *
- * The account role line does NOT drop, and an earlier `display: none` for it
+ * The account role line stays down to 360px. An earlier `display: none` for it
  * here was DEAD CODE: `.admin-account-meta` is declared below with
  * `display: flex` at the same specificity, so the later rule won and the line
- * rendered on a phone regardless. It is removed rather than moved, because the
- * line is genuinely wanted and is already bounded by `max-width: 150px` plus an
- * ellipsis — a long role list cannot widen the row.
+ * rendered on a phone regardless. It was removed rather than moved, because
+ * the line is wanted.
+ *
+ * This comment went on to say the line "is already bounded by
+ * `max-width: 150px` plus an ellipsis — a long role list cannot widen the
+ * row". That was wrong, and nobody had measured it. The bound is a MAXIMUM:
+ * `.admin-user-menu` is `flex: none`, so nothing let the line get narrower
+ * than its text. A long role list held the row 46px too wide at 414px and
+ * 125px too wide at 320px, and one short role still held it 25px too wide at
+ * 320px (Issue #2222). The rules that let the role text give way are in the
+ * Issue #2222 block further down, after `.admin-account-meta` is declared, for
+ * the reason given in the paragraph above.
  */
 @media (max-width: 1024px) {
   .admin-palette-open,
@@ -359,6 +368,51 @@
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
+}
+
+/* Issue #1782 — a module-declared topbar indicator: an icon link with a count
+   badge. The count is also in the link's accessible name (`label: n`), so the
+   badge is decoration (`aria-hidden`) and the state is never colour-only. */
+.admin-topbar-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.admin-topbar-indicator:hover {
+  color: var(--color-text);
+  background: var(--color-surface-3);
+}
+
+.admin-topbar-indicator-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.admin-topbar-indicator-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  border: 1px solid var(--color-danger-on-soft);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-on-soft);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-user-menu {
@@ -833,11 +887,11 @@
  * and Space both work, and the open/closed state is exposed to assistive tech
  * without a single attribute of our own).
  *
- * The consequence, stated rather than hidden: open/closed is NOT remembered
- * across navigations, because nothing persists it. Every section ships `open`,
- * so the default state is the full menu — the state an operator would have
- * chosen anyway, and the one that never hides a screen from someone who does
- * not know it collapses.
+ * Every section ships `open`, so the default state is the full menu — the
+ * state an operator would have chosen anyway. Amended by Issue #1780: with
+ * script, the folds a person CLOSED are remembered per browser (closed keys
+ * only; the fold holding the current page always opens), so a remembered fold
+ * never hides the screen in use. Without script, nothing is persisted.
  */
 .admin-sidebar-group-label {
   display: flex;
@@ -906,6 +960,97 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Issue #1780 — the sidebar tools: filter, show all, collapse all. Shown by
+   script (`hidden` until then). The filter's border is `--color-sidebar-text-
+   faint` (5.3:1 on the rail), not the card border: WCAG 1.4.11 asks 3:1 for the
+   edge that locates an input. */
+.admin-sidebar-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  padding: 0 12px 6px;
+}
+
+.admin-sidebar-filter {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--color-sidebar-text-faint);
+  border-radius: var(--radius-md);
+  background: var(--color-sidebar-surface);
+  color: var(--color-sidebar-text-strong);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.admin-sidebar-filter::placeholder {
+  color: var(--color-sidebar-text-faint);
+}
+
+.admin-sidebar-tools-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.admin-sidebar-tool {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--color-sidebar-card-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-sidebar-text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.admin-sidebar-tool:hover {
+  color: var(--color-sidebar-text-strong);
+  background: var(--color-sidebar-active);
+}
+
+.admin-sidebar-filter-empty {
+  margin: 0;
+  padding: 2px 4px;
+  font-size: var(--fs-xs);
+  color: var(--color-sidebar-text);
+}
+
+/* Issue #1779 — a declared section is a nested fold under the menu type. */
+.admin-sidebar-subgroup-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin-bottom: 2px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  color: var(--color-sidebar-text-faint);
+  cursor: pointer;
+  list-style: none;
+}
+
+.admin-sidebar-subgroup-label::-webkit-details-marker {
+  display: none;
+}
+
+.admin-sidebar-subgroup-label:hover {
+  color: var(--color-sidebar-text);
+}
+
+.admin-sidebar-subgroup-label-text {
+  flex: 1;
+}
+
+.admin-sidebar-subgroup:not([open])
+  > .admin-sidebar-subgroup-label
+  .admin-sidebar-caret {
+  transform: rotate(-90deg);
 }
 
 /* Sign-out pinned to the bottom, above the version line. */
@@ -1237,6 +1382,11 @@
  * should settle under the pointer, not lift.
  */
 .data-table-scroll {
+  /* The containing block for an absolutely-positioned `.visually-hidden` header
+     label: without it the span resolves against `.admin-layout` OUTSIDE this
+     clip and drags the page's scrollWidth with it (see `.admin-table-wrap`
+     below, and /admin/omnichannel-inbox/settings at 768px and 1024px). */
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   border: 1px solid var(--color-border);
@@ -1519,6 +1669,14 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-muted);
+  /* A notice can hold one word with nowhere to break. The one-time token of
+     `/admin/machine-credentials` is 83 characters; it ran out of the notice
+     and the whole page scrolled sideways, 333px at 375px wide (measured for
+     Issue #2223). `anywhere` and not `break-word`, as for `.cell-muted` below:
+     the word then also stops counting towards the notice's minimum width, so
+     a notice inside a grid or flex track cannot hold that track open. Prose
+     still breaks at its spaces first. */
+  overflow-wrap: anywhere;
 }
 
 /* ==================================================================== */
@@ -1592,17 +1750,32 @@
 }
 
 /* Intro text under a card heading, and help text under one control. Same
-   treatment because they answer the same question at two scales. */
+   treatment because they answer the same question at two scales.
+
+   `overflow-wrap: anywhere` (Issue #2222): this is prose, and prose here can
+   name an identifier. A projection's description on `/admin/reporting` holds
+   `awcms.domain-event-runtime.sample.recorded`, one word about 300px wide in
+   a 238px paragraph at 320px, and the page scrolled 22px sideways (measured
+   in CI). A word breaks only when it does not fit a line of its own;
+   `anywhere` and not `break-word` for the reason given at `.cell-muted`. */
 .admin-card-hint,
 .admin-field-hint {
   margin: 0 0 var(--sp-3);
   color: var(--color-text-muted);
   font-size: var(--fs-sm);
   line-height: var(--lh-relaxed);
+  overflow-wrap: anywhere;
 }
 
 .admin-field-hint {
   margin: var(--sp-1) 0 0;
+}
+
+/* In the wrapping filter-strip form a hint takes its own full-width line. */
+.admin-create-form > .admin-card-hint,
+.admin-create-form > .admin-field-hint {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 /* Vertical counterpart to `.admin-create-form`: one control per row, because
@@ -1695,18 +1868,95 @@
 }
 
 /* Checkbox rows read left-to-right; the column stack above would put the box
-   on its own line above its own label. */
-.admin-checkbox {
+   on its own line above its own label. Scoped under `.admin-form` /
+   `.admin-field` because `.admin-form label` (0,1,1) outranks a bare
+   `.admin-checkbox` (0,1,0) and kept the column direction (Issue #1722).
+   `flex-start` pins the box to the first line of a wrapping description. */
+.admin-checkbox,
+.admin-form .admin-checkbox,
+.admin-field .admin-checkbox {
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   color: var(--color-text);
 }
 
-.admin-checkbox input {
+.admin-form .admin-checkbox input,
+.admin-field .admin-checkbox input {
   width: auto;
   min-height: 0;
   flex: 0 0 auto;
+  margin-top: 0.2em;
+}
+
+/*
+ * Choice list (Issue #1724): a fieldset of checkbox rows that replaces
+ * `<select multiple>`. Rows reuse `.admin-checkbox` (scoped above so they sit
+ * beside their text inside `.admin-form`). The item area scrolls once the list
+ * is long, and every row is still a real checkbox, so the scroll region is
+ * keyboard reachable through its own controls.
+ */
+.admin-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-choice-list-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: var(--sp-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.admin-choice-list-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-choice-list-group > legend {
+  padding: 0;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text-muted);
+}
+
+.admin-choice-list-item {
+  word-break: break-word;
+}
+
+.admin-choice-list-hint {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.admin-choice-list-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.admin-choice-list-status {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
 }
 
 .admin-actions {
@@ -1871,6 +2121,203 @@
   cursor: not-allowed;
 }
 
+/*
+ * `.admin-form` is a flex column, so a direct-child button stretches to the
+ * full form width. Issue #1723: a button sits at the end of the form instead,
+ * and a submit that forgot its button class still reads as a primary button
+ * rather than a full-width grey browser control. The explicit class is the
+ * contract (tests/admin-button-classes-contract.test.ts); this is the net.
+ */
+.admin-form > .btn,
+.admin-form > .btn-primary,
+.admin-form > .btn-secondary,
+.admin-form > .btn-danger,
+.admin-form > button[type="submit"] {
+  align-self: flex-end;
+}
+
+/* Row actions (Issue #1728): one small primary action, the rest in a "more"
+   menu with the destructive items last. `nowrap` keeps the cell on one line. */
+.admin-row-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.admin-row-primary {
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+}
+
+.admin-row-menu {
+  display: inline-flex;
+}
+
+.admin-row-menu-list {
+  inset: auto;
+  min-width: 11rem;
+  margin: 0;
+  padding: var(--sp-1);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.admin-row-menu-list:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-row-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  background: transparent;
+  color: var(--color-text);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-row-menu-item:hover,
+.admin-row-menu-item:focus-visible {
+  background: var(--color-surface-2);
+}
+
+.admin-row-menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.admin-row-menu-item--danger {
+  color: var(--color-danger);
+}
+
+.admin-row-menu-item--danger:hover,
+.admin-row-menu-item--danger:focus-visible {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-on-soft);
+}
+
+/* Form card (Issue #1726): a titled card with a footer for the action, and an
+   optional aside that explains what the action does. One column until there is
+   room for both. */
+.admin-form-card-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+  margin-bottom: var(--sp-5);
+}
+
+@media (min-width: 56rem) {
+  .admin-form-card-layout--aside {
+    grid-template-columns: minmax(0, 42rem) minmax(0, 20rem);
+  }
+}
+
+.admin-form.admin-form-card {
+  max-width: 42rem;
+  gap: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.admin-form-card-title {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+}
+
+.admin-form-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.admin-form-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--color-surface-3);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.admin-form-card-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.admin-form-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.admin-form-card-aside {
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+}
+
+.admin-form-card-aside h3 {
+  margin: 0 0 var(--sp-2);
+  color: var(--color-text);
+  font-size: var(--fs-base);
+}
+
+.admin-form-card-aside p {
+  margin: 0 0 var(--sp-2);
+}
+
+.admin-form
+  > button[type="submit"]:not([class*="btn"]):not([class*="module-toggle"]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-strong);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.admin-form
+  > button[type="submit"]:not([class*="btn"]):not(
+    [class*="module-toggle"]
+  ):hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
 .btn-small {
   min-height: 30px;
   padding: 0 11px;
@@ -1991,9 +2438,33 @@
  */
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   margin-bottom: var(--sp-3);
+}
+
+/*
+ * Issue #2222 — the header wraps, and the title takes the room that is left.
+ *
+ * A title cannot get narrower than its longest word and the badge does not
+ * wrap at all. On the dashboard's "Sync Health" card in Indonesian, the
+ * language a new tenant starts in, the two did not fit one line of a 320px
+ * screen, and the badge ended 14px past its edge (measured). Now the badge
+ * goes to a line of its own, still at the far end. Width is not what decides
+ * it: in the three-column grid at 1280px the same header is 278px wide, the
+ * badge was 21.5px outside its box there (measured), and it goes under the
+ * title there too.
+ *
+ * `flex: 1` and not `flex-wrap` alone: with only the wrap, a long title would
+ * be what moves to the second line, and its icon would stay behind on the
+ * first. With it the title counts as its longest word when the lines are
+ * made up, stays beside its icon, and wraps inside the room it gets. On a line
+ * that holds all three it changes nothing: the title is left-aligned in a
+ * wider box and the badge is where it was.
+ */
+.card-header > h2 {
+  flex: 1;
 }
 
 /* The badge is what goes to the far end — see above. Declared here so the
@@ -2272,6 +2743,7 @@
 }
 
 .admin-sidebar-group,
+.admin-sidebar-subgroup,
 .admin-sidebar-module {
   color: var(--color-text-muted);
   font-size: var(--fs-xs);
@@ -3323,6 +3795,116 @@
     width: 2.25rem;
     min-width: 0;
     text-indent: -100vw;
+  }
+}
+
+/*
+ * Issue #2222 — the role text gives way, and only the role text.
+ *
+ * The account cluster was the one thing in the row that could not. Sideways
+ * scroll of the whole page, measured in a browser on the build before this
+ * block (CSS px):
+ *
+ *   role text        320  340  360  390  414  480
+ *   "owner"           25    9    0    0    0    0
+ *   three roles      125  108   91   66   46    0
+ *
+ * So a one-role account fitted at 360px, which is where the width sweep
+ * stopped, and nothing loaded the admin at 320px, the width WCAG 2.2
+ * SC 1.4.10 (Reflow) names.
+ *
+ * Letting the cluster shrink is not enough, and the first attempt at this did
+ * exactly that. `.admin-brand-cluster` and `.admin-topbar-right` are both
+ * `min-width: 0`, so the row's missing width was shared out between them by
+ * size. A group that "shrinks" keeps its children at their full width; they
+ * leave its box. The page stopped scrolling sideways and the brand tile slid
+ * under the sync indicator instead, and "owner" was cut to "o…" at 360px,
+ * where it had been shown whole. Neither shows up as overflow.
+ *
+ * What the rules below do. The widths are measured on this build, control by
+ * control, with the seeded owner's one role ("owner", 35px of text):
+ *
+ *   1. The hairline before the account drops (1px, 3px of margin each side and
+ *      one 8px gap) and the theme toggle becomes the 32px square the other
+ *      icon controls already are (it was 37px: a 15px glyph, 10px of padding
+ *      each side and the border; the rule is in `ThemeToggle.astro`, beside
+ *      the one that hides its label). That is 20px of real room: the row now
+ *      needs 353.3px, so "owner" is whole at 360px with 6.7px to spare.
+ *   2. The brand cluster may not shrink, so everything the row lacks reaches
+ *      the right-hand group, and inside it the account cluster is the only
+ *      thing that may. Its link shrinks with it (`min-width: 0`; without that
+ *      the link leaves the cluster, which is ahliweb/awcms#843), down to the
+ *      role text, which ends in the ellipsis it already declares. A
+ *      51-character role list gets 41.5px at 360px and, from 480px up, the
+ *      150px that `.admin-account-meta` is capped at; no other control in the
+ *      row narrows or is covered for it.
+ *   3. Below 360px the role line drops: the row needs 309.5px, which leaves
+ *      10.5px at 320px. Under 20px would be left for the line, which is an
+ *      ellipsis and nothing else. The initials still link to `/admin/account`,
+ *      and the link's accessible name is the `sr-only` "My account: {roles}"
+ *      text, which this does not touch.
+ *
+ * A control added to this row costs its width plus an 8px gap out of those
+ * numbers. `tests/e2e/admin-topbar-narrow.e2e.ts` measures the row control by
+ * control at ten widths and says which one no longer fits.
+ *
+ * From 768px up none of these rules applies, so the row there is what it was.
+ * An account with a long role list still takes its width out of the theme
+ * toggle at those widths (32px at 768px and 54.5px at 1024px instead of
+ * 83.6px, so the toggle's word is covered or cut). Not fixed here.
+ *
+ * These rules are HERE and not beside the other phone rules near the top of
+ * the file because `.admin-account-meta { display: flex }` and
+ * `.admin-user-menu { flex: none }` are declared between the two places with
+ * the same specificity. Above them, the rules below lose, which is how the
+ * previous `display: none` for the role line never took effect.
+ */
+@media (max-width: 767.98px) {
+  .admin-topbar-divider {
+    display: none;
+  }
+
+  .admin-brand-cluster {
+    flex-shrink: 0;
+  }
+
+  .admin-user-menu {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .admin-account-link {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .admin-account-meta {
+    display: none;
+  }
+}
+
+/*
+ * Issue #2222 — below 360px a button's label may wrap.
+ *
+ * `nowrap` is right for a row of buttons and wrong for a label that is longer
+ * than the room it has: the button keeps its width and the page scrolls
+ * sideways. Two did at 320px with their Indonesian labels (measured in CI): a
+ * 294px button on `/admin/email-senders` ended 30px past the screen, and a
+ * 165px one on `/admin/social-publishing/rules` 12px past.
+ *
+ * Only below 360px. Those are the widths this issue is the first to support,
+ * so nothing that was right before can change: from 360px up a button is
+ * exactly what it was. A label that wraps needs room above and below it, which
+ * the one-line button gets from `min-height` alone.
+ */
+@media (max-width: 359.98px) {
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    padding-block: var(--sp-1);
+    white-space: normal;
   }
 }
 

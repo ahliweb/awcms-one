@@ -300,7 +300,8 @@ pioneered directly here after the ADR-0047 freeze.)
   demands a purge call-site from every module that OWNS a surface, so the obligation
   appears by itself the moment one of them declares a surface.
   **ACTIVE in staging since 2026-07-26** (`EDGE_CACHE_MODE=on`, Varnish 7.5 in
-  front of Traefik, the purge worker running every minute) — and it was that activation that
+  front of Traefik, the purge worker running every minute; the repository pins 9.1.1 since
+  ADR-0199, and a running deployment moves when its operator applies it) — and it was that activation that
   uncovered THREE bugs which had passed review and `bun run check`: a ban expression
   with a literal space (rejected by Varnish, still answered 200), the `BAN` method that
   Bun sends as a `GET`, and the `sql/068` RLS policy which used the
@@ -406,6 +407,132 @@ pioneered directly here after the ADR-0047 freeze.)
 
 ## 4. Backlog / next steps
 
+- **ROUND OF 7-8 DECEMBER 2026 (orchestrator session).** Merged PRs (each
+  verified `MERGED` before this entry was written): #1817 #1814 #1821 #1824
+  #1822 #1823 #1846 #1847 #1849 (replaces the dependabot PRs #1801-#1805, which
+  were closed) #1838 #1826 #1851 #1795 #1827 #1836 #1840 #1831 #1832 #1852
+  (ADR-0186) #1835 #1842 #1855 #1854 (ADR-0187) #1856 #1848 #1828 #1858 #1871
+  (replaces #1859, which GitHub closed automatically) #1860 #1861 #1862 #1863
+  #1864 #1865 #1721 #1515 #1866 #1850 #1867 (ADR-0188) #1870 #1875 #1876 #1872
+  #1873 #1874 (ADR-0189) #1614 #1879 #1880 #1881 #1882 #1883 #1884.
+  **#1653 (an outside contribution) was still OPEN when this entry was
+  committed**; the owner decided to accept it after review, so it is not listed
+  as merged. Issues closed with evidence: #1734 #1771 #1597 #1630 #1157 #1725
+  #1726 #1718, plus those closed automatically by `Closes`. New issues: #1853
+  (SAST baseline for minified bundles), #1868 (the anonymize permission must
+  require MFA; done via #1872), #1869 (split the email consumer from
+  domain-events, L-5 of #1829), #1877 (`scope_lost` in the dispatcher and the
+  `RULE_CODE_TAKEN` oracle).
+  Owner decisions of 8 December (choice dialog; unchosen options are not
+  approval). #1814 merged and #1739 stays open for human review. #1745 admitted:
+  ADR-0186 Accepted (TTL 300/900, separate private bucket, rate 30/10, no
+  backfill). #1485 O2: ADR-0187 Accepted, O1 deferred, a stop reply is
+  PERMANENT from the start of the cadence, #1813 goes first. Outside PR #1653
+  accepted after review. #1718 keeps `upstream.commit`. #1837 F3 uses
+  `expires_at` + 30 days. #1839 item 1: no audit per swap. #1820: mitigate with
+  the 25-pipeline cap, not memoisation. #1796: yes to the hint plus a
+  confirmation dialog. #1830: tenant-wide milestone, no event. #1843: the cron
+  waits for an operator dry run. O4 `crm_leads`: 12 months / 6 months / 90
+  days. The anonymize permission requires MFA.
+  Independent audits and reviews caught defects before merge: #1861 HIGH-1
+  (`includeDeleted` used the restore/delete key for live rows), #1865 HIGH-1
+  (`sql/890`-`891` not byte-identical downstream) and #1867 HIGH-1 (a profile
+  still referenced by a live record) were fixed; #1855, #1873, #1874, #1875 and
+  #1876 passed with follow-ups fixed in the same PR.
+  **Operator notes.** The profile anonymisation job (#1867) and the `crm_leads`
+  retention sweep (#1874) ship COMMENTED OUT in the crontab
+  ("review-before-first-run"): the operator must run `--dry-run` per tenant
+  before enabling them. #1870 F-3: a deployment that uses the same value for a
+  ring key and another secret now fails `config:validate`. #1875 adds env
+  `NEWS_MEDIA_R2_PRIVATE_*` and a download TTL. #1866: `AUTH_SESSION_TTL_MIN`
+  maximum is 10080.
+  **Still open.** #1727 remainder (domain-events, users - a PII decision,
+  roles; a `pg_trgm` index), #1711 part 2 (132 docs), ADR-0186 S3/S4, ADR-0187
+  S2/S3, #1877, #1869, #1853, #1739 (human review), #1845 F-4/F-5, LOW
+  follow-ups in the bodies of the related PRs, and every class-E issue
+  (payroll/DPIA, social connectors, passkey G3, operator actions).
+  **Deliberately not done.** The asset budget was not raised; no SAST or
+  gitleaks baseline entry was added (EKS-21); nothing was merged with `--admin`.
+
+- **DECISIONS OF 24 NOVEMBER 2026 (K19.1-K19.23), OWNER SIGN-OFF.** After the
+  triage of 75 issues the owner chose "approve all recommendations" for all 23
+  items below (a bulk sign-off through the standard choice dialog; options not
+  chosen are not recorded as approval). Unlike K1-K14 these are the owner's own
+  decisions, not agent decisions under delegation. Dated decision notes were
+  added to ADR-0151, ADR-0152, ADR-0159, ADR-0160 and ADR-0162; their Decision
+  sections are unchanged. ADR-0172 is Accepted in its own PR (#1481). Docs only;
+  no migration.
+  Email. K19.1 (#1479, ADR-0162 O1) `email:senders:verify` moves to a dedicated
+  database role `awcms_email_senders_verify` (NOLOGIN by default, the
+  `awcms_social_dispatch` pattern), SELECT on secrets limited to the Mailketing
+  ESP account, column-only UPDATE; not `awcms_app`. K19.2 outbound DNS only from
+  the jobs container; SPF/DKIM/DMARC evidence is advisory and never changes a
+  sender's status. K19.3 (#1478, ADR-0151 Q1) webhook mode `restrictive-only`:
+  a bounce or unsubscribe bound to a message id may only ADD an audited,
+  reversible suppression, never create consent or a subscriber. K19.4 (ADR-0151
+  Q6) the owner asks Mailketing for a signed header or secret, a source-IP list,
+  an event id and an unsubscribe API; `authenticated` mode waits for the vendor
+  (an external owner action). K19.5 a provider-reported unsubscribe on marketing
+  mail revokes newsletter consent for that brand only; transactional and
+  security mail is untouched.
+  CRM, Telegram, inbox. K19.6 (#1485, ADR-0159 O1) v1 sends nothing to a lead;
+  outbound comes later, one ADR per channel, after the inbox, with consent
+  re-checked at scheduling and at dispatch. K19.7 (O2) `CrmFollowUpStopPort` is
+  admitted with its first producer. K19.8 (O4) closed tasks and completed
+  notifications are deleted after 12 months (as ADR-0153 O4); a sweep descriptor
+  replaces `BOUNDED_BY_DESIGN`. K19.9 (#1156, ADR-0148 section 6)
+  `contact_link_evidence` becomes a new issue owned by `crm_leads` (a shared
+  evidence table with a closed deterministic method set; T-C2 moves there);
+  #1156 closes after the Telegram dispatcher role-boundary PR merges. K19.10
+  (ADR-0152 O3/O10) module retention windows and the daily limit are defaults a
+  tenant can only LOWER. K19.11 (#1164, ADR-0160 Q2) queue visibility = permission
+  plus scope, no channel-account assignment condition. K19.12 (Q3) an unassigned
+  SLA breach is a daily summary, not one e-mail per event. K19.13 (Q4) internal
+  notes are deferred; if built, closed codes only, no free text, until a
+  retention decision.
+  Governance, contract, retention. K19.14 (#1173) closed with evidence: the weekly
+  `dependency-freshness.yml` workflow plus `deps:issues:sync --create` is the
+  recurring mechanism and the changelog age clock stays in `bun run check`
+  (replaces K14 for #1173). K19.15 (#1394) awcms-astro#194 counts as a consumer
+  request; it opens after #1446 merges; the channel is the consumer pinning
+  `fixtures/api-contract/contract-fixtures.json` to an immutable commit SHA and
+  verifying the embedded bundle SHA-256 plus the manifest hash (no new
+  infrastructure). K19.16 (#1397) sub-issue (1), the PII column inventory and a
+  ranking of the 102 legacy tables, opens now (docs only, no ledger or descriptor
+  change); the orchestrator proposes a retention period per table with a written
+  basis and the owner approves per module group.
+  ADR-0172 (#1454, PR #1481). K19.17 in-image supervisor (A) is the default,
+  replicas (B) only across nodes. K19.18 Coolify replica capability on one host is
+  not examined; proceed with A. K19.19 policy revocation latency is an exact
+  per-request version check as in #1487, the 5-minute TTL only a backstop.
+  K19.20 offline-LAN stays at one process unless a local Redis exists (fail
+  closed). K19.21 the ADR-0161 "2,000 rps uncached per 2-vCPU node" target is
+  restated as origin rps at a stated edge hit ratio. K19.22 `node:cluster` is
+  part of the Bun runtime, no written exception needed (Bun-only is unchanged).
+  K19.23 the recommended production value stays 1 process until a
+  production-like baseline (#1281) exists.
+  Follow-up recorded when done: decision comments on each issue, label
+  `status:diblokir` removed from #1394 and #1397, #1173 closed. New issues: the
+  `crm_leads` `contact_link_evidence` table, #1397 sub-issue (1), and the split of
+  ADR-0172 into implementation issues under #1454.
+
+- **ADR-0173 ACCEPTED — 24 November 2026 (#1436, owner decisions Q1 = A,
+  Q2 = A).** The payroll catalog check moved from deny-list scanning to
+  allow-lists: a non-family `SECURITY DEFINER` function (extension members
+  included) whose owner reaches payroll is an entry of
+  `PAYROLL_SECURITY_DEFINER_ALLOWLIST` (empty) pinned to owner, definition
+  digest and EXECUTE grantees, or a finding; `BEGIN ATOMIC` bodies are read
+  and their `pg_depend` calls count; the required payroll tables are pinned by
+  `PAYROLL_REQUIRED_TABLE_FINGERPRINTS` (columns, triggers with function digest
+  and neutral shape, enforced and validated foreign keys). Q1 = A: an entry is
+  added in a PR approved by one maintainer under the security review of
+  GOVERNANCE.md, naming the issue in `approvedIn`. Q2 = A: only definers whose
+  owner reaches payroll are listed. The independent security audit
+  (PASS-WITH-FOLLOWUPS: H1, M1 to M4, L1 to L4) was closed in the same PR;
+  the out-of-scope gaps (family-named definers, `SET ON PARAMETER
+session_replication_role`, RLS/FORCE off) are recorded in the ADR, not as
+  public issues. A migration that changes a required payroll table or one of
+  its trigger functions must update the fingerprint in the same PR.
 - **DECISIONS OF 22 NOVEMBER 2026 (K1-K14), DELEGATED TO THE ORCHESTRATOR.** The
   owner (ahliweb) delegated the open decisions to the orchestrator with the
   instruction "choose the best per recommendation and professional practice,
@@ -1068,7 +1195,7 @@ NULL`, so it derives the map **from rows that exist**. Import ten articles and
   into delivered and withdrawn, enumerated on each issue. The ~25,031 uploads /
   4.1 GB media blocker dissolves, because nothing is imported by default. The
   ten destination categories become a prerequisite of a selective import rather
-  than of the platform. `data/seputarborneo-legacy/` is kept as reference
+  than of the platform. `data/legacy-news-example/` is kept as reference
   material. **The fate of the legacy domain is not decided here** — that is
   infrastructure, outside both repositories, and ADR-0114 already put the 301s
   at the edge; if the domain is served, ADR-0116 §2 gives the rule its config
@@ -1456,13 +1583,13 @@ NULL`, so it derives the map **from rows that exist**. Import ten articles and
   **The committed map is therefore 68 entries and 63 rules, and every count
   earlier in this round (67 entries, 62 rules, 32 dead, 27 reparented) is
   superseded by that** — count
-  `data/seputarborneo-legacy/rubrik-redirects.json`, which a test now asserts at 68.
+  `data/legacy-news-example/rubrik-redirects.json`, which a test now asserts at 68.
   The class was swept, not the instance: exactly one listing link literal in the
   tree lacks `.html`, the only other extensionless relative link being
   `./video/?video=5`, already out of scope.
 
   **The CDX pull is 5,170, not 5,174** — committed verbatim as
-  `data/seputarborneo-legacy/wayback-cdx-2026-08-26.txt`. `showNumPages=true`
+  `the Wayback CDX export (since removed from the repository)`. `showNumPages=true`
   does answer **2**, but only on the bare query; add `collapse` or `pageSize`
   and it answers `-`. The pages hold 2,975 and 2,196, summing to 5,171 because
   `collapse` is applied per page, and their union matches the un-paginated pull
@@ -1550,7 +1677,7 @@ NULL`, so it derives the map **from rows that exist**. Import ten articles and
 
   1. **The id→path generator does not exist.** ADR-0114's article artefact is an
      id → post path table generated from the tenant;
-     `data/seputarborneo-legacy/README.md` §"The ARTICLE map is deliberately NOT
+     `data/legacy-news-example/README.md` §"The ARTICLE map is deliberately NOT
      committed" says it plainly — _"the generator is not built yet"_. A live
      tenant is what it generates AGAINST, not what it is waiting for.
   2. **An HTTP-level edge verifier does not exist either, and nothing here can
@@ -1720,7 +1847,7 @@ NULL`, so it derives the map **from rows that exist**. Import ten articles and
   link from a column value; every one is a hand-typed literal. That makes the
   set **enumerable and COMPLETE rather than a sample** — a crawler could only
   reach what was linked. There are 67, now committed with provenance at
-  `data/seputarborneo-legacy/`.
+  `data/legacy-news-example/`.
 
   Two properties decide the work, and neither was visible from the plan:
 
@@ -3301,9 +3428,9 @@ to the database.`
 
      One departure from "resolve the status once inside both factories": omitting the
      declaration REFUSES, and a route that must stay reachable states
-     `allowedWhileTenantSuspended: "<reason>"`. Four do, under one rule — a suspended
+     `allowedWhileTenantSuspended: "<reason>"`. Five do, under one rule — a suspended
      tenant may still SEE its own security state and may still do things that only ever
-     REMOVE its own access (list sessions, end one, end all, unregister a push device). A
+     REMOVE its own access (list sessions, end one, end all, end all in every tenant, unregister a push device). A
      suspension that stops a customer ending a stolen session is protecting the attacker.
      `_shared/tenant-route.ts:247-301` and `:342-379`;
      `auth/profile.ts:125`; `session-handoff/{issue,redeem}.ts`; `auth/password/change.ts:118`.
@@ -4510,10 +4637,11 @@ pending_verification`.
 
   **The numbers that remain, all carrying a ledger that may only SHRINK:**
 
-  | Ledger                                               | Now             | What it means                                        |
-  | ---------------------------------------------------- | --------------- | ---------------------------------------------------- |
-  | `i18n:screens:check`                                 | **0** (was 18)  | screens still rendering English template literals    |
-  | `MAX_UNTRANSLATED_ID_ENTRIES` (`i18n:catalog:check`) | **0** (was 718) | msgids declared but the `id` `msgstr` is still empty |
+  | Ledger                                                   | Now               | What it means                                                          |
+  | -------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+  | `i18n:screens:check`                                     | **0** (was 18)    | screens still rendering English template literals                      |
+  | `i18n:screens:check`, browser scripts (22 December 2026) | **605** (was 628) | texts written by a browser script, which cannot translate; in 62 files |
+  | `MAX_UNTRANSLATED_ID_ENTRIES` (`i18n:catalog:check`)     | **0** (was 718)   | msgids declared but the `id` `msgstr` is still empty                   |
 
   **Step 1 is CLOSED — 718 → 0, and the count was hiding a defect. 15 August 2026.**
 
@@ -7510,6 +7638,7 @@ NULL`, so a public search for pages **always** returns zero rows — on top of t
 
 ## 6. Traps that are invisible from the code (read before touching the relevant area)
 
+- **Family standards posture: editor and row actions are TARGETS, not met** ([ADR-0198](adr/0198-adopt-the-family-editor-and-row-action-standards-as-target-standards-with-the-current-gap-recorded.md)). The internal editor standard (DL-203, TipTap) and row-action standard (DL-204, icons with tooltips) are adopted as targets only; the code still uses `contenteditable` editors and text row actions, the earlier decision against TipTap and UX rule 8 stay in force, and each code change needs its own ADR. Do not add TipTap or icon-only row actions on your own, and do not claim compliance. Unified security (DL-202) is a non-normative upstream proposal and is not adopted.
 - **An applied migration is immutable**: editing a `sql/NNN` that has already run (even a comment)
   blocks `db:migrate` on a running deployment — correct it with a new migration.
 - **RLS `ENABLE` without `FORCE` is inert** for the table owner; `FORCE` +

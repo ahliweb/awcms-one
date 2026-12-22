@@ -65,12 +65,12 @@ describe("/admin/users links to invitations, on the right keys", () => {
   test("each flag is asked of the chokepoint with the same shape the invitations screen uses", async () => {
     const page = await readFile(PAGE, "utf8");
 
-    const create = block(page, "canInviteCreate: await can({");
+    const create = block(page, "canInviteCreate: await canShow({");
     expect(create).toContain('moduleKey: "identity_access"');
     expect(create).toContain('activityCode: "invitations"');
     expect(create).toContain('action: "create"');
 
-    const read = block(page, "canReadInvitations: await can({");
+    const read = block(page, "canReadInvitations: await canShow({");
     expect(read).toContain('moduleKey: "identity_access"');
     expect(read).toContain('activityCode: "invitations"');
     expect(read).toContain('action: "read"');
@@ -93,7 +93,8 @@ describe("/admin/users links to invitations, on the right keys", () => {
   test("the anchor it targets exists on the invitations page", async () => {
     const invitations = await readFile(INVITATIONS_PAGE, "utf8");
 
-    expect(invitations).toContain('id="invitations-new-heading"');
+    // Rendered as the card's `<h2 id>` by `AdminFormCard` (Issue #1726).
+    expect(invitations).toContain('headingId="invitations-new-heading"');
   });
 
   test("the label has an Indonesian translation", async () => {

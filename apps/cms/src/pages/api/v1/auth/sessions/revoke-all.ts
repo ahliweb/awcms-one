@@ -6,7 +6,8 @@ import { defineSelfServiceTenantRoute } from "../../../../../modules/_shared/ten
 import { isMachineCredentialToken } from "../../../../../lib/auth/machine-credential-token";
 import {
   checkSharedRateLimit,
-  resolveClientIp
+  resolveClientIp,
+  rateLimitKeyForIp
 } from "../../../../../lib/security/rate-limit";
 import { revokeOtherOwnSessions } from "../../../../../modules/identity-access/application/session-directory";
 
@@ -25,13 +26,16 @@ import { revokeOtherOwnSessions } from "../../../../../modules/identity-access/a
  * see `revokeOtherOwnSessions` for why a boolean whose other value duplicates
  * `POST /auth/logout` (badly) is better expressed as no boolean at all.
  *
- * ## Not audited here, deliberately
+ * ## Audited (#1643), from the application layer
  *
- * `awcms_audit_events` records what ADMINISTRATORS do to other people; the
- * paired admin endpoint `POST /api/v1/users/{id}/sessions/revoke-all` writes
- * one. A person tidying up their own sessions is not an administrative act on
- * anybody, and logging every self-service cleanup would fill the trail an
- * investigator reads with entries about people acting on themselves.
+ * This route used to write no audit entry, on the reasoning that the trail
+ * records what administrators do to other people. The session-containment
+ * research (#1531, S5) showed what that cost: an incident timeline could not
+ * see that a person had contained a suspected compromise, or when.
+ * `revokeOtherOwnSessions` now writes one `identity_access` /
+ * `own_sessions.revoked_all` entry in the same transaction as the revocation —
+ * ids and a count only, never a token, an IP or a User-Agent. It lives there,
+ * not here, so this route still names no module and no permission.
  *
  * ## Rate limited on the source, not the subject
  *
@@ -60,6 +64,11 @@ export const POST = defineSelfServiceTenantRoute({
   // session, which is the opposite of what suspension is for.
   allowedWhileTenantSuspended:
     "Revocation only ever removes access; refusing it would protect a stolen session.",
+  // ADR-0193: opt-out recorded by the owner decision of 2026-12-17.
+  rateLimit: {
+    optOut:
+      "Security-restoring action that must work during an incident: the principal key is the identity, shared by the victim and an attacker holding a stolen session, so a per-identity write budget would let the attacker lock the victim out of ending the attacker's session; the route stays behind session authentication."
+  },
   workClass: "interactive",
   onUnauthenticated: (reason) =>
     reason === "tenant"
@@ -78,7 +87,7 @@ export const POST = defineSelfServiceTenantRoute({
 
     const clientIp = resolveClientIp(request, clientAddress);
     const rateLimit = await checkSharedRateLimit(
-      `auth-sessions-revoke-all:${clientIp}`,
+      `auth-sessions-revoke-all:${rateLimitKeyForIp(clientIp)}`,
       RATE_LIMIT
     );
 

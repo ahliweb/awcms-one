@@ -111,7 +111,7 @@ const screen = await loadAdminScreen({
     },
     { moduleKey: "sync_storage", activityCode: "object_queue", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [readNodes = false, readConflicts = false, readQueue = false] = entry;
 
     // One transaction, one awaited query at a time. Concurrent queries on a
@@ -137,19 +137,19 @@ const screen = await loadAdminScreen({
       conflicts,
       queue: page?.objects ?? [],
       queueNextCursor: page?.nextCursor ?? null,
-      canUpdateNodes: await can({
+      canUpdateNodes: await canShow({
         moduleKey: "sync_storage",
         activityCode: "node_management",
         action: "update"
       }),
       // Resolving is `approve`, not a `resolve`/`update` that reads better and
       // is seeded nowhere.
-      canResolveConflicts: await can({
+      canResolveConflicts: await canShow({
         moduleKey: "sync_storage",
         activityCode: "conflict_resolution",
         action: "approve"
       }),
-      canRetryQueue: await can({
+      canRetryQueue: await canShow({
         moduleKey: "sync_storage",
         activityCode: "object_queue",
         action: "retry"
@@ -322,7 +322,7 @@ const queueColumns = canRetryQueue ? 7 : 6;
         {t("Nodes")}
         <span class="count-pill">{nodes.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "Deactivating a node stops it syncing. Its queued objects and past conflicts are kept \u2014 deactivation is not deletion."
         )}
@@ -449,7 +449,9 @@ const queueColumns = canRetryQueue ? 7 : 6;
             </option>
           ))}
         </select>
-        <button type="submit">{t("Apply")}</button>
+        <button class="btn-secondary" type="submit">
+          {t("Apply")}
+        </button>
       </form>
 
       <div
@@ -591,7 +593,9 @@ const queueColumns = canRetryQueue ? 7 : 6;
             </option>
           ))}
         </select>
-        <button type="submit">{t("Apply")}</button>
+        <button class="btn-secondary" type="submit">
+          {t("Apply")}
+        </button>
       </form>
 
       <div

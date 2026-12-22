@@ -40,7 +40,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { listModules } from "../src/modules";
 import { stripComments } from "./access-chokepoint-check";
+import { fileExists, moduleOwnsTable } from "./lib/module-exemption-facts";
+import { validateModuleExemptions } from "./lib/module-exemptions";
 
 /**
  * The tables that answer "what has been granted to whom".
@@ -170,6 +173,11 @@ export const GRANT_READERS: readonly GrantReaderEntry[] = [
       "THE group surface, since ADR-0081. It writes membership — which confers every role the group holds — and reads `awcms_access_policies` for the ROLE COUNT its screen shows, because a group holding grants nobody can see by looking at the people is the thing this screen exists to make visible. It never writes a grant: that stays on `access_control.assign`."
   },
   {
+    file: "src/modules/identity-access/application/granter-bounds.ts",
+    reason:
+      "The bound on a role grant (ADR-0191 step 3a). It compares two key sets: what the TARGET role confers (a join over `awcms_role_permissions`, which is not a grant read) and what the GRANTER holds tenant-wide, which it reads through `activeRoleGrants` like every other reader, with the `scope_type = 'tenant'` predicate that `holdsTenantWidePermissionKey` also uses. It does not decide a request's permission; it bounds what an administrator may hand out."
+  },
+  {
     file: "src/modules/identity-access/application/access-directory.ts",
     reason:
       "The admin read model behind /admin/users and /admin/roles — 'who holds what', a listing rather than a decision."
@@ -281,6 +289,35 @@ export function findGrantReaderProblems(
   return problems;
 }
 
+/**
+ * Descriptor-declared `exemptions.grantReaders` (Issue #1467), validated under
+ * the central ceiling (own directory, existing file, no `identity_access`, no
+ * duplicate of a central entry) and appended to `GRANT_READERS`. The grant-table
+ * lists and the descriptor-`tableName` allowance stay central.
+ */
+export function collectGrantReaders(): {
+  entries: GrantReaderEntry[];
+  problems: string[];
+} {
+  const { valid, problems } = validateModuleExemptions(
+    listModules(),
+    {
+      tables: new Set(),
+      centralGrantReaderFiles: new Set(
+        GRANT_READERS.map((entry) => entry.file)
+      ),
+      moduleOwnsTable,
+      fileExists
+    },
+    "grantReaders"
+  );
+
+  return {
+    entries: [...GRANT_READERS, ...valid.grantReaders],
+    problems: problems.map((problem) => problem.message)
+  };
+}
+
 function main(): void {
   const files: string[] = [];
   collectSourceFiles(SOURCE_ROOT, files);
@@ -288,11 +325,18 @@ function main(): void {
   const sources = new Map(
     files.map((file) => [file, readFileSync(file, "utf8")])
   );
-  const problems = findGrantReaderProblems(sources);
+  const declared = collectGrantReaders();
+  const problems = [
+    ...findGrantReaderProblems(sources, declared.entries),
+    ...declared.problems.map((message) => ({
+      file: "module descriptor",
+      message
+    }))
+  ];
 
   if (problems.length === 0) {
     console.log(
-      `access:grant-readers:check OK — ${GRANT_READERS.length} recorded reader(s) of ${GRANT_TABLES.length} grant table(s); no file assembles its own grant join unrecorded.`
+      `access:grant-readers:check OK — ${declared.entries.length} recorded reader(s) of ${GRANT_TABLES.length} grant table(s); no file assembles its own grant join unrecorded.`
     );
     return;
   }

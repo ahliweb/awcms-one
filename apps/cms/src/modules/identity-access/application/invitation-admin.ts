@@ -35,9 +35,18 @@ import {
 import { sealUrlParams } from "../../../lib/security/secure-url-params";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
+  assertRolesWithinGranterBounds,
+  RoleNotWithinHoldingsError
+} from "./granter-bounds";
+import {
   encodeKeysetCursor,
   keysetCursorCreatedAtSql
 } from "../../_shared/keyset-pagination";
+import {
+  containsPattern,
+  withDirection,
+  type DirectionalCursor
+} from "../../_shared/keyset-search";
 import { INVITATION_MAX_RESEND_COUNT } from "../domain/invitation-policy";
 import type { KeysetCursor } from "../../_shared/keyset-pagination";
 import type { AuthNotificationPort } from "../../_shared/ports/auth-notification-port";
@@ -70,7 +79,9 @@ export type CreateInvitationResult =
   | { outcome: "identifier_taken" }
   | { outcome: "already_pending" }
   | { outcome: "unknown_role" }
-  | { outcome: "system_role"; roleCodes: string[] };
+  | { outcome: "system_role"; roleCodes: string[] }
+  /** ADR-0191: a named role confers more than the inviter holds (`enforce` only). */
+  | { outcome: "role_not_within_holdings" };
 
 export type RevokeInvitationResult =
   { outcome: "revoked" } | { outcome: "not_found" };
@@ -78,7 +89,8 @@ export type RevokeInvitationResult =
 export type ResendInvitationResult =
   | { outcome: "resent"; resendCount: number; delivery: InvitationDelivery }
   | { outcome: "not_found" }
-  | { outcome: "resend_limit_reached" };
+  | { outcome: "resend_limit_reached" }
+  | { outcome: "role_not_within_holdings" };
 
 export type InvitationView = {
   id: string;
@@ -283,6 +295,47 @@ export async function createInvitation(
     }
 
     grantedRoleCodes = found.map((row) => row.role_code).sort();
+
+    // Cheap duplicate check BEFORE the bound, so a `report` row counts a real
+    // attempt and not a request the INSERT below would turn into
+    // `already_pending` anyway. The INSERT's ON CONFLICT stays the authority
+    // for the race this read cannot close.
+    const pending = (await tx`
+      SELECT 1 FROM awcms_invitations
+      WHERE tenant_id = ${tenantId}
+        AND login_identifier = ${input.loginIdentifier}
+        AND status = 'pending'
+      LIMIT 1
+    `) as unknown[];
+
+    if (pending.length > 0) {
+      return { outcome: "already_pending" };
+    }
+
+    // ADR-0191 section 1(e): the roles an invitation names are bounded by the
+    // INVITER's holdings, here at creation; acceptance later applies roles that
+    // were already checked (it has no acting administrator). Behind the
+    // report/enforce switch and before the first write. The refusal is returned
+    // as an outcome from inside the transaction so its audit row COMMITs.
+    try {
+      await assertRolesWithinGranterBounds(tx, {
+        tenantId,
+        granterTenantUserId: inviterTenantUserId,
+        roleIds: input.roleIds,
+        path: "create_invitation",
+        resourceType: "invitation",
+        ...(options.correlationId === undefined
+          ? {}
+          : { correlationId: options.correlationId })
+      });
+    } catch (error) {
+      // tx-swallow-ok: raised by application code before any write; no
+      // database error is caught here, so the transaction is still healthy.
+      if (error instanceof RoleNotWithinHoldingsError) {
+        return { outcome: "role_not_within_holdings" };
+      }
+      throw error;
+    }
   }
 
   const rawToken = generateInviteToken();
@@ -368,25 +421,53 @@ export async function createInvitation(
  * whose rows are addresses of people who are not users here — often people who
  * never will be — so the unmasked value has no reason to leave the database.
  * `listTenantUsers` takes the same posture for the same reason.
+ *
+ * ## Search matches what the page SHOWS (Issue #1727)
+ *
+ * `q` is a case-insensitive substring of the invitee's display name or of a
+ * role code the invitation carries. It deliberately does NOT match the login
+ * identifier: the list shows that address masked, and a search over the raw
+ * value would let the masking be undone one character at a time ("does an
+ * invitation to `a…` exist?") — an existence oracle on exactly the data the
+ * masking protects.
  */
-export async function listInvitations(
+export type ListInvitationsPageOptions = {
+  status?: string | null;
+  q?: string | null;
+  limit?: number;
+  cursor?: DirectionalCursor | null;
+};
+
+export type InvitationsPage = {
+  invitations: InvitationView[];
+  /** Cursor for the next (older) page, or `null` when this is the last. */
+  nextCursor: string | null;
+  /** Cursor for the previous (newer) page, or `null` on the first page. */
+  prevCursor: string | null;
+};
+
+export async function listInvitationsPage(
   tx: Bun.SQL,
   tenantId: string,
-  filter: { status?: string } = {},
-  cursor?: KeysetCursor
-): Promise<{ invitations: InvitationView[]; nextCursor: string | null }> {
-  const status = filter.status ?? null;
+  options: ListInvitationsPageOptions = {}
+): Promise<InvitationsPage> {
+  const limit = Math.min(Math.max(options.limit ?? LIST_LIMIT, 1), LIST_LIMIT);
+  const status = options.status ?? null;
+  const pattern = containsPattern(options.q ?? null);
+  const going = options.cursor?.direction === "before";
   // Bound as separate parameters rather than reached for inside the tuple
   // comparison, so the `IS NULL` guard is a plain parameter test — the shape
   // `redirect-directory.ts` uses.
-  const cursorCreatedAt = cursor ? cursor.createdAt : null;
-  const cursorId = cursor ? cursor.id : null;
+  const cursorCreatedAt = options.cursor
+    ? options.cursor.cursor.createdAt
+    : null;
+  const cursorId = options.cursor ? options.cursor.cursor.id : null;
 
-  const rows = (await tx`
+  const fetched = (await tx`
     SELECT
       i.id, i.login_identifier, i.display_name, i.status,
       i.skip_email_confirmation, i.resend_count, i.expires_at, i.created_at,
-      ${tx.unsafe(keysetCursorCreatedAtSql())} AS created_at_cursor,
+      ${tx.unsafe(keysetCursorCreatedAtSql("i"))} AS created_at_cursor,
       (
         SELECT array_agg(r.role_code ORDER BY r.role_code)
         FROM awcms_invitation_policies ip
@@ -398,22 +479,40 @@ export async function listInvitations(
     WHERE i.tenant_id = ${tenantId}
       AND (${status}::text IS NULL OR i.status = ${status})
       AND (
-        ${cursorCreatedAt}::timestamptz IS NULL
-        OR (i.created_at, i.id) < (${cursorCreatedAt}::timestamptz, ${cursorId}::uuid)
+        ${pattern}::text IS NULL
+        OR i.display_name ILIKE ${pattern} ESCAPE '\\'
+        OR EXISTS (
+          SELECT 1
+          FROM awcms_invitation_policies ip
+          JOIN awcms_roles r
+            ON r.tenant_id = ip.tenant_id AND r.id = ip.role_id
+          WHERE ip.tenant_id = i.tenant_id
+            AND ip.invitation_id = i.id
+            AND r.role_code ILIKE ${pattern} ESCAPE '\\'
+        )
       )
-    ORDER BY i.created_at DESC, i.id DESC
-    LIMIT ${LIST_LIMIT}
+      AND (
+        ${cursorCreatedAt}::timestamptz IS NULL
+        OR (i.created_at, i.id) ${tx.unsafe(going ? ">" : "<")} (${cursorCreatedAt}::timestamptz, ${cursorId}::uuid)
+      )
+    ORDER BY i.created_at ${tx.unsafe(going ? "ASC" : "DESC")}, i.id ${tx.unsafe(going ? "ASC" : "DESC")}
+    LIMIT ${limit + 1}
   `) as InvitationRow[];
 
-  const page = rows;
+  // The extra row is the proof that another page exists in the direction of
+  // travel; the other direction exists iff we arrived by a cursor.
+  const hasMore = fetched.length > limit;
+  const kept = hasMore ? fetched.slice(0, limit) : fetched;
+  const rows = going ? kept.reverse() : kept;
+  const first = rows[0];
   const last = rows[rows.length - 1];
-  const nextCursor =
-    rows.length === LIST_LIMIT && last
-      ? encodeKeysetCursor(last.created_at_cursor, last.id)
-      : null;
+  const arrivedByCursor =
+    options.cursor !== null && options.cursor !== undefined;
+  const olderExists = going ? arrivedByCursor : hasMore;
+  const newerExists = going ? hasMore : arrivedByCursor;
 
   return {
-    invitations: page.map((row) => ({
+    invitations: rows.map((row) => ({
       id: row.id,
       loginIdentifierMasked: maskAddress(row.login_identifier),
       displayName: row.display_name,
@@ -424,8 +523,36 @@ export async function listInvitations(
       createdAt: row.created_at.toISOString(),
       roleCodes: row.role_codes ?? []
     })),
-    nextCursor
+    nextCursor:
+      olderExists && last
+        ? encodeKeysetCursor(last.created_at_cursor, last.id)
+        : null,
+    prevCursor:
+      newerExists && first
+        ? withDirection(
+            "before",
+            encodeKeysetCursor(first.created_at_cursor, first.id)
+          )
+        : null
   };
+}
+
+/** The forward-only shape `GET /api/v1/invitations` has always returned. */
+export async function listInvitations(
+  tx: Bun.SQL,
+  tenantId: string,
+  filter: { status?: string; q?: string | null } = {},
+  cursor?: KeysetCursor,
+  limit?: number
+): Promise<{ invitations: InvitationView[]; nextCursor: string | null }> {
+  const page = await listInvitationsPage(tx, tenantId, {
+    status: filter.status ?? null,
+    q: filter.q ?? null,
+    ...(limit === undefined ? {} : { limit }),
+    cursor: cursor ? { direction: "after", cursor } : null
+  });
+
+  return { invitations: page.invitations, nextCursor: page.nextCursor };
 }
 
 /**
@@ -492,6 +619,12 @@ export async function revokeInvitation(
  * than by a read-then-write: two concurrent resends would both read the same
  * count and both pass a JS check, which is the shape that made the login
  * lockout counter non-atomic (#483).
+ *
+ * ADR-0191 amendment 2: a resend renews the expiry of a pending invitation (an
+ * invitation is never moved to `expired`), reviving the roles its creator chose
+ * earlier. The roles are therefore bounded by the RESENDER's tenant-wide
+ * holdings, behind the same report/enforce switch (path `resend_invitation`).
+ * The refusal is an outcome, so its audit row COMMITs.
  */
 export async function resendInvitation(
   tx: Bun.SQL,
@@ -501,6 +634,43 @@ export async function resendInvitation(
   now: Date,
   options: InvitationDeliveryOptions
 ): Promise<ResendInvitationResult> {
+  // At the resend ceiling nothing is renewed (the UPDATE below stays
+  // authoritative), so the bound is not run: report-mode rows then count only
+  // attempts that would otherwise succeed.
+  const policyRows = (await tx`
+    SELECT DISTINCT ip.role_id::text AS role_id
+    FROM awcms_invitations i
+    JOIN awcms_invitation_policies ip
+      ON ip.tenant_id = i.tenant_id AND ip.invitation_id = i.id
+    WHERE i.tenant_id = ${tenantId}
+      AND i.id = ${invitationId}
+      AND i.status = 'pending'
+      AND i.resend_count < ${INVITATION_MAX_RESEND_COUNT}
+  `) as { role_id: string }[];
+
+  if (policyRows.length > 0) {
+    try {
+      await assertRolesWithinGranterBounds(tx, {
+        tenantId,
+        granterTenantUserId: actorTenantUserId,
+        roleIds: policyRows.map((row) => row.role_id),
+        path: "resend_invitation",
+        resourceType: "invitation",
+        resourceId: invitationId,
+        ...(options.correlationId === undefined
+          ? {}
+          : { correlationId: options.correlationId })
+      });
+    } catch (error) {
+      // tx-swallow-ok: raised by application code before any write; no
+      // database error is caught here, so the transaction is still healthy.
+      if (error instanceof RoleNotWithinHoldingsError) {
+        return { outcome: "role_not_within_holdings" };
+      }
+      throw error;
+    }
+  }
+
   const rawToken = generateInviteToken();
   const expiresAt = new Date(
     now.getTime() + options.tokenTtlHours * 60 * 60 * 1000

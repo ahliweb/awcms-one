@@ -10,7 +10,7 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), decided by
 - **Transport:** Server-Sent Events from the existing Bun process
   (`bun ./dist/standalone-entry.mjs`). No second listener, no second port, no
   WebSocket, no Socket.IO, no Node process.
-- **Two admitted topics.** `whatsapp.sender.progress` is first; `inbox.status.progress` is below it.
+- **Five admitted topics.** `whatsapp.sender.progress` is first; `inbox.status.progress`, `push.delivery.progress`, `telegram.delivery.progress` and `email.delivery.progress` follow it. ADR-0178: per-message delivery status is one topic per channel, each a projection of that channel's own outbox.
 - **Topic `whatsapp.sender.progress`:** — the delivery progress of
   one tenant-owned WhatsApp sender, projected from `awcms_whatsapp_messages`.
   - Stream: `GET /api/v1/whatsapp/senders/{id}/progress/stream`
@@ -18,6 +18,26 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), decided by
   - Permission: `whatsapp_delivery.progress.read` (seeded by `sql/360`)
   - Screen: the progress panel on `/admin/channel-accounts/{id}` for a WhatsApp
     sender.
+- **Topic `push.delivery.progress`:** the tenant's push delivery progress,
+  projected from `awcms_push_messages` (Issue #1597, ADR-0178). Counts per
+  status over messages created in the last seven days, each count capped at 1000
+  (`countCap`; equal to the cap means "at least"); per changed message only
+  its id, status and time. Never the subscription, endpoint or token (raw,
+  masked or hashed), recipient, title, body, target path, provider name or id,
+  or error text.
+  - Stream: `GET /api/v1/push/progress/stream` (distinct from the ADR-0075
+    summary stream `GET /api/v1/push/stream`, which stays under
+    `diagnostics.read`)
+  - Snapshot and polling fallback: `GET /api/v1/push/progress`
+  - Permission: `push_delivery.progress.read` (seeded by `sql/495`, which also
+    adds the keyset and counting-window indexes and the two wake-hint triggers
+    on `awcms_push_messages`)
+  - One resource per tenant, no path id; a push message has no business scope,
+    so there is no row filter and every holder sees the tenant's whole queue
+    (as `diagnostics.read` already does) and nothing of another tenant. A
+    wake-hint fires on INSERT and on a STATUS change only; a lease renewal or
+    other bookkeeping update notifies nobody.
+  - No admin screen consumes it yet.
 - **Topic `inbox.status.progress`:** the omnichannel inbox's live work counts
   (open, pending, awaiting a reply, unassigned, SLA breached), projected from
   `awcms_inbox_conversations`. It is a **hint**: per changed conversation only
@@ -40,9 +60,48 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), decided by
   - No admin screen consumes it yet: the inbox screens render server-side and
     poll nothing today.
 - **Not built:** a campaign topic (no campaign entity exists) and
-  cross-channel per-message status. Each is added to
+  per-message status for email and Telegram (ADR-0178). Each is added to
   `src/modules/_shared/realtime-topics.ts` in the change that builds its source
   rows. WebSocket stays outside ADR-0154 (a later ADR admits it).
+- **Topic `telegram.delivery.progress`:** the tenant's Telegram delivery
+  progress, projected from `awcms_telegram_messages` (Issue #1597, ADR-0178: one
+  topic per channel). Counts per status over messages created in the last seven
+  days, each capped at 10,000 (a counter equal to the cap means "at least"; the
+  cost of a tick is bounded by the cap, not by the queue); per changed message only its id, status and time. Never the chat id
+  (raw, ciphertext, hash or mask), binding, recipient, template key or
+  variable, body, provider message id, failure code or error text.
+  - Stream: `GET /api/v1/telegram/progress/stream`
+  - Snapshot and polling fallback: `GET /api/v1/telegram/progress`
+  - Permission: `telegram_delivery.progress.read` (seeded by `sql/520`, which
+    also adds the keyset and counting-window indexes and the two wake-hint
+    triggers on `awcms_telegram_messages`)
+  - One resource per tenant, no path id. A Telegram message has no business
+    scope (no office, branch or scope column; it is addressed to a tenant user
+    through a binding), so there is no row filter: every holder sees the
+    tenant's whole queue, as `messages.read` already does, and nothing of
+    another tenant. A wake-hint fires on INSERT and on a STATUS change only.
+  - No admin screen consumes it yet.
+- **Topic `email.delivery.progress`:** the tenant's email delivery progress,
+  projected from `awcms_email_messages` (Issue #1597, ADR-0178: one topic per
+  channel). Counts per status over messages created in the last seven days, each
+  capped at 10,000 (a counter equal to the cap means "at least"; the cost of a
+  tick is bounded by the cap, not by the queue); per changed message only its id,
+  status and time. Never the recipient address (raw, masked or hashed), subject,
+  template key or variable, sender, business scope, provider name or message id,
+  category, correlation id or error text.
+  - Stream: `GET /api/v1/email/progress/stream`
+  - Snapshot and polling fallback: `GET /api/v1/email/progress`
+  - Permission: `email.progress.read` (seeded by `sql/590`, which also adds the
+    keyset and counting-window indexes and the two wake-hint triggers on
+    `awcms_email_messages`), separate from `email.message.read`
+  - One resource per tenant, no path id. A message may carry a business scope
+    (`sql/346`), but `email.message.read` does not confine rows by it and this
+    topic shows strictly less (counts, id, status, time), so there is no row
+    filter: a holder sees the tenant's whole queue as counts, and nothing of
+    another tenant. Confining rows to a caller's business scopes, as
+    `whatsapp.sender.progress` does, is an open decision (module README). A
+    wake-hint fires on INSERT and on a STATUS change only.
+  - No admin screen consumes it yet.
 - **Cross-instance wake-up hint (built, `sql/418`):** see
   [Cross-instance wake-up](#cross-instance-wake-up) below. It shortens the wait
   before a stream's next tick; it is never a source of truth.
@@ -53,17 +112,17 @@ closed or backgrounded tab receives nothing (use Web Push for that, ADR-0074).
 
 ## Behaviour an operator can rely on
 
-| Property                | Value / rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Re-authorization        | Every 5 s (the tick). A permission removed mid-stream, or an expired session, ends the stream with `authorization-revoked` on the next tick, and writes a `realtime_stream.revoked` audit row (severity `warning`). Where a topic's visibility is a set of rows (`inbox.status.progress`), a business-scope change does not end the stream and takes effect on the next tick: swapping to another scope narrows the frames to it, but removing the caller's LAST scope ends their confinement, so a tenant-wide role then sees the whole tenant (the conversation-list rule). To cut access, revoke the permission or role, which ends the stream. |
-| Origin                  | A present `Origin` that is not the request's own origin or `APP_URL`'s origin is refused with `403 ORIGIN_REFUSED` before any work. Applies to `push/stream` too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Not visible = not found | An unknown, malformed, cross-tenant or hidden sender id answers `404` and opens no stream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Cursor and resume       | Every data event has `id: <cursor>` (a `(updated_at, id)` keyset position computed by PostgreSQL). `EventSource` sends it back as `Last-Event-ID`. A malformed, foreign or purged cursor, or more than 50 changes at once, gives `snapshot-required` and the client re-reads the snapshot.                                                                                                                                                                                                                                                                                                                                                         |
-| Lifetime                | 10 minutes, then `stream-expired`; the browser reconnects with its cursor and loses nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Heartbeat               | A `: hb` comment after 15 s without a frame.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Database refusal        | The stream ends with `stream-error`; the client backs off with jitter. There is no per-connection retry loop.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Caps                    | Per actor, per tenant and per instance; over a cap the answer is `429 STREAM_CAPACITY_REACHED` with `Retry-After: 30`, never a queued stream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Slow consumers          | A client whose unflushed bytes stay above the threshold for the grace period is sent `slow-consumer` and its connection is dropped. While it is behind, no frame is written and no read is made.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+_Columns:_ Property — Value / rule
+
+- **Re-authorization:** Every 5 s (the tick). A permission removed mid-stream, or an expired session, ends the stream with `authorization-revoked` on the next tick, and writes a `realtime_stream.revoked` audit row (severity `warning`). Where a topic's visibility is a set of rows (`inbox.status.progress`), a business-scope change does not end the stream and takes effect on the next tick: swapping to another scope narrows the frames to it, but removing the caller's LAST scope ends their confinement, so a tenant-wide role then sees the whole tenant (the conversation-list rule). To cut access, revoke the permission or role, which ends the stream.
+- **Origin:** A present `Origin` that is not the request's own origin or `APP_URL`'s origin is refused with `403 ORIGIN_REFUSED` before any work. Applies to `push/stream` too.
+- **Not visible = not found:** An unknown, malformed, cross-tenant or hidden sender id answers `404` and opens no stream.
+- **Cursor and resume:** Every data event has `id: <cursor>` (a `(updated_at, id)` keyset position computed by PostgreSQL). `EventSource` sends it back as `Last-Event-ID`. A malformed, foreign or purged cursor, or more than 50 changes at once, gives `snapshot-required` and the client re-reads the snapshot.
+- **Lifetime:** 10 minutes, then `stream-expired`; the browser reconnects with its cursor and loses nothing.
+- **Heartbeat:** A `: hb` comment after 15 s without a frame.
+- **Database refusal:** The stream ends with `stream-error`; the client backs off with jitter. There is no per-connection retry loop.
+- **Caps:** Per actor, per tenant and per instance; over a cap the answer is `429 STREAM_CAPACITY_REACHED` with `Retry-After: 30`, never a queued stream.
+- **Slow consumers:** A client whose unflushed bytes stay above the threshold for the grace period is sent `slow-consumer` and its connection is dropped. While it is behind, no frame is written and no read is made.
 
 ### The limit of the change list
 

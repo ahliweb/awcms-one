@@ -21,45 +21,57 @@ describe("validateCreateNewsMediaUploadSessionInput (Issue #634)", () => {
       value: {
         mimeType: "image/jpeg",
         byteSize: 1024,
+        visibility: "public",
         originalFilename: null,
         altText: null,
-        caption: null,
-        visibility: "public"
+        caption: null
       }
     });
   });
 
-  test("visibility (Issue #268): defaults to public when omitted", () => {
-    const result = validateCreateNewsMediaUploadSessionInput(
-      { mimeType: "image/jpeg", byteSize: 1024 },
-      ALLOWED,
-      MAX_BYTES
-    );
-    expect(result.valid && result.value.visibility).toBe("public");
-  });
+  describe("visibility (ADR-0186 section 4)", () => {
+    const base = { mimeType: "image/png", byteSize: 100 };
+    const visibilityOf = (body: Record<string, unknown>) => {
+      const result = validateCreateNewsMediaUploadSessionInput(
+        { ...base, ...body },
+        ALLOWED,
+        MAX_BYTES
+      );
 
-  test("visibility (Issue #268): accepts an explicit private", () => {
-    const result = validateCreateNewsMediaUploadSessionInput(
-      { mimeType: "image/jpeg", byteSize: 1024, visibility: "private" },
-      ALLOWED,
-      MAX_BYTES
-    );
-    expect(result.valid && result.value.visibility).toBe("private");
-  });
+      return result.valid ? result.value.visibility : result;
+    };
 
-  test("visibility (Issue #268): rejects an unknown value", () => {
-    const result = validateCreateNewsMediaUploadSessionInput(
-      { mimeType: "image/jpeg", byteSize: 1024, visibility: "hidden" },
-      ALLOWED,
-      MAX_BYTES
-    );
-    expect(result.valid).toBe(false);
-    expect(!result.valid && result.errors).toEqual([
-      {
-        field: "visibility",
-        message: 'visibility must be "public" or "private".'
+    test("absent or null is public: a client written before the ADR keeps its behaviour", () => {
+      expect(visibilityOf({})).toBe("public");
+      expect(visibilityOf({ visibility: null })).toBe("public");
+      expect(visibilityOf({ visibility: undefined })).toBe("public");
+    });
+
+    test("the two classes are accepted exactly as spelt", () => {
+      expect(visibilityOf({ visibility: "public" })).toBe("public");
+      expect(visibilityOf({ visibility: "private" })).toBe("private");
+    });
+
+    test("anything else is a 400, never coerced to public (a typo must not make a public object)", () => {
+      for (const bad of [
+        "Private",
+        " private",
+        "PRIVATE",
+        "internal",
+        "",
+        true,
+        1,
+        ["private"],
+        { v: "private" }
+      ]) {
+        const result = visibilityOf({ visibility: bad });
+
+        expect(result, JSON.stringify(bad)).toMatchObject({
+          valid: false,
+          errors: [{ field: "visibility" }]
+        });
       }
-    ]);
+    });
   });
 
   test("normalizes mimeType casing/whitespace", () => {

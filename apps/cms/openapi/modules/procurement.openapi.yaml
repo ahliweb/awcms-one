@@ -136,6 +136,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/suppliers/{id}:
     get:
       operationId: procurementSupplierGet
@@ -233,6 +235,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: procurementSupplierDelete
       tags:
@@ -285,6 +289,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/suppliers/{id}/restore:
     post:
       operationId: procurementSupplierRestore
@@ -329,6 +335,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/suppliers/{id}/identifiers:
     get:
       operationId: procurementSupplierIdentifiersList
@@ -383,6 +391,12 @@ paths:
         (`sensitive` for tax/business identifiers, `confidential` otherwise). The add is IDEMPOTENT, so re-adding a value the supplier already holds returns the same `201` uniform acknowledgement (type, label, maskedValue, classification; no id, no timestamp) as a fresh add
         (and audits nothing), so a caller without `suppliers.reveal` cannot use this operation as a value-equality oracle.
         Audited with the identifier type and classification, never the value.
+        EVERY identifier type is PROTECTED at rest (ADR-0182, release N of the four-release migration), stored as AES-256-GCM
+        ciphertext plus a keyed hash beside the mask (and, during the migration, still beside the
+        plaintext and the legacy hash). It needs the procurement key rings (`PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS`
+        and `PROCUREMENT_IDENTIFIER_HASH_KEYS`); without them the add is refused with `503
+        IDENTIFIER_PROTECTION_UNCONFIGURED` (answered before the supplier is read, so the same for
+        every supplier, type and value, with no plaintext fallback).
       parameters:
         - name: id
           in: path
@@ -421,6 +435,16 @@ paths:
                     type: object
         "409":
           description: SUPPLIER_DELETED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description:
+            "`IDENTIFIER_PROTECTION_UNCONFIGURED`: the procurement identifier key rings are missing, malformed
+            or overlapping. Nothing is stored."
           content:
             application/json:
               schema:
@@ -475,6 +499,8 @@ paths:
                   meta:
                     type: object
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/suppliers/{id}/identifiers/{identifierId}/reveal:
     post:
       operationId: procurementSupplierIdentifierReveal
@@ -485,7 +511,11 @@ paths:
         "Gated by `procurement.suppliers.reveal` (HIGH-RISK) — NOT implied by `suppliers.read`
         or `.update`. The ONLY operation that returns an identifier value. Writes a warning-severity audit
         row naming the identifier (never the value) in the same transaction, and the response is `Cache-Control:
-        no-store`. POST so no cache or proxy treats it as a replayable read."
+        no-store`. POST so no cache or proxy treats it as a replayable read. Without the procurement key
+        rings (`PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS`, `PROCUREMENT_IDENTIFIER_HASH_KEYS`) it answers
+        `503 IDENTIFIER_PROTECTION_UNCONFIGURED` before any lookup (ADR-0182, Issue #1704): the same answer for a
+        supplier or identifier that does not exist, and never a plaintext fallback. Release N still reads the
+        value from the legacy column; the read switch to the ciphertext is release N+2."
       parameters:
         - name: id
           in: path
@@ -522,6 +552,16 @@ paths:
                     $ref: "#/components/schemas/ProcurementRevealedIdentifier"
                   meta:
                     type: object
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description:
+            "`IDENTIFIER_PROTECTION_UNCONFIGURED`: the procurement identifier key rings are missing, malformed
+            or overlapping. Nothing is disclosed and no reveal is audited."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "404": *id002
   /api/v1/procurement/documents:
     get:
@@ -657,6 +697,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/documents/reconciliation:
     get:
       operationId: procurementDocumentsReconcile
@@ -667,8 +709,10 @@ paths:
         Gated by `procurement.documents.reconcile`. Read-only. Proves per (document, line,
         operation) that the ledger recorded exactly the documented movements — number, type, location,
         quantity and source identity — and that no ledger row carries a procurement source identity without
-        a document line behind it. `?documentId=` scopes it to one document. The scan is the proof and
-        is not bounded; the discrepancy list is (200).
+        a document line behind it. The scan is bounded by finalisation date,
+        `from`/`to` (UTC calendar dates, both inclusive) default to the last 31 days and may span at
+        most 92 days; a wider or inverted range is a 400 VALIDATION_ERROR. `?documentId=` scopes it to
+        one document and, without a range, is not bounded by date. The discrepancy list is capped (200).
       parameters:
         - name: documentId
           in: query
@@ -676,10 +720,28 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: from
+          in: query
+          required: false
+          description: First finalisation day, inclusive. Defaults to 30 days before `to` (31 days in all).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Last finalisation day, inclusive. Defaults to today (UTC).
+          schema:
+            type: string
+            format: date
         - *id001
       responses:
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: VALIDATION_ERROR, a malformed `documentId`, `from` or `to`, `from` after `to`, or a range over 92 days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -795,6 +857,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/documents/{id}/submit:
     post:
       operationId: procurementDocumentSubmit
@@ -847,6 +911,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/documents/{id}/finalise:
     post:
       operationId: procurementDocumentFinalise
@@ -923,6 +989,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/documents/{id}/cancel:
     post:
       operationId: procurementDocumentCancel
@@ -977,6 +1045,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/documents/{id}/reversal:
     post:
       operationId: procurementDocumentReverse
@@ -1058,6 +1128,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "404": *id002
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/policy:
     get:
       operationId: procurementPolicyGet
@@ -1145,6 +1217,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/reports/suppliers:
     get:
       operationId: procurementReportSuppliers
@@ -1696,6 +1770,17 @@ components:
           type: boolean
         unlinkedLedgerMovements:
           type: integer
+        range:
+          nullable: true
+          description: The finalisation-date range scanned (inclusive, UTC); null for a single-document lookup without a range.
+          type: object
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
     ProcurementSupplierActivity:
       type: object
       properties:

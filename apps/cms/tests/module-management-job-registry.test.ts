@@ -96,6 +96,7 @@ describe("fetchModuleJobs", () => {
         "bun run blog:publish:scheduled",
         "bun run booking:holds:expire",
         "bun run booking:reminders:dispatch",
+        "bun run channel-accounts:oauth-state:sweep",
         "bun run channel-accounts:secrets:rekey",
         "bun run comments:retention",
         // Issue #114 (awcms-one epic #33): the campaign claim/page/finalize drain.
@@ -128,9 +129,17 @@ describe("fetchModuleJobs", () => {
         "bun run config:validate",
         // Issue #1165 (ADR-0159): escalations and staff notices of crm_follow_up.
         "bun run crm-follow-up:dispatch",
+        "bun run crm-follow-up:retention:purge",
+        "bun run crm-leads:contacts:rekey",
+        "bun run crm-leads:funnel:refresh",
+        "bun run crm-leads:retention:sweep",
         "bun run data-lifecycle:archive-purge",
+        "bun run data-lifecycle:retained-profile-anonymization:run",
+        "bun run data-lifecycle:retention-anonymization:propose",
         "bun run domain-events:deliveries:purge",
         "bun run domain-events:dispatch",
+        "bun run domain-events:dispatch-email",
+        "bun run domain-events:events:purge",
         "bun run email:dispatch",
         "bun run email:provider:health",
         "bun run email:queue:purge",
@@ -147,6 +156,7 @@ describe("fetchModuleJobs", () => {
         "bun run idn-regions:activate",
         "bun run idn-regions:import",
         "bun run idn-regions:rollback",
+        "bun run inventory:balances:reconcile",
         "bun run logs:audit:purge",
         "bun run news-media:reconcile",
         "bun run omes:repository-progress:poll",
@@ -157,12 +167,18 @@ describe("fetchModuleJobs", () => {
         "bun run push:dispatch",
         "bun run push:queue:purge",
         "bun run reporting:exports:dispatch",
+        // Issue #1969: expired export artifacts and their run rows.
+        "bun run reporting:exports:purge",
         "bun run reporting:projections:refresh",
         "bun run site-search:reconcile",
         "bun run social-publishing:dispatch",
         "bun run social-publishing:retention:purge",
+        "bun run social-publishing:token-exchange",
+        "bun run social-publishing:token-refresh",
         "bun run sync:objects:dispatch",
         "bun run sync:objects:purge",
+        // Issue #1695: retention of the two PII sync tables.
+        "bun run sync:retention:purge",
         "bun run telegram:chat:rekey",
         "bun run telegram:dispatch",
         "bun run telegram:queue:purge",
@@ -171,7 +187,8 @@ describe("fetchModuleJobs", () => {
         "bun run whatsapp:dispatch",
         "bun run whatsapp:meta:preflight",
         "bun run whatsapp:queue:purge",
-        "bun run workflow:escalations:dispatch"
+        "bun run workflow:escalations:dispatch",
+        "bun run workflow:purge"
       ].sort()
     );
   });

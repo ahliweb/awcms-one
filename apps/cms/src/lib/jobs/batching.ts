@@ -41,12 +41,34 @@
  * file's own doc comment.
  */
 
+import { log } from "../logging/logger";
+
 export type TenantRow = { id: string };
 
-/** Every batched job iterates only `active` tenants — mirrors every existing script's own `SELECT id FROM awcms_tenants WHERE status = 'active'`. `awcms_tenants` itself has no RLS (it is the root table, not tenant-scoped data), so this plain query is safe on any client. */
+/** Dispatch and expiry jobs iterate only `active` tenants (retention jobs use `fetchRetentionTenants`, Issue #1939) — mirrors every existing script's own `SELECT id FROM awcms_tenants WHERE status = 'active'`. `awcms_tenants` itself has no RLS (it is the root table, not tenant-scoped data), so this plain query is safe on any client. */
 export async function fetchActiveTenants(sql: Bun.SQL): Promise<TenantRow[]> {
   return (await sql`
     SELECT id FROM awcms_tenants WHERE status = 'active'
+  `) as TenantRow[];
+}
+
+/**
+ * Every tenant, whatever its `status` (Issue #1939). The set a RETENTION job
+ * must walk: the owner's retention policy (epic #1397) has no tenant-status
+ * exception, and a suspended or inactive tenant still holds personal data that
+ * ages past its window exactly like an active tenant's. A job that walked only
+ * \`fetchActiveTenants\` kept that data forever for the tenants nobody was
+ * looking at. Scope is bounded by each job's own retention predicate and legal
+ * hold guard, not by tenant status; offboarding and tenant deletion remain a
+ * separate path. Dispatch, expiry and reconciliation jobs keep
+ * \`fetchActiveTenants\`: there is nothing to deliver for a tenant that is off.
+ * \`awcms_tenants\` has no RLS, so a plain read is safe on any client.
+ */
+export async function fetchRetentionTenants(
+  sql: Bun.SQL
+): Promise<TenantRow[]> {
+  return (await sql`
+    SELECT id FROM awcms_tenants ORDER BY id
   `) as TenantRow[];
 }
 
@@ -115,7 +137,17 @@ export async function runBoundedBatches<TResult extends BatchPassResult>(
 }
 
 export type TenantBatchOutcome<TResult extends BatchPassResult> =
-  BoundedBatchOutcome<TResult>;
+  BoundedBatchOutcome<TResult> & {
+    /** Set only when this tenant's pass THREW (issue #1598). The error CLASS only — never the message (it can carry PII/SQL fragments). */
+    failed?: { errorClass: string };
+  };
+
+/** One tenant whose pass threw. `errorClass` is the constructor name only (no message, no stack). */
+export type TenantBatchFailure = { tenantId: string; errorClass: string };
+
+export function errorClassOf(error: unknown): string {
+  return error instanceof Error ? error.constructor.name : typeof error;
+}
 
 export type IterateTenantsOptions = BoundedBatchOptions & {
   tenants?: TenantRow[];
@@ -140,10 +172,13 @@ export async function iterateTenantsInBatches<TResult extends BatchPassResult>(
   tenants: TenantRow[];
   totalCount: number;
   perTenant: Map<string, TenantBatchOutcome<TResult>>;
+  /** Tenants whose pass threw (issue #1598). Non-empty means the run is NOT a success: callers must surface it (job status `partial` => non-zero exit). */
+  failedTenants: TenantBatchFailure[];
   aborted: boolean;
 }> {
   const tenants = options.tenants ?? (await fetchActiveTenants(sql));
   const perTenant = new Map<string, TenantBatchOutcome<TResult>>();
+  const failedTenants: TenantBatchFailure[] = [];
   let totalCount = 0;
   let aborted = false;
 
@@ -153,10 +188,33 @@ export async function iterateTenantsInBatches<TResult extends BatchPassResult>(
       break;
     }
 
-    const outcome = await runBoundedBatches(
-      () => runPassForTenant(tenant.id),
-      options
-    );
+    let outcome: TenantBatchOutcome<TResult>;
+
+    try {
+      outcome = await runBoundedBatches(
+        () => runPassForTenant(tenant.id),
+        options
+      );
+    } catch (error) {
+      // Issue #1598: one tenant's infrastructure error must not skip every
+      // later tenant. Record the class only and carry on; the caller reports
+      // the failure so the run is never a false success.
+      const errorClass = errorClassOf(error);
+
+      failedTenants.push({ tenantId: tenant.id, errorClass });
+      log("error", "jobs.tenant_pass_failed", {
+        tenantId: tenant.id,
+        errorClass
+      });
+      perTenant.set(tenant.id, {
+        passes: [],
+        totalCount: 0,
+        hitPassLimit: false,
+        aborted: false,
+        failed: { errorClass }
+      });
+      continue;
+    }
 
     perTenant.set(tenant.id, outcome);
     totalCount += outcome.totalCount;
@@ -167,5 +225,5 @@ export async function iterateTenantsInBatches<TResult extends BatchPassResult>(
     }
   }
 
-  return { tenants, totalCount, perTenant, aborted };
+  return { tenants, totalCount, perTenant, failedTenants, aborted };
 }

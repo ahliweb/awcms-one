@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:74bda7e472d4d7aec9b4c3d8fde91eec2bf9b3ae5e4555917711b2d57235676b -->
+<!-- i18n-source-hash: sha256:a632bbaa42263a598fc53c6274397e32c55e2eff91b81d2ab6e7306e5d51982c -->
 
 # media_library
 
@@ -141,20 +141,32 @@ peramban sungguhan adalah spec Playwright
 `tests/e2e/media-upload-compression.e2e.ts`, yang membutuhkan server dengan
 `NEWS_MEDIA_R2_ENABLED=true` dan dilewati bila tidak ada.
 
+## Masa berlaku URL unggah
+
+URL unggah yang ditandatangani berlaku untuk satu kunci objek dan satu tipe konten, dan tetap sah sampai TTL-nya habis. URL itu tidak sekali pakai: pemegangnya dapat mengirim objek lagi selama jendela itu, termasuk setelah langkah finalize memverifikasi objek. Finalize memeriksa byte satu kali, pada saat ia berjalan.
+
+- `NEWS_MEDIA_R2_PRESIGNED_UPLOAD_TTL_SECONDS` (bawaan 300) menentukan jendelanya, di bawah batas atas `NEWS_MEDIA_R2_MAX_PRESIGNED_UPLOAD_TTL_SECONDS` (bawaan dan maksimum 3600).
+- Biarkan TTL rendah. 300 detik cukup untuk satu unggahan interaktif; naikkan hanya untuk klien yang benar-benar butuh lebih lama, dan tetap jauh di bawah batas atas.
+- Jendela dibatasi oleh TTL dan oleh izin membuka sesi unggah; kunci objek berawalan tenant, sehingga tidak melintasi tenant.
+- Sebuah job lanjutan akan memeriksa ulang objek yang baru diverifikasi terhadap checksum yang tercatat saat verifikasi. Job itu bukan bagian dari bagian ini.
+
 ## Layout
 
 ```
 media-library/
-  module.ts                                  # descriptor: system, provides media_library, 11 permissions, reconcile job
+  module.ts                                  # descriptor: system, provides media_library, 12 permissions, reconcile job
   domain/
-    media-permissions.ts                     # MEDIA_PERMISSIONS (9) + MEDIA_ENFORCEMENT_PERMISSIONS (2)
+    media-permissions.ts                     # MEDIA_PERMISSIONS (10) + MEDIA_ENFORCEMENT_PERMISSIONS (2)
     media-r2-config.ts                        # NEWS_MEDIA_R2_* config (names kept), separation-from-sync-storage checks
     managed-media-readiness.ts               # evaluateManagedMediaReadiness (media half of preset readiness)
     media-mime-sniffer.ts | media-svg-safety.ts | media-object-key.ts | media-finalize-decision.ts
     media-upload-session-validation.ts | media-reconciliation-categorization.ts
+    media-registry-retention.ts              # MEDIA_REGISTRY_RETENTION_DAYS (180), the purge batch limit
   application/
     media-object-directory.ts                # registry data layer (internal symbols kept: fetchNewsMediaObjectById, ...)
     media-finalize-upload-session.ts | media-r2-verification.ts | media-reconciliation.ts
+    media-registry-purge.ts                  # purgeMediaRegistryForAllTenants (Issue #1819, step of news-media:reconcile)
+    media-registry-tombstones.ts             # isObjectKeyPurgedWithinGrace: the R2 step's 30-day question
     media-library-port-adapter.ts            # mediaLibraryPortAdapter (imports ONLY media_library)
     media-library-tenant-state.ts            # markManagedMediaEnforced (only writer) + isManagedMediaEnforcedForTenant
     enable-managed-media-enforcement.ts      # sanctioned enforcement-enable entry point (readiness-gated + audited)
@@ -164,12 +176,18 @@ media-library/
 
 ## Migrations
 
-| Migration | What                                                                                                                                     |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `052`     | Repoint permission ownership `news_portal.media.*` → `media_library.media.*` (INSERT → repoint role grants → DELETE; order load-bearing) |
-| `053`     | `awcms_media_library_tenant_state` (RLS ENABLE+FORCE + tenant_isolation) + backfill from `awcms_news_portal_tenant_state`                |
-| `054`     | `media_library.enforcement.{read,enable}` permission catalog rows                                                                        |
-| `087`     | REVOKE `media_library.media.{attach,detach}` — grants first, then catalog rows (ADR-0056 §A)                                             |
+| Migration | What                                                                                                                                                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `052`     | Repoint permission ownership `news_portal.media.*` → `media_library.media.*` (INSERT → repoint role grants → DELETE; order load-bearing)                                                                                      |
+| `053`     | `awcms_media_library_tenant_state` (RLS ENABLE+FORCE + tenant_isolation) + backfill from `awcms_news_portal_tenant_state`                                                                                                     |
+| `054`     | `media_library.enforcement.{read,enable}` permission catalog rows                                                                                                                                                             |
+| `087`     | REVOKE `media_library.media.{attach,detach}` — grants first, then catalog rows (ADR-0056 §A)                                                                                                                                  |
+| `870`     | Retensi 180 hari baris ter-soft-delete yang tak dirujuk (Issue #1819): dua fungsi rujukan, indeks kolom rujukan, UPDATE worker dipersempit, guard status, lantai DELETE, tombstone purge (jendela byte 30 hari)               |
+| `890`     | Kelas `visibility`, `public_url` boleh null dan diikat ke kelas oleh satu CHECK, indeks parsial privat (Isu #1745, ADR-0186). IDENTIK BYTE dengan `880` hilir (sha256 `d45f7131...7116`)                                      |
+| `891`     | Baris katalog izin `media_library.media.download` (cakupan tenant, tanpa backfill, seperti `sql/152`). IDENTIK BYTE dengan `881` hilir (sha256 `94a2dafa...45fb`)                                                             |
+| `892`     | Trigger `visibility` set-sekali (semua role), `CHECK (visibility = 'public' OR status <> 'attached')`, deskripsi katalog `891` diluruskan ke ADR-0186. PRASYARAT untuk DB hilir: tak boleh ada baris `private` DAN `attached` |
+| `893`     | Cek-ulang dispatch sosial (`awcms_social_source_media_state`, `sql/386`) menjawab `MEDIA_UNAVAILABLE` untuk objek non-publik; `GRANT SELECT (visibility)` ke pemiliknya                                                       |
+| `920`     | Guard status worker kini juga mengikat UMUR sesi unggah: hanya baris berumur lebih dari satu jam yang boleh di-fail-kan (Issue #1841)                                                                                         |
 
 Registry/upload/homepage/ad-placement tables (`041`–`045`) were created before
 the inversion and are unchanged.
@@ -204,6 +222,111 @@ here would mean two processes with different ideas of what is safe to remove.
 Accepted, stated cost: a window where the R2 object outlives its registry row,
 closed by the next reconciliation tick, which sees a key with no row and treats
 it as an orphan-in-R2.
+
+**`purge` menghormati legal hold (Issue #2107).** Endpoint menanyakan guard legal hold untuk `media_library.news_media_objects` di transaksi yang sama dengan penghapusan, setelah lock retensi tenant mode shared. Hold aktif (bercakupan descriptor itu atau tenant-wide) dijawab `409 LEGAL_HOLD_ACTIVE`, tidak ada yang dihapus, dan penolakan diaudit pada `warning` tanpa kunci objek; penolakan tidak disimpan untuk replay idempoten. Tidak ada panggilan penyimpanan, sehingga byte objek tidak tersentuh dalam kedua kasus.
+
+**Retensi: baris mengikuti objeknya, kecuali 180 hari setelah soft delete (Issue #1691 dan #1819, keputusan pemilik 6 dan 7 Des 2026).**
+`awcms_news_media_objects`, termasuk metadata hak cipta (`credit_line`,
+`source_name`, `rights_notes`, `original_filename`), tidak punya jam sendiri
+selama objeknya hidup: baris yang tidak pernah dihapus tidak pernah di-purge
+berdasarkan umur. Sebuah baris keluar lewat tiga jalan: `news-media:reconcile`
+menghapus permanen unggahan yang tidak pernah selesai (`failed`) setelah melewati
+TTL-nya; administrator mem-purge SATU objek ter-soft-delete (`media.purge`, ditolak
+selama penempatan iklan memegangnya); dan **purge retensi** (Issue #1819) menghapus
+permanen baris yang di-soft-delete (`media.delete`) lebih dari **180 hari** lalu,
+menurut jam database, dan tidak lagi dirujuk apa pun. Purge `generic` berbasis umur
+akan menghapus media hidup yang terlampir, jadi deskriptor
+(`media_library.news_media_objects`, `delegated`) menunjuk
+`purgeMediaRegistryForAllTenants`, satu langkah `news-media:reconcile`.
+
+- **Di mana berjalan.** Langkah pertama `news-media:reconcile`, sebelum rekonsiliasi
+  R2, dan tidak bergantung pada `NEWS_MEDIA_R2_ENABLED` (langkah murni database).
+  Satu cutoff (`now() - 180 hari`, jam database) diambil per tenant dan dipakai
+  bersama oleh pemindaian dokumen dan setiap putaran hapus, sehingga baris yang
+  melewati 180 hari saat pemindaian berjalan tidak dapat dihapus putaran
+  berikutnya (ia belum pernah dipindai). Putaran terbatas per tenant (200 baris,
+  `deleted_at` tertua dulu); batch dipilih di SQL dari baris yang AKAN dihapus,
+  jadi baris yang dirujuk tak pernah memakai slot dan tidak ada yang kelaparan.
+  Antrean melewati batas putaran mengakhiri job `partial`; run berikutnya
+  melanjutkan. Langkah ini punya anggaran waktu sendiri (5 menit) dan batas waktu
+  per pernyataan (pemindaian 120 dtk, putaran 30 dtk): anggaran habis mengakhiri
+  langkah `partial` dan rekonsiliasi R2 tetap berjalan. Pemindaian dokumen hanya
+  berjalan untuk tenant yang punya baris eligible tanpa rujukan kolom uuid, sekali
+  per run (tenant yang semua baris eligible-nya ditahan dokumen dipindai lagi
+  malam berikutnya: biayanya dibatasi timeout, tidak dihilangkan). `--dry-run`
+  memberi hitungan persis, menghormati legal hold, dan melapor dengan kunci
+  telemetri sendiri (`registryWouldPurge`).
+- **"Dirujuk" punya satu definisi**, di dua fungsi database (`sql/870`):
+  `awcms_media_object_has_column_reference` (kolom uuid: penempatan iklan, tulisan
+  dan halaman blog, logo institusi, pengaturan seo, profil situs, publikasi sosial,
+  STATUS APA PUN) dan `awcms_media_registry_document_referenced_ids` (id media yang
+  disebut di dalam dokumen jsonb: isi tulisan dan halaman blog, seksi beranda,
+  pengaturan blog, versi konfigurasi tema, status apa pun, kunci apa pun). Rujukan
+  menahan baris tanpa batas waktu: itu jawaban fail-closed.
+  `tests/media-registry-reference-catalogue.test.ts` memerah bila migrasi menambah
+  kolom uuid berbau rujukan media yang tidak dibaca fungsi itu. Baris `awcms_blog_ads`
+  lama yang `image_url`-nya sama dengan `public_url` baris itu juga menahannya;
+  indeks parsial `sql/870` pada kolom rujukan membuat tiap kandidat menjadi satu
+  probe indeks. **Sengaja tidak diperiksa:** revisi tulisan (riwayat, ukurannya
+  tak terbatas: memulihkan revisi lama yang menunjuk id yang sudah di-purge
+  ditolak saat tulis di mode terkelola, `422 NEWS_MEDIA_REFERENCE_INVALID`,
+  persis seperti untuk objek ter-soft-delete mana pun, jadi tak ada yang rusak
+  diam-diam) dan sesi pratinjau tema (singkat). Iklan lama yang merujuk objek
+  dengan selain `public_url` persis tidak dicocokkan. Fungsi dokumen menyebut
+  `awcms_blog_ads`: migrasi yang memensiunkan tabel itu harus mengganti fungsinya
+  dalam berkas yang sama.
+- **Byte** tidak disentuh di sini (ADR-0006), dan tidak diserahkan pada aturan
+  orphan-in-R2 saja: aturan itu menghitung umur objek dari `lastModified`-nya
+  sendiri, dan objek yang barisnya baru di-purge lebih tua dari masa tenggang
+  mana pun, sehingga langkah R2 pada run yang sama akan langsung menghapusnya.
+  Karena itu purge menulis **tombstone** (`awcms_news_media_purge_tombstones`:
+  kunci objek dan saat purge) dalam pernyataan YANG SAMA dengan penghapusan baris,
+  dan langkah R2 menolak menghapus kunci yang di-purge kurang dari **30 hari**
+  lalu (`MEDIA_PURGED_BYTES_GRACE_DAYS`, jam database). Sesudahnya aturan
+  orphan-in-R2 yang ada menghapusnya. Job yang sama menyapu tombstone lebih tua
+  dari 30 hari (deskriptor `media_library.news_media_purge_tombstones`,
+  delegated). Backup database yang dipulihkan dalam 30 hari sesudah purge
+  menemukan objeknya; yang dipulihkan lebih lambat mengembalikan baris tanpa
+  byte, itulah harga purge yang dinyatakan. `media.purge` manual satu objek tidak
+  menulis tombstone (tidak berubah: byte-nya mengikuti aturan orphan).
+- **Legal hold.** Hold aktif pada `media_library.news_media_objects`, atau satu
+  tenant penuh, melewati tenant itu, dry-run termasuk; hold pada
+  `media_library.news_media_purge_tombstones` menghentikan sapuan tombstone
+  (`LegalHoldGuardPort`). Tenant yang purge-nya
+  melempar dihitung dan disebut namanya; yang lain tetap berjalan.
+- **Lantainya di database, bukan hanya di job** (`sql/870`, di-pin dan di-probe
+  `security:readiness`). `awcms_worker` hanya boleh menghapus baris bila ia
+  ter-soft-delete 180 hari dan tidak ada kolom uuid yang merujuknya (kebijakan
+  RESTRICTIVE pada `deleted_at`), atau unggahan `failed` yang tidak ter-soft-delete.
+  UPDATE-nya dipersempit ke `status` dan `updated_at`, jadi ia tak dapat menggeser
+  `deleted_at`, dan trigger guard hanya membolehkan `status` pindah dari
+  `pending_upload`/`uploaded` ke `failed` pada baris yang dibuat LEBIH DARI SATU JAM
+  lalu (`sql/920`, Issue #1841: waktu terlama sebuah unggahan presigned bisa
+  berjalan), sehingga objek hidup atau sesi unggah yang sedang berjalan tak dapat
+  dijadikan kasus kedua. `NEWS_MEDIA_R2_PENDING_TTL_MINUTES` karena itu dibaca
+  paling sedikit 65 menit (`effectivePendingTtlMinutes`: satu jam ditambah lima
+  menit selisih jam). Tabel tombstone punya lantai sendiri: worker hanya boleh menghapus
+  tombstone 30 hari setelah `purged_at`, hanya boleh menyisipkan kunci dan tenant
+  (tak dapat memberinya tanggal), dan tak dapat meng-UPDATE. Pemeriksaan jsonb hanya milik job: pemindaian per baris atas setiap
+  isi tulisan membuat DELETE berlantai tak terpakai. `media.purge` administrator dan
+  `awcms_app` tidak terikat lantai.
+- **Tidak ada legal hold di lantai database (Issue #1841, LOW-9, hanya dicatat).**
+  Lantai mengenal umur dan rujukan, bukan hold: hold dihormati job
+  (`LegalHoldGuardPort`), bukan kebijakan DELETE `awcms_worker`. Ini konsisten
+  dengan lantai saudara (`sql/610`); worker terkompromi dibatasi lantai, bukan hold.
+- **"Dirujuk" diperiksa dari dua sisi** (Issue #1841): heuristik nama pada
+  `tests/media-registry-reference-catalogue.test.ts` (diperluas ke `image`, `logo`,
+  `hero`, `attachment`, ...) dan `tests/media-reference-callers-gate.test.ts`, yang
+  menemukan setiap berkas pemanggil `isMediaReferenceSafe`/`resolveMediaReferences`
+  dan menuntutnya menyebut di mana id disimpan, di tempat yang dibaca fungsi purge.
+- **Keputusan terbuka.** Jendelanya tetap 180 hari (konstanta, bukan pengaturan:
+  memperpendek butuh migrasi, memperpanjang adalah keputusan lain). Baris yang
+  objeknya masih dipakai konten selamanya disimpan selamanya. Perencana dry-run
+  `data_lifecycle` menghitung hanya menurut `deleted_at` sehingga menghitung
+  berlebih baris yang ditahan rujukan.
+
+`tests/media-objects-retention.test.ts` memerah bila muncul `DELETE` keempat pada
+tabel itu atau jalur TTL dan manual mendapat predikat umur saja.
 
 `awcms_news_portal_ad_placements.media_object_id` is a hard NOT NULL FK here, so
 purging a still-referenced object answers `409 MEDIA_OBJECT_REFERENCED`. That
@@ -275,6 +398,40 @@ celah:
   may be absent, unverified, or the very thing the operator came to remove.
   Rendering them shows a policy-violating image one more time, to the person
   removing it.
+
+### Objek privat di layar ini (ADR-0186 irisan S4)
+
+- **Kolom visibilitas** (`Publik` / `Privat`) pada setiap baris, sebagai teks di
+  samping warna pil, dengan label tabel bertumpuk untuk tata letak sempit. Kelas
+  baris yang sudah ada tetap ditampilkan walau deployment ini tidak dapat
+  melayani media privat.
+- **Tidak ada yang bisa disalin.** Baris privat tidak punya `publicUrl`, dan
+  halaman tidak mencetak URL maupun nama bucket untuk baris MANA PUN, sehingga
+  tidak ada kontrol salin-URL yang perlu disembunyikan. Penghitung "Tidak bisa
+  dirujuk secara publik" memakai `isNewsMediaObjectSafeForPublicReference`,
+  sehingga objek privat ikut dihitung.
+- **Aksi Unduh** pada baris privat yang hidup dan `verified`. Ia hanya dirender
+  bila pemanggil memegang `media_library.media.download` (diputuskan oleh
+  chokepoint, `can(...)`, seperti setiap flag lain di layar) DAN deployment punya
+  bucket privat yang siap (`evaluatePrivateMediaReadiness`). Ia petunjuk, bukan
+  gerbang: endpoint pencetak yang memutuskan, dan penolakan (403, 404, 409, 429, 503) diungkapkan sebagai penolakan lewat satu kalimat tetap yang diterjemahkan
+  server per kategori. Separuh browser (`src/lib/ui/media-download-client.ts`)
+  mencetak tautan, mengikutinya hanya bila `https:`, memakainya sekali pada
+  anchor sekali-pakai (diklik dan dilepas dalam tick yang sama; tanda tangan
+  menetapkan `Content-Disposition: attachment`) dan tidak pernah menuliskannya ke
+  halaman, penyimpanan, pesan, atau konsol. Panggilan ini **tanpa
+  `Idempotency-Key`** (tidak mengubah state resource; pengulangan mencetak
+  tautan baru, seperti dinyatakan operasi OpenAPI endpoint). Pemanggil yang satu-
+  satunya aksinya Unduh tetap mendapat kolom Aksi.
+- **Pilihan visibilitas unggah** di samping input berkas, hanya bila media privat
+  siap. Defaultnya Publik, menyatakan bahwa pilihan tidak dapat diubah, dan 503
+  `MEDIA_PRIVATE_UNAVAILABLE` dari server diungkapkan (diterjemahkan) sebagai
+  "bukan untuk diulang". Selain nilai persis `private` dikirim sebagai `public`.
+- **i18n.** Setiap string baru ada di `locales/en.po` dan `id.po`; pesan klien
+  sampai ke skrip sebagai atribut `data-msg-*` (skrip klien tidak dapat
+  menerjemahkan).
+- **Tidak dibangun di sini:** filter visibilitas pada daftar, dan "salin tautan"
+  per baris untuk objek publik (halaman ini tidak pernah punya).
 
 ## Not ported to this base (deferred, additive)
 
@@ -515,3 +672,222 @@ yang cuma membetulkan salah ketik pada kredit, akan ikut mensyaratkan
 `media.adjudicate_rights`. `<select>` rights-verification itu sendiri
 di-disable untuk pemanggil yang tidak punya `adjudicate_rights`, jadi tidak
 ada yang diundang mengubah keputusan yang akan ditolak endpoint.
+
+## Objek privat ([ADR-0186](../../../docs/adr/0186-private-media-objects-are-a-visibility-class-of-the-registry-served-only-by-a-bounded-presigned-get-under-a-separate-download-permission.id.md), Isu #1745) — irisan S1, S2, S3 dan S4
+
+Registri punya dua kelas objek, dipilih saat baris dibuat dan **tidak pernah
+berubah** (trigger `sql/892` menolak setiap perubahan `visibility`, untuk semua
+role): `public` (dilayani di `publicUrl`) dan `private` (tanpa URL apa pun di
+baris; byte tinggal di bucket privat terpisah).
+
+Yang dikirim S1, dan yang tidak:
+
+- **Dikirim:** `sql/890`-`892`; `visibility` pada `NewsMediaObjectView`;
+  `publicUrl` kini `string | null`, sehingga setiap konsumen yang membacanya dari
+  baris registri adalah keputusan saat kompilasi;
+  `isNewsMediaObjectSafeForPublicReference` menerima `{ status, visibility }`
+  baris dan hanya benar untuk objek **publik** berstatus aman. Port
+  (`resolveMediaReferences`), `isMediaReferenceSafe`, gerbang tulis penempatan
+  iklan dan seksi beranda, kueri render iklan, dan impor iklan lama semuanya
+  melewatinya, sehingga objek privat tidak pernah menjadi rujukan publik.
+  `GET /api/v1/media/objects/list` melaporkan `visibility` dan `publicUrl` yang
+  boleh null; kontrak resolver publik yang beku tidak berubah (objek privat
+  tidak pernah sampai ke sana). `security:readiness` mem-pin kolom, tiga CHECK,
+  dan trigger secara persis, dan memprobenya dalam transaksi yang di-rollback.
+- **Berikutnya:** sesi unggah dengan `visibility`, reconcile dan purge lintas dua
+  bucket (S3, di bawah); lencana dan aksi unduh `/admin/media` (S4, di bagian
+  `/admin/media` di atas).
+
+### Irisan S2 — tautan unduh
+
+`POST /api/v1/media/objects/{id}/download-url` (`src/pages/api/v1/media/objects/
+[id]/download-url.ts`) mencetak presigned GET berumur pendek untuk objek
+**privat** di bawah `media_library.media.download` (kunci `media.*` kesepuluh;
+HIGH-RISK; tidak ada kredensial mesin yang dapat melakukannya, karena `download`
+tidak ada di kedua himpunan tempat mesin boleh bertindak). Body `{ "ttlSeconds"?:
+integer }`; respons `{ url, expiresAt, ttlSeconds }` dengan `Cache-Control:
+no-store`. Respons ini adalah **tautan pembawa**: siapa pun yang memegang `url`
+dapat membaca objek sampai tautannya habis, dan tidak dapat dicabut.
+
+- **Urutan.** Otorisasi (`defineTenantRoute`, tolak-bawaan) -> dua rate limit ->
+  kesiapan -> pencarian kelayakan -> baris audit dalam transaksi YANG SAMA ->
+  commit -> **baru kemudian** menandatangani (`presignDownloadUrl`, HMAC lokal).
+  Jadi tautan tanpa baris audit tidak mungkin ada; baris audit tanpa tautan yang
+  terkirim mungkin (audit-berlebih, disengaja). Handler tidak pernah
+  menandatangani: ia menyerahkan rencana ke pembungkus lewat `WeakMap` berkunci
+  respons placeholder miliknya sendiri.
+- **TTL.** `NEWS_MEDIA_R2_PRESIGNED_DOWNLOAD_TTL_SECONDS` (bawaan 300) di bawah
+  batas atas `NEWS_MEDIA_R2_MAX_PRESIGNED_DOWNLOAD_TTL_SECONDS` (bawaan 900).
+  Permintaan di atas batas diturunkan ke batas dan ditandai `clamped` di baris
+  audit; kosong, nol, negatif, pecahan, atau bukan angka memakai bawaan. Keduanya
+  bukan error, jadi respons menyatakan TTL yang benar-benar diberikan.
+  900 dtk juga batas atas MUTLAK di kode
+  (`NEWS_MEDIA_R2_HARD_MAX_PRESIGNED_DOWNLOAD_TTL_SECONDS`): variabel lingkungan
+  hanya dapat menurunkannya (batas efektif `min(env, 900)`); `config:validate`
+  menolak nilai di atas 900 dan `security:readiness` melaporkannya (critical).
+  `isPresignedDownloadTtlTooLong` adalah peringatan bila bawaan di atas batas
+  efektif (endpoint tetap menahannya di bawah batas).
+- **Rate limit** (keputusan pemilik 3): 30 per menit per principal dan tenant, 10
+  per menit per objek, lewat `checkSharedRateLimit`. Berjalan sesudah otorisasi
+  (principal baru diketahui saat itu, sehingga tak ada kunci yang berupa nilai
+  pilihan pemanggil) dan sebelum pencarian (429 sama untuk id nyata dan id tak ada).
+  Bila Redis terkonfigurasi tetapi tak terjangkau, limiter menghitung dalam-proses
+  (`onBackendError: "local"`) alih-alih gagal-terbuka (audit MEDIUM-2); per
+  instance, jadi hingga N kali batas dengan N replika sampai Redis pulih.
+  Pemanggil lain tetap memakai default gagal-terbuka. Bucket per-objek dipakai bersama semua principal tenant, jadi satu pemegang dapat menghabiskan 10 per menit sebuah objek bagi yang lain sampai menit itu berakhir; itu keputusan pemilik 3, dicatat di sini (audit LOW-2), tidak diubah.
+- **Satu jawaban untuk "tidak".** Tidak ada, milik tenant lain, soft-deleted,
+  objek privat yang belum `verified`, dan baris privat yang tercatat di bucket
+  selain yang dikonfigurasi, semuanya dijawab 404 yang sama dengan isi yang sama.
+  Objek PUBLIK yang `verified` atau `attached` dijawab 409 `MEDIA_NOT_PRIVATE` (objek publik berstatus lain dijawab 404 yang sama). Pemanggil tanpa `media.download`
+  mendapat 403 biasa sebelum objek apa pun dicari, sehingga penolakan sama untuk id
+  yang ada maupun yang tidak.
+- **Bucket privat (gagal-tertutup).** `NEWS_MEDIA_R2_PRIVATE_BUCKET`,
+  `NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID` dan `NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY`
+  (ditambah `NEWS_MEDIA_R2_ACCOUNT_ID` bersama), dengan blok media R2 aktif.
+  `evaluatePrivateMediaReadiness` menolak (endpoint menjawab 503
+  `MEDIA_PRIVATE_UNAVAILABLE` untuk setiap id, tidak pernah tautan, tidak pernah
+  kembali ke bucket publik) bila ada yang hilang, bila bucket privat sama dengan
+  bucket publik atau `R2_BUCKET` milik `sync-storage`, atau bila pasangan kunci
+  privat sama dengan pasangan publik atau milik `sync-storage`. Kredensial hanya
+  dibaca oleh `resolveNewsMediaR2PrivateConfig` (`media-r2-config.ts`) dan hanya
+  dibandingkan oleh `private-media-readiness.ts`; tidak ada job yang mengimpor
+  keduanya (job tunggal yang memegang pasangan itu sejak irisan S3 membacanya
+  di berkasnya sendiri, di bawah), dan allow-list memberikannya hanya kepada job
+  itu. NAMA bucket adalah pengaturan biasa
+  (`media-r2-public-config.ts`), jadi perbandingan bucket dapat tinggal di
+  `media-r2-separation.ts` tanpa menyerahkan rahasia ke job.
+- **Yang ditandatangani.** `method: GET` terhadap bucket privat, MIME tersimpan
+  sebagai `response-content-type`, dan `response-content-disposition: attachment`
+  yang ditetapkan server; keduanya bagian dari tanda tangan.
+- **Yang tidak pernah disimpan.** URL, tanda tangannya, kunci objek, bucket, dan
+  nama berkas tidak pernah masuk ke baris audit, baris log, atau penyimpanan
+  idempotensi. Endpoint tidak menerima `Idempotency-Key`: pengulangan mencetak
+  tautan baru dan menulis baris audit baru (`media.download_url.minted`: id objek,
+  TTL yang diberikan, `clamped`, `actorKind`).
+- **`security:readiness`.** `checkPrivateMediaConfigCoherent` lulus bila tak ada
+  variabel privat yang diset (media privat sekadar tidak tersedia) dan gagal pada
+  keadaan setengah jalan: sebagian terkonfigurasi, bucket dipakai bersama,
+  pasangan kunci dipakai bersama (`critical`), bawaan TTL unduh di atas batas
+  (`warning`).
+
+**Metadata objek privat (diterima, Konteks ADR-0186).**
+`GET /api/v1/media/objects/list` (gerbang `media.read`) juga mendaftar objek
+privat dan mengembalikan `objectKey`, `originalFilename`, `checksumSha256`,
+`altText` dan `caption`, tidak pernah URL atau byte. Pemegang `media.read` jadi
+tidak terkunci dari metadata objek privat. Ini batas yang diterima ADR-0186; dicatat
+di sini, tidak diubah, untuk audit keamanan S2.
+
+**Langkah operator (tidak terlihat oleh cek kesiapan).**
+
+1. Buat bucket R2 terpisah **tanpa domain publik, tanpa alamat r2.dev, dan tanpa
+   aturan cache Cloudflare** di depannya.
+2. Buat token API R2 yang dibatasi ke bucket itu saja (Object Read untuk irisan
+   ini; S3 butuh Object Read, Write **dan Delete**, plus listing) dan taruh
+   pasangan kuncinya di kedua variabel `NEWS_MEDIA_R2_PRIVATE_*` pada proses web
+   **dan** pada `news-media:reconcile` (allow-list env job memberikannya hanya
+   kepada job itu; lihat irisan S3).
+3. Jalankan `bun run security:readiness` dan pastikan `private media (ADR-0186)
+configuration is coherent` lulus.
+
+**Keputusan terbuka (pilihan gagal-tertutup yang diambil, bukan ditanyakan).**
+`ttlSeconds` dikembalikan di samping `url` dan `expiresAt` (kerangka ADR memuat
+dua field; prosanya menyebut respons menyatakan TTL yang diberikan). Baris privat
+yang tercatat di bucket selain bucket privat terkonfigurasi ditolak dengan 404
+seragam, bukan ditandatangani.
+
+### Irisan S3 — sesi unggah dan siklus hidup dua bucket
+
+`POST /api/v1/media/news-images/upload-sessions` menerima `visibility: "public" |
+"private"` opsional (tidak ada atau `null` berarti `public`, sehingga setiap klien
+yang ditulis sebelum ADR-0186 berperilaku seperti semula; nilai lain, termasuk
+`Private`, adalah 400 dan tidak pernah dipaksa menjadi publik). Kelas dipilih di
+sini dan tidak pernah berubah (`sql/892`). Tidak ada migrasi baru: `sql/890`-`893`
+memuat semua yang dibutuhkan S3.
+
+- **Pembuatan privat.** Baris ditulis dengan **nama bucket privat** dan **tanpa
+  `public_url`**, dan PUT presigned ditandatangani dengan **pasangan kunci
+  privat** untuk bucket privat. URL basis publik tidak pernah dipakai pada kunci
+  privat dan pasangan publik tidak pernah menandatanganinya. Deployment tanpa
+  bucket privat yang siap (`evaluatePrivateMediaReadiness`: variabel hilang,
+  bucket sama dengan bucket publik atau `sync-storage`, pasangan kunci dipakai
+  bersama) menjawab **503 `MEDIA_PRIVATE_UNAVAILABLE`** dan tidak menulis apa
+  pun; ia tidak pernah kembali ke bucket publik. Penolakan itu DITAHAN sampai
+  otorisasi menjawab, sehingga pemanggil tanpa `media.create` mendapat 403 biasa
+  dan tidak tahu apa-apa tentang deployment. Respons dan baris audit pembuatan
+  membawa `visibility` (tidak pernah URL). Pembuatan belum punya
+  `Idempotency-Key` (percobaan ulang membuat baris `pending_upload` kedua yang
+  dikedaluwarsakan job rekonsiliasi); "visibility ikut sidik jari permintaan" di
+  ADR karena itu tidak punya sidik jari untuk diikuti.
+- **Finalize mengikuti kelas saat baris dibuat.** `finalizeNewsMediaUploadSession`
+  memverifikasi baris privat (HEAD, GET terbatas, sniff MIME, checksum) lewat
+  **klien privat** dan baris publik lewat klien publik. Baris privat ditolak 503
+  SEBELUM klaim bila bucket privat tidak tersedia atau baris tercatat di bucket
+  selain bucket privat terkonfigurasi, sehingga sesi tetap `pending_upload` dan
+  dapat dicoba ulang; bila konfigurasi privat hilang di antara klaim dan
+  pembacaan, klaim dikembalikan dan jawabannya 503 yang sama. Kunci privat tidak
+  pernah dibaca lewat klien publik.
+- **Tidak pernah rujukan publik.** Objek privat yang sudah difinalisasi berstatus
+  `verified`, tanpa URL, tidak dapat `attached` (`sql/892`), dan dilaporkan
+  `unresolved` oleh resolver (S1).
+- **Reconcile mengikuti bucket (`news-media:reconcile`).** Job kini menjalankan
+  satu putaran per bucket, masing-masing dengan klien sendiri: baris publik
+  terhadap bucket publik, baris privat terhadap bucket privat dengan klien privat
+  (`reconcileBucket` di `media-reconciliation.ts`). Unggahan pending kedaluwarsa
+  dan yatim dihapus lewat klien bucket tempat keduanya didaftar. Tiap bucket
+  dikategorikan terhadap daftarnya SENDIRI (baris privat yang objeknya hanya ada
+  di bucket publik adalah orphan-in-DB, bukan sehat). Objek yang tampil di bawah
+  kunci yang dinamai baris bucket lain tidak pernah yatim (arah konservatif).
+  Gangguan satu bucket (`r2ListFailed`) tidak menghentikan putaran bucket lain.
+  Bucket privat hanya dijangkau bila job memegangnya:
+  `resolvePrivateMediaJobStorage` (`private-media-job-storage.ts`) mensyaratkan
+  blok aktif, keempat pengaturan, bucket privat berbeda dari bucket publik dan
+  dari bucket `sync-storage` (hanya nama, nama bukan rahasia), dan pasangan kunci
+  berbeda dari pasangan publik. Bila tidak, baris privat
+  **dilewati dan dihitung** (`privateRowsSkipped`, dicetak, dan masuk
+  `itemCounts` job), tidak ada yang didaftar di bucket privat, dan klien publik
+  tidak pernah menghapus atas namanya. Baris privat yang tercatat di bucket
+  selain bucket privat terkonfigurasi dilewati dengan cara yang sama.
+- **Purge.** Purge registri (#1819) menghapus baris dan memberi tombstone pada
+  kunci objek (tak bergantung bucket, kunci uuid); ia tidak pernah memanggil R2.
+  Byte baris privat yang di-purge karena itu menjadi yatim di bucket PRIVAT,
+  ditahan 30 hari sejak purge oleh tombstone, lalu dihapus oleh klien privat.
+  Tanpa penyimpanan privat yang diberikan ke job, byte itu dibiarkan.
+- **Kredensial dan lingkungan job.** `news-media:reconcile` adalah SATU-SATUNYA job
+  yang diberi `NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY`
+  (dipindah dari `WEB_ONLY` ke `JOB_SCOPED` pada irisan ini, seperti diumumkan
+  S2). Job membacanya di `private-media-job-storage.ts`, yang hanya diimpor oleh
+  `application/private-reconcile-storage.ts` (dan itu hanya oleh skrip job:
+  fungsi yang membangun klien privat dari pasangan dan bucket privat, sehingga
+  pertukaran dengan pasangan publik adalah tes yang gagal) dan yang tidak
+  menyebut variabel kredensial `sync-storage`: job karena itu tidak menerima
+  `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` dan tidak dapat mengulang
+  perbandingan PASANGAN kunci dengan `sync-storage`. Perbandingan itu tetap milik
+  proses web dan `security:readiness`; perbandingan NAMA bucket dilakukan di job. `blog:publish:scheduled` dan job lain
+  tetap tidak menerima kredensial privat (`tests/jobs-env-scoped-reach.test.ts`,
+  kedua arah; `tests/media-private-download-route.test.ts` mem-pin ketiga
+  pembaca dan satu-satunya pengimpor).
+- **Worker tidak dapat mengubah kelas.** `awcms_worker` hanya punya `UPDATE
+(status, updated_at)`, sehingga tidak dapat menulis `visibility`; suite
+  integrasi membuktikannya sebagai login sungguhan.
+
+**Keputusan terbuka (pilihan gagal-tertutup yang diambil, bukan ditanyakan).**
+(1) Cek milik job sendiri tidak membandingkan pasangan kunci dengan pasangan
+`sync-storage` (itu akan menuntut dua secret lagi diberikan ke job); nama bucket
+dibandingkan; dijelaskan di atas. (2)
+Baris privat yang tercatat di bucket lain dilewati, bukan direkonsiliasi, jadi
+bucket privat yang diganti nama membiarkan baris lama alih-alih mendaftar atau
+menghapus di tempat yang salah; operator yang mengganti nama bucket harus
+mengarahkan ulang atau membuat ulang baris itu. (3) Putaran publik tidak berubah
+untuk baris publik yang `bucket_name`-nya berbeda dari bucket publik terkonfigurasi
+(seperti sebelum S3).
+
+**Identik byte (terverifikasi).** `sql/890` dan `sql/891` adalah salinan
+byte-per-byte berkas hilir (hanya nama berkas yang berbeda): `cmp` bersih, sha256
+`d45f7131712ca7cdd137e8bcc8d42fb68bf097453120d3aa2858426cdfda7116` dan
+`94a2dafac7a36d936e79d8b5e86b23394026454d9252b95a0c0130f235b245fb`, di-pin oleh
+`tests/media-private-visibility.test.ts` karena runner migrasi membandingkan
+checksum (baris ledger yang di-rename dengan berkas berbeda = `Checksum
+mismatch`). Koreksi masuk ke `892` atau lebih baru, tidak pernah di tempat.
+Berkas hilir juga membuat `idx_awcms_news_media_objects_tenant_private`;
+`security:readiness` mem-pin-nya. Cek-ulang sosial (`sql/893`) kini menolak objek
+non-publik, sehingga menjadi pertahanan berlapis di belakang port.

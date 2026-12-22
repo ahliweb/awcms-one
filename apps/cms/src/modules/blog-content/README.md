@@ -36,6 +36,8 @@ Seven tables exactly as in the issue #537 doc §Database Tables, all tenant-scop
 
 There is no explicit `GRANT` to `awcms_app` in migration 026 — migration 013 already installed `ALTER DEFAULT PRIVILEGES`, which automatically grants any new table created by the owner role (reused by migration 025 for the same reason).
 
+**Same-tenant references (Issue #1640 phase 2, `sql/780`-`sql/782`).** Every reference between these tables (`post_terms.post_id`/`term_id`, `post_institutions.post_id`/`institution_id`, `terms.parent_id`, `pages.parent_page_id`, `menu_items.menu_id`/`parent_item_id`, `ad_placements.ad_id`) has a composite twin `(tenant_id, col) -> parent (tenant_id, id)`, so the database refuses a row that names another tenant's post, term, page, menu, ad or institution even though RLS is bypassed (admin connection) or the application path forgot the tenant check. The parents carry `UNIQUE (tenant_id, id)`. The keys were added `NOT VALID` and then validated, the old single-column keys stay for one release, and no new index was needed. `tests/integration/tenant-scoped-composite-fk-phase2.integration.test.ts` pins each key.
+
 ## Presentation tables (migration `029_awcms_blog_content_presentation_schema.sql`, Issue #542)
 
 Eight schema additions, all tenant-scoped RLS FORCE like migration 026, per the issue #542 doc §Important Scope Control (it does not rebuild the base media library/tenant/RBAC/audit/theme engine):
@@ -132,6 +134,7 @@ Just as Issue 10.1 added `restore`/`purge` and the sync object queue added `retr
 - Every status transition (submit-review/publish/schedule/archive) is validated via `isValidStatusTransition` (Issue #537) before the mutation — an invalid transition → `409 INVALID_STATUS_TRANSITION`.
 - `canPurgePost(status, deletedAt)` (new in `post-status.ts`) — purge is only allowed for a post that is already `archived` or already soft-deleted; anything else → `409 PURGE_NOT_ALLOWED`.
 - `canRestorePost(deletedAt)` — restore is only for a post that is currently soft-deleted; anything else → `404`.
+- **Legal hold (Issue #2107, #2127).** `POST .../posts|pages|institutions/{id}/purge` consult the legal-hold guard in the same transaction as the delete, after the tenant's shared retention lock, and answer `409 LEGAL_HOLD_ACTIVE` (nothing deleted, refusal audited at `warning`, not stored for idempotent replay) while a hold applies. Each asks its own registered descriptor: `blog_content.blog_institutions`, `blog_content.blog_posts`, `blog_content.blog_pages` (`domain/blog-lifecycle-keys.ts`; posts and pages are `delegated` descriptors with no scheduled sweep, registered by #2127), so a hold can be scoped to any one of them or cover the tenant. See `docs/awcms/data-lifecycle.md`.
 
 ### HTML sanitisation
 
@@ -612,18 +615,22 @@ Fields: `defaultLocale`/`defaultVisibility`/`postsPerPage`/`seoDefaultTitle`/`se
 **What EXISTS in this repo: one screen, `/admin/blog`** (`src/pages/admin/blog.astro`,
 ADR-0051) — a post lifecycle console: a filtered list (title search, status)
 with page-numbered pagination, per-row publish/schedule/archive/soft-delete/
-restore/purge/submit-review actions, a revisions panel (`?post=<id>`) with restore, and a
-new-draft form. Eleven permissions are exercised from there; gated by
-`tests/admin-blog-page-contract.test.ts`.
+restore/purge/submit-review actions, a revisions panel (`?post=<id>`) with restore, a
+new-draft form, and an edit form (`?edit=<id>`). Eleven permissions are exercised from
+there; gated by `tests/admin-blog-page-contract.test.ts`.
 
-Three things are DELIBERATELY absent from that screen, and the differences matter:
+**The body in the edit form.** The block editor reads and writes `body_portable_text`
+(ADR-0100). A post the backfill has not converted opens with its `content_json.blocks`
+converted on the fly, and the first save stores the result as the canonical body
+(Issue #2216). If the blocks cannot be converted, the form shows a notice instead of
+the editor, and saving the other fields leaves the body alone. To repair such a post,
+send `PATCH /api/v1/blog/posts/{id}` with the whole corrected `contentJson` and no
+`bodyPortableText`; the editor then opens it.
 
-- **A body/content editor.** Writing a post body means a rich-text/Markdown surface
-  plus SEO fields, terms, and featured media — that is an editor, not a corner of a
-  list. `posts.update` is still exercised through "submit for review".
-- **`posts.export`.** Declared in the descriptor and seeded by `sql/036`, and **there
-  is not a single endpoint that enforces it**. A screen cannot exercise a
-  permission without a surface; its button would send a request that 404s.
+Two things are DELIBERATELY absent from that screen, and the differences matter:
+
+- **`posts.export`.** Seeded by `sql/036`, then revoked by `sql/089` (ADR-0058): no
+  endpoint ever performed an export, so there is nothing for a screen to offer.
 - **`search.read`.** The endpoint exists, but the admin list already has its own
   search (`ILIKE` on the title, which tolerates an empty query — precisely what
   `websearch_to_tsquery` behind `search.read` rejects). Two search boxes

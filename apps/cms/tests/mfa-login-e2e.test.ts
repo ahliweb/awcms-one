@@ -31,7 +31,7 @@ import { POST as passwordChangePOST } from "../src/pages/api/v1/auth/password/ch
 import { POST as switchPOST } from "../src/pages/api/v1/auth/session/switch";
 import { POST as stepUpPOST } from "../src/pages/api/v1/auth/mfa/step-up";
 import { POST as adminResetPOST } from "../src/pages/api/v1/auth/mfa/admin/reset";
-import { hashPassword } from "../src/lib/auth/password";
+import { hashNewPassword, hashPassword } from "../src/lib/auth/password";
 import { hashSessionToken } from "../src/lib/auth/session-token";
 import {
   base32Decode,
@@ -39,7 +39,7 @@ import {
   generateTotpSecret
 } from "../src/lib/auth/totp";
 import { encryptMfaSecret } from "../src/lib/auth/mfa-secret-crypto";
-import { hashRecoveryCode } from "../src/lib/auth/mfa-recovery-code";
+import { hashLegacyRecoveryCode } from "../src/lib/auth/mfa-recovery-code";
 import { seedDefaultEmailTemplates } from "../src/modules/email/application/email-template-directory";
 import { DEFAULT_EMAIL_TEMPLATES } from "../src/modules/email/domain/email-default-templates";
 import {
@@ -130,12 +130,18 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     for (const k of [
       "AUTH_MFA_ENABLED",
       "AUTH_MFA_SECRET_ENCRYPTION_KEY",
+      "AUTH_MFA_RECOVERY_PEPPER_KEYS",
       "AUTH_MFA_STEPUP_TTL_SEC"
     ]) {
       savedEnv[k] = process.env[k];
     }
     process.env.AUTH_MFA_ENABLED = "true";
     process.env.AUTH_MFA_SECRET_ENCRYPTION_KEY = ENC_KEY.toString("base64");
+    // Issue #1960: enrolment through the routes issues keyed-hash recovery
+    // codes, which needs a pepper ring distinct from the TOTP encryption key.
+    process.env.AUTH_MFA_RECOVERY_PEPPER_KEYS = `k1:${Buffer.from(
+      Array.from({ length: 32 }, (_, index) => (index * 7 + 3) % 256)
+    ).toString("base64")}`;
     process.env.AUTH_MFA_STEPUP_TTL_SEC = "300";
   });
 
@@ -358,6 +364,12 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     expect(verify.body.data.assuranceLevel).toBe("aal2");
     expect(typeof verify.body.data.token).toBe("string");
     expect(verify.cookies.has("awcms_session")).toBe(true);
+
+    // ADR-0168 A2: the grant-completed session records the TOTP that confirmed
+    // the enrolment.
+    expect(
+      await stepUpMethodOf(tenantId, verify.body.data.token as string)
+    ).toEqual({ method: "totp", passkeyId: null });
 
     // A subsequent login now stops at the ordinary MFA challenge (factor exists).
     const login2 = await callRoute(loginPOST, {
@@ -633,7 +645,7 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     expect(current.status).toBe(200);
   });
 
-  test("#1004 M1: wrong passwords count toward the principal lockout, and a locked person is refused", async () => {
+  test("#1004 M1 / #1641: a wrong password charges the session budget, not the login counter; a locked person is refused", async () => {
     const tenantId = await createTenant();
     const user = await seedUser(tenantId);
     const principalId = await principalOf(user.identityId);
@@ -649,7 +661,13 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     const rows = (await sql`
       SELECT failed_login_count FROM awcms_principals WHERE id = ${principalId}
     `) as { failed_login_count: number }[];
-    expect(rows[0]!.failed_login_count).toBe(1);
+    // #1641 option A: the login counter is no longer written by this path.
+    expect(rows[0]!.failed_login_count).toBe(0);
+    const budget = (await sql`
+      SELECT reauth_failed_count FROM awcms_sessions WHERE tenant_id = ${tenantId}
+        AND identity_id = ${user.identityId}
+    `) as { reauth_failed_count: number }[];
+    expect(budget[0]!.reauth_failed_count).toBe(1);
 
     await sql`UPDATE awcms_principals SET locked_until = now() + interval '10 minutes' WHERE id = ${principalId}`;
     const locked = await callRoute(enrollStartPOST, {
@@ -678,9 +696,11 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
         body: { currentPassword: "wrong" }
       });
       last = res.status;
-      if (last === 429) break;
+      if (last === 429 || last === 401) break;
     }
-    expect(last).toBe(429);
+    // #1641: the per-session re-auth budget (default 3) ends the session
+    // (401) before or alongside the route's per-session bucket (429).
+    expect([401, 429]).toContain(last);
   });
 
   test("#1004 H2: a fresh SSO session does not enrol a principal-global factor for a person who works in another tenant", async () => {
@@ -1116,31 +1136,28 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     expect(second.status).toBe(200);
   });
 
-  test("#1035: wrong current passwords count toward the principal lockout", async () => {
-    const prior = process.env.AUTH_LOGIN_MAX_ATTEMPTS;
-    process.env.AUTH_LOGIN_MAX_ATTEMPTS = "3";
-    try {
-      const { tenantB, userB } = await alicePair();
-      const principalId = await principalOf(userB.identityId);
-      const session = await mintSession(tenantB, userB.identityId, "local");
+  test("#1035 / #1641: wrong current passwords spend the session budget and end it; the login counter is untouched", async () => {
+    const { tenantB, userB } = await alicePair();
+    const principalId = await principalOf(userB.identityId);
+    const session = await mintSession(tenantB, userB.identityId, "local");
 
-      for (let i = 0; i < 3; i += 1) {
-        const wrong = await changeCall(tenantB, session, "not the password");
-        expect(wrong.status).toBe(400);
-      }
-      const rows = (await sql`
-        SELECT failed_login_count, locked_until FROM awcms_principals WHERE id = ${principalId}
-      `) as { failed_login_count: number; locked_until: Date | null }[];
-      expect(rows[0]!.failed_login_count).toBe(3);
-      expect(rows[0]!.locked_until).not.toBeNull();
-
-      // Locked: even the right password is refused, and nothing changed.
-      const locked = await changeCall(tenantB, session, PASSWORD);
-      expect(locked.status).toBe(429);
-    } finally {
-      if (prior === undefined) delete process.env.AUTH_LOGIN_MAX_ATTEMPTS;
-      else process.env.AUTH_LOGIN_MAX_ATTEMPTS = prior;
+    for (let i = 0; i < 2; i += 1) {
+      const wrong = await changeCall(tenantB, session, "not the password");
+      expect(wrong.status).toBe(400);
     }
+    // The third spends the default budget of 3: the session is ended.
+    const third = await changeCall(tenantB, session, "not the password");
+    expect(third.status).toBe(401);
+
+    const rows = (await sql`
+      SELECT failed_login_count, locked_until FROM awcms_principals WHERE id = ${principalId}
+    `) as { failed_login_count: number; locked_until: Date | null }[];
+    expect(rows[0]!.failed_login_count).toBe(0);
+    expect(rows[0]!.locked_until).toBeNull();
+
+    // Gone for good: even the right password is refused on that session.
+    const after = await changeCall(tenantB, session, PASSWORD);
+    expect(after.status).toBe(401);
   });
 
   test("#1035: the audit trail records the change and the refusal with no secrets", async () => {
@@ -1214,7 +1231,7 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
       sql,
       tenantB,
       rawToken,
-      NEW_PASSWORD,
+      await hashNewPassword(NEW_PASSWORD),
       new Date()
     );
     expect(reset.outcome).toBe("success");
@@ -1300,6 +1317,66 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     ).toBeNull();
   });
 
+  async function stepUpMethodOf(
+    tenantId: string,
+    token: string
+  ): Promise<{ method: string | null; passkeyId: string | null }> {
+    const rows = (await sql`
+      SELECT stepped_up_method, stepped_up_passkey_id FROM awcms_sessions
+      WHERE tenant_id = ${tenantId} AND token_hash = ${hashSessionToken(token)}
+    `) as {
+      stepped_up_method: string | null;
+      stepped_up_passkey_id: string | null;
+    }[];
+    return {
+      method: rows[0]?.stepped_up_method ?? null,
+      passkeyId: rows[0]?.stepped_up_passkey_id ?? null
+    };
+  }
+
+  test("ADR-0168 A2: a login completed with a RECOVERY CODE mints a session that says so", async () => {
+    const tenantId = await createTenant();
+    const user = await seedUser(tenantId);
+    await seedActiveFactor(user.identityId, generateTotpSecret());
+    await sql`
+      INSERT INTO awcms_principal_mfa_recovery_codes (principal_id, code_hash)
+      VALUES (${await principalOf(user.identityId)}, ${hashLegacyRecoveryCode("LOGINRC1")})
+    `;
+
+    const login = await callRoute(loginPOST, {
+      tenantId,
+      ip: nextIp(),
+      body: { loginIdentifier: user.loginIdentifier, password: PASSWORD }
+    });
+    expect(login.body.error.code).toBe("MFA_REQUIRED");
+
+    const challenge = await callRoute(challengeVerifyPOST, {
+      tenantId,
+      ip: nextIp(),
+      cookies: fakeCookies(),
+      body: {
+        mfaChallengeToken: login.body.error.details.mfaChallengeToken,
+        recoveryCode: "LOGINRC1"
+      }
+    });
+    expect(challenge.status).toBe(200);
+
+    // Not `totp`: the method comes from the branch that matched, so a session a
+    // phishable code opened can be refused by a passkey-required gate later.
+    expect(
+      await stepUpMethodOf(tenantId, challenge.body.data.token as string)
+    ).toEqual({ method: "recovery_code", passkeyId: null });
+
+    // And the audit trail says so too — the factor kind, never the code.
+    const audit = (await sql`
+      SELECT attributes FROM awcms_audit_events
+      WHERE tenant_id = ${tenantId} AND action = 'mfa_challenge_verified'
+    `) as { attributes: Record<string, unknown> }[];
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.attributes.stepUpMethod).toBe("recovery_code");
+    expect(JSON.stringify(audit[0]!.attributes)).not.toContain("LOGINRC1");
+  });
+
   test("F7: login -> MFA -> stale step-up blocks admin action -> step-up -> action succeeds", async () => {
     const tenantId = await createTenant();
     const admin = await seedUser(tenantId);
@@ -1307,14 +1384,11 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     await seedActiveFactor(admin.identityId, secret);
     await grantPermission(tenantId, admin.tenantUserId, "mfa_admin", "reset");
     // Seed a recovery code for step-up (not timestep-bound, avoids collision).
+    // Principal-owned since ADR-0168 A1 (`sql/442`): no factor id.
     const adminPrincipal = await principalOf(admin.identityId);
-    const factorRows = (await sql`
-      SELECT id FROM awcms_principal_mfa_factors
-      WHERE principal_id = ${adminPrincipal}
-    `) as { id: string }[];
     await sql`
-      INSERT INTO awcms_principal_mfa_recovery_codes (principal_id, factor_id, code_hash)
-      VALUES (${adminPrincipal}, ${factorRows[0]!.id}, ${hashRecoveryCode("RECOVERY1")})
+      INSERT INTO awcms_principal_mfa_recovery_codes (principal_id, code_hash)
+      VALUES (${adminPrincipal}, ${hashLegacyRecoveryCode("RECOVER1")})
     `;
 
     // A target user with MFA to be reset.
@@ -1344,6 +1418,12 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
     expect(challenge.status).toBe(200);
     const sessionToken = challenge.body.data.token as string;
 
+    // ADR-0168 A2: the session records that TOTP raised it.
+    expect(await stepUpMethodOf(tenantId, sessionToken)).toEqual({
+      method: "totp",
+      passkeyId: null
+    });
+
     // 3. Age the step-up so it is stale (simulates time passing past the TTL).
     await sql`
       UPDATE awcms_sessions SET stepped_up_at = ${new Date(Date.now() - 3600_000)}
@@ -1365,10 +1445,32 @@ describeOrSkip("MFA login flow (real PostgreSQL, route-level)", () => {
       tenantId,
       ip: nextIp(),
       cookies,
-      body: { recoveryCode: "RECOVERY1" }
+      body: { recoveryCode: "RECOVER1" }
     });
     expect(stepUp.status).toBe(200);
     expect(stepUp.body.data.assuranceLevel).toBe("aal2");
+
+    // ADR-0168 A2: a refresh REPLACES the method with the factor just used. A
+    // phishable recovery code must not extend a TOTP-stamped session while it
+    // keeps claiming TOTP.
+    expect(await stepUpMethodOf(tenantId, sessionToken)).toEqual({
+      method: "recovery_code",
+      passkeyId: null
+    });
+
+    const audits = (await sql`
+      SELECT action, attributes FROM awcms_audit_events
+      WHERE tenant_id = ${tenantId}
+        AND action IN ('mfa_challenge_verified', 'mfa_step_up_succeeded')
+      ORDER BY created_at, action
+    `) as { action: string; attributes: Record<string, unknown> }[];
+    expect(
+      audits.map((row) => [row.action, row.attributes.stepUpMethod])
+    ).toEqual([
+      ["mfa_challenge_verified", "totp"],
+      ["mfa_step_up_succeeded", "recovery_code"]
+    ]);
+    expect(JSON.stringify(audits)).not.toContain("RECOVERY1");
 
     // 6. Admin action now succeeds.
     const reset = await callRoute(adminResetPOST, {

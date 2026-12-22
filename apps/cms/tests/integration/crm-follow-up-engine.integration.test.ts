@@ -40,12 +40,14 @@ import {
   teardownIntegrationDatabase,
   workerRoleActivated
 } from "./harness";
+import { grantTasksReadTenantWide } from "./crm-follow-up-key-grant";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import type { DomainEventForHandler } from "../../src/modules/_shared/domain-event-consumer-contract";
 import { appendDomainEvent } from "../../src/modules/domain-event-runtime/application/append-domain-event";
 import { dispatchDomainEventsForTenant } from "../../src/modules/domain-event-runtime/application/dispatch-domain-events";
 import { buildDomainEventConsumerRegistry } from "../../src/modules/domain-event-runtime/infrastructure/consumer-registry";
 import { createEmailWorkflowNotificationAdapter } from "../../src/modules/email/application/workflow-notification-port-adapter";
+import { createCrmFollowUpDispatchComposition } from "../../scripts/lib/crm-follow-up-dispatch-composition";
 import { DEFAULT_EMAIL_TEMPLATES } from "../../src/modules/email/domain/email-default-templates";
 import {
   runCrmFollowUpDispatch,
@@ -66,6 +68,7 @@ const TENANT_A = "a1165000-0000-4000-8000-00000000000a";
 const TENANT_B = "a1165000-0000-4000-8000-00000000000b";
 const CONSUMER = "crm_follow_up.lead_signals";
 const port = createEmailWorkflowNotificationAdapter();
+const composition = createCrmFollowUpDispatchComposition();
 
 let counter = 0;
 let savedEnabled: string | undefined;
@@ -100,6 +103,10 @@ async function seedUser(tenantId: string, tag: string): Promise<string> {
     VALUES (${tenantId}, ${identity[0]!.id})
     RETURNING id
   `) as { id: string }[];
+
+  // A recipient of a notice can open the task (Issue #1877: the dispatcher
+  // suppresses a notice to someone who cannot).
+  await grantTasksReadTenantWide(sql, tenantId, user[0]!.id);
 
   return user[0]!.id;
 }
@@ -220,7 +227,7 @@ function dispatchEvents(tenantId: string) {
 
 function dispatchNotices(tenantId: string, now: Date) {
   return withTenantOrThrow(worker(), tenantId, (tx) =>
-    runFollowUpDispatchPass(tx, tenantId, port, now)
+    runFollowUpDispatchPass(tx, tenantId, port, composition.contactStop, now)
   );
 }
 
@@ -352,6 +359,7 @@ suite("crm_follow_up engine on the least-privilege roles (#1165)", () => {
       correlationId: null,
       causationId: null,
       producerModule: "crm_leads",
+      eventSequence: "1",
       payload: {
         leadId: lead,
         pipelineId: crypto.randomUUID(),
@@ -833,14 +841,24 @@ suite("crm_follow_up engine on the least-privilege roles (#1165)", () => {
         ),
         "the worker writing a rule"
       );
-      await assertRejected(
-        withTenantOrThrow(
-          getWorkerRoleSql(),
-          TENANT_A,
-          (tx) => tx`DELETE FROM awcms_crm_follow_up_notifications`
-        ),
-        "the worker deleting a notice"
-      );
+      // sql/466: the worker may delete a notification only through a
+      // RESTRICTIVE floor (settled, closed task, older than a year). A pending
+      // or young one is FILTERED, not refused: no error, zero rows, still there.
+      const before = (await getAdminSql()`
+        SELECT count(*)::int AS n FROM awcms_crm_follow_up_notifications
+      `) as { n: number }[];
+      const deleted = (await withTenantOrThrow(
+        getWorkerRoleSql(),
+        TENANT_A,
+        (tx) => tx`DELETE FROM awcms_crm_follow_up_notifications RETURNING id`
+      )) as unknown[];
+      const after = (await getAdminSql()`
+        SELECT count(*)::int AS n FROM awcms_crm_follow_up_notifications
+      `) as { n: number }[];
+
+      expect(before[0]!.n).toBeGreaterThan(0);
+      expect(deleted).toHaveLength(0);
+      expect(after[0]!.n).toBe(before[0]!.n);
     }
   });
 
@@ -933,6 +951,7 @@ suite("crm_follow_up engine on the least-privilege roles (#1165)", () => {
       worker(),
       { dryRun: false },
       port,
+      composition.contactStop,
       () => {
         calls += 1;
         if (calls === 1) throw new Error("injected tenant failure");

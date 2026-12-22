@@ -56,6 +56,8 @@
 
 import { listModules } from "../src/modules";
 import { loadMigrations } from "./lib/migrations";
+import { fileExists, moduleOwnsTable } from "./lib/module-exemption-facts";
+import { validateModuleExemptions } from "./lib/module-exemptions";
 import { deriveTableRlsStates } from "./lib/table-rls-states";
 
 /**
@@ -86,14 +88,24 @@ export const NO_SUBJECT_DATA: readonly { table: string; reason: string }[] = [
       "Issue #117 (ADR-0017 D7). One row per (tenant, day, category): a quantity, a gross sum and the category's own name. A category is a catalogue label, not a person; the same reasoning as `awcms_commerce_sales_daily` covers the figures."
   },
   {
-    table: "awcms_crm_pipeline_stages",
+    table: "awcms_crm_lead_funnel_daily",
     reason:
-      "ADR-0153 / Issue #1166. A stage of a pipeline revision: a tenant-chosen key, name, position and closed category. It describes a step of a process; there is no actor stamp on the row (the revision carries `published_by`) and nothing about a person."
+      "Issue #1681 / `sql/953` (ADR-0194). Aggregate COUNTS of lead transitions per pipeline revision, business-zone day, transition kind and target category: no lead id, no person, no reason, no actor stamp, and no contact or source value; a row is a count of transitions of a pipeline revision on a day, with no link back to a lead. A lead's erasure changes none of its figures (ADR-0153 section 7); the table is rebuilt from the transitions, which answer the subject-data question themselves."
   },
   {
-    table: "awcms_crm_pipeline_transitions",
+    table: "awcms_crm_lead_funnel_state",
     reason:
-      "ADR-0153 / Issue #1166. An allowed edge between two stages of a revision with its closed guard codes. It describes a process rule; there is no actor stamp on the row and nothing about a person."
+      "Issue #1681 / `sql/953`. One row per tenant: the definition version the funnel projection was built under, a watermark and refresh instants. It holds nothing about a person."
+  },
+  {
+    table: "awcms_public_form_challenge_burns",
+    reason:
+      "Issue #1524 / `sql/470`. One row per burned public-form challenge token: the SHA-256 of a provider key, a challenge id and a token, plus two database-clock instants. It is not about a person: no actor stamp, no tenant, no address, and the token itself is never stored (only a one-way hash of a single-use value that expires in minutes)."
+  },
+  {
+    table: "awcms_inbox_sla_summaries",
+    reason:
+      "ADR-0160 K19.12 / Issue #1164. One row per tenant per UTC day with three counts (unassigned breached, recipients, queued): the idempotency key of the daily SLA summary. No actor stamp, no recipient id and no conversation reference; who was told is answered by the e-mail outbox and the audit event."
   },
   {
     table: "awcms_channel_account_health",
@@ -126,6 +138,11 @@ export const NO_SUBJECT_DATA: readonly { table: string; reason: string }[] = [
       "ADR-0126 / Issue #887. A derived read model of stock quantities: tenant, location, an OPAQUE consumer item reference, a unit, a decimal and a threshold. No column can be traced to a person — there is no actor stamp on the row at all (the actor is on the immutable movement that changed it, which is answered by its own descriptor). The one residual risk is the consumer's choice of `item_ref`: ADR-0126 §8 requires it to be an opaque catalogue key, never a person's name or an identifier of one, and the validators bound its alphabet but cannot read its meaning."
   },
   {
+    table: "awcms_inventory_reconciliation_verdicts",
+    reason:
+      "ADR-0126 / Issue #2098 (sql/950). The latest stored result of the sliced stock-ledger reconciliation, one row per (tenant, location): counts, a flag, a clock and at most 25 examples of drifted keys (opaque consumer item reference and two decimals). No actor, no free text and no column that can be traced to a person; it is written only by the job's SECURITY DEFINER functions, which compute every figure from the ledger. The one residual risk is the consumer's choice of `item_ref`, bounded by ADR-0126 section 8 exactly as on the balance row."
+  },
+  {
     table: "awcms_inventory_low_stock_signals",
     reason:
       "ADR-0126 / Issue #887. An append-only log of a balance crossing its low-stock line: tenant, location, opaque item reference, a kind and two decimals. No actor, no free text, nothing about a person — it records what happened to goods. Immutable by trigger, so there is also nothing an erasure could rewrite."
@@ -149,6 +166,11 @@ export const NO_SUBJECT_DATA: readonly { table: string; reason: string }[] = [
     table: "awcms_procurement_document_movements",
     reason:
       "ADR-0128 / Issue #888. Append-only links from a document line to inventory ledger movement ids: tenant, document id, line number, an operation and a movement id. No actor and no free text; the person who posted is on the ledger movement and the document, each with its own descriptor."
+  },
+  {
+    table: "awcms_hr_workforce_group_aggregates",
+    reason:
+      "Issue #1990 / `sql/946`. A derived cache of per-office workforce aggregates of one closed week: the figures after small-group suppression and a digest of the source rows. No person, employment id or actor column; the figures are sums over at least five contributing employees per shown group, and the row is purged by the retention engine."
   },
   {
     table: "awcms_hr_workforce_settings",
@@ -219,6 +241,16 @@ export const NO_SUBJECT_DATA: readonly { table: string; reason: string }[] = [
     table: "awcms_email_worker_categories",
     reason:
       "ADR-0164 (sql/410). The allow-list of e-mail category NAMES an awcms_worker transaction may enqueue, migration-written and read-only for both runtime roles. A category name is a string a module author chose; it identifies no one."
+  },
+  {
+    table: "awcms_workflow_resource_retention",
+    reason:
+      "ADR-0185 (sql/756, Issue #1818). The months a workflow approval of a governed resource type is kept after it completed: a resource type name, a number and the reason for it, global and written only by migrations. It is policy, not an observation about anyone."
+  },
+  {
+    table: "awcms_workflow_purge_tombstones",
+    reason:
+      "ADR-0185 (sql/757, Issue #1818). The record that a workflow instance was destroyed by policy: the resource binding (a business id, not a person), the final status, the completion clock, row counts and a SHA-256 digest over identifiers. It holds no user id, no reason and no free text on purpose, so there is nobody in it to export or erase; if sampling ever finds a resource id that carries a person, the tombstone stores its keyed hash instead (ADR-0185 section 7)."
   },
   {
     table: "awcms_plan_entitlements",
@@ -415,6 +447,35 @@ export function collectTables(): string[] {
   return deriveTableRlsStates(loadMigrations()).map((state) => state.table);
 }
 
+/**
+ * Descriptor-declared `exemptions.noSubjectData` (Issue #1467), validated under
+ * the central ceiling and appended to the central list.
+ */
+export function collectNoSubjectData(tables: readonly string[]): {
+  entries: { table: string; reason: string }[];
+  problems: SubjectCoverageProblem[];
+} {
+  const { valid, problems } = validateModuleExemptions(
+    listModules(),
+    {
+      tables: new Set(tables),
+      centralNoSubject: new Set(NO_SUBJECT_DATA.map((entry) => entry.table)),
+      centralSubjectLedger: new Set(TABLES_PREDATING_THE_SUBJECT_RULE),
+      moduleOwnsTable,
+      fileExists
+    },
+    "noSubjectData"
+  );
+
+  return {
+    entries: [...NO_SUBJECT_DATA, ...valid.noSubjectData],
+    problems: problems.map((problem) => ({
+      table: problem.module,
+      message: problem.message
+    }))
+  };
+}
+
 export function collectSubjectDescribedTables(): string[] {
   return listModules().flatMap((module) =>
     (module.subjectData ?? []).map((descriptor) => descriptor.tableName)
@@ -424,17 +485,20 @@ export function collectSubjectDescribedTables(): string[] {
 function main(): void {
   const tables = collectTables();
   const described = collectSubjectDescribedTables();
+  const refused = collectNoSubjectData(tables);
   const problems = findSubjectCoverageProblems({
     tables,
     described,
-    noSubjectData: NO_SUBJECT_DATA,
+    noSubjectData: refused.entries,
     ledger: TABLES_PREDATING_THE_SUBJECT_RULE
   });
+
+  problems.push(...refused.problems);
 
   if (problems.length === 0) {
     console.log(
       `subject-data:coverage:check OK — ${tables.length} tabel: ` +
-        `${described.length} berdeskriptor, ${NO_SUBJECT_DATA.length} ditolak ` +
+        `${described.length} berdeskriptor, ${refused.entries.length} ditolak ` +
         `beralasan, ${TABLES_PREDATING_THE_SUBJECT_RULE.length} masih berutang.`
     );
     return;

@@ -181,6 +181,11 @@ export const hrWorkforceModule = defineModule({
         "awcms.workflow.instance.cancelled"
       ],
       eventVersions: ["1.0"],
+      // The handler enqueues the requester's outcome e-mail through the workflow
+      // notification adapter, which hashes the recipient under the keyed ring
+      // (ADR-0179): this consumer runs in `domain-events:dispatch-email`, the one
+      // dispatcher that holds it (Issue #1869).
+      requiresEmailRing: true,
       handle: async (tx, event, ctx) => {
         // The aggregate id is only an instance id for a workflow-instance event;
         // anything else is skipped quietly.
@@ -524,6 +529,47 @@ export const hrWorkforceModule = defineModule({
         "Included in ordinary full-database backup/restore. A restore brings back verdicts that already aged out of the live table; the next purge run removes them again. No coordinate is in any backup, by construction (ADR-0138 section 1).",
       executionMode: "generic"
     },
+    // Issue #1990: the closed-week aggregate cache. A DERIVED table (figures
+    // after small-group suppression, no person), so a short, real purge is
+    // right: a row has no value once stale, and the next read recomputes it.
+    {
+      key: "hr_workforce.group_aggregates",
+      tableName: "awcms_hr_workforce_group_aggregates",
+      ownerModuleKey: HR_WORKFORCE_MODULE_KEY,
+      scope: "tenant",
+      cursorColumn: "computed_at",
+      retentionClass: "system_event",
+      retentionMinDays: 30,
+      retentionMaxDays: 365,
+      defaultRetentionDays: 90,
+      partition: {
+        eligible: false,
+        rationale:
+          "One row per (tenant, ISO week), replaced in place: about fifty-two rows a year per tenant, aged out within a year. A bounded, small table that a partition scheme would not repay."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "A derived cache of figures that the source rows can always reproduce; archiving it would keep a stale copy for no purpose."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "The row is a cache validated against a fingerprint of its source rows on every read; deleting it only makes the next read recompute it. It holds aggregate figures only, no person and no employment id."
+      },
+      legalHold: { applicable: false, precedence: "not_applicable" },
+      requiredIndexes: [
+        {
+          columns: ["tenant_id", "computed_at"],
+          purpose:
+            "awcms_hr_workforce_group_aggregates_retention_idx (sql/946) — the (tenant, cursor) composite the generic purge engine filters and orders by."
+        }
+      ],
+      batchLimit: 1000,
+      backupRestoreNotes:
+        "Included in ordinary full-database backup/restore. A restore brings back rows that the next read re-validates against the source rows (a stale one is replaced), so a restore to an earlier point in time cannot serve an out-of-date aggregate.",
+      executionMode: "generic"
+    },
     retained({
       key: "hr_workforce.geofences",
       tableName: "awcms_hr_geofences",
@@ -692,14 +738,22 @@ export const hrWorkforceModule = defineModule({
       // name the HR user who entered the header; matching on them put every
       // employment an HR user had created for somebody else into THEIR export.
       subjectColumns: [
-        { column: "profile_id", references: "profile" },
-        { column: "tenant_user_id", references: "tenant_user" },
-        { column: "last_tenant_user_id", references: "tenant_user" }
+        { column: "profile_id", references: "profile", kind: "subject" },
+        {
+          column: "tenant_user_id",
+          references: "tenant_user",
+          kind: "subject"
+        },
+        {
+          column: "last_tenant_user_id",
+          references: "tenant_user",
+          kind: "actor"
+        }
       ],
       exportable: true,
       erasure: "retain_under_obligation",
       rationale:
-        "The employer's record that a person was employed: employee number, hire and end dates, and the login that is the employee. It REFERENCES the party (`profile_id`) and copies none of its identity, which `profile_identity` owns, exports and anonymises. It is exported (the employee number and dates are the subject's own data) and retained under the employer's labour, tax and social-security obligations (ADR-0132 section 13.2; the periods are the employer's counsel's, not asserted here). The actor stamps (`created_by`, `updated_by`, `deleted_by`, `restored_by`) are deliberately not subject columns (Issue #1018): they name the HR user who entered the row, and matching them would hand that user another person's employment header; they resolve to nobody once the identity is anonymised. KNOWN LIMIT (follow-up of Issue #1018): `tenant_user_id` and `last_tenant_user_id` still match, so a login mislinked to somebody else's employment (later corrected, the replaced login is kept in `last_tenant_user_id`) sees that HEADER (employee number, dates) in its export; the child tables use `profile_id` only and are unaffected. The registry has no conditional match (only when the login's profile equals the row's), and a descriptor change alone cannot express it. Nothing in this module nulls `profile_id` on anonymisation: the link REMAINS but points at a profile whose name `profile_identity` has overwritten, so the row resolves to no recognisable person. The employee number is an HR identifier, not a national id, and stays."
+        "The employer's record that a person was employed: employee number, hire and end dates, and the login that is the employee. It REFERENCES the party (`profile_id`) and copies none of its identity, which `profile_identity` owns, exports and anonymises. It is exported (the employee number and dates are the subject's own data) and retained under the employer's labour, tax and social-security obligations (ADR-0132 section 13.2; the periods are the employer's counsel's, not asserted here). The actor stamps (`created_by`, `updated_by`, `deleted_by`, `restored_by`) are deliberately not subject columns (Issue #1018): they name the HR user who entered the row, and matching them would hand that user another person's employment header; they resolve to nobody once the identity is anonymised. KNOWN LIMIT (follow-up of Issue #1018, narrowed by Issue #1845): `tenant_user_id` still matches as a subject column, so a login mislinked to somebody else's employment sees that HEADER (employee number, dates) in its export; `last_tenant_user_id` (the replaced login) is an `actor` column since 4.23.0, so a row reached only through it is exported as metadata (id and instants, never the employee number or the hire and end dates); the child tables use `profile_id` only and are unaffected. The registry has no conditional match (only when the login's profile equals the row's), and a descriptor change alone cannot express it. Nothing in this module nulls `profile_id` on anonymisation: the link REMAINS but points at a profile whose name `profile_identity` has overwritten, so the row resolves to no recognisable person. The employee number is an HR identifier, not a national id, and stays."
     },
     {
       key: "hr_workforce.employment_terms",

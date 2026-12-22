@@ -97,6 +97,22 @@ export const MEDIA_PERMISSIONS = {
   /** Hard purge an already soft-deleted media object. */
   purge: "media_library.media.purge",
   /**
+   * Mint a short-lived link to the bytes of a PRIVATE media object (ADR-0186
+   * section 5, Issue #1745, `sql/891`). The tenth key.
+   *
+   * Deliberately NOT `read`: `read` is the metadata bar, gates the
+   * public-facing `GET /api/v1/media/objects` and is satisfiable by a machine
+   * credential. A link that serves private bytes is a different and
+   * higher-value capability. A machine credential can NEVER mint one: `download`
+   * is in neither of the action sets a machine may act within (ADR-0049,
+   * ADR-0092), so it is refused before any permission is looked up, even when
+   * someone grants it on purpose. HIGH-RISK in `access-control.ts`.
+   *
+   * Declared and seeded in slice S1; enforced by slice S2's
+   * `POST /api/v1/media/objects/{id}/download-url`.
+   */
+  download: "media_library.media.download",
+  /**
    * Abort one's own not-yet-uploaded upload session (Issue #634). New in
    * this issue — #633's original set (create/read/verify/delete/restore/purge,
    * plus the since-revoked attach/detach) had no "cancel" concept yet because
@@ -107,23 +123,7 @@ export const MEDIA_PERMISSIONS = {
    * attached) is a materially lower-risk action than soft-deleting a real,
    * previously-verified media object.
    */
-  cancel: "media_library.media.cancel",
-  /**
-   * Issue #268 (IRMbyDUS) — the TENTH key. Issues a short-lived presigned GET
-   * URL for a media object (public OR private) — the staff/tenant side of
-   * the "private object" download flow (`GET /api/v1/media/objects/{id}/
-   * download-url`). Deliberately separate from `read`: `read` gates
-   * METADATA (`media.read` is explicitly safe for a read-only machine
-   * credential, ADR-0049), while `download` mints a credential-bearing URL
-   * that serves the actual BYTES of a private object, bypassing its lack of
-   * a permanent public URL for the URL's short lifetime. See `sql/881`'s
-   * header for why this is not folded into `read`, and this route's own
-   * header for why NO commerce entitlement applies here — a tenant user
-   * downloading through this permission is administering the tenant's own
-   * content, not purchasing it (the CUSTOMER path is entitlement-gated
-   * instead, via `commerce`'s storefront route).
-   */
-  download: "media_library.media.download"
+  cancel: "media_library.media.cancel"
 } as const;
 
 export type NewsMediaPermissionKey = keyof typeof MEDIA_PERMISSIONS;

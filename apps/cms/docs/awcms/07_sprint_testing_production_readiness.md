@@ -198,7 +198,7 @@ The pyramid: many unit tests at the base, few end-to-end at the top; security & 
 > (harness suite) + the legacy ad-hoc file list, each against a throwaway database
 > it creates and drops; `e2e` = build, start the server, seed through
 > `POST /api/v1/setup/initialize`, `bun run test:e2e`; `minimum-supported` = the
-> Bun 1.3.0 floor; plus `hygiene`, `changesets` and `quality`. A job it cannot run
+> Bun 1.4.0 floor; plus `hygiene`, `changesets` and `quality`. A job it cannot run
 > on that machine is `SKIPPED (reason)` and the exit code is non-zero, so "the
 > integration tests were skipped" can never read as "they passed". It is the
 > verification before a push; GitHub's required checks
@@ -226,7 +226,7 @@ playwright test`, Bun-only), separate from `bun test`
 > authenticated flow (login → session cookie → `/admin` guard → rendering the table
 > on every screen, including the masked login identifier on the users screen). It runs in
 > CI through the `e2e-smoke` job (`.github/workflows/ci.yml`), which brings up
-> `postgres:18.6`, runs `db:migrate`, then seeds one tenant+owner through
+> `postgres:18.7`, runs `db:migrate`, then seeds one tenant+owner through
 > `POST /api/v1/setup/initialize` (a real bootstrap) and hands
 > its credentials to the spec via env.
 
@@ -249,8 +249,10 @@ playwright test`, Bun-only), separate from `bun test`
 
 > **Responsive overflow sweep (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
 > loads every static `/admin/*` screen and asserts
-> `document.documentElement.scrollWidth <= innerWidth` (+1px) at four
-> viewports: **360px** (narrowest phone), **640×360** (a 1280×720 desktop at
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) at five
+> viewports: **320×256** (a 1280×1024 desktop at 400% browser zoom; 320 CSS px
+> is the width WCAG 2.2 SC 1.4.10 names; Issue #2222), **360px** (narrowest
+> phone), **640×360** (a 1280×720 desktop at
 > 200% browser zoom — WCAG 2.1 SC 1.4.10 measures reflow in CSS px and
 > Playwright has no zoom API, so the equivalent CSS viewport is used),
 > **768px** (tablet portrait) and **1024px** (the #843 topbar overlap). Each

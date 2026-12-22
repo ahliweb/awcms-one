@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](production-preflight-runbook.md)
 
-<!-- i18n-source-hash: sha256:af4536e4b8ec906ee4c801ff5ee2fc111905cd19e52778b65b485e73715fc514 -->
+<!-- i18n-source-hash: sha256:10e077faeb323253fb615da172e724ef3a2cfc378cbb1949d8a5a0e54bfefc63 -->
 
 # Preflight Produksi — Runbook Gladi, Apply, dan Rollback
 
@@ -145,13 +145,26 @@ backup di suatu tempat.
 > secret-management) tidak berubah dan tetap berjalan persis seperti
 > sebelumnya.
 
-Backup **tanpa** enkripsi (tidak berubah — default profil offline/LAN):
+Backup **tanpa** enkripsi (default profil offline/LAN) — perhatikan bahwa ini
+**ditolak di host produksi** (Issue #1999), dan baris
+`BACKUP_ALLOW_PLAINTEXT=1` di bawah adalah pengakuan atas hal itu:
 
 ```bash
+APP_ENV=production \
+BACKUP_ALLOW_PLAINTEXT=1 \
 DATABASE_URL=<production-url> \
 BACKUP_DIR=/var/backups/awcms \
 ./deploy/backup/backup-postgres.sh
 ```
+
+Tanpa variabel itu skrip keluar non-zero dan tidak menulis apa pun: dump
+produksi adalah seluruh baris S2/S3 basis data dalam satu berkas yang bisa
+dibaca, dan `offsite-copy.sh` menolak membawa `*.dump` keluar host dengan
+alasan yang sama. `APP_ENV=production` adalah satu pemicu; pemicu lainnya
+adalah `OFFSITE_SSH_TARGET` yang terisi, yaitu cara sebuah host menyatakan ia
+mengirim artefaknya ke tempat lain. Hanya nilai persis `1` yang diterima —
+`true` dan `yes` tetap ditolak — sehingga keputusannya harus ditulis sengaja,
+di unit file atau baris cron tempat seorang peninjau melihatnya.
 
 Backup **dengan** enkripsi-at-rest dan manifest terautentikasi
 (direkomendasikan untuk host mana pun dengan cerita secret-management):
@@ -166,7 +179,7 @@ BACKUP_HMAC_KEY_FILE=/etc/awcms-backup/hmac.key \
 
 `BACKUP_AGE_RECIPIENTS_FILE` dan `BACKUP_HMAC_KEY_FILE` wajib bersama —
 men-set hanya salah satunya gagal tertutup alih-alih diam-diam jatuh ke
-plaintext. Hasilnya `<name>.dump.age` plus pasangan
+plaintext, dan di host produksi tidak men-set keduanya pun ditolak. Hasilnya `<name>.dump.age` plus pasangan
 `<name>.dump.age.manifest.json`/`.manifest.json.hmac`; dump plaintext
 dihapus setelah artefak terenkripsi diverifikasi ada di disk.
 
@@ -203,7 +216,11 @@ OFFSITE_SSH_KEY_FILE=/etc/awcms-backup/offsite-ssh-key \
 
 Ia mencoba ulang dengan backoff, timeout per percobaan, dan tidak pernah
 menghapus salinan lokal apa pun hasil transfernya — itu tetap keputusan
-manusia terpisah dan eksplisit.
+manusia terpisah dan eksplisit. Ia juga menolak, sebelum transfer pertama,
+argumen apa pun yang berakhiran `.dump`: itu salinan tak-terenkripsi seluruh
+basis data, dan dalam mode terenkripsi `backup-postgres.sh` sudah
+menghapusnya, jadi `.dump` yang sampai ke skrip ini berarti profil plaintext
+sedang dipakai.
 
 ## Tahap 3 — Preflight produksi (read-only)
 
@@ -235,7 +252,7 @@ APP_ENV=production DATABASE_URL=<production-url> bun run production:preflight \
 uuid di dalam exclusion constraint anti double-booking,
 [`booking.md`](booking.id.md) §8.2). Ia adalah **ekstensi tepercaya**
 (PostgreSQL 13+), sehingga peran migrasi yang memiliki database dan memegang
-`CREATE` padanya bisa membuatnya tanpa superuser, dan `postgres:18.6` sudah
+`CREATE` padanya bisa membuatnya tanpa superuser, dan `postgres:18.7` sudah
 menyertakannya. Database **terkelola** yang peran migrasinya tidak bisa membuat
 ekstensi tepercaya akan menggagalkan migrasi sebelum tabel booking mana pun ada,
 jadi periksa di target SEBELUM Tahap 4:
@@ -295,6 +312,18 @@ berpasangan). Bila sebuah migrasi terapan perlu dibalik:
 3. Catat apa yang terjadi (jalur mana yang diambil, kenapa, buktinya) di
    tempat yang sama dengan tempat bukti backup Tahap 2 dicatat.
 
+### Catatan latihan rollback (bukti gerbang 15)
+
+Gerbang 15 ([`alur-pengembangan.md`](alur-pengembangan.id.md) §15, kelompok bukti B)
+memerlukan bukti bahwa rollback berfungsi, bukan hanya rencana. Buktinya adalah
+**catatan latihan rollback** dengan isian: tanggal ISO, pelaku (akun manusia, atau
+agent dan modelnya), durasi, hasil (berhasil atau gagal, beserta alasan), dan
+**artefak yang dilatih, yang harus sama (versi atau SHA) dengan rilis**. Latihan
+pada artefak lain bukan bukti untuk rilis ini. Pada gerbang 15 catatan paling lama berusia 30 hari ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.id.md)). Posting catatan sebagai komentar pada issue gerbang 15
+dan tautkan dari berita acara gerbang
+([`templates/gate-record.md`](templates/gate-record.id.md)). Catatan tidak memuat
+rahasia, alamat IP, atau data pribadi.
+
 ## Retensi bukti
 
 Simpan, per apply produksi: dump backup + checksum (sesuai
@@ -305,4 +334,10 @@ finansial/payroll ERP, retensi bukti juga wajib memperhitungkan periode
 retensi statutori/pajak (lihat
 [`data-lifecycle.md`](data-lifecycle.md)), bukan hanya kenyamanan
 operasional.
+
+**Berita acara gerbang dan catatan latihan** (alur v2.1.0,
+[ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.id.md)):
+berita acara gerbang 15, catatan latihan rollback di atas, dan hasil latihan restore
+([`restore-drill.md`](restore-drill.md)) berada di issue gerbang 15 rilis itu dan
+disimpan bersama bukti per-apply lainnya. Retensinya paling sedikit 24 bulan sejak rilis ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.id.md); bukan klaim hukum).
 </content>

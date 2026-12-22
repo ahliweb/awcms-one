@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](05_openapi_asyncapi_detail.md)
 
-<!-- i18n-source-hash: sha256:5c81095d7aded7ebe37710d98463cc162c1f3e84bd6c5cc1853699232d9831a7 -->
+<!-- i18n-source-hash: sha256:8086d6d40ef6d3b31331ccee65a448b327a92067002c48c89b2db5e7f951ffe2 -->
 
 # Bagian 5 — OpenAPI dan AsyncAPI Detail
 
@@ -106,24 +106,34 @@ Default response list/detail tidak menampilkan soft-deleted record. Detail soft-
 
 ## Error code standard
 
-| Code                         | HTTP | Keterangan                                                       |
-| ---------------------------- | ---: | ---------------------------------------------------------------- |
-| `VALIDATION_ERROR`           |  400 | Data tidak valid                                                 |
-| `AUTH_REQUIRED`              |  401 | Belum login                                                      |
-| `TOKEN_EXPIRED`              |  401 | Token kadaluarsa                                                 |
-| `ACCESS_DENIED`              |  403 | Tidak punya akses                                                |
-| `TENANT_REQUIRED`            |  400 | Tenant wajib                                                     |
-| `RESOURCE_NOT_FOUND`         |  404 | Resource tidak ditemukan                                         |
-| `RESOURCE_DELETED`           |  410 | Resource sudah di-soft-delete dan butuh restore/arsip permission |
-| `IDEMPOTENCY_REQUIRED`       |  400 | Header idempotency wajib                                         |
-| `IDEMPOTENCY_CONFLICT`       |  409 | Key dipakai request berbeda                                      |
-| `WORKFLOW_APPROVAL_REQUIRED` |  409 | Perlu approval                                                   |
-| `STOCK_NOT_AVAILABLE`        |  409 | Stok tidak cukup                                                 |
-| `SYNC_CONFLICT`              |  409 | Konflik sync                                                     |
-| `PAYLOAD_TOO_LARGE`          |  413 | Body request melebihi batas ukuran                               |
-| `DATABASE_BUSY`              |  503 | Pool/DB sibuk                                                    |
-| `PROVIDER_ERROR`             |  502 | Provider eksternal gagal                                         |
-| `INTERNAL_ERROR`             |  500 | Error internal                                                   |
+| Code                         | HTTP | Keterangan                                                                                          |
+| ---------------------------- | ---: | --------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`           |  400 | Data tidak valid                                                                                    |
+| `AUTH_REQUIRED`              |  401 | Belum login                                                                                         |
+| `TOKEN_EXPIRED`              |  401 | Token kadaluarsa                                                                                    |
+| `ACCESS_DENIED`              |  403 | Tidak punya akses                                                                                   |
+| `SCOPE_CONFINED`             |  403 | Pemanggil terkurung pada business scope dan tampilan ini hanya untuk tenant-wide                    |
+| `TENANT_REQUIRED`            |  400 | Tenant wajib                                                                                        |
+| `RESOURCE_NOT_FOUND`         |  404 | Resource tidak ditemukan                                                                            |
+| `RESOURCE_DELETED`           |  410 | Resource sudah di-soft-delete dan butuh restore/arsip permission                                    |
+| `IDEMPOTENCY_REQUIRED`       |  400 | Header idempotency wajib                                                                            |
+| `IDEMPOTENCY_CONFLICT`       |  409 | Key dipakai request berbeda                                                                         |
+| `WORKFLOW_APPROVAL_REQUIRED` |  409 | Perlu approval                                                                                      |
+| `STOCK_NOT_AVAILABLE`        |  409 | Stok tidak cukup                                                                                    |
+| `SYNC_CONFLICT`              |  409 | Konflik sync                                                                                        |
+| `PAYLOAD_TOO_LARGE`          |  413 | Body request melebihi batas ukuran                                                                  |
+| `DATABASE_BUSY`              |  503 | Pool/DB sibuk                                                                                       |
+| `AUTH_BUSY`                  |  503 | Gerbang hash kata sandi penuh; dijawab sebelum kata sandi apa pun diperiksa (`Retry-After: 2`)      |
+| `RATE_LIMITED`               |  429 | Terlalu banyak permintaan; `Retry-After` menyebut detik tunggu                                      |
+| `RATE_LIMIT_UNAVAILABLE`     |  503 | Penghitung rate limit bersama tidak tersedia pada route `costly_write` (ADR-0193); `Retry-After: 5` |
+| `PROVIDER_ERROR`             |  502 | Provider eksternal gagal                                                                            |
+| `INTERNAL_ERROR`             |  500 | Error internal                                                                                      |
+
+Event audit rate limit route bawaan (ADR-0193): `security.route_rate_limited` (modul `security`, aksi `route_rate_limited`) ditulis saat mode `enforce` menolak request `sensitive_write` atau `costly_write`, sekali per principal per jendela. Ia tidak pernah memuat token, batas, atau hitungan.
+
+Mengecualikan sebuah route dari rate limit bawaan (ADR-0193 bagian 7): route mendeklarasikan `rateLimit: { optOut: "<alasan>" }`, atau override batas `rateLimit: { max, reason }`, dengan alasan minimal 40 karakter yang bukan kata penundaan (`TODO`, `temporary`, `legacy`, `later`, `for now`, `placeholder`). `bun run api:tenant-route:check` gagal pada alasan yang hilang, kosong, pendek, atau placeholder, dan pada deklarasi yang tidak ada di ledger terkomit `scripts/lib/route-rate-limit-ledger.ts` (kunci `<berkas>#<handler>`, teks alasan yang sama). Entri ledger yang route-nya tidak lagi mendeklarasikannya, atau memakai alasan berbeda, gagal dengan instruksi menghapus atau menyamakannya. Penundaan bukan opt-out: ia masuk tabel migrasi ADR-0193 dengan nomor issue. Saat ini ledger berisi empat entri: `POST /api/v1/auth/session-handoff/redeem` (tidak ada principal terautentikasi untuk mengunci batas; route punya limiter per IP sendiri dan kodenya sekali pakai) dan tiga route swalayan pemulih keamanan di `/api/v1/auth/sessions` (end-everywhere, revoke-all, hapus satu sesi), yang harus berfungsi saat insiden dan kunci identitasnya dibagi dengan penyerang pemegang sesi curian. Gerbang membaca setiap berkas `.ts` di `src/` dan gagal tertutup pada `rateLimit` yang tak bisa diparse (identifier, shorthand, ternary, spread).
+
+Deklarasi kontrak rate limit route bawaan (ADR-0193 langkah 3): setiap operasi yang bisa ditolak limiter mendeklarasikan `429` lewat `components.responses.RateLimited` (kode `RATE_LIMITED`, header `Retry-After`), dan operasi pada route `costly_write` juga mendeklarasikan `503` (`components.responses.RateLimitUnavailable`, kode `RATE_LIMIT_UNAVAILABLE`, header `Retry-After`) karena gagal tertutup. Himpunannya diturunkan dari kode (`FACTORY_RATE_LIMITED` di `scripts/lib/route-handler-graph.ts`), ditegakkan sapuan seluruh bundle dan `api:contract:policy:check`, dan konstanta terkomit `FACTORY_LIMITED_OPERATIONS_WITHOUT_429` bernilai `0`, sehingga pagar `ROUTE_RATE_LIMIT_MODE=enforce` terbuka.
 
 ## API endpoint summary per modul (rencana)
 
@@ -407,6 +417,38 @@ Tes: `tests/api-contract-examples.test.ts` (bundle asli lolos; merusak satu fiel
 - **Deterministik.** Kunci berurutan tetap dan tidak ada nilai yang bergantung pada jam, keacakan, atau mesin, sehingga dua kali jalan identik byte demi byte. Paket membawa `contractSha256` (SHA-256 bundle), sehingga PERUBAHAN APA PUN pada bundle membuat paket ter-commit basi: regenerasi dengan `bun run api:fixtures:generate` dan commit bersama perubahan kontrak. Berkas ini dikecualikan dari prettier (`.prettierignore`) karena gerbang membandingkan byte.
 - **Hanya sintetis.** String hasil generate adalah placeholder tetap (`example`, `user@example.test`, `00000000-0000-4000-8000-000000000000`, `2026-01-01T00:00:00Z`); tanpa rahasia dan tanpa data pribadi.
 - **Batas yang diketahui (TV-2).** Sebuah instans hanya membuktikan body cocok dengan skema: properti yang diganti nama pada skema tanpa `required` tetap lolos. Tes menerapkan vektor laporan #1379 bagian 7 (TV-0 baseline, TV-1 aditif lolos, TV-2 ganti nama TIDAK tertangkap, TV-3 ubah tipe, TV-4 required baru, TV-5 `additionalProperties: false` tertangkap) dan menegaskan TV-2 sebagai batasnya; kebijakan kontrak (`required` pada operasi baru, ADR-0167 bagian 5) yang mempersempitnya.
-- **Di luar cakupan di sini.** Penerbitan paket sebagai artefak terpatok untuk konsumen (#1394) dan kesesuaian respons handler sungguhan (#1393).
+- **Manifes dan pinning (Issue #1394).** Paket dibuka dengan `packVersion` (format, `2`), `contractVersion` (`info.version`), `contractSha256`, dan `contentSha256`; `api:fixtures:check` juga memverifikasi manifes terhadap isi dan bundle, serta memindai paket untuk rahasia, data pribadi, dan nama repositori di luar keluarga (`scripts/lib/contract-fixture-pack-hygiene.ts`). Konsumen mem-pin berkas pada SHA commit dan memverifikasi kedua hash: [`contract-fixtures-pack-consumer-guide.id.md`](contract-fixtures-pack-consumer-guide.id.md) (keputusan kanal, penilaian opsi, aturan kesegaran).
+- **Di luar cakupan di sini.** Kesesuaian respons handler sungguhan (#1393).
 
 Tes: `tests/api-contract-fixtures.test.ts` (regenerasi identik byte, determinisme, contoh terdeklarasi dipakai, TV-0..TV-5, aturan generator `oneOf`/`allOf`/siklus/pola, kontrak yang dimutasi mengubah paket).
+
+### Gerbang kebijakan untuk operasi baru (`api:contract:policy:check`, Issue #1395)
+
+[ADR-0167](../adr/0167-contract-derived-fixtures-and-two-sided-conformance-checks-with-an-in-repo-generator-and-ajv.id.md) bagian 5 menetapkan kebijakan kontrak untuk operasi BARU; `bun run api:contract:policy:check` (dalam rantai `check`, tepat setelah `api:fixtures:check`) menegakkannya. Operasi yang sudah ada tidak diperiksa (ADR-0167 bagian 6, tanpa retrofit massal). Gerbang: `scripts/api-contract-policy.ts`; data: `scripts/api-contract-policy-baseline.ts`.
+
+| Aturan             | Operasi yang baru wajib...                                                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `response-example` | membawa contoh TERDEKLARASI (`example` atau `examples` pada media type; yang dipakai paket fixture sebagai `source: "declared"`) pada setiap respons 2xx yang punya body. `example` tingkat skema tidak dihitung. |
+| `required-list`    | punya array `required` pada setiap skema objek ber-`properties` yang terjangkau dari respons 2xx (`required: []` eksplisit boleh; ketiadaan tidak). Peta (hanya `additionalProperties`) tidak membutuhkannya.     |
+| `no-nullable`      | tidak memakai `nullable` pada permintaan (body, parameter) atau respons 2xx; tulis `type: [X, "null"]` (OpenAPI 3.1).                                                                                             |
+| `rate-limit-429`   | mendeklarasikan `429` bila handler-nya ber-rate-limit.                                                                                                                                                            |
+
+- **Apa itu "baru".** Operasi yang `operationId`-nya tidak ada di `CONTRACT_POLICY_BASELINE`, daftar beku 742 operasi yang dimiliki kontrak saat gerbang mendarat. Baseline **hanya mengecil**: entri yang menamai operasi yang sudah tidak ada menggagalkan gerbang (hapus barisnya), `tests/api-contract-policy.test.ts` mematok panjangnya secara persis, hash tiap baris beserta `METHOD route`-nya (id yang dipindah ke rute lain tak bisa mempertahankan pengecualian), serta bahwa ia tetap terurut dan unik, dan berkasnya menyatakan jangan menambah baris demi menghijaukan gerbang. `operationId` hilang atau ganda menggagalkan gerbang (tak bisa dibedakan dari baseline). Komponen bersama (`ApiMeta`, `Unauthorized`, ...) yang juga dijangkau operasi baseline adalah warisan dan tidak dibebankan pada operasi baru yang merujuknya; komponen yang hanya dijangkau operasi baru diperiksa penuh.
+- **Kenapa baseline, bukan diff terhadap cabang dasar.** `bun run check` berjalan di CI pada checkout dangkal tanpa `origin/main`:
+
+  | Kriteria (dari 11)            | A. Baseline beku ter-commit (dipilih)                                                         | B. Diff `git merge-base` saat cek                                               | C. CI mengambil cabang dasar                              |
+  | ----------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------- |
+  | 1 Kelebihan dan kekurangan    | + jawaban sama di mana pun; - daftar dipelihara tangan, satu suntingan kasatmata untuk curang | + tanpa daftar; - butuh riwayat yang CI tidak punya                             | + tepat; - langkah jaringan di gerbang yang local-first   |
+  | 2 Keamanan                    | gagal tertutup: id tak dikenal = baru = diperiksa                                             | merosot ke "semua baru" atau "tak ada baru" saat riwayat hilang (lubang senyap) | pengambilan gagal atau basi merosot senyap serupa         |
+  | 3 Performa                    | satu parse YAML, tanpa git                                                                    | panggilan git tiap run                                                          | satu round trip jaringan tiap run                         |
+  | 4 Perawatan                   | mengecil seiring operasi diretrofit; tes pin persis memaksa suntingan                         | tanpa daftar, tetapi rapuh pada rebase dan squash merge                         | plumbing workflow yang harus sinkron dengan run lokal     |
+  | 5 Skalabilitas                | O(jumlah operasi)                                                                             | tumbuh bersama kedalaman riwayat                                                | tumbuh bersama ukuran repositori                          |
+  | 6-8 Aksesibilitas, SEO, UI/UX | tidak berlaku (hanya perkakas)                                                                | tidak berlaku                                                                   | tidak berlaku                                             |
+  | 9 Kompatibilitas              | identik lokal, di CI, pada klon dangkal dan di worktree                                       | berbeda antara klon, klon dangkal, dan worktree                                 | hanya CI; `bun run check` lokal tak dapat mereproduksinya |
+  | 10 Kompleksitas operasional   | tidak ada                                                                                     | butuh `fetch-depth: 0` atau langkah fetch                                       | token, jaringan, dan penanganan ref dasar                 |
+  | 11 Implikasi jangka panjang   | mengikuti pola ledger satu-arah repositori (`NOT_YET_SCREENED`)                               | terikat perilaku hosting git                                                    | terikat vendor CI                                         |
+
+- **"Ber-rate-limit" diturunkan, bukan dicari.** Rate limit dipasang di dalam handler oleh `checkRateLimit`, `checkSharedRateLimit`, atau `checkAuthRateLimit` (`src/middleware.ts` tidak memasang apa pun). Gerbang bertanya apakah graf panggilan handler menjangkau salah satunya, memakai penelusur yang mendasari `tests/openapi-rate-limit-and-idempotency-declared.test.ts` (#1385), kini dibagi di `scripts/lib/route-handler-graph.ts`. **Batas deteksi** (dicatat di berkas itu): limiter di luar graf panggilan handler (middleware, edge), yang dijangkau lewat alias path, specifier telanjang, `export *`, `import()` dinamis, method kelas atau objek-literal, atau di bawah nama helper yang tidak ada di pola, tidak terlihat. Sebuah tes mematok bahwa pola menamai persis helper `check*RateLimit` yang diekspor, sehingga helper baru tak bisa lolos. Bila berkas route operasi baru tidak ditemukan di `src/pages/api/v1`, aturan GAGAL (tertutup): "tak terdeteksi" tidak pernah dibaca sebagai "tidak dibatasi".
+- **Pengecualian.** `CONTRACT_POLICY_EXCEPTIONS` membebaskan satu aturan dari satu operasi baru dan wajib membawa alasan minimal 30 karakter. Pengecualian untuk operasi baseline atau tak dikenal, aturan tak dikenal, duplikat, atau yang membebaskan aturan yang tidak dilanggar, menggagalkan gerbang: pembebasan dibersihkan, bukan ditumpuk. Hari ini tidak ada.
+
+Tes: `tests/api-contract-policy.test.ts` (tiap aturan punya kasus negatif; operasi lama dengan cacat sama diabaikan; baseline basi, `operationId` hilang dan ganda, pembukuan pengecualian; deteksi graf panggilan terhadap berkas route sintetis; bundel nyata hijau; baseline tak pernah tumbuh). Tiap kontrol dirusak bergantian dan tesnya memerah.

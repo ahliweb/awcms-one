@@ -53,6 +53,7 @@
  * is the authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -128,7 +129,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "blog_content", activityCode: "widgets", action: "read" },
     { moduleKey: "blog_content", activityCode: "theme", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [
       readTemplates = false,
       readMenus = false,
@@ -171,22 +172,22 @@ const screen = await loadAdminScreen({
         active === "theme"
           ? await fetchBlogThemeSettings(tx, ssr.tenantId)
           : null,
-      canConfigureTemplates: await can({
+      canConfigureTemplates: await canShow({
         moduleKey: "blog_content",
         activityCode: "templates",
         action: "configure"
       }),
-      canConfigureMenus: await can({
+      canConfigureMenus: await canShow({
         moduleKey: "blog_content",
         activityCode: "menus",
         action: "configure"
       }),
-      canConfigureWidgets: await can({
+      canConfigureWidgets: await canShow({
         moduleKey: "blog_content",
         activityCode: "widgets",
         action: "configure"
       }),
-      canConfigureTheme: await can({
+      canConfigureTheme: await canShow({
         moduleKey: "blog_content",
         activityCode: "theme",
         action: "configure"
@@ -401,23 +402,31 @@ const editingWidget =
                   </td>
                   {canConfigureTemplates && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        <a
-                          class="quick-link"
-                          href={linkWith({ edit: entry.id })}
-                        >
-                          {t("Edit")}
-                        </a>
+                      <RowActions
+                        menuId={`template-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: String(entry.name)
+                        })}
+                      >
+                        <Fragment slot="primary">
+                          <a
+                            class="btn btn-secondary admin-row-primary"
+                            href={linkWith({ edit: entry.id })}
+                          >
+                            {t("Edit")}
+                          </a>
+                        </Fragment>
                         <button
                           type="button"
-                          class="btn-inline presentation-delete-btn"
+                          role="menuitem"
+                          class="admin-row-menu-item admin-row-menu-item--danger presentation-delete-btn"
                           data-entity="templates"
                           data-entity-id={entry.id}
                           data-entity-name={entry.name}
                         >
                           {t("Delete")}
                         </button>
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -511,7 +520,7 @@ const editingWidget =
         <p class="admin-create-error" id="template-error" role="alert" hidden />
 
         <div class="admin-form-actions">
-          <button type="submit" id="template-submit">
+          <button class="btn-primary" type="submit" id="template-submit">
             {editingTemplate ? "Save template" : "Create template"}
           </button>
           {editingTemplate && (
@@ -589,23 +598,31 @@ const editingWidget =
                   </td>
                   {canConfigureMenus && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        <a
-                          class="quick-link"
-                          href={linkWith({ edit: entry.id })}
-                        >
-                          {t("Edit")}
-                        </a>
+                      <RowActions
+                        menuId={`menu-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: String(entry.name)
+                        })}
+                      >
+                        <Fragment slot="primary">
+                          <a
+                            class="btn btn-secondary admin-row-primary"
+                            href={linkWith({ edit: entry.id })}
+                          >
+                            {t("Edit")}
+                          </a>
+                        </Fragment>
                         <button
                           type="button"
-                          class="btn-inline presentation-delete-btn"
+                          role="menuitem"
+                          class="admin-row-menu-item admin-row-menu-item--danger presentation-delete-btn"
                           data-entity="menus"
                           data-entity-id={entry.id}
                           data-entity-name={entry.name}
                         >
                           {t("Delete")}
                         </button>
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -650,7 +667,7 @@ const editingWidget =
         <p class="admin-create-error" id="menu-error" role="alert" hidden />
 
         <div class="admin-form-actions">
-          <button type="submit" id="menu-submit">
+          <button class="btn-primary" type="submit" id="menu-submit">
             {editingMenu ? "Save menu" : "Create menu"}
           </button>
           {editingMenu && (
@@ -687,7 +704,9 @@ const editingWidget =
             </option>
           ))}
         </select>
-        <button type="submit">{t("Apply filter")}</button>
+        <button class="btn-secondary" type="submit">
+          {t("Apply filter")}
+        </button>
       </form>
 
       <div
@@ -749,23 +768,31 @@ const editingWidget =
                   </td>
                   {canConfigureWidgets && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        <a
-                          class="quick-link"
-                          href={linkWith({ edit: entry.id })}
-                        >
-                          {t("Edit")}
-                        </a>
+                      <RowActions
+                        menuId={`widget-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: String(entry.title)
+                        })}
+                      >
+                        <Fragment slot="primary">
+                          <a
+                            class="btn btn-secondary admin-row-primary"
+                            href={linkWith({ edit: entry.id })}
+                          >
+                            {t("Edit")}
+                          </a>
+                        </Fragment>
                         <button
                           type="button"
-                          class="btn-inline presentation-delete-btn"
+                          role="menuitem"
+                          class="admin-row-menu-item admin-row-menu-item--danger presentation-delete-btn"
                           data-entity="widgets"
                           data-entity-id={entry.id}
                           data-entity-name={entry.title}
                         >
                           {t("Delete")}
                         </button>
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -846,7 +873,7 @@ const editingWidget =
         <p class="admin-create-error" id="widget-error" role="alert" hidden />
 
         <div class="admin-form-actions">
-          <button type="submit" id="widget-submit">
+          <button class="btn-primary" type="submit" id="widget-submit">
             {editingWidget ? "Save widget" : "Create widget"}
           </button>
           {editingWidget && (
@@ -866,7 +893,7 @@ const editingWidget =
         {t("Theme")}
       </h2>
 
-      <p class="page-description" id="theme-source">
+      <p class="admin-card-hint" id="theme-source">
         {t("Current mode is")}
         <strong class="cell-code" data-theme-mode={theme.mode}>
           {themeModeLabel(theme.mode)}
@@ -903,7 +930,7 @@ const editingWidget =
           <p class="admin-create-error" id="theme-error" role="alert" hidden />
 
           <div class="admin-form-actions">
-            <button type="submit" id="theme-submit">
+            <button class="btn-primary" type="submit" id="theme-submit">
               {t("Save theme")}
             </button>
           </div>
@@ -917,6 +944,7 @@ const editingWidget =
   // The import is load-bearing for CSP, not just DRY: Astro inlines a hoisted
   // script with no imports, and this app's CSP has no 'unsafe-inline', so an
   // inlined script is blocked and the page's behaviour dies silently.
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     field,
     messageBox,
@@ -1068,4 +1096,6 @@ const editingWidget =
       "Saving…"
     );
   });
+
+  initRowActions();
 </script>

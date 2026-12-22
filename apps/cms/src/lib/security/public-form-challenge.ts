@@ -25,9 +25,14 @@
  *  - SINGLE-USE. A presented token is burned (hashed, bounded, per process)
  *    BEFORE the verifier is asked, so a replay is refused even when two
  *    requests race, and a refused or failed attempt cannot be retried with the
- *    same token (no answer brute-forcing against one challenge). The burn
- *    cannot span processes: the provider's own `verify` is the source of truth
- *    for single-use, this is defence in depth.
+ *    same token (no answer brute-forcing against one challenge). The
+ *    per-process burn cannot span processes: the provider's own `verify` is the
+ *    source of truth for single-use, this is defence in depth. A provider whose
+ *    `verify` does NOT refuse a second use declares `sharedBurnLedger: true`
+ *    and the token is also claimed in the database ledger
+ *    (`public-form-challenge-ledger.ts`, Issue #1524) before `verify`, so a
+ *    token burned on one replica is refused on another without reaching the
+ *    verifier; a ledger that cannot answer REFUSES (fail-closed).
  *  - BOUND to form + tenant: both are passed to `verify`, which must refuse a
  *    token issued for another form or tenant.
  *  - NO ORACLE. Every refusal other than "nothing presented" is ONE response
@@ -41,28 +46,26 @@
 import "./public-form-challenge-bindings";
 import { log } from "../logging/logger";
 import { fail } from "../../modules/_shared/api-response";
+import { challengeRoutePatternToRegExp } from "../../modules/_shared/extension-point-declarations";
 import { requireExtensionPointModules } from "../../modules/_shared/extension-point-source";
 import type {
   ModulePublicFormChallengeProvider,
   PublicFormChallenge,
   PublicFormChallengeFields
 } from "../../modules/_shared/public-form-challenge-contract";
+import {
+  PUBLIC_FORM_CHALLENGE_BURN_WINDOW_MINUTES,
+  PUBLIC_FORM_CHALLENGE_LEDGER_TIMEOUT_MS,
+  resolveDefaultPublicFormChallengeBurnLedger,
+  type PublicFormChallengeBurnLedger
+} from "./public-form-challenge-ledger";
 import { resolveClientIp } from "./rate-limit";
 
-/**
- * Names of the platform's own pre-session forms. They double as the Turnstile
- * `action` labels (a token is bound to its form), so this table and
- * `turnstile.ts`'s `*_TURNSTILE_ACTION` constants must agree
- * (`tests/public-form-challenge.test.ts` pins it). A module's own form just
- * passes its own `snake_case` name; it need not appear here.
- */
-export const PUBLIC_FORM_NAMES = {
-  login: "login",
-  setup: "setup",
-  passwordReset: "password_reset",
-  register: "register",
-  invitationAccept: "invitation_accept"
-} as const;
+// The names live in a dependency-free module so a descriptor and a gate can use
+// them without reaching this file (and `turnstile.ts`'s web-only secret).
+import { PUBLIC_FORM_NAMES } from "../../modules/_shared/public-form-names";
+
+export { PUBLIC_FORM_NAMES };
 
 const DEFAULT_REQUIRED_CODE = "CHALLENGE_REQUIRED";
 const DEFAULT_INVALID_CODE = "CHALLENGE_INVALID";
@@ -76,17 +79,23 @@ export const PUBLIC_FORM_CHALLENGE_TIMEOUT_MS = 10_000;
 const MAX_FIELD_LENGTH = 4_096;
 /** Bounded per-process burned-token memory. */
 export const PUBLIC_FORM_CHALLENGE_BURN_CAPACITY = 10_000;
-const BURN_TTL_MS = 15 * 60_000;
+const BURN_TTL_MS = PUBLIC_FORM_CHALLENGE_BURN_WINDOW_MINUTES * 60_000;
 
 export type PublicFormCaptchaOptions = {
   /** The tenant the form belongs to. Default: the `x-awcms-tenant-id` header, or `null` when absent. Pass `null` explicitly for a tenant-less form. */
   tenantId?: string | null;
   /** Default: `resolveClientIp(request)`. */
   clientIp?: string;
+  /** The hostname the token must be solved on, for a form whose host is per request (Issue #1477). Default: the provider's deployment-wide value. */
+  expectedHostname?: string;
   env?: NodeJS.ProcessEnv;
   now?: () => number;
   /** Test seam: the verifier deadline. Production uses `PUBLIC_FORM_CHALLENGE_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Test seam: the shared burn ledger a provider with `sharedBurnLedger` uses. Production uses the database ledger (`sql/470`). */
+  burnLedger?: PublicFormChallengeBurnLedger;
+  /** Test seam: the deadline for a ledger that hangs. Production uses `PUBLIC_FORM_CHALLENGE_LEDGER_TIMEOUT_MS`. */
+  ledgerTimeoutMs?: number;
 };
 
 type ActiveProvider =
@@ -326,10 +335,12 @@ export async function enforcePublicFormCaptcha(
 
   // Burn BEFORE verifying; see the header. The key is independent of the form
   // and tenant on purpose: a token spent on one form is spent on every form.
-  const burnedNow = claim(
-    burnKey([provider.key, challengeId ?? "", challengeToken ?? ""]),
-    nowMs
-  );
+  const burnId = burnKey([
+    provider.key,
+    challengeId ?? "",
+    challengeToken ?? ""
+  ]);
+  const burnedNow = claim(burnId, nowMs);
 
   if (!burnedNow) {
     log("warning", "public_form_challenge.refused", {
@@ -338,6 +349,38 @@ export async function enforcePublicFormCaptcha(
       reason: "replay"
     });
     return refusal(provider, "invalid");
+  }
+
+  // The cross-process burn, only for a provider whose own verifier is not
+  // single-use. After the cheap per-process filter, before the verifier.
+  if (provider.sharedBurnLedger === true) {
+    let claimed: boolean;
+
+    try {
+      // A ledger that HANGS (not only one that throws) must refuse too.
+      claimed = await withDeadline(
+        (
+          options.burnLedger ?? resolveDefaultPublicFormChallengeBurnLedger()
+        ).claim(burnId),
+        options.ledgerTimeoutMs ?? PUBLIC_FORM_CHALLENGE_LEDGER_TIMEOUT_MS
+      );
+    } catch {
+      // Unknown is not "not burned": refuse. The error text is never logged.
+      log("warning", "public_form_challenge.ledger_unavailable", {
+        provider: provider.key,
+        formName
+      });
+      return refusal(provider, "invalid");
+    }
+
+    if (!claimed) {
+      log("warning", "public_form_challenge.refused", {
+        provider: provider.key,
+        formName,
+        reason: "replay"
+      });
+      return refusal(provider, "invalid");
+    }
   }
 
   try {
@@ -350,6 +393,7 @@ export async function enforcePublicFormCaptcha(
         formName,
         tenantId,
         remoteIp: options.clientIp ?? resolveClientIp(request, undefined),
+        expectedHostname: options.expectedHostname,
         env
       }),
       options.timeoutMs ?? PUBLIC_FORM_CHALLENGE_TIMEOUT_MS
@@ -451,11 +495,125 @@ export async function solvePublicFormChallengeForTests(
   return solver ? solver(formName, normaliseTenant(tenantId)) : null;
 }
 
-/** Path of each platform pre-session form's API route, to the form name; the harness uses it to pick the form for a request. */
-export const PUBLIC_FORM_ROUTE_FORMS: Readonly<Record<string, string>> = {
-  "/api/v1/auth/login": PUBLIC_FORM_NAMES.login,
-  "/api/v1/setup/initialize": PUBLIC_FORM_NAMES.setup,
-  "/api/v1/auth/register": PUBLIC_FORM_NAMES.register,
-  "/api/v1/auth/password/forgot": PUBLIC_FORM_NAMES.passwordReset,
-  "/api/v1/auth/password/reset": PUBLIC_FORM_NAMES.passwordReset
+/**
+ * The form a concrete API path belongs to, from the `publicFormChallengeForms`
+ * the modules declared (Issue #1353), or `undefined`. The integration harness
+ * uses it to pick the form for a request, so a module's new protected route needs
+ * a declaration in its own descriptor and no harness edit.
+ */
+export function resolvePublicFormForRoute(
+  pathname: string
+): string | undefined {
+  for (const module of requireExtensionPointModules(
+    "The public-form challenge route map"
+  )) {
+    for (const form of module.publicFormChallengeForms ?? []) {
+      if (
+        form.routes.some((route) =>
+          challengeRoutePatternToRegExp(route).test(pathname)
+        )
+      ) {
+        return form.formName;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+export type PublicFormChallengeWidgetSpec = {
+  providerKey: string;
+  /** External loader URL (never inline), or `undefined`. */
+  scriptSrc: string | undefined;
+  containerClass: string;
+  /** `data-*` attributes only; anything else the provider returned is dropped. */
+  attributes: Record<string, string>;
 };
+
+const WIDGET_ATTRIBUTE_NAME = /^data-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const WIDGET_ATTRIBUTE_MAX = 2_048;
+
+/**
+ * What a page renders for `formName`: the widget the ENABLED provider declared
+ * (Turnstile today), or `null` when no provider is on, the provider declares no
+ * widget, or it cannot be rendered. NEVER throws and never decides access: a
+ * page without a widget just cannot present a token, and the server still
+ * refuses it (`enforcePublicFormCaptcha` is the only gate). That is why every
+ * failure here is "render nothing" rather than an error page.
+ *
+ * Provider output is untrusted at this boundary: only `data-*` attribute names
+ * with string values of bounded length are kept, so a provider cannot inject an
+ * event handler (`onload`) or another element's attributes through the widget.
+ */
+export async function resolvePublicFormChallengeWidget(
+  formName: string,
+  tenantId: string | null = null,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<PublicFormChallengeWidgetSpec | null> {
+  try {
+    const active = resolveActivePublicFormChallengeProvider(env);
+
+    if (active.kind !== "one" || !active.provider.widget) {
+      return null;
+    }
+
+    const { provider } = active;
+    const widget = provider.widget as NonNullable<
+      ModulePublicFormChallengeProvider["widget"]
+    >;
+    const challenge = await withDeadline(
+      provider.issue(formName, normaliseTenant(tenantId)),
+      PUBLIC_FORM_CHALLENGE_TIMEOUT_MS
+    );
+    const raw = widget.attributes({ formName, challenge });
+
+    if (raw === null || typeof raw !== "object") {
+      return null;
+    }
+
+    const attributes: Record<string, string> = {};
+
+    for (const [name, value] of Object.entries(raw)) {
+      if (
+        WIDGET_ATTRIBUTE_NAME.test(name) &&
+        name !== "data-challenge-widget" &&
+        typeof value === "string" &&
+        value.length > 0 &&
+        value.length <= WIDGET_ATTRIBUTE_MAX
+      ) {
+        attributes[name] = value;
+      }
+    }
+
+    return {
+      providerKey: provider.key,
+      scriptSrc: widget.scriptSrc,
+      containerClass: widget.containerClass,
+      attributes
+    };
+  } catch {
+    log("warning", "public_form_challenge.widget_unavailable", { formName });
+    return null;
+  }
+}
+
+/**
+ * The CSP origins the enabled provider's widget needs (`script-src` and
+ * `frame-src`), or `[]`. Same fail-safe direction as the widget: any problem
+ * opens NOTHING (the policy only ever narrows on error), because an unopened
+ * origin merely stops a widget rendering, whereas a wrongly opened one widens
+ * the policy.
+ */
+export function resolvePublicFormChallengeCspOrigins(
+  env: NodeJS.ProcessEnv = process.env
+): readonly string[] {
+  try {
+    const active = resolveActivePublicFormChallengeProvider(env);
+
+    return active.kind === "one"
+      ? [...(active.provider.widget?.cspOrigins ?? [])]
+      : [];
+  } catch {
+    return [];
+  }
+}

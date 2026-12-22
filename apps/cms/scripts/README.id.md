@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:38236e3f4d919834bf70465b5d7dd7eb5ef5b19bc894c3076fd9098288f9ecfd -->
+<!-- i18n-source-hash: sha256:f57e10ba3803308dc27f18007a7fb11daabaaf99d3f4a40beff12c0138ec6a44 -->
 
 # Scripts AWCMS
 
@@ -275,6 +275,14 @@ enam komentar di `src/modules/module-management/` yang menyuruh pembacanya
 menjalankan target `modules:sync` — perintah yang tak pernah ada di repo ini
 (mekanisme sesungguhnya `POST /api/v1/modules/sync`) — sementara `bun run check`
 tetap hijau karena gate lamanya hanya membaca lima berkas markdown akar.
+
+`check:docs` juga menolak **penanda konflik git yang ter-commit** di berkas
+Markdown mana pun, di luar blok kode berpagar (Issue #1956). Perbandingannya
+dilakukan setelah spasi dibuang, karena prettier memformat ulang `>>>>>>> theirs`
+yang tertinggal menjadi rantai blockquote `> > > > > > > theirs` — bentuk yang
+lolos `prettier --check` dan bersembunyi dari grep penanda biasa.
+`docs/PROJECT_STATE.id.md` sempat memuat blok seperti itu di `main` selama
+sehari karena hal ini.
 
 | Target acuan                                    | Prasyarat yang belum ada                                           |
 | ----------------------------------------------- | ------------------------------------------------------------------ |

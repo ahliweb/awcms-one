@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](release-process.md)
 
-<!-- i18n-source-hash: sha256:dbde85da5a7287577b0aa8210c0f156cfef4db3e61225ca02099d960f031861a -->
+<!-- i18n-source-hash: sha256:0df35799ed8b5bc71d7bacef63d854de3034d7164ed4bb58df23371edcd025f7 -->
 
 # Release Process — Changesets, SBOM, Signing, Provenance
 
@@ -208,6 +208,14 @@ Baik Changesets maupun pipeline ini tidak pernah menghapus atau menulis ulang ve
 - [`performance-suite.md`](performance-suite.md) — sebelum rilis yang menyentuh jalur query kritikal atau sizing koneksi/work-class, jalankan performance lane penuh (`bun run performance:suite -- --full`) terhadap database terisolasi (`APP_ENV=test`, bukan environment hidup mana pun) dan bandingkan laporan JSON-nya dengan rilis sebelumnya, sesuai §Comparing two releases/commits dokumen itu.
 - `.github/workflows/changesets.yml` / `.github/workflows/release.yml` — definisi workflow aktual yang dideskripsikan dokumen ini.
 - `scripts/changeset-policy-check.ts` / `scripts/release-verify.ts` — pure-function policy check yang melandasi kedua workflow, diuji unit di `tests/`.
+
+## Sebelum rilis: bukti gerbang 15
+
+Rilis adalah satu masukan gerbang 15 ([`alur-pengembangan.md`](alur-pengembangan.id.md)
+§15, [ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.id.md)). Kelompok rantai pasok pada tabel bukti diisi dari pipeline ini: kedua
+SBOM CycloneDX, checksum, dan atestasi provenance yang diverifikasi dengan perintah
+di §Verification. **Kriteria lulus pemindaian** ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.id.md)): temuan Critical atau High memblokir rilis kecuali punya penerima risiko bernama (akun manusia) dan tenggat; remediasi Critical 7 hari, High 30, Medium 90, Low upaya terbaik; penerimaan berlaku 90 hari; temuan rahasia tidak pernah diterima, rotasi dulu. Catat hasilnya di berita acara gerbang
+([`templates/gate-record.md`](templates/gate-record.id.md)) pada issue gerbang 15.
 
 ## Sesudah rilis: post-release review (langkah 18)
 

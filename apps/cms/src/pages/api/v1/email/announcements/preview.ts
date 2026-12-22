@@ -1,18 +1,12 @@
-import type { APIRoute } from "astro";
-
 import { fail, ok } from "../../../../../modules/_shared/api-response";
-import { getDatabaseClient } from "../../../../../lib/database/client";
-import { withTenant } from "../../../../../lib/database/tenant-context";
-import {
-  authorizeInTransaction,
-  resolveAuthInputs
-} from "../../../../../modules/identity-access/application/access-guard";
-import { hashSessionToken } from "../../../../../lib/auth/session-token";
+import { defineTenantRoute } from "../../../../../modules/_shared/tenant-route";
+import { authorizeInTransaction } from "../../../../../modules/identity-access/application/access-guard";
 import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../../lib/security/request-body-limit";
 import { previewAnnouncement } from "../../../../../modules/email/application/announcement-directory";
+import { isEmailRecipientRingAvailable } from "../../../../../modules/email/domain/email-recipient-hash";
 import { validateAnnouncementInput } from "../../../../../modules/email/domain/announcement-validation";
 import {
   isRequestReservedEmailCategory,
@@ -31,6 +25,10 @@ const ANNOUNCEMENT_GUARD = {
   action: "create" as const
 };
 
+type PreviewPrepared = {
+  validation: ReturnType<typeof validateAnnouncementInput>;
+};
+
 /**
  * `POST /api/v1/email/announcements/preview` — dry-run: resolves the same
  * targeting criteria as the real send (Issue #497 §"Require preview/
@@ -39,42 +37,27 @@ const ANNOUNCEMENT_GUARD = {
  * recipient list/addresses. Guarded by the same two-tier permission the
  * real send uses, so a caller can only preview what it could actually
  * send.
+ *
+ * ADR-0193 step 4: default `write` class (a dry run, not a send). The guard is
+ * the `create` action, so a machine credential is refused explicitly (main
+ * passed no client address, so every write-class credential was refused). A
+ * bulk target runs the second guard after the charge, as on the send route.
  */
-export const POST: APIRoute = async ({ request, cookies }) => {
-  const { tenantId, token } = resolveAuthInputs(request, cookies);
+export const POST = defineTenantRoute<PreviewPrepared>({
+  workClass: "interactive",
+  machineWrite: "refuse",
+  prepare: async ({ request }) => {
+    const bodyRead = await readJsonBody(request, "large");
 
-  if (!tenantId) {
-    return fail(400, "TENANT_REQUIRED", "Tenant header is required.");
-  }
-
-  if (!token) {
-    return fail(401, "AUTH_REQUIRED", "Authentication required.");
-  }
-
-  const bodyRead = await readJsonBody(request, "large");
-
-  if (bodyRead.tooLarge) {
-    return bodyTooLargeResponse(bodyRead.limitBytes);
-  }
-
-  const validation = validateAnnouncementInput(bodyRead.value);
-
-  const sql = getDatabaseClient();
-  const tokenHash = hashSessionToken(token);
-  const now = new Date();
-
-  return withTenant(sql, tenantId, async (tx) => {
-    const auth = await authorizeInTransaction(
-      tx,
-      tenantId,
-      tokenHash,
-      now,
-      NOTIFICATION_GUARD
-    );
-
-    if (!auth.allowed) {
-      return auth.denied;
+    if (bodyRead.tooLarge) {
+      return bodyTooLargeResponse(bodyRead.limitBytes);
     }
+
+    return { validation: validateAnnouncementInput(bodyRead.value) };
+  },
+  authorize: NOTIFICATION_GUARD,
+  handler: async ({ tx, tenantId, tokenHash, now, prepared }) => {
+    const { validation } = prepared;
 
     if (!validation.valid) {
       return fail(
@@ -114,6 +97,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       }
     }
 
+    // No usable recipient-hash ring: the suppression filter cannot be applied,
+    // so no count is offered (Issue #1663, ADR-0179).
+    if (!isEmailRecipientRingAvailable()) {
+      return fail(
+        503,
+        "KEY_RING_UNAVAILABLE",
+        "Recipient hash keys are not configured on this deployment."
+      );
+    }
+
     const preview = await previewAnnouncement(
       tx,
       tenantId,
@@ -132,5 +125,5 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     return ok(preview);
-  });
-};
+  }
+});

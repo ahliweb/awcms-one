@@ -44,6 +44,7 @@
  *   authentication decision.
  */
 import { safeErrorDetail } from "../logging/error-sanitizer";
+import { currentWorkerId } from "../server/supervisor-status";
 
 export type MetricLabels = Record<string, string>;
 
@@ -124,6 +125,33 @@ export const METRIC_DEFINITIONS = {
       "Count of database work-class acquisitions rejected immediately (Issue #743) because the bounded FIFO queue for that class was already full — distinct from a queued caller that later timed out (see db_pool_work_class_wait_ms's outcome label).",
     allowedLabelKeys: ["workClass"],
     approxCardinality: "Exactly 6 — same fixed WorkClass enum.",
+    privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  auth_password_hash_active: {
+    name: "auth_password_hash_active",
+    type: "gauge",
+    description:
+      "Argon2id hash/verify operations currently running under the auth_hash gate (src/lib/auth/password-hash-gate.ts, Issue #1962).",
+    allowedLabelKeys: [],
+    approxCardinality: "Exactly 1 series (no labels).",
+    privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  auth_password_hash_queued: {
+    name: "auth_password_hash_queued",
+    type: "gauge",
+    description:
+      "Callers waiting in the bounded FIFO queue of the auth_hash gate (Issue #1962).",
+    allowedLabelKeys: [],
+    approxCardinality: "Exactly 1 series (no labels).",
+    privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  auth_password_hash_rejected_total: {
+    name: "auth_password_hash_rejected_total",
+    type: "counter",
+    description:
+      "Argon2id operations the auth_hash gate refused (answered 503 AUTH_BUSY), by reason: queue_full (refused at once), timeout (waited the queue timeout), aborted (the client went away while queued).",
+    allowedLabelKeys: ["reason"],
+    approxCardinality: "Exactly 3 — queue_full, timeout, aborted.",
     privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
   },
   db_pool_work_class_wait_ms: {
@@ -214,6 +242,72 @@ export const METRIC_DEFINITIONS = {
     approxCardinality: "~10 known provider families.",
     privacyNote:
       "Same `deriveProviderFamilyLabel` bounding as provider_call_total. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  provider_call_http_class_total: {
+    name: "provider_call_http_class_total",
+    type: "counter",
+    description:
+      "Count of provider HTTP responses by provider family and a closed status class (Issue #1412): 429 (rate limited), 5xx (provider fault), 4xx (other client error), other. Complements provider_call_total, which only knows success/failure; this is the provider-outage versus our-own-fault signal. Only emitted by call sites that actually see an HTTP status (telegram delivery, cloudflare dns, object storage, SSO/OIDC, turnstile, email-mailketing, whatsapp-delivery, push-delivery, social_publishing, telegram-engagement).",
+    allowedLabelKeys: ["provider", "statusClass"],
+    approxCardinality:
+      "At most ~15 provider families (the ~10 breaker families plus the family literals email-mailketing, whatsapp-delivery, push-delivery, social_publishing, telegram-engagement; each a code-hardcoded prefix) x 4 code-defined status classes (429, 5xx, 4xx, other) = ~60 series bound; 2xx/3xx are deliberately NOT emitted (provider_call_total covers success).",
+    privacyNote:
+      "`statusClass` is produced by `classifyProviderHttpStatus` and can only be one of four literals — never the raw status, a body, a header or a provider retry hint. `provider` follows the same `deriveProviderFamilyLabel` bounding as provider_call_total. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  // Issue #1473 (ADR-0174 section 4, slice S4) — the social token ingress.
+  // `provider` is one of the six code-defined social providers whose tokens
+  // `awcms_social_token` manages (`SOCIAL_TOKEN_PROVIDERS`), anything else
+  // collapses to `other`; `outcome` and `expiryBucket` are closed enums. Never
+  // a tenant, connection or account id, a token, a code or a failure code (the
+  // failure code is the audit row's, a per-connector vocabulary this registry
+  // cannot bound).
+  channel_token_refresh_total: {
+    name: "channel_token_refresh_total",
+    type: "counter",
+    description:
+      "Count of token-refresh attempts of the social token ingress by provider and outcome (refreshed, failed, reauthorisation_required, lease_contended, lease_lost, circuit_open, error). lease_contended is a race lost BEFORE any provider call; lease_lost is a swap refused AFTER one. Per run and per process.",
+    allowedLabelKeys: ["provider", "outcome"],
+    approxCardinality:
+      "6 social providers (+ other) x 7 outcomes = 49 series bound.",
+    privacyNote:
+      "`provider` is the closed social-provider list or `other`; `outcome` is a closed seven-value enum. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  channel_token_exchange_total: {
+    name: "channel_token_exchange_total",
+    type: "counter",
+    description:
+      "Count of authorisation-code exchanges of the social token ingress by provider and outcome (activated, derived, failed, orphan_failed, error). Per run and per process.",
+    allowedLabelKeys: ["provider", "outcome"],
+    approxCardinality:
+      "6 social providers (+ other) x 5 outcomes = 35 series bound.",
+    privacyNote:
+      "`provider` is the closed social-provider list or `other`; `outcome` is a closed five-value enum. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  channel_token_connections: {
+    name: "channel_token_connections",
+    type: "gauge",
+    description:
+      "Live (active or expired) social provider authorisations by provider and days-to-expiry bucket (expired, within_7d, within_14d, later, no_expiry): the population the refresh job works on and the 7-day warning of ADR-0174. A per-run snapshot aggregated across the tenants one refresh run visited, not a fleet total; every cell is set on each run, zeros included.",
+    allowedLabelKeys: ["provider", "expiryBucket"],
+    approxCardinality:
+      "Exactly 6 social providers x 5 buckets = 30 series (plus the injected workerId when APP_PROCESS_COUNT > 1).",
+    privacyNote:
+      "`provider` is the closed social-provider list; `expiryBucket` is a closed five-value enum computed from `grant_state` and `expires_at`, never an expiry instant. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  channel_token_expiry_probe_failures_total: {
+    name: "channel_token_expiry_probe_failures_total",
+    type: "counter",
+    description:
+      "Count of tenants whose days-to-expiry probe failed in a token-refresh run (Issue #1473 slice S4). When any probe failed the channel_token_connections gauge is NOT set for that run (a partial snapshot would read as an all-clear), so this counter is what makes the blindness visible. Per run and per process.",
+    allowedLabelKeys: [],
+    approxCardinality: "Exactly 1 series: unlabeled.",
+    privacyNote:
+      "No label at all: not even which tenant failed (a tenant id is never a label). " +
       PRIVACY_NOTE_CODE_DEFINED_ENUM
   },
   provider_circuit_state: {
@@ -378,6 +472,21 @@ export const METRIC_DEFINITIONS = {
     allowedLabelKeys: ["ruleKey"],
     approxCardinality: "A handful of registered SoD rule keys (3 today).",
     privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  // Issue #1608 (ADR-0168 S3 prerequisite) — one counter per passkey
+  // verification outcome class, so a spike of `internal` (a defect in our own
+  // code) is told apart from a spike of `malformed` (hostile or broken input).
+  webauthn_verification_total: {
+    name: "webauthn_verification_total",
+    type: "counter",
+    description:
+      "Count of passkey (WebAuthn) ceremony verifications, by operation and outcome class (ok, or the rejection reason class; `internal` is an unforeseen exception in our own code, never hostile input). Internal-only: the reason class never reaches an HTTP response (ADR-0168 A9).",
+    allowedLabelKeys: ["operation", "outcome"],
+    approxCardinality:
+      "2 operations (registration, assertion) x 13 outcomes (ok plus the 12 reason classes of WebAuthnRejectReason) = 26 series bound per process, times at most N `workerId` values when `APP_PROCESS_COUNT` is above 1 (injected by `recordCounter`, not declared per metric; N is at most the vCPU count).",
+    privacyNote:
+      "operation and outcome are both closed, code-defined enums; the metric never carries a credential id, challenge, origin, principal or tenant. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
   },
   // Issue #747 (epic #738 platform-evolution) — workflow-approval managed
   // definitions/escalation observability.
@@ -720,6 +829,18 @@ export const METRIC_DEFINITIONS = {
     allowedLabelKeys: ["state"],
     approxCardinality: "Exactly 3 code-defined states.",
     privacyNote: PRIVACY_NOTE_CODE_DEFINED_ENUM
+  },
+  route_rate_limit_decisions_total: {
+    name: "route_rate_limit_decisions_total",
+    type: "counter",
+    description:
+      "Decisions of the default per-principal route rate limit that the route factories apply (ADR-0193), by route class and outcome: allowed_report_only (over budget, but the mode is report so the request was served), refused (429), degraded_local (the shared counter failed and the in-process one decided), closed_unavailable (503, costly_write only).",
+    allowedLabelKeys: ["class", "outcome"],
+    approxCardinality:
+      "5 route classes (write, sensitive_write, costly_write, heavy_read, machine_bulk) x 4 outcomes = 20 series bound, times at most N `workerId` values when `APP_PROCESS_COUNT` is above 1.",
+    privacyNote:
+      "Both label values come from fixed, code-defined enums (the route class and the decision outcome). There is deliberately no tenant, principal, route or address label: a per-principal label is unbounded and identifies a person, and the per-route breakdown lives in the sampled log line instead. " +
+      PRIVACY_NOTE_CODE_DEFINED_ENUM
   }
 } as const satisfies Record<string, MetricDefinition>;
 
@@ -764,6 +885,20 @@ function filterLabels(name: MetricName, labels: MetricLabels): MetricLabels {
     if (Object.prototype.hasOwnProperty.call(labels, key)) {
       filtered[key] = labels[key]!;
     }
+  }
+
+  // Issue #1506 (ADR-0172): every series a supervised worker records carries
+  // the worker slot, so per-process gauges (pool, work-class gates) from
+  // different processes are distinguishable instead of overwriting one
+  // another. Injected HERE, not declared per metric: it is process identity,
+  // never call-site data, and it overrides a same-named key a caller might
+  // pass. A small decimal (at most the node's vCPU count distinct values), so
+  // it multiplies each metric's cardinality by at most N. Absent on the
+  // default one-process boot: label sets are unchanged there.
+  const workerId = currentWorkerId();
+
+  if (workerId !== undefined) {
+    filtered.workerId = workerId;
   }
 
   return filtered;

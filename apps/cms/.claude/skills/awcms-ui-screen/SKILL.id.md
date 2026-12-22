@@ -5,7 +5,7 @@ description: Implementasikan layar/komponen UI AWCMS sesuai design system. Gunak
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:a9ce9f0217166dd57a3e66e17981a4a3804d830dcb981aa8ad60ad2aa92e2cca -->
+<!-- i18n-source-hash: sha256:c229410889d3a9b15841e23823dbcbdc5adb64f465cdcaee024afb30a5246c22 -->
 
 # AWCMS — UI Screen / Component
 
@@ -58,10 +58,19 @@ Skill ini membangun layar **Astro**: admin SISTEM di bawah `/admin/*` di sini, d
 
 14. **Layar auth/login (doc 14 §Auth screen)** — `src/pages/login.astro` adalah pola kartu auth publik kanonis: brand header (`.auth-mark` + `.auth-wordmark`) + judul/subjudul, field tenant adaptif (readout single-tenant "Signing in to <name>" / `<select>` / manual, dibaca SSR dari tabel root `awcms_tenants`, dibatasi `TENANT_PICKER_LIMIT`), toggle show/hide password di-wire di script bundle (bukan `onclick` inline — CSP), `<select>` bergaya dengan caret CSS (bukan `data:` URI), dan entrance kartu `transform`-saja (`@keyframes auth-card-rise` — bukan `.fade-in-up` yang dari `opacity:0`; lihat doc 14 §Motion, hindari flag kontras axe pada teks utama). Pertahankan kontrak DOM (`#login-form`/`#tenant-id`/`#login-identifier`/`#password`/`#login-submit`/`#login-error`) saat menyentuhnya.
 15. **Halaman auth publik selain login** — ada empat lagi: `forgot-password.astro`, `reset-password.astro`, `register.astro`, `accept-invitation.astro`. Gayanya **tidak** di-scope di `login.astro`: kelas `.auth-*` hidup di `src/styles/auth.css` yang kelimanya `import`. Sejak ADR-0120 kelimanya berupa **split panel** — `<main class="auth">` adalah grid dua kolom di ≥900px yang memuat `AuthBrandPanel.astro` di samping `.auth-form-panel`. Halaman auth baru juga merender `<AuthBrandPanel />`. Panel itu `aria-hidden="true"` dan tidak mengulang apa pun yang tak ada di paruh form; di bawah 900px ia tidak dirender sama sekali. Gradiennya memakai **warna literal dengan sengaja** — itu permukaan brand, dan token `--color-*` akan membalikkannya mengikuti `data-theme`. Menambah halaman auth baru = import stylesheet itu, bukan menyalin blok `<style>` — dan tambahkan kelas baru ke sana, bukan ke halaman. Picker tenant dipakai bersama lewat `loadTenantPickerModel()` (`tenant-admin/application/tenant-picker-directory.ts`), jadi jangan query `awcms_tenants` sendiri. Tiap halaman punya kontrak DOM sendiri yang di-pin test kontrak — periksa file-nya sebelum me-rename id. Satu aturan yang mudah dilanggar: halaman-halaman ini menghadap penyerta anonim, jadi **pesan pasca-submit harus seragam** untuk kasus "berhasil" dan "tidak memenuhi syarat" — endpoint-nya memang dirancang tak bisa dipakai sebagai oracle, dan UI yang membedakan keduanya membatalkan jaminan itu.
+16. **Komponen layar System (Isu #1725/#1726/#1728/#1796)** — form buat/ubah adalah `AdminFormCard`; teks bantu di bawah satu kontrol adalah `.admin-field-hint` + `aria-describedby` (`CheckboxChoiceList` menerima `describedby`), dan pengantar seksi di luar form adalah `.admin-card-hint`; baris tabel dengan beberapa tombol polos adalah `RowActions` (satu aksi utama, butir destruktif paling akhir di menu More, masing-masing tetap berkonfirmasi, `initRowActions()` di skrip halaman). Baris dengan panel alasan per baris atau form ubah tersembunyi dikecualikan. Aturan pakai: `docs/awcms/14_ui_ux_design_system.id.md` §Komponen layar System.
 
 ## Wireframe & inventory
 
 Layout shell (admin/POS/portal) dan tabel route→persona→API ada di doc 14 §Screen inventory — patuhi route dan komponen utamanya.
+
+## Aksi baris daftar: standar keluarga adalah target, belum terpenuhi
+
+<!-- aspirational:mulai -->
+
+> **Target, belum terpenuhi ([ADR-0198](../../../docs/adr/0198-adopt-the-family-editor-and-row-action-standards-as-target-standards-with-the-current-gap-recorded.id.md)).** Standar aksi baris keluarga internal (DL-204: ikon selalu terlihat dengan tooltip) diadopsi hanya sebagai **target**; repo ini belum memenuhinya dan aturan 8 UX ("One secondary verb, the rest under More") **tetap berlaku** sampai ADR implementasi yang mengubah aturan 8 Diterima. Sampai saat itu ikuti aturan 8 dan `tests/admin-row-actions-contract.test.ts`. **Layar daftar baru tidak boleh menambah pola yang menjauh dari target** (tidak menambah baris aksi teks baru bila komponen RowActions bersama cocok; tanpa tooltip `title=` mentah, tanpa set ikon per layar). Jangan mengklaim kepatuhan DL-204 di PR atau dokumen.
+
+<!-- aspirational:selesai -->
 
 ## Verifikasi
 

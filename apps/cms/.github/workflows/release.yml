@@ -32,7 +32,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:18.6
+        image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         env:
           POSTGRES_USER: awcms
           POSTGRES_PASSWORD: awcms_password
@@ -49,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # Rilis nyata saja: tag yang commit-nya bukan ancestor origin/main
@@ -60,7 +61,7 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main || {
-            echo "::error::Tag ${{ github.ref_name }} bukan ancestor origin/main — ditolak."
+            echo "::error::Tag ${GITHUB_REF_NAME} bukan ancestor origin/main — ditolak."
             exit 1
           }
 
@@ -68,14 +69,8 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.5"
-
-      - name: Cache Bun install cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
+          # Rilis tidak memulihkan atau menyimpan cache (zizmor cache-poisoning).
+          no-cache: true
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -159,14 +154,21 @@ jobs:
           tests/openapi-office-response-schema-postgres.test.ts
           tests/reporting-projection-rebuild-lock.test.ts
           tests/security-readiness-failclosed.test.ts
+          tests/security-readiness-email-senders-verify.test.ts
+          tests/security-readiness-email-test-recipients.test.ts
           tests/security-readiness-rls.test.ts
           tests/security-readiness-worker-setup-grants.test.ts
           tests/security-readiness-channel-accounts-access.test.ts
           tests/security-readiness-channel-accounts-claim.test.ts
+          tests/security-readiness-crm-follow-up-stamp.test.ts
+          tests/security-readiness-profile-link-evidence-cleanup.test.ts
+          tests/security-readiness-crm-follow-up-scope-reader.test.ts
+          tests/security-readiness-telegram-consent-state.test.ts
           tests/security-readiness-telegram-engagement-dispatch.test.ts
           tests/security-readiness-payroll-catalog-audit-role.test.ts
           tests/security-readiness-schema-create-and-tenant-policy.test.ts
           tests/security-readiness-view-rls-bypass.test.ts
+          tests/security-readiness-trigger-pins.test.ts
           tests/security-readiness-worker-credential-columns.test.ts
           tests/sync-hmac-versioned.test.ts
           tests/tenant-selection-e2e.test.ts
@@ -187,6 +189,8 @@ jobs:
       jobs-repo: ${{ steps.tags.outputs.jobs-repo }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # `:latest` is deliberately NOT produced here. This job runs BEFORE the
       # `release` environment approval gate, so anything it tags is public the
@@ -277,7 +281,7 @@ jobs:
           sbom: false
 
       - name: SBOM — source tree
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: cyclonedx-json
@@ -285,7 +289,7 @@ jobs:
           upload-artifact: false
 
       - name: SBOM — built image
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ steps.tags.outputs.primary }}@${{ steps.push.outputs.digest }}
           format: cyclonedx-json
@@ -330,6 +334,8 @@ jobs:
       packages: write # cosign sign against ghcr.io digest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Download build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -337,7 +343,7 @@ jobs:
           name: release-artifacts
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Log in to ghcr.io
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -428,6 +434,8 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.5"
+          # Rilis tidak memulihkan atau menyimpan cache (zizmor cache-poisoning).
+          no-cache: true
 
       - name: Decide the "Latest" badge for this release
         id: latest_flag
@@ -444,10 +452,11 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          LATEST_FLAG: ${{ steps.latest_flag.outputs.value }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            --title "${{ github.ref_name }}" \
-            --latest="${{ steps.latest_flag.outputs.value }}" \
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --latest="${LATEST_FLAG}" \
             --notes-file release-notes.md \
             CHECKSUMS.txt sbom-source.cdx.json sbom-image.cdx.json source.tar.gz
 
@@ -460,9 +469,10 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          LATEST_FLAG: ${{ steps.latest_flag.outputs.value }}
         run: |
           actual=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
-          want='${{ steps.latest_flag.outputs.value }}'
+          want="${LATEST_FLAG}"
           echo "decided latest=${want}; /releases/latest now reports ${actual}"
 
           if [ "$want" = "true" ] && [ "$actual" != "${GITHUB_REF_NAME}" ]; then

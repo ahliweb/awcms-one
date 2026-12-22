@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](visitor-analytics.md)
 
-<!-- i18n-source-hash: sha256:7ea82029893b56a805d5bdc33d45db378b3a77ea9ab72a04e482fc5a3636fb2b -->
+<!-- i18n-source-hash: sha256:7e83511bb03fdee050136e85825a2cb30cda0a9c97b639ffc6f47ec70ea71932 -->
 
 # Visitor Analytics — panduan operasional dan kepatuhan
 
@@ -214,35 +214,54 @@ dibutuhkan (mis. investigasi keamanan jangka pendek, debugging abuse):
 - `VISITOR_ANALYTICS_RAW_IP_ENABLED=true` — mengisi
   `awcms_visitor_sessions.ip_address` (kolom `inet`). Wajib disertai
   `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS` yang pendek (default 30
-  hari, tidak boleh melebihi `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS`) —
-  `bun run security:readiness`'s `checkVisitorAnalyticsRawIpRetentionReady`
-  (critical) menggagalkan go-live bila urutan ini dilanggar.
+  hari; jaga tetap pendek, dan tidak lebih lama dari jendela anonimisasi 90 hari,
+  yang menghapus alamat apa pun yang terjadi). Tidak ada cek `security:readiness`
+  yang menegakkan urutan ini (versi teks sebelumnya menyebut cek yang tidak ada).
 - `VISITOR_ANALYTICS_RAW_USER_AGENT_ENABLED=true` — **saat ini no-op**:
   belum ada kolom raw-user-agent (hanya `user_agent_hash` +
   `user_agent_parsed` hasil parse yang tersimpan). Tetap divalidasi
   (`checkVisitorAnalyticsRawUserAgentRetentionReady`, warning) untuk
   kesiapan retensi hari flag ini benar-benar diwire ke kolom nyata.
 
+### Beacon lintas-origin: pengikatan origin (opsional)
+
+Secara bawaan beacon mencatat kunjungan untuk tenant aktif mana pun yang
+disebut `tenantCode` publik di body. `VISITOR_ANALYTICS_BEACON_ORIGIN_BINDING=true`
+(bawaan `false`) mengikat itu ke asal beacon: beacon lintas-origin dicatat hanya
+bila `Origin`-nya menunjuk, lewat baris `awcms_tenant_domains` yang aktif, ke
+tenant yang sama dengan yang disebut body. Beacon lintas-origin yang `Origin`-nya
+bukan domain tenant aktif, atau milik tenant lain, dijawab `202` dan tidak
+dicatat (tanpa baris, tanpa cookie pengunjung), seperti beacon untuk tenant yang
+tidak dikenal. Nyalakan hanya bila setiap situs yang mengirim beacon dilayani
+dari domain yang terdaftar untuk tenantnya.
+
+Pengikatan berlaku untuk request yang membawa `Origin` peramban. Request tanpa
+`Origin` (halaman same-origin, atau pemanggil non-peramban) mengikuti jalur yang
+tidak berubah, dan `Origin` yang bukan origin `http(s)` polos (origin opaque
+`null`) tidak dapat menunjuk ke tenant dan ditolak. Ini pemeriksaan konsistensi
+untuk lalu lintas peramban, bukan autentikasi pemanggil non-peramban; batas laju
+per IP tetap menjadi pembatas untuk mereka.
+
 ## Retensi data (per tabel/kolom)
 
-| Data                                                                      | Retensi default                                    | Env var                                         | Mekanisme purge                                                                                |
-| ------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `awcms_visit_events` (seluruh baris)                                      | 90 hari                                            | `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS`        | Hard delete (`bun run analytics:purge`)                                                        |
-| `awcms_visitor_sessions.ip_address`/`login_identifier_snapshot`           | 30 hari (dari `last_seen_at`)                      | `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS`   | Cleared in place (row tetap ada)                                                               |
-| `awcms_visitor_sessions` (seluruh baris)                                  | 90 hari (dari `last_seen_at`, sama dengan event)   | `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS`        | Hard delete, hanya bila tanpa event tersisa (`NOT EXISTS`)                                     |
-| `awcms_visitor_daily_rollups` (seluruh baris)                             | 730 hari                                           | `VISITOR_ANALYTICS_ROLLUP_RETENTION_DAYS`       | Hard delete (`bun run analytics:purge`)                                                        |
-| Cookie anonim `awcms_visitor_key` (di browser pengunjung, bukan tabel DB) | 30 hari (Issue #624 audit addendum, dulu ~2 tahun) | `VISITOR_ANALYTICS_VISITOR_KEY_COOKIE_TTL_DAYS` | Expiry browser (natural rotation) + revocation aktif saat modul dinonaktifkan (§Cookie anonim) |
+| Data                                                                      | Retensi default                                                             | Env var                                          | Mekanisme purge                                                                                                                        |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `awcms_visit_events` (seluruh baris)                                      | 90 hari                                                                     | `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS`         | Hard delete (`bun run analytics:purge`)                                                                                                |
+| `awcms_visitor_sessions.ip_address`/`login_identifier_snapshot`           | 30 hari (dari `last_seen_at`)                                               | `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS`    | Cleared in place (row tetap ada)                                                                                                       |
+| `awcms_visitor_sessions` (dianonimkan di tempat)                          | 90 hari menganggur (`last_seen_at`; lantai 90)                              | `VISITOR_ANALYTICS_SESSION_ANONYMIZE_AFTER_DAYS` | Hash, alamat, snapshot login, identitas terkait, city dan region dihapus; `visitor_key_hash` menjadi `anonymized:<uuid>` (Issue #1686) |
+| `awcms_visitor_sessions` (seluruh baris)                                  | 13 bulan = 395 hari menganggur (`last_seen_at`; lantai 395, batas atas 730) | `VISITOR_ANALYTICS_SESSION_RETENTION_DAYS`       | Hard delete, hanya bila tak ada event tersisa (`NOT EXISTS`); role worker dilantai 395 hari oleh `sql/610`                             |
+| `awcms_visitor_daily_rollups` (seluruh baris)                             | 730 hari                                                                    | `VISITOR_ANALYTICS_ROLLUP_RETENTION_DAYS`        | Hard delete (`bun run analytics:purge`)                                                                                                |
+| Cookie anonim `awcms_visitor_key` (di browser pengunjung, bukan tabel DB) | 30 hari (Issue #624 audit addendum, dulu ~2 tahun)                          | `VISITOR_ANALYTICS_VISITOR_KEY_COOKIE_TTL_DAYS`  | Expiry browser (natural rotation) + revocation aktif saat modul dinonaktifkan (§Cookie anonim)                                         |
 
-Urutan retensi (raw detail ≤ event ≤ rollup) adalah invarian yang
-ditegakkan `bun run security:readiness`'s
-`checkVisitorAnalyticsRetentionOrderingReady` (warning — hygiene
-konfigurasi, bukan pelanggaran keamanan langsung) dan
-`checkVisitorAnalyticsRawIpRetentionReady` (critical — spesifik untuk
-raw IP yang benar-benar aktif). "Unless explicitly justified" (kata-kata
-issue asli): operator yang punya alasan sah membalik urutan ini (mis.
-kebutuhan investigasi jangka panjang) bisa menerima warning tersebut
-secara sadar — `security:readiness` tidak memblokir go-live untuk
-pelanggaran severity `warning`, hanya `critical`.
+Urutan yang dimaksud adalah detail mentah <= anonimisasi sesi <= penghapusan
+sesi <= rollup (bawaan 30 <= 90 <= 395 <= 730 hari). Jendela sesi dijepit di kode
+dan, untuk `awcms_worker`, ditegakkan oleh `sql/610`
+(`session-retention-windows.ts`). Teks lama di sini menyebut dua cek
+`security:readiness` untuk urutan event/detail-mentah/rollup
+(`checkVisitorAnalyticsRetentionOrderingReady`,
+`checkVisitorAnalyticsRawIpRetentionReady`); cek seperti itu tidak ada di kode,
+sehingga urutan itu konvensi, bukan gerbang. Yang diperiksa `security:readiness`
+untuk sesi adalah lantai DELETE dan guard UPDATE worker (dipin persis dan diprobe).
 
 ## Rollup (`bun run analytics:rollup`, Issue #624)
 
@@ -305,8 +324,8 @@ Empat cutoff independen per run (detail lengkap di
 terhapus/terbersihkan yang mendapat audit event baru
 (`module_key='visitor_analytics'`, `action='retention_purged'`,
 `severity='critical'`, `resourceType='visitor_analytics_data'`) —
-attributes hanya berisi empat angka ringkasan (`eventsDeleted`,
-`sessionsRawDetailCleared`, `sessionsDeleted`, `rollupsDeleted`), tidak
+attributes hanya berisi lima angka ringkasan (`eventsDeleted`,
+`sessionsRawDetailCleared`, `sessionsAnonymized`, `sessionsDeleted`, `rollupsDeleted`), tidak
 pernah data mentah/daftar baris yang terhapus. Tenant tanpa data
 kedaluwarsa tidak menghasilkan audit noise.
 
@@ -376,15 +395,15 @@ umum.
 
 ### UU PDP (Undang-Undang Pelindungan Data Pribadi, UU No. 27/2022)
 
-| Prinsip UU PDP                                                                                   | Implementasi                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Minimisasi data** (Pasal 16 — pemrosesan sesuai tujuan, tidak berlebih)                        | Raw IP/user-agent/geolokasi (kelas data yang paling mudah mengidentifikasi individu) semuanya mati secara default; hanya hash (`ip_hash`/`user_agent_hash`, HMAC-SHA256 keyed salt deployment) dan field agregat (browser/device/negara) yang tersimpan default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| **Batasan penyimpanan** (Pasal 16 — data disimpan sepanjang perlu saja)                          | Retensi bertingkat (raw detail 30 hari < event 90 hari < rollup 730 hari), ditegakkan job terjadwal `analytics:purge` + diverifikasi ulang tiap `security:readiness` (§Retensi di atas).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| **Keamanan pemrosesan** (Pasal 39 — langkah teknis melindungi data)                              | RLS `ENABLE`+`FORCE` per tenant (isolasi lintas-tenant di level database, bukan hanya filter aplikasi), ABAC default-deny untuk setiap endpoint baca (`authorizeInTransaction`), permission `raw_detail.read` terpisah dari `dashboard.read`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Hak subjek data — akses terbatas ke pihak berwenang saja**                                     | Dashboard `/admin/analytics` dan endpoint `GET /api/v1/analytics/*` (Issue #621) hanya untuk actor dengan permission eksplisit; pengunjung publik tidak punya antarmuka untuk melihat data mereka sendiri (di luar cakupan — modul ini observability internal).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Hak subjek data — penghapusan/anonymisasi** (Pasal 16/26 — hak untuk memusnahkan data pribadi) | Data pengunjung anonim tidak punya identitas yang bisa diminta dihapus secara individual (tidak ada login/email/nomor telepon yang terhubung ke pengunjung publik) — penghapusan bekerja lewat retensi bertingkat otomatis (`analytics:purge`, §Retensi di atas), bukan permintaan per-individu. Untuk pengunjung yang KEBETULAN terautentikasi (`/admin/*`), `identity_id` hanya dihapus bersamaan dengan baris event/session induknya lewat retensi yang sama — tidak ada tabel/kolom analytics terpisah yang bertahan lebih lama dari identitas induknya. Cookie anonim itu sendiri bisa "dihapus" secara efektif oleh pengunjung kapan pun (hapus cookie browser) atau oleh operator (nonaktifkan modul → `shouldRevokeVisitorKeyCookie` menghapusnya otomatis, lihat §Cookie anonim). |
-| **Akuntabilitas pemrosesan** (Pasal 44 — dokumentasi pemrosesan)                                 | Dokumen ini + `src/modules/visitor-analytics/README.md` + skill mendokumentasikan seluruh alur data: apa yang dikumpulkan, kapan, berapa lama disimpan, siapa yang bisa akses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| **Dasar hukum bukan pengaturan software** (Pasal 20 — persetujuan/dasar sah lain)                | `VISITOR_ANALYTICS_ENABLED=true` adalah switch teknis operator, bukan pengganti penetapan dasar hukum/tujuan pemrosesan yang wajib dilakukan operator sendiri sebelum mengaktifkan koleksi apa pun — didokumentasikan eksplisit di §Default opt-in dan upgrade path.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+_Kolom:_ Prinsip UU PDP — Implementasi
+
+- ****Minimisasi data** (Pasal 16 — pemrosesan sesuai tujuan, tidak berlebih):** Raw IP/user-agent/geolokasi (kelas data yang paling mudah mengidentifikasi individu) semuanya mati secara default; hanya hash (`ip_hash`/`user_agent_hash`, HMAC-SHA256 keyed salt deployment) dan field agregat (browser/device/negara) yang tersimpan default.
+- ****Batasan penyimpanan** (Pasal 16 — data disimpan sepanjang perlu saja):** Retensi bertingkat (raw detail 30 hari < event 90 hari < rollup 730 hari), ditegakkan job terjadwal `analytics:purge` + diverifikasi ulang tiap `security:readiness` (§Retensi di atas).
+- ****Keamanan pemrosesan** (Pasal 39 — langkah teknis melindungi data):** RLS `ENABLE`+`FORCE` per tenant (isolasi lintas-tenant di level database, bukan hanya filter aplikasi), ABAC default-deny untuk setiap endpoint baca (`authorizeInTransaction`), permission `raw_detail.read` terpisah dari `dashboard.read`.
+- **Hak subjek data — akses terbatas ke pihak berwenang saja:** Dashboard `/admin/analytics` dan endpoint `GET /api/v1/analytics/*` (Issue #621) hanya untuk actor dengan permission eksplisit; pengunjung publik tidak punya antarmuka untuk melihat data mereka sendiri (di luar cakupan — modul ini observability internal).
+- ****Hak subjek data — penghapusan/anonymisasi** (Pasal 16/26 — hak untuk memusnahkan data pribadi):** Data pengunjung anonim tidak punya identitas yang bisa diminta dihapus secara individual (tidak ada login/email/nomor telepon yang terhubung ke pengunjung publik) — penghapusan bekerja lewat retensi bertingkat otomatis (`analytics:purge`, §Retensi di atas), bukan permintaan per-individu. Untuk pengunjung yang KEBETULAN terautentikasi (`/admin/*`), `identity_id` hanya dihapus bersamaan dengan baris event/session induknya lewat retensi yang sama — tidak ada tabel/kolom analytics terpisah yang bertahan lebih lama dari identitas induknya. Cookie anonim itu sendiri bisa "dihapus" secara efektif oleh pengunjung kapan pun (hapus cookie browser) atau oleh operator (nonaktifkan modul → `shouldRevokeVisitorKeyCookie` menghapusnya otomatis, lihat §Cookie anonim).
+- ****Akuntabilitas pemrosesan** (Pasal 44 — dokumentasi pemrosesan):** Dokumen ini + `src/modules/visitor-analytics/README.md` + skill mendokumentasikan seluruh alur data: apa yang dikumpulkan, kapan, berapa lama disimpan, siapa yang bisa akses.
+- ****Dasar hukum bukan pengaturan software** (Pasal 20 — persetujuan/dasar sah lain):** `VISITOR_ANALYTICS_ENABLED=true` adalah switch teknis operator, bukan pengganti penetapan dasar hukum/tujuan pemrosesan yang wajib dilakukan operator sendiri sebelum mengaktifkan koleksi apa pun — didokumentasikan eksplisit di §Default opt-in dan upgrade path.
 
 **Kontrol tenant-admin**: setiap tenant hanya melihat/mengelola data
 pengunjungnya sendiri (RLS `FORCE` per `tenant_id`, tidak ada view
@@ -499,19 +518,19 @@ dikirim ke provider eksternal manapun):
 
 ### OWASP ASVS (Application Security Verification Standard, level L1/L2 relevan)
 
-| Kontrol ASVS                                                            | Implementasi                                                                                                                                                                               |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **V1.8 (klasifikasi data), V8.3 (data sensitif tidak di-cache/di-log)** | Query-string sensitif (`token`/`password`/`secret`/dst., 11 parameter) dibuang oleh `sanitizePath` sebelum path pernah masuk `path_sanitized` — fail-safe untuk input yang gagal di-parse. |
-| **V4.1/V4.2 (kontrol akses fungsi/data)**                               | ABAC default-deny per endpoint, `raw_detail.read` terpisah dari `dashboard.read`, RLS `FORCE` per tenant.                                                                                  |
-| **V7.4 (error handling tidak membocorkan info sensitif)**               | Koleksi telemetry fail-open — kegagalan hanya di-log `warning`, tidak pernah bocor ke response client.                                                                                     |
-| **V9.1/V9.2 (komunikasi, validasi header terpercaya)**                  | `resolveAnalyticsClientIp` hanya mempercayai header forwarded saat trust flag eksplisit `true`; header ambigu (>1 nilai) ditolak.                                                          |
-| **V14.3 (konfigurasi aman by default)**                                 | Setiap sub-fitur sensitif default `false`; `config:validate`/`security:readiness` menegakkan kombinasi aman sebelum go-live.                                                               |
+| Kontrol ASVS                                                            | Implementasi                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **V1.8 (klasifikasi data), V8.3 (data sensitif tidak di-cache/di-log)** | Hanya allow-list eksplisit parameter query (`page`, `lang`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`; nilai maksimal 100 karakter) yang lolos `sanitizePath` sebelum path masuk `path_sanitized`; sisanya dibuang, dan halaman autentikasi (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/accept-invitation`, dengan atau tanpa awalan locale) tidak pernah dilacak — fail-safe untuk input yang gagal di-parse. |
+| **V4.1/V4.2 (kontrol akses fungsi/data)**                               | ABAC default-deny per endpoint, `raw_detail.read` terpisah dari `dashboard.read`, RLS `FORCE` per tenant.                                                                                                                                                                                                                                                                                                                                                       |
+| **V7.4 (error handling tidak membocorkan info sensitif)**               | Koleksi telemetry fail-open — kegagalan hanya di-log `warning`, tidak pernah bocor ke response client.                                                                                                                                                                                                                                                                                                                                                          |
+| **V9.1/V9.2 (komunikasi, validasi header terpercaya)**                  | `resolveAnalyticsClientIp` hanya mempercayai header forwarded saat trust flag eksplisit `true`; header ambigu (>1 nilai) ditolak.                                                                                                                                                                                                                                                                                                                               |
+| **V14.3 (konfigurasi aman by default)**                                 | Setiap sub-fitur sensitif default `false`; `config:validate`/`security:readiness` menegakkan kombinasi aman sebelum go-live.                                                                                                                                                                                                                                                                                                                                    |
 
 ### OWASP Logging Cheat Sheet
 
 | Rekomendasi                                                                                                                                                | Implementasi                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Jangan log data sensitif mentah**                                                                                                                        | Query-string sensitif disaring (`sanitizePath`); dua kolom `jsonb` catch-all (`user_agent_parsed`/`geo`) hanya berisi nilai hasil parse, tidak pernah raw request body/header/cookie/Authorization.                                              |
+| **Jangan log data sensitif mentah**                                                                                                                        | Query-string dikurangi menjadi parameter allow-list (`sanitizePath`); dua kolom `jsonb` catch-all (`user_agent_parsed`/`geo`) hanya berisi nilai hasil parse, tidak pernah raw request body/header/cookie/Authorization.                         |
 | **Log aksi administratif/berisiko tinggi**                                                                                                                 | Purge (hard delete data) selalu diaudit (`retention_purged`, critical) dengan ringkasan angka, correlation ID untuk pelacakan lintas-hop.                                                                                                        |
 | **Retensi log yang wajar, bukan tak terbatas**                                                                                                             | §Retensi di atas — bertingkat sesuai sensitivitas, ditegakkan job terjadwal, bukan manual.                                                                                                                                                       |
 | **Integritas log — tidak bisa diubah sembarangan aktor**                                                                                                   | Semua tabel `ENABLE`+`FORCE ROW LEVEL SECURITY`; hanya server-side code (bukan client) yang pernah menulis, lewat collector/rollup/purge terpusat.                                                                                               |

@@ -272,8 +272,16 @@ describe("buildDomainEventConsumerRegistry", () => {
       "commerce.payment_reversed_crm_lead_link_flagger",
       "commerce.refund_settled_commission_reverser",
       "commerce.refund_settled_crm_lead_link_flagger",
+      // Issue #1485 O2 (ADR-0187): a linked contact replied -> the cadence stops.
+      "crm_follow_up.contact_signals",
       // Issue #1165 (ADR-0159): crm_leads events -> follow-up tasks and stops.
       "crm_follow_up.lead_signals",
+      // Issue #1674 (ADR-0153 section 4): the first qualifying message of a Telegram
+      // contact -> a lead, only under the tenant's enabled intake rule.
+      "crm_leads.inbound_message_intake",
+      // Issue #1674 (ADR-0153 section 4): a website submission -> a lead, only
+      // under the tenant's enabled intake rule.
+      "crm_leads.website_form_intake",
       "domain_event_runtime.activity_rollup_projector",
       "hr_workforce.attendance_correction_settler",
       "logging.sample_event_audit_projector",

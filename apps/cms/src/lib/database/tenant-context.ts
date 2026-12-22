@@ -63,12 +63,72 @@ function isPostgresClientInputError(error: unknown): boolean {
   );
 }
 
+/** SQLSTATE values (exact or class prefix) that reflect a database/infra
+ * health problem and are therefore the ONLY failures counted by the circuit
+ * breaker (Issue #1967): `08` connection exception, `53` insufficient
+ * resources, `57P01`-`57P03` (admin shutdown, crash shutdown, cannot connect
+ * now) and `58` system error. Deliberately NOT counted: `57014`
+ * (statement_timeout / query cancel — a slow query of one tenant), `40*`
+ * (serialization failure, deadlock) and `55P03` (lock_not_available) — those
+ * are load/contention outcomes of one tenant's work, not database health. */
+const POSTGRES_INFRA_SQLSTATE_PREFIXES = [
+  "08",
+  "53",
+  "57P01",
+  "57P02",
+  "57P03",
+  "58"
+];
+
+/** Bun-raised (no SQLSTATE) connection-level error codes, e.g.
+ * `ERR_POSTGRES_CONNECTION_CLOSED`, `ERR_POSTGRES_CONNECTION_TIMEOUT`. */
+const BUN_POSTGRES_INFRA_CODE_PATTERN =
+  /^ERR_POSTGRES_(CONNECTION|IDLE_TIMEOUT|LIFETIME_TIMEOUT|TLS|AUTHENTICATION|UNSUPPORTED_AUTH)/;
+
+/**
+ * Whether a failure of the gated transaction says something about DATABASE
+ * HEALTH (and so may count against the shared, per-process, cross-tenant
+ * circuit breaker). Only a `Bun.SQL.PostgresError` can: the driver raises its
+ * own connection failures as `PostgresError` too, while any other error
+ * (`TypeError`, a domain error, `DatabaseBusyError`, ...) can only have been
+ * thrown by the handler `fn` running inside the transaction and says nothing
+ * about the database.
+ */
+function isPostgresInfrastructureError(error: unknown): boolean {
+  if (!(error instanceof Bun.SQL.PostgresError)) {
+    return false;
+  }
+
+  const sqlstate = error.errno ? String(error.errno) : "";
+
+  if (sqlstate) {
+    return POSTGRES_INFRA_SQLSTATE_PREFIXES.some((prefix) =>
+      sqlstate.startsWith(prefix)
+    );
+  }
+
+  return BUN_POSTGRES_INFRA_CODE_PATTERN.test(String(error.code ?? ""));
+}
+
 export function assertUuid(value: string): string {
+  // The offending value is client-controlled in public routes: it must never
+  // reach an error message or a log line.
   if (!UUID_PATTERN.test(value)) {
-    throw new Error(`Expected a UUID, received: ${value}`);
+    throw new Error("Expected a UUID.");
   }
 
   return value;
+}
+
+/**
+ * Returns `value` when it is a UUID and `null` otherwise. Public routes read
+ * the tenant from client-controlled input (header, cookie, query) and use this
+ * to answer `400 TENANT_REQUIRED` instead of letting `withTenant` throw.
+ */
+export function normalizeTenantId(
+  value: string | null | undefined
+): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
 }
 
 export type WithTenantOptions = {
@@ -147,6 +207,53 @@ async function runTenantWork<T>(
   options?: WithTenantOptions
 ): Promise<TenantWorkOutcome<T>> {
   const safeTenantId = assertUuid(tenantId);
+
+  return runGatedTransaction(
+    sql,
+    safeTenantId,
+    async (tx) => {
+      await tx.unsafe(`SET LOCAL app.current_tenant_id = '${safeTenantId}'`);
+      await applyPgBouncerStatementTimeout(tx);
+
+      return fn(tx);
+    },
+    options
+  );
+}
+
+/**
+ * Behind PgBouncer `statement_timeout` is not a connection startup parameter
+ * (see `buildClient`), so it is scoped to the transaction instead. A plain
+ * integer, never operator text.
+ */
+async function applyPgBouncerStatementTimeout(
+  tx: Bun.TransactionSQL
+): Promise<void> {
+  if (isPgBouncerMode()) {
+    await tx.unsafe(
+      `SET LOCAL statement_timeout = ${resolveStatementTimeoutMs()}`
+    );
+  }
+}
+
+/**
+ * The gate + breaker + transaction + verdict skeleton shared by every tenant
+ * transaction. `work` is responsible for binding the tenant context (and
+ * running the caller's `fn`) as the FIRST thing it does in the transaction;
+ * everything around it — the breaker permit, the work-class slot, the
+ * rejection shapes and the breaker verdict — is identical for the by-id and
+ * by-code entry points, which is why it is one function and not two copies.
+ *
+ * `tenantIdForLog` is `null` only when the tenant is not known until `work`
+ * resolves it (the by-code entry point).
+ */
+async function runGatedTransaction<T>(
+  sql: Bun.SQL,
+  tenantIdForLog: string | null,
+  work: (tx: Bun.TransactionSQL) => Promise<T>,
+  options?: WithTenantOptions
+): Promise<TenantWorkOutcome<T>> {
+  const safeTenantId = tenantIdForLog;
   const workClass = options?.workClass ?? "interactive";
   const queueTimeoutMs = options?.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS;
   const breaker = getDatabaseCircuitBreaker();
@@ -156,7 +263,10 @@ async function runTenantWork<T>(
     ({
       status: "rejected",
       response: fail(503, "DATABASE_BUSY", message, {}, undefined, {
-        "Retry-After": String(retryAfterSeconds)
+        "Retry-After": String(retryAfterSeconds),
+        // A saturation answer describes a moment, not a resource: no shared
+        // cache or CDN may store it and replay it to later clients.
+        "Cache-Control": "no-store"
       }),
       cause: { kind: "busy", message, retryAfterSeconds }
     }) satisfies TenantWorkOutcome<T>;
@@ -216,20 +326,7 @@ async function runTenantWork<T>(
   }
 
   try {
-    const result = await sql.begin(async (tx) => {
-      await tx.unsafe(`SET LOCAL app.current_tenant_id = '${safeTenantId}'`);
-
-      if (isPgBouncerMode()) {
-        // Not a connection startup parameter behind PgBouncer (see
-        // `buildClient`), so scope it to this transaction instead. A plain
-        // integer, never operator text.
-        await tx.unsafe(
-          `SET LOCAL statement_timeout = ${resolveStatementTimeoutMs()}`
-        );
-      }
-
-      return fn(tx);
-    });
+    const result = await sql.begin(work);
 
     breaker.recordSuccess(new Date());
 
@@ -240,7 +337,7 @@ async function runTenantWork<T>(
       // circuit breaker so bursty duplicate-submit traffic can't false-trip it.
       log("info", "idempotency.race_lost", {
         moduleKey: "database-connectivity",
-        tenantId: safeTenantId,
+        tenantId: safeTenantId ?? undefined,
         requestScope: error.requestScope,
         idempotencyKeyHash: error.idempotencyKeyHash,
         replayed: error.replay !== null
@@ -268,11 +365,25 @@ async function runTenantWork<T>(
     if (isPostgresClientInputError(error)) {
       log("info", "database.client_input_error_excluded", {
         moduleKey: "database-connectivity",
-        tenantId: safeTenantId,
+        tenantId: safeTenantId ?? undefined,
         sqlstate: (error as InstanceType<typeof Bun.SQL.PostgresError>).errno
       });
-    } else {
+    } else if (isPostgresInfrastructureError(error)) {
       breaker.recordFailure(new Date());
+    } else {
+      // Issue #1967: a query timeout (57014), deadlock/serialization (40*),
+      // lock timeout (55P03) or an exception thrown by the handler is the
+      // load or bug of one tenant's work, not database ill health. Counting it
+      // would let five such failures return 503 DATABASE_BUSY to every tenant
+      // on this instance. No verdict: the `finally` hands a probe back.
+      log("info", "database.non_infrastructure_error_excluded", {
+        moduleKey: "database-connectivity",
+        tenantId: safeTenantId ?? undefined,
+        errorKind:
+          error instanceof Bun.SQL.PostgresError ? "postgres" : "handler",
+        sqlstate:
+          error instanceof Bun.SQL.PostgresError ? error.errno : undefined
+      });
     }
 
     throw error;
@@ -346,6 +457,114 @@ export async function withTenantOrThrow<T>(
   options?: WithTenantOptions
 ): Promise<T> {
   const outcome = await runTenantWork(sql, tenantId, fn, options);
+
+  if (outcome.status === "ok") {
+    return outcome.value;
+  }
+
+  if (outcome.cause.kind === "idempotency") {
+    throw outcome.cause.error;
+  }
+
+  throw new DatabaseBusyError(
+    outcome.cause.message,
+    options?.workClass ?? "interactive",
+    outcome.cause.retryAfterSeconds,
+    outcome.response
+  );
+}
+
+/** What a public, anonymous route learns about the tenant its path names. */
+export type PublicTenantByCode = {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  defaultLocale: string;
+};
+
+export type TenantByCodeOutcome<T> =
+  | { status: "ok"; value: T }
+  /**
+   * No such `tenant_code`, or the tenant is not `active` — deliberately ONE
+   * outcome (ADR-0009: never leak which). The transaction ends empty; `fn`
+   * never ran.
+   */
+  | { status: "unknown_tenant" };
+
+type PublicTenantRow = {
+  id: string;
+  tenant_code: string;
+  tenant_name: string;
+  default_locale: string;
+};
+
+/**
+ * Issue #1632 — resolve the tenant a public route's path names AND open its
+ * tenant transaction in ONE transaction, instead of an autocommit lookup on a
+ * pool connection followed by a second `withTenantOrThrow` transaction.
+ *
+ * What it replaces, per public page view:
+ *
+ *   1. `resolvePublicTenantByCode(sql, code)` — a query on its own pool
+ *      checkout, OUTSIDE the work-class gate and the circuit breaker;
+ *   2. `withTenantOrThrow(sql, tenantId, fn)` — BEGIN, `SET LOCAL`, work, COMMIT.
+ *
+ * Here the lookup is the first statement of the same transaction and binds the
+ * tenant context in the very same statement (`set_config(..., true)` is the
+ * function form of `SET LOCAL`: transaction-local, identical GUC, identical
+ * value), so by the time `fn` runs the context is EXACTLY what
+ * `withTenantOrThrow` would have left — `fn` observes no difference. Nothing
+ * tenant-scoped is read before that statement, and `awcms_tenants` is RLS-free
+ * by design (ADR-0003; see `public-tenant-resolver.ts`), so the lookup needs no
+ * context to run.
+ *
+ * Same gate, same breaker, same `DatabaseBusyError` refusals as
+ * `withTenantOrThrow`; the lookup is now inside them, which is the correct
+ * place for a query that holds a connection.
+ *
+ * Trade-off, stated rather than hidden: an UNKNOWN tenant code now opens (and
+ * ends) a transaction holding an `interactive` slot for the length of one
+ * indexed lookup, where it used to cost an ungated autocommit query. The edge
+ * cache absorbs repeated probes of the same URL; the slot hold is the same
+ * order as the lookup it replaces.
+ */
+export async function withTenantByCodeOrThrow<T>(
+  sql: Bun.SQL,
+  tenantCode: string,
+  fn: (tx: Bun.TransactionSQL, tenant: PublicTenantByCode) => Promise<T>,
+  options?: WithTenantOptions
+): Promise<TenantByCodeOutcome<T>> {
+  const outcome = await runGatedTransaction<TenantByCodeOutcome<T>>(
+    sql,
+    null,
+    async (tx) => {
+      const rows = (await tx`
+        SELECT id, tenant_code, tenant_name, default_locale,
+               set_config('app.current_tenant_id', id::text, true) AS bound
+        FROM awcms_tenants
+        WHERE tenant_code = ${tenantCode} AND status = 'active'
+      `) as PublicTenantRow[];
+
+      const row = rows[0];
+
+      if (!row) {
+        return { status: "unknown_tenant" };
+      }
+
+      await applyPgBouncerStatementTimeout(tx);
+
+      return {
+        status: "ok",
+        value: await fn(tx, {
+          tenantId: row.id,
+          tenantCode: row.tenant_code,
+          tenantName: row.tenant_name,
+          defaultLocale: row.default_locale
+        })
+      };
+    },
+    options
+  );
 
   if (outcome.status === "ok") {
     return outcome.value;

@@ -106,6 +106,19 @@ endpoints) but are **not used by any endpoint yet** because no ERP module is
 implemented — once the first finance/HR-payroll module exists, its posting
 endpoint is expected to classify itself as `critical_transaction`.
 
+### CPU-bound work does not belong inside a slot (Issue #1962)
+
+A work-class slot is held from `BEGIN` to `COMMIT`, so anything slow that runs
+inside the transaction holds a pool connection and a slot with it. argon2id
+(64 MiB, tens to hundreds of milliseconds per operation) used to run inside the
+login transaction, which capped a process at about eight logins in flight and
+let a login burst push other `interactive` requests into `503 DATABASE_BUSY`.
+Login and password reset now verify and hash **between** two short
+transactions, and argon2id has its own gate, `auth_hash`
+(`src/lib/auth/password-hash-gate.ts`), sized by CPU rather than by the pool:
+vCPUs / `APP_PROCESS_COUNT` concurrent operations, a bounded queue of 4× that,
+2 s queue timeout, and `503 AUTH_BUSY` + `Retry-After: 2` + `Cache-Control: no-store` when it is full. The gate is process-wide, not per tenant or per source, so it relies on the per-IP and per-tenant login rate limits in front of it for fairness. No argon2id operation runs inside a transaction anywhere in `src` any more. The second slice of #1962 moved the rest out too: own-password change (verify of the current password and hash of the new one), the current-password re-authentication (MFA enrolment, end-everywhere), invitation acceptance, tenant provisioning and the setup wizard. A handler that holds `tx` asks for the work by **returning** an `OutsideTransactionWork` (`src/lib/auth/outside-transaction-work.ts`); the route factories and the few hand-written routes run it between two transactions (`runWithOutsideWork`) and call the handler again with the result as `proof`, so a handler runs up to twice per request and its first pass writes nothing. The second pass takes the principal row lock first (the lock order of login and reset), re-reads what it decides on, and writes only if the credential is still the hash that was verified. A credential nobody will ever know (registration approval, SSO provisioning, a second tenant of a person who already has a global credential) is made by `generateUnusablePasswordHash`, which needs no argon2id run. `tests/password-hash-outside-transaction.test.ts` fails on any hash or verify call inside a transaction.
+
 ## 3. Circuit breaker
 
 `src/lib/database/circuit-breaker.ts` is a standard 3-state breaker
@@ -169,8 +182,9 @@ withTenant(sql, tenantId, fn, {
 The flow:
 
 1. Check `circuitBreaker.tryAcquire(now)` — if `false`, go straight to
-   `503 DATABASE_BUSY` + `Retry-After: 30` (skipping the queue entirely,
-   fail-fast).
+   `503 DATABASE_BUSY` + `Retry-After: 30` + `Cache-Control: no-store`
+   (skipping the queue entirely, fail-fast). Every `DATABASE_BUSY` answer
+   carries `Cache-Control: no-store`, so a CDN or shared cache never stores it.
 2. `acquireWorkClassSlot(workClass, queueTimeoutMs)`:
    - The queue is already full (see §2 above) → reject immediately
      with `WorkClassQueueFullError`; record `database.pool.rejected`
@@ -183,8 +197,13 @@ The flow:
    `fn(tx)`).
 4. `finally`: release the work-class slot.
 5. Success → `circuitBreaker.recordSuccess()`; the transaction/`fn` throwing
-   an exception → `circuitBreaker.recordFailure()` and then the exception is
-   rethrown (not `fail()` which returns a Response — an ABAC/validation error
+   an **infrastructure** exception → `circuitBreaker.recordFailure()` and then
+   the exception is rethrown (Issue #1967: only a `Bun.SQL.PostgresError` with
+   SQLSTATE class `08`, `53`, `57P01`-`57P03` or `58`, or a Bun-raised
+   connection error such as `ERR_POSTGRES_CONNECTION_CLOSED`, counts; query
+   timeout `57014`, `40*` deadlock/serialization, `55P03` lock timeout and any
+   non-Postgres exception thrown by the handler are rethrown without a verdict
+   and logged as `database.non_infrastructure_error_excluded`) (not `fail()` which returns a Response — an ABAC/validation error
    response from an `fn` that does not throw still counts as a "success" at
    the breaker level, because the breaker measures database
    transaction/connection failures, not business logic).
@@ -347,8 +366,42 @@ is only active when explicitly requested.
 
 A pinned-image Compose example (PgBouncer only, no PostgreSQL) is at
 [`../../deploy/pgbouncer/docker-compose.yml`](../../deploy/pgbouncer/docker-compose.yml).
-The application joins its network and `DATABASE_URL` (and
-`WORKER_DATABASE_URL` / `SETUP_DATABASE_URL` when used) points at PgBouncer.
+The application joins its network and the WEB role's `DATABASE_URL` points at
+PgBouncer. `WORKER_DATABASE_URL` must NOT: scheduled jobs (`runJob`) hold a
+session-level advisory lock and refuse to run through PgBouncer (see the
+`Session state` bullet below). `SETUP_DATABASE_URL` is a one-time bootstrap
+connection and is better kept direct as well.
+
+### Transaction bounds of the primary roles (`sql/190`)
+
+`statement_timeout` ends one STATEMENT. It says nothing about a transaction that
+ran a fast statement and then sat there — waiting on external I/O inside the
+transaction, or abandoned after the client went away — holding a pool slot, the
+row locks it took and its work-class slot.
+
+Since `sql/190` (Issue #1975) both primary roles carry their own bounds, applied
+by the server when a session LOGS IN as the role:
+
+_Columns:_ Role — `idle_in_transaction_session_timeout` — `transaction_timeout` — `statement_timeout` (floor)
+
+- **`awcms_app`:** 30 s — 120 s — 60 s
+- **`awcms_worker`:** 30 s — 600 s — 300 s
+
+These are backstops against a transaction that will never finish, deliberately
+far above any legitimate one: a backstop that trips on healthy work is a new
+outage, not a fix. Latency stays controlled per statement by
+`DATABASE_STATEMENT_TIMEOUT_MS` (15 s), which the client sends as a startup
+parameter and which therefore wins over the role-wide floor above.
+
+`transaction_timeout` needs PostgreSQL 17 or newer. The three dedicated job
+roles carry tighter bounds of their own (`sql/428`, `sql/437`, `sql/479`:
+15 s idle, 30 s per transaction), because every transaction they open is a short
+claim or finalise step.
+
+`bun run security:readiness` pins all six values and reports a per-database
+override of any of them, which would take precedence over the reviewed
+role-wide value. The check is a `warning`, so a database that has not yet
+applied `sql/190` does not block a release.
 
 ### What `DATABASE_PGBOUNCER=true` changes, and why it is RLS-safe
 
@@ -357,13 +410,13 @@ transaction` with PostgreSQL 18.6 and Bun 1.4.4, through the production
 `getDatabaseClient()` and `withTenantOrThrow` (`bun run
 database:pgbouncer:verify` repeats it):
 
-| Concern                                                 | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prepared statements                                     | `prepare: false` is set automatically. Bun then sends unnamed statements, which PgBouncer can route per transaction; parameterized queries (`` sql`... ${value}` ``) work. Named prepared statements are not used, so PgBouncer's `max_prepared_statements` stays `0`.                                                                                                                                                                                                                                                                                                                                                  |
-| `SET LOCAL app.current_tenant_id` (the RLS tenant GUC)  | Safe. `withTenant` runs `sql.begin(...)`, so `BEGIN`, the `SET LOCAL`, every query and `COMMIT` stay on ONE backend connection (PgBouncer pins a server for the whole transaction) and `SET LOCAL` reverts at `COMMIT`/`ROLLBACK`. 200 interleaved transactions for two tenants on 5 backend connections saw 0 foreign rows and 0 foreign GUC values; outside a transaction the GUC is the role's fail-closed default and no rows are visible.                                                                                                                                                                          |
-| `statement_timeout`                                     | **Changed.** Without PgBouncer it is a connection startup parameter. PgBouncer rejects it (`unsupported startup parameter: statement_timeout`) and the pool never opens, so under `DATABASE_PGBOUNCER=true` it is not sent at connect time and `withTenant` runs `SET LOCAL statement_timeout` in each transaction instead (value of `DATABASE_STATEMENT_TIMEOUT_MS`, default 15 s). A query run outside `withTenant` has no timeout from the app; set a role default: `ALTER ROLE awcms_app SET statement_timeout = '15s'`. Do not use `ignore_startup_parameters = statement_timeout`: it silently drops the timeout. |
-| Session state                                           | Not available in transaction mode. Application code must not use a plain `SET`, session-level advisory locks, `LISTEN`/`NOTIFY` subscriptions or `WITH HOLD` cursors on this profile. `withTenant` and the job runner's transaction-scoped locks are compatible.                                                                                                                                                                                                                                                                                                                                                        |
-| Direct deployments (`DATABASE_PGBOUNCER` unset/`false`) | Unchanged: prepared statements on, `statement_timeout` sent at connect time, no extra statement per transaction.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+_Columns:_ Concern — Behaviour
+
+- **Prepared statements:** `prepare: false` is set automatically. Bun then sends unnamed statements, which PgBouncer can route per transaction; parameterized queries (`` sql`... ${value}` ``) work. Named prepared statements are not used, so PgBouncer's `max_prepared_statements` stays `0`.
+- **`SET LOCAL app.current_tenant_id` (the RLS tenant GUC):** Safe. `withTenant` runs `sql.begin(...)`, so `BEGIN`, the `SET LOCAL`, every query and `COMMIT` stay on ONE backend connection (PgBouncer pins a server for the whole transaction) and `SET LOCAL` reverts at `COMMIT`/`ROLLBACK`. 200 interleaved transactions for two tenants on 5 backend connections saw 0 foreign rows and 0 foreign GUC values; outside a transaction the GUC is the role's fail-closed default and no rows are visible.
+- **`statement_timeout`:** **Changed.** Without PgBouncer it is a connection startup parameter. PgBouncer rejects it (`unsupported startup parameter: statement_timeout`) and the pool never opens, so under `DATABASE_PGBOUNCER=true` it is not sent at connect time and `withTenant` runs `SET LOCAL statement_timeout` in each transaction instead (value of `DATABASE_STATEMENT_TIMEOUT_MS`, default 15 s). A query run outside `withTenant` has no timeout from the app; since `sql/190` the role default is shipped (60 s for `awcms_app`, 300 s for `awcms_worker`) as a FLOOR for sessions that set none of their own, not as the per-statement budget — raise or lower it per deployment with `ALTER ROLE awcms_app SET statement_timeout = ...` if 60 s is wrong for yours. Do not use `ignore_startup_parameters = statement_timeout`: it silently drops the timeout.
+- **Session state:** Not available in transaction mode. Application code must not use a plain `SET`, session-level advisory locks, `LISTEN`/`NOTIFY` subscriptions or `WITH HOLD` cursors on this profile. `withTenant` is compatible. The job runner's lock is NOT transaction-scoped: `runJob`/`acquireAdvisoryLock` (`src/lib/jobs/advisory-lock.ts`) hold a SESSION-level `pg_try_advisory_lock` on one reserved connection for the whole run, which is correct only on a direct PostgreSQL connection. Behind transaction pooling the lock can leak on one backend while the unlock lands on another (duplicate runs, or every later run skipped), silently. Since Issue #1973 `runJob` therefore **fails closed**: it refuses to run (status `failed`, classified `not_retryable`, exit code 1, no database work) when the worker connection is pooled, and `bun run config:validate` fails for the same configuration. **Workers must use `WORKER_DATABASE_URL` pointing directly at PostgreSQL; the web role may keep using PgBouncer.** Detection: when `WORKER_DATABASE_URL` is set, the worker is pooled only if that URL targets port 6432 or a `pgbouncer*` host (the process-global `DATABASE_PGBOUNCER` flag describes the web role and is ignored); when it is not set, the worker falls back to `DATABASE_URL` and is pooled if `DATABASE_PGBOUNCER=true` or that URL looks like PgBouncer. Rule and rationale: `src/lib/database/worker-pooler-guard.ts`. App-role jobs: three scheduled jobs (`hr-commission:intents:post`, `omnichannel-inbox:sla`, `channel-accounts:oauth-state:sweep`) deliberately use the app client, not the worker client (ADR-0147/0160/0148; the worker role lacks their grants and two of them run with the worker connection string withheld), so they take the job lock on the app connection. `client.ts` marks the app pool as pooled under `DATABASE_PGBOUNCER=true`, so on that topology these jobs open `getJobAppDatabaseClient(process.env.APP_DIRECT_DATABASE_URL)` instead (Issue #2102): with `DATABASE_PGBOUNCER=true` and a non-blank **`APP_DIRECT_DATABASE_URL`** (a DIRECT PostgreSQL URL for the same `awcms_app` login, not PgBouncer) they use a separate direct pool, which is not marked pooled and still passes through the endpoint check (a URL on port 6432 or a `pgbouncer*` host is refused); without `DATABASE_PGBOUNCER=true` they use the ordinary app client and the variable is ignored; **with the flag on and the variable missing or blank they are refused, fail closed, `not_retryable`, and `bun run config:validate` fails** with a message that names the variable and the three jobs, never a URL. `APP_DIRECT_DATABASE_URL` is a credential: `ops/run-job.sh` copies it from the web container only into these three jobs (`CENTRAL_JOB_SCOPED` in `scripts/jobs-env-allowlist.ts`, generated into `ops/awcms-jobs.env-scoped`), no other job receives it, and it is never logged. Upgrade impact: a `DATABASE_PGBOUNCER=true` deployment that already set `WORKER_DATABASE_URL` must now also set `APP_DIRECT_DATABASE_URL`, otherwise these three jobs refuse to run (they already did since #1973) and `config:validate` fails. Moving their lock to the worker connection would need the worker URL those jobs deliberately withhold, and the role is not changed. The remaining session-level lock call sites are justified exceptions: `acquireAdvisoryLock` itself (guarded) and `scripts/db-migrate.ts` (the migration runner connects directly as the owner role).
+- **Direct deployments (`DATABASE_PGBOUNCER` unset/`false`):** Unchanged: prepared statements on, `statement_timeout` sent at connect time, no extra statement per transaction.
 
 Not verified: the full Postgres-backed integration suite
 (`bun test tests/integration/`) through PgBouncer. Its harness opens its own

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:d5239e0b69df667e5b2e1e85c9ba9bca368e521093c9f25b9f60b33d77cf74fa -->
+<!-- i18n-source-hash: sha256:feec686be9587a49e8bee97777a224f6693b03dd073f0c478593a6b3ad0901b7 -->
 
 # AWCMS Project Skills
 
@@ -43,7 +43,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 > Keluarga hari ini dua repo, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (halaman publik + permukaan admin USER, ADR-0070). **KOREKSI:** versi sebelumnya menyatakan
 > implementasi ini "baru fondasi Sprint 1–2" dengan empat modul — itu **sudah
-> lama tidak benar**. Repo ini punya **41 modul terdaftar** dan `sql/001–sql/432` plus milik modul `commerce` sendiri yang dicadangkan di `sql/901` sampai `sql/999`;
+> lama tidak benar**. Repo ini punya **41 modul terdaftar** dan `sql/001–sql/1075` (berkas upstream dan berkas `*_awcms_commerce_*` milik modul `commerce`, yang berbagi sebagian nomor mulai `sql/920`);
 > lihat [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) untuk daftar nyata.
 > Skill yang badannya masih menandai dirinya "BACAAN SAJA" tetap begitu — itu
 > per-skill, bukan pernyataan tentang repo secara keseluruhan.
@@ -122,13 +122,14 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 
 Skill di bawah bersifat **peningkatan** — menilai & menaikkan mutu artefak yang sudah ada, bukan membangunnya dari nol. Pakai setelah fitur jalan, saat audit, atau menjelang go-live.
 
-| Skill                      | Kapan dipakai                                                                               | Sumber docs                          |
-| -------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `awcms-ux-review`          | Audit & naikkan mutu UI/UX yang sudah ada (usability, a11y AA, i18n)                        | 14, 15, 19                           |
-| `awcms-performance`        | Tuning performa aplikasi & database (query, index, pagination, pool)                        | 16, 07                               |
-| `awcms-edge-cache`         | Lapisan cache tepi Varnish auto-aktivasi: permukaan cacheable, surrogate key, antrean purge | ADR-0042, edge-cache-architecture.md |
-| `awcms-integration`        | Kerasan backend & integrasi eksternal (outbox, retry, webhook, kontrak)                     | 16, 05, 10                           |
-| `awcms-security-hardening` | Audit keamanan berbasis standar (OWASP Top 10, ASVS, ISO 27001)                             | 20, 10, 13                           |
+| Skill                      | Kapan dipakai                                                                                                                                                                                                      | Sumber docs                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| `awcms-ux-review`          | Audit & naikkan mutu UI/UX yang sudah ada (usability, a11y AA, i18n)                                                                                                                                               | 14, 15, 19                           |
+| `aw-ai-quality-review`     | **Wajib (ADR-0195)** di langkah alur 4, 11.1, dan 12 untuk pekerjaan antarmuka, teks publik, dan prototipe: tinjauan berbasis bukti dan Delivery record di badan PR; pekerjaan backend murni menulis N/A beralasan | 14, 15, ai-quality-adoption.md       |
+| `awcms-performance`        | Tuning performa aplikasi & database (query, index, pagination, pool)                                                                                                                                               | 16, 07                               |
+| `awcms-edge-cache`         | Lapisan cache tepi Varnish auto-aktivasi: permukaan cacheable, surrogate key, antrean purge                                                                                                                        | ADR-0042, edge-cache-architecture.md |
+| `awcms-integration`        | Kerasan backend & integrasi eksternal (outbox, retry, webhook, kontrak)                                                                                                                                            | 16, 05, 10                           |
+| `awcms-security-hardening` | Audit keamanan berbasis standar (OWASP Top 10, ASVS, ISO 27001)                                                                                                                                                    | 20, 10, 13                           |
 
 ## Katalog maintenance/tooling
 
@@ -250,13 +251,15 @@ flowchart TD
 
 Selain skill, tersedia **subagent** untuk delegasi kerja penuh:
 
-| Agent                    | Peran                                               | Tools     | Model / effort    |
-| ------------------------ | --------------------------------------------------- | --------- | ----------------- |
-| `awcms-coder`            | Implementasi issue end-to-end (Prompt Induk doc 12) | Semua     | Sonnet / `medium` |
-| `awcms-reviewer`         | Review PR/diff terhadap DoD (read-only)             | Read-only | Sonnet / `high`   |
-| `awcms-security-auditor` | Audit keamanan modul, verdict go-live (read-only)   | Read-only | Opus / `high`     |
-| `pelaksana-sederhana`    | Sub-tugas sederhana, mekanis, risiko rendah         | Semua     | Haiku / `low`     |
-| `pelaksana-kritis`       | Sub-tugas kritis (hanya saat orchestrator Fable)    | Semua     | Opus / `high`     |
+| Agent                    | Peran                                                                  | Tools     | Model / effort                             |
+| ------------------------ | ---------------------------------------------------------------------- | --------- | ------------------------------------------ |
+| `awcms-coder`            | Implementasi issue end-to-end (Prompt Induk doc 12)                    | Semua     | Sonnet / `medium`                          |
+| `awcms-reviewer`         | Review PR/diff terhadap DoD (read-only)                                | Read-only | Sonnet / `high`                            |
+| `awcms-security-auditor` | Audit keamanan modul, verdict go-live (read-only)                      | Read-only | Opus / `high`                              |
+| `pelaksana-sederhana`    | Sub-tugas sederhana, mekanis, risiko rendah                            | Semua     | Haiku / `low`                              |
+| `pelaksana-kompleks`     | Sub-tugas kompleks yang bukan satu issue utuh                          | Semua     | Sonnet / `medium`                          |
+| `pelaksana-kritis`       | Sub-tugas kritis (hanya saat orchestrator Opus ke atas)                | Semua     | Opus / `high`                              |
+| `peninjau-senior`        | Meninjau rencana dan diff akhir, satu tingkat di atas sesi (read-only) | Read-only | Opus / `high` bawaan; diatur per panggilan |
 
 Pola pakai: `awcms-coder` mengerjakan issue → `awcms-reviewer` mereview → modul sensitif diaudit `awcms-security-auditor`.
 

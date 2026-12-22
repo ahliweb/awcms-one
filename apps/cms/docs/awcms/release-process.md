@@ -205,6 +205,15 @@ Neither Changesets nor this pipeline ever deletes or rewrites an already-publish
 - `.github/workflows/changesets.yml` / `.github/workflows/release.yml` — the actual workflow definitions this document describes.
 - `scripts/changeset-policy-check.ts` / `scripts/release-verify.ts` — the pure-function policy checks underpinning both workflows, unit-tested in `tests/`.
 
+## Before a release: gate-15 evidence
+
+The release is one input to gate 15 ([`alur-pengembangan.md`](alur-pengembangan.md)
+§15, [ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.md)). The supply-chain group of the evidence table is filled from this
+pipeline: both CycloneDX SBOMs, the checksums, and the provenance attestation
+verified with the commands in §Verification. The **scan pass criteria** ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.md)): a Critical or High finding blocks the release unless it has a named risk acceptor (a human account) and a deadline; remediation is Critical 7 days, High 30, Medium 90, Low best effort; an acceptance is valid 90 days; a secret finding is never accepted, rotate first.
+Record the result in the gate record
+([`templates/gate-record.md`](templates/gate-record.md)) on the gate-15 issue.
+
 ## After a release: post-release review (step 18)
 
 Within one working week after a tag is deployed, write one entry in

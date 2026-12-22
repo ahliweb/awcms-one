@@ -32,7 +32,11 @@ import {
   test
 } from "bun:test";
 
-import { hashPassword, verifyPassword } from "../../src/lib/auth/password";
+import {
+  hashNewPassword,
+  hashPassword,
+  verifyPassword
+} from "../../src/lib/auth/password";
 import { hashResetToken } from "../../src/lib/auth/reset-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import type {
@@ -131,10 +135,12 @@ async function seedSession(
 
   await getAdminSql()`
     INSERT INTO awcms_sessions
-      (id, tenant_id, identity_id, token_hash, expires_at, assurance_level)
+      (id, tenant_id, identity_id, token_hash, expires_at, assurance_level,
+       stepped_up_method)
     VALUES (
       ${id}, ${tenantId}, ${identityId}, ${crypto.randomUUID()},
-      ${new Date(NOW.getTime() + 3_600_000)}, ${assuranceLevel}
+      ${new Date(NOW.getTime() + 3_600_000)}, ${assuranceLevel},
+      ${assuranceLevel === "aal2" ? "totp" : null}
     )
   `;
 
@@ -176,9 +182,12 @@ function request(
   );
 }
 
-function complete(tenantId: string, token: string, now: Date = NOW) {
+/** Hashes ahead of the transaction, as the route does (Issue #1962). */
+async function complete(tenantId: string, token: string, now: Date = NOW) {
+  const hashed = await hashNewPassword(NEW_PASSWORD);
+
   return withTenantOrThrow(getRuntimeSql(), tenantId, (tx) =>
-    completePasswordReset(tx, tenantId, token, NEW_PASSWORD, now)
+    completePasswordReset(tx, tenantId, token, hashed, now)
   );
 }
 

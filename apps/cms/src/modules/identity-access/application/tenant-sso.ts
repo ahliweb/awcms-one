@@ -43,11 +43,11 @@ import {
   computePkceChallengeS256,
   generateOAuthState,
   generateOidcNonce,
+  generateOAuthBrowserBinding,
   generatePkceVerifier,
-  hashOAuthState,
+  hashOAuthStateBound,
   parseOAuthStateParam
 } from "../../../lib/auth/oauth-state-token";
-import { generateSessionToken } from "../../../lib/auth/session-token";
 import { createPersonProfileForIdentity } from "../../profile-identity/application/person-profile";
 import {
   evaluateOAuthRequest,
@@ -60,6 +60,10 @@ import {
   isAllowedSsoClientSecretEnvVar,
   isAutoLinkAllowedForProvider
 } from "../domain/tenant-sso-policy";
+import {
+  resolveSsoDisplayName,
+  type IdpNameClaims
+} from "../domain/sso-display-name";
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { resolveChallengeTtlSec } from "../../../lib/auth/mfa-config";
 import { createMfaChallenge, findActiveMfaFactor } from "./mfa";
@@ -68,7 +72,7 @@ import {
   type AuthProviderRow
 } from "./auth-provider-directory";
 import { getTenantAuthPolicy } from "./tenant-auth-policy";
-import { hashPassword } from "../../../lib/auth/password";
+import { generateUnusablePasswordHash } from "../../../lib/auth/password";
 
 export type SsoOAuthPurpose = "login" | "link";
 
@@ -83,9 +87,16 @@ export async function createSsoOAuthRequest(
     ttlSec: number;
     now: Date;
   }
-): Promise<{ state: string; nonce: string; codeVerifier: string }> {
+): Promise<{
+  state: string;
+  nonce: string;
+  codeVerifier: string;
+  /** For the caller to hand to the starting browser as an HttpOnly cookie; never put it in a URL. */
+  browserBinding: string;
+}> {
   const state = generateOAuthState();
-  const stateHash = hashOAuthState(state);
+  const browserBinding = generateOAuthBrowserBinding();
+  const stateHash = hashOAuthStateBound(state, browserBinding);
   const nonce = generateOidcNonce();
   const codeVerifier = generatePkceVerifier();
   const expiresAt = new Date(input.now.getTime() + input.ttlSec * 1000);
@@ -101,7 +112,7 @@ export async function createSsoOAuthRequest(
     )
   `;
 
-  return { state, nonce, codeVerifier };
+  return { state, nonce, codeVerifier, browserBinding };
 }
 
 export type ConsumeSsoOAuthRequestResult =
@@ -115,15 +126,22 @@ export type ConsumeSsoOAuthRequestResult =
     }
   | { ok: false; reason: OAuthRequestDenyReason };
 
-/** `SELECT ... FOR UPDATE` + compare-and-swap single-use consumption (concurrency-safe: two callbacks racing on the same `state` can never both win). */
+/** `SELECT ... FOR UPDATE` + compare-and-swap single-use consumption (concurrency-safe: two callbacks racing on the same `state` can never both win). Found only with the `state` AND the starting browser's binding. */
 export async function consumeSsoOAuthRequest(
   tx: Bun.SQL,
   tenantId: string,
   providerId: string,
   rawState: string,
+  browserBinding: string | null,
   now: Date
 ): Promise<ConsumeSsoOAuthRequestResult> {
-  const stateHash = hashOAuthState(rawState);
+  // The row is keyed by `state` under the starting browser's binding, so a
+  // callback from any other browser finds nothing (and consumes nothing).
+  if (!browserBinding) {
+    return { ok: false, reason: "not_found" };
+  }
+
+  const stateHash = hashOAuthStateBound(rawState, browserBinding);
 
   const rows = (await tx`
     SELECT id, purpose, identity_id, nonce, code_verifier, redirect_after,
@@ -277,6 +295,8 @@ export type VerifyIdTokenResult =
       subject: string;
       email: string | null;
       emailVerified: boolean;
+      /** Raw `name` / `given_name` / `family_name` claims of the VERIFIED token; shaped by `resolveSsoDisplayName` before use (Issue #1901). */
+      nameClaims: IdpNameClaims;
     }
   | { ok: false; code: "SSO_ID_TOKEN_INVALID" | "SSO_PROVIDER_UNAVAILABLE" };
 
@@ -363,7 +383,12 @@ export async function verifyTenantOidcIdToken(
     issuer: claimsValidation.issuer,
     subject: claimsValidation.subject,
     email,
-    emailVerified
+    emailVerified,
+    nameClaims: {
+      name: parsed.payload.name,
+      givenName: parsed.payload.given_name,
+      familyName: parsed.payload.family_name
+    }
   };
 }
 
@@ -474,6 +499,8 @@ export async function jitProvisionIdentity(
     subject: string;
     email: string;
     emailVerified: boolean;
+    /** The verified token's name claims. Absent means "no name": the profile gets the neutral placeholder, never the address (Issue #1901). */
+    nameClaims?: IdpNameClaims;
     now: Date;
   }
 ): Promise<JitProvisionResult> {
@@ -517,12 +544,17 @@ export async function jitProvisionIdentity(
 
   // `verified`: JIT only runs after the IdP asserted `email_verified` (see the
   // auto-link guardrail), so the claim is evidenced rather than self-declared.
+  //
+  // The name is the IdP's own claim or a neutral placeholder, NEVER the address
+  // (Issue #1901): `display_name` is what directory screens render and search,
+  // and the login identifier is masked everywhere else on purpose.
   const profileId = await createPersonProfileForIdentity(tx, input.tenantId, {
-    displayName: input.email,
+    displayName: resolveSsoDisplayName(input.nameClaims),
     emailVerified: true
   });
 
-  const unusablePassword = await hashPassword(generateSessionToken());
+  // No argon2id run (Issue #1962): a digest no password maps to.
+  const unusablePassword = generateUnusablePasswordHash();
 
   const identityRows = (await tx`
     INSERT INTO awcms_identities (tenant_id, profile_id, login_identifier, password_hash, status)
@@ -649,7 +681,8 @@ export async function completeTenantSsoCallback(
   rawStateParam: string,
   code: string | null,
   env: NodeJS.ProcessEnv,
-  now: Date
+  now: Date,
+  browserBinding: string | null
 ): Promise<CompleteSsoOAuthResult> {
   const parsedState = parseOAuthStateParam(rawStateParam);
 
@@ -672,7 +705,7 @@ export async function completeTenantSsoCallback(
   const providerId = provider.id;
 
   const consumeResult = await withTenantOrThrow(sql, tenantId, (tx) =>
-    consumeSsoOAuthRequest(tx, tenantId, providerId, token, now)
+    consumeSsoOAuthRequest(tx, tenantId, providerId, token, browserBinding, now)
   );
 
   if (consumeResult instanceof Response || !consumeResult.ok) {
@@ -796,6 +829,7 @@ export async function completeTenantSsoCallback(
           subject: verifyResult.subject,
           email: verifyResult.email ?? "",
           emailVerified: verifyResult.emailVerified,
+          nameClaims: verifyResult.nameClaims,
           now
         });
 

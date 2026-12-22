@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](environments.md)
 
-<!-- i18n-source-hash: sha256:811c148e80bb1bcb87517ad4727e5cbfb72183f64ea564125989cc9a4fa4d9af -->
+<!-- i18n-source-hash: sha256:e3ce291d349c610e3e2a161b7a7f38b392074849ab30c65164dff7a7fd02dea6 -->
 
 # Environment awcms — satu deployment, dan kontrak isolasi bila ada environment kedua
 
@@ -228,6 +228,58 @@ yang menyetel `requiredScopeType`, jadi RBAC benar-benar penentu tunggalnya.
 Kuerinya diulang pada database produksi yang baru — angka lama adalah pengukuran,
 bukan jaminan.
 
+## Runbook: profil JIT SSO bernama email login (Issue #1901)
+
+Provisioning just-in-time SSO dulu menyimpan email login sebagai nama tampilan
+profil baru, sehingga setiap pengguna JIT muncul di layar direktori, dan di
+pencariannya, dengan alamat polos. Provisioning baru kini memakai klaim `name`
+IdP (atau `given_name` + `family_name`) dan selain itu placeholder `SSO user`.
+Baris yang tertulis sebelum perbaikan butuh perbaikan sekali jalan, dijalankan
+setelah deploy yang memuatnya. Hanya login aplikasi (`DATABASE_URL`, role
+`awcms_app`, di bawah row-level security) yang dipakai; tidak butuh rahasia lain.
+
+```bash
+bun run identity-access:sso-jit-display-name:backfill              # DRY-RUN, aman di produksi
+bun run identity-access:sso-jit-display-name:backfill --commit     # menulis
+bun run identity-access:sso-jit-display-name:backfill --tenant <kode> --commit   # bertahap
+```
+
+Baca hitungan dry-run sebelum commit. Sebuah profil ditulis ulang hanya bila
+namanya masih sama dengan login identifier akunnya (case-fold, trim), tidak
+soft-delete, tidak pernah diedit sejak dibuat, akunnya punya tautan SSO yang
+dibuat dalam 10 menit dari pembuatan akun, dan akun itu tidak punya undangan
+(status apa pun) atau permintaan self-registration di belakangnya (dicocokkan
+lewat login identifier, case-fold dan trim, atau lewat identity yang dibuat
+sebuah permintaan). Profil yang dinamai orang atau operator, akun yang sudah ada
+sebelum tautan SSO-nya, akun hasil undangan atau self-registration, dan profil
+yang namanya pernah diedit (bahkan menjadi alamat yang sama) dibiarkan:
+hitungan akan lebih kecil dari jumlah profil yang menampilkan alamat. Baris
+undangan dan registrasi dihapus oleh purge data-lifecycle, jadi untuk akun yang
+jejaknya sudah hilang jendela 10 menit adalah satu-satunya penjaga.
+
+Hanya tenant `active` yang dikunjungi. Tenant suspended dilewati dengan sengaja;
+berikan `--include-suspended` untuk menyertakannya (tenant inactive tidak pernah
+dikunjungi). Tiap penulisan membuat satu event audit
+`sso_jit_profile.display_name_neutralised` yang tidak memuat nama maupun alamat.
+Menjalankan ulang tidak mengubah apa pun. Tenant yang gagal dilaporkan dengan
+kelas error dan SQLSTATE PostgreSQL-nya (tak pernah pesan) dan perintah keluar
+non-nol, sementara tenant lain tetap diproses.
+
+### Profil akses terdelegasi (Issue #1908)
+
+Penebusan kode akses terdelegasi dulu juga menamai profil keanggotaan barunya
+dengan email partner. Penebusan kini menyimpan placeholder netral `SSO user`,
+dan perintah yang sama memperbaiki baris yang tertulis sebelumnya:
+`--source sso-jit | delegated | all` (default `all`) memilih jalur pembuatan
+(`bun run identity-access:sso-jit-display-name:backfill --source delegated`).
+Profil terdelegasi dipilih lewat keanggotaannya (`principal_kind = 'delegated'`,
+nilai yang hanya ditulis jalur penebusan), bukan tautan SSO; semua aturan lain di
+atas berlaku sama (profil person hidup, nama sama dengan login identifier, tidak
+pernah diedit, tanpa jejak undangan atau registrasi). Baris grant tidak
+diwajibkan, karena purge data-lifecycle menghapusnya seiring waktu. Tiap
+penulisan membuat event audit tanpa nilai `delegated_profile.display_name_neutralised`,
+dan laporan dry-run memecah hitungan per sumber.
+
 ## Development lokal disamakan dengan produksi (2026-07-26)
 
 Sebelum ini dev bukan versi kecil produksi, melainkan **environment yang
@@ -341,7 +393,7 @@ docker run --rm --network container:<pg-container> \
   -v "$PWD":/app -w /app \
   -e DATABASE_URL='postgres://awcms:<pw>@127.0.0.1:5432/awcms' \
   -e APP_ENV=development -e APP_URL=http://localhost:4321 \
-  oven/bun:1 bun scripts/db-migrate.ts
+  oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b bun scripts/db-migrate.ts
 ```
 
 Catat `127.0.0.1:5432` — di dalam namespace itu, port yang di-publish ke host
@@ -585,7 +637,7 @@ git clone --depth 1 --branch v7.0.1 https://github.com/ahliweb/awcms.git /tmp/aw
 docker run --rm --network container:<container-db> \
   -v /tmp/awcms-migrate:/app -w /app \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
-  oven/bun:1.3.14-alpine \
+  oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b \
   sh -c "bun install --frozen-lockfile --production && bun run db:migrate"
 ```
 

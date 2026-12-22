@@ -1,4 +1,6 @@
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
+import { createCrmLeadScopePort } from "../../../../../../modules/crm-leads/application/crm-lead-scope-port-adapter";
+import { refuseUnlessTaskVisible } from "../../../../../../modules/crm-follow-up/application/follow-up-scope";
 import {
   asUuid,
   auditCrmFollowUp,
@@ -27,6 +29,10 @@ export const POST = defineTenantRoute<{
   input: VersionedInput;
 }>({
   workClass: "interactive",
+  machineWrite: {
+    admit:
+      "the handler refuses machine credentials with INTERACTIVE_SESSION_REQUIRED (mutationRefusal, documented in OpenAPI); a guard-level refuse would change that code (owner decision, #2184)"
+  },
   prepare: ({ request }) => prepareMutation(request, validateVersioned),
   authorize: CRM_FOLLOW_UP_GUARDS.updateTasks,
   handler: async (context) => {
@@ -42,6 +48,19 @@ export const POST = defineTenantRoute<{
     const tenantOff = await tenantDisabledResponse(tx, tenantId);
 
     if (tenantOff) return tenantOff;
+
+    // ADR-0183 section 4: decided BEFORE the idempotent runner and before the
+    // version is looked at, so a replayed key after the scope was removed, a
+    // stale `expectedVersion` and a missing task all answer the same `404`.
+    const refusedScope = await refuseUnlessTaskVisible(
+      createCrmLeadScopePort(context),
+      CRM_FOLLOW_UP_GUARDS.updateTasks,
+      tx,
+      tenantId,
+      id
+    );
+
+    if (refusedScope) return refusedScope;
 
     const actor = auth.context.tenantUserId;
 

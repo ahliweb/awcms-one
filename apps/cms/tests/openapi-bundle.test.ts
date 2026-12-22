@@ -47,6 +47,48 @@ type AnyRecord = Record<string, unknown>;
  */
 const IDEMPOTENCY_KEY_REF = "#/components/parameters/IdempotencyKey";
 
+/**
+ * Issue #1727: an acknowledged evolution may add NEW OPTIONAL operation
+ * parameters (search and paging query parameters). `isAdditiveSuperset`
+ * compares arrays position by position, so a longer `parameters` array would
+ * read as a change even though every frozen parameter is still there. For an
+ * INTENTIONALLY_EVOLVED_PATHS entry only, drop from the CURRENT operation the
+ * inline parameters that the frozen operation does not name and that are not
+ * `required: true`; the frozen parameters are then compared as before. A new
+ * REQUIRED parameter is never dropped, so it still fails the comparison.
+ */
+function withoutNewOptionalParameters(
+  frozenPath: unknown,
+  currentPath: unknown
+): unknown {
+  if (!frozenPath || typeof frozenPath !== "object") return currentPath;
+  if (!currentPath || typeof currentPath !== "object") return currentPath;
+  const out: AnyRecord = { ...(currentPath as AnyRecord) };
+  for (const [method, operation] of Object.entries(out)) {
+    const frozenOp = (frozenPath as AnyRecord)[method] as AnyRecord | undefined;
+    if (!operation || typeof operation !== "object" || !frozenOp) continue;
+    const current = (operation as AnyRecord).parameters;
+    if (!Array.isArray(current)) continue;
+    const frozenParams = Array.isArray(frozenOp.parameters)
+      ? (frozenOp.parameters as AnyRecord[])
+      : [];
+    const known = (entry: AnyRecord) =>
+      frozenParams.some((f) =>
+        entry.$ref !== undefined
+          ? f.$ref === entry.$ref
+          : f.in === entry.in && f.name === entry.name
+      );
+    out[method] = {
+      ...(operation as AnyRecord),
+      parameters: (current as AnyRecord[]).filter(
+        (entry) =>
+          known(entry) || entry.$ref !== undefined || entry.required === true
+      )
+    };
+  }
+  return out;
+}
+
 function withoutIdempotencyKeyParameter(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value
@@ -356,15 +398,36 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
       for (const key of ["security", "info", "servers"] as const) {
         expect(sortDeep(after[key])).toEqual(sortDeep(before[key]));
       }
-      // `securitySchemes` is NOT compared byte-for-byte here (awcms-one,
-      // Issue #89): it gets the additive-only treatment further below, because
-      // `commerce` adds the `customerBearer` scheme.
+      // awcms-one: `securitySchemes` gets the same additive-only treatment as tags below,
+      // not byte equality — Issue #89 (contract #86/ADR-0016) adds
+      // `customerBearer`, a genuinely NEW scheme authenticating a `commerce`
+      // customer, deliberately separate from staff `bearerAuth` (see the
+      // scheme's own `description`). Every PRE-MIGRATION scheme must still be
+      // present and byte-identical; only a new, named key may be added.
+      const ADDED_SECURITY_SCHEMES = new Set(["customerBearer"]);
+      const beforeSchemes = (before.components as AnyRecord)
+        .securitySchemes as AnyRecord;
+      const afterSchemes = (after.components as AnyRecord)
+        .securitySchemes as AnyRecord;
+      for (const schemeName of Object.keys(beforeSchemes)) {
+        expect(sortDeep(afterSchemes[schemeName])).toEqual(
+          sortDeep(beforeSchemes[schemeName])
+        );
+      }
+      const addedSchemes = Object.keys(afterSchemes).filter(
+        (name) => !(name in beforeSchemes)
+      );
+      expect(addedSchemes.sort()).toEqual([...ADDED_SECURITY_SCHEMES].sort());
       // Root responses: frozen, EXCEPT the two admitted rate-limit components
-      // (Issue #1385) — the only additions allowed.
+      // (Issue #1385) and `RateLimitUnavailable` (ADR-0193 step 3) — the only additions allowed.
       const afterResponses = {
         ...((after.components as AnyRecord).responses as AnyRecord)
       };
-      for (const name of ["RateLimited", "RateLimitedNoRetryAfter"]) {
+      for (const name of [
+        "RateLimited",
+        "RateLimitedNoRetryAfter",
+        "RateLimitUnavailable"
+      ]) {
         expect(afterResponses[name]).toBeDefined();
         delete afterResponses[name];
       }
@@ -394,27 +457,6 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
         sortDeep((before.components as AnyRecord).parameters)
       );
 
-      // `securitySchemes` gets the same additive-only treatment as tags below,
-      // not byte equality — Issue #89 (contract #86/ADR-0016) adds
-      // `customerBearer`, a genuinely NEW scheme authenticating a `commerce`
-      // customer, deliberately separate from staff `bearerAuth` (see the
-      // scheme's own `description`). Every PRE-MIGRATION scheme must still be
-      // present and byte-identical; only a new, named key may be added.
-      const ADDED_SECURITY_SCHEMES = new Set(["customerBearer"]);
-      const beforeSchemes = (before.components as AnyRecord)
-        .securitySchemes as AnyRecord;
-      const afterSchemes = (after.components as AnyRecord)
-        .securitySchemes as AnyRecord;
-      for (const schemeName of Object.keys(beforeSchemes)) {
-        expect(sortDeep(afterSchemes[schemeName])).toEqual(
-          sortDeep(beforeSchemes[schemeName])
-        );
-      }
-      const addedSchemes = Object.keys(afterSchemes).filter(
-        (name) => !(name in beforeSchemes)
-      );
-      expect(addedSchemes.sort()).toEqual([...ADDED_SECURITY_SCHEMES].sort());
-
       // Documented, reviewed BACKWARD-COMPATIBLE evolutions of a pre-migration
       // endpoint (like the tags test's single allowed `Domain Event Runtime`
       // addition). A path listed here is NOT required to stay byte-identical, but
@@ -424,27 +466,90 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
       // intentional divergences are acknowledged HERE instead. Each entry needs a
       // reason so an accidental drift can't hide behind the allow-list.
       const INTENTIONALLY_EVOLVED_PATHS: Record<string, string> = {
+        // #1506 (ADR-0172) adds an optional `processes` object and documents the
+        // `degraded` value of the existing free-form `status` string; no field
+        // removed, no type changed, HTTP status unchanged.
+        "/api/v1/health":
+          "#1506 optional processes object + degraded status (additive)",
         // #1160 adds OPTIONAL `senderAccountId`/`businessScope` to the request
         // body, a 422 SENDER_UNAVAILABLE and a second 409 reason; every existing
         // field and response is preserved.
         "/api/v1/email/announcements":
-          "#1160 optional tenant sender routing (backward-compatible)",
+          "#1160 optional tenant sender routing; #1663 503 KEY_RING_UNAVAILABLE (backward-compatible)",
         // #1161 adds a 422 TEMPLATE_CATEGORY_RESERVED: security templates are
         // never previewed or sent as announcements. Every existing field and
         // response is preserved.
         "/api/v1/email/announcements/preview":
-          "#1161 added 422 TEMPLATE_CATEGORY_RESERVED (additive)",
+          "#1161 added 422 TEMPLATE_CATEGORY_RESERVED; #1663 added 503 KEY_RING_UNAVAILABLE; ADR-0193 step 4 added the shared 429 RateLimited (additive)",
+        // #1663 (ADR-0179 slice 2b) adds a 503 KEY_RING_UNAVAILABLE to the
+        // creation of a suppression (and, in the two entries above, to the
+        // announcement send and its preview): with no recipient-hash ring nothing
+        // is written under an unkeyed hash. Every existing field and response is
+        // preserved.
+        "/api/v1/email/suppressions":
+          "#1663 added 503 KEY_RING_UNAVAILABLE on POST; ADR-0193 step 4 added the shared 429 RateLimited on POST (additive)",
+        // #1727 adds OPTIONAL search and keyset-paging query parameters and the
+        // nextCursor/prevCursor page pointers to three System list reads; every
+        // existing parameter, field and response is preserved.
+        "/api/v1/logs/audit":
+          "#1727 optional q, severity and cursor; nextCursor/prevCursor in data (additive)",
+        "/api/v1/invitations":
+          "#1727 optional q and limit (additive); ADR-0191 step 3b added an `examples` entry on the POST 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged)",
+        "/api/v1/form-drafts":
+          "#1727 optional q, limit and cursor; nextCursor in data (additive)",
+        // #1727 (domain events) adds OPTIONAL `q`/`cursor`/`limit` and the
+        // nextCursor/prevCursor page pointers to the outbox and delivery lists.
+        "/api/v1/domain-events/events":
+          "#1727 optional q, cursor and limit; nextCursor/prevCursor in data (additive)",
+        "/api/v1/domain-events/deliveries":
+          "#1727 optional q, cursor and limit; nextCursor/prevCursor in data (additive)",
+        // #1727 (roles) adds OPTIONAL `q`/`cursor`/`limit` and the
+        // nextCursor/prevCursor page pointers to the role list.
+        "/api/v1/roles":
+          "#1727 optional q, cursor and limit; nextCursor/prevCursor in data (additive); ADR-0193 step 4 added the shared 429 RateLimited on the write methods (additive)",
+        // #1727 (users) adds OPTIONAL `q`/`status`/`role`/`sort`/`dir`/`cursor`/
+        // `limit` and the nextCursor/prevCursor page pointers to the user list.
+        "/api/v1/users":
+          "#1727 optional q, status, role, sort, dir, cursor and limit; nextCursor/prevCursor in data (additive)",
+        // #2016 puts the shared name rule on `tenantName` and `legalName` of the
+        // settings update: a `maxLength: 200` and a description (new keys only).
+        // As above, this PR introduces the bound rather than documenting an
+        // existing one.
+        "/api/v1/settings":
+          "#2016 tenantName/legalName maxLength 200 + shared-rule description (new keys; newly enforced bound); ADR-0193 step 4 added the shared 429 RateLimited on PATCH (additive)",
+        // #2016 extends the same shared name rule to the two other writers of
+        // `office_name`: a `maxLength: 200` and a description on `officeName` of
+        // the create and update bodies (new keys only). As with `/settings` and
+        // `/setup/initialize`, the bound is NEWLY enforced by this change rather
+        // than documenting one the handlers already applied, so the behaviour is
+        // stricter and recorded in the changeset; shape-wise it is additive.
+        "/api/v1/offices":
+          "#2016 officeName maxLength 200 + shared-rule description on POST (new keys; newly enforced bound)",
+        "/api/v1/offices/{id}":
+          "#2016 officeName maxLength 200 + shared-rule description on PATCH (new keys; newly enforced bound)",
         // Turnstile #186 adds an OPTIONAL `turnstileToken` to the request body.
         "/api/v1/auth/login":
           "#186 optional turnstileToken (backward-compatible)",
+        // #2016 puts the shared name rule on the tenant's and the office's own
+        // names: a `maxLength: 200` and a description on `tenantName` and
+        // `officeName` (new keys only; the 400 VALIDATION_ERROR was already
+        // declared). Unlike #1922 on `/api/v1/profiles`, the bound is NOT one the
+        // handler already enforced — this change introduces it, so the stricter
+        // behaviour is recorded in the changeset and the request schema is
+        // narrower than before. Shape-wise it is still additive: no field is
+        // removed and no type changes.
         "/api/v1/setup/initialize":
-          "#186 optional turnstileToken; #1385 declares the 429 RATE_LIMITED the handler already answers (both additive)",
+          "#186 optional turnstileToken; #1385 declares the 429 RATE_LIMITED the handler already answers (both additive); #2016 tenantName/officeName maxLength 200 + shared-rule description (new keys; newly enforced bound); #1961 ownerPassword maxLength 128 + policy description (new keys only — the frozen minLength 8 is kept and the server applies the stricter 12, because this branch admits an added key but never a changed value)",
         // #1004 adds an OPTIONAL `currentPassword` body and 400/429 responses to
         // the TOTP enrolment start; the operation description is untouched.
         // #1004 follow-up: enroll/verify gains a 429 (rate limit / pending secret
         // destroyed after five wrong codes).
         "/api/v1/auth/mfa/totp/enroll/verify":
           "#1004 added 429 response (backward-compatible)",
+        // #1960 declares the 500 MFA_MISCONFIGURED that regeneration now answers
+        // (before anything changes) when the recovery-code pepper ring is unusable.
+        "/api/v1/auth/mfa/recovery-codes/regenerate":
+          "#1960 added 500 MFA_MISCONFIGURED (additive; the 200/401/409 are unchanged)",
         "/api/v1/auth/mfa/totp/enroll/start":
           "#1004 optional currentPassword body + 400/429 (backward-compatible for the grant path; a session start now needs the password)",
         // The one entry here that is NOT backward-compatible, and is listed as
@@ -458,7 +563,131 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
         // transaction holding the aggregate rows it had advanced. `minItems: 1`
         // in the same schema documents a refusal that already existed.
         "/api/v1/sync/push":
-          "maxItems: 500 on events — a deliberate NARROWING, not an addition; matches the /sync/pull page cap"
+          "maxItems: 500 on events — a deliberate NARROWING, not an addition; matches the /sync/pull page cap",
+        // ADR-0182 release N (#1704) documents a 503
+        // IDENTIFIER_PROTECTION_UNCONFIGURED for a national_id/tax_id sent to a
+        // deployment without the profile_identity key rings, an operation
+        // description, and the 1..512-byte bound on `value` the handler already
+        // enforced as a 400. Every existing field and response is preserved.
+        // #1922 puts the shared display-name rule on the administrative profile
+        // create/update: a `maxLength: 200` and a description on `displayName`
+        // (new keys only; the 400 VALIDATION_ERROR was already declared).
+        "/api/v1/profiles":
+          "#1922 displayName maxLength + shared-rule description (additive)",
+        "/api/v1/profiles/{id}":
+          "#1922 displayName maxLength + shared-rule description (additive)",
+        // #1820 L6 (ADR-0183 section 5): the outbox read surface answers
+        // 403 SCOPE_CONFINED to a business-scope-confined caller. The 403 response
+        // itself is unchanged; the operations gain a `description` (a new key).
+        // (`/events` and `/deliveries` are listed above already: #1727, and the
+        // same #1820 L6 `description` is an added key on them too.)
+        "/api/v1/domain-events/events/{id}":
+          "#1820 L6 description of the 403 SCOPE_CONFINED refusal (additive)",
+        "/api/v1/domain-events/deliveries/{id}":
+          "#1820 L6 description of the 403 SCOPE_CONFINED refusal (additive)",
+        "/api/v1/domain-events/deliveries/{id}/replay":
+          "#1820 L6 description of the 403 SCOPE_CONFINED refusal (additive)",
+        "/api/v1/domain-events/consumers/{name}/pause":
+          "#1820 L6 description of the 403 SCOPE_CONFINED refusal (additive)",
+        "/api/v1/domain-events/consumers/{name}/resume":
+          "#1820 L6 description of the 403 SCOPE_CONFINED refusal (additive)",
+        "/api/v1/profiles/{id}/identifiers":
+          "#1704 added 503 IDENTIFIER_PROTECTION_UNCONFIGURED + value byte bound description (additive)",
+        "/api/v1/access/assignments":
+          "ADR-0191 step 3a added an `examples` entry on the 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged); ADR-0193 step 4 added the shared 429 RateLimited on the write methods (additive)",
+        "/api/v1/roles/{id}/permissions":
+          "ADR-0191 step 3a added an `examples` entry on the 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged); ADR-0193 step 4 added the shared 429 RateLimited on the write methods (additive)",
+        "/api/v1/roles/{id}/restore":
+          "ADR-0191 amendment added an `examples` entry on the 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged); ADR-0193 step 4 added the shared 429 RateLimited on the write methods (additive)",
+        "/api/v1/user-groups/members":
+          "ADR-0191 step 3b added an `examples` entry on the 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged)",
+        "/api/v1/registration-requests/{id}/approve":
+          "ADR-0191 step 3b added an `examples` entry on the 409 for ROLE_NOT_WITHIN_HOLDINGS (additive; existing strings unchanged)",
+        "/api/v1/access/delegated-grants":
+          "ADR-0191 step 3b added a 409 ROLE_NOT_WITHIN_HOLDINGS response on POST (additive; existing strings unchanged)",
+        // ADR-0193 step 4 (#1993) wave 1: hand-rolled routes moved onto a
+        // charging factory (or an explicit `checkRouteRateLimit` call) gain the
+        // shared `429 RateLimited` response, and the fail-closed costly_write
+        // routes the shared `503 RateLimitUnavailable` (or its `Retry-After`
+        // header on an existing 503). Existing strings are unchanged.
+        "/api/v1/reports/exports":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/reports/exports/trigger":
+          "ADR-0193 step 4 added the shared 429 RateLimited and 503 RateLimitUnavailable responses (additive)",
+        "/api/v1/reports/exports/{id}/disable":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/reports/projections/{key}/rebuild":
+          "ADR-0193 step 4 added the shared 429 RateLimited and 503 RateLimitUnavailable responses (additive)",
+        "/api/v1/reports/projections/{key}/rebuild/cancel":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/reports/projections/{key}/reconcile":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/auth/mfa/admin/reset":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        // ADR-0193 step 4 (#1993) wave 2: more hand-rolled routes moved onto a
+        // charging factory gain the shared `429 RateLimited` response.
+        // Existing strings are unchanged.
+        "/api/v1/email/templates":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/email/templates/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/email/templates/{id}/restore":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/email/templates/{id}/preview":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/email/suppressions/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/email/messages/{id}/cancel":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/data-lifecycle/dry-run":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/data-lifecycle/legal-holds/{id}/release":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/modules/{moduleKey}/health/check":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/tenant/modules/{moduleKey}/disable":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/tenant/modules/{moduleKey}/enable":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/tenant/modules/{moduleKey}/settings":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/analytics/settings":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/analytics/retention/purge":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        // ADR-0193 step 4 (#1993) wave 3a: the access-control family moved onto
+        // the charging factory gains the shared `429 RateLimited` response on its
+        // write methods. Existing strings are unchanged.
+        "/api/v1/identity/business-scope/exceptions/{id}/approve":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/identity/business-scope/exceptions/{id}/revoke":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/identity/business-scope/exceptions/{id}/reject":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/identity/business-scope/exceptions":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/identity/business-scope/assignments/{id}/revoke":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/identity/business-scope/assignments":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/users/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/access/policies/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/access/policies/{id}/disable":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/access/policies/{id}/enable":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/access/policies/simulate":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/access/policies":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/abac/policies/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/abac/policies":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)",
+        "/api/v1/roles/{id}":
+          "ADR-0193 step 4 added the shared 429 RateLimited response (additive)"
       };
 
       // Per-operation contract: every pre-migration path is byte-identical now,
@@ -472,7 +701,12 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
           expect(
             isAdditiveSuperset(
               withoutIdempotencyKeyParameter(beforePaths[pathKey]),
-              withoutIdempotencyKeyParameter(afterPaths[pathKey])
+              withoutIdempotencyKeyParameter(
+                withoutNewOptionalParameters(
+                  beforePaths[pathKey],
+                  afterPaths[pathKey]
+                )
+              )
             )
           ).toBe(true);
         } else {
@@ -684,90 +918,109 @@ describe("openapi bundle — contract equivalence to pre-migration monolith", ()
 });
 
 describe("api-spec-check gate functions (unit)", () => {
-  test("collectOperationIdProblems flags a duplicate operationId", () => {
-    const doc = {
-      security: [{ bearerAuth: [], tenantHeader: [] }],
-      paths: {
-        "/api/v1/a": { get: { operationId: "dup" } },
-        "/api/v1/b": { get: { operationId: "dup" } }
-      }
-    };
-    const problems = collectOperationIdProblems(doc);
-    expect(
-      problems.some((p) => p.includes('Duplicate operationId "dup"'))
-    ).toBe(true);
-  });
-
-  test("collectOperationIdProblems flags security: [] outside the allow-list", () => {
-    const doc = {
-      security: [{ bearerAuth: [], tenantHeader: [] }],
-      paths: {
-        "/api/v1/secret": {
-          get: { operationId: "getSecret", security: [] }
+  test(
+    "collectOperationIdProblems flags a duplicate operationId",
+    () => {
+      const doc = {
+        security: [{ bearerAuth: [], tenantHeader: [] }],
+        paths: {
+          "/api/v1/a": { get: { operationId: "dup" } },
+          "/api/v1/b": { get: { operationId: "dup" } }
         }
-      }
-    };
-    const problems = collectOperationIdProblems(doc);
-    expect(
-      problems.some((p) => p.includes("not in ALLOWED_PUBLIC_OPERATIONS"))
-    ).toBe(true);
-  });
+      };
+      const problems = collectOperationIdProblems(doc);
+      expect(
+        problems.some((p) => p.includes('Duplicate operationId "dup"'))
+      ).toBe(true);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
-  test("collectStandardErrorSchemaProblems flags an inline (non-ApiError) error body", () => {
-    const doc = {
-      components: { schemas: { ApiError: { type: "object" } }, responses: {} },
-      paths: {
-        "/api/v1/x": {
-          get: {
-            operationId: "getX",
-            responses: {
-              "200": {},
-              "400": {
-                content: {
-                  "application/json": {
-                    schema: { type: "object", properties: { oops: {} } }
+  test(
+    "collectOperationIdProblems flags security: [] outside the allow-list",
+    () => {
+      const doc = {
+        security: [{ bearerAuth: [], tenantHeader: [] }],
+        paths: {
+          "/api/v1/secret": {
+            get: { operationId: "getSecret", security: [] }
+          }
+        }
+      };
+      const problems = collectOperationIdProblems(doc);
+      expect(
+        problems.some((p) => p.includes("not in ALLOWED_PUBLIC_OPERATIONS"))
+      ).toBe(true);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "collectStandardErrorSchemaProblems flags an inline (non-ApiError) error body",
+    () => {
+      const doc = {
+        components: {
+          schemas: { ApiError: { type: "object" } },
+          responses: {}
+        },
+        paths: {
+          "/api/v1/x": {
+            get: {
+              operationId: "getX",
+              responses: {
+                "200": {},
+                "400": {
+                  content: {
+                    "application/json": {
+                      schema: { type: "object", properties: { oops: {} } }
+                    }
                   }
                 }
               }
             }
           }
         }
-      }
-    };
-    const problems = collectStandardErrorSchemaProblems(doc);
-    expect(
-      problems.some((p) => p.includes('response "400" does not resolve'))
-    ).toBe(true);
-  });
+      };
+      const problems = collectStandardErrorSchemaProblems(doc);
+      expect(
+        problems.some((p) => p.includes('response "400" does not resolve'))
+      ).toBe(true);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
-  test("collectStandardErrorSchemaProblems accepts a $ref to a shared ApiError response", () => {
-    const doc = {
-      components: {
-        schemas: { ApiError: { type: "object" } },
-        responses: {
-          BadRequest: {
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/ApiError" }
+  test(
+    "collectStandardErrorSchemaProblems accepts a $ref to a shared ApiError response",
+    () => {
+      const doc = {
+        components: {
+          schemas: { ApiError: { type: "object" } },
+          responses: {
+            BadRequest: {
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ApiError" }
+                }
+              }
+            }
+          }
+        },
+        paths: {
+          "/api/v1/x": {
+            get: {
+              operationId: "getX",
+              responses: {
+                "200": {},
+                "400": { $ref: "#/components/responses/BadRequest" }
               }
             }
           }
         }
-      },
-      paths: {
-        "/api/v1/x": {
-          get: {
-            operationId: "getX",
-            responses: {
-              "200": {},
-              "400": { $ref: "#/components/responses/BadRequest" }
-            }
-          }
-        }
-      }
-    };
-    expect(collectStandardErrorSchemaProblems(doc)).toEqual([]);
-  });
+      };
+      expect(collectStandardErrorSchemaProblems(doc)).toEqual([]);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
   // The three tag-catalog rules are tested one at a time, each with a document
   // that would have passed every OTHER gate — because that is precisely the
@@ -917,19 +1170,15 @@ describe("api-spec-check gate functions (unit)", () => {
     ).toBe(true);
   });
 
-  test(
-    "collectFragmentOwnershipProblems accepts the real registry against the real fragment directory",
-    async () => {
-      const { listModules } = await import("../src/modules");
-      expect(
-        collectFragmentOwnershipProblems(
-          listModules(),
-          await listModuleFragmentFiles()
-        )
-      ).toEqual([]);
-    },
-    BUNDLE_TEST_TIMEOUT_MS
-  );
+  test("collectFragmentOwnershipProblems accepts the real registry against the real fragment directory", async () => {
+    const { listModules } = await import("../src/modules");
+    expect(
+      collectFragmentOwnershipProblems(
+        listModules(),
+        await listModuleFragmentFiles()
+      )
+    ).toEqual([]);
+  });
 
   test("collectPathParameterProblems flags a template param with no matching declaration", () => {
     const doc = {

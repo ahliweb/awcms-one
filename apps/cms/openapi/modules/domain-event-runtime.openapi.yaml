@@ -44,6 +44,15 @@ paths:
   /api/v1/domain-events/consumers/{name}/pause:
     post:
       operationId: pauseDomainEventConsumer
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before the consumer
+        name or the body is read, so the answer is the same whatever was sent. It has
+        the tenant-wide effect of a replay, and the pause answer carries every brand's
+        counts. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: Pause a domain event consumer for this tenant (reason required, audited).
@@ -94,6 +103,15 @@ paths:
   /api/v1/domain-events/consumers/{name}/resume:
     post:
       operationId: resumeDomainEventConsumer
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before the consumer
+        name or the body is read, so the answer is the same whatever was sent. It has
+        the tenant-wide effect of a replay, and the pause answer carries every brand's
+        counts. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: Resume a paused domain event consumer for this tenant (audited).
@@ -131,6 +149,14 @@ paths:
   /api/v1/domain-events/deliveries:
     get:
       operationId: listDomainEventDeliveries
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before anything the
+        caller named (id, filter, cursor, limit) is read, so the answer is the same
+        whatever was sent. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: List consumer delivery/attempt status (status=dead_letter is the DLQ view).
@@ -155,6 +181,55 @@ paths:
           required: false
           schema:
             type: string
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive substring search over `consumerName`, `eventType` and `status` (never error text or payload). At most 100
+            characters; `%`, `_` and `\` match themselves, not as wildcards.
+            Longer text, or text containing a NUL byte, is a 400.
+            A `q` REQUIRES `from`: the text match cannot use an index, so it
+            reads every row in its time range, and a request that does not
+            state where the range starts is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: from
+          in: query
+          required: false
+          description: >-
+            Inclusive lower bound on `recordedAt`: an ISO 8601 date, or a
+            date-time with a time zone. Required when `q` is given; otherwise an
+            optional filter. A value that is not a date, or is after `to`, is a
+            400.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: >-
+            Inclusive upper bound on `recordedAt`, in the same format as `from`.
+            Optional.
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            An opaque cursor from a previous response's `nextCursor` (older)
+            or `prevCursor` (newer). A cursor that does not decode is a 400,
+            never a silent restart from the newest page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
       responses:
         "200":
           description: Delivery list.
@@ -174,6 +249,14 @@ paths:
                         type: array
                         items:
                           type: object
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the next (older) page, or null when this is the last.
+                      prevCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the previous (newer) page, or null on the first page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -183,6 +266,14 @@ paths:
   /api/v1/domain-events/deliveries/{id}:
     get:
       operationId: getDomainEventDelivery
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before anything the
+        caller named (id, filter, cursor, limit) is read, so the answer is the same
+        whatever was sent. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: Fetch one delivery with its joined event (redacted payload projection). DLQ inspection view.
@@ -221,6 +312,14 @@ paths:
   /api/v1/domain-events/deliveries/{id}/replay:
     post:
       operationId: replayDomainEventDelivery
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before anything the
+        caller named (id, filter, cursor, limit) is read, so the answer is the same
+        whatever was sent. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: Replay a dead-lettered delivery (permission-gated, reason-required, idempotent, audited).
@@ -281,6 +380,14 @@ paths:
   /api/v1/domain-events/events:
     get:
       operationId: listDomainEvents
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before anything the
+        caller named (id, filter, cursor, limit) is read, so the answer is the same
+        whatever was sent. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: List domain event outbox entries (redacted payload projections only, max 200).
@@ -301,6 +408,32 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive substring search over `eventType`, `aggregateType`, `aggregateId` and `producerModule` (never the payload). At most 100
+            characters; `%`, `_` and `\` match themselves, not as wildcards.
+            Longer text, or text containing a NUL byte, is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            An opaque cursor from a previous response's `nextCursor` (older)
+            or `prevCursor` (newer). A cursor that does not decode is a 400,
+            never a silent restart from the newest page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
       responses:
         "200":
           description: Domain event list.
@@ -320,6 +453,14 @@ paths:
                         type: array
                         items:
                           type: object
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the next (older) page, or null when this is the last.
+                      prevCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the previous (newer) page, or null on the first page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -329,6 +470,14 @@ paths:
   /api/v1/domain-events/events/{id}:
     get:
       operationId: getDomainEvent
+      description: >-
+        A tenant-wide operator surface (Issue #1820 L6, ADR-0183 section 5). A caller
+        confined to a business scope (an active non-tenant assignment, one that has not
+        started, or the key held only through a scoped grant) is refused with
+        `403 SCOPE_CONFINED` right after the permission check and before anything the
+        caller named (id, filter, cursor, limit) is read, so the answer is the same
+        whatever was sent. A caller without the permission still gets the ordinary
+        `403 ACCESS_DENIED`. A tenant-wide holder is unchanged.
       tags:
         - Domain Event Runtime
       summary: Fetch one domain event outbox entry (redacted payload projection only).

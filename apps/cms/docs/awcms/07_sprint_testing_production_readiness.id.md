@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](07_sprint_testing_production_readiness.md)
 
-<!-- i18n-source-hash: sha256:9c7571af11e158605ce779995f688ff6d518da6e2b806d2a59be51ad745fe0fd -->
+<!-- i18n-source-hash: sha256:701baf5a113461d06b74a5f1b30e8e134caea87d2dc950dfc3ec06ae045bdc4c -->
 
 # Bagian 7 — Sprint Plan, Testing Checklist, dan Production Readiness
 
@@ -200,7 +200,7 @@ Piramida: banyak unit test di dasar, sedikit end-to-end di puncak; security & pe
 tests/integration/` (suite harness) + daftar berkas legacy ad-hoc, masing-masing
 > terhadap database sementara yang dibuat dan dihapusnya; `e2e` = build,
 > menyalakan server, seed lewat `POST /api/v1/setup/initialize`, `bun run
-test:e2e`; `minimum-supported` = lantai Bun 1.3.0; ditambah `hygiene`,
+test:e2e`; `minimum-supported` = lantai Bun 1.4.0; ditambah `hygiene`,
 > `changesets`, dan `quality`. Job yang tidak bisa dijalankan di mesin itu
 > berstatus `SKIPPED (alasan)` dan exit code-nya bukan nol, sehingga "tes
 > integrasi di-skip" tidak pernah terbaca sebagai "lulus". Ini verifikasi sebelum
@@ -229,7 +229,7 @@ playwright test`, Bun-only), terpisah dari `bun test`
 > ter-autentikasi penuh (login → cookie sesi → guard `/admin` → render tabel
 > tiap layar, termasuk login identifier ter-mask di layar users). Dijalankan di
 > CI oleh job `e2e-smoke` (`.github/workflows/ci.yml`), yang menyalakan
-> `postgres:18.6`, `db:migrate`, lalu men-seed satu tenant+owner lewat
+> `postgres:18.7`, `db:migrate`, lalu men-seed satu tenant+owner lewat
 > `POST /api/v1/setup/initialize` (bootstrap sungguhan) dan mengoperkan
 > kredensialnya ke spec via env.
 
@@ -253,8 +253,10 @@ playwright test`, Bun-only), terpisah dari `bun test`
 
 > **Sapuan overflow responsif (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
 > memuat setiap layar `/admin/*` statis dan menegaskan
-> `document.documentElement.scrollWidth <= innerWidth` (+1px) pada empat
-> viewport: **360px** (ponsel tersempit), **640×360** (desktop 1280×720 pada
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) pada lima
+> viewport: **320×256** (desktop 1280×1024 pada zoom browser 400%; 320 piksel
+> CSS adalah lebar yang disebut WCAG 2.2 SC 1.4.10; Issue #2222), **360px**
+> (ponsel tersempit), **640×360** (desktop 1280×720 pada
 > zoom browser 200% — WCAG 2.1 SC 1.4.10 mengukur reflow dalam piksel CSS dan
 > Playwright tak punya API zoom, jadi viewport CSS yang setara dipakai),
 > **768px** (tablet potret) dan **1024px** (tumpang-tindih topbar #843). Tiap

@@ -35,12 +35,11 @@ describe("MEDIA_PERMISSIONS", () => {
         // cross into the public DTO (Issue #782/PR #791) now needs its own,
         // separately-grantable permission.
         "adjudicate_rights",
-        "verify",
-        // Issue #268 — the tenth, `sql/881`: issue a short-lived presigned
-        // GET URL for a media object (public or private). Its endpoint
-        // (`GET /api/v1/media/objects/{id}/download-url`) landed in the same
-        // change.
-        "download"
+        // ADR-0186 (Issue #1745, `sql/891`) — the tenth: minting a link to the
+        // bytes of a PRIVATE object. Not `read`, which is the metadata bar a
+        // machine credential may hold.
+        "download",
+        "verify"
       ].sort()
     );
   });
@@ -55,7 +54,7 @@ describe("MEDIA_PERMISSIONS", () => {
     }
   });
 
-  test("media_library.module.ts declares exactly these 9 media permissions", () => {
+  test("media_library.module.ts declares exactly these 10 media permissions", () => {
     expect(mediaLibraryModule.permissions).toBeDefined();
     const mediaPermissions = mediaLibraryModule.permissions?.filter(
       (permission) => permission.activityCode === MEDIA_PERMISSION_ACTIVITY_CODE

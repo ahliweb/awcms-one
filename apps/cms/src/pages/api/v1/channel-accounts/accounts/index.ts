@@ -95,7 +95,9 @@ function refusalResponse(
     code,
     code === "ACCOUNT_ALREADY_REGISTERED"
       ? "This external account is already registered."
-      : "The account cannot be registered as requested."
+      : code === "PARENT_NOT_PUBLISH_AUTHORIZED"
+        ? "The bot must be authorised to publish (PUT /accounts/{id}/publish-authorization) before a channel can be registered under it."
+        : "The account cannot be registered as requested."
   );
 }
 
@@ -114,6 +116,10 @@ function refusalResponse(
  */
 export const POST = defineTenantRoute<Prepared>({
   workClass: "interactive",
+  machineWrite: {
+    admit:
+      "the handler refuses machine credentials with INTERACTIVE_SESSION_REQUIRED (commonRefusal, documented in OpenAPI); a guard-level refuse would change that code (owner decision, #2184)"
+  },
   prepare: async ({ request }) => {
     const idempotencyKey = readIdempotencyKey(request);
 

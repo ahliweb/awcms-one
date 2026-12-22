@@ -306,6 +306,9 @@ const NOT_A_PROVIDER: Record<string, readonly string[]> = {
       "wa.me",
       "twitter.com",
       "www.facebook.com",
+      // The Instagram authorisation window (Issue #1147): a URL the person's
+      // browser is sent to; the server never calls it.
+      "www.instagram.com",
       "www.linkedin.com",
       "github.com"
     ],
@@ -333,7 +336,7 @@ const NOT_A_PROVIDER: Record<string, readonly string[]> = {
     "redirect-normalize.invalid",
     "seo-distribution.invalid",
     "tenant.example",
-    "www.seputarborneo.com"
+    "www.legacy-news.example"
   ]
 };
 

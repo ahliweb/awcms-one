@@ -5,7 +5,7 @@ description: Modul media_library ADA di repo ini (INVERSI ADR-0036, migrasi `sql
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:724f9c927404f1732d0fd725b468cfc3322cdcf98b4a5b0c55e20dd8b5f120b8 -->
+<!-- i18n-source-hash: sha256:1546896b5f1f0f8cd107ed2ddf110de9e887adefc4fc7f243c8ba148a0d34d7a -->
 
 # AWCMS — Media Library (registry media per-tenant, ADR-0036 ownership inversion)
 
@@ -83,6 +83,48 @@ description: Modul media_library ADA di repo ini (INVERSI ADR-0036, migrasi `sql
   atribut `data-msg-*` pada `#media-upload-form`; penjaga
   `tests/admin-media-upload-compression-contract.test.ts` menjaga pesan halaman
   dan cadangan Inggris klien tetap identik.
+
+## Objek privat (ADR-0186, Isu #1745) — irisan S1 dan S2 sudah masuk, S3-S4 belum
+
+- `awcms_news_media_objects.visibility` (`public` bawaan | `private`), set-sekali
+  (trigger `sql/892`, semua role). `public_url` NULL tepat untuk private (CHECK
+  `sql/890`). Objek privat tidak pernah `attached`.
+- `isNewsMediaObjectSafeForPublicReference({ status, visibility })` — jangan
+  pernah memberi status telanjang; objek privat bukan rujukan publik. `publicUrl`
+  pada view registri adalah `string | null`; DTO port tetap `string`.
+- `POST /api/v1/media/objects/{id}/download-url` (S2) adalah satu-satunya penegak
+  `media_library.media.download` (HIGH-RISK, tanpa kredensial mesin). Jangan
+  menggerbangi unduhan dengan `media.read`. Otorisasi → rate limit (30/menit per
+  principal+tenant, 10/menit per objek) → kesiapan → pencarian → audit dalam
+  transaksi YANG SAMA → commit → BARU kemudian menandatangani; handler tidak
+  pernah menandatangani. Satu 404 untuk tidak ada / tenant lain / soft-deleted /
+  belum terverifikasi / bucket salah; objek publik adalah 409.
+- URL, tanda tangan, kunci, bucket, dan nama berkas tidak pernah masuk ke baris
+  audit, log, atau penyimpanan idempotensi; endpoint tidak menerima
+  `Idempotency-Key`.
+- Media privat butuh bucket dan pasangan kunci SENDIRI (`NEWS_MEDIA_R2_PRIVATE_*`),
+  berbeda dari yang publik dan `sync-storage`, dan gagal TERTUTUP (503) tanpanya.
+  Pasangan kunci dibaca di `resolveNewsMediaR2PrivateConfig` (web) dan di
+  `private-media-job-storage.ts` (SATU job, `news-media:reconcile`, yang diberi
+  di `JOB_SCOPED`); jangan impor `private-media-readiness.ts` dari apa pun yang
+  dijangkau job (ia menyebut secret sync-storage), dan impor berkas job-storage
+  hanya dari skrip itu.
+- S3 (dibangun): sesi unggah menerima `visibility` (tanpa = publik; selain dua
+  string persis itu adalah 400). Privat = nama bucket privat + tanpa `public_url`
+  - PUT ditandatangani pasangan privat; tanpa bucket privat siap = 503, ditahan
+    sampai sesudah otorisasi, tidak pernah kembali ke bucket publik. Finalize
+    memverifikasi baris privat hanya lewat klien privat. `news-media:reconcile`
+    menjalankan satu putaran per bucket dengan klien sendiri; tanpa penyimpanan
+    privat ia MELEWATI baris privat dan menghitungnya (`privateRowsSkipped`); kunci
+    yang dinamai baris bucket lain tidak pernah yatim. Tombstone purge tak
+    bergantung bucket dan melindungi byte privat 30 hari.
+- S4 (dibangun): `/admin/media` menampilkan kolom visibilitas, tanpa URL/bucket
+  untuk baris mana pun, aksi Unduh pada baris privat hidup yang terverifikasi
+  (hanya dengan `media.download` DAN bucket privat siap; endpoint tetap yang
+  memutuskan), tanpa `Idempotency-Key` padanya, dan pilihan visibilitas unggah
+  (default publik, permanen). Tautan dipakai sekali pada anchor sekali-pakai dan
+  tidak pernah dicetak, disimpan, atau dicatat
+  (`src/lib/ui/media-download-client.ts`).
 
 ## Aturan saat mengubah
 

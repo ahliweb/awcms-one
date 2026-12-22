@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](push-notifications.md)
 
-<!-- i18n-source-hash: sha256:82b0d648fe31744af9302c81ffd5f9f3d73070cf2558d423a20ee3576e0a2222 -->
+<!-- i18n-source-hash: sha256:0077ea6bc7d799548b407e5fc6ea2e2853df5fbc158657b428bf226132f84f5f -->
 
 # Notifikasi Push — Rahasia Auth Saat Disimpan dan Runbook Rollout
 
@@ -121,6 +121,21 @@ sengaja dibiarkan. Binding yang dicabut atau terhapus tidak membawa ciphertext d
 tidak disentuh; cincin hash `TELEGRAM_CHAT_HASH_KEYS` adalah cincin terpisah dan
 tidak terpengaruh.
 
+#### Cincin titik kontak crm_leads
+
+`CRM_LEADS_ENCRYPTION_KEYS` dan `CRM_LEADS_HASH_KEYS` (`value_encrypted` dan
+`value_hash` pada `awcms_crm_lead_contact_points`) mengikuti langkah yang sama
+dengan `bun run crm-leads:contacts:rekey` (Issue #1683), yang mengenkripsi ulang
+dan menghitung ulang hash setiap titik kontak hidup di bawah kunci aktif tiap
+cincin. Bedanya: ia berjalan sebagai role khususnya sendiri (`awcms_crm_lead_rekey`,
+`CRM_LEADS_REKEY_DATABASE_URL`, tanpa fallback), bukan sebagai worker atau app,
+karena ia membaca setiap nilai kontak polos dan trigger penjaga (`sql/344`,
+`sql/954`) menolak role lain menulis nilai hidup; ia mendukung `--dry-run`; dan
+laporannya memuat baris hidup per id kunci kedua cincin (bukti pensiun kunci).
+Baris yang tidak bisa didekripsi, yang hash tersimpannya tidak cocok, atau yang
+akan menduplikasi salinan hidup lain pada lead yang sama dibiarkan dan membuat
+exit code non-nol. Runbook lengkap ada di `src/modules/crm-leads/README.md`.
+
 ### Rollback
 
 Mengembalikan **aplikasi** ke rilis tanpa perubahan ini saat baris sudah
@@ -174,6 +189,27 @@ Yang dilakukan transfer, dalam **transaksi yang sama** dengan pendaftaran:
 
 Rahasia plaintext maupun ciphertext tidak muncul di baris log, baris audit, event,
 atau respons API; pesan kegagalan dispatcher adalah string tetap.
+
+## Host endpoint Web Push
+
+Langganan `web_push` hanya diterima, dan dikirimi, bila endpoint-nya URL `https:`
+pada host layanan push yang dikenal: `fcm.googleapis.com`,
+`android.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com` dan
+`push.apple.com` (masing-masing juga mencakup subdomainnya, pada batas label).
+`PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES` (nama DNS dipisah koma) menambah host ke
+daftar itu dan tidak pernah menggantinya; entri yang bukan nama DNS biasa
+diabaikan. Setel pada aplikasi dan pada `push:dispatch`.
+
+- **Pendaftaran** dijawab `422 VALIDATION_FAILED` dengan galat pada field `endpoint`
+  ("must be on a known push service host") untuk host lain.
+- **Pengiriman** menolak endpoint tersimpan di luar daftar sebelum pencarian DNS
+  atau koneksi apa pun (tidak dapat diulang; tidak dihitung pada circuit breaker
+  push), sehingga baris yang didaftarkan sebelum daftar ini ada tidak dikirimi
+  ke host yang tidak terdaftar.
+- **Permintaan keluar** modul push tidak mengikuti pengalihan dan tersambung ke
+  alamat yang sudah divalidasi pelindung SSRF (`pinResolvedAddress`, bawaan pelindung sejak Issue #2048), dengan nama
+  asli tetap dipakai untuk header `Host` dan nama server TLS, sehingga jawaban
+  DNS kedua tidak dapat memindahkan koneksi.
 
 ## Payload Web Push deklaratif dan rollout (Issue #1106)
 

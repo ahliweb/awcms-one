@@ -55,7 +55,12 @@ const describeOrSkip = DATABASE_URL ? describe : describe.skip;
 
 const MFA_ENV = {
   ...process.env,
-  AUTH_MFA_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 42).toString("base64")
+  AUTH_MFA_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 42).toString("base64"),
+  // Issue #1960: enrolment issues keyed-hash recovery codes, so it needs a
+  // pepper ring (32 non-constant bytes, distinct from the encryption key).
+  AUTH_MFA_RECOVERY_PEPPER_KEYS: `k1:${Buffer.from(
+    Array.from({ length: 32 }, (_, index) => (index * 7 + 3) % 256)
+  ).toString("base64")}`
 } as NodeJS.ProcessEnv;
 
 const TEST_BINDING = enrollmentBindingHash("mfa-integration-test");
@@ -560,7 +565,7 @@ describeOrSkip("MFA (real PostgreSQL)", () => {
     const stepUpB = await tx(tenantB, (t) =>
       verifyStepUpFactor(t, tenantB, identityB, { code }, MFA_ENV, at)
     );
-    expect(stepUpB).toEqual({ ok: true });
+    expect(stepUpB).toEqual({ ok: true, proof: { method: "totp" } });
 
     // A DIFFERENT human in the same tenant is unaffected — the factor is shared
     // by person, not by tenant.
@@ -780,7 +785,7 @@ describeOrSkip("MFA (real PostgreSQL)", () => {
         afterCooldown
       )
     );
-    expect(ok).toEqual({ ok: true });
+    expect(ok).toEqual({ ok: true, proof: { method: "totp" } });
 
     const row = (await sql`
       SELECT failed_verify_count, locked_until FROM awcms_principal_mfa_factors

@@ -1,9 +1,16 @@
+import {
+  isBackgroundRequest,
+  withoutSessionActivity
+} from "./modules/identity-access/application/session-activity";
 import type { APIContext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import type { MiddlewareHandler } from "astro";
 
 import { installExtensionPointSource } from "./modules/_shared/extension-point-source";
+import { installEmailRecipientRingFromEnv } from "./modules/email/domain/email-recipient-ring-env";
 import { listModules } from "./modules";
+import { warmPasskeyCapabilities } from "./modules/identity-access/application/passkey-warmup";
+import { installSocialChannelOAuthAdaptersFromEnv } from "./modules/social-publishing/infrastructure/social-oauth-adapters";
 import { refuseUnauthenticatedApiBody } from "./lib/auth/api-body-authentication";
 import { refuseUnauthenticatedCustomerBody } from "./lib/auth/customer-bearer-body-authentication";
 import { resolveSsrContext } from "./lib/auth/ssr-session";
@@ -31,8 +38,14 @@ import {
   isCustomerBearerBodyEndpoint,
   requiresAuthenticatedCallerBeforeBody
 } from "./lib/security/api-body-auth-boundary";
-import { buildSecurityHeaders } from "./lib/security/security-headers";
+import {
+  buildSecurityHeaders,
+  documentKindForContentType
+} from "./lib/security/security-headers";
+import { resolvePublicFormChallengeCspOrigins } from "./lib/security/public-form-challenge";
+import { answerPasswordHashBusy } from "./lib/auth/password-hash-gate";
 import { isTurnstileRequired } from "./lib/security/turnstile";
+import { resolveCorrelationIdValue } from "./lib/logging/correlation-id";
 import { isVideoEmbedEnabled } from "./lib/security/video-embed";
 import {
   BODY_SIZE_HARD_CEILING_BYTES,
@@ -48,16 +61,32 @@ import {
 // templates resolve from the descriptors installed here.
 installExtensionPointSource(listModules);
 
+// Web composition root of the email recipient hash (ADR-0179 section 2, Issue
+// #1663): the outbox, the suppression list and the provider-event intake hash
+// under EMAIL_RECIPIENT_HASH_KEYS, which only a composition root reads.
+installEmailRecipientRingFromEnv();
+
+// Passkey verifier warm-up (ADR-0168 S3 prerequisite, Issue #1608): the
+// algorithm probe generates key pairs synchronously (~40-70 ms), so it runs
+// here, once per process, and never lazily inside a ceremony request. A no-op
+// unless AUTH_PASSKEY_ENABLED=true.
+warmPasskeyCapabilities();
+
+// Web composition root of the provider authorisation adapters (Issue #1147):
+// `channel_accounts` starts a flow only for a provider whose connector is
+// installed here, and a connector is installed only while its own switch is on
+// and the deployment is explicitly non-production (ADR-0174 Q10). A refusal is
+// logged and the process still boots, with the connector unavailable.
+for (const reason of installSocialChannelOAuthAdaptersFromEnv()) {
+  log("warning", "channel_accounts.oauth_adapter.refused", { reason });
+}
+
 const PROTECTED_PREFIX = "/admin";
 const API_PREFIX = "/api/";
 const CORRELATION_ID_HEADER = "X-Correlation-ID";
 
 function resolveCorrelationId(request: Request): string {
-  const incoming = request.headers.get(CORRELATION_ID_HEADER);
-
-  return incoming && incoming.trim().length > 0
-    ? incoming
-    : crypto.randomUUID();
+  return resolveCorrelationIdValue(request.headers.get(CORRELATION_ID_HEADER));
 }
 
 function applyResponseHeaders(
@@ -70,6 +99,11 @@ function applyResponseHeaders(
 
   for (const [name, value] of buildSecurityHeaders({
     isProduction: process.env.APP_ENV === "production",
+    // Issue #1798 — an XML document (sitemap, feed) gets the XML policy so the
+    // browser's XML viewer can draw; HTML and JSON keep the page policy.
+    documentKind: documentKindForContentType(
+      response.headers.get("content-type")
+    ),
     // Issue #186 — opens the one Cloudflare Turnstile origin in the CSP ONLY on
     // a full-online deployment that requires Turnstile; false (no extra origin)
     // on every LAN/offline deployment.
@@ -77,7 +111,10 @@ function applyResponseHeaders(
     // ADR-0110 — opens the one `youtube-nocookie.com` origin in `frame-src`
     // ONLY when an operator asked for video embeds; false (no extra origin) on
     // every deployment that has not.
-    videoEmbedEnabled: isVideoEmbedEnabled()
+    videoEmbedEnabled: isVideoEmbedEnabled(),
+    // Issue #1353 — the origins the enabled challenge provider's widget
+    // declared; none when no provider is on (and on any error).
+    challengeWidgetOrigins: resolvePublicFormChallengeCspOrigins()
   })) {
     response.headers.set(name, value);
   }
@@ -201,7 +238,15 @@ async function resolvePublicRedirectLocale(
  * stream-safe place to do it (a redirect thrown from inside an
  * already-rendering nested component fails).
  */
-const handleRequest: MiddlewareHandler = async (context, next) => {
+const handleRequest: MiddlewareHandler = async (context, nextHandler) => {
+  /**
+   * Every `next()` below answers a saturated password-hashing gate as the
+   * same `503 AUTH_BUSY` instead of a 500, whichever route let the error
+   * escape (Issue #1962). Shadowing `next` keeps both call sites verbatim.
+   */
+  const next: typeof nextHandler = (...args) =>
+    answerPasswordHashBusy(() => nextHandler(...args));
+
   context.locals.correlationId = resolveCorrelationId(context.request);
 
   /**
@@ -465,6 +510,12 @@ const handleRequest: MiddlewareHandler = async (context, next) => {
 export const onRequest = defineMiddleware((context, next) =>
   instrumentHttpRequest(
     { method: context.request.method, routePattern: context.routePattern },
-    async () => (await handleRequest(context, next)) as Response
+    // #1642 — an automatic request (`x-awcms-background: 1`, set by the admin
+    // polling clients) is checked for liveness but does not slide the
+    // session's inactivity clock.
+    async () =>
+      (isBackgroundRequest(context.request)
+        ? await withoutSessionActivity(() => handleRequest(context, next))
+        : await handleRequest(context, next)) as Response
   )
 );

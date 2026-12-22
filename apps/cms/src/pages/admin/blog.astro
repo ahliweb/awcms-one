@@ -128,6 +128,7 @@
  * a `posts.submit` or `posts.review` — neither of those is seeded anywhere.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -156,6 +157,7 @@ import {
   MAX_META_DESCRIPTION_LENGTH,
   MAX_SEO_TITLE_LENGTH
 } from "../../modules/blog-content/domain/seo-validation";
+import { resolveEditableBody } from "../../modules/blog-content/domain/editable-body";
 import {
   blockToEditableHtml,
   describeOpaqueNode,
@@ -168,7 +170,8 @@ import {
 import { getTranslatorFor } from "../../lib/i18n";
 import {
   blogContentStatusLabel,
-  blogContentVisibilityLabel
+  blogContentVisibilityLabel,
+  blogTaxonomyHeadings
 } from "../../lib/i18n/labels/blog-content";
 
 const ssr = Astro.locals.ssrContext!;
@@ -242,7 +245,7 @@ const screen = await loadAdminScreen({
     activityCode: "posts",
     action: "read"
   },
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     const listing = await listBlogPostsForAdmin(tx, ssr.tenantId, {
@@ -277,12 +280,12 @@ const screen = await loadAdminScreen({
         selectedPostId && canReadRevisions
           ? await listBlogRevisions(tx, ssr.tenantId, "post", selectedPostId)
           : [],
-      canRestoreRevisions: await can({
+      canRestoreRevisions: await canShow({
         moduleKey: "blog_content",
         activityCode: "revisions",
         action: "restore"
       }),
-      canCreate: await can({
+      canCreate: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "create"
@@ -307,32 +310,32 @@ const screen = await loadAdminScreen({
         editingPostId && canUpdate
           ? await fetchBlogPostById(tx, ssr.tenantId, editingPostId)
           : null,
-      canPublish: await can({
+      canPublish: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "publish"
       }),
-      canSchedule: await can({
+      canSchedule: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "schedule"
       }),
-      canArchive: await can({
+      canArchive: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "archive"
       }),
-      canDelete: await can({
+      canDelete: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "delete"
       }),
-      canRestore: await can({
+      canRestore: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "restore"
       }),
-      canPurge: await can({
+      canPurge: await canShow({
         moduleKey: "blog_content",
         activityCode: "posts",
         action: "purge"
@@ -382,10 +385,12 @@ const editingPostInstitutionIds =
  * exactly what this issue removes: a gallery is now an OPAQUE CARD carried
  * through byte-identical, so the post is editable without its blocks being at
  * risk.
+ *
+ * `null` (Issue #2216): the stored body cannot be converted, so the form shows
+ * a notice instead of an editor that could only overwrite it.
  */
-const editorRows = editingPost
-  ? toEditorRows(editingPost.bodyPortableText)
-  : [];
+const editableBody = editingPost ? resolveEditableBody(editingPost) : [];
+const editorRows = editableBody ? toEditorRows(editableBody) : null;
 
 const STATUS_VARIANT: Record<string, string> = {
   draft: "neutral",
@@ -432,6 +437,35 @@ const postColumns = 5 + (showsRowActions ? 1 : 0);
 const selectedPost = selectedPostId
   ? (posts.find((post) => post.id === selectedPostId) ?? null)
   : null;
+
+/**
+ * What the term and institution pickers say, translated HERE and read by the
+ * browser from `data-msg-*` attributes: a client script cannot translate.
+ */
+const termPickerText = {
+  ...Object.fromEntries(
+    Object.entries(blogTaxonomyHeadings(t)).map(([type, heading]) => [
+      `data-msg-${type}`,
+      heading
+    ])
+  ),
+  "data-msg-empty": t("None defined yet."),
+  "data-msg-forbidden": t(
+    "You do not have permission to read the taxonomy, so terms cannot be assigned here."
+  ),
+  "data-msg-failed": t(
+    "The taxonomy could not be loaded. Terms were left unchanged."
+  )
+};
+const institutionPickerText = {
+  "data-msg-empty": t("None defined yet."),
+  "data-msg-forbidden": t(
+    "You do not have permission to read institutions, so they cannot be assigned here."
+  ),
+  "data-msg-failed": t(
+    "Institutions could not be loaded. They were left unchanged."
+  )
+};
 ---
 
 <AdminLayout title={t("Blog posts")}>
@@ -484,7 +518,9 @@ const selectedPost = selectedPostId
         ))}
       </select>
 
-      <button type="submit">{t("Apply filters")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filters")}
+      </button>
 
       {/* Carried across submit, so applying a filter does not silently
             bounce the operator out of the bin. */}
@@ -591,54 +627,73 @@ const selectedPost = selectedPostId
                   </td>
                   {showsRowActions && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
+                      <RowActions
+                        menuId={`post-menu-${post.id}`}
+                        label={t("More actions for {name}", {
+                          name: post.title
+                        })}
+                        menu={
+                          canReadRevisions ||
+                          (!showsBin &&
+                            (canUpdate ||
+                              (canPublish && post.status !== "published") ||
+                              (canSchedule && post.status !== "published") ||
+                              (canArchive && post.status === "published") ||
+                              canDelete)) ||
+                          (canPurge && (showsBin || post.status === "archived"))
+                        }
+                      >
+                        <Fragment slot="primary">
+                          {/* A binned post cannot be updated — the endpoint
+                              matches `deleted_at IS NULL` — so the editor is
+                              offered on live rows only; Restore (the BIN's
+                              undo, not `status === "archived"`) takes its place. */}
+                          {canUpdate && !showsBin && (
+                            <a
+                              class="btn btn-secondary admin-row-primary"
+                              href={linkWith({ edit: post.id })}
+                            >
+                              {t("Edit")}
+                            </a>
+                          )}
+                          {canRestore && showsBin && (
+                            <button
+                              type="button"
+                              class="btn-secondary admin-row-primary post-restore-btn"
+                              data-post-id={post.id}
+                            >
+                              {t("Restore")}
+                            </button>
+                          )}
+                        </Fragment>
                         {canReadRevisions && (
                           <a
-                            class="quick-link"
+                            role="menuitem"
+                            class="admin-row-menu-item"
                             href={linkWith({ post: post.id })}
                           >
                             {t("Revisions")}
-                            <span class="quick-link-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          </a>
-                        )}
-                        {/* A binned post cannot be updated — the endpoint
-                              matches `deleted_at IS NULL` — so the editor is
-                              offered on live rows only. */}
-                        {canUpdate && !showsBin && (
-                          <a
-                            class="quick-link"
-                            href={linkWith({ edit: post.id })}
-                          >
-                            {t("Edit")}
-                            <span class="quick-link-arrow" aria-hidden="true">
-                              →
-                            </span>
                           </a>
                         )}
                         {/* Issue #592 — the article through the SAME public
-                              template, so an editor stops guessing. Same guard
-                              as Edit: the person who may change it is the person
-                              who may see it unpublished. Opens in a new tab
-                              because it is a whole page, not a panel. */}
+                            template. Same guard as Edit. Opens in a new tab
+                            because it is a whole page, not a panel. */}
                         {canUpdate && !showsBin && (
                           <a
-                            class="quick-link"
+                            role="menuitem"
+                            class="admin-row-menu-item"
                             href={`/admin/blog/${post.id}/preview`}
                             target="_blank"
                             rel="noopener"
                           >
                             {t("Preview")}
-                            <span class="quick-link-arrow" aria-hidden="true">
-                              →
-                            </span>
                           </a>
                         )}
                         {canUpdate && !showsBin && post.status === "draft" && (
                           <button
                             type="button"
-                            class="btn-inline post-submit-btn"
+                            role="menuitem"
+                            class="admin-row-menu-item post-submit-btn"
                             data-post-id={post.id}
                           >
                             {t("Submit for review")}
@@ -649,7 +704,8 @@ const selectedPost = selectedPostId
                           post.status !== "published" && (
                             <button
                               type="button"
-                              class="btn-inline post-publish-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item post-publish-btn"
                               data-post-id={post.id}
                             >
                               {t("Publish")}
@@ -660,7 +716,8 @@ const selectedPost = selectedPostId
                           post.status !== "published" && (
                             <button
                               type="button"
-                              class="btn-inline post-schedule-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item post-schedule-btn"
                               data-post-id={post.id}
                             >
                               {t("Schedule")}
@@ -671,28 +728,18 @@ const selectedPost = selectedPostId
                           post.status === "published" && (
                             <button
                               type="button"
-                              class="btn-inline post-archive-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item post-archive-btn"
                               data-post-id={post.id}
                             >
                               {t("Archive")}
                             </button>
                           )}
-                        {/* Restore undoes the BIN, so it belongs to rows in
-                              the bin — not to `status === "archived"`, which is
-                              a different axis and makes the endpoint 404. */}
-                        {canRestore && showsBin && (
-                          <button
-                            type="button"
-                            class="btn-inline post-restore-btn"
-                            data-post-id={post.id}
-                          >
-                            {t("Restore")}
-                          </button>
-                        )}
                         {canDelete && !showsBin && (
                           <button
                             type="button"
-                            class="btn-inline btn-inline--danger post-delete-btn"
+                            role="menuitem"
+                            class="admin-row-menu-item admin-row-menu-item--danger post-delete-btn"
                             data-post-id={post.id}
                             data-post-title={post.title}
                           >
@@ -700,19 +747,20 @@ const selectedPost = selectedPostId
                           </button>
                         )}
                         {/* `canPurgePost` accepts archived OR soft-deleted,
-                              so both views can offer it. */}
+                            so both views can offer it. */}
                         {canPurge &&
                           (showsBin || post.status === "archived") && (
                             <button
                               type="button"
-                              class="btn-inline btn-inline--danger post-purge-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item admin-row-menu-item--danger post-purge-btn"
                               data-post-id={post.id}
                               data-post-title={post.title}
                             >
                               {t("Purge")}
                             </button>
                           )}
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -761,7 +809,7 @@ const selectedPost = selectedPostId
         {t("Revisions")}
         <span class="count-pill">{revisions.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         <span class="cell-code">{selectedPostId}</span>
         {selectedPost && (
           <span class="cell-muted"> · {selectedPost.title}</span>
@@ -929,75 +977,83 @@ const selectedPost = selectedPostId
           />
         </label>
 
-        <div class="pt-editor" id="edit-body-editor">
-          <div class="pt-toolbar" role="toolbar" aria-label={t("Formatting")}>
-            <button type="button" class="pt-mark" data-mark="strong">
-              <strong>B</strong>
-            </button>
-            <button type="button" class="pt-mark" data-mark="em">
-              <em>I</em>
-            </button>
-            <button type="button" class="pt-mark" data-mark="code">
-              {"<>"}
-            </button>
-            <button type="button" class="pt-link">
-              {t("Link")}
-            </button>
-            <button type="button" class="pt-unlink">
-              {t("Unlink")}
-            </button>
-            <select class="pt-style" aria-label={t("Block style")}>
-              {PORTABLE_TEXT_BLOCK_STYLES.map((style) => (
-                <option value={style}>{style}</option>
-              ))}
-            </select>
-            <button type="button" class="pt-list" data-list="bullet">
-              {t("Bullet")}
-            </button>
-            <button type="button" class="pt-list" data-list="number">
-              {t("Numbered")}
-            </button>
-            <button type="button" class="pt-add">
-              {t("Add block")}
-            </button>
-          </div>
+        {editorRows ? (
+          <div class="pt-editor" id="edit-body-editor">
+            <div class="pt-toolbar" role="toolbar" aria-label={t("Formatting")}>
+              <button type="button" class="pt-mark" data-mark="strong">
+                <strong>B</strong>
+              </button>
+              <button type="button" class="pt-mark" data-mark="em">
+                <em>I</em>
+              </button>
+              <button type="button" class="pt-mark" data-mark="code">
+                {"<>"}
+              </button>
+              <button type="button" class="pt-link">
+                {t("Link")}
+              </button>
+              <button type="button" class="pt-unlink">
+                {t("Unlink")}
+              </button>
+              <select class="pt-style" aria-label={t("Block style")}>
+                {PORTABLE_TEXT_BLOCK_STYLES.map((style) => (
+                  <option value={style}>{style}</option>
+                ))}
+              </select>
+              <button type="button" class="pt-list" data-list="bullet">
+                {t("Bullet")}
+              </button>
+              <button type="button" class="pt-list" data-list="number">
+                {t("Numbered")}
+              </button>
+              <button type="button" class="pt-add">
+                {t("Add block")}
+              </button>
+            </div>
 
-          <div class="pt-rows" id="edit-body-rows">
-            {editorRows.map((row) =>
-              row.opaque ? (
-                <div
-                  class="pt-row pt-row--opaque"
-                  data-opaque={JSON.stringify(row.node)}
-                >
-                  <span class="pt-opaque-label">
-                    {describeOpaqueNode(row.node)}
-                  </span>
-                  <span class="cell-muted">
-                    {t("Preserved as-is — edit it in the media library.")}
-                  </span>
-                </div>
-              ) : (
-                <div
-                  class="pt-row"
-                  data-key={(row.node as PortableTextBlock)._key}
-                  data-style={(row.node as PortableTextBlock).style}
-                  data-list={(row.node as PortableTextBlock).listItem ?? ""}
-                  data-markdefs={JSON.stringify(
-                    (row.node as PortableTextBlock).markDefs ?? []
-                  )}
-                >
+            <div class="pt-rows" id="edit-body-rows">
+              {editorRows.map((row) =>
+                row.opaque ? (
                   <div
-                    class="pt-block"
-                    contenteditable="true"
-                    set:html={blockToEditableHtml(
-                      row.node as PortableTextBlock
+                    class="pt-row pt-row--opaque"
+                    data-opaque={JSON.stringify(row.node)}
+                  >
+                    <span class="pt-opaque-label">
+                      {describeOpaqueNode(row.node)}
+                    </span>
+                    <span class="cell-muted">
+                      {t("Preserved as-is — edit it in the media library.")}
+                    </span>
+                  </div>
+                ) : (
+                  <div
+                    class="pt-row"
+                    data-key={(row.node as PortableTextBlock)._key}
+                    data-style={(row.node as PortableTextBlock).style}
+                    data-list={(row.node as PortableTextBlock).listItem ?? ""}
+                    data-markdefs={JSON.stringify(
+                      (row.node as PortableTextBlock).markDefs ?? []
                     )}
-                  />
-                </div>
-              )
-            )}
+                  >
+                    <div
+                      class="pt-block"
+                      contenteditable="true"
+                      set:html={blockToEditableHtml(
+                        row.node as PortableTextBlock
+                      )}
+                    />
+                  </div>
+                )
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <p class="state-notice" id="edit-body-unavailable">
+            {t(
+              "This article's body is stored in an older format that cannot be converted, so it cannot be edited here. Saving the other fields leaves it unchanged. Ask an administrator to repair it."
+            )}
+          </p>
+        )}
 
         {/* Issue #595 — terms. The vocabulary is read from the BROWSER
               against `GET /api/v1/blog/terms`, which enforces
@@ -1010,6 +1066,7 @@ const selectedPost = selectedPostId
             class="term-picker"
             id="edit-term-picker"
             data-selected={editingPostTermIds.join(",")}
+            {...termPickerText}
           >
             <p class="form-hint">{t("Loading vocabularies…")}</p>
           </div>
@@ -1026,6 +1083,7 @@ const selectedPost = selectedPostId
             class="institution-picker"
             id="edit-institution-picker"
             data-selected={editingPostInstitutionIds.join(",")}
+            {...institutionPickerText}
           >
             <p class="form-hint">{t("Loading institutions…")}</p>
           </div>
@@ -1126,7 +1184,7 @@ const selectedPost = selectedPostId
           </label>
         </fieldset>
 
-        <button type="submit" id="post-edit-submit">
+        <button type="submit" class="btn-primary" id="post-edit-submit">
           {t("Save post")}
         </button>
       </form>
@@ -1226,7 +1284,12 @@ const selectedPost = selectedPostId
               category/tag/channel/topic four different questions. */}
         <fieldset class="admin-fieldset">
           <legend>{t("Categories, channels and topics")}</legend>
-          <div class="term-picker" id="create-term-picker" data-selected="">
+          <div
+            class="term-picker"
+            id="create-term-picker"
+            data-selected=""
+            {...termPickerText}
+          >
             <p class="form-hint">{t("Loading vocabularies…")}</p>
           </div>
         </fieldset>
@@ -1242,6 +1305,7 @@ const selectedPost = selectedPostId
             class="institution-picker"
             id="create-institution-picker"
             data-selected=""
+            {...institutionPickerText}
           >
             <p class="form-hint">{t("Loading institutions…")}</p>
           </div>
@@ -1332,7 +1396,7 @@ const selectedPost = selectedPostId
           </label>
         </fieldset>
 
-        <button type="submit" id="post-create-submit">
+        <button type="submit" class="btn-primary" id="post-create-submit">
           {t("Create draft")}
         </button>
       </form>
@@ -1345,6 +1409,7 @@ const selectedPost = selectedPostId
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     field,
     messageBox,
@@ -1403,15 +1468,9 @@ const selectedPost = selectedPostId
   /**
    * Issue #595 — the term pickers. Rendered from the browser because the
    * vocabulary lives behind `blog_content.taxonomies.read`, which this screen
-   * does not hold and deliberately does not borrow.
+   * does not hold and deliberately does not borrow. The headings and the other
+   * sentences are translated by the server and read from `data-msg-*`.
    */
-  const TAXONOMY_LEGENDS: Record<string, string> = {
-    category: "Categories",
-    tag: "Tags",
-    channel: "Channels",
-    topic: "Topics"
-  };
-
   function renderTermGroups(host: HTMLElement, groups: TermGroup[]): void {
     const selected = new Set(
       (host.dataset.selected ?? "").split(",").filter((id) => id !== "")
@@ -1426,7 +1485,8 @@ const selectedPost = selectedPostId
       const heading = document.createElement("p");
       heading.className = "term-group-title";
       heading.textContent =
-        TAXONOMY_LEGENDS[group.taxonomyType] ?? group.taxonomyType;
+        host.getAttribute(`data-msg-${group.taxonomyType}`) ??
+        group.taxonomyType;
       block.append(heading);
 
       if (group.terms.length === 0) {
@@ -1434,7 +1494,7 @@ const selectedPost = selectedPostId
         empty.className = "form-hint";
         // Says the vocabulary is EMPTY, not that this build has no picker
         // for it — the second is what an absent group would imply.
-        empty.textContent = "None defined yet.";
+        empty.textContent = host.dataset.msgEmpty ?? "";
         block.append(empty);
         host.append(block);
         continue;
@@ -1474,9 +1534,9 @@ const selectedPost = selectedPostId
     for (const host of hosts) {
       if (!result.ok) {
         host.textContent =
-          result.reason === "forbidden"
-            ? "You do not have permission to read the taxonomy, so terms cannot be assigned here."
-            : "The taxonomy could not be loaded. Terms were left unchanged.";
+          (result.reason === "forbidden"
+            ? host.dataset.msgForbidden
+            : host.dataset.msgFailed) ?? "";
         // Marked so the submit handler can tell "no terms chosen" apart from
         // "the vocabulary never loaded" — sending [] on the second would
         // silently strip every term the post already has.
@@ -1507,9 +1567,9 @@ const selectedPost = selectedPostId
     for (const host of hosts) {
       if (!result.ok) {
         host.textContent =
-          result.reason === "forbidden"
-            ? "You do not have permission to read institutions, so they cannot be assigned here."
-            : "Institutions could not be loaded. They were left unchanged.";
+          (result.reason === "forbidden"
+            ? host.dataset.msgForbidden
+            : host.dataset.msgFailed) ?? "";
         host.dataset.failed = "true";
         continue;
       }
@@ -1523,7 +1583,7 @@ const selectedPost = selectedPostId
       if (result.institutions.length === 0) {
         const empty = document.createElement("p");
         empty.className = "form-hint";
-        empty.textContent = "None defined yet.";
+        empty.textContent = host.dataset.msgEmpty ?? "";
         host.append(empty);
         continue;
       }
@@ -2094,4 +2154,6 @@ const selectedPost = selectedPostId
       }
     );
   });
+
+  initRowActions();
 </script>

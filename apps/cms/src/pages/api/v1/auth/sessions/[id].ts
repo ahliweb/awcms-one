@@ -6,7 +6,8 @@ import { defineSelfServiceTenantRoute } from "../../../../../modules/_shared/ten
 import { isMachineCredentialToken } from "../../../../../lib/auth/machine-credential-token";
 import {
   checkSharedRateLimit,
-  resolveClientIp
+  resolveClientIp,
+  rateLimitKeyForIp
 } from "../../../../../lib/security/rate-limit";
 import { revokeOwnSession } from "../../../../../modules/identity-access/application/session-directory";
 
@@ -53,6 +54,11 @@ export const DELETE = defineSelfServiceTenantRoute({
   // away, and the suspended tenant is exactly the one that may need to.
   allowedWhileTenantSuspended:
     "Revocation only ever removes access; refusing it would protect a stolen session.",
+  // ADR-0193: opt-out recorded by the owner decision of 2026-12-17.
+  rateLimit: {
+    optOut:
+      "Security-restoring action that must work during an incident: the principal key is the identity, shared by the victim and an attacker holding a stolen session, so a per-identity write budget would let the attacker lock the victim out of ending the attacker's session; the route stays behind session authentication."
+  },
   workClass: "interactive",
   onUnauthenticated: (reason) =>
     reason === "tenant"
@@ -70,7 +76,7 @@ export const DELETE = defineSelfServiceTenantRoute({
 
     const clientIp = resolveClientIp(request, clientAddress);
     const rateLimit = await checkSharedRateLimit(
-      `auth-session-revoke:${clientIp}`,
+      `auth-session-revoke:${rateLimitKeyForIp(clientIp)}`,
       RATE_LIMIT
     );
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:52e414a343b0f83fd772ed3be7f1321cbde5ce030500e6a48a3d777c7ae1e68b -->
+<!-- i18n-source-hash: sha256:0fc37eed93dc9ab2a675c760a59b2c3846637c45ec51cbe4f79fc8ab7772b280 -->
 
 # site_search
 
@@ -25,13 +25,28 @@ Modul konten mendeklarasikan `SearchSourceDescriptor` **data-murni** di `module.
 - **reindex** (`reindexSearchResource`): ekstrak ulang satu sumber daya; publik → upsert, tidak lagi publik → dihapus. Primitif inkremental berbentuk-event.
 - **Job:** `bun run site-search:reconcile` (tulang punggung terjadwal; `--rebuild`, `--tenant=<id>`). Karena `blog_content` menerbitkan lifecycle sebagai baris log (bukan event outbox sungguhan), sapuan terjadwal inilah tulang punggung deterministiknya; primitif reindex + konsumen domain-event di masa depan adalah jalur latensi-rendahnya begitu sebuah modul konten memancarkan event lifecycle sungguhan.
 
+- **Retensi: indeks mengikuti sumbernya (Issue #1697, keputusan pemilik 6 Des 2026).**
+  `awcms_site_search_documents` adalah salinan turunan yang dapat dibangun ulang,
+  jadi ia tidak punya jam sendiri dan tidak punya deskriptor `dataLifecycle`
+  berbasis umur: ini penolakan beralasan yang dinyatakan modul ini
+  (`exemptions.boundedByDesign`). Sebuah dokumen keluar bersama baris sumbernya
+  (`removeSearchResource`, sapuan reconcile 15 menit, atau rebuild tenant), dan
+  indeks unik membatasinya satu dokumen per resource dan locale. **Keputusan
+  terbuka, dicatat dan tidak ditebak:** vonis PII untuk `title`, `summary`,
+  `body_text`, dan `tags` tetap `unknown` (apakah ada sumber terdaftar yang
+  mengindeks teks tentang orang bernama yang belum publik?), dan dokumen dengan
+  `source_key` yang tidak lagi terdaftar tidak dijangkau sapuan mana pun sehingga
+  disimpan.
+  `tests/site-search-documents-retention.test.ts` memerah bila muncul `DELETE`
+  berbasis umur atau CHECK hanya-publik dilonggarkan.
+
 ## Tulang punggung keamanan
 
 - **Status publikasi** ditegakkan di batas sumber→indeks — indeks hanya menyimpan konten publik dan TIDAK PERNAH menjadi sumber otorisasi.
 - **Isolasi tenant + locale** — RLS FORCE + predikat `tenant_id`/`locale` eksplisit; `buildSearchCacheKey` menolak kunci tanpa tenant/locale/query-hash (pertahanan cache-poisoning / lintas-tenant).
 - **Injeksi SQL** — query ditokenisasi menjadi huruf/angka Unicode dan selalu menjadi SATU parameter terikat ke dalam `to_tsquery('simple', $1)` (tak ada karakter operator yang lolos tokenisasi, jadi injeksi SQL maupun injeksi operator tsquery mustahil); identifier deskriptor divalidasi sebelum diinterpolasi.
 - **XSS** — snippet dibangun oleh `ts_headline` dengan sentinel non-HTML, di-escape di `renderSafeSnippet`, lalu sentinelnya menjadi `<mark>` — markup yang berasal dari konten tidak akan pernah bisa selamat.
-- **Penyalahgunaan anonim** — batas laju per-IP, batas panjang query, batas jumlah hasil.
+- **Batas lalu lintas anonim** — batas laju per-IP (endpoint JSON dan halaman `/search` serta `/blog/{tenantCode}/search` yang dirender server, masing-masing dengan bucket sendiri), batas panjang query, batas jumlah hasil.
 - **Keamanan URL publik** — `:tenantCode`/`:slug`/`:id` di-`encodeURIComponent` saat pengindeksan, sehingga tidak ada nilai sumber yang bisa menyuntikkan segmen path atau sebuah scheme.
 
 ## Adaptasi port AWCMS (vs. awcms-micro)

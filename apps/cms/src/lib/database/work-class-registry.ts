@@ -75,10 +75,25 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       'Scheduled expiry sweep (identity-access:delegated-access:expiry, ADR-0090) — the same tolerant-of-delay profile as identity-access:business-scope:expiry, and for the same reason: the authorization decision is already made at the chokepoint, so a late pass costs bookkeeping and never access. Both its sweep and its --dry-run count pass workClass: "maintenance" explicitly.'
   },
+  "scripts/data-lifecycle-retention-anonymization-propose.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled proposer of the 90-day anonymisation sweep (data-lifecycle:retention-anonymization:propose, Issue #1834) — tolerant of delay by construction: it only opens pending_approval requests that a human checker decides, and erases nothing, so a late pass costs a later inbox entry and never data. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/data-lifecycle-retained-profile-anonymization.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled autonomous anonymisation of profiles and identifiers no account owns, soft-deleted for 90 days (data-lifecycle:retained-profile-anonymization:run, Issue #1843) — tolerant of delay by construction: the rows are already soft-deleted and hidden from every reader, so a late pass costs a later overwrite and never exposes anything. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
   "scripts/booking-holds-expire.ts": {
     workClass: "maintenance",
     rationale:
       'Scheduled hold-expiry sweep (booking:holds:expire, Issue #939, ADR-0131), every minute — housekeeping, not the gate: the allocator reclaims an elapsed hold on the units it claims, so a late pass costs stale `held` rows and never a double booking. The sweep runs through the narrow SECURITY DEFINER function awcms_booking_expire_due_holds (sql/200) and both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/inventory-balances-reconcile.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled, sliced stock-ledger verification (inventory:balances:reconcile, Issue #2098, ADR-0126), daily off-peak — read-only against the ledger, so a late or skipped pass only leaves the stored verdicts older (their age is shown, never hidden) and never changes stock. Each stock location is its own short tenant transaction and its own bounded statement through the narrow SECURITY DEFINER functions of sql/950, and every pick and every proof passes workClass: "maintenance" explicitly, including under --dry-run.'
   },
   "scripts/booking-reminders-dispatch.ts": {
     workClass: "maintenance",
@@ -89,6 +104,21 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     workClass: "maintenance",
     rationale:
       'Scheduled follow-up dispatcher (crm-follow-up:dispatch, Issue #1165, ADR-0159), every minute — database-only: each tenant pass escalates overdue tasks and settles due staff notices (sql/369), handing a notice to the e-mail outbox through the workflow_notification port (one row; the provider is called by email:dispatch, another process). A late pass delays a staff reminder by a minute and never touches a lead. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/crm-leads-funnel-refresh.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled refresh of the lead funnel reporting projection (crm-leads:funnel:refresh, Issue #1681, ADR-0194), every 15 minutes — database-only: each tenant pass calls one SECURITY DEFINER function (sql/953) that re-counts the buckets touched by recent transitions. Tolerant of delay by construction: a late pass makes a report older, which the response states as `asOf`. Both its pass and its --dry-run pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/crm-leads-retention-sweep.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled autonomous retention sweep of leads (crm-leads:retention:sweep, Issue #1682, ADR-0189) — tolerant of delay by construction: a late pass costs a later erasure and never exposes anything, and the leads it reaches are already past their window. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/crm-follow-up-retention-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge (crm-follow-up:retention:purge, ADR-0159 O4, Issue #1485) — same tolerant-of-delay profile as social-publishing:retention:purge; purgeCrmFollowUp passes workClass: "maintenance" explicitly.'
   },
   "scripts/form-draft-purge.ts": {
     workClass: "maintenance",
@@ -189,6 +219,11 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       'Outbox dispatcher (domain-events:dispatch, Issue #742), recommended every 30-60 seconds — same recurring dispatcher profile as email/object-sync/social-publish dispatch; its own internal withTenantOrThrow calls already pass workClass: "background_sync" explicitly.'
   },
+  "scripts/domain-events-dispatch-email.ts": {
+    workClass: "background_sync",
+    rationale:
+      'The e-mail-enqueuing half of the outbox dispatcher (domain-events:dispatch-email, Issue #1869, ADR-0179 section 2), recommended every 30-60 seconds — the same loop and the same profile as domain-events:dispatch, over the consumers declared requiresEmailRing; its own internal withTenantOrThrow calls already pass workClass: "background_sync" explicitly.'
+  },
   "scripts/blog-scheduled-publish.ts": {
     workClass: "background_sync",
     rationale:
@@ -263,11 +298,6 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     workClass: "background_sync",
     rationale:
       'Scheduled campaign claim/page/finalize drain (commerce:campaigns:dispatch, Issue #114), every 1-2 minutes — same claim/page/finalize profile as commerce:whatsapp:dispatch; dispatchCampaignQueue passes workClass: "background_sync" explicitly on every transaction.'
-  },
-  "scripts/blog-portable-text-backfill.ts": {
-    workClass: "maintenance",
-    rationale:
-      "One-shot Portable Text cutover (blog:portable-text:backfill, ADR-0100) — not scheduled, run by an operator after sql/134, dry-run unless --commit. Delay-tolerant by nature: nothing waits on it, and it is bounded per run so a large tenant is finished across several invocations rather than by holding a connection open."
   },
   "scripts/blog-ads-drop-readiness.ts": {
     workClass: "maintenance",
@@ -366,5 +396,20 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     workClass: "background_sync",
     rationale:
       "Reconciles active platform subdomains to serving DNS records (tenant-domain:dns:sync) — SELECT-only as awcms_worker, but a tenant waiting for its domain to resolve is waiting on this pass, so it is a dispatcher rather than a sweep."
+  },
+  "scripts/sync-retention-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge (sync:retention:purge, Issue #1695) — same tolerant-of-delay profile as sync:objects:purge; purgeSyncInbox, purgeSyncConflicts and previewSyncRetention pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/domain-event-events-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge of the outbox (domain-events:events:purge, Issue #1694) — same tolerant-of-delay profile as domain-events:deliveries:purge, which it runs after; purgeSettledDomainEvents and previewSettledDomainEvents pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/reporting-exports-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge (reporting:exports:purge, Issue #1969) — same tolerant-of-delay profile as sync:retention:purge; purgeExpiredExportRuns and previewExpiredExportRuns pass workClass: "maintenance" explicitly.'
   }
 };

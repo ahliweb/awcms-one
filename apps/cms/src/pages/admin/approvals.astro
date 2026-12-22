@@ -157,7 +157,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "workflow", activityCode: "approval", action: "read" },
     { moduleKey: "workflow", activityCode: "delegation", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [readInbox = false, readDelegations = false] = entry;
 
     // One transaction, one awaited query at a time. Concurrent queries on a
@@ -197,32 +197,32 @@ const screen = await loadAdminScreen({
       delegations: readDelegations
         ? await listWorkflowDelegations(tx, ssr.tenantId)
         : [],
-      canDecide: await can({
+      canDecide: await canShow({
         moduleKey: "workflow",
         activityCode: "approval",
         action: "approve"
       }),
-      canReassign: await can({
+      canReassign: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "reassign"
       }),
-      canCancel: await can({
+      canCancel: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "cancel"
       }),
-      canForceDecide: await can({
+      canForceDecide: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "force_decide"
       }),
-      canCreateDelegation: await can({
+      canCreateDelegation: await canShow({
         moduleKey: "workflow",
         activityCode: "delegation",
         action: "create"
       }),
-      canRevokeDelegation: await can({
+      canRevokeDelegation: await canShow({
         moduleKey: "workflow",
         activityCode: "delegation",
         action: "revoke"
@@ -381,7 +381,9 @@ const selectedTask = selectedInstanceId
         {t("Overdue only")}
       </label>
 
-      <button type="submit">{t("Apply filters")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filters")}
+      </button>
     </form>
   )}
 
@@ -576,7 +578,7 @@ const selectedTask = selectedInstanceId
         {t("Instance history")}
         <span class="count-pill">{history.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         <span class="cell-code">{selectedInstanceId}</span>
         {selectedTask && (
           <span class="cell-muted">
@@ -666,7 +668,7 @@ const selectedTask = selectedInstanceId
         {t("Delegations")}
         <span class="count-pill">{delegations.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "A delegation lets the delegate decide on the delegator's behalf while it is in effect. It never widens what the delegate may decide beyond the delegator's own eligibility."
         )}
