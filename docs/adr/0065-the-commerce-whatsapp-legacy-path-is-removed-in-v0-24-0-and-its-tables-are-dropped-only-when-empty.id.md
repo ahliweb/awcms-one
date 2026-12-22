@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
 
-<!-- i18n-source-hash: sha256:d47f39cf4db18f799e04c1efeabce035fc2a0967ff9b71b028bd480d020ec5bd -->
+<!-- i18n-source-hash: sha256:707026cd65d2df0bd276a0cb1b825e1abf84f1b62fc196dc69cd7c9d206b9489 -->
 
 # ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
 
@@ -109,6 +109,41 @@ Produk di rilis yang lebih tua dari v0.17.0 tidak punya perintah `--status`. Pro
 - menyebut bahwa storefront dibangun ulang setelah naik versi bila `whatsappOtpEnabled` berubah.
 
 Sampai sebuah deployment naik versi, tenant bermode `upstream` membiarkan variabel legacy-nya terisi, atau build storefront berikutnya menyembunyikan pilihan WhatsApp (fakta konteks nomor 4). Issue #394 memuat catatan itu untuk operator di v0.23.x.
+
+## Catatan implementasi: issue #394
+
+Bila pekerjaan ini mengambil pilihan yang dibiarkan terbuka oleh keputusan, menemukan sesuatu, atau berhenti di suatu batas, hal itu dicatat di sini.
+
+**Pilihan yang dibiarkan terbuka oleh keputusan**
+
+- **Fungsi pengirim mempertahankan namanya.** `enqueueUpstreamWhatsappMessage` (`whatsapp-upstream-enqueue.ts`) adalah satu-satunya fungsi pada D3. Yang hilang hanya router di atasnya.
+- **Sakelar masuk adalah fitur commerce biasa.** `whatsappSignIn` disimpan dari bagian Fitur di pengaturan commerce, dengan izin dan kejadian audit yang sudah dimiliki bagian itu. Nilai yang ditulis migrasi (D6) tidak meninggalkan kejadian audit; migrasi itu sendiri menjadi catatannya.
+- **Preflight bertanya ke fungsi milik `whatsapp_delivery` sendiri** apakah kunci hash terbaca dan penyedia terkonfigurasi. Ia tidak mengirim apa pun.
+
+**Yang ditemukan selama pekerjaan**
+
+- **Meta tidak bisa membawa satu pun pesan commerce, dan sebuah tenant bisa punya nomor sendiri.** Bentuk pertama D4 hanya bertanya apakah kanal terkonfigurasi. Bentuk itu akan menawarkan kode masuk di Meta yang tidak pernah sampai. Menilai setiap tenant dari penyedia milik deployment akan mematikan tenant yang nomornya sendiri bekerja hari ini. Syarat pengirim pada D4 menjawab keduanya.
+- **Naik versi itu sendiri akan membuka masuk lewat WhatsApp** bagi tenant yang memakai `whatsapp_delivery` untuk modul lain. Temuan itu melahirkan sakelar tadi dan langkah 3 di D6.
+- **Sebuah pustaka gate membaca migrasi menurut urutan teks.** `deriveTableRlsStates` menaruh `1072_` sebelum `925_`, sehingga tabel yang dihapus migrasi empat digit tampak seolah dibuat lagi oleh berkas yang lebih awal. Kini ia memakai urutan milik runner migrasi. Hulu masih memakai urutan teks; perbaikan ini kandidat untuk diusulkan ke sana.
+- **Kode WhatsApp tidak lagi bisa dibaca dari log pengembangan.** Adapter `log` milik commerce yang dihapus mencetak kodenya. Milik hulu hanya mencetak nomor tersamar dan nama template. Adapter `log` untuk kanal email masih mencetak kodenya di lingkungan pengembangan.
+
+**Yang tidak diselesaikan di sini**
+
+- Tiga operasi pada D5 dan tiga kunci izin yang menjaganya tetap ada sampai v0.25.0 (issue #676).
+- WhatsApp commerce lewat Meta, baik untuk penyedia milik deployment maupun nomor Meta milik tenant sendiri (issue #675).
+- Nomor telepon akun pelanggan tetap belum diverifikasi (ADR-0016 D6). Sakelar itu menentukan siapa yang menawarkan cara masuk ini; ia tidak membuktikan siapa yang memegang nomornya.
+- Dokumen yang dikirim lewat outbox yang dihapus tidak menampilkan status pengiriman di riwayatnya, karena baris antreannya sudah dibersihkan sebelum naik versi.
+- Pernyataan pada D8 diberikan oleh pemilik, bukan oleh pekerjaan ini.
+
+**Identitas kebutuhan**
+
+- `CAP-394-01`: commerce mengirim WhatsApp lewat satu antrean.
+- `REQ-394-01`: satu fungsi yang mengirim, dan commerce tidak punya tabel atau penyedia WhatsApp sendiri (`TST-394-01`: `commerce-whatsapp-upstream-boundary.test.ts`).
+- `REQ-394-02`: satu jawaban ketersediaan per tenant, dengan syarat pengirim pada D4 (`TST-394-02`: `commerce-whatsapp-channel-availability.test.ts`, `commerce-whatsapp-removed-routes.integration.test.ts`).
+- `REQ-394-03`: migrasi menolak selama masih ada tenant yang punya baris legacy, menghapus kedua tabel bila kosong, dan bisa dijalankan dua kali (`TST-394-03`: `commerce-whatsapp-legacy-drop.integration.test.ts`).
+- `REQ-394-04`: tiga operasi lama menjawab `308` atau `410` di balik penjaganya (`TST-394-04`: `commerce-whatsapp-removed-routes.integration.test.ts`).
+- `REQ-394-05`: preflight menghentikan deployment yang bergantung pada jalur yang dihapus (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
+- `REQ-394-06`: naik versi tidak menyalakan masuk lewat WhatsApp bagi tenant yang tidak memilihnya, dan mempertahankannya bagi yang memilih (`TST-394-06`: `commerce-feature-toggles.test.ts`, `commerce-whatsapp-legacy-drop.integration.test.ts`).
 
 ## Konsekuensi
 

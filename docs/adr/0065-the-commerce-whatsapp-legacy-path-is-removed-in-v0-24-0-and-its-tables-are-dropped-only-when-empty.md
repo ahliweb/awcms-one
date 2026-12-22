@@ -108,6 +108,41 @@ A product on a release older than v0.17.0 has no `--status` command. It can stat
 
 Until a deployment upgrades, a tenant in `upstream` mode keeps its legacy variables set, or its next storefront build hides the WhatsApp option (context fact 4). Issue #394 carries that note for operators on v0.23.x.
 
+## Implementation record: issue #394
+
+Where the work made a choice the decisions left open, found something, or stops short, it is recorded here.
+
+**Choices the decisions left open**
+
+- **The send function keeps its name.** `enqueueUpstreamWhatsappMessage` (`whatsapp-upstream-enqueue.ts`) is the one function of D3. Only the router above it is gone.
+- **The sign-in switch is an ordinary commerce feature.** `whatsappSignIn` is saved from the Features section of the commerce settings, under the permission and the audit event that section already has. The value the migration writes (D6) leaves no audit event; the migration itself is the record.
+- **The preflight asks `whatsapp_delivery`'s own functions** whether the hash keys parse and the provider is configured. It sends nothing.
+
+**What the work found**
+
+- **Meta cannot carry one commerce message, and a tenant can have a number of its own.** The first form of D4 asked only whether the channel was configured. It would have offered a sign-in code on Meta that never arrives. Judging every tenant by the deployment's provider would have switched off tenants whose own numbers work today. The sender condition of D4 answers both.
+- **The upgrade itself would have opened WhatsApp sign-in** for a tenant that runs `whatsapp_delivery` for another module. That finding led to the switch and to step 3 of D6.
+- **A gate library read the migrations in text order.** `deriveTableRlsStates` put `1072_` before `925_`, so a table that a four-digit migration drops looked as if an earlier file had created it again. It now uses the migration runner's order. Upstream still has the text order; the fix is a candidate to propose there.
+- **A WhatsApp code can no longer be read from a development log.** Commerce's removed `log` adapter printed the code. Upstream's prints the masked number and the template name only. The e-mail channel's `log` adapter still prints its code in development.
+
+**What this does not close**
+
+- The three operations of D5 and the three permission keys that guard them stay until v0.25.0 (issue #676).
+- Commerce WhatsApp on Meta, for the deployment's provider and for a tenant's own Meta number (issue #675).
+- The phone number of a customer account is still not verified (ADR-0016 D6). The switch decides who offers the sign-in; it does not prove who holds the number.
+- A document that was sent through the removed outbox shows no delivery status in its history, because its queue row was purged before the upgrade.
+- The attestations of D8 are given by the owner, not by this work.
+
+**Requirement identities**
+
+- `CAP-394-01`: commerce sends WhatsApp through one queue.
+- `REQ-394-01`: one function sends, and commerce has no WhatsApp table or provider of its own (`TST-394-01`: `commerce-whatsapp-upstream-boundary.test.ts`).
+- `REQ-394-02`: one availability answer per tenant, with the sender condition of D4 (`TST-394-02`: `commerce-whatsapp-channel-availability.test.ts`, `commerce-whatsapp-removed-routes.integration.test.ts`).
+- `REQ-394-03`: the migration refuses while any tenant has a legacy row, drops both tables when they are empty, and can run twice (`TST-394-03`: `commerce-whatsapp-legacy-drop.integration.test.ts`).
+- `REQ-394-04`: the three old operations answer `308` or `410` behind their guards (`TST-394-04`: `commerce-whatsapp-removed-routes.integration.test.ts`).
+- `REQ-394-05`: the preflight stops a deployment that relies on the removed path (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
+- `REQ-394-06`: an upgrade does not turn WhatsApp sign-in on for a tenant that did not choose it, and keeps it for one that did (`TST-394-06`: `commerce-feature-toggles.test.ts`, `commerce-whatsapp-legacy-drop.integration.test.ts`).
+
 ## Consequences
 
 - The second WhatsApp outbox leaves the tree: one queue, one dispatcher, one retention job, one admin screen, one set of provider credentials. The boundary test's allowlist is empty.
