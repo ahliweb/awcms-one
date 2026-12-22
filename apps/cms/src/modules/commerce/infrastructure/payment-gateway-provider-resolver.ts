@@ -7,13 +7,14 @@
  * storefront-facing session route's own `503 GATEWAY_UNAVAILABLE` and for
  * `payment.gatewayEnabled`'s public derivation.
  *
- * `log` is deliberately refused outside a non-production deployment
- * (`NODE_ENV === "production"`) — contract #106's own "log provider
+ * `log` is deliberately refused in a production deployment
+ * (`isProductionDeployment`) — contract #106's own "log provider
  * forced-enabled in non-prod" note. An operator who leaves
  * `COMMERCE_PAYMENT_GATEWAY=log` set in a production `.env` by mistake gets
  * "gateway unavailable", never a live storefront quietly issuing fake
  * `paid` sessions.
  */
+import { isProductionDeployment } from "../domain/deployment-environment";
 import type { PaymentGatewayProvider } from "../domain/payment-gateway-provider";
 import { createLogPaymentGatewayProvider } from "./log-payment-gateway-provider";
 import { createMidtransProvider } from "./midtrans-provider";
@@ -35,7 +36,7 @@ export function resolvePaymentGatewayProvider(
   if (!provider || !KNOWN_PROVIDERS.has(provider)) return null;
 
   if (provider === "log") {
-    if (env.NODE_ENV === "production") return null;
+    if (isProductionDeployment(env)) return null;
     return createLogPaymentGatewayProvider({
       storefrontPublicUrl: env.COMMERCE_STOREFRONT_PUBLIC_URL ?? ""
     });
