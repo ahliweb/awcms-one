@@ -20,7 +20,10 @@
  *     no longer resolves;
  *   - RLS: tenant B cannot see tenant A's gateway session or webhook
  *     endpoint even with the right id, and the bootstrap lookup only ever
- *     resolves through the function, never a direct SELECT as `awcms_app`.
+ *     resolves through the function, never a direct SELECT as `awcms_app`;
+ *   - the scheduled job `commerce:payments:reconcile`, run as its own process
+ *     with both database roles of a deployment, settles a payment whose webhook
+ *     was lost (Issue #683).
  */
 import {
   afterAll,
@@ -33,7 +36,10 @@ import {
 
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { createProduct } from "../../src/modules/commerce/application/product-directory";
-import { createOrderFromCart } from "../../src/modules/commerce/application/order-directory";
+import {
+  createOrderFromCart,
+  expireOrderBySystem
+} from "../../src/modules/commerce/application/order-directory";
 import {
   createGatewaySession,
   type CreateGatewaySessionAuth
@@ -56,13 +62,17 @@ import type { CreateProductInput } from "../../src/modules/commerce/domain/produ
 import { mediaLibraryPortAdapter } from "../../src/modules/media-library/application/media-library-port-adapter";
 import {
   appRoleActivated,
+  appRoleUrlForDatabase,
+  EPHEMERAL_DATABASE_NAME,
   getAdminSql,
   getAppRoleSql,
   getRuntimeSql,
+  getWorkerRoleSql,
   integrationEnabled,
   resetDatabase,
   setupIntegrationDatabase,
-  teardownIntegrationDatabase
+  teardownIntegrationDatabase,
+  workerRoleActivated
 } from "./harness";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -365,6 +375,89 @@ suite("commerce payment-gateway integration (Issue #110)", () => {
     )) as { count: number }[];
     expect(rows[0]!.count).toBe(1);
   });
+
+  test("the scheduled job records payments whose webhook was lost, with a deployment's own database roles (Issue #683)", async () => {
+    expect(appRoleActivated && workerRoleActivated).toBe(true);
+    const productId = await seedActiveProduct(TENANT_A, "SKU-JOB");
+    const waiting = await createGatewayOrder(TENANT_A, productId);
+    const expired = await createGatewayOrder(TENANT_A, productId);
+    // PROVIDER creates both sessions in the past, so by the real clock they have
+    // expired and the log provider answers `paid`.
+    for (const { orderCode } of [waiting, expired]) {
+      const outcome = await createGatewaySession(
+        getRuntimeSql(),
+        TENANT_A,
+        orderCode,
+        { kind: "phone", phone: "081234567890" },
+        PROVIDER,
+        "log"
+      );
+      expect(outcome.kind).toBe("created");
+    }
+    // What `commerce:orders:expire` does to an order while nothing reconciles.
+    await inTenant(TENANT_A, async (tx) => {
+      const [order] = (await tx`
+        SELECT id FROM awcms_commerce_orders WHERE order_code = ${expired.orderCode}
+      `) as { id: string }[];
+      await expireOrderBySystem(tx, TENANT_A, order!.id);
+    });
+
+    const appUrl = appRoleUrlForDatabase(EPHEMERAL_DATABASE_NAME);
+    const workerUrl = new URL(appUrl);
+    const { username, password } = getWorkerRoleSql().options as {
+      username: string;
+      password: string;
+    };
+    workerUrl.username = username;
+    workerUrl.password = password;
+
+    const job = Bun.spawn(["bun", "scripts/commerce-payments-reconcile.ts"], {
+      env: {
+        ...process.env,
+        DATABASE_URL: appUrl,
+        WORKER_DATABASE_URL: workerUrl.toString()
+      },
+      stdout: "pipe",
+      stderr: "pipe"
+    });
+    const [output, errors, exitCode] = await Promise.all([
+      new Response(job.stdout).text(),
+      new Response(job.stderr).text(),
+      job.exited
+    ]);
+
+    expect(exitCode, `${output}\n${errors}`).toBe(0);
+    expect(output).toContain('"markedPaid": 1');
+    const recorded = async (orderCode: string) => {
+      const rows = (await inTenant(
+        TENANT_A,
+        (tx) => tx`
+          SELECT o.status AS order_status, o.payment_status,
+            s.status AS session_status,
+            (SELECT count(*)::int FROM awcms_commerce_payment_allocations a
+             WHERE a.order_id = o.id AND a.status = 'succeeded') AS succeeded_legs
+          FROM awcms_commerce_orders o
+          JOIN awcms_commerce_payment_gateway_sessions s ON s.order_id = o.id
+          WHERE o.order_code = ${orderCode}
+        `
+      )) as Record<string, unknown>[];
+      return rows[0];
+    };
+    expect(await recorded(waiting.orderCode)).toEqual({
+      order_status: "paid",
+      payment_status: "paid",
+      session_status: "paid",
+      succeeded_legs: 1
+    });
+    // The money is on record and the closed order stays closed: that pair is how
+    // an operator finds the customers who are owed a refund.
+    expect(await recorded(expired.orderCode)).toEqual({
+      order_status: "expired",
+      payment_status: "paid",
+      session_status: "paid",
+      succeeded_legs: 1
+    });
+  }, 60000);
 
   test("phone-based auth creates a session; the SAME order via Bearer reuses it", async () => {
     const productId = await seedActiveProduct(TENANT_A, "SKU-PHONE-BEARER");

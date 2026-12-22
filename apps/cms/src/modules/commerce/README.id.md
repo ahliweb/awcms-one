@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:7ed1b6eb9d97ea0fd5b390b4f6ca1febc27382e95d1aec6a07a125baaf5f42be -->
+<!-- i18n-source-hash: sha256:6cb9a2a3ba8f63ea506c2b19a8ac11c4c39583bc0a408245b7808c4c65760fcb -->
 
 # `commerce`
 
@@ -1237,7 +1237,9 @@ terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`.
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, digerbangi `commerce.orders.update`,
-`Idempotency-Key` wajib), tidak pernah batch penuh.
+`Idempotency-Key` wajib), tidak pernah batch penuh. Job ini terhubung
+sebagai `awcms_app`, seperti rute webhook, bukan sebagai `awcms_worker`
+(Isu #683, awcms-one ADR-0067).
 
 **Admin**: layar daftar pesanan (`/admin/commerce-orders` — modul ini
 tidak punya halaman DETAIL pesanan terpisah) mendapat panel baca-saja

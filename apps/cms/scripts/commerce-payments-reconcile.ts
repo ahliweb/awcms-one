@@ -8,15 +8,23 @@
  * (called OUTSIDE any DB transaction, wrapped in `withTimeout` +
  * `getProviderCircuitBreaker` INSIDE the adapter itself — see
  * `infrastructure/midtrans-provider.ts`'s header) and applies the same
- * transition path the webhook route uses. Also expires every session past
- * its own `expires_at`, regardless of what `fetchStatus` answers.
+ * transition path the webhook route uses. A session past its own `expires_at`
+ * is asked one last time before it is expired (Issue #567).
+ *
+ * ## It runs as `awcms_app`, on purpose (Issue #683, awcms-one ADR-0067)
+ *
+ * It does what the webhook route does: it records a payment and moves the
+ * order. `awcms_worker` must not do that, because that role runs the retention
+ * engine: "the role that records payments must not be the role that can remove
+ * them" (`sql/942`). So the job opens the APP client (`DATABASE_URL`), and
+ * `APP_ROLE_SCHEDULED_EXCEPTIONS` names it.
  *
  * No-op (skips every tenant, exits 0) when `COMMERCE_PAYMENT_GATEWAY` does
  * not resolve to a configured provider — mirrors
  * `commerce-whatsapp-dispatch.ts`'s own "disabled feature is a clean no-op"
  * shape.
  */
-import { getWorkerDatabaseClient } from "../src/lib/database/client";
+import { getDatabaseClient } from "../src/lib/database/client";
 import {
   applyJobExitCode,
   formatJobOutcomeLine,
@@ -34,7 +42,7 @@ import {
 } from "../src/modules/commerce/infrastructure/payment-gateway-provider-resolver";
 
 async function main() {
-  const sql = getWorkerDatabaseClient();
+  const sql = getDatabaseClient();
   const cliOptions = parseJobCliArgs(process.argv.slice(2));
 
   try {

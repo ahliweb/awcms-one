@@ -199,8 +199,9 @@ services:
         condition: service_healthy
 
   # The SAME jobs image as `jobs`, but with the APP role — for the few job
-  # targets whose code opens the `awcms_app` connection (today
-  # `hr-commission:intents:post`, ADR-0147, plus operator backfills). It is
+  # targets whose code opens the `awcms_app` connection: the scheduled ones
+  # that `APP_ROLE_SCHEDULED_EXCEPTIONS` names, each with its decision
+  # (`apps/cms/scripts/jobs-env-allowlist.ts`), and operator backfills. It is
   # NEVER chosen by hand: `ops/run-job-compose.sh` picks `jobs` or `jobs-app`
   # per target from upstream's generated classification (the "targets that
   # need DATABASE_URL" block of `apps/cms/ops/run-job.sh`), the compose

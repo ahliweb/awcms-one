@@ -443,12 +443,15 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // hourly) and `omnichannel-inbox:sla` (ADR-0160) as named app-role exceptions
     // (`APP_ROLE_SCHEDULED_EXCEPTIONS` in apps/cms/scripts/jobs-env-allowlist.ts);
     // the wrapper routes both to `jobs-app` by itself.
+    // 22 December 2026 (issue #683, ADR-0067): `commerce:payments:reconcile`
+    // records payments, which `awcms_worker` must not.
     const app = new Set(appTargets());
     expect(
       crontabTargets()
         .filter((t) => app.has(t))
         .sort(),
     ).toEqual([
+      "commerce:payments:reconcile",
       "email:senders:verify",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla",
