@@ -1,28 +1,12 @@
 /**
- * Issue #268 (IRMbyDUS) — the CUSTOMER-facing half of the private-object
- * issuance flow (`GET /api/v1/commerce/storefront/products/{id}/download`),
- * exercised against a REAL PostgreSQL through the exact composed functions
- * the route calls (`fetchProtectedMediaLinkForProduct`,
- * `fetchNewsMediaObjectById`, `verifyEntitlement`) — the same "real chokepoint, not a mock" discipline
- * `commerce-entitlement-directory.integration.test.ts` already established
- * for the sibling entitlement-check route. The route file itself is thin
- * request/response wiring around this composition (auth/CORS/rate-limit
- * plumbing this repo's `withPublicCommerceTenant`/`requireCustomerSession`
- * already cover elsewhere) plus a pure, local presign call
- * (`media-r2-client.test.ts` covers the TTL-bounding property of that
- * directly) — this file is what proves the SECURITY-RELEVANT composition:
- * a customer only ever reaches a signed URL by holding an active
- * entitlement for the EXACT product the media object is linked to.
+ * `GET /api/v1/commerce/storefront/products/{productId}/download` through the
+ * REAL route handler (Issue #268): who gets a link to the private file behind a
+ * paid product, and which bucket and key pair sign it (upstream ADR-0186).
  *
- * Covers Issue #268's own acceptance criteria for this half:
- * - entitled customer + correctly-linked private object -> issuable;
- * - non-entitled customer -> denied, and the denial path never even
- *   constructs a URL (the route's `entitlement_required` branch returns
- *   before any R2 call);
- * - a link pointing at a PUBLIC (not private) object is refused
- *   (misconfiguration), never silently served;
- * - an entitlement for a DIFFERENT product does not unlock this one's link
- *   (entitlements are not fungible across products).
+ * WORLD 2 (see `harness.ts`): the handler calls `getDatabaseClient()` itself, so
+ * this file runs against the migrated `DATABASE_URL` database. The tenant comes
+ * from the `Origin` header, as in a browser. World 2 runs as the connection's own
+ * role, so the isolation shown here is that of the queries, not of RLS.
  */
 import {
   afterAll,
@@ -30,311 +14,453 @@ import {
   beforeEach,
   describe,
   expect,
+  spyOn,
   test
 } from "bun:test";
 
-import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import {
-  grantEntitlementsForPaidOrder,
-  verifyEntitlement
-} from "../../src/modules/commerce/application/commerce-entitlement-directory";
-import {
-  fetchProtectedMediaLinkForProduct,
-  setProtectedMediaLinkForProduct
-} from "../../src/modules/commerce/application/protected-media-directory";
-import { fetchNewsMediaObjectById } from "../../src/modules/media-library/application/media-object-directory";
-import {
-  getAdminSql,
-  getRuntimeSql,
+  ensureHandlerDatabaseReady,
+  getHandlerAdminSql,
   integrationEnabled,
-  resetDatabase,
-  setupIntegrationDatabase,
-  teardownIntegrationDatabase
+  invoke,
+  resetHandlerDatabase,
+  teardownHandlerDatabase
 } from "./harness";
+import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
+import {
+  generateCustomerSessionToken,
+  hashCustomerSessionToken
+} from "../../src/modules/commerce/domain/customer-session-token";
+import { GET as download } from "../../src/pages/api/v1/commerce/storefront/products/[productId]/download";
 
-const suite = integrationEnabled ? describe : describe.skip;
+const SHOP_A = {
+  tenantId: "26800000-0268-4000-8000-00000000000a",
+  host: "shop-a-268.example.test"
+};
+const SHOP_B = {
+  tenantId: "26800000-0268-4000-8000-00000000000b",
+  host: "shop-b-268.example.test"
+};
+const ACTOR = "26800000-0268-4000-8000-0000000000cc";
 
-const TENANT = "44444444-4444-4444-4444-444444444444";
-const ACTOR = "55555555-5555-5555-5555-555555555555";
-const NOW = new Date("2026-09-29T10:00:00.000Z");
+const PUBLIC_BUCKET = "public-bucket-268";
+const PRIVATE_BUCKET = "private-bucket-268";
 
-function inTenant<T>(fn: (tx: Bun.TransactionSQL) => Promise<T>): Promise<T> {
-  return withTenantOrThrow(getRuntimeSql(), TENANT, fn);
-}
+// Built at run time: gitleaks reads a high-entropy literal as a leaked key.
+const RUN = crypto.randomUUID().replaceAll("-", "");
+const MEDIA_ENV: Record<string, string> = {
+  NEWS_MEDIA_R2_ENABLED: "true",
+  NEWS_MEDIA_R2_ACCOUNT_ID: "acct-268",
+  NEWS_MEDIA_R2_BUCKET: PUBLIC_BUCKET,
+  NEWS_MEDIA_R2_ACCESS_KEY_ID: `pub${RUN.slice(0, 12)}`,
+  NEWS_MEDIA_R2_SECRET_ACCESS_KEY: `pubs${RUN.slice(12)}`,
+  NEWS_MEDIA_R2_PUBLIC_BASE_URL: "https://media.example.test",
+  NEWS_MEDIA_R2_PRIVATE_BUCKET: PRIVATE_BUCKET,
+  NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID: `prv${RUN.slice(0, 12)}`,
+  NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY: `prvs${RUN.slice(12)}`,
+  NEWS_MEDIA_R2_PRESIGNED_DOWNLOAD_TTL_SECONDS: "120"
+};
 
-async function seedTenant(): Promise<void> {
-  await getAdminSql()`
-    INSERT INTO awcms_tenants
-      (id, tenant_code, tenant_name, legal_name, status, default_locale, default_theme)
-    VALUES (${TENANT}, 'protected-media-268', 'Protected Media 268', 'PM268 Legal',
-            'active', 'en', 'light')
-    ON CONFLICT (id) DO NOTHING
+type Envelope = {
+  success: boolean;
+  data?: { mediaObjectId: string; url: string; expiresAt: string };
+  error?: { code: string; message: string };
+};
+
+type Shop = typeof SHOP_A;
+type Shopper = { token: string; customerId: string };
+
+let sequence = 0;
+const next = (): string => String(++sequence).padStart(5, "0");
+
+async function seedShop({ tenantId, host }: Shop): Promise<void> {
+  const admin = getHandlerAdminSql();
+  await admin`
+    INSERT INTO awcms_tenants (id, tenant_code, tenant_name, status)
+    VALUES (${tenantId}, ${host}, ${host}, 'active')
+  `;
+  await admin`
+    INSERT INTO awcms_modules (module_key, module_name)
+    VALUES ('commerce', 'Commerce') ON CONFLICT (module_key) DO NOTHING
+  `;
+  await admin`
+    INSERT INTO awcms_tenant_modules (tenant_id, module_key, enabled)
+    VALUES (${tenantId}, 'commerce', true)
+  `;
+  await admin`
+    INSERT INTO awcms_tenant_domains
+      (tenant_id, hostname, normalized_hostname, status, verified_at)
+    VALUES (${tenantId}, ${host}, ${host}, 'active', now())
   `;
 }
 
-async function seedCustomer(phone: string): Promise<string> {
-  const rows = (await inTenant(
-    (tx) => tx`
-      INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
-      VALUES (${TENANT}, 'Budi', ${phone})
-      RETURNING id
-    `
-  )) as { id: string }[];
-  return rows[0]!.id;
-}
-
-async function seedProduct(sku: string): Promise<string> {
-  const rows = (await inTenant(
-    (tx) => tx`
-      INSERT INTO awcms_commerce_products
-        (tenant_id, type, sku, name, slug, price, stock, status, min_purchase, weight_grams)
-      VALUES
-        (${TENANT}, 'digital_ebook', ${sku}, ${"Product " + sku}, ${sku.toLowerCase()},
-         '25000.00', 100, 'active', 1, 0)
-      RETURNING id
-    `
-  )) as { id: string }[];
-  return rows[0]!.id;
-}
-
-async function seedPaidOrderAndGrant(
-  customerId: string,
-  productId: string
-): Promise<void> {
-  await inTenant(async (tx) => {
-    const orderRows = (await tx`
-      INSERT INTO awcms_commerce_orders
-        (tenant_id, order_code, customer_id, status, payment_method, payment_status,
-         shipping_method, subtotal, total, paid_at)
-      VALUES
-        (${TENANT}, ${"ORD-" + Math.random().toString(36).slice(2, 8)}, ${customerId},
-         'paid', 'manual_qris', 'paid', 'self_pickup', '25000.00', '25000.00', ${NOW})
-      RETURNING id
-    `) as { id: string }[];
-    const orderId = orderRows[0]!.id;
-
-    await tx`
-      INSERT INTO awcms_commerce_order_items
-        (tenant_id, order_id, product_id, name, unit_price, quantity, line_total)
-      VALUES
-        (${TENANT}, ${orderId}, ${productId}, 'Item', '25000.00', 1, '25000.00')
-    `;
-
-    await grantEntitlementsForPaidOrder(tx, TENANT, orderId);
-  });
-}
-
-async function seedMediaObject(
-  label: string,
-  visibility: "public" | "private",
-  status: string = "verified"
-): Promise<string> {
-  const objectKey = `news-media/${TENANT}/2026/09/${crypto.randomUUID()}.pdf`;
-  const publicUrl =
-    visibility === "public" ? `https://cdn.example.test/${label}.pdf` : null;
-
-  const rows = (await getAdminSql()`
-    INSERT INTO awcms_news_media_objects
-      (tenant_id, bucket_name, object_key, public_url, visibility, mime_type,
-       status, created_by_tenant_user_id)
-    VALUES (
-      ${TENANT}, 'test-bucket', ${objectKey}, ${publicUrl}, ${visibility},
-      'application/pdf', ${status}, ${ACTOR}
-    )
+async function seedShopper(
+  { tenantId }: Shop,
+  status: "active" | "blocked" = "active"
+): Promise<Shopper> {
+  const admin = getHandlerAdminSql();
+  const n = next();
+  const [customer] = (await admin`
+    INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
+    VALUES (${tenantId}, ${`Shopper ${n}`}, ${`+62813000${n}`})
     RETURNING id
   `) as { id: string }[];
-
-  return rows[0]!.id;
+  const [account] = (await admin`
+    INSERT INTO awcms_commerce_customer_accounts
+      (tenant_id, customer_id, email_normalized, status, email_verified_at, history_from)
+    VALUES (${tenantId}, ${customer!.id}, ${`shopper${n}@example.test`},
+            ${status}, now(), now() - interval '1 day')
+    RETURNING id
+  `) as { id: string }[];
+  const token = generateCustomerSessionToken();
+  await admin`
+    INSERT INTO awcms_commerce_customer_sessions
+      (tenant_id, account_id, token_hash, expires_at)
+    VALUES (${tenantId}, ${account!.id}, ${hashCustomerSessionToken(token)},
+            now() + interval '1 day')
+  `;
+  return { token, customerId: customer!.id };
 }
 
-/** The exact composition `download.ts`'s handler performs, once auth/blocked-account/malformed-id checks have already passed — this is the security-relevant part this file proves. */
-async function resolveDownloadDecision(
-  customerId: string,
+async function seedProduct({ tenantId }: Shop): Promise<string> {
+  const n = next();
+  const [product] = (await getHandlerAdminSql()`
+    INSERT INTO awcms_commerce_products
+      (tenant_id, type, sku, name, slug, price, stock, status)
+    VALUES (${tenantId}, 'digital_ebook', ${`SKU-${n}`}, ${`Guide ${n}`},
+            ${`guide-${n}`}, '25000.00', 100, 'active')
+    RETURNING id
+  `) as { id: string }[];
+  return product!.id;
+}
+
+type Media = { id: string; objectKey: string };
+
+/** Links a file to the product: private, verified and in the private bucket unless told otherwise. */
+async function linkFile(
+  { tenantId }: Shop,
+  productId: string,
+  overrides: {
+    visibility?: "public" | "private";
+    status?: string;
+    bucket?: string;
+  } = {}
+): Promise<Media> {
+  const admin = getHandlerAdminSql();
+  const id = crypto.randomUUID();
+  const objectKey = `news-media/${tenantId}/2026/12/${id}.pdf`;
+  const visibility = overrides.visibility ?? "private";
+  await admin`
+    INSERT INTO awcms_news_media_objects
+      (id, tenant_id, bucket_name, object_key, public_url, visibility,
+       mime_type, status, created_by_tenant_user_id)
+    VALUES (${id}, ${tenantId}, ${overrides.bucket ?? PRIVATE_BUCKET}, ${objectKey},
+            ${visibility === "public" ? `https://media.example.test/${objectKey}` : null},
+            ${visibility}, 'application/pdf', ${overrides.status ?? "verified"}, ${ACTOR})
+  `;
+  await admin`
+    INSERT INTO awcms_commerce_protected_media_links
+      (tenant_id, product_id, media_object_id)
+    VALUES (${tenantId}, ${productId}, ${id})
+  `;
+  return { id, objectKey };
+}
+
+async function entitle(
+  { tenantId }: Shop,
+  { customerId }: Shopper,
   productId: string
-): Promise<
-  | { kind: "no_protected_content" }
-  | { kind: "misconfigured" }
-  | { kind: "entitlement_required" }
-  | { kind: "issue"; mediaObjectId: string; objectKey: string }
-> {
-  return inTenant(async (tx) => {
-    const link = await fetchProtectedMediaLinkForProduct(tx, TENANT, productId);
-    if (!link) return { kind: "no_protected_content" };
-
-    const media = await fetchNewsMediaObjectById(
-      tx,
-      TENANT,
-      link.mediaObjectId
-    );
-    if (
-      !media ||
-      media.visibility !== "private" ||
-      media.status !== "verified"
-    ) {
-      return { kind: "misconfigured" };
-    }
-
-    const entitlement = await verifyEntitlement(
-      tx,
-      TENANT,
-      customerId,
-      productId
-    );
-    if (!entitlement) return { kind: "entitlement_required" };
-
-    return {
-      kind: "issue",
-      mediaObjectId: media.id,
-      objectKey: media.objectKey
-    };
-  });
+): Promise<void> {
+  const admin = getHandlerAdminSql();
+  const [order] = (await admin`
+    INSERT INTO awcms_commerce_orders
+      (tenant_id, order_code, customer_id, status, payment_method,
+       payment_status, shipping_method, subtotal, total, paid_at)
+    VALUES (${tenantId}, ${`ORD-${next()}`}, ${customerId}, 'paid',
+            'manual_qris', 'paid', 'self_pickup', '25000.00', '25000.00', now())
+    RETURNING id
+  `) as { id: string }[];
+  await admin`
+    INSERT INTO awcms_commerce_entitlements
+      (tenant_id, owner_customer_id, product_id, source_order_id)
+    VALUES (${tenantId}, ${customerId}, ${productId}, ${order!.id})
+  `;
 }
 
-suite("Issue #268 — protected media download composition", () => {
-  beforeAll(async () => {
-    await setupIntegrationDatabase();
-  });
-
-  afterAll(async () => {
-    await teardownIntegrationDatabase();
-  });
-
-  beforeEach(async () => {
-    await resetDatabase();
-    await seedTenant();
-  });
-
-  test("an entitled customer resolves to the linked PRIVATE media object", async () => {
-    const customerId = await seedCustomer("+62811100001");
-    const productId = await seedProduct("EBOOK-1");
-    const mediaId = await seedMediaObject("premium-ebook", "private");
-
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(tx, TENANT, ACTOR, productId, mediaId)
-    );
-    await seedPaidOrderAndGrant(customerId, productId);
-
-    const decision = await resolveDownloadDecision(customerId, productId);
-
-    expect(decision.kind).toBe("issue");
-    if (decision.kind === "issue") {
-      expect(decision.mediaObjectId).toBe(mediaId);
+const requestDownload = (
+  shop: Shop,
+  shopper: Shopper | null,
+  productId: string
+) =>
+  invoke<Envelope>(download, {
+    path: `/api/v1/commerce/storefront/products/${productId}/download`,
+    params: { productId },
+    headers: {
+      origin: `https://${shop.host}`,
+      ...(shopper ? { authorization: `Bearer ${shopper.token}` } : {})
     }
   });
 
-  test("a customer with NO entitlement is denied — never issued a URL", async () => {
-    const customerId = await seedCustomer("+62811100002");
-    const productId = await seedProduct("EBOOK-2");
-    const mediaId = await seedMediaObject("no-entitlement", "private");
+async function auditOf(mediaObjectId: string): Promise<{
+  outcomes: string[];
+  text: string;
+}> {
+  const rows = (await getHandlerAdminSql()`
+    SELECT message, attributes FROM awcms_audit_events
+    WHERE action = 'media.download' AND resource_id = ${mediaObjectId}
+    ORDER BY created_at
+  `) as { message: string; attributes: { outcome: string } }[];
+  return {
+    outcomes: rows.map((row) => row.attributes.outcome),
+    text: JSON.stringify(rows)
+  };
+}
 
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(tx, TENANT, ACTOR, productId, mediaId)
-    );
-    // Deliberately no `seedPaidOrderAndGrant` call — no entitlement exists.
+function expectRefusal(
+  result: { status: number; body: Envelope },
+  status: number,
+  code: string
+): void {
+  expect({ status: result.status, code: result.body.error?.code }).toEqual({
+    status,
+    code
+  });
+  expect(JSON.stringify(result.body)).not.toContain("X-Amz-Signature");
+}
 
-    const decision = await resolveDownloadDecision(customerId, productId);
+const suite = integrationEnabled ? describe : describe.skip;
+let handlerReady = false;
 
-    expect(decision).toEqual({ kind: "entitlement_required" });
+function skipUnlessHandlerReady(): boolean {
+  if (handlerReady) return false;
+  console.warn(
+    "[skip] handler database is not migrated - run 'bun run db:migrate' against DATABASE_URL."
+  );
+  return true;
+}
+
+suite("the customer's download of a paid product's file (Issue #268)", () => {
+  const savedEnv = new Map<string, string | undefined>();
+
+  function setEnv(values: Record<string, string | undefined>): void {
+    for (const [name, value] of Object.entries(values)) {
+      if (!savedEnv.has(name)) savedEnv.set(name, process.env[name]);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+
+  beforeAll(async () => {
+    handlerReady = await ensureHandlerDatabaseReady();
+  });
+  afterAll(async () => {
+    setEnv(Object.fromEntries(savedEnv));
+    await teardownHandlerDatabase();
+  });
+  beforeEach(async () => {
+    resetRateLimitForTests();
+    setEnv({ ...MEDIA_ENV, PUBLIC_DEFAULT_TENANT_ID: undefined });
+    if (!handlerReady) return;
+    await resetHandlerDatabase();
+    await seedShop(SHOP_A);
   });
 
-  test("an entitlement for a DIFFERENT product does not unlock this one", async () => {
-    const customerId = await seedCustomer("+62811100003");
-    const productA = await seedProduct("EBOOK-A");
-    const productB = await seedProduct("EBOOK-B");
-    const mediaB = await seedMediaObject("product-b-ebook", "private");
+  test("an entitled customer gets a short link that the private bucket's own key signed", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const shopper = await seedShopper(SHOP_A);
+    const productId = await seedProduct(SHOP_A);
+    const file = await linkFile(SHOP_A, productId);
+    await entitle(SHOP_A, shopper, productId);
 
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(tx, TENANT, ACTOR, productB, mediaB)
+    const before = Date.now();
+    const result = await requestDownload(SHOP_A, shopper, productId);
+
+    expect(result.status).toBe(200);
+    expect(result.body.data?.mediaObjectId).toBe(file.id);
+    // A link that opens the file for anyone who holds it stays out of caches.
+    expect(result.response.headers.get("cache-control")).toBe("no-store");
+
+    const url = new URL(result.body.data!.url);
+    expect(url.pathname).toBe(`/${PRIVATE_BUCKET}/${file.objectKey}`);
+    expect(url.searchParams.get("X-Amz-Credential")).toStartWith(
+      `${MEDIA_ENV.NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID}/`
     );
-    // Customer bought product A, not B.
-    await seedPaidOrderAndGrant(customerId, productA);
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("120");
+    expect(url.searchParams.get("response-content-disposition")).toBe(
+      "attachment"
+    );
 
-    const decision = await resolveDownloadDecision(customerId, productB);
-
-    expect(decision).toEqual({ kind: "entitlement_required" });
+    const expiresAt = Date.parse(result.body.data!.expiresAt);
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 120_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 120_000);
   });
 
-  test("a product with no protected-media link answers no_protected_content", async () => {
-    const customerId = await seedCustomer("+62811100004");
-    const productId = await seedProduct("PHYSICAL-1");
+  test("the audit trail names the object and the outcome, never the link or the file's key", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const buyer = await seedShopper(SHOP_A);
+    const visitor = await seedShopper(SHOP_A);
+    const productId = await seedProduct(SHOP_A);
+    const file = await linkFile(SHOP_A, productId);
+    await entitle(SHOP_A, buyer, productId);
 
-    const decision = await resolveDownloadDecision(customerId, productId);
+    await requestDownload(SHOP_A, visitor, productId);
+    await requestDownload(SHOP_A, buyer, productId);
 
-    expect(decision).toEqual({ kind: "no_protected_content" });
+    const audit = await auditOf(file.id);
+    expect(audit.outcomes).toEqual(["denied_entitlement_required", "issued"]);
+    expect(audit.text).not.toContain(file.objectKey);
+    expect(audit.text).not.toContain("X-Amz");
   });
 
-  test("a link pointing at a PUBLIC object is refused (misconfiguration), never silently served", async () => {
-    const customerId = await seedCustomer("+62811100005");
-    const productId = await seedProduct("EBOOK-3");
-    // Wrong on purpose: a public object should never be reachable through
-    // this entitlement-gated path — FR-LIB-002's whole point is that
-    // protected content has no permanent public URL in the first place.
-    const publicMediaId = await seedMediaObject("wrongly-public", "public");
+  test("without an entitlement for this very product there is no link", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const shopper = await seedShopper(SHOP_A);
+    const wanted = await seedProduct(SHOP_A);
+    const bought = await seedProduct(SHOP_A);
+    await linkFile(SHOP_A, wanted);
+    await entitle(SHOP_A, shopper, bought);
 
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(
-        tx,
-        TENANT,
-        ACTOR,
-        productId,
-        publicMediaId
-      )
+    expectRefusal(
+      await requestDownload(SHOP_A, shopper, wanted),
+      403,
+      "ENTITLEMENT_REQUIRED"
     );
-    await seedPaidOrderAndGrant(customerId, productId);
-
-    const decision = await resolveDownloadDecision(customerId, productId);
-
-    expect(decision).toEqual({ kind: "misconfigured" });
   });
 
-  test("a link pointing at a not-yet-verified private object is refused (misconfiguration)", async () => {
-    const customerId = await seedCustomer("+62811100006");
-    const productId = await seedProduct("EBOOK-4");
-    const pendingMediaId = await seedMediaObject(
-      "still-uploading",
-      "private",
-      "pending_upload"
+  test("a revoked entitlement stops the next link at once", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const shopper = await seedShopper(SHOP_A);
+    const productId = await seedProduct(SHOP_A);
+    await linkFile(SHOP_A, productId);
+    await entitle(SHOP_A, shopper, productId);
+    expect((await requestDownload(SHOP_A, shopper, productId)).status).toBe(
+      200
     );
 
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(
-        tx,
-        TENANT,
-        ACTOR,
-        productId,
-        pendingMediaId
-      )
+    await getHandlerAdminSql()`
+      UPDATE awcms_commerce_entitlements SET status = 'revoked', revoked_at = now()
+    `;
+
+    expectRefusal(
+      await requestDownload(SHOP_A, shopper, productId),
+      403,
+      "ENTITLEMENT_REQUIRED"
     );
-    await seedPaidOrderAndGrant(customerId, productId);
-
-    const decision = await resolveDownloadDecision(customerId, productId);
-
-    expect(decision).toEqual({ kind: "misconfigured" });
   });
 
-  test("revoking the entitlement immediately denies the next request (no cache)", async () => {
-    const customerId = await seedCustomer("+62811100007");
-    const productId = await seedProduct("EBOOK-5");
-    const mediaId = await seedMediaObject("revocable", "private");
+  test("a file still in the old bucket is refused, and the log says which one", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const shopper = await seedShopper(SHOP_A);
+    const productId = await seedProduct(SHOP_A);
+    const file = await linkFile(SHOP_A, productId, { bucket: PUBLIC_BUCKET });
+    await entitle(SHOP_A, shopper, productId);
 
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(tx, TENANT, ACTOR, productId, mediaId)
+    const output = spyOn(console, "log").mockImplementation(() => {});
+    let lines: string[];
+    try {
+      expectRefusal(
+        await requestDownload(SHOP_A, shopper, productId),
+        409,
+        "RESOURCE_MISCONFIGURED"
+      );
+      lines = output.mock.calls.map(([line]) => String(line));
+    } finally {
+      output.mockRestore();
+    }
+
+    const warnings = lines.filter((line) =>
+      line.includes("commerce.protected_media.unavailable")
     );
-    await seedPaidOrderAndGrant(customerId, productId);
+    expect(warnings).toHaveLength(1);
+    expect(JSON.parse(warnings[0]!)).toMatchObject({
+      level: "warning",
+      tenantId: SHOP_A.tenantId,
+      objectId: file.id
+    });
+    expect((await auditOf(file.id)).outcomes).toEqual([]);
+  });
 
-    const before = await resolveDownloadDecision(customerId, productId);
-    expect(before.kind).toBe("issue");
+  test("a public file and an unfinished upload are refused the same way", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const shopper = await seedShopper(SHOP_A);
+    const withPublicFile = await seedProduct(SHOP_A);
+    const withUnfinishedFile = await seedProduct(SHOP_A);
+    await linkFile(SHOP_A, withPublicFile, {
+      visibility: "public",
+      bucket: PUBLIC_BUCKET
+    });
+    await linkFile(SHOP_A, withUnfinishedFile, { status: "uploaded" });
 
-    await inTenant(
-      (tx) => tx`
-        UPDATE awcms_commerce_entitlements
-        SET status = 'revoked', revoked_at = now()
-        WHERE tenant_id = ${TENANT} AND owner_customer_id = ${customerId}
-          AND product_id = ${productId}
-      `
+    for (const productId of [withPublicFile, withUnfinishedFile]) {
+      await entitle(SHOP_A, shopper, productId);
+      expectRefusal(
+        await requestDownload(SHOP_A, shopper, productId),
+        409,
+        "RESOURCE_MISCONFIGURED"
+      );
+    }
+  });
+
+  test("without private storage only an entitled customer learns that it is missing", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const buyer = await seedShopper(SHOP_A);
+    const visitor = await seedShopper(SHOP_A);
+    const productId = await seedProduct(SHOP_A);
+    const file = await linkFile(SHOP_A, productId);
+    await entitle(SHOP_A, buyer, productId);
+
+    for (const incomplete of [
+      { NEWS_MEDIA_R2_PRIVATE_BUCKET: undefined },
+      { NEWS_MEDIA_R2_PRIVATE_BUCKET: PUBLIC_BUCKET }
+    ]) {
+      setEnv({ ...MEDIA_ENV, ...incomplete });
+      expectRefusal(
+        await requestDownload(SHOP_A, buyer, productId),
+        502,
+        "PROVIDER_ERROR"
+      );
+      expectRefusal(
+        await requestDownload(SHOP_A, visitor, productId),
+        403,
+        "ENTITLEMENT_REQUIRED"
+      );
+    }
+    expect((await auditOf(file.id)).outcomes).not.toContain("issued");
+  });
+
+  test("a product without a file, and another shop's product, are not found", async () => {
+    if (skipUnlessHandlerReady()) return;
+    await seedShop(SHOP_B);
+    const shopper = await seedShopper(SHOP_A);
+    const withoutFile = await seedProduct(SHOP_A);
+    const foreign = await seedProduct(SHOP_B);
+    await linkFile(SHOP_B, foreign);
+
+    for (const productId of [withoutFile, foreign]) {
+      expectRefusal(
+        await requestDownload(SHOP_A, shopper, productId),
+        404,
+        "RESOURCE_NOT_FOUND"
+      );
+    }
+  });
+
+  test("a visitor without a session and a blocked account get no link", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const blocked = await seedShopper(SHOP_A, "blocked");
+    const productId = await seedProduct(SHOP_A);
+    await linkFile(SHOP_A, productId);
+    await entitle(SHOP_A, blocked, productId);
+
+    expectRefusal(
+      await requestDownload(SHOP_A, null, productId),
+      401,
+      "UNAUTHENTICATED"
     );
-
-    const after = await resolveDownloadDecision(customerId, productId);
-    expect(after).toEqual({ kind: "entitlement_required" });
+    expectRefusal(
+      await requestDownload(SHOP_A, blocked, productId),
+      403,
+      "ACCOUNT_BLOCKED"
+    );
   });
 });
