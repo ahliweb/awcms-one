@@ -72,12 +72,12 @@ describe("/admin/commerce-settings feature switches", () => {
   });
 
   test("every switch has a name in Indonesian too", () => {
-    const translate = getTranslator("id");
+    const translator = getTranslator("id");
     const labels = [...list.matchAll(/label: "([^"]+)"/g)].map(
       (match) => match[1]!
     );
 
     expect(labels).toHaveLength(Object.keys(DEFAULT_COMMERCE_FEATURES).length);
-    expect(labels.filter((label) => translate(label) === label)).toEqual([]);
+    expect(labels.filter((label) => translator.t(label) === label)).toEqual([]);
   });
 });

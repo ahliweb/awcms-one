@@ -12,3 +12,4 @@ The feature switches of `/admin/commerce-settings` (issue #678) were checkboxes 
 - Three switch names that were English only are translated: courier rates, returns, and customer push notifications.
 - The knob moves when a switch is on and stays visible in high-contrast modes. All switches have the same width.
 - The buttons of the save bar wrap at 320 px instead of leaving the card.
+- The client asset budget of `apps/cms` rises to 574,900 B (measured 574,749 B) for these style rules.
