@@ -31,7 +31,6 @@
  *   before", so every store page's `<head>` is unchanged; the news pages
  *   pass what `src/lib/meta-sosial.ts` builds for them.
  */
-import { shellLang, tags } from "@i18n/catalog";
 import { absoluteUrl } from "../config/site";
 import { getSiteIdentity } from "../lib/awcms/profil";
 import { listStaticPages } from "../lib/awcms/pages";
@@ -46,6 +45,10 @@ import Footer from "../components/Footer.astro";
 import A11yPanel from "../components/A11yPanel.astro";
 import "../styles/global.css";
 import "../styles/a11y.css";
+// Last on purpose: Astro orders a page's stylesheet links by the position of
+// each import inside its importer, so an import placed above the two
+// stylesheets changes that order on every news page. The catalogue has no CSS.
+import { shellLang, tags } from "@i18n/catalog";
 
 interface Props {
   title: string;
