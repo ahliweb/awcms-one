@@ -63,6 +63,7 @@ export const POST = defineTenantRoute<Prepared>({
 
     return { idempotencyKey, body: validation.value.body };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(

@@ -50,6 +50,7 @@ export const POST = defineTenantRoute<CreateExpenseCategoryInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateCreateExpenseCategoryInput),
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireExpenseFeature(tx, tenantId);

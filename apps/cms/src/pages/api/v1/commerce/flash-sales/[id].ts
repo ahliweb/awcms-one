@@ -68,6 +68,7 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const flashSaleId = params.id;

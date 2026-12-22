@@ -75,6 +75,7 @@ export const POST = defineTenantRoute<CreateSegmentInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateCreateSegmentInput),
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, now, tokenHash }) => {
     const gate = await requireSegmentsFeature(tx, tenantId);

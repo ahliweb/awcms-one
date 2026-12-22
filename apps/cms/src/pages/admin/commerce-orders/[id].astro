@@ -359,6 +359,11 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   title={t("Order detail")}
   description={t("Lines, totals, and the order's own status timeline.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-gateway-load-failed={t("Could not load payment-gateway status.")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="order-detail-denied">
       {t("You do not have permission to view this order.")}
@@ -914,6 +919,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
 </template>
 
 <script>
+  import { screenText } from "../../../lib/ui/commerce-screen-text-client";
   // Issue #285 — the payments panel's two mutations. Each posts to the
   // guarded endpoint with a fresh `Idempotency-Key` per submission (a retry of
   // the SAME submission would replay it), then reloads so the server-rendered
@@ -1105,7 +1111,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     panel.appendChild(template.content.cloneNode(true));
 
     if (!payload) {
-      fetchError.show("Could not load payment-gateway status.");
+      fetchError.show(screenText("msgGatewayLoadFailed"));
       return;
     }
 

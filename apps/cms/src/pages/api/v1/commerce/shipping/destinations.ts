@@ -35,6 +35,7 @@ export const GET = defineTenantRoute<{ search: string }>({
     }
     return { search: search.slice(0, 200) };
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_SETTINGS_ACTIVITY_CODE,

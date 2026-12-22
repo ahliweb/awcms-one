@@ -45,15 +45,19 @@
  * `runtime_effect_once` idempotency, loads its implementation with a lazy
  * `import()` and never calls `applyConsumerEffectOnce` itself. The names are in
  * `apps/cms/tests/domain-event-consumer-declarations.test.ts`.
+ *
+ * This file sits beside `module.ts` on purpose: `domain-events:consumers:check`
+ * traces a handler's `import()` specifier relative to the module descriptor, so
+ * the same specifier has to resolve from here at run time as well.
  */
-import type { ModuleDomainEventConsumer } from "../../_shared/domain-event-consumer-contract";
+import type { ModuleDomainEventConsumer } from "../_shared/domain-event-consumer-contract";
 import {
   COMMERCE_EVENT_VERSION,
   COMMERCE_ORDER_CANCELLED_EVENT_TYPE,
   COMMERCE_ORDER_EXPIRED_EVENT_TYPE,
   COMMERCE_ORDER_PAID_EVENT_TYPE,
   COMMERCE_PAYMENT_RECORDED_EVENT_TYPE
-} from "../domain/commerce-events";
+} from "./domain/commerce-events";
 
 /** Booking's published reservation events (`booking/domain/booking-reservation-events.ts`); string literals because `commerce` imports nothing from `booking`. */
 export const BOOKING_RESERVATION_EXPIRED_EVENT_TYPE =
@@ -90,7 +94,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [COMMERCE_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { confirmReservationForPaidOrder } =
-        await import("./booking-order-consumers");
+        await import("./application/booking-order-consumers");
       await confirmReservationForPaidOrder(
         tx as Bun.TransactionSQL,
         ctx.tenantId,
@@ -107,7 +111,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [BOOKING_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { closeOrderForEndedReservation } =
-        await import("./booking-order-consumers");
+        await import("./application/booking-order-consumers");
       await closeOrderForEndedReservation(
         tx as Bun.TransactionSQL,
         ctx.tenantId,
@@ -125,7 +129,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [BOOKING_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { closeOrderForEndedReservation } =
-        await import("./booking-order-consumers");
+        await import("./application/booking-order-consumers");
       await closeOrderForEndedReservation(
         tx as Bun.TransactionSQL,
         ctx.tenantId,
@@ -146,7 +150,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [COMMERCE_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { releaseHoldForClosedOrder } =
-        await import("./booking-order-consumers");
+        await import("./application/booking-order-consumers");
       await releaseHoldForClosedOrder(
         tx as Bun.TransactionSQL,
         ctx.tenantId,
@@ -163,7 +167,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [COMMERCE_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { flagPaymentOnDeadReservation } =
-        await import("./booking-order-consumers");
+        await import("./application/booking-order-consumers");
       await flagPaymentOnDeadReservation(
         tx as Bun.TransactionSQL,
         ctx.tenantId,
@@ -180,7 +184,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [BOOKING_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { reconcileRescheduledReservation } =
-        await import("./booking-reschedule-consumers");
+        await import("./application/booking-reschedule-consumers");
       const superseded = event.payload.supersededById;
       await reconcileRescheduledReservation(
         tx as Bun.TransactionSQL,
@@ -199,7 +203,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
     eventVersions: [BOOKING_EVENT_VERSION],
     handle: async (tx, event, ctx) => {
       const { recordNoShowForReservation } =
-        await import("./booking-reschedule-consumers");
+        await import("./application/booking-reschedule-consumers");
       await recordNoShowForReservation(
         tx as Bun.TransactionSQL,
         ctx.tenantId,

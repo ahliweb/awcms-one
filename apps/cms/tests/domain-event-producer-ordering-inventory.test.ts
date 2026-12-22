@@ -24,6 +24,131 @@ type Producer = { file: string; calls: number; codes: Code[] };
 
 const INVENTORY: Producer[] = [
   {
+    file: "commerce/application/attribute-value-directory.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/booking-attention.ts",
+    calls: 1,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/booking-cancellation.ts",
+    calls: 1,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/booking-no-show.ts",
+    calls: 1,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/booking-reschedule.ts",
+    calls: 1,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/conversation-directory.ts",
+    calls: 1,
+    codes: ["W"]
+  },
+  {
+    file: "commerce/application/crm-lead-link-directory.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/customer-account-store.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/document-delivery-directory.ts",
+    calls: 1,
+    codes: ["N"]
+  },
+  {
+    file: "commerce/application/document-directory.ts",
+    calls: 1,
+    codes: ["N"]
+  },
+  {
+    file: "commerce/application/expense-posting.ts",
+    calls: 2,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/flash-sale-directory.ts",
+    calls: 2,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/loyalty-ledger.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/order-directory.ts",
+    calls: 6,
+    codes: ["N", "W"]
+  },
+  {
+    file: "commerce/application/payment-allocation-directory.ts",
+    calls: 2,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/pos-directory.ts",
+    calls: 1,
+    codes: ["N"]
+  },
+  {
+    file: "commerce/application/product-directory.ts",
+    calls: 3,
+    codes: ["N", "W"]
+  },
+  {
+    file: "commerce/application/quotation-directory.ts",
+    calls: 2,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/refund-settlement.ts",
+    calls: 1,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/register-cash-up.ts",
+    calls: 2,
+    codes: ["C"]
+  },
+  {
+    file: "commerce/application/register-session-directory.ts",
+    calls: 2,
+    codes: ["N", "L"]
+  },
+  {
+    file: "commerce/application/return-directory.ts",
+    calls: 1,
+    codes: ["N"]
+  },
+  {
+    file: "commerce/application/review-directory.ts",
+    calls: 1,
+    codes: ["W"]
+  },
+  {
+    file: "commerce/application/stored-value-ledger.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
+    file: "commerce/application/work-order-directory.ts",
+    calls: 1,
+    codes: ["L"]
+  },
+  {
     file: "procurement/application/procurement-posting.ts",
     calls: 1,
     codes: ["L"]

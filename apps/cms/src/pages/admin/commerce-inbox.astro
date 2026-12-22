@@ -100,6 +100,14 @@ function filterHref(next: { status?: string; unread?: string }): string {
     "Customer conversations with the store — reply, close, and reopen threads."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-send-failed={t("Could not send the reply. Please try again.")}
+    data-msg-sending={t("Sending…")}
+    data-msg-status-failed={t("Could not update the conversation status.")}
+    data-msg-saving={t("Saving…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="inbox-denied">
       {t("You do not have permission to view the inbox.")}
@@ -322,6 +330,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -347,8 +356,8 @@ function filterHref(next: { status?: string; unread?: string }): string {
           { body: field(data, "body") },
           { "Idempotency-Key": crypto.randomUUID() }
         ),
-      "Could not send the reply. Please try again.",
-      "Sending…"
+      screenText("msgSendFailed"),
+      screenText("msgSending")
     );
   });
 
@@ -362,8 +371,8 @@ function filterHref(next: { status?: string; unread?: string }): string {
       actionError,
       () =>
         sendJson("PATCH", `/api/v1/commerce/conversations/${id}`, { status }),
-      "Could not update the conversation status.",
-      "Saving…"
+      screenText("msgStatusFailed"),
+      screenText("msgSaving")
     );
   });
 </script>

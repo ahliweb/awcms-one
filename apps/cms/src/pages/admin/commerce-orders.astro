@@ -131,6 +131,19 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
   title={t("Orders")}
   description={t("Guest checkout orders — status, payment, and totals.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-status-failed={t(
+      "Could not update the order status. Check the transition is legal from the order's current status."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-gateway-load-failed={t("Could not load payment-gateway status.")}
+    data-msg-gateway-check-failed={t(
+      "Could not check the payment-gateway status for this order."
+    )}
+    data-msg-checking={t("Checking…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="orders-denied">
       {t("You do not have permission to view orders.")}
@@ -385,6 +398,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 </template>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
@@ -465,8 +479,8 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           status: toStatus,
           ...(result.note ? { note: result.note } : {})
         }),
-      "Could not update the order status. Check the transition is legal from the order's current status.",
-      "Saving…"
+      screenText("msgStatusFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -525,7 +539,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
       const empty = panel.querySelector<HTMLElement>(
         '[data-field="session-empty"]'
       );
-      if (empty) empty.textContent = "Could not load payment-gateway status.";
+      if (empty) empty.textContent = screenText("msgGatewayLoadFailed");
       return;
     }
 
@@ -628,8 +642,8 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           undefined,
           { "Idempotency-Key": crypto.randomUUID() }
         ),
-      "Could not check the payment-gateway status for this order.",
-      "Checking…"
+      screenText("msgGatewayCheckFailed"),
+      screenText("msgChecking")
     );
   });
 </script>

@@ -91,6 +91,7 @@ export const POST = defineTenantRoute<Prepared>({
     }
     return { request: body, idempotencyKey: key.key };
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireBookingFeature(tx, tenantId);

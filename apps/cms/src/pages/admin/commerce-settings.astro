@@ -16,6 +16,7 @@
  * strips them instead.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import CheckboxChoiceList from "../../components/CheckboxChoiceList.astro";
 import CommerceSettingsSaveBar from "../../components/CommerceSettingsSaveBar.astro";
 import CommerceStepUpDialog from "../../components/CommerceStepUpDialog.astro";
 import "../../styles/admin-screens.css";
@@ -279,6 +280,28 @@ const COURIER_OPTIONS = [
     "Store identity, shipping, payment and promo configuration for this tenant."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-advanced-invalid={t("Advanced settings must be valid JSON.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-saved={t("Saved.")}
+    data-msg-settings-save-failed={t(
+      "Could not save store settings. Check the advanced JSON shape and try again."
+    )}
+    data-msg-save-settings={t("Save store settings")}
+    data-msg-webhook-create-failed={t(
+      "Could not create the webhook endpoint. Try again."
+    )}
+    data-msg-webhook-created={t(
+      "Copy this now — it will not be shown again: {url}"
+    )}
+    data-msg-webhook-revoke-failed={t(
+      "Could not revoke that webhook endpoint. Please try again."
+    )}
+    data-msg-features-save-failed={t("Could not save features. Try again.")}
+    data-msg-save-features={t("Save features")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="settings-denied">
       {t("You do not have permission to view store settings.")}
@@ -468,20 +491,15 @@ const COURIER_OPTIONS = [
           {t("Type to search, then pick a suggestion to fill in its id.")}
         </p>
 
-        <label for="cr-couriers">{t("Couriers to quote")}</label>
-        <select id="cr-couriers" multiple size={6}>
-          {COURIER_OPTIONS.map((option) => (
-            <option
-              value={option.value}
-              selected={courier.couriers.includes(option.value)}
-            >
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p class="cell-muted">
-          {t("Hold Ctrl/Cmd (or Shift) to select more than one courier.")}
-        </p>
+        <CheckboxChoiceList
+          name="couriers"
+          idPrefix="cr-couriers"
+          legend={t("Couriers to quote")}
+          options={COURIER_OPTIONS.map((option) => ({
+            ...option,
+            checked: courier.couriers.includes(option.value)
+          }))}
+        />
 
         <p class="form-legend">{t("Payment gateway (Midtrans)")}</p>
         <p class="cell-muted">
@@ -770,6 +788,7 @@ const COURIER_OPTIONS = [
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -818,7 +837,7 @@ const COURIER_OPTIONS = [
     try {
       advanced = JSON.parse(val("settings-advanced") || "{}");
     } catch {
-      errorBox.show("Advanced settings must be valid JSON.");
+      errorBox.show(screenText("msgAdvancedInvalid"));
       return;
     }
 
@@ -832,8 +851,10 @@ const COURIER_OPTIONS = [
         enabled: (el("cr-enabled") as HTMLInputElement).checked,
         originDestinationId: orNull(val("cr-search")),
         couriers: [
-          ...(el("cr-couriers") as HTMLSelectElement).selectedOptions
-        ].map((option) => option.value)
+          ...document.querySelectorAll<HTMLInputElement>(
+            '#cr-couriers-list input[name="couriers"]:checked'
+          )
+        ].map((box) => box.value)
       }
     };
 
@@ -849,7 +870,7 @@ const COURIER_OPTIONS = [
 
     if (submit) {
       submit.disabled = true;
-      submit.textContent = "Saving…";
+      submit.textContent = screenText("msgSaving");
     }
 
     // Turning the check-in policy off is refused with `STEP_UP_REQUIRED` and
@@ -892,20 +913,20 @@ const COURIER_OPTIONS = [
     );
 
     if (result.ok) {
-      successBox.show("Saved.");
+      successBox.show(screenText("msgSaved"));
     } else {
       errorBox.show(
         pickRefusalMessage(
           el("store-settings-error")?.dataset.errors,
           result.errorCode,
-          "Could not save store settings. Check the advanced JSON shape and try again."
+          screenText("msgSettingsSaveFailed")
         )
       );
     }
 
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Save store settings";
+      submit.textContent = screenText("msgSaveSettings");
     }
   });
 
@@ -968,12 +989,15 @@ const COURIER_OPTIONS = [
     );
 
     if (!result.ok || !result.data?.token || !createdBox) {
-      whError.show("Could not create the webhook endpoint. Try again.");
+      whError.show(screenText("msgWebhookCreateFailed"));
       return;
     }
 
     createdBox.hidden = false;
-    createdBox.textContent = `Copy this now — it will not be shown again: ${createdBox.dataset.urlBase}/${result.data.token}`;
+    createdBox.textContent = screenText("msgWebhookCreated").replace(
+      "{url}",
+      () => `${createdBox.dataset.urlBase}/${result.data?.token}`
+    );
   });
 
   onAction(".js-revoke-webhook-endpoint", (button) => {
@@ -983,7 +1007,7 @@ const COURIER_OPTIONS = [
       button,
       whError,
       () => sendJson("DELETE", `/api/v1/commerce/webhook-endpoints/${id}`),
-      () => "Could not revoke that webhook endpoint. Please try again."
+      () => screenText("msgWebhookRevokeFailed")
     );
   });
 
@@ -1016,7 +1040,7 @@ const COURIER_OPTIONS = [
 
     if (submit) {
       submit.disabled = true;
-      submit.textContent = "Saving…";
+      submit.textContent = screenText("msgSaving");
     }
 
     const result = await sendJson(
@@ -1026,14 +1050,14 @@ const COURIER_OPTIONS = [
     );
 
     if (result.ok) {
-      featuresSuccess.show("Saved.");
+      featuresSuccess.show(screenText("msgSaved"));
     } else {
-      featuresError.show("Could not save features. Try again.");
+      featuresError.show(screenText("msgFeaturesSaveFailed"));
     }
 
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Save features";
+      submit.textContent = screenText("msgSaveFeatures");
     }
   });
 </script>

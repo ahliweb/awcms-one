@@ -45,6 +45,7 @@ export const POST = defineTenantRoute<KeyedInput>({
     if ("response" in key) return key.response;
     return readValidatedBody(request, () => validateKeyedInput(key.key));
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

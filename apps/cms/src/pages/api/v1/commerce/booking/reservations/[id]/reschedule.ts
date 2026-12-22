@@ -79,6 +79,7 @@ export const POST = defineTenantRoute<Prepared>({
     if (body instanceof Response) return body;
     return { body, idempotencyKey: key.key };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

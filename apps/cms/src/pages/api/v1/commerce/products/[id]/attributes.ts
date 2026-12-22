@@ -91,6 +91,7 @@ export const PUT = defineTenantRoute({
     }
     return { attributes: record.attributes };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;

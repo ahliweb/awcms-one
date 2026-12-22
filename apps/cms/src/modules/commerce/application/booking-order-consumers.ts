@@ -37,6 +37,13 @@
  * money, and that is a later issue. The adapter never auto-cancels an order that
  * holds money and never auto-refunds; the attention flag is the work queue.
  *
+ * ## Lock order
+ *
+ * Every handler locks the order row right after it found the link, before it
+ * calls Booking: the same order (order, then reservation, then link) as a staff
+ * or customer cancel. The attention event is keyed on the order, so the lock is
+ * also what keeps two such events in the order of their sequences.
+ *
  * ## Who Booking sees (G3)
  *
  * A call into the port passes the tenant's service-account user; with none
@@ -54,7 +61,10 @@ import {
   cancelUnpaidOrderForBooking,
   expireOrderBySystem
 } from "./order-directory";
-import { orderHoldsSettledMoney } from "./payment-allocation-directory";
+import {
+  lockOrderForSettlement,
+  orderHoldsSettledMoney
+} from "./payment-allocation-directory";
 
 type LinkRef = {
   id: string;
@@ -149,6 +159,7 @@ export async function confirmReservationForPaidOrder(
 ): Promise<ConfirmOutcome> {
   const link = await activeLinkForOrder(tx, tenantId, orderId);
   if (!link) return "not_a_booking_order";
+  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const by = "commerce.booking_order_paid_confirmer";
   const status = await readBookingReservationStatus(
@@ -226,6 +237,7 @@ export async function closeOrderForEndedReservation(
 ): Promise<CancellerOutcome> {
   const link = await activeLinkForReservation(tx, tenantId, reservationId);
   if (!link) return "not_a_booking_order";
+  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const by =
     how === "expired"
@@ -287,6 +299,7 @@ export async function releaseHoldForClosedOrder(
 ): Promise<ReleaseOutcome> {
   const link = await activeLinkForOrder(tx, tenantId, orderId);
   if (!link) return "not_a_booking_order";
+  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const status = await readBookingReservationStatus(
     tx,
@@ -353,6 +366,7 @@ export async function flagPaymentOnDeadReservation(
 ): Promise<LatePaymentOutcome> {
   const link = await activeLinkForOrder(tx, tenantId, orderId);
   if (!link) return "not_a_booking_order";
+  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const status = await readBookingReservationStatus(
     tx,

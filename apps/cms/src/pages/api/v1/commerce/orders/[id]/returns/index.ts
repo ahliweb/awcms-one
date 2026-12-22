@@ -79,6 +79,7 @@ export const POST = defineTenantRoute<CreateReturnInput>({
       validateCreateReturnInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_RETURNS_ACTIVITY_CODE,

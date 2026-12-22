@@ -38,6 +38,8 @@ const INSTALL = "installEmailRecipientRingFromEnv";
 /** The composition roots that may import the env file (outside tests). */
 const COMPOSITION_ROOTS: readonly string[] = [
   "src/middleware.ts",
+  // awcms-one: a campaign enqueues e-mail as the worker.
+  "scripts/commerce-campaigns-dispatch.ts",
   "scripts/crm-follow-up-dispatch.ts",
   "scripts/domain-events-dispatch-email.ts",
   "scripts/omnichannel-inbox-sla.ts",

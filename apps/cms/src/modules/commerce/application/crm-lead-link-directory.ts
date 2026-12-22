@@ -287,11 +287,16 @@ export async function linkLeadToCustomer(
   const state = await port.readLeadState(tx, tenantId, input.leadId);
   if (!state) return { kind: "lead_not_found" };
 
+  // Locked because the conversion event is keyed on the customer: two leads
+  // confirmed as one customer, or a conversion and a registration, must commit
+  // in the order of their event sequences. The customer comes before the order
+  // lock in `verifyEvidence`, as in the subject erasure.
   const customers = (await tx`
     SELECT id, erased_at
     FROM awcms_commerce_customers
     WHERE tenant_id = ${tenantId} AND id = ${input.customerId}
       AND deleted_at IS NULL
+    FOR NO KEY UPDATE
   `) as CustomerRow[];
   const customer = customers[0];
   if (!customer) return { kind: "customer_not_found" };

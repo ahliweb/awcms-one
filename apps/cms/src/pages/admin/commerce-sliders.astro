@@ -66,6 +66,17 @@ const showActions = canUpdate || canDelete;
   title={t("Home sliders")}
   description={t("The home-page banner deck: image, link, and display order.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the slider. Check the media object id is a live, verified image."
+    )}
+    data-msg-save-failed={t("Could not save the slider. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t("Could not delete the slider. Please try again.")}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="sliders" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="sliders-denied">
@@ -292,6 +303,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -320,7 +332,7 @@ const showActions = canUpdate || canDelete;
           sortOrder: integerValue("slider-sortOrder", 0),
           isActive: checkboxChecked("slider-isActive", true)
         }),
-      "Could not create the slider. Check the media object id is a live, verified image."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -351,8 +363,8 @@ const showActions = canUpdate || canDelete;
           sortOrder,
           isActive
         }),
-      "Could not save the slider. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -366,8 +378,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/sliders/${id}`),
-      "Could not delete the slider. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

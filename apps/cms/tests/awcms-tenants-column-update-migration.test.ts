@@ -14,6 +14,7 @@ import { join } from "node:path";
 import {
   GLOBAL_TABLE_APP_COLUMN_UPDATE_GRANTS,
   GLOBAL_TABLE_FORBIDDEN_PRIVILEGES,
+  TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS,
   centralPrivilegeOwners,
   defaultRuntimeRoleGrantsPolicy
 } from "../scripts/security-readiness";
@@ -132,8 +133,13 @@ describe("sql/1001 awcms_tenants column-level UPDATE (Issue #1996)", () => {
 
   test("the matrix is a central privilege owner and the default policy carries it", () => {
     expect(centralPrivilegeOwners().has("awcms_tenants")).toBe(true);
-    expect(defaultRuntimeRoleGrantsPolicy().columnUpdateGrants).toEqual(
-      GLOBAL_TABLE_APP_COLUMN_UPDATE_GRANTS
+    // awcms-one: the narrowed tenant tables of `commerce` stand beside them.
+    expect(defaultRuntimeRoleGrantsPolicy().columnUpdateGrants).toEqual({
+      ...TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS,
+      ...GLOBAL_TABLE_APP_COLUMN_UPDATE_GRANTS
+    });
+    expect(TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS).not.toHaveProperty(
+      "awcms_tenants"
     );
     // DELETE stays forbidden at table level (sql/021) and is not listed twice.
     expect(GLOBAL_TABLE_FORBIDDEN_PRIVILEGES.awcms_tenants).toEqual(["DELETE"]);

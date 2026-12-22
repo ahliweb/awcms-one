@@ -76,6 +76,7 @@ export const PATCH = defineTenantRoute({
     }
     return input;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const customerId = params.id;

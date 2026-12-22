@@ -69,6 +69,19 @@ const showActions = canUpdate || canDelete;
   title={t("Vouchers")}
   description={t("Discount codes: percentage, nominal, or free shipping.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the voucher. Check the code is unique and the window is valid."
+    )}
+    data-msg-save-failed={t("Could not save the voucher. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the voucher. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="vouchers" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="vouchers-denied">
@@ -332,6 +345,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -364,7 +378,7 @@ const showActions = canUpdate || canDelete;
           startsAt: localDateTimeToInstant("voucher-startsAt"),
           endsAt: localDateTimeToInstant("voucher-endsAt")
         }),
-      "Could not create the voucher. Check the code is unique and the window is valid."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -387,8 +401,8 @@ const showActions = canUpdate || canDelete;
       actionError,
       () =>
         sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, { value, status }),
-      "Could not save the voucher. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -402,8 +416,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/vouchers/${id}`),
-      "Could not delete the voucher. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

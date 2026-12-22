@@ -34,6 +34,7 @@ export const POST = defineTenantRoute<LoadAccountInput>({
       validateLoadAccountInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_STORED_VALUE_ACTIVITY_CODE,

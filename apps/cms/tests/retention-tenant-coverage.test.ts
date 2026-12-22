@@ -68,6 +68,10 @@ describe("fetchRetentionTenants", () => {
 const SHARED_HELPER_JOBS = [
   "scripts/audit-log-purge.ts",
   "scripts/comments-retention.ts",
+  "scripts/commerce-customer-auth-purge.ts",
+  "scripts/commerce-customer-push-maintenance.ts",
+  "scripts/commerce-shipping-rates-purge.ts",
+  "scripts/commerce-whatsapp-purge.ts",
   "scripts/email-queue-purge.ts",
   "scripts/form-draft-purge.ts",
   "scripts/object-queue-purge.ts",

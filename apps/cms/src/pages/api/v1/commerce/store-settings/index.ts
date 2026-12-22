@@ -187,6 +187,7 @@ export const PUT = defineTenantRoute({
       checkinRequiresSettlement: rawCheckIn
     };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, tokenHash, now }) => {
     // Checked BEFORE any write: a returned 4xx after a write would commit it.
@@ -291,6 +292,7 @@ export const PUT = defineTenantRoute({
  */
 export const DELETE = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, locals }) => {
     await resetStoreSettings(

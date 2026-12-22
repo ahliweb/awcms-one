@@ -50,12 +50,10 @@ const NOT_TAKEN: Reviewed[] = [
   {
     entryPoints: ["commerce:campaigns:dispatch"],
     needs: [
-      "awcms_channel_account_health INSERT",
-      "awcms_channel_account_health UPDATE",
-      "awcms_channel_accounts UPDATE"
+      "awcms_channel_accounts SELECT in publish-authorization-directory.ts#isBotPublishAuthorized"
     ],
     reason:
-      "social publishing alone reports a rejected credential; a campaign only looks up its sender"
+      "asked for a Telegram channel that borrows its bot's token; a campaign looks up a WhatsApp sender"
   },
   {
     entryPoints: ["commerce:campaigns:dispatch"],
@@ -148,7 +146,6 @@ const COLUMN_READS: Reviewed[] = [
     entryPoints: ["commerce:campaigns:dispatch"],
     needs: [
       "awcms_channel_account_capabilities SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
-      "awcms_channel_account_health SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
       "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
       "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#loadSenderAccount",
       "awcms_channel_provider_connections SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
@@ -249,7 +246,7 @@ function commands(): EntryPoint[] {
 
 /** A consumer loads its implementation inside `handle`, by relative path. */
 function consumers(scan: PrivilegeScan): EntryPoint[] {
-  const declaredIn = ["module.ts", "application/booking-adapter-consumers.ts"];
+  const declaredIn = ["module.ts", "booking-adapter-consumers.ts"];
 
   return (commerceModule.domainEventConsumers ?? []).map(
     ({ name, handle }) => ({

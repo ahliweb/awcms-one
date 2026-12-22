@@ -3,8 +3,8 @@
  * (Issue #107). Internal worker entrypoint, not exposed over HTTP, run on a
  * schedule (`module.ts`'s `jobs` descriptor).
  *
- * Deletes every EXPIRED `awcms_commerce_shipping_rates` row, per active
- * tenant, bounded per tick — the same shape `commerce-orders-expire.ts`
+ * Deletes every EXPIRED `awcms_commerce_shipping_rates` row, per tenant
+ * whatever its status (upstream issue #1939), bounded per tick — the same shape `commerce-orders-expire.ts`
  * already follows for this module's other scheduled job. No external
  * provider call: a pure DELETE, safe in any deployment profile.
  */
@@ -18,7 +18,7 @@ import {
   writeJobTelemetry,
   parseJobCliArgs
 } from "../src/lib/jobs/job-runner";
-import { fetchActiveTenants } from "../src/lib/jobs/batching";
+import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeExpiredShippingRatesForTenant } from "../src/modules/commerce/application/shipping-rate-directory";
 
 async function main() {
@@ -30,9 +30,9 @@ async function main() {
       {
         name: "commerce:shipping-rates:purge",
         description:
-          "Deletes every expired awcms_commerce_shipping_rates row across all active tenants.",
+          "Deletes every expired awcms_commerce_shipping_rates row across all tenants.",
         handler: async (ctx) => {
-          const tenants = await fetchActiveTenants(sql);
+          const tenants = await fetchRetentionTenants(sql);
 
           if (ctx.dryRun) {
             return {

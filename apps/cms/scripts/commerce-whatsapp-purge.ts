@@ -3,7 +3,7 @@
  * #108). Internal worker entrypoint, not exposed over HTTP, run on a
  * schedule (`module.ts`'s `jobs` descriptor).
  *
- * For every active tenant, deletes terminal (`sent`/`failed`)
+ * For every tenant, whatever its status (upstream issue #1939), deletes terminal (`sent`/`failed`)
  * `awcms_commerce_whatsapp_messages` rows and
  * `awcms_commerce_whatsapp_delivery_attempts` rows past their own retention
  * window (`application/whatsapp-queue-purge.ts`). Same job-runner shape
@@ -20,7 +20,7 @@ import {
   runJob,
   writeJobTelemetry
 } from "../src/lib/jobs/job-runner";
-import { fetchActiveTenants } from "../src/lib/jobs/batching";
+import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeWhatsappQueue } from "../src/modules/commerce/application/whatsapp-queue-purge";
 
 async function main() {
@@ -32,9 +32,9 @@ async function main() {
       {
         name: "commerce:whatsapp:purge",
         description:
-          "Deletes terminal (sent/failed) WhatsApp outbox messages and delivery attempts past their retention window, in every active tenant.",
+          "Deletes terminal (sent/failed) WhatsApp outbox messages and delivery attempts past their retention window, in every tenant.",
         handler: async (ctx) => {
-          const tenants = await fetchActiveTenants(sql);
+          const tenants = await fetchRetentionTenants(sql);
 
           if (ctx.dryRun) {
             return {

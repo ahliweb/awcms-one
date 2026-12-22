@@ -21,8 +21,20 @@ import { stripComments } from "../scripts/lib/source-text";
 
 const ROOT = "src/pages/admin";
 const DEFAULT_BUDGET = 12;
-/** Files allowed MORE than the default, with the reason. Empty today. */
-const PER_FILE_BUDGET: Record<string, number> = {};
+/**
+ * Files allowed MORE than the default, with the reason. The number is exact:
+ * a screen that asks less must lower it, so the room cannot fill up again.
+ */
+const PER_FILE_BUDGET: Record<string, number> = {
+  // One screen, eleven independent report families, each with its own read and
+  // export key. An export key is asked only when the read key was granted, and
+  // no two keys can stand in for each other.
+  "src/pages/admin/commerce-reports.astro": 19,
+  // The expense list, its postings, reversals, receipts and categories on one
+  // screen; each button has its own key. Nothing is asked while the feature is
+  // off, and the register question only while that feature is on.
+  "src/pages/admin/commerce-expenses.astro": 13
+};
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -58,9 +70,21 @@ describe("admin pages: can() call budget", () => {
     expect(over).toEqual([]);
   });
 
+  test("a page with its own budget uses all of it and more than the default", () => {
+    for (const [file, budget] of Object.entries(PER_FILE_BUDGET)) {
+      expect({
+        file,
+        calls: countCanCalls(readFileSync(file, "utf8"))
+      }).toEqual({ file, calls: budget });
+      expect(budget).toBeGreaterThan(DEFAULT_BUDGET);
+    }
+  });
+
   test("the default budget is tight: some page uses all of it", () => {
     const max = Math.max(
-      ...walk(ROOT).map((f) => countCanCalls(readFileSync(f, "utf8")))
+      ...walk(ROOT)
+        .filter((f) => !(f in PER_FILE_BUDGET))
+        .map((f) => countCanCalls(readFileSync(f, "utf8")))
     );
     expect(max).toBe(DEFAULT_BUDGET);
   });

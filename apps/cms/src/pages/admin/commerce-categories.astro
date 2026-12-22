@@ -89,6 +89,26 @@ const showActions = canUpdate || canDelete;
     "The tenant's category tree: create, edit, soft delete and restore."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the category. Check the slug is unique and try again."
+    )}
+    data-msg-save-failed={t("Could not save the category. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the category. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+    data-msg-restore-conflict={t(
+      "Cannot restore: another category already uses this slug."
+    )}
+    data-msg-restore-failed={t(
+      "Could not restore the category. Please try again."
+    )}
+    data-msg-restoring={t("Restoring…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="categories-denied">
       {t("You do not have permission to view categories.")}
@@ -333,6 +353,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -356,7 +377,7 @@ const showActions = canUpdate || canDelete;
           parentId: field(data, "parentId") || null,
           icon: field(data, "icon") || null
         }),
-      "Could not create the category. Check the slug is unique and try again."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -381,8 +402,8 @@ const showActions = canUpdate || canDelete;
           name: nameInput?.value.trim() ?? "",
           slug: slugInput?.value.trim() ?? ""
         }),
-      "Could not save the category. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -396,8 +417,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/categories/${id}`),
-      "Could not delete the category. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 
@@ -411,9 +432,9 @@ const showActions = canUpdate || canDelete;
       () => sendJson("POST", `/api/v1/commerce/categories/${id}/restore`),
       (errorCode) =>
         errorCode === "CATEGORY_SLUG_ALREADY_EXISTS"
-          ? "Cannot restore: another category already uses this slug."
-          : "Could not restore the category. Please try again.",
-      "Restoring…"
+          ? screenText("msgRestoreConflict")
+          : screenText("msgRestoreFailed"),
+      screenText("msgRestoring")
     );
   });
 </script>

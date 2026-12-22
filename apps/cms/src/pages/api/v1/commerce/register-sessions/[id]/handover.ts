@@ -50,6 +50,7 @@ export const POST = defineTenantRoute<HandoverInput>({
       validateHandoverInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

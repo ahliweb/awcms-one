@@ -17,6 +17,7 @@ import { COMMERCE_STORED_VALUE_ACTIVITY_CODE } from "../../../../../modules/comm
 
 export const POST = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_STORED_VALUE_ACTIVITY_CODE,

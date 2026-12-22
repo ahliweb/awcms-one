@@ -118,6 +118,31 @@ const pendingCommissionTotal = commissions
     "Affiliate enrolments and their commission ledger for this store."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-suspend-failed={t(
+      "Could not suspend the affiliate. Please try again."
+    )}
+    data-msg-suspending={t("Suspending…")}
+    data-msg-activate-failed={t(
+      "Could not activate the affiliate. Please try again."
+    )}
+    data-msg-activating={t("Activating…")}
+    data-msg-rate-failed={t(
+      "Could not update the commission rate. Please try again."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-approve-failed={t(
+      "Could not approve the commission. Please try again."
+    )}
+    data-msg-approving={t("Approving…")}
+    data-msg-pay-failed={t(
+      "Could not mark the commission paid. Please try again."
+    )}
+    data-msg-void-failed={t("Could not void the commission. Please try again.")}
+    data-msg-voiding={t("Voiding…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="affiliates-denied">
       {t("You do not have permission to view affiliates.")}
@@ -451,6 +476,7 @@ const pendingCommissionTotal = commissions
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
@@ -514,14 +540,14 @@ const pendingCommissionTotal = commissions
   patchAffiliate(
     ".affiliate-suspend-btn",
     () => ({ status: "suspended" }),
-    "Could not suspend the affiliate. Please try again.",
-    "Suspending…"
+    screenText("msgSuspendFailed"),
+    screenText("msgSuspending")
   );
   patchAffiliate(
     ".affiliate-activate-btn",
     () => ({ status: "active" }),
-    "Could not activate the affiliate. Please try again.",
-    "Activating…"
+    screenText("msgActivateFailed"),
+    screenText("msgActivating")
   );
   patchAffiliate(
     ".affiliate-rate-btn",
@@ -532,27 +558,27 @@ const pendingCommissionTotal = commissions
       const rate = input?.value.trim();
       return rate ? { commissionRate: rate } : null;
     },
-    "Could not update the commission rate. Please try again.",
-    "Saving…"
+    screenText("msgRateFailed"),
+    screenText("msgSaving")
   );
 
   commissionTransition(
     ".commission-approve-btn",
     "approve",
-    "Could not approve the commission. Please try again.",
-    "Approving…"
+    screenText("msgApproveFailed"),
+    screenText("msgApproving")
   );
   commissionTransition(
     ".commission-pay-btn",
     "pay",
-    "Could not mark the commission paid. Please try again.",
-    "Saving…"
+    screenText("msgPayFailed"),
+    screenText("msgSaving")
   );
   commissionTransition(
     ".commission-void-btn",
     "void",
-    "Could not void the commission. Please try again.",
-    "Voiding…"
+    screenText("msgVoidFailed"),
+    screenText("msgVoiding")
   );
 
   document

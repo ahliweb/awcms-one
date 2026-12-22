@@ -70,6 +70,7 @@ export const PATCH = defineTenantRoute<UpdateCampaignInput>({
     }
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

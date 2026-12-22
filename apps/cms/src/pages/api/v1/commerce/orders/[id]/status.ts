@@ -52,6 +52,7 @@ export const PATCH = defineTenantRoute({
       typeof record.note === "string" ? record.note.trim().slice(0, 500) : null;
     return { status: record.status as OrderStatus, note: note || null };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const orderId = params.id;

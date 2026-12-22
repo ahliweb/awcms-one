@@ -18,6 +18,7 @@ const UPDATE_GUARD = {
 
 export const POST = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params }) => {
     const entitlementId = params.id;
