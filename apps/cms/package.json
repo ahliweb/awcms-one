@@ -52,6 +52,7 @@
     "start": "bun ./dist/standalone-entry.mjs",
     "db:migrate": "bun scripts/db-migrate.ts",
     "db:commerce:renumber": "bun scripts/commerce-migrations-renumber.ts",
+    "db:adopted-migrations:rename": "bun scripts/adopted-migrations-rename.ts",
     "ops:restore-drill": "bun scripts/restore-drill.ts",
     "domain-events:deliveries:purge": "bun scripts/domain-event-deliveries-purge.ts",
     "domain-events:events:purge": "bun scripts/domain-event-events-purge.ts",
