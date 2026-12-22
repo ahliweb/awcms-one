@@ -331,6 +331,44 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
     "The tenant's product catalog: filters, full create/edit, images, variants, status, soft delete and restore."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-advanced-invalid-or-blank={t(
+      "Advanced fields must be valid JSON (an object), or left blank."
+    )}
+    data-msg-create-failed={t(
+      "Could not create the product. Check the required fields and try again."
+    )}
+    data-msg-delete-failed={t(
+      "Could not delete the product. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+    data-msg-restore-conflict={t(
+      "Cannot restore: another product already uses this slug or SKU."
+    )}
+    data-msg-restore-failed={t(
+      "Could not restore the product. Please try again."
+    )}
+    data-msg-restoring={t("Restoring…")}
+    data-msg-advanced-invalid={t(
+      "Advanced fields must be valid JSON (an object)."
+    )}
+    data-msg-save-failed={t("Could not save the product. Please try again.")}
+    data-msg-image-add-failed={t(
+      "Could not add the image. Make sure a media object is selected."
+    )}
+    data-msg-image-remove-failed={t(
+      "Could not remove the image. Please try again."
+    )}
+    data-msg-removing={t("Removing…")}
+    data-msg-variant-add-failed={t(
+      "Could not add the variant. Please try again."
+    )}
+    data-msg-variant-remove-failed={t(
+      "Could not remove the variant. Please try again."
+    )}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="commerce-denied">
       {t("You do not have permission to view products.")}
@@ -1464,6 +1502,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 </style>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -1524,9 +1563,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   onSubmit("product-create-form", async ({ form, data, submit }) => {
     const advanced = parseAdvancedFields(field(data, "advancedFields"));
     if (advanced === null) {
-      createError.show(
-        "Advanced fields must be valid JSON (an object), or left blank."
-      );
+      createError.show(screenText("msgAdvancedInvalidOrBlank"));
       return;
     }
     const bundle = bundleBody(form, data);
@@ -1557,7 +1594,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           ...advanced,
           ...bundle
         }),
-      "Could not create the product. Check the required fields and try again."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -1573,8 +1610,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/products/${id}`),
-      "Could not delete the product. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 
@@ -1589,9 +1626,9 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       (errorCode) =>
         errorCode === "PRODUCT_SLUG_ALREADY_EXISTS" ||
         errorCode === "PRODUCT_SKU_ALREADY_EXISTS"
-          ? "Cannot restore: another product already uses this slug or SKU."
-          : "Could not restore the product. Please try again.",
-      "Restoring…"
+          ? screenText("msgRestoreConflict")
+          : screenText("msgRestoreFailed"),
+      screenText("msgRestoring")
     );
   });
 
@@ -1602,7 +1639,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 
     const advanced = parseAdvancedFields(field(data, "advancedFields"));
     if (advanced === null) {
-      rowError.show("Advanced fields must be valid JSON (an object).");
+      rowError.show(screenText("msgAdvancedInvalid"));
       return;
     }
     const bundle = bundleBody(form, data);
@@ -1633,7 +1670,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           ...advanced,
           ...bundle
         }),
-      "Could not save the product. Please try again."
+      screenText("msgSaveFailed")
     );
   });
 
@@ -1650,7 +1687,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           altText: field(data, "altText") || null,
           sortOrder: Number(field(data, "sortOrder") || "0")
         }),
-      "Could not add the image. Make sure a media object is selected."
+      screenText("msgImageAddFailed")
     );
   });
 
@@ -1667,8 +1704,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           "DELETE",
           `/api/v1/commerce/products/${productId}/images/${imageId}`
         ),
-      "Could not remove the image. Please try again.",
-      "Removing…"
+      screenText("msgImageRemoveFailed"),
+      screenText("msgRemoving")
     );
   });
 
@@ -1687,7 +1724,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           price: field(data, "price") || null,
           stock: Number(field(data, "stock") || "0")
         }),
-      "Could not add the variant. Please try again."
+      screenText("msgVariantAddFailed")
     );
   });
 
@@ -1704,8 +1741,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           "DELETE",
           `/api/v1/commerce/products/${productId}/variants/${variantId}`
         ),
-      "Could not remove the variant. Please try again.",
-      "Removing…"
+      screenText("msgVariantRemoveFailed"),
+      screenText("msgRemoving")
     );
   });
 

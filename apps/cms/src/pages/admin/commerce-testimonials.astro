@@ -64,6 +64,21 @@ const showActions = canUpdate || canDelete;
   title={t("Testimonials")}
   description={t("Customer quotes shown on the storefront's testimonial wall.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the testimonial. Please try again."
+    )}
+    data-msg-save-failed={t(
+      "Could not save the testimonial. Please try again."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the testimonial. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="testimonials" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="testimonials-denied">
@@ -323,6 +338,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -351,7 +367,7 @@ const showActions = canUpdate || canDelete;
           sortOrder: integerValue("testimonial-sortOrder", 0),
           isActive: checkboxChecked("testimonial-isActive", true)
         }),
-      "Could not create the testimonial. Please try again."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -389,8 +405,8 @@ const showActions = canUpdate || canDelete;
           rating,
           isActive
         }),
-      "Could not save the testimonial. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -404,8 +420,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/testimonials/${id}`),
-      "Could not delete the testimonial. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

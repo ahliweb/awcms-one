@@ -62,6 +62,18 @@ const showActions = canUpdate || canDelete;
     "Product reviews left by customers after a completed order — moderate before they publish."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-publish-failed={t(
+      "Could not publish the review. Please try again."
+    )}
+    data-msg-publishing={t("Publishing…")}
+    data-msg-reject-failed={t("Could not reject the review. Please try again.")}
+    data-msg-rejecting={t("Rejecting…")}
+    data-msg-delete-failed={t("Could not delete the review. Please try again.")}
+    data-msg-deleting={t("Deleting…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="reviews-denied">
       {t("You do not have permission to view reviews.")}
@@ -186,6 +198,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
@@ -207,8 +220,8 @@ const showActions = canUpdate || canDelete;
         sendJson("PATCH", `/api/v1/commerce/reviews/${id}`, {
           status: "published"
         }),
-      "Could not publish the review. Please try again.",
-      "Publishing…"
+      screenText("msgPublishFailed"),
+      screenText("msgPublishing")
     );
   });
 
@@ -223,8 +236,8 @@ const showActions = canUpdate || canDelete;
         sendJson("PATCH", `/api/v1/commerce/reviews/${id}`, {
           status: "rejected"
         }),
-      "Could not reject the review. Please try again.",
-      "Rejecting…"
+      screenText("msgRejectFailed"),
+      screenText("msgRejecting")
     );
   });
 
@@ -238,8 +251,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/reviews/${id}`),
-      "Could not delete the review. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

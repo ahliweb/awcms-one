@@ -5569,8 +5569,6 @@ msgstr ""
 msgid "Couriers to quote"
 msgstr ""
 
-msgid "Hold Ctrl/Cmd (or Shift) to select more than one courier."
-msgstr ""
 
 msgid "Payment gateway (Midtrans)"
 msgstr ""
@@ -19308,4 +19306,250 @@ msgid "Two stages have the same key."
 msgstr ""
 
 msgid "Your access is limited to part of the business, so you cannot create a pipeline for the whole tenant."
+msgstr ""
+
+msgid "A manual adjustment cannot take the balance below zero."
+msgstr ""
+
+msgid "Advanced fields must be valid JSON (an object), or left blank."
+msgstr ""
+
+msgid "Advanced fields must be valid JSON (an object)."
+msgstr ""
+
+msgid "Advanced settings must be valid JSON."
+msgstr ""
+
+msgid "Another popup is already active — deactivate it first."
+msgstr ""
+
+msgid "Approving…"
+msgstr ""
+
+msgid "Cancelling…"
+msgstr ""
+
+msgid "Cannot restore: another category already uses this slug."
+msgstr ""
+
+msgid "Cannot restore: another product already uses this slug or SKU."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Copy this now — it will not be shown again: {url}"
+msgstr ""
+
+msgid "Could not activate the affiliate. Please try again."
+msgstr ""
+
+msgid "Could not activate the program version. Please try again."
+msgstr ""
+
+msgid "Could not add the image. Make sure a media object is selected."
+msgstr ""
+
+msgid "Could not add the product to this sale. Check the sale price and quota."
+msgstr ""
+
+msgid "Could not add the variant. Please try again."
+msgstr ""
+
+msgid "Could not approve the commission. Please try again."
+msgstr ""
+
+msgid "Could not cancel the campaign. Please try again."
+msgstr ""
+
+msgid "Could not check the payment-gateway status for this order."
+msgstr ""
+
+msgid "Could not create the campaign. Please try again."
+msgstr ""
+
+msgid "Could not create the category. Check the slug is unique and try again."
+msgstr ""
+
+msgid "Could not create the flash sale. Check the slug is unique and the window is valid."
+msgstr ""
+
+msgid "Could not create the popup. Please try again."
+msgstr ""
+
+msgid "Could not create the product. Check the required fields and try again."
+msgstr ""
+
+msgid "Could not create the program version. Check the values and try again."
+msgstr ""
+
+msgid "Could not create the slider. Check the media object id is a live, verified image."
+msgstr ""
+
+msgid "Could not create the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not create the voucher. Check the code is unique and the window is valid."
+msgstr ""
+
+msgid "Could not create the webhook endpoint. Try again."
+msgstr ""
+
+msgid "Could not delete the category. Please try again."
+msgstr ""
+
+msgid "Could not delete the flash sale. Please try again."
+msgstr ""
+
+msgid "Could not delete the popup. Please try again."
+msgstr ""
+
+msgid "Could not delete the product. Please try again."
+msgstr ""
+
+msgid "Could not delete the review. Please try again."
+msgstr ""
+
+msgid "Could not delete the slider. Please try again."
+msgstr ""
+
+msgid "Could not delete the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not delete the voucher. Please try again."
+msgstr ""
+
+msgid "Could not export the customer's data. Please try again."
+msgstr ""
+
+msgid "Could not generate the export. Please try again."
+msgstr ""
+
+msgid "Could not load payment-gateway status."
+msgstr ""
+
+msgid "Could not mark the commission paid. Please try again."
+msgstr ""
+
+msgid "Could not preview the audience."
+msgstr ""
+
+msgid "Could not publish the review. Please try again."
+msgstr ""
+
+msgid "Could not record the adjustment. Please try again."
+msgstr ""
+
+msgid "Could not redeem the points. Please try again."
+msgstr ""
+
+msgid "Could not reject the review. Please try again."
+msgstr ""
+
+msgid "Could not remove the image. Please try again."
+msgstr ""
+
+msgid "Could not remove the point value. Please try again."
+msgstr ""
+
+msgid "Could not remove the variant. Please try again."
+msgstr ""
+
+msgid "Could not request the erasure. Please try again."
+msgstr ""
+
+msgid "Could not restore the category. Please try again."
+msgstr ""
+
+msgid "Could not restore the product. Please try again."
+msgstr ""
+
+msgid "Could not retire the program version. Please try again."
+msgstr ""
+
+msgid "Could not revoke that webhook endpoint. Please try again."
+msgstr ""
+
+msgid "Could not run the balance check. Please try again."
+msgstr ""
+
+msgid "Could not save features. Try again."
+msgstr ""
+
+msgid "Could not save store settings. Check the advanced JSON shape and try again."
+msgstr ""
+
+msgid "Could not save the campaign. Please try again."
+msgstr ""
+
+msgid "Could not save the flash sale. Please try again."
+msgstr ""
+
+msgid "Could not save the point value. Check the values and try again."
+msgstr ""
+
+msgid "Could not save the popup. Please try again."
+msgstr ""
+
+msgid "Could not save the product. Please try again."
+msgstr ""
+
+msgid "Could not save the slider. Please try again."
+msgstr ""
+
+msgid "Could not save the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not save the voucher. Please try again."
+msgstr ""
+
+msgid "Could not send the campaign. Please try again."
+msgstr ""
+
+msgid "Could not send the reply. Please try again."
+msgstr ""
+
+msgid "Could not suspend the affiliate. Please try again."
+msgstr ""
+
+msgid "Could not update the commission rate. Please try again."
+msgstr ""
+
+msgid "Could not update the conversation status."
+msgstr ""
+
+msgid "Could not update the customer. Please try again."
+msgstr ""
+
+msgid "Could not update the order status. Check the transition is legal from the order's current status."
+msgstr ""
+
+msgid "Could not void the commission. Please try again."
+msgstr ""
+
+msgid "Creating…"
+msgstr ""
+
+msgid "Exporting…"
+msgstr ""
+
+msgid "Publishing…"
+msgstr ""
+
+msgid "Rejecting…"
+msgstr ""
+
+msgid "Removing…"
+msgstr ""
+
+msgid "Restoring…"
+msgstr ""
+
+msgid "Suspending…"
+msgstr ""
+
+msgid "Voiding…"
+msgstr ""
+
+msgid "{count} recipient(s)"
 msgstr ""

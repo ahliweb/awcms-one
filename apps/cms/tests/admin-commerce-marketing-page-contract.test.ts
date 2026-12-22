@@ -277,7 +277,9 @@ describe("commerce marketing screens (Issue #26)", () => {
     // `domain/store-settings-validation.ts`'s `shipping.courier` shape.
     expect(page).toContain('id="cr-enabled"');
     expect(page).toContain('id="cr-search"');
-    expect(page).toContain('id="cr-couriers"');
+    // Checkboxes, not a multi-select (admin UX rule 4).
+    expect(page).toContain('idPrefix="cr-couriers"');
+    expect(page).toContain('#cr-couriers-list input[name="couriers"]:checked');
 
     // The client script calls the OWNER-only search endpoint by its real
     // path, never a hand-typed one that could silently drift from the

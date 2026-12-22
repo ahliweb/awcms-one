@@ -124,6 +124,24 @@ const selectedSegmentName =
     "Consent-gated mass e-mail/WhatsApp campaigns to your customers."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the campaign. Please try again."
+    )}
+    data-msg-creating={t("Creating…")}
+    data-msg-save-failed={t("Could not save the campaign. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-recipient-count={t("{count} recipient(s)")}
+    data-msg-preview-failed={t("Could not preview the audience.")}
+    data-msg-send-failed={t("Could not send the campaign. Please try again.")}
+    data-msg-sending={t("Sending…")}
+    data-msg-cancel-failed={t(
+      "Could not cancel the campaign. Please try again."
+    )}
+    data-msg-cancelling={t("Cancelling…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="campaigns-denied">
       {t("You do not have permission to view campaigns.")}
@@ -448,6 +466,7 @@ const selectedSegmentName =
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -487,8 +506,8 @@ const selectedSegmentName =
           audience: { levels, hasAccount: null, lastOrderSince: null },
           ...(segmentId.length > 0 ? { segmentId } : {})
         }),
-      "Could not create the campaign. Please try again.",
-      "Creating…"
+      screenText("msgCreateFailed"),
+      screenText("msgCreating")
     );
   });
 
@@ -505,8 +524,8 @@ const selectedSegmentName =
           subject: subjectRaw.length > 0 ? subjectRaw : null,
           body: field(data, "body")
         }),
-      "Could not save the campaign. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -527,7 +546,10 @@ const selectedSegmentName =
         // A segment campaign under five is withheld, not printed as a number.
         result.textContent = response.data?.suppressed
           ? (labels.labelSuppressed ?? "")
-          : `${response.data?.recipientCount ?? 0} recipient(s)`;
+          : screenText("msgRecipientCount").replace(
+              "{count}",
+              String(response.data?.recipientCount ?? 0)
+            );
       } else if (response.errorCode === "SEGMENT_EVALUATION_BUSY") {
         result.textContent = labels.labelBusy ?? "";
       } else if (response.errorCode === "SEGMENT_TOO_EXPENSIVE") {
@@ -537,7 +559,7 @@ const selectedSegmentName =
       } else if (response.errorCode === "ACCESS_DENIED") {
         result.textContent = labels.labelDenied ?? "";
       } else {
-        result.textContent = "Could not preview the audience.";
+        result.textContent = screenText("msgPreviewFailed");
       }
     }
   });
@@ -555,8 +577,8 @@ const selectedSegmentName =
         sendJson("POST", `/api/v1/commerce/campaigns/${id}/send`, undefined, {
           "Idempotency-Key": crypto.randomUUID()
         }),
-      "Could not send the campaign. Please try again.",
-      "Sending…"
+      screenText("msgSendFailed"),
+      screenText("msgSending")
     );
   });
 
@@ -573,8 +595,8 @@ const selectedSegmentName =
         sendJson("POST", `/api/v1/commerce/campaigns/${id}/cancel`, undefined, {
           "Idempotency-Key": crypto.randomUUID()
         }),
-      "Could not cancel the campaign. Please try again.",
-      "Cancelling…"
+      screenText("msgCancelFailed"),
+      screenText("msgCancelling")
     );
   });
 </script>

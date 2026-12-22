@@ -5545,8 +5545,6 @@ msgstr "Ketik untuk mencari, lalu pilih salah satu saran untuk mengisi id-nya."
 msgid "Couriers to quote"
 msgstr "Kurir yang di-quote"
 
-msgid "Hold Ctrl/Cmd (or Shift) to select more than one courier."
-msgstr "Tahan Ctrl/Cmd (atau Shift) untuk memilih lebih dari satu kurir."
 
 msgid "Payment gateway (Midtrans)"
 msgstr "Gerbang pembayaran (Midtrans)"
@@ -19208,3 +19206,249 @@ msgstr "Dua tahap memakai kunci yang sama."
 
 msgid "Your access is limited to part of the business, so you cannot create a pipeline for the whole tenant."
 msgstr "Akses Anda terbatas pada sebagian bisnis, sehingga Anda tidak dapat membuat pipeline untuk seluruh tenant."
+
+msgid "A manual adjustment cannot take the balance below zero."
+msgstr "Penyesuaian manual tidak boleh membuat saldo di bawah nol."
+
+msgid "Advanced fields must be valid JSON (an object), or left blank."
+msgstr "Kolom lanjutan harus berupa JSON yang valid (sebuah objek), atau dikosongkan."
+
+msgid "Advanced fields must be valid JSON (an object)."
+msgstr "Kolom lanjutan harus berupa JSON yang valid (sebuah objek)."
+
+msgid "Advanced settings must be valid JSON."
+msgstr "Pengaturan lanjutan harus berupa JSON yang valid."
+
+msgid "Another popup is already active — deactivate it first."
+msgstr "Popup lain sedang aktif — nonaktifkan popup itu dulu."
+
+msgid "Approving…"
+msgstr "Menyetujui…"
+
+msgid "Cancelling…"
+msgstr "Membatalkan…"
+
+msgid "Cannot restore: another category already uses this slug."
+msgstr "Tidak dapat memulihkan: kategori lain sudah memakai slug ini."
+
+msgid "Cannot restore: another product already uses this slug or SKU."
+msgstr "Tidak dapat memulihkan: produk lain sudah memakai slug atau SKU ini."
+
+msgid "Checking…"
+msgstr "Memeriksa…"
+
+msgid "Copy this now — it will not be shown again: {url}"
+msgstr "Salin sekarang — tidak akan ditampilkan lagi: {url}"
+
+msgid "Could not activate the affiliate. Please try again."
+msgstr "Tidak dapat mengaktifkan afiliasi. Silakan coba lagi."
+
+msgid "Could not activate the program version. Please try again."
+msgstr "Tidak dapat mengaktifkan versi program. Silakan coba lagi."
+
+msgid "Could not add the image. Make sure a media object is selected."
+msgstr "Tidak dapat menambahkan gambar. Pastikan objek media sudah dipilih."
+
+msgid "Could not add the product to this sale. Check the sale price and quota."
+msgstr "Tidak dapat menambahkan produk ke flash sale ini. Periksa harga dan kuotanya."
+
+msgid "Could not add the variant. Please try again."
+msgstr "Tidak dapat menambahkan varian. Silakan coba lagi."
+
+msgid "Could not approve the commission. Please try again."
+msgstr "Tidak dapat menyetujui komisi. Silakan coba lagi."
+
+msgid "Could not cancel the campaign. Please try again."
+msgstr "Tidak dapat membatalkan kampanye. Silakan coba lagi."
+
+msgid "Could not check the payment-gateway status for this order."
+msgstr "Tidak dapat memeriksa status gerbang pembayaran untuk pesanan ini."
+
+msgid "Could not create the campaign. Please try again."
+msgstr "Tidak dapat membuat kampanye. Silakan coba lagi."
+
+msgid "Could not create the category. Check the slug is unique and try again."
+msgstr "Tidak dapat membuat kategori. Pastikan slug belum dipakai, lalu coba lagi."
+
+msgid "Could not create the flash sale. Check the slug is unique and the window is valid."
+msgstr "Tidak dapat membuat flash sale. Pastikan slug belum dipakai dan rentang waktunya valid."
+
+msgid "Could not create the popup. Please try again."
+msgstr "Tidak dapat membuat popup. Silakan coba lagi."
+
+msgid "Could not create the product. Check the required fields and try again."
+msgstr "Tidak dapat membuat produk. Periksa kolom wajib, lalu coba lagi."
+
+msgid "Could not create the program version. Check the values and try again."
+msgstr "Tidak dapat membuat versi program. Periksa nilainya, lalu coba lagi."
+
+msgid "Could not create the slider. Check the media object id is a live, verified image."
+msgstr "Tidak dapat membuat slider. Pastikan id objek media adalah gambar aktif yang sudah terverifikasi."
+
+msgid "Could not create the testimonial. Please try again."
+msgstr "Tidak dapat membuat testimoni. Silakan coba lagi."
+
+msgid "Could not create the voucher. Check the code is unique and the window is valid."
+msgstr "Tidak dapat membuat voucher. Pastikan kode belum dipakai dan rentang waktunya valid."
+
+msgid "Could not create the webhook endpoint. Try again."
+msgstr "Tidak dapat membuat endpoint webhook. Coba lagi."
+
+msgid "Could not delete the category. Please try again."
+msgstr "Tidak dapat menghapus kategori. Silakan coba lagi."
+
+msgid "Could not delete the flash sale. Please try again."
+msgstr "Tidak dapat menghapus flash sale. Silakan coba lagi."
+
+msgid "Could not delete the popup. Please try again."
+msgstr "Tidak dapat menghapus popup. Silakan coba lagi."
+
+msgid "Could not delete the product. Please try again."
+msgstr "Tidak dapat menghapus produk. Silakan coba lagi."
+
+msgid "Could not delete the review. Please try again."
+msgstr "Tidak dapat menghapus ulasan. Silakan coba lagi."
+
+msgid "Could not delete the slider. Please try again."
+msgstr "Tidak dapat menghapus slider. Silakan coba lagi."
+
+msgid "Could not delete the testimonial. Please try again."
+msgstr "Tidak dapat menghapus testimoni. Silakan coba lagi."
+
+msgid "Could not delete the voucher. Please try again."
+msgstr "Tidak dapat menghapus voucher. Silakan coba lagi."
+
+msgid "Could not export the customer's data. Please try again."
+msgstr "Tidak dapat mengekspor data pelanggan. Silakan coba lagi."
+
+msgid "Could not generate the export. Please try again."
+msgstr "Tidak dapat membuat ekspor. Silakan coba lagi."
+
+msgid "Could not load payment-gateway status."
+msgstr "Tidak dapat memuat status gerbang pembayaran."
+
+msgid "Could not mark the commission paid. Please try again."
+msgstr "Tidak dapat menandai komisi sebagai dibayar. Silakan coba lagi."
+
+msgid "Could not preview the audience."
+msgstr "Tidak dapat mempratinjau audiens."
+
+msgid "Could not publish the review. Please try again."
+msgstr "Tidak dapat menerbitkan ulasan. Silakan coba lagi."
+
+msgid "Could not record the adjustment. Please try again."
+msgstr "Tidak dapat mencatat penyesuaian. Silakan coba lagi."
+
+msgid "Could not redeem the points. Please try again."
+msgstr "Tidak dapat menukarkan poin. Silakan coba lagi."
+
+msgid "Could not reject the review. Please try again."
+msgstr "Tidak dapat menolak ulasan. Silakan coba lagi."
+
+msgid "Could not remove the image. Please try again."
+msgstr "Tidak dapat menghapus gambar. Silakan coba lagi."
+
+msgid "Could not remove the point value. Please try again."
+msgstr "Tidak dapat menghapus nilai poin. Silakan coba lagi."
+
+msgid "Could not remove the variant. Please try again."
+msgstr "Tidak dapat menghapus varian. Silakan coba lagi."
+
+msgid "Could not request the erasure. Please try again."
+msgstr "Tidak dapat mengajukan penghapusan. Silakan coba lagi."
+
+msgid "Could not restore the category. Please try again."
+msgstr "Tidak dapat memulihkan kategori. Silakan coba lagi."
+
+msgid "Could not restore the product. Please try again."
+msgstr "Tidak dapat memulihkan produk. Silakan coba lagi."
+
+msgid "Could not retire the program version. Please try again."
+msgstr "Tidak dapat menghentikan versi program. Silakan coba lagi."
+
+msgid "Could not revoke that webhook endpoint. Please try again."
+msgstr "Tidak dapat mencabut endpoint webhook itu. Silakan coba lagi."
+
+msgid "Could not run the balance check. Please try again."
+msgstr "Tidak dapat menjalankan pemeriksaan saldo. Silakan coba lagi."
+
+msgid "Could not save features. Try again."
+msgstr "Tidak dapat menyimpan fitur. Coba lagi."
+
+msgid "Could not save store settings. Check the advanced JSON shape and try again."
+msgstr "Tidak dapat menyimpan pengaturan toko. Periksa bentuk JSON lanjutannya, lalu coba lagi."
+
+msgid "Could not save the campaign. Please try again."
+msgstr "Tidak dapat menyimpan kampanye. Silakan coba lagi."
+
+msgid "Could not save the flash sale. Please try again."
+msgstr "Tidak dapat menyimpan flash sale. Silakan coba lagi."
+
+msgid "Could not save the point value. Check the values and try again."
+msgstr "Tidak dapat menyimpan nilai poin. Periksa nilainya, lalu coba lagi."
+
+msgid "Could not save the popup. Please try again."
+msgstr "Tidak dapat menyimpan popup. Silakan coba lagi."
+
+msgid "Could not save the product. Please try again."
+msgstr "Tidak dapat menyimpan produk. Silakan coba lagi."
+
+msgid "Could not save the slider. Please try again."
+msgstr "Tidak dapat menyimpan slider. Silakan coba lagi."
+
+msgid "Could not save the testimonial. Please try again."
+msgstr "Tidak dapat menyimpan testimoni. Silakan coba lagi."
+
+msgid "Could not save the voucher. Please try again."
+msgstr "Tidak dapat menyimpan voucher. Silakan coba lagi."
+
+msgid "Could not send the campaign. Please try again."
+msgstr "Tidak dapat mengirim kampanye. Silakan coba lagi."
+
+msgid "Could not send the reply. Please try again."
+msgstr "Tidak dapat mengirim balasan. Silakan coba lagi."
+
+msgid "Could not suspend the affiliate. Please try again."
+msgstr "Tidak dapat menangguhkan afiliasi. Silakan coba lagi."
+
+msgid "Could not update the commission rate. Please try again."
+msgstr "Tidak dapat memperbarui tarif komisi. Silakan coba lagi."
+
+msgid "Could not update the conversation status."
+msgstr "Tidak dapat memperbarui status percakapan."
+
+msgid "Could not update the customer. Please try again."
+msgstr "Tidak dapat memperbarui pelanggan. Silakan coba lagi."
+
+msgid "Could not update the order status. Check the transition is legal from the order's current status."
+msgstr "Tidak dapat memperbarui status pesanan. Pastikan perpindahannya diizinkan dari status pesanan saat ini."
+
+msgid "Could not void the commission. Please try again."
+msgstr "Tidak dapat membatalkan komisi. Silakan coba lagi."
+
+msgid "Creating…"
+msgstr "Membuat…"
+
+msgid "Exporting…"
+msgstr "Mengekspor…"
+
+msgid "Publishing…"
+msgstr "Menerbitkan…"
+
+msgid "Rejecting…"
+msgstr "Menolak…"
+
+msgid "Removing…"
+msgstr "Menghapus…"
+
+msgid "Restoring…"
+msgstr "Memulihkan…"
+
+msgid "Suspending…"
+msgstr "Menangguhkan…"
+
+msgid "Voiding…"
+msgstr "Membatalkan…"
+
+msgid "{count} recipient(s)"
+msgstr "{count} penerima"

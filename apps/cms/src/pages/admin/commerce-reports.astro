@@ -185,61 +185,73 @@ const screen = await loadAdminScreen({
       activityCode: "report_tenders",
       action: "read"
     });
-    const canExportTenders = await can({
-      moduleKey: "commerce",
-      activityCode: "report_tenders",
-      action: "export"
-    });
+    const canExportTenders =
+      canReadTenders &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_tenders",
+        action: "export"
+      }));
     const canReadCashUps = await can({
       moduleKey: "commerce",
       activityCode: "report_cash_ups",
       action: "read"
     });
-    const canExportCashUps = await can({
-      moduleKey: "commerce",
-      activityCode: "report_cash_ups",
-      action: "export"
-    });
+    const canExportCashUps =
+      canReadCashUps &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_cash_ups",
+        action: "export"
+      }));
     const canReadExpenses = await can({
       moduleKey: "commerce",
       activityCode: "report_expenses",
       action: "read"
     });
-    const canExportExpenses = await can({
-      moduleKey: "commerce",
-      activityCode: "report_expenses",
-      action: "export"
-    });
+    const canExportExpenses =
+      canReadExpenses &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_expenses",
+        action: "export"
+      }));
     const canReadLoyalty = await can({
       moduleKey: "commerce",
       activityCode: "report_loyalty",
       action: "read"
     });
-    const canExportLoyalty = await can({
-      moduleKey: "commerce",
-      activityCode: "report_loyalty",
-      action: "export"
-    });
+    const canExportLoyalty =
+      canReadLoyalty &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_loyalty",
+        action: "export"
+      }));
     const canReadStoredValue = await can({
       moduleKey: "commerce",
       activityCode: "report_stored_value",
       action: "read"
     });
-    const canExportStoredValue = await can({
-      moduleKey: "commerce",
-      activityCode: "report_stored_value",
-      action: "export"
-    });
+    const canExportStoredValue =
+      canReadStoredValue &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_stored_value",
+        action: "export"
+      }));
     const canReadReturns = await can({
       moduleKey: "commerce",
       activityCode: "report_returns",
       action: "read"
     });
-    const canExportReturns = await can({
-      moduleKey: "commerce",
-      activityCode: "report_returns",
-      action: "export"
-    });
+    const canExportReturns =
+      canReadReturns &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_returns",
+        action: "export"
+      }));
     const operational = {
       tenders: canReadTenders
         ? await fetchTenderReport(tx, ssr.tenantId, range)
@@ -276,11 +288,13 @@ const screen = await loadAdminScreen({
       activityCode: "report_retention",
       action: "read"
     });
-    const canExportRetention = await can({
-      moduleKey: "commerce",
-      activityCode: "report_retention",
-      action: "export"
-    });
+    const canExportRetention =
+      canReadRetention &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_retention",
+        action: "export"
+      }));
     const retention = canReadRetention
       ? {
           report: await fetchRetentionReport(tx, ssr.tenantId, { months: 12 }),
@@ -426,6 +440,14 @@ function formatTimestamp(value: Date | string | null): string {
     "Paid sales by day, product and category, from the reporting projections over the order event log. A cancellation or refund of a paid order is subtracted from the day it was paid on."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-export-failed={t(
+      "Could not generate the export. Please try again."
+    )}
+    data-msg-exporting={t("Exporting…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="commerce-reports-denied">
       {t("You do not have permission to view sales reports.")}
@@ -1024,7 +1046,7 @@ function formatTimestamp(value: Date | string | null): string {
             {t("Recent CSV exports")}
             <span class="count-pill">{exportRuns.length}</span>
           </h2>
-          <p class="page-description">
+          <p class="admin-card-hint">
             {t(
               "Each export is the full projection (every day, not just the range shown), written and checksummed by the reporting export mechanism. Downloads re-check your permission and refuse an expired file."
             )}{" "}
@@ -1133,6 +1155,7 @@ function formatTimestamp(value: Date | string | null): string {
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   // The import is load-bearing for CSP (`default-src 'self'`, no
   // `'unsafe-inline'`): it forces an external `/_astro/*.js` bundle.
   import {
@@ -1159,8 +1182,8 @@ function formatTimestamp(value: Date | string | null): string {
           // Fresh per click: reusing one key would replay the first response.
           { "Idempotency-Key": crypto.randomUUID() }
         ),
-      "Could not generate the export. Please try again.",
-      "Exporting…"
+      screenText("msgExportFailed"),
+      screenText("msgExporting")
     );
   });
 </script>

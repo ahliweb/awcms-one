@@ -1034,7 +1034,7 @@ const actorLabel = (id: string | null): string =>
     const doc = popup.document;
     doc.title = msg("msgReceiptTitle");
     const body = doc.body;
-    body.style.fontFamily = "system-ui, sans-serif";
+    body.style.fontFamily = "system-ui";
     body.style.padding = "24px";
     const heading = doc.createElement("h1");
     heading.textContent = msg("msgReceiptTitle");
@@ -1049,7 +1049,7 @@ const actorLabel = (id: string | null): string =>
     codeLine.textContent = `${msg("msgReceiptCode")}:`;
     const code = doc.createElement("p");
     code.textContent = shownCode;
-    code.style.fontFamily = "ui-monospace, monospace";
+    code.style.fontFamily = "monospace";
     code.style.fontSize = "22px";
     code.style.letterSpacing = "0.08em";
     const terms = doc.createElement("p");

@@ -88,6 +88,22 @@ const showActions = canUpdate || canDelete;
     "Time-boxed promotions: name, window, and the products/variants on sale."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the flash sale. Check the slug is unique and the window is valid."
+    )}
+    data-msg-save-failed={t("Could not save the flash sale. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the flash sale. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+    data-msg-product-add-failed={t(
+      "Could not add the product to this sale. Check the sale price and quota."
+    )}
+  />
   <MarketingTabs active="flash-sales" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="flash-sales-denied">
@@ -414,6 +430,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     integerValue,
@@ -440,7 +457,7 @@ const showActions = canUpdate || canDelete;
           endsAt: localDateTimeToInstant("flash-sale-endsAt"),
           status: field(data, "status")
         }),
-      "Could not create the flash sale. Check the slug is unique and the window is valid."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -484,8 +501,8 @@ const showActions = canUpdate || canDelete;
             : undefined,
           status
         }),
-      "Could not save the flash sale. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -499,8 +516,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/flash-sales/${id}`),
-      "Could not delete the flash sale. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 
@@ -529,7 +546,7 @@ const showActions = canUpdate || canDelete;
             sortOrder: integerValue("flash-sale-product-sortOrder", 0)
           }
         ),
-      "Could not add the product to this sale. Check the sale price and quota."
+      screenText("msgProductAddFailed")
     );
   });
 </script>

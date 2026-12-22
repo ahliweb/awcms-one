@@ -114,6 +114,120 @@ const NO_CAN: Can = {
   heldApprove: false
 };
 
+/**
+ * The access decisions each tab needs. Every `can()` is one authorization
+ * decision, and only one tab is rendered, so the screen asks for that tab only.
+ * A key that is absent here stays `false` on the other tabs.
+ */
+const TAB_GUARDS: Record<
+  Tab,
+  readonly {
+    key: keyof Can;
+    guard: {
+      moduleKey: string;
+      activityCode: string;
+      action: "read" | "create" | "update" | "approve";
+    };
+  }[]
+> = {
+  quotations: [
+    {
+      key: "quotationsRead",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "quotations",
+        action: "read"
+      }
+    },
+    {
+      key: "quotationsCreate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "quotations",
+        action: "create"
+      }
+    },
+    {
+      key: "quotationsUpdate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "quotations",
+        action: "update"
+      }
+    },
+    {
+      key: "convert",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "quotation_conversions",
+        action: "create"
+      }
+    }
+  ],
+  "work-orders": [
+    {
+      key: "workOrdersRead",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "work_orders",
+        action: "read"
+      }
+    },
+    {
+      key: "workOrdersCreate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "work_orders",
+        action: "create"
+      }
+    },
+    {
+      key: "workOrdersUpdate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "work_orders",
+        action: "update"
+      }
+    }
+  ],
+  documents: [
+    {
+      key: "documentsCreate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "documents",
+        action: "create"
+      }
+    }
+  ],
+  held: [
+    {
+      key: "heldRead",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "held_sales",
+        action: "read"
+      }
+    },
+    {
+      key: "heldUpdate",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "held_sales",
+        action: "update"
+      }
+    },
+    {
+      key: "heldApprove",
+      guard: {
+        moduleKey: "commerce",
+        activityCode: "held_sales",
+        action: "approve"
+      }
+    }
+  ]
+};
+
 /** Issue #295 (ADR-0034): the delivery dialog's own keys, all false while the `documentDelivery` feature is off. */
 type DeliveryCan = { read: boolean; create: boolean; override: boolean };
 const NO_DELIVERY_CAN: DeliveryCan = {
@@ -145,82 +259,32 @@ const screen = await loadAdminScreen({
         orders: [] as { id: string; label: string }[]
       };
     }
-    const perms: Can = {
-      quotationsRead: await can({
-        moduleKey: "commerce",
-        activityCode: "quotations",
-        action: "read"
-      }),
-      quotationsCreate: await can({
-        moduleKey: "commerce",
-        activityCode: "quotations",
-        action: "create"
-      }),
-      quotationsUpdate: await can({
-        moduleKey: "commerce",
-        activityCode: "quotations",
-        action: "update"
-      }),
-      convert: await can({
-        moduleKey: "commerce",
-        activityCode: "quotation_conversions",
-        action: "create"
-      }),
-      workOrdersRead: await can({
-        moduleKey: "commerce",
-        activityCode: "work_orders",
-        action: "read"
-      }),
-      workOrdersCreate: await can({
-        moduleKey: "commerce",
-        activityCode: "work_orders",
-        action: "create"
-      }),
-      workOrdersUpdate: await can({
-        moduleKey: "commerce",
-        activityCode: "work_orders",
-        action: "update"
-      }),
-      documentsCreate: await can({
-        moduleKey: "commerce",
-        activityCode: "documents",
-        action: "create"
-      }),
-      heldRead: await can({
-        moduleKey: "commerce",
-        activityCode: "held_sales",
-        action: "read"
-      }),
-      heldUpdate: await can({
-        moduleKey: "commerce",
-        activityCode: "held_sales",
-        action: "update"
-      }),
-      heldApprove: await can({
-        moduleKey: "commerce",
-        activityCode: "held_sales",
-        action: "approve"
-      })
-    };
-    const deliveryCan: DeliveryCan = features.documentDelivery
-      ? {
-          read: await can({
-            moduleKey: "commerce",
-            activityCode: "document_deliveries",
-            action: "read"
-          }),
-          create: await can({
-            moduleKey: "commerce",
-            activityCode: "document_deliveries",
-            action: "create"
-          }),
-          override: await can({
-            moduleKey: "commerce",
-            activityCode: "document_delivery_overrides",
-            action: "create"
-          })
-        }
-      : NO_DELIVERY_CAN;
+    const granted: Partial<Record<keyof Can, boolean>> = {};
+    for (const { key, guard } of TAB_GUARDS[tab]) {
+      granted[key] = await can(guard);
+    }
+    const perms: Can = { ...NO_CAN, ...granted };
+    // The held-sales tab offers no delivery, so it asks no delivery question.
+    const deliveryCan: DeliveryCan =
+      features.documentDelivery && tab !== "held"
+        ? {
+            read: await can({
+              moduleKey: "commerce",
+              activityCode: "document_deliveries",
+              action: "read"
+            }),
+            create: await can({
+              moduleKey: "commerce",
+              activityCode: "document_deliveries",
+              action: "create"
+            }),
+            override: await can({
+              moduleKey: "commerce",
+              activityCode: "document_delivery_overrides",
+              action: "create"
+            })
+          }
+        : NO_DELIVERY_CAN;
     const now = new Date();
     const quotations =
       tab === "quotations" && perms.quotationsRead

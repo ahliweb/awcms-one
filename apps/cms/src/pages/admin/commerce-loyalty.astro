@@ -249,6 +249,39 @@ const ruleText = (program: (typeof programs)[number]) =>
     "Points programs, customer balances and the append-only points ledger."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the program version. Check the values and try again."
+    )}
+    data-msg-point-value-save-failed={t(
+      "Could not save the point value. Check the values and try again."
+    )}
+    data-msg-point-value-remove-failed={t(
+      "Could not remove the point value. Please try again."
+    )}
+    data-msg-removing={t("Removing…")}
+    data-msg-activate-failed={t(
+      "Could not activate the program version. Please try again."
+    )}
+    data-msg-activating={t("Activating…")}
+    data-msg-retire-failed={t(
+      "Could not retire the program version. Please try again."
+    )}
+    data-msg-retiring={t("Retiring…")}
+    data-msg-not-enough-points={t("The customer does not have enough points.")}
+    data-msg-redeem-failed={t("Could not redeem the points. Please try again.")}
+    data-msg-adjust-below-zero={t(
+      "A manual adjustment cannot take the balance below zero."
+    )}
+    data-msg-adjust-failed={t(
+      "Could not record the adjustment. Please try again."
+    )}
+    data-msg-balance-check-failed={t(
+      "Could not run the balance check. Please try again."
+    )}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="loyalty-denied">
       {t("You do not have permission to view loyalty.")}
@@ -992,6 +1025,7 @@ const ruleText = (program: (typeof programs)[number]) =>
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     blankToNull,
     field,
@@ -1027,7 +1061,7 @@ const ruleText = (program: (typeof programs)[number]) =>
             ? { eligibilitySegmentId: field(data, "eligibilitySegmentId") }
             : {})
         }),
-      "Could not create the program version. Check the values and try again."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -1041,7 +1075,7 @@ const ruleText = (program: (typeof programs)[number]) =>
           rupiahPerPoint: Number(field(data, "rupiahPerPoint")),
           maxGoodsPercent: optionalInteger(field(data, "maxGoodsPercent"))
         }),
-      "Could not save the point value. Check the values and try again."
+      screenText("msgPointValueSaveFailed")
     );
   });
   onAction("#loyalty-redemption-clear", async (button) => {
@@ -1050,8 +1084,8 @@ const ruleText = (program: (typeof programs)[number]) =>
       button,
       redemptionError,
       () => sendJson("DELETE", "/api/v1/commerce/loyalty/redemption-settings"),
-      "Could not remove the point value. Please try again.",
-      "Removing…"
+      screenText("msgPointValueRemoveFailed"),
+      screenText("msgRemoving")
     );
   });
 
@@ -1071,8 +1105,8 @@ const ruleText = (program: (typeof programs)[number]) =>
           `/api/v1/commerce/loyalty/programs/${id}/activate`,
           {}
         ),
-      "Could not activate the program version. Please try again.",
-      "Activating…"
+      screenText("msgActivateFailed"),
+      screenText("msgActivating")
     );
   });
 
@@ -1086,8 +1120,8 @@ const ruleText = (program: (typeof programs)[number]) =>
       actionError,
       () =>
         sendJson("POST", `/api/v1/commerce/loyalty/programs/${id}/retire`, {}),
-      "Could not retire the program version. Please try again.",
-      "Retiring…"
+      screenText("msgRetireFailed"),
+      screenText("msgRetiring")
     );
   });
 
@@ -1116,8 +1150,8 @@ const ruleText = (program: (typeof programs)[number]) =>
         ),
       (code) =>
         code === "INSUFFICIENT_POINTS"
-          ? "The customer does not have enough points."
-          : "Could not redeem the points. Please try again."
+          ? screenText("msgNotEnoughPoints")
+          : screenText("msgRedeemFailed")
     );
   });
 
@@ -1138,8 +1172,8 @@ const ruleText = (program: (typeof programs)[number]) =>
         ),
       (code) =>
         code === "WOULD_GO_NEGATIVE"
-          ? "A manual adjustment cannot take the balance below zero."
-          : "Could not record the adjustment. Please try again."
+          ? screenText("msgAdjustBelowZero")
+          : screenText("msgAdjustFailed")
     );
   });
 
@@ -1186,7 +1220,7 @@ const ruleText = (program: (typeof programs)[number]) =>
     );
     button.disabled = false;
     if (!result.ok || !result.data) {
-      reconcileError.show("Could not run the balance check. Please try again.");
+      reconcileError.show(screenText("msgBalanceCheckFailed"));
       return;
     }
     showReport(result.data);

@@ -155,6 +155,23 @@ const errorMessages = JSON.stringify({
     "Guest checkout customers — one row per phone number that has placed an order."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-update-failed={t(
+      "Could not update the customer. Please try again."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-export-failed={t(
+      "Could not export the customer's data. Please try again."
+    )}
+    data-msg-erasure-request-failed={t(
+      "Could not request the erasure. Please try again."
+    )}
+    data-msg-decision-failed={t(
+      "Could not record the decision. Please try again."
+    )}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="customers-denied">
       {t("You do not have permission to view customers.")}
@@ -462,6 +479,7 @@ const errorMessages = JSON.stringify({
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
@@ -514,8 +532,8 @@ const errorMessages = JSON.stringify({
           level: levelSelect ? Number(levelSelect.value) : undefined,
           status: statusSelect?.value
         }),
-      "Could not update the customer. Please try again.",
-      "Saving…"
+      screenText("msgUpdateFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -535,9 +553,7 @@ const errorMessages = JSON.stringify({
     );
     if (!result.ok || !result.data) {
       actionError.show(
-        failureFor("Could not export the customer's data. Please try again.")(
-          result.errorCode
-        )
+        failureFor(screenText("msgExportFailed"))(result.errorCode)
       );
       return;
     }
@@ -568,7 +584,7 @@ const errorMessages = JSON.stringify({
             ),
           () => promptStepUpCode(STEP_UP_DIALOG)
         ),
-      failureFor("Could not request the erasure. Please try again.")
+      failureFor(screenText("msgErasureRequestFailed"))
     );
   });
 
@@ -593,7 +609,7 @@ const errorMessages = JSON.stringify({
               ),
             () => promptStepUpCode(STEP_UP_DIALOG)
           ),
-        failureFor("Could not record the decision. Please try again.")
+        failureFor(screenText("msgDecisionFailed"))
       );
     };
   }
