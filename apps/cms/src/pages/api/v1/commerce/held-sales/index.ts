@@ -117,6 +117,7 @@ export const POST = defineTenantRoute<HoldSaleInput>({
       validateHoldSaleInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, now, locals }) => {
     const gate = await requireDocumentsFeature(tx, tenantId);

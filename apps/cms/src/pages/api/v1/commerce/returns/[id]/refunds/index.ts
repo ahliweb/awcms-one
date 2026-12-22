@@ -62,6 +62,7 @@ export const POST = defineTenantRoute<Prepared>({
     }
     return { idempotencyKey: key.key, refund: parsed.refund };
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_REFUNDS_ACTIVITY_CODE,

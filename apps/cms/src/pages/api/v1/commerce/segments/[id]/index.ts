@@ -66,6 +66,7 @@ export const PATCH = defineTenantRoute<UpdateSegmentInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateUpdateSegmentInput),
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

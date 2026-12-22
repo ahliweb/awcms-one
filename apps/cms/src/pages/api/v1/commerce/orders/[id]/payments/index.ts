@@ -111,6 +111,7 @@ export const POST = defineTenantRoute<RecordPaymentInput>({
     }
     return result.value;
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;

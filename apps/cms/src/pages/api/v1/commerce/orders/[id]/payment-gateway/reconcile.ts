@@ -57,6 +57,7 @@ export const POST = defineTenantRoute<Prepared>({
     }
     return { idempotencyKey };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;

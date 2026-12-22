@@ -44,6 +44,7 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
@@ -90,6 +91,7 @@ export const PATCH = defineTenantRoute({
 /** `DELETE /api/v1/commerce/products/{id}/variants/{variantId}` (Issue #23) — soft delete (audited). */
 export const DELETE = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;

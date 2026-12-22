@@ -64,6 +64,7 @@ export const PUT = defineTenantRoute<AssignBarcodeInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateAssignBarcodeInput),
+  machineWrite: "refuse",
   authorize: BARCODE_UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireBarcodeFeature(tx, tenantId);

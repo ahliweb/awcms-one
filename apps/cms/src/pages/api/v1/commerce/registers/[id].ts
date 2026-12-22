@@ -55,6 +55,7 @@ export const PATCH = defineTenantRoute<UpdateRegisterInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateUpdateRegisterInput),
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireRegisterFeature(tx, tenantId);

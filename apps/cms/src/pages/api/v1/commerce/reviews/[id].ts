@@ -44,6 +44,7 @@ export const PATCH = defineTenantRoute({
     }
     return { status: record.status };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const reviewId = params.id;

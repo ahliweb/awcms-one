@@ -25,6 +25,7 @@ export const PUT = defineTenantRoute<UpsertProgramInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateUpsertProgramInput),
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_STORED_VALUE_PROGRAMS_ACTIVITY_CODE,

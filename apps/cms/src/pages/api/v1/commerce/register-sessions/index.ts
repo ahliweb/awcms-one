@@ -114,6 +114,7 @@ export const POST = defineTenantRoute<OpenSessionInput>({
       validateOpenSessionInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireRegisterFeature(tx, tenantId);

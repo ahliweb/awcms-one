@@ -45,6 +45,7 @@ export const POST = defineTenantRoute<RecordMovementInput>({
       validateRecordMovementInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireRegisterFeature(tx, tenantId);

@@ -78,6 +78,7 @@ export const POST = defineTenantRoute<Prepared>({
     if (body instanceof Response) return noStore(body);
     return { body, idempotencyKey: key.key.trim() };
   },
+  machineWrite: "refuse",
   authorize: BALANCE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, params }) => {
     const gate = await requireBookingFeature(tx, tenantId);

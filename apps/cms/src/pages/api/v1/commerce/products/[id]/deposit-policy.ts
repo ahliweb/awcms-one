@@ -63,6 +63,7 @@ export const PUT = defineTenantRoute<SetDepositPolicyInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateSetDepositPolicyInput),
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireBookingFeature(tx, tenantId);

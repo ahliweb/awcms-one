@@ -36,6 +36,7 @@ export const POST = defineTenantRoute<AdjustAccountInput>({
       validateAdjustAccountInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_STORED_VALUE_ADJUSTMENTS_ACTIVITY_CODE,

@@ -77,6 +77,7 @@ export const POST = defineTenantRoute<CreateCampaignInput>({
     }
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, now, tokenHash }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(

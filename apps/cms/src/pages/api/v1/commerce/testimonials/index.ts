@@ -63,6 +63,7 @@ export const POST = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const testimonial = await createTestimonial(

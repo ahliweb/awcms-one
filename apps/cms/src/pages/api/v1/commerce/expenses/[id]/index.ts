@@ -70,6 +70,7 @@ export const PATCH = defineTenantRoute<UpdateExpenseInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, (body) => validateUpdateExpenseInput(body)),
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

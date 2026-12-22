@@ -74,6 +74,7 @@ export const PATCH = defineTenantRoute<Prepared>({
     }
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(

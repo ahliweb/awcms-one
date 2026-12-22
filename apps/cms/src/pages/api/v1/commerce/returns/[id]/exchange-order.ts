@@ -33,6 +33,7 @@ export const POST = defineTenantRoute<LinkExchangeOrderInput>({
       validateLinkExchangeOrderInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_RETURNS_ACTIVITY_CODE,

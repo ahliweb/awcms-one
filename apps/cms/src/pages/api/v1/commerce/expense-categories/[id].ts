@@ -54,6 +54,7 @@ export const PATCH = defineTenantRoute<UpdateExpenseCategoryInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateUpdateExpenseCategoryInput),
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireExpenseFeature(tx, tenantId);

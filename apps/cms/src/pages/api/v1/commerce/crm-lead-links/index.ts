@@ -84,6 +84,7 @@ export const POST = defineTenantRoute<CreateCrmLeadLinkInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateCreateCrmLeadLinkInput),
+  machineWrite: "refuse",
   authorize: CRM_LEAD_LINKS_CREATE_GUARD,
   handler: async (context) => {
     const { tx, tenantId, auth, prepared, locals } = context;
