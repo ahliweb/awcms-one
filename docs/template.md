@@ -81,7 +81,8 @@ Exactly the brand surface [ADR-0018 D4](adr/0018-awcms-one-is-a-template-with-bu
 - `bun.lock` — ONLY the root workspace's own `name` field (`workspaces[""].name`), to match `package.json`'s rewritten `name`; nothing else in the lockfile is touched or regenerated (issue #227 — leaving this field as `"awcms-one"` failed `bun run check:lockfile` in every derived repo)
 - `README.md`/`README.id.md` — the hero section
 - `SUPPORT.md`/`SUPPORT.id.md` — the hero sentence
-- `.env.example` — the seed-script tenant defaults (`SEED_TENANT_CODE`/`SEED_TENANT_NAME`/`SEED_OFFICE_CODE`/`SEED_OFFICE_NAME`/`SEED_OWNER_EMAIL`)
+- `.env.example` — the seed-script tenant defaults (`SEED_TENANT_CODE`/`SEED_TENANT_NAME`/`SEED_OFFICE_CODE`/`SEED_OFFICE_NAME`/`SEED_OWNER_EMAIL`). `SEED_OWNER_EMAIL` becomes the placeholder `owner@<slug>.local`, never `--kontak-email`: it is the seeded owner's login and this file is committed. Set the real owner address at seed time, in your untracked environment, and do not commit it (issue [#651](https://github.com/ahliweb/awcms-one/issues/651))
+- `packages/gerbang/data-pribadi-allowlist.json` — entries for a removed path, and entries a rewrite left with nothing to cover, are dropped; none is ever added (issue [#651](https://github.com/ahliweb/awcms-one/issues/651)). If a later run writes a real contact into a file whose entry was dropped, `audit:data-pribadi` reports it
 - `apps/storefront/.env.example` — `SITE_URL`, `SITE_NAME`, `SITE_DESCRIPTION`, and #137's own `SITE_PROFILE` line (uncommented and set to the chosen profile)
 - `tools/seed-cms.ts` (issue #139) — its `--profil` default, from `contoh:borneojek-mart` to the deployment's own chosen profile; `package.json`'s `db:seed:cms` script is rewritten the same way, from `bun tools/seed-cms.ts` to `bun tools/seed-cms.ts --profil <chosen profile>`
 - `CHANGELOG.md` — reset to a single `## [0.1.0]` entry reading "Dibuat dari template awcms-one vX.Y.Z (\<sha\>)" (once only). Until issue #476 this reset was silently undone: the citation cleanup described under "What it removes" read the old file from disk and wrote it back over the reset, so a derived repository kept the template's whole release history beside a `package.json` at `0.1.0`. The cleanup now starts from the reset text, and the test checks that exactly one `## [` heading is left
@@ -116,7 +117,7 @@ BjekMart-only artefacts that a derived deployment does not need and should not c
 
 ### After it runs
 
-`template:init` finishes by running, in order: `docs:i18n:stamp`, `bun install`, `audit:dokumen`, `audit:translation`, `audit:rilis`, and root `bun test` — so a derived repository's very first commit is already green, the same "gates pass before you touch anything" starting point this repository's own `AGENTS.md` expects of every change here.
+`template:init` finishes by running, in order: `docs:i18n:stamp`, `bun install`, `audit:dokumen`, `audit:translation`, `audit:rilis`, `audit:data-pribadi`, and root `bun test` — so a derived repository's very first commit is already green, the same "gates pass before you touch anything" starting point this repository's own `AGENTS.md` expects of every change here.
 
 **A derived repository starts with no root GitHub Actions workflows, by design (issue #225, ADR-0021).** `template:init` never generates or references anything under `.github/workflows/`, under any flag — `awcms-one` itself runs zero GitHub Actions, and a repository created from it inherits that starting point rather than a workflow file that would need rewriting for a new owner/repo anyway. The gate chain `tools/ci/` runs (`bun run ci`, `bun run ci:pr -- <pr-number>`, `bun run ci:watch`) works unmodified in a derived repository the same way it does here — nothing in it is `awcms-one`-specific beyond the GitHub owner/repo `tools/ci/lib/github.ts` resolves from `git remote get-url origin` (or `LOCAL_CI_GITHUB_OWNER`/`LOCAL_CI_GITHUB_REPO`) — so running `bun run ci` locally, or standing up the same polling/status-reporting setup on the derived repository's own infrastructure, is the default path. A derived repository's own maintainers may instead attach a different, approved CI system, but that is their own explicit governance decision to make for their own repository, not something this template chooses for them or reintroduces on their behalf.
 
@@ -221,6 +222,8 @@ Every file under `apps/storefront/src/pages/**` belongs to exactly one group. Th
 | `wishlist.astro` | toko | Commerce wishlist |
 
 **Totals:** shared 10, `toko` 26, `berita` 19 (55 total).
+
+The shop's header scripts (cart count, wishlist, account link) are reached only through the `@profil/shop-header-scripts` and `@profil/shop-account-script` aliases of `apps/storefront/integrations/profil.mjs`, which are empty without the `toko` group, so `berita` and `landing` builds ship none of them ([#642](https://github.com/ahliweb/awcms-one/issues/642)). Referral capture (`?ref=`) stays on every profile by decision ([`docs/routing.md`](routing.md)).
 
 ### Navigation, sitemap, feeds, robots, CSP, and fixtures per profile
 

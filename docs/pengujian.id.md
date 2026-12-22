@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:37b6205b05f1884b0721bf6c4e01c15102502d1431a8b1901a5286b9604f6cde -->
+<!-- i18n-source-hash: sha256:5e67b8cf7bb6e265221e8d33c6d7049eb16f25e019b31a724ce9837db5d4db65 -->
 
 # Pengujian
 
@@ -68,8 +68,18 @@ AWCMS_API_URL=http://localhost:4310 AWCMS_API_TOKEN=stub-token \
 
 `apps/storefront` membangun satu dari tiga profil sesuai `SITE_PROFILE` (`toko` default, `berita`, `landing` — [`docs/routing.md`](routing.id.md), "Profil build"). Dua test membuktikan profil itu nyata di KELUARAN, bukan sekadar di konfigurasi, dan keduanya memakai stub CMS yang sama dengan setiap test build-smoke lain ([`apps/storefront/tests/profil-uji-bersama.ts`](../apps/storefront/tests/profil-uji-bersama.ts) adalah perkakas bersamanya — menyalakan stub lewat `startStub()`, `astro build` dengan `SITE_PROFILE` diset, membaca `dist/client/`):
 
-- [`apps/storefront/tests/profil-build-smoke.test.ts`](../apps/storefront/tests/profil-build-smoke.test.ts) membangun setiap profil bergiliran dan memastikan terhadap `dist/client/`: halaman dan endpoint grup yang dikecualikan tidak ada (build `berita` tidak punya `produk.html`, `keranjang.html`, `feed.xml`, `product-labels.css`, `index/produk.json`; build `landing` tidak punya semua itu dan juga tidak punya `berita.html`, `berita/feed.xml`, `index/berita.json`, `index/pengalihan-legacy.json`) dan milik grup yang hadir ada; tidak ada URL `sitemap-*.xml` yang jatuh di bawah rute yang dikecualikan dan setiap URL ter-resolve ke berkas terbangun; baris `Disallow` `robots.txt` sama dengan daftar profil, berurutan; persis feed milik profil yang ada dan berupa RSS; `csp.json` membawa `connect-src` pada setiap profil dan `frame-src` hanya dengan grup berita; nav header, formulir pencarian, tautan feed, dan stylesheet grup di `/kontak` milik profil itu; beranda adalah varian milik profil dengan satu `<h1>` (`toko` tidak punya — tidak berubah), tautan lewati dan `<main id="konten">`; setiap tautan internal di setiap halaman tetap di dalam profil dan ter-resolve; tidak ada `<script>`/`<style>` inline di mana pun.
+- [`apps/storefront/tests/profil-build-smoke.test.ts`](../apps/storefront/tests/profil-build-smoke.test.ts) membangun setiap profil bergiliran dan memastikan terhadap `dist/client/`: halaman dan endpoint grup yang dikecualikan tidak ada (build `berita` tidak punya `produk.html`, `keranjang.html`, `feed.xml`, `product-labels.css`, `index/produk.json`; build `landing` tidak punya semua itu dan juga tidak punya `berita.html`, `berita/feed.xml`, `index/berita.json`, `index/pengalihan-legacy.json`) dan milik grup yang hadir ada; tidak ada URL `sitemap-*.xml` yang jatuh di bawah rute yang dikecualikan dan setiap URL ter-resolve ke berkas terbangun; baris `Disallow` `robots.txt` sama dengan daftar profil, berurutan; persis feed milik profil yang ada dan berupa RSS; `csp.json` membawa `connect-src` pada setiap profil dan `frame-src` hanya dengan grup berita; nav header, formulir pencarian, tautan feed, dan stylesheet grup di `/kontak` milik profil itu; beranda adalah varian milik profil dengan satu `<h1>` (`toko` tidak punya — tidak berubah), tautan lewati dan `<main id="konten">`; setiap tautan internal di setiap halaman tetap di dalam profil dan ter-resolve; tidak ada `<script>`/`<style>` inline di mana pun; skrip header keranjang, wishlist, dan tautan akun ada di JavaScript hasil build `toko` dan tidak di profil lain (issue #642).
 - [`apps/storefront/tests/profil-routes.test.ts`](../apps/storefront/tests/profil-routes.test.ts) adalah bentuk registri-rute dari sifat yang sama untuk profil AKTIF: setiap `href`/`src`/`action` di setiap halaman terbangun diperiksa terhadap `ROUTE_GROUPS` milik `apps/storefront/src/config/routes.ts` — tautan di bawah rute yang grupnya tidak disusun profil itu gagal, begitu pula tautan ke apa pun yang tidak dilayani `dist/`.
+
+**Kenari keluaran build (issue #639).** Setiap build ber-stub yang dibuat lewat `buildProfile()` (kedua tes di atas dan `push-build-smoke`) diakhiri dengan memindai apa yang ditulisnya, di [`apps/storefront/tests/build-canary.ts`](../apps/storefront/tests/build-canary.ts), dan build gagal bila ada temuan:
+
+- **Rahasia:** setiap nilai di `BUILD_SECRETS` (kini `AWCMS_API_TOKEN` milik stub) dicari di setiap berkas di bawah `dist/`. Rahasia waktu-build yang baru ditambahkan ke daftar itu.
+- **Data pribadi:** `dist/client/`, keluaran yang dipublikasikan, dipindai dengan detektor `bun run audit:data-pribadi`. `dist/server/` tidak dipindai untuk ini: ia tidak dipublikasikan dan memuat baris hak cipta pihak ketiga.
+- **Data privat stub:** alamat email pelanggan stub adalah placeholder yang diabaikan detektor, jadi ia juga dicari sebagai nilai persis di `dist/client/`.
+- **Yang dikecualikan:** hanya alamat dan nomor persis yang sudah diterima allow-list gerbang di `apps/storefront/src/` dan fixture stub (kontak terbit toko rujukan dan sebuah placeholder formulir). `dist/` tidak punya allow-list sendiri.
+- **Keluaran:** path, baris, dan kategori, tidak pernah nilainya.
+
+`profil-build-smoke` juga menanam token stub di sebuah skrip klien hasil build pada setiap profil dan mewajibkan pemindaian gagal; `build-canary.test.ts` menguji pemindaian pada berkas tanaman tanpa build. Berkas build-smoke lain dan build e2e tidak menjalankan kenari ini.
 
 Profil mana yang berjalan bergantung pada lingkungan: `SITE_PROFILE` diset → profil itu saja; tidak diset → ketiganya. Itulah yang membuat satu bentuk melayani local CI maupun shell pengembang. **Local CI (`tools/ci/runners/check.ts`, sebelumnya job `Check` storefront milik `.github/workflows/ci.yml`) adalah matriks 3-leg atas `profile: [toko, berita, landing]`** (satu cache `bun install` bersama yang dikunci pada `bun.lock`). Setiap kaki menjalankan `SITE_PROFILE=<kaki> bun run check` (pemeriksaan tipe mencakup `src/profil/**` apa pun profilnya) dan `cd apps/storefront && SITE_PROFILE=<kaki> bun test tests/profil-build-smoke.test.ts apps/storefront/tests/profil-routes.test.ts` — build kaki itu sendiri terhadap stub. `bun test` akar serta gerbang `audit:*`/dependensi tidak bergantung profil dan berjalan sekali, di kaki `toko`, tanpa `SITE_PROFILE` di lingkungan langkahnya: di sana `profil-build-smoke` membangun ketiga profil sendiri, dan setiap test build-smoke pra-#137 membangun `toko` karena masing-masing menyematkan `SITE_PROFILE: "toko"` di lingkungan yang diserahkannya ke `astro build` (mereka memastikan situs hibrida, dan tidak boleh berubah makna hanya karena sebuah shell kebetulan mengekspor profil lain). `STUB_START_DEADLINE_MS` tidak berubah. Secara lokal:
 
@@ -206,6 +216,42 @@ Setiap issue di epic commerce admin v2 mengirim satu berkas `apps/cms/tests/*.te
 | `bun run ci:pr -- <number>`                                 | Mengambil `refs/pull/<n>/head`, meresolusi SHA head eksaknya, berjalan dengan cara yang sama, dan memposting status ke SHA itu. Menolak PR fork kecuali `--allow-fork` diberikan secara eksplisit. Memeriksa ulang head PR tepat sebelum memposting hasil akhir — jika berpindah di tengah run, tidak ada yang basi diposting.                                                                                                                                       |
 | `bun run ci:cms` / `ci:e2e` / `ci:security` / `ci:template` | Subset leg yang cocok saja.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `bun run ci:watch`                                          | Satu pass polling atas PR terbuka, melewati kombinasi (repo, PR, SHA head, versi definisi-CI) mana pun yang sudah tercatat. Dimaksudkan dipicu oleh `tools/ci/systemd/awcms-one-ci-watch.{service,timer}` (didokumentasikan di sana, tidak dipasang oleh repo ini).                                                                                                                                                                                                  |
+
+Dua belas konteks yang harus tampil `SUCCESS` pada sebuah pull request (dibaca dari `tools/ci/legs.ts`; `tests/local-ci-docs-parity.test.mjs` gagal bila daftar ini dan tabel leg berbeda):
+
+<!-- local-ci-contexts:begin -->
+
+| Konteks status wajib |
+| -------------------- |
+| `local-ci/check-toko` |
+| `local-ci/check-berita` |
+| `local-ci/check-landing` |
+| `local-ci/check-cms` |
+| `local-ci/template-toko` |
+| `local-ci/template-berita` |
+| `local-ci/template-landing` |
+| `local-ci/template-root` |
+| `local-ci/e2e-toko` |
+| `local-ci/e2e-berita` |
+| `local-ci/e2e-landing` |
+| `local-ci/security` |
+
+<!-- local-ci-contexts:end -->
+
+Kode keluar `bun run ci:pr -- <number>` (dua nilai yang sama berlaku untuk `bun run ci`; uji paritas gagal bila `tools/ci/cli/ci-pr.ts` menetapkan kode keluar lain):
+
+<!-- local-ci-pr-exit-codes:begin -->
+
+| Kode keluar | Arti                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`         | Setiap leg terpilih lulus dan SHA head PR tidak bergeser selama run.                                                                                                   |
+| `1`         | Sedikitnya satu leg gagal; atau head PR bergeser selama run (tidak ada status akhir yang diposting untuk SHA basi); atau run tidak dapat dimulai (PR fork ditolak, salah penggunaan, galat fetch atau token). |
+
+<!-- local-ci-pr-exit-codes:end -->
+
+PR hanya dapat di-merge bila kedua belas konteks `SUCCESS` pada SHA head terkininya. Repositori ini tidak memiliki GitHub Actions (ADR-0021): merge menunggu server CI tepercaya menjalankan `bun run ci:pr -- <number>` (sekitar tiga setengah jam) dan memposting status; mesin kerja hanya menjalankan gerbang murah.
+
+**Worktree sisa disapu di awal `ci:pr` dan `ci:watch`** (`tools/ci/lib/sweep.ts`, issue #667). Run yang dimatikan paksa, atau `--keep`, meninggalkan worktree sekali pakainya di direktori temp. Direktori bernama `awcms-one-ci-*` di sana dihapus, diikuti `git worktree prune`, hanya bila ia worktree dari clone yang sama ini, milik pengguna saat ini dengan mode 0700, tidak dikunci, tidak ada berkas di dalamnya yang diubah selama lebih dari 6 jam, dan tidak dipakai proses mana pun (cwd, executable, berkas terbuka atau terpetakan, atau baris perintah). Apa pun yang tidak bisa diperiksa dipertahankan, dan log menyebut alasannya; jumlah dan ukuran yang dihapus juga dicatat. Nama saja tidak pernah cukup, karena repositori turunan template ini memakai prefiks yang sama di host yang sama. Karena itu worktree yang dipertahankan dengan `--keep` dihapus oleh run berikutnya setelah umurnya lebih dari 6 jam. Dua batas: sisa dari clone lain tidak disentuh, dan proses pengguna lain (termasuk root) hanya bisa dicocokkan lewat baris perintah.
 
 Setiap run menegakkan pin Bun dulu (`tools/ci/lib/bun-pin.ts`): sebuah leg tidak pernah berjalan di bawah Bun yang tidak cocok dengan `packageManager` milik root `package.json`. Setelah itu ia menetapkan `CI=true` untuk setiap leg, seperti yang dilakukan GitHub Actions untuk setiap langkah: kedua konfigurasi Playwright mengaitkan `forbidOnly` (sebuah `test.only` yang tertinggal menggagalkan run alih-alih diam-diam melewati sisanya), satu retry, dan laporan HTML dengannya (`tools/ci/lib/orchestrate.ts`). Evidence — log leg, laporan JSON OpenGrep, laporan/screenshot Playwright — dan lock/hasil tercatat watcher sendiri hidup di bawah `${XDG_STATE_HOME:-~/.local/state}/awcms-one-ci/`, tidak pernah di dalam repositori ini, dan setiap log dilewatkan lewat helper redaksi bersama sebelum ditulis (`tools/ci/lib/redact.ts`) sehingga password DSN atau bearer token tidak pernah mencapai disk dalam bentuk polos.
 

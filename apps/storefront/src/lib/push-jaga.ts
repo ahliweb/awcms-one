@@ -1,6 +1,6 @@
 /**
  * The no-network safety net of customer Web Push (issue #431), small enough to
- * live in the code EVERY page loads (`akun-header.ts`): when a browser that
+ * live in the code every page of the `toko` profile loads (`akun-header.ts`): when a browser that
  * enabled notifications has no stored session any more - it expired, a request
  * answered `401`, or the shopper signed out in another tab - or the stored
  * session belongs to another account than the one that enrolled, this browser

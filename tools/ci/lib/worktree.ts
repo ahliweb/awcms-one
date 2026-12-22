@@ -13,6 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRunOrThrow } from "../../../packages/gerbang/lib/git.mjs";
 
+/** Directory name prefix of every disposable worktree; `sweep.ts` filters on it. */
+export const WORKTREE_DIR_PREFIX = "awcms-one-ci-";
+
 export interface DisposableWorktree {
   path: string;
   sha: string;
@@ -35,7 +38,7 @@ export function createDisposableWorktree(
   sha: string,
   options: { keep?: boolean; label?: string } = {}
 ): DisposableWorktree {
-  const dir = mkdtempSync(join(tmpdir(), `awcms-one-ci-${options.label ?? "run"}-`));
+  const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_DIR_PREFIX}${options.label ?? "run"}-`));
   // A worktree cannot be created directly INTO an existing empty directory
   // with git < some versions in all cases, but mkdtemp's directory is empty
   // and git worktree add accepts an existing empty target — this is the

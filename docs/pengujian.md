@@ -67,8 +67,18 @@ AWCMS_API_URL=http://localhost:4310 AWCMS_API_TOKEN=stub-token \
 
 `apps/storefront` builds one of three profiles per `SITE_PROFILE` (`toko` default, `berita`, `landing` — [`docs/routing.md`](routing.md), "Build profiles"). Two tests prove the profile is real in the OUTPUT, not merely in the config, and both use the same stub CMS every other build-smoke test does ([`apps/storefront/tests/profil-uji-bersama.ts`](../apps/storefront/tests/profil-uji-bersama.ts) is their shared plumbing — start the stub via `startStub()`, `astro build` with `SITE_PROFILE` set, read `dist/client/`):
 
-- [`apps/storefront/tests/profil-build-smoke.test.ts`](../apps/storefront/tests/profil-build-smoke.test.ts) builds each profile in turn and asserts against `dist/client/`: an excluded group's pages and endpoints are absent (a `berita` build has no `produk.html`, `keranjang.html`, `feed.xml`, `product-labels.css`, `index/produk.json`; a `landing` build has none of those and no `berita.html`, `berita/feed.xml`, `index/berita.json`, `index/pengalihan-legacy.json` either) and a present group's are there; no `sitemap-*.xml` URL falls under an excluded route and every one resolves to a built file; `robots.txt`'s `Disallow` lines equal the profile's list in order; exactly the profile's feeds exist and are RSS; `csp.json` carries `connect-src` on every profile and `frame-src` only with the news group; the header nav, search form, feed link and group stylesheet on `/kontak` belong to the profile; the home page is the profile's own variant with one `<h1>` (`toko`'s has none — unchanged), the skip link and `<main id="konten">`; every internal link on every page stays inside the profile and resolves; no inline `<script>`/`<style>` anywhere.
+- [`apps/storefront/tests/profil-build-smoke.test.ts`](../apps/storefront/tests/profil-build-smoke.test.ts) builds each profile in turn and asserts against `dist/client/`: an excluded group's pages and endpoints are absent (a `berita` build has no `produk.html`, `keranjang.html`, `feed.xml`, `product-labels.css`, `index/produk.json`; a `landing` build has none of those and no `berita.html`, `berita/feed.xml`, `index/berita.json`, `index/pengalihan-legacy.json` either) and a present group's are there; no `sitemap-*.xml` URL falls under an excluded route and every one resolves to a built file; `robots.txt`'s `Disallow` lines equal the profile's list in order; exactly the profile's feeds exist and are RSS; `csp.json` carries `connect-src` on every profile and `frame-src` only with the news group; the header nav, search form, feed link and group stylesheet on `/kontak` belong to the profile; the home page is the profile's own variant with one `<h1>` (`toko`'s has none — unchanged), the skip link and `<main id="konten">`; every internal link on every page stays inside the profile and resolves; no inline `<script>`/`<style>` anywhere; the cart, wishlist and account-link header scripts are in the built JavaScript of `toko` and of no other profile (issue #642).
 - [`apps/storefront/tests/profil-routes.test.ts`](../apps/storefront/tests/profil-routes.test.ts) is the route-registry form of the same property for the ACTIVE profile: every `href`/`src`/`action` in every built page is checked against `apps/storefront/src/config/routes.ts`'s `ROUTE_GROUPS` — a link under a route whose group the profile does not compose fails, and so does a link to anything `dist/` does not serve.
+
+**The build output canary (issue #639).** Every stub-backed build made through `buildProfile()` (the two tests above and `push-build-smoke`) ends by scanning what it wrote, in [`apps/storefront/tests/build-canary.ts`](../apps/storefront/tests/build-canary.ts), and the build fails on a finding:
+
+- **Secrets:** every value in `BUILD_SECRETS` (today the stub `AWCMS_API_TOKEN`) is searched in every file under `dist/`. A new build-time secret is added to that list.
+- **Personal data:** `dist/client/`, the published output, is scanned with the detector of `bun run audit:data-pribadi`. `dist/server/` is not scanned for it: it is not published and it bundles third-party copyright lines.
+- **Private stub data:** the stub customer's e-mail address is a placeholder the detector ignores, so it is also searched for as an exact value in `dist/client/`.
+- **What is excused:** only the exact addresses and numbers that the gate's allow-list already accepts in `apps/storefront/src/` and the stub fixtures (the reference store's published contact and a form placeholder). `dist/` has no allow-list of its own.
+- **Output:** path, line and category, never the value.
+
+`profil-build-smoke` also plants the stub token in a built client script of each profile and requires the scan to fail; `build-canary.test.ts` covers the scan on planted files without a build. The other build-smoke files and the e2e build do not run the canary.
 
 Which profiles run depends on the environment: `SITE_PROFILE` set → that profile only; unset → all three. That is what lets one shape serve both local CI and a developer's shell. **Local CI (`tools/ci/runners/check.ts`, formerly `.github/workflows/ci.yml`'s storefront `Check` job) is a 3-leg matrix over `profile: [toko, berita, landing]`** (one shared `bun install` cache keyed on `bun.lock`). Every leg runs `SITE_PROFILE=<leg> bun run check` (the type-check covers `src/profil/**` regardless of profile) and `cd apps/storefront && SITE_PROFILE=<leg> bun test tests/profil-build-smoke.test.ts apps/storefront/tests/profil-routes.test.ts` — that leg's own build against the stub. The root `bun test` and the `audit:*`/dependency gates are profile-independent and run once, on the `toko` leg, with no `SITE_PROFILE` in the step's environment: there, `profil-build-smoke` builds all three profiles itself, and every pre-#137 build-smoke test builds `toko` because each pins `SITE_PROFILE: "toko"` in the environment it hands `astro build` (they assert the hybrid site, and must not change meaning when a shell happens to export another profile). `STUB_START_DEADLINE_MS` is unchanged. Locally:
 
@@ -207,6 +217,42 @@ Each issue in the commerce admin v2 epic shipped one dedicated `apps/cms/tests/*
 | `bun run ci:pr -- <number>`                                 | Fetches `refs/pull/<n>/head`, resolves its exact head SHA, runs the same way, and posts statuses to that SHA. Refuses a fork PR unless `--allow-fork` is given explicitly. Re-checks the PR's head right before posting final results — if it moved mid-run, nothing stale is posted.                                                                                                                                          |
 | `bun run ci:cms` / `ci:e2e` / `ci:security` / `ci:template` | The matching leg subset only.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `bun run ci:watch`                                          | One polling pass over open PRs, skipping any (repo, PR, head SHA, CI-definition version) combination already recorded. Meant to be triggered by `tools/ci/systemd/awcms-one-ci-watch.{service,timer}` (documented there, not installed by this repo).                                                                                                                                                                          |
+
+The twelve contexts a pull request must show as `SUCCESS` (read from `tools/ci/legs.ts`; `tests/local-ci-docs-parity.test.mjs` fails when this list and the leg table disagree):
+
+<!-- local-ci-contexts:begin -->
+
+| Required status context |
+| ----------------------- |
+| `local-ci/check-toko` |
+| `local-ci/check-berita` |
+| `local-ci/check-landing` |
+| `local-ci/check-cms` |
+| `local-ci/template-toko` |
+| `local-ci/template-berita` |
+| `local-ci/template-landing` |
+| `local-ci/template-root` |
+| `local-ci/e2e-toko` |
+| `local-ci/e2e-berita` |
+| `local-ci/e2e-landing` |
+| `local-ci/security` |
+
+<!-- local-ci-contexts:end -->
+
+Exit codes of `bun run ci:pr -- <number>` (the same two values apply to `bun run ci`; the parity test fails when `tools/ci/cli/ci-pr.ts` sets any other exit code):
+
+<!-- local-ci-pr-exit-codes:begin -->
+
+| Exit code | Meaning                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Every selected leg passed and the PR head SHA did not move during the run.                                                                                          |
+| `1`       | At least one leg failed; or the PR head moved during the run (no final status is posted for the stale SHA); or the run could not start (fork PR refused, usage error, fetch or token error). |
+
+<!-- local-ci-pr-exit-codes:end -->
+
+A PR is mergeable only when all twelve contexts are `SUCCESS` on its current head SHA. This repository has no GitHub Actions (ADR-0021): a merge waits for a trusted CI server to run `bun run ci:pr -- <number>` (about three and a half hours) and post the statuses; a work machine only runs the cheap gates.
+
+**Leftover worktrees are swept at the start of `ci:pr` and `ci:watch`** (`tools/ci/lib/sweep.ts`, issue #667). A run that is killed, or `--keep`, leaves its disposable worktrees in the temp directory. A directory named `awcms-one-ci-*` there is removed, followed by `git worktree prune`, only when it is a worktree of this same clone, owned by the current user with mode 0700, not locked, with no file in it modified for more than 6 hours, and used by no process (cwd, executable, open or mapped file, or command line). Anything that cannot be checked is kept, and the log states the reason; the count and size removed are logged too. The name alone never qualifies, because repositories derived from this template use the same prefix on the same host. A worktree kept with `--keep` is therefore removed by a later run once it is older than 6 hours. Two limits: leftovers of a different clone are not touched, and another user's processes (including root) can only be matched by command line.
 
 Every run enforces the Bun pin first (`tools/ci/lib/bun-pin.ts`): a leg never runs under a Bun that does not match the root `package.json`'s `packageManager`. It then sets `CI=true` for every leg, as GitHub Actions did for every step: both Playwright configs key `forbidOnly` (a stray `test.only` fails the run rather than silently skipping the rest), one retry, and the HTML report off it (`tools/ci/lib/orchestrate.ts`). Evidence — leg logs, the OpenGrep JSON report, Playwright reports/screenshots — and the watcher's own locks/recorded results live under `${XDG_STATE_HOME:-~/.local/state}/awcms-one-ci/`, never inside this repository, and every log is passed through a shared redaction helper before it is written (`tools/ci/lib/redact.ts`) so a DSN password or bearer token never reaches disk in the clear.
 

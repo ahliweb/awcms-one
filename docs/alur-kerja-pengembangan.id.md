@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:0173054ef6bf8682fddc8df090587cd7359bd410dd9b579673f2ec574390a437 -->
+<!-- i18n-source-hash: sha256:2b1a057a74caca3e403165fab541e7f56e43bf2174d8c30931546f9f0b9bcd0a -->
 
 # Alur kerja pengembangan
 
@@ -10,7 +10,7 @@ Branching, konvensi changeset buatan-sendiri, pemotongan rilis, dan branch prote
 
 Satu branch per issue, dipotong dari `main`; PR kembali ke `main`, berjudul merujuk issue yang ditutupnya. [`CONTRIBUTING.md`](../CONTRIBUTING.md) menamai alur kontribusi lengkap dan Definition of Done di [`AGENTS.md`](../AGENTS.md#definition-of-done) — dokumen ini tidak mengulang keduanya, hanya bagian yang spesifik untuk bagaimana perubahan benar-benar mendarat.
 
-Pekerjaan produk ditempatkan pada alur pengembangan produk portofolio v2.0.0 sebelum dimulai (UX/UI divalidasi di langkah 4; langkah 11 sebagai frontend, backend, integrasi per slice) - lihat "Alur pengembangan produk v2.0.0" di [`AGENTS.md`](../AGENTS.md#alur-pengembangan-produk-v200).
+Pekerjaan produk ditempatkan pada alur pengembangan produk portofolio (v2.21.0) sebelum dimulai (UX/UI divalidasi di langkah 4; langkah 11 sebagai frontend, backend, integrasi per slice) - lihat "Alur pengembangan produk v2.21.0" di [`AGENTS.md`](../AGENTS.md#alur-pengembangan-produk-v2210).
 
 ## Branch protection pada `main`
 
