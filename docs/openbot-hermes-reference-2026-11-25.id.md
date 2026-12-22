@@ -117,6 +117,8 @@ Aturan yang mengikutinya:
 - UI atau proyeksi agen menampilkan `accepted` sebagai "dalam antrean", bukan "terkirim". Penerimaan oleh penyedia e-mail bukan bukti sampai di kotak masuk; bila penyedia tidak melaporkan apa-apa lagi, keadaan yang jujur adalah `accepted`, dan "delivered" tetap `unknown`.
 - Gap: keadaan terminal antrean WhatsApp commerce lama hanya `sent` dan `failed` (`apps/cms/src/modules/commerce/domain/whatsapp-cutover.ts`); ia tidak punya `delivered`. Apakah balasan percakapan suatu tenant dapat menampilkan `delivered` karenanya bergantung pada kanal dan modenya. Laporkan ke #459; jangan tambah status di sini.
 
+**Diubah oleh [ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Antrean WhatsApp commerce legacy dan berkas yang disebut di atas dihapus di v0.24.0, sehingga celah pada butir itu tidak berlaku lagi; pesan commerce lewat antrean upstream `whatsapp_delivery`.
+
 ## Korelasi berlingkup
 
 Rantai yang diusulkan, satu id korelasi buram per pesan pelanggan, dibawa sebagai rujukan dan tidak pernah sebagai isi:

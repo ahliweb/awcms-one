@@ -2,6 +2,8 @@
 
 # ADR-0061 — The commerce WhatsApp legacy-path backstop moves to v0.24.0
 
+**Amended by [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 December 2026).** Issue #394 is no longer "not started": the removal is built for v0.24.0, with the alias operations deleted in v0.25.0. `/admin/commerce-whatsapp` gets no alias. No third postponement was made.
+
 - **Status:** Accepted
 - **Date:** 1 December 2026
 - **Decision maker:** ahliweb

@@ -4,6 +4,8 @@
 
 # ADR-0047 — WhatsApp commerce pindah ke antrean upstream lewat router mode per tenant
 
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** v0.24.0 menghapus jalur legacy (issue #394): router mode, penulis, dispatcher, purge, dan provider legacy, `commerce:whatsapp:cutover`, dua job commerce, `/admin/commerce-whatsapp`, dan, lewat `sql/1072`, dua tabel outbox serta dua kolom mode. Setiap pengirim mengantre lewat port upstream. D1 sampai D17 di bawah menjelaskan v0.17.0 sampai v0.23.x, tempat cutover masih ada; celah yang dikenal tetap ada.
+
 - **Status:** Accepted
 - **Tanggal:** 14 Oktober 2026
 - **Pengambil keputusan:** ahliweb

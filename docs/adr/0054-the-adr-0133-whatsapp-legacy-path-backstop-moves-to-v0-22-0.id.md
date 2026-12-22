@@ -6,6 +6,8 @@
 
 **Diubah oleh [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.id.md) (1 Desember 2026):** tanggal v0.22.0 di D1, di paragraf terakhir D4, dan di Konsekuensi di bawah terlewat (issue #394 belum dimulai, belum ada atestasi produk turunan, dan ADR ini sendiri baru pertama kali dirilis di v0.22.0). ADR-0061 memindahkan rilis penghapusan ke selambat-lambatnya v0.24.0, dengan alias dan migrasi penghapus tabel hilang selambat-lambatnya pada v0.25.0, sebagaimana disyaratkan D6. D2 sampai D7 tetap berlaku; teks di bawah dipertahankan sebagaimana diputuskan.
 
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Penghapusan yang disiapkan aturan ini dibangun untuk v0.24.0. ADR-0065 D8 menetapkan bentuk bukti D4, termasuk untuk deployment yang tidak pernah memakai jalur legacy, dan D5 menambahkan bahwa tiga operasi API dihapus di v0.25.0. Perintah `commerce:whatsapp:cutover` yang disebut di bawah hanya ada sampai v0.23.x.
+
 - **Status:** Diterima
 - **Tanggal:** 11 November 2026
 - **Pengambil keputusan:** ahliweb

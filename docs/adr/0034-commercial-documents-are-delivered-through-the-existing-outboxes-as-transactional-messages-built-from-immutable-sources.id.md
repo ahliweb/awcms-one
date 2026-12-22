@@ -33,6 +33,8 @@ Lima pertanyaan harus dijawab sebelum tabel apa pun: _apa satuan kerjanya_, _dar
 
 **Keputusan: B.** `awcms_commerce_document_deliveries` (`sql/965`) mencatat _siapa meminta, untuk sumber tak-berubah yang mana, lewat saluran apa, ke penerima tersamar yang mana, dengan versi templat dan hash isi yang mana_. Dalam transaksi yang sama pesan ditulis ke `awcms_email_messages` (lewat `enqueueDirectAddressEmail` milik modul `email`) atau `awcms_commerce_whatsapp_messages` (lewat `enqueueWhatsappMessage`), dengan id pengiriman sebagai `correlation_id`-nya. `bun run email:dispatch` dan `bun run commerce:whatsapp:dispatch` memanggil penyedia belakangan, di luar transaksi apa pun. Riwayat pengiriman **membaca balik baris outbox** (status, id pesan penyedia, jumlah retry, galat terakhir) lewat correlation id itu — tidak pernah disalin, jadi tidak bisa menyimpang, dan kegagalan muncul pada riwayat dokumen itu sendiri tanpa ada yang menulis ke baris permintaan yang append-only. `status` pada permintaan hanyalah hasil _serah-terima_: `queued`, atau `not_enqueued` beserta alasannya (`RECIPIENT_SUPPRESSED`, `TEMPLATE_UNAVAILABLE`).
 
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Sejak v0.24.0, sisi WhatsApp sebuah pengiriman ditulis ke antrean upstream `whatsapp_delivery`, bukan ke outbox commerce, dikirim oleh `whatsapp:dispatch`, dan riwayatnya dibaca lewat port modul itu. Antrean itu punya opt-out dan suppression sendiri, sehingga pernyataan di bawah bahwa WhatsApp tidak punya tidak berlaku lagi.
+
 ### D2 — Pesan disusun dari sumber tersimpan dan tidak dari yang lain
 
 | Target | Sumber yang dibaca | Mengapa itu titik bekunya |
