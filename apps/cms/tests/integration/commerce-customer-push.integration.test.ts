@@ -1309,7 +1309,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
       WHERE id = ${blocked.accountId}
     `;
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
 
     expect(result.sweptSessionEnded).toBe(2);
     expect(result.sweptAccountBlocked).toBe(1);
@@ -1344,7 +1347,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     expect(orphan!.session_id).toBeNull();
     expect(orphan!.status).toBe("active");
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
     expect(result.sweptSessionEnded).toBe(1);
     expect((await deviceRows())[0]!.status).toBe("revoked");
   });
@@ -1407,7 +1413,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
       VALUES (${TENANT_A}, ${oldSent}, 1, 'success', now() - interval '45 days')
     `;
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
 
     expect(result.purgedDevices).toBe(1);
     expect(result.purgedMessages).toBe(3);
@@ -1429,7 +1438,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     ]);
 
     // Idempotent: a second pass finds nothing.
-    const again = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const again = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
     expect(
       again.purgedDevices + again.purgedMessages + again.purgedAttempts
     ).toBe(0);

@@ -861,6 +861,34 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // Issue #295 / `sql/965`. Append-only delivery requests: written once by the
   // sender role, never rewritten (trigger) and never deleted by it.
   awcms_commerce_document_deliveries: ["SELECT", "INSERT"],
+  // Issue #685. Fifteen tables whose own migration narrowed the web role and
+  // that were never declared here, so this check failed on every migrated
+  // database. None is retired. Loyalty (`sql/950`, `sql/1010`): both ledgers are
+  // append-only.
+  awcms_commerce_loyalty_ledger: ["SELECT", "INSERT"],
+  awcms_commerce_loyalty_redemptions: ["SELECT", "INSERT"],
+  // Booking adapter (`sql/1035`-`1038`, `1045`, `1050`): a link, a policy and a
+  // deposit rule are changed or switched off, never deleted; a policy window, a
+  // link's resource and a reschedule are written once. The refund decision is
+  // written once too, except for one column that
+  // `TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS` names.
+  awcms_commerce_booking_offering_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_booking_offering_link_resources: ["SELECT", "INSERT"],
+  awcms_commerce_booking_reservation_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_booking_refund_decisions: ["SELECT", "INSERT"],
+  awcms_commerce_booking_reschedules: ["SELECT", "INSERT"],
+  awcms_commerce_cancellation_policies: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_cancellation_policy_windows: ["SELECT", "INSERT"],
+  awcms_commerce_product_deposit_policies: ["SELECT", "INSERT", "UPDATE"],
+  // Commission attribution (`sql/1030`, `1052`, `1063`): the record of what was
+  // attributed and submitted is append-only; a staff link is ended, not deleted.
+  awcms_commerce_commission_staff_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_commission_attributed_sources: ["SELECT", "INSERT"],
+  awcms_commerce_commission_submissions: ["SELECT", "INSERT"],
+  // Shopper data requests and CRM links (`sql/1066`, `1069`): evidence that
+  // moves through its states and is never deleted by the role that handles it.
+  awcms_commerce_customer_subject_requests: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_crm_lead_links: ["SELECT", "INSERT", "UPDATE"],
   // ADR-0155 / `sql/325` (Issue #1153). NOT retired -- the website intake's
   // source registry and its submissions, both actively written. Narrowed by
   // removing exactly one verb, DELETE: a source is revoked (a state), never
@@ -1049,6 +1077,18 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // primary key and never needs a purge. DELETE is revoked so an actor cannot
   // erase the window that is coalescing their reads.
   awcms_sensitive_read_windows: ["SELECT", "INSERT", "UPDATE"]
+};
+
+/**
+ * Columns `awcms_app` may UPDATE on a narrowed tenant table that has no
+ * table-level UPDATE (issue #685). The table keeps its entry in
+ * `RETIRED_TENANT_TABLE_PRIVILEGES`; `checkRuntimeRoleGrants` compares the
+ * columns with this list exactly, in both directions.
+ */
+export const TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS: Record<string, string[]> = {
+  // `sql/1038`: a refund decision is append-only; the return that settles it is
+  // linked afterwards, once (`booking-cancellation.ts`).
+  awcms_commerce_booking_refund_decisions: ["return_id"]
 };
 
 type RlsRow = {
@@ -1387,6 +1427,8 @@ export type RuntimeRoleGrantsPolicy = {
   forbiddenPrivileges: Record<string, string[]>;
   /** Tenant-scoped tables narrowed on purpose — see `RETIRED_TENANT_TABLE_PRIVILEGES`. */
   retiredTablePrivileges: Record<string, string[]>;
+  /** Narrowed tables with a column-level UPDATE — see `TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS`. */
+  columnUpdateGrants?: Record<string, string[]>;
 };
 
 /**
@@ -1400,7 +1442,8 @@ export function defaultRuntimeRoleGrantsPolicy(): RuntimeRoleGrantsPolicy {
   return {
     rlsFreeTables: RLS_FREE_TABLES,
     forbiddenPrivileges: GLOBAL_TABLE_FORBIDDEN_PRIVILEGES,
-    retiredTablePrivileges: RETIRED_TENANT_TABLE_PRIVILEGES
+    retiredTablePrivileges: RETIRED_TENANT_TABLE_PRIVILEGES,
+    columnUpdateGrants: TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS
   };
 }
 
@@ -1414,6 +1457,8 @@ export async function checkRuntimeRoleGrants(
     policy?.forbiddenPrivileges ?? GLOBAL_TABLE_FORBIDDEN_PRIVILEGES;
   const retiredTablePrivileges =
     policy?.retiredTablePrivileges ?? RETIRED_TENANT_TABLE_PRIVILEGES;
+  const columnUpdateGrants =
+    policy?.columnUpdateGrants ?? TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS;
 
   try {
     if (!process.env.DATABASE_URL) {
@@ -1463,6 +1508,33 @@ export async function checkRuntimeRoleGrants(
         evidence:
           "No awcms_% tables found in pg_class — has `bun run db:migrate` been run against this database?"
       };
+    }
+
+    // The columns `awcms_app` may UPDATE on the column-granted tables.
+    // `has_column_privilege` is true for a table-wide grant as well, so this is
+    // the effective set, not only the column-level ACL.
+    const updatableColumns = new Map<string, string[]>();
+    const columnGrantTables = Object.keys(columnUpdateGrants);
+
+    if (columnGrantTables.length > 0) {
+      const columnRows = (await sql`
+        SELECT c.relname, a.attname
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid
+          AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE c.relname = ANY(${sql.array(columnGrantTables, "text")})
+          AND c.relkind IN ('r', 'p') AND n.nspname = current_schema()
+          AND has_column_privilege(${LEAST_PRIVILEGE_APP_ROLE}, c.oid, a.attnum, 'UPDATE')
+        ORDER BY c.relname, a.attname
+      `) as { relname: string; attname: string }[];
+
+      for (const columnRow of columnRows) {
+        const list = updatableColumns.get(columnRow.relname) ?? [];
+
+        list.push(columnRow.attname);
+        updatableColumns.set(columnRow.relname, list);
+      }
     }
 
     const held = (row: RoleGrantRow): Record<string, boolean> => ({
@@ -1532,8 +1604,25 @@ export async function checkRuntimeRoleGrants(
         if (row.col_refs && !row.refs) excess.push("column-level REFERENCES");
         if (row.col_ins && !privileges.INSERT)
           excess.push("column-level INSERT");
-        if (row.col_upd && !privileges.UPDATE)
-          excess.push("column-level UPDATE");
+        const allowedColumns = columnUpdateGrants[row.relname];
+
+        if (allowedColumns === undefined) {
+          if (row.col_upd && !privileges.UPDATE)
+            excess.push("column-level UPDATE");
+        } else if (!privileges.UPDATE) {
+          const actual = updatableColumns.get(row.relname) ?? [];
+          const extra = actual.filter((c) => !allowedColumns.includes(c));
+          const absent = allowedColumns.filter((c) => !actual.includes(c));
+
+          if (extra.length > 0) {
+            excess.push(`UPDATE on column(s) ${extra.join(", ")}`);
+          }
+          if (absent.length > 0) {
+            underGranted.push(
+              `${row.relname} (missing column-level UPDATE on ${absent.join(", ")})`
+            );
+          }
+        }
 
         if (excess.length > 0) {
           overGranted.push(
@@ -2152,7 +2241,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // flip, never actually matched by the generic engine's purge predicate in
   // practice (revocation is `commerce-entitlement-directory.ts`'s
   // `revokeEntitlementByAdmin`, never a deletion), but the descriptor still
-  // requires the grant to exist.
+  // requires the grant to exist. The paid-order consumer's INSERT is a COLUMN
+  // grant, pinned in WORKER_COLUMN_GRANTS.
   awcms_commerce_entitlements: ["SELECT", "DELETE"],
   // Issue #285 (`sql/940`/`sql/942`): the payment-allocation ledger's
   // `dataLifecycle` descriptor (`commerce/module.ts`, cursor `created_at`,
@@ -2674,6 +2764,18 @@ export const WORKER_COLUMN_GRANTS: Record<
   },
   awcms_commerce_webhook_endpoints: {
     SELECT: ["id", "tenant_id", "revoked_at"]
+  },
+  // sql/1075 (Issue #683): the paid-order consumer adds an active entitlement.
+  // NOT writable: `granted_at` and `revoked_at`. There is no UPDATE either:
+  // revoking is an owner action, as awcms_app.
+  awcms_commerce_entitlements: {
+    INSERT: [
+      "tenant_id",
+      "owner_customer_id",
+      "product_id",
+      "source_order_id",
+      "status"
+    ]
   },
   // sql/1058 (Issue #430, ADR-0048 section 3.5): the maintenance job and the
   // dispatcher (#432) settle a customer push device's status and the re-key job
@@ -5964,7 +6066,7 @@ export const NON_CREDENTIAL_LOOKALIKES: Readonly<Record<string, string>> = {
   "awcms_commerce_catalog_import_batches.idempotency_key_hash":
     "SHA-256 of the caller's Idempotency-Key, kept so a retry finds the batch it already created (sql/964); the key authorizes nothing",
   "awcms_commerce_customer_sessions.client_ip_hash":
-    "keyed hash of the client IP recorded at sign-in (sql/917); not the session token (token_hash is a credential column)",
+    "unkeyed SHA-256 of the client IP recorded at sign-in (sql/917): personal data that a reader of the column could recover by trying addresses, so awcms_worker cannot read it (sql/1073); not the session token (token_hash is a credential column)",
   "awcms_commerce_document_deliveries.content_hash":
     "SHA-256 over the message variables handed to the outbox, kept to show what was sent (sql/965); it is one-way and opens nothing (link_token_hash is the credential column)",
   "awcms_commerce_documents.content_hash":

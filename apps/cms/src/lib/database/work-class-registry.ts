@@ -249,6 +249,11 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       'Operator-run key rotation (commerce:customer-push:rekey, Issue #430): re-encrypts the customer push endpoint and auth-secret ciphertexts under the ring\'s new first key in bounded keyset batches; rekeyCustomerPushCredentialsBatch passes workClass: "maintenance" explicitly on every transaction. Manual, never on a timer.'
   },
+  "scripts/commerce-entitlements-backfill.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Operator-run repair (commerce:entitlements:backfill, Issue #683): adds the entitlements that paid orders miss, 100 orders per transaction; backfillEntitlementsForTenant passes workClass: "maintenance" explicitly on every transaction. Manual, never on a timer.'
+  },
   "scripts/commerce-payments-reconcile.ts": {
     workClass: "background_sync",
     rationale:

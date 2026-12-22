@@ -411,6 +411,11 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 #   device carries a ciphertext under the old key id, and only then is the old
 #   key removed. A timer would re-scan an unchanged table forever.
 
+# commerce:entitlements:backfill
+#   A repair after an upgrade (Issue #683): the paid-order consumer adds these
+#   rows itself from sql/1075 on. A timer would hide the next defect of that
+#   consumer.
+
 # config:validate
 #   A deploy gate, not a background task: it runs as the first stage of a
 #   deployment and its whole value is failing BEFORE the app starts.
