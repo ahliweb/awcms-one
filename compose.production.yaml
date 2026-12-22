@@ -207,8 +207,9 @@ services:
   # equivalent of that script withholding DATABASE_URL from worker-client
   # jobs. Least privilege both ways: `jobs` never holds the app DSN and this
   # service is used only for a target upstream classified as app-client.
-  # `WORKER_DATABASE_URL` still arrives from `apps/cms/.env`, exactly as it
-  # does under upstream's runner, so a job that uses both clients works.
+  # `WORKER_DATABASE_URL` still arrives from `apps/cms/.env`, so a job that
+  # uses both clients works; the wrapper blanks it for a target that never
+  # opens the worker connection.
   jobs-app:
     build: *jobs-build
     image: ${AWCMS_ONE_CMS_JOBS_IMAGE:-awcms-one/cms-jobs:latest}
@@ -238,14 +239,11 @@ services:
   # it compares, and the shared seams read a blank URL as "not configured"),
   # so an empty string here is a real withholding and not a trick.
   #
-  # Scope, stated plainly: the service reads the whole `apps/cms/.env`, so all
-  # three dedicated DSNs are visible to each of the three jobs. That is
-  # weaker than upstream's per-job `awcms-jobs.env-scoped` file and stronger
-  # than what came before it (a shared login, which the payroll check refuses
-  # outright). Per-job scoping on compose would need a service per role plus a
-  # hand-maintained target-to-service map, which is exactly the hand-copied
-  # list this wrapper exists to avoid; it is a separate decision, not a
-  # follow-up this one implies.
+  # One job sees one login: the service reads the whole `apps/cms/.env`, and
+  # the wrapper blanks every name that upstream's generated
+  # `apps/cms/ops/awcms-jobs.env-scoped` grants to other jobs only. A
+  # `docker compose run` typed by hand skips that step, so start a job
+  # through the wrapper.
   jobs-dedicated:
     build: *jobs-build
     image: ${AWCMS_ONE_CMS_JOBS_IMAGE:-awcms-one/cms-jobs:latest}
@@ -253,10 +251,9 @@ services:
     env_file:
       - apps/cms/.env
     environment:
-      # No shared role, by construction. Each job's own DSN
-      # (PAYROLL_CATALOG_AUDIT_DATABASE_URL, SOCIAL_PUBLISHING_DATABASE_URL,
-      # TELEGRAM_ENGAGEMENT_DATABASE_URL) arrives from the env file above,
-      # exactly as it does under upstream's runner.
+      # No shared role, by construction. A job's own DSN arrives from the env
+      # file above; for the two social token jobs it arrives from a host file
+      # that only the wrapper reads (docs/deployment.md).
       DATABASE_URL: ""
       WORKER_DATABASE_URL: ""
       SETUP_DATABASE_URL: ""
