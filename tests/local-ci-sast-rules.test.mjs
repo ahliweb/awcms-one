@@ -97,7 +97,9 @@ describe("the lock file", () => {
     const parsed = parseRulesLock(renderRulesLock(lock));
     assert.equal(parsed.commit, COMMIT);
     assert.equal(parsed.entries.length, RULES_UPSTREAM_JSTS + 1);
-    const partial = { ...lock, entries: lock.entries.slice(0, -1) };
+    // Drop one rule, never the LICENSE: the entry order follows the file system.
+    const dropped = lock.entries.find((entry) => entry.path !== "LICENSE").path;
+    const partial = { ...lock, entries: lock.entries.filter((entry) => entry.path !== dropped) };
     assert.throws(() => parseRulesLock(renderRulesLock(partial)), /not the complete rule set/);
   });
 
