@@ -1,11 +1,11 @@
 {
   "packVersion": 1,
-  "contractSha256": "13fa6102f8c74f95da8ff7640e1a341a1df86060a78426293f58c89a02a77e73",
+  "contractSha256": "e98bb8eaa0cf79bc9520f93f26290f0f9d03b41bf424c85997684cd0b4c6a9ee",
   "summary": {
     "operations": 1074,
-    "fixtures": 2619,
+    "fixtures": 2615,
     "declared": 13,
-    "generated": 2606,
+    "generated": 2602,
     "skipped": 19
   },
   "sharedResponses": {
@@ -34032,32 +34032,6 @@
     },
     "GET /api/v1/commerce/whatsapp/messages": {
       "responses": {
-        "200": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": true,
-            "data": {
-              "messages": [
-                {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "correlationId": "example",
-                  "templateKey": "commerce.customer_otp",
-                  "status": "queued",
-                  "toPhoneMasked": "example",
-                  "attempts": 1,
-                  "lastError": "example",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "sentAt": "2026-01-01T00:00:00Z"
-                }
-              ],
-              "nextCursor": "example"
-            }
-          }
-        },
-        "400": {
-          "$ref": "#/sharedResponses/BadRequest"
-        },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
         },
@@ -34069,167 +34043,39 @@
     },
     "GET /api/v1/commerce/whatsapp/mode": {
       "responses": {
-        "200": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": true,
-            "data": {
-              "mode": "legacy",
-              "changedAt": "2026-01-01T00:00:00Z",
-              "queues": {
-                "legacy": {
-                  "countsByStatus": {},
-                  "nonTerminal": 1,
-                  "oldestNonTerminalAgeSeconds": 1
-                },
-                "upstream": {
-                  "countsByStatus": {},
-                  "nonTerminal": 1,
-                  "oldestNonTerminalAgeSeconds": 1
-                },
-                "upstreamScope": {
-                  "unrelatedNonTerminal": 1,
-                  "commerceCountExact": true
-                }
-              },
-              "channelEnvironmentNotice": "example",
-              "channel": {
-                "legacyEnabled": true,
-                "upstreamEnabled": true,
-                "upstreamModuleEnabled": true,
-                "upstreamHashKeysUsable": true,
-                "upstreamProvider": "example",
-                "upstreamProviderKnown": true
-              },
-              "consent": {
-                "commerceMarketingOptIns": 1,
-                "upstreamGrantedConsents": 1
-              },
-              "flip": {
-                "to": "legacy",
-                "allowed": true,
-                "blockers": [
-                  {
-                    "code": "DRAIN_PENDING",
-                    "message": "example"
-                  }
-                ],
-                "warnings": [
-                  {
-                    "code": "MARKETING_CONSENT_NOT_BRIDGED",
-                    "message": "example"
-                  }
-                ]
-              }
-            }
-          }
-        },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
           "$ref": "#/sharedResponses/Forbidden"
+        },
+        "410": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "getCommerceWhatsappMode"
     },
     "POST /api/v1/commerce/whatsapp/mode": {
       "responses": {
-        "200": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": true,
-            "data": {
-              "schema": "awcms.commerce.whatsapp_mode_flip/v1",
-              "tenantId": "00000000-0000-4000-8000-000000000000",
-              "from": "legacy",
-              "to": "legacy",
-              "outcome": "flipped",
-              "dryRun": true,
-              "reason": "example",
-              "at": "2026-01-01T00:00:00Z",
-              "surface": "api",
-              "operator": "example",
-              "queues": {
-                "legacy": {
-                  "countsByStatus": {},
-                  "nonTerminal": 1,
-                  "oldestNonTerminalAgeSeconds": 1
-                },
-                "upstream": {
-                  "countsByStatus": {},
-                  "nonTerminal": 1,
-                  "oldestNonTerminalAgeSeconds": 1
-                },
-                "upstreamScope": {
-                  "unrelatedNonTerminal": 1,
-                  "commerceCountExact": true
-                }
-              },
-              "channel": {
-                "legacyEnabled": true,
-                "upstreamEnabled": true,
-                "upstreamModuleEnabled": true,
-                "upstreamHashKeysUsable": true,
-                "upstreamProvider": "example",
-                "upstreamProviderKnown": true
-              },
-              "consent": {
-                "commerceMarketingOptIns": 1,
-                "upstreamGrantedConsents": 1
-              },
-              "blockers": [
-                {
-                  "code": "DRAIN_PENDING",
-                  "message": "example"
-                }
-              ],
-              "warnings": [
-                {
-                  "code": "MARKETING_CONSENT_NOT_BRIDGED",
-                  "message": "example"
-                }
-              ],
-              "warningsAcknowledged": true,
-              "force": {
-                "requested": true,
-                "applied": true,
-                "bypassedNonTerminal": 1
-              },
-              "channelEnvironmentNotice": "example",
-              "refusal": {
-                "code": "MODE_CHANGED",
-                "message": "example"
-              },
-              "auditEventId": "00000000-0000-4000-8000-000000000000",
-              "correlationId": "example"
-            }
-          }
-        },
-        "400": {
-          "$ref": "#/sharedResponses/BadRequest"
-        },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/Forbidden"
         },
-        "409": {
+        "410": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -34245,19 +34091,7 @@
           }
         }
       },
-      "operationId": "flipCommerceWhatsappMode",
-      "request": {
-        "contentType": "application/json",
-        "source": "generated",
-        "value": {
-          "to": "legacy",
-          "reason": "example",
-          "from": "legacy",
-          "acknowledgeWarnings": true,
-          "dryRun": true,
-          "force": true
-        }
-      }
+      "operationId": "flipCommerceWhatsappMode"
     },
     "GET /api/v1/commerce/work-orders": {
       "responses": {

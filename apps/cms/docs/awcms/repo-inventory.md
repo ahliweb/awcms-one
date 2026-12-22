@@ -8,12 +8,12 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 438   |
-| `awcms_*` tables                    | 385   |
-| Tables with `FORCE` RLS             | 364   |
+| Migrations                          | 439   |
+| `awcms_*` tables                    | 383   |
+| Tables with `FORCE` RLS             | 362   |
 | RLS-free tables (global, by design) | 21    |
-| Test files                          | 1146  |
-| Route files                         | 980   |
+| Test files                          | 1145  |
+| Route files                         | 979   |
 | ADR                                 | 348   |
 
 ### Modules
@@ -504,6 +504,7 @@
 | 436 | `sql/1069_awcms_commerce_crm_lead_links.sql`                                |
 | 437 | `sql/1070_awcms_commerce_crm_lead_link_permissions.sql`                     |
 | 438 | `sql/1071_awcms_commerce_push_preferences_consent_locale.sql`               |
+| 439 | `sql/1072_awcms_commerce_whatsapp_legacy_drop.sql`                          |
 
 ### Tables & Row-Level Security
 
@@ -666,8 +667,6 @@
 | `awcms_commerce_testimonials`                    | `sql/909_awcms_commerce_marketing_schema.sql`                 | yes | yes   |
 | `awcms_commerce_vouchers`                        | `sql/909_awcms_commerce_marketing_schema.sql`                 | yes | yes   |
 | `awcms_commerce_webhook_endpoints`               | `sql/926_awcms_commerce_payment_gateway_schema.sql`           | yes | yes   |
-| `awcms_commerce_whatsapp_delivery_attempts`      | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`      | yes | yes   |
-| `awcms_commerce_whatsapp_messages`               | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`      | yes | yes   |
 | `awcms_commerce_wishlists`                       | `sql/913_awcms_commerce_customers_orders_schema.sql`          | yes | yes   |
 | `awcms_commerce_work_order_events`               | `sql/980_awcms_commerce_documents_schema.sql`                 | yes | yes   |
 | `awcms_commerce_work_orders`                     | `sql/980_awcms_commerce_documents_schema.sql`                 | yes | yes   |
@@ -899,7 +898,7 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 808        |
+| `(root)`      | 807        |
 | `e2e`         | 35         |
 | `integration` | 301        |
 | `unit`        | 2          |
@@ -909,7 +908,7 @@
 | Surface         | Files |
 | --------------- | ----- |
 | `/api/v1/**`    | 821   |
-| `/admin/**`     | 128   |
+| `/admin/**`     | 127   |
 | publik / anonim | 31    |
 
 <!-- END GENERATED: repo-inventory -->
