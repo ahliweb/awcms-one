@@ -192,6 +192,12 @@
       "input_tokens": 0,
       "output_tokens": 0,
       "mode": "code-only"
+    },
+    {
+      "date": "2026-12-22T18:31:21.368Z",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "mode": "code-only"
     }
   ],
   "total_input_tokens": 0,
