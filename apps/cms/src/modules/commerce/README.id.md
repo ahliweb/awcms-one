@@ -30,11 +30,11 @@ ulang harga di sisi server, pelacakan dan pembatalan order lewat `orderCode`
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Key / type | `commerce` · `domain`, `isCore: false`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Tabel      | `awcms_commerce_categories`, `awcms_commerce_products` (`sql/901`, diperluas `sql/904`), `awcms_commerce_product_images`, `awcms_commerce_product_variants` (`sql/905`); `awcms_commerce_flash_sales`, `awcms_commerce_flash_sale_products`, `awcms_commerce_vouchers`, `awcms_commerce_sliders`, `awcms_commerce_testimonials`, `awcms_commerce_popups` (`sql/909`), `awcms_commerce_store_settings` (`sql/910`); `awcms_commerce_customers`, `awcms_commerce_customer_addresses`, `awcms_commerce_orders`, `awcms_commerce_order_items`, `awcms_commerce_order_events`, `awcms_commerce_payment_confirmations`, `awcms_commerce_reviews`, `awcms_commerce_wishlists` (`sql/913`); `awcms_commerce_customer_accounts`, `awcms_commerce_customer_otps`, `awcms_commerce_customer_sessions` (`sql/917`-`918`); baris `derived.commerce_customer_otp` di `awcms_email_templates`, di-seed per tenant yang ada (`sql/919`); `awcms_commerce_affiliates`, `awcms_commerce_affiliate_commissions`, plus `orders.affiliate_id`/`store_settings.affiliate_commission_rate` (`sql/921`); `awcms_commerce_whatsapp_messages`, `awcms_commerce_whatsapp_delivery_attempts`, plus `awcms_commerce_customer_otps.phone_normalized` (`sql/925`); `awcms_commerce_conversations`, `awcms_commerce_messages` (`sql/927`); `awcms_commerce_customer_accounts.marketing_consent_at`, `awcms_commerce_campaigns`, `awcms_commerce_campaign_recipients` (`sql/929`); `awcms_commerce_payment_gateway_sessions`, `awcms_commerce_payment_events`, `awcms_commerce_webhook_endpoints`, plus `orders.gateway_provider`/`orders.gateway_ref` (`sql/926`); `payment_events.outcome` diperlebar dengan `amount_mismatch` (`sql/934`); `awcms_commerce_sales_daily`, `awcms_commerce_sales_by_product`, `awcms_commerce_sales_by_category` (`sql/933`, Issue #117 — proyeksi reporting turunan) |
-| Permission | `categories.{read,create,update,delete,restore}`, `products.{read,create,update,delete,restore}` (`sql/902`, `sql/906`); `{flash_sales,vouchers,sliders,testimonials,popups}.{read,create,update,delete}`, `settings.{read,update}` (`sql/911`); `orders.{read,update}`, `customers.{read,update}`, `reviews.{read,update,delete}` (`sql/914`, dengan sengaja tanpa create/delete untuk orders atau customers — lihat "Pelanggan, order, dan review" di bawah); `affiliates.{read,update}`, `affiliate_commissions.{read,update}` (`sql/922`, alasan sama tanpa create/delete); `whatsapp.read` (`sql/925`, hanya diagnostik); `conversations.{read,update}` (`sql/928`, alasan sama tanpa create/delete); `campaigns.{read,update,send}` (`sql/930` — `send` dipisah dari `update`, satu-satunya aksi yang benar-benar menjangkau inbox/telepon nyata); `webhook_endpoints.update` (`sql/926`, menggerbangi list/create/revoke sekaligus) — 50 total                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| API        | `/api/v1/commerce/{categories,products,flash-sales,vouchers,sliders,testimonials,popups,store-settings,orders,customers,reviews,affiliates,affiliates/{id},affiliate-commissions,affiliate-commissions/{id}/{approve,pay,void},whatsapp/messages}` (sisi pemilik); `/api/v1/commerce/storefront/{cart/quote,orders,reviews}` (sisi anonim, `orders`/`reviews` juga menerima `customerBearer` OPSIONAL, Issue #91); `/api/v1/commerce/storefront/account/{otp/request,otp/verify,me,logout}` (OTP anonim + `customerBearer`, Issue #89; `otp/request`/`otp/verify` mendapat `via`/`phone`, Issue #108; `me` mendapat `marketingConsent`, Issue #114); `/api/v1/commerce/storefront/account/{addresses,addresses/{id},addresses/{id}/default,wishlist,wishlist/{productId},orders,orders/{orderCode},reviews,affiliate,affiliate/commissions,conversations,conversations/{id},conversations/{id}/messages}` (`customerBearer`, Issue #91/#92/#111); `/api/v1/commerce/{conversations,conversations/{id},conversations/{id}/messages}` (sisi pemilik, Issue #111); `/api/v1/commerce/{campaigns,campaigns/{id},campaigns/{id}/{preview,send,cancel}}` (sisi pemilik, Issue #114); `/api/v1/reports/commerce/{sales-daily,sales-by-product,sales-by-category}` (`reporting.dashboard.read`, Issue #117) (`openapi/modules/commerce.openapi.yaml`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Permission | `categories.{read,create,update,delete,restore}`, `products.{read,create,update,delete,restore}` (`sql/902`, `sql/906`); `{flash_sales,vouchers,sliders,testimonials,popups}.{read,create,update,delete}`, `settings.{read,update}` (`sql/911`); `orders.{read,update}`, `customers.{read,update}`, `reviews.{read,update,delete}` (`sql/914`, dengan sengaja tanpa create/delete untuk orders atau customers — lihat "Pelanggan, order, dan review" di bawah); `affiliates.{read,update}`, `affiliate_commissions.{read,update}` (`sql/922`, alasan sama tanpa create/delete); `whatsapp.read` (`sql/925`; sejak #394 hanya menjaga operasi messages yang di-redirect dan hilang di v0.25.0); `conversations.{read,update}` (`sql/928`, alasan sama tanpa create/delete); `campaigns.{read,update,send}` (`sql/930` — `send` dipisah dari `update`, satu-satunya aksi yang benar-benar menjangkau inbox/telepon nyata); `webhook_endpoints.update` (`sql/926`, menggerbangi list/create/revoke sekaligus) — 50 total                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| API        | `/api/v1/commerce/{categories,products,flash-sales,vouchers,sliders,testimonials,popups,store-settings,orders,customers,reviews,affiliates,affiliates/{id},affiliate-commissions,affiliate-commissions/{id}/{approve,pay,void},whatsapp/messages (redirect `308` sejak #394)}` (sisi pemilik); `/api/v1/commerce/storefront/{cart/quote,orders,reviews}` (sisi anonim, `orders`/`reviews` juga menerima `customerBearer` OPSIONAL, Issue #91); `/api/v1/commerce/storefront/account/{otp/request,otp/verify,me,logout}` (OTP anonim + `customerBearer`, Issue #89; `otp/request`/`otp/verify` mendapat `via`/`phone`, Issue #108; `me` mendapat `marketingConsent`, Issue #114); `/api/v1/commerce/storefront/account/{addresses,addresses/{id},addresses/{id}/default,wishlist,wishlist/{productId},orders,orders/{orderCode},reviews,affiliate,affiliate/commissions,conversations,conversations/{id},conversations/{id}/messages}` (`customerBearer`, Issue #91/#92/#111); `/api/v1/commerce/{conversations,conversations/{id},conversations/{id}/messages}` (sisi pemilik, Issue #111); `/api/v1/commerce/{campaigns,campaigns/{id},campaigns/{id}/{preview,send,cancel}}` (sisi pemilik, Issue #114); `/api/v1/reports/commerce/{sales-daily,sales-by-product,sales-by-category}` (`reporting.dashboard.read`, Issue #117) (`openapi/modules/commerce.openapi.yaml`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Event      | `commerce.product.{created,updated,status_changed}`; `commerce.flash_sale.{started,ended}` (Issue #26, dipancarkan job tick); `commerce.order.{created,paid,status_changed,cancelled,expired}`, `commerce.voucher.redeemed`, `commerce.review.published` (Issue #29)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Depends on | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (gambar produk, slider, avatar testimoni, gambar popup, dan logo/favicon toko semuanya di-resolve lewat `MediaLibraryPort`), `module_management` (resolver tenant storefront anonim memeriksa modul ini aktif untuk tenant tersebut sebelum menjawab), `profile_identity` (penyamaran e-mail/telepon), `email` (Issue #89 — adapter `email` pada channel OTP pelanggan mengantre ke outbox `email` sendiri; dispatcher WhatsApp Issue #108 juga memakai ulang fungsi backoff murni `email/domain/email-retry.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Job        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, tiap 5 menit — menyimpan status turunan tiap sale dan memancarkan dua event flash sale); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, tiap 5 menit — mengekspirasi order belum-bayar yang melewati jendela terkonfigurasi toko, me-restock lini pesanannya, dan memancarkan `commerce.order.expired`); `commerce:whatsapp:dispatch`/`commerce:whatsapp:purge` (Issue #108 — job drain/retensi milik outbox WhatsApp sendiri); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — kedaluwarsa poin tiap jam; reconcile saldo harian hanya-baca)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Depends on | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (gambar produk, slider, avatar testimoni, gambar popup, dan logo/favicon toko semuanya di-resolve lewat `MediaLibraryPort`), `module_management` (resolver tenant storefront anonim memeriksa modul ini aktif untuk tenant tersebut sebelum menjawab), `profile_identity` (penyamaran e-mail/telepon), `email` (Issue #89 — adapter `email` pada channel OTP pelanggan mengantre ke outbox `email` sendiri; kanal WhatsApp Issue #108 mengantre ke antrean `whatsapp_delivery` (#394))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Job        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, tiap 5 menit — menyimpan status turunan tiap sale dan memancarkan dua event flash sale); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, tiap 5 menit — mengekspirasi order belum-bayar yang melewati jendela terkonfigurasi toko, me-restock lini pesanannya, dan memancarkan `commerce.order.expired`); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — kedaluwarsa poin tiap jam; reconcile saldo harian hanya-baca)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 **Migrasi hidup di rentang cadangan `901`–`999`, bukan `001`–`899` milik upstream (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.id.md) di awcms-one).** Enam belas migrasi asli modul ini, bernomor 153 sampai 168, bertabrakan dengan penomoran `ahliweb/awcms` upstream sendiri begitu ia mulai memakai nomor yang sama untuk migrasinya sendiri (`sql/153_awcms_blog_institution_logo.sql`, issue #59). Keenam belasnya diberi nomor ulang jadi `sql/901_awcms_commerce_schema.sql` sampai `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql` (offset +748); migrasi commerce berikutnya adalah `917`. `tests/commerce-migrations-range.test.ts` menegakkan pemisahan ini dua arah. Basis data yang bermigrasi sebelum rename ini menjalankan `bun run db:commerce:renumber` sekali, sebelum `bun run db:migrate` berikutnya (`scripts/commerce-migrations-renumber.ts`).
 
@@ -719,14 +719,12 @@ satu-satunya permukaan tulis barunya (bagian "Fitur") memakai ulang rute
 generik `module_management` sendiri yang sudah terdokumentasi,
 `PATCH /api/v1/tenant/modules/{moduleKey}/settings`.
 Variabel env RajaOngkir (`COMMERCE_SHIPPING_RATE_PROVIDER`,
-`COMMERCE_RAJAONGKIR_API_KEY`, …), variabel env WhatsApp
-(`COMMERCE_WHATSAPP_PROVIDER`, `COMMERCE_FONNTE_TOKEN`,
-`COMMERCE_META_WA_TOKEN`, `COMMERCE_META_WA_PHONE_NUMBER_ID`, …), dan
+`COMMERCE_RAJAONGKIR_API_KEY`, …) dan
 variabel env payment-gateway (`COMMERCE_PAYMENT_GATEWAY`,
 `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`, …)
 SUDAH dibaca/dideklarasikan/diperiksa, dan didokumentasikan di [panduan
 deployment awcms-one](../../../../../docs/deployment.md) — lihat bagian
-"Tarif kurir"/"Outbox WhatsApp"/"Payment gateway" di bawah.
+"Tarif kurir"/"Payment gateway" di bawah.
 
 ## Tarif kurir: RajaOngkir, ter-cache (Issue #107, contract #106 D4)
 
@@ -778,117 +776,51 @@ asal RajaOngkir milik tenant sendiri, dan kode kurir mana yang di-quote.
 publik adalah turunan — `true` hanya saat `courier.enabled` DAN provider
 dikonfigurasi, tidak pernah salinan mentah dari flag yang tersimpan.
 
-## Outbox & OTP WhatsApp — SUDAH DIIMPLEMENTASIKAN (Issue #108, epic #33 — kontrak #106/ADR-0017 D5)
+## WhatsApp: satu antrean, tanpa outbox commerce (Issue #108; Issue #392 sampai #394, [ADR-0065](../../../../../docs/adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md))
 
-Outbox provider kedua, dimodelkan persis seperti `email` (ADR-0017 D1 —
-setiap provider eksternal adalah port + adapter di dalam `commerce`): tabel
-sendiri, job dispatcher, adapter `log` untuk dev/CI, pemanggilan provider
-tidak pernah di dalam transaksi DB.
+`commerce` tidak punya tabel, provider, dispatcher, atau job purge WhatsApp
+sendiri. v0.24.0 menghapus outbox legacy dari `sql/925` (penulis, dispatcher,
+purge, pengirim Fonnte, Meta Cloud, dan `log`), mode pengiriman per tenant
+beserta router-nya dan `commerce:whatsapp:cutover`, serta
+`/admin/commerce-whatsapp`. `sql/1072` men-drop dua tabel dan dua kolom mode,
+dan menolak men-drop apa pun selama salah satu tabel masih berisi baris.
+Migrasi yang sudah diterapkan tidak diubah.
 
-**Skema** (`sql/925`): `awcms_commerce_whatsapp_messages` (`queued ->
-sending -> sent|failed`, lease klaim `attempts`/`next_attempt_at` — bentuk
-identik dengan `awcms_email_messages`) dan
-`awcms_commerce_whatsapp_delivery_attempts` (buku besar per-percobaan,
-`UNIQUE (message_id, attempt_no)`). `to_phone` disimpan apa adanya — alasan
-yang sama seperti header `sql/913` untuk `customers.phone`: adapter provider
-tidak bisa mengirim pesan hanya dengan hash — berdampingan dengan
-`to_phone_hash`/`to_phone_masked`. `sql/925` juga menambah kolom nullable
-`phone_normalized` ke `awcms_commerce_customer_otps`, melonggarkan `NOT
-NULL` milik `email_normalized` menjadi `CHECK` bahwa minimal satu identifier
-ada.
+**Satu fungsi.** `enqueueUpstreamWhatsappMessage`
+(`application/whatsapp-upstream-enqueue.ts`) mengantrekan lewat
+`WhatsappDeliveryPort` dalam transaksi pemanggil. Pemanggilnya adalah adapter
+OTP pelanggan (`application/whatsapp-otp-channel-adapter.ts`),
+`application/campaign-dispatch.ts`, dan
+`application/document-delivery-directory.ts`.
+`tests/commerce-whatsapp-upstream-boundary.test.ts` gagal bila berkas lain
+memanggilnya, atau bila berkas commerce menyebut tabel atau provider WhatsApp
+miliknya sendiri; pengirim baru ditambahkan ke daftar tes dengan sengaja.
 
-**Domain**: `domain/whatsapp-provider.ts` (port `WhatsappProvider` —
-`send`/`healthCheck`, mencerminkan `email-provider-contract.ts`), `domain/
-whatsapp-templates.ts` (registry templat MODULE-LOCAL, in-code —
-`commerce.customer_otp`/`commerce.order_paid`/`commerce.campaign`, rendering
-`{{var}}` dengan allowlist variabel per templat; hanya `commerce.
-customer_otp` yang tersambung ke pemanggil di issue ini — sengaja BUKAN
-templat `email` yang berbasis DB dan bisa diedit per tenant, karena templat
-WhatsApp juga tunduk pada proses persetujuan provider sendiri, mis.
-`COMMERCE_META_WA_OTP_TEMPLATE` milik Meta).
+**Template.** `domain/whatsapp-upstream-templates.ts` memuat empat template
+`commerce.*`, yang dideklarasikan deskriptor modul (`whatsappTemplates`,
+ADR-0164) sehingga `whatsapp_delivery` menyelesaikannya di setiap proses yang
+memasang sumber extension point, termasuk `whatsapp:dispatch` (OTP `security`
+dengan kedaluwarsa; pesanan dibayar dan dokumen `transactional`; kampanye
+`marketing`). Belum ada yang mengirim template pesanan dibayar.
+`domain/whatsapp-templates.ts` adalah rendering in-code milik commerce untuk
+teks yang sama.
 
-**Infrastruktur** (`infrastructure/`): `fonnte-provider.ts` (`POST
-{baseUrl}/send`, header `Authorization: <token>`, form `target`/`message`,
-JSON `{status, reason?, id?}`), `meta-whatsapp-provider.ts` (Graph API `POST
-/{phoneNumberId}/messages`, token `Bearer`, pesan TEMPLATE untuk OTP —
-`{{1}}` diisi kode, nama templat dari `COMMERCE_META_WA_OTP_TEMPLATE` — atau
-pesan TEKS bebas selainnya), `log-whatsapp-provider.ts` (baris log
-terstruktur, SATU-SATUNYA tempat yang mencatat kode OTP apa adanya), dan
-`whatsapp-provider-resolver.ts` (`COMMERCE_WHATSAPP_PROVIDER=fonnte|meta|log`,
-menurun ke provider hasil-gagal yang bersih saat salah konfigurasi alih-alih
-melempar error).
+**Penolakan dikembalikan, bukan dilempar**: `enqueued: false` dengan alasan
+(tanpa opt-in, opt-out, terkena rate limit, antrean mati). Penerima kampanye lalu
+dicatat `skipped`, dan pengiriman dokumen `not_enqueued`. Riwayat dokumen
+membaca antrean lewat port berdasarkan correlation id, dan port tidak
+mengekspos id pesan penyedia.
 
-**Aplikasi**: `whatsapp-enqueue.ts` (`enqueueWhatsappMessage(tx, …)` — di
-dalam transaksi milik PEMANGGIL sendiri, sama seperti enqueue alamat
-langsung milik `email`), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`,
-claim/send/finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(retensi baris terminal — `bun run commerce:whatsapp:purge`, `*/15 * * *
-*`), `whatsapp-message-directory.ts` (baca diagnostik berpaginasi keyset).
-`COMMERCE_WHATSAPP_ENABLED=true` menggerbangi klaim, persis seperti
-`EMAIL_ENABLED` menggerbangi dispatcher email.
+**Ketersediaan bersifat per tenant.** `isWhatsappChannelAvailable`
+(`application/whatsapp-channel-availability.ts`) bernilai true bila
+`WHATSAPP_ENABLED` aktif, modul `whatsapp_delivery` aktif untuk tenant, hash key
+penerima dapat diurai, dan `WHATSAPP_PROVIDER` dikenal (`log` hanya di luar
+produksi). Request OTP, `whatsappOtpEnabled` pada pengaturan toko publik, dan
+pemeriksaan kanal WhatsApp pada pengiriman dokumen memakai satu jawaban ini.
 
-**OTP sebagai `CustomerOtpChannel` ketiga** (`application/
-whatsapp-otp-channel-adapter.ts`): `createWhatsappCustomerOtpChannel`
-mengantre ke outbox di dalam transaksi YANG SAMA dengan baris OTP;
-`createLogWhatsappCustomerOtpChannel` mencatat kode sebagai gantinya
-(dev/CI). `resolveWhatsappCustomerOtpChannel`/`isWhatsappOtpChannelAvailable`
-berbagi SATU gerbang, `COMMERCE_WHATSAPP_ENABLED === "true"` — kondisi yang
-sama yang dipakai `dispatchWhatsappQueue` untuk memutuskan apakah akan
-mengklaim apa pun sama sekali.
-
-**Mode per tenant: `legacy` atau `upstream` (Issue #392, ADR-0133 bagian 6
-fase 2, [ADR-0047](../../../../../docs/adr/0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md)).**
-`whatsapp-enqueue.ts` kini adalah router dengan signature yang sama: ia
-membaca `awcms_commerce_store_settings.whatsapp_mode` (`sql/1027`, default
-`legacy`; `application/whatsapp-mode.ts`, dibaca di bawah advisory lock
-bersama) lalu memanggil `whatsapp-enqueue-legacy.ts` (fungsi persis seperti
-semula) atau `whatsapp-upstream-enqueue.ts` (`WhatsappDeliveryPort.enqueue`
-dalam transaksi pemanggil, ke antrean `whatsapp_delivery`). Tanpa dual write,
-tanpa menyalin baris. `domain/whatsapp-upstream-templates.ts` memuat
-empat template `commerce.*` yang dideklarasikan descriptor modul
-(`whatsappTemplates`, ADR-0164) sehingga `whatsapp_delivery` me-resolve-nya di
-setiap proses yang memasang sumber extension-point, dispatcher upstream
-termasuk (OTP `security` dengan kedaluwarsa; pesanan dibayar dan dokumen
-`transactional`; kampanye `marketing`). Pada mode `upstream`, penolakan kembali sebagai
-`enqueued: false` beserta alasan, ketersediaan kanal menanyakan
-`WHATSAPP_ENABLED` alih-alih `COMMERCE_WHATSAPP_ENABLED`, dan riwayat
-pengiriman dokumen membaca antrean lewat correlation id. Dispatcher, purge,
-dan layar admin di atas tetap ada untuk baris legacy.
-`tests/commerce-whatsapp-upstream-boundary.test.ts` gagal jika berkas di jalur
-upstream menyebut tabel, provider, atau dispatcher legacy.
-
-**Flip terjaga (issue #393, ADR-0047 "Cutover").**
-`application/whatsapp-mode-flip.ts` adalah SATU-SATUNYA penulis
-`whatsapp_mode`: `flipWhatsappMode(tx, tenantId, actor, target, { reason,
-expected?, acknowledgeWarnings?, dryRun? })`, dipanggil oleh `bun run
-commerce:whatsapp:cutover` (`scripts/commerce-whatsapp-cutover.ts`; `--status`,
-`--to`, `--reason`, `--dry-run`, `--ack-warnings`) dan `GET` / `POST
-/api/v1/commerce/whatsapp/mode` (`commerce.whatsapp_mode.read` / `.manage`,
-`sql/1028`; flip sungguhan butuh step-up dan `Idempotency-Key`). Di bawah lock
-mode eksklusif ia menolak (`409`) selama antrean yang DITINGGALKAN memiliki
-baris non-terminal (legacy: `queued`, `sending`; upstream, untuk flip balik:
-juga `retry_wait`, dihitung lewat `summarizeWhatsappQueue` milik
-`whatsapp_delivery` sendiri), selama antrean yang DIMASUKI tidak dapat
-mengirim (flag mati, modul `whatsapp_delivery` mati untuk tenant, tidak ada
-key ring hash penerima, tidak ada provider) dan, untuk flip ke `upstream`,
-sampai celah yang diketahui ADR-0047 diakui. Penolakan hanya menulis audit
-event percobaan yang ditolak; flip menulis mode dan satu audit event; dry run
-tidak menulis apa pun. Setiap percobaan mengembalikan catatan bukti (jumlah
-antrean per status, umur tertua, penghalang, peringatan, id audit event).
-Aturannya sendiri adalah `domain/whatsapp-cutover.ts` yang murni.
-
-Issue #449 (ADR-0047 D16/D17): rollback hanya menghitung baris non-terminal milik
-COMMERCE sendiri di antrean upstream bersama (dibaca lewat pembacaan operator
-berhalaman milik `whatsapp_delivery`; baris modul lain dilaporkan di
-`queues.upstreamScope` dan tidak pernah memblokir; status yang melebihi satu
-halaman menghitung sisanya sebagai milik commerce), dan punya override yang
-diaudit, `force` / `--force` (hanya rollback; CLI juga butuh `--operator`): ia
-melewati pemeriksaan pengurasan dan tidak ada yang lain, menulis
-`whatsapp_mode.flip_forced` dengan jumlah yang dilewati, dan membiarkan baris
-itu pada dispatcher upstream. Status dan bukti sama-sama membawa
-`channelEnvironmentNotice`: fakta kanal dibaca dari proses yang menjawab (server
-web untuk API), bukan dari dispatcher yang mengirim.
+**OTP sebagai `CustomerOtpChannel` ketiga**: adapter `whatsapp` mengantrekan
+dalam transaksi yang SAMA dengan baris OTP. `domain/customer-otp-channel.ts`
+memuat kontrak kanalnya.
 
 `POST .../account/otp/request` menerima `via?: "email"|"whatsapp"` (default
 `email`). `via: "whatsapp"` mewajibkan `phone` (E.164 lewat `domain/
@@ -990,10 +922,12 @@ mencantumkan `idempotency-key` pada preflight lewat
 `commerceIdempotentPreflightHeaders`. Memerlukan `IDEMPOTENCY_HMAC_SECRET` di
 produksi seperti rute berkunci lainnya.
 
-**Diagnostik pemilik**: `GET /api/v1/commerce/whatsapp/messages`
-(`commerce.whatsapp.read`, berpaginasi keyset, telepon tersamar saja) plus
-layar minimal `/admin/commerce-whatsapp` (filter status, tanpa aksi
-create/update/delete atas outbox di issue ini).
+**Operasi API yang dihapus.** `GET /api/v1/commerce/whatsapp/messages` menjawab
+`308` ke `/api/v1/whatsapp/diagnostics`, dan `GET`/`POST
+/api/v1/commerce/whatsapp/mode` menjawab `410 WHATSAPP_MODE_REMOVED`, di balik
+guard izin yang sama seperti sebelumnya. v0.25.0 menghapus tiga operasi dan
+tiga kunci izin itu (issue #676). Operator membaca antrean di
+`/admin/whatsapp`.
 
 ## Kotak masuk komersial — SUDAH DIIMPLEMENTASIKAN (Issue #111, epic #33 — kontrak #106/ADR-0017 D8)
 
@@ -1308,8 +1242,8 @@ TAMBAHAN `features.courier`/`features.gateway` (nama tak berubah, disiplin
 masking yang sama), dan dua boolean tingkat-atas baru bergabung —
 `inboxEnabled`/`campaignsEnabled` (flag mentah; keduanya tak punya toggle
 pengaturan-toko sendiri untuk di-AND-kan) dan `whatsappOtpEnabled`
-(`isWhatsappProviderConfigured` baru milik
-`infrastructure/whatsapp-provider-resolver.ts` — BUKAN flag `features.*`,
+(`isWhatsappChannelAvailable`, per tenant, di
+`application/whatsapp-channel-availability.ts` — BUKAN flag `features.*`,
 karena Issue #108 tak pernah mendapat satu; `masuk.astro`/`daftar.astro`
 milik `apps/storefront` sudah membaca kunci persis ini).
 
@@ -1545,7 +1479,7 @@ Dua kolom `barcode` nullable (`sql/975`: produk dan varian), dua izin (`commerce
 
 ## Pengiriman dokumen — TERIMPLEMENTASI (Issue #295, epic #281 — [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md))
 
-Satu tabel (`sql/965`: `awcms_commerce_document_deliveries`), tiga izin (`sql/966`), hak purge worker (`sql/967`). Tidak ada kolom yang ditambahkan ke tabel yang sudah ada; satu indeks parsial ditambahkan pada `awcms_commerce_whatsapp_messages` untuk join correlation-id.
+Satu tabel (`sql/965`: `awcms_commerce_document_deliveries`), tiga izin (`sql/966`), hak purge worker (`sql/967`). Tidak ada kolom yang ditambahkan ke tabel yang sudah ada; indeks parsial yang pernah ditambahkan pada outbox WhatsApp commerce untuk join correlation-id ikut hilang bersama tabel itu di `sql/1072`.
 
 - **Letak kodenya.** `domain/document-delivery.ts` (kosakata, validator permintaan, pembuat pesan murni, kontrak templat berversi, token tautan pribadi — murni), `application/document-delivery-directory.ts` (permintaan / riwayat / resolusi tautan), `application/documents-http.ts` (`requireDocumentDeliveryFeature`), rute `src/pages/api/v1/commerce/document-deliveries/index.ts` dan `src/pages/api/v1/commerce/storefront/document-links/[token].ts`, serta dialog admin `src/components/CommerceDeliveryDialog.astro` + `src/lib/ui/commerce-delivery-dialog-client.ts`.
 - **Aturan yang harus dijaga perubahan.** Tidak ada antrean ketiga: antrekan ke outbox yang sudah ada milik saluran, jangan pernah memanggil penyedia. Susun pesan hanya dari sumber tersimpan (tidak ada pembacaan pesanan hidup — sebuah tes mengunci hal ini). Penerima disimpan tersamar; token tautan mentah tidak pernah disimpan, dikembalikan, atau dicatat. E-mail memakai kategori dasar `derived.transactional` (kategori turunan tak terlihat oleh proses `email:dispatch` yang terpisah). Mengubah daftar variabel atau redaksi salah satu templat menaikkan `DOCUMENT_DELIVERY_TEMPLATE_VERSION`. Baris permintaan append-only; kirim ulang adalah baris baru.
@@ -1553,7 +1487,7 @@ Satu tabel (`sql/965`: `awcms_commerce_document_deliveries`), tiga izin (`sql/96
 - **Izin.** `commerce.document_deliveries.{read,create}`, `commerce.document_delivery_overrides.create` — hanya kata kerja `AccessAction` yang ada.
 - **Event.** `awcms.commerce.document.delivery_requested`; audit `document_delivery.{request,denied,link_opened,link_expired}` (id, nomor, saluran, status, penerima tersamar — tidak pernah alamat, nama, atau isi).
 - **Env.** `COMMERCE_DOCUMENT_LINK_BASE_URL` (opsional; cadangan `APP_URL`).
-- **Ditunda.** Kirim ulang atas permintaan pelanggan, PDF, push, pengiriman otomatis saat pembayaran/perubahan status, daftar berhenti WhatsApp, pencabutan tautan — lihat [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md).
+- **Ditunda.** Kirim ulang atas permintaan pelanggan, PDF, push, pengiriman otomatis saat pembayaran/perubahan status, pencabutan tautan — lihat [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md).
   | Skema | `sql/950`, `sql/951`, `sql/952` | `awcms_commerce_loyalty_programs` (aturan perolehan berversi dengan tanggal berlaku), `_accounts` (satu per pelanggan, `balance`/`version` hasil proyeksi), `_ledger` (append-only; jenis `earn`/`redeem`/`expire`/`adjustment`/`reversal`; `idempotency_key` unik per tenant; FK komposit `(tenant_id, id)`). RLS FORCE; `awcms_app` dicabut UPDATE/DELETE pada ledger dan trigger menolak setiap UPDATE. |
   | Domain | `domain/loyalty.ts`, `loyalty-earn.ts`, `loyalty-lots.ts`, `loyalty-validation.ts` | Tipe bilangan bulat dan aturan tanda; aturan perolehan dalam sen bulat dengan pembulatan FLOOR eksplisit; replay lot murni (alokasi yang paling cepat kedaluwarsa dulu) di balik kedaluwarsa dan pembatalan; validasi request. |
   | Ledger (satu-satunya penulis) | `application/loyalty-ledger.ts` | `appendLedgerEntry` (kunci idempotensi, `account_seq` berikutnya, `balance_after` berjalan, pembaruan proyeksi, event `loyalty.entry_recorded` — satu transaksi); `earnPointsForPaidOrder`, `reverseEarnForCancelledOrder`, `redeemPoints`, `adjustPoints`, `expireDueLoyaltyPointsForTenant`, `reconcileLoyaltyForTenant`, `fetchLoyaltySummary`. |
