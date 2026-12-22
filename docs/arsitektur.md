@@ -130,39 +130,31 @@ Per [ADR-0008](adr/0008-one-commerce-module-carries-the-whole-store-not-three.md
 - **Marketing** (issue #26) — flash sales, vouchers, sliders, testimonials, a popup, versioned store settings.
 - **Orders** (issue #29) — customers, addresses, cart quoting, orders, payment confirmations, reviews, wishlists, and the anonymous `/api/v1/commerce/storefront/*` surface.
 - **Customer accounts and affiliates** (issue #32) — OTP-verified accounts, bearer sessions, and the affiliate program ([ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md)).
-- **External providers, POS, reports, inbox, campaigns, and feature toggles** (issue #33, [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md)) — RajaOngkir courier rates, a WhatsApp outbox and OTP channel, a Midtrans payment gateway with public webhook intake and reconciliation, in-store POS sales (`orders.channel`, `payment_method = cash`), `reporting`-projection sales reports, a customer inbox, consent-gated marketing campaigns, and per-tenant feature toggles plus tiered pricing at quote — see "External providers" below.
+- **External providers, POS, reports, inbox, campaigns, and feature toggles** (issue #33, [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md)) — RajaOngkir courier rates, a WhatsApp OTP channel, a Midtrans payment gateway with public webhook intake and reconciliation, in-store POS sales (`orders.channel`, `payment_method = cash`), `reporting`-projection sales reports, a customer inbox, consent-gated marketing campaigns, and per-tenant feature toggles plus tiered pricing at quote — see "External providers" below.
 
 `module.ts`'s `dependencies` are `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (product/slider/testimonial/popup images resolve through `MediaLibraryPort`), and `module_management` (the anonymous storefront tenant-resolver's fail-closed check). See [`docs/skema-basis-data.md`](skema-basis-data.md), [`docs/kamus-data.md`](kamus-data.md), [`docs/api.md`](api.md), and [`docs/cms.md`](cms.md) for the module's contents in depth, and [`apps/cms/src/modules/commerce/README.md`](../apps/cms/src/modules/commerce/README.md) for its own, code-adjacent documentation.
 
 ## External providers: ports and outboxes inside `commerce`, never a synchronous call on the order path
 
-Increment 5 (epic [#33](https://github.com/ahliweb/awcms-one/issues/33)) added `commerce`'s first external HTTP integrations — a courier-rate aggregator (RajaOngkir), a WhatsApp sender (Fonnte/Meta Cloud API), and a payment gateway (Midtrans Snap). [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (D1) settled the shape once, and every one of the three follows it: a small port interface, one or more adapters selected by an env var, a `log` adapter for dev/CI, `withTimeout` plus `getProviderCircuitBreaker`, and — for anything the order path depends on — an outbox table so the provider call never happens inside the database transaction that changes order state (this is the same discipline [ADR-0010](adr/0010-manual-payment-and-alternative-courier-first-gateways-via-outbox.md) already established for payment confirmations and courier notes). What happens when a provider is down is a separate, per-operation policy with automatic cross-provider failover off by default, recorded in [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md); a second adapter for a port is a deployment choice, not a failover target.
+Increment 5 (epic [#33](https://github.com/ahliweb/awcms-one/issues/33)) added `commerce`'s first external HTTP integrations — a courier-rate aggregator (RajaOngkir), a WhatsApp sender (Fonnte/Meta Cloud API, removed in v0.24.0), and a payment gateway (Midtrans Snap). [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (D1) settled the shape once, and the courier and payment integrations follow it: a small port interface, one or more adapters selected by an env var, a `log` adapter for dev/CI, `withTimeout` plus `getProviderCircuitBreaker`, and — for anything the order path depends on — an outbox table so the provider call never happens inside the database transaction that changes order state (this is the same discipline [ADR-0010](adr/0010-manual-payment-and-alternative-courier-first-gateways-via-outbox.md) already established for payment confirmations and courier notes). What happens when a provider is down is a separate, per-operation policy with automatic cross-provider failover off by default, recorded in [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md); a second adapter for a port is a deployment choice, not a failover target.
 
 ```mermaid
 flowchart TB
   subgraph Ports["commerce-owned provider ports"]
     SRP["ShippingRateProvider\n{getRates}"]
     PGP["PaymentGatewayProvider\n{createSession, verifyWebhook, fetchStatus}"]
-    WAP["WhatsappProvider\n{send}"]
   end
 
   SRP --> RajaOngkir["RajaOngkir adapter\n(Komerce API v2)"]
   SRP --> LogShip["log adapter"]
   PGP --> Midtrans["Midtrans Snap adapter"]
   PGP --> LogPay["log adapter"]
-  WAP --> Fonnte["Fonnte adapter"]
-  WAP --> Meta["Meta Cloud API adapter"]
-  WAP --> LogWA["log adapter"]
 
   Quote["cart/quote (destination)"] -->|"outside any tx, cached 6h"| SRP
   RajaOngkir --> RatesCache[("awcms_commerce_shipping_rates\n+ courier_destinations")]
 
   Order["order pending_payment"] -->|createSession| PGP
   Midtrans --> GatewaySessions[("awcms_commerce_payment_gateway_sessions")]
-
-  OtpReq["account/otp/request via=whatsapp"] --> WAOutbox[("awcms_commerce_whatsapp_messages\n(outbox)")]
-  Campaign["campaign dispatch"] --> WAOutbox
-  WAOutbox -->|"commerce:whatsapp:dispatch, */2m"| WAP
 
   Webhook["POST /api/v1/commerce/webhooks/{provider}/{endpointToken}"] -->|"SECURITY DEFINER token lookup"| Resolve["awcms_resolve_commerce_webhook_endpoint"]
   Resolve --> Verify["verifyWebhook (timing-safe signature)"]
@@ -178,10 +170,9 @@ flowchart TB
 | Provider port | Adapters (env `COMMERCE_*_PROVIDER`) | Outbox / cache table | Dispatcher / purge job |
 | --- | --- | --- | --- |
 | `ShippingRateProvider` (issue #107) | `rajaongkir`, `log` | `awcms_commerce_shipping_rates` (TTL 6h, per tenant/origin/destination/weight-bucket/courier), `awcms_commerce_courier_destinations` | `commerce:shipping-rates:purge` (hourly) |
-| `WhatsappProvider` (issue #108) | `fonnte`, `meta`, `log` | `awcms_commerce_whatsapp_messages` (+ `awcms_commerce_whatsapp_delivery_attempts`) | `commerce:whatsapp:dispatch` (`*/2m`), `commerce:whatsapp:purge` (`*/15m`) |
 | `PaymentGatewayProvider` (issues #110/#113) | `midtrans`, `log` | `awcms_commerce_payment_gateway_sessions`, `awcms_commerce_payment_events` (replay ledger), `awcms_commerce_webhook_endpoints` (token-hashed) | `commerce:payments:reconcile` (`*/2m`) |
 
-**The WhatsApp row above is the legacy half of a migration (issue #392, [ADR-0047](adr/0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md)).** Upstream's `whatsapp_delivery` owns the one queue per channel; commerce reaches it through `WhatsappDeliveryPort` when a tenant's `whatsapp_mode` is `upstream`. `enqueueWhatsappMessage` is the single router: `legacy` (the default) writes the table above unchanged, `upstream` enqueues in the caller's transaction into `awcms_whatsapp_messages`. A message is in exactly one queue, chosen when it is enqueued; nothing is copied and nothing is written twice, so each queue drains with its own dispatcher (`commerce:whatsapp:dispatch` and `whatsapp:dispatch`). The legacy path is deleted at the end condition of upstream ADR-0133 section 6.
+**WhatsApp is not a commerce port ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)).** Upstream's `whatsapp_delivery` owns the one queue for the channel. Commerce's customer OTP, campaigns and document delivery all go through `enqueueUpstreamWhatsappMessage`, which enqueues through `WhatsappDeliveryPort` in the caller's transaction into `awcms_whatsapp_messages`; `whatsapp:dispatch` sends it. Commerce names no WhatsApp table or provider of its own, and a boundary test fails if a commerce file does.
 
 **Inbound webhooks never trust the payload for tenant identity.** A public `POST /api/v1/commerce/webhooks/{provider}/{endpointToken}` resolves `(tenant, provider)` from an opaque, hashed per-tenant token via a `SECURITY DEFINER` bootstrap function modelled on `awcms_resolve_tenant_domain_lookup` — a webhook body claiming a `tenant_id` would be an unverified oracle, per ADR-0017 D2's own rejected-alternatives table. Replay protection is a `UNIQUE (tenant_id, provider, event_key)` constraint on `awcms_commerce_payment_events`, so a provider's at-least-once delivery is idempotent: a replayed event still answers `200`, just without a second side effect. An amount mismatch between the webhook's `gross_amount` and the order's own total is recorded (`outcome = 'amount_mismatch'`) but never marks the order paid — `sql/934` added that guard after #110 shipped, closing the gap #113 flagged. Because webhooks can be dropped in transit, `commerce:payments:reconcile` polls every still-`pending`/`created` gateway session's `fetchStatus` on its own schedule — the same `markOrderPaidBySystem` path the webhook handler uses, so a lost webhook self-heals within the job's own interval rather than stranding an order in `pending_payment` forever.
 
@@ -245,8 +236,8 @@ What [ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-wi
 
 Four ideas keep document delivery from becoming a third notification subsystem.
 
-1. **The queue is not ours.** `apps/cms/src/modules/commerce/application/document-delivery-directory.ts` enqueues into `awcms_email_messages` (through the `email` module's own `enqueueDirectAddressEmail`) or `awcms_commerce_whatsapp_messages` (through `enqueueWhatsappMessage`) inside the caller's transaction, and never calls a provider. The two existing dispatchers do, later, outside any transaction, with their own lease, retry, backoff and circuit breaker.
-2. **Status is read, not copied.** The request row is append-only and says only whether the hand-off worked. The history joins the outbox on the shared `correlation_id` (the delivery id), so a provider failure appears on the document's history without anything updating a row, and the two can never disagree.
+1. **The queue is not ours.** `apps/cms/src/modules/commerce/application/document-delivery-directory.ts` enqueues into `awcms_email_messages` (through the `email` module's own `enqueueDirectAddressEmail`) or `awcms_whatsapp_messages` (through `enqueueUpstreamWhatsappMessage`) inside the caller's transaction, and never calls a provider. The two existing dispatchers do, later, outside any transaction, with their own lease, retry, backoff and circuit breaker.
+2. **Status is read, not copied.** The request row is append-only and says only whether the hand-off worked. The history reads the queue on the shared `correlation_id` (the delivery id), so a provider failure appears on the document's history without anything updating a row, and the two can never disagree.
 3. **A message is a function of a stored source.** A document's snapshot (hash re-verified first), one quotation version, a work order read at the request: the delivery code reads no live order, price or stock row, and a unit test pins that. A re-send therefore says exactly what the first did, whatever happened to the order since; `content_hash` proves it.
 4. **Idempotency is in the same transaction as the enqueue.** A replayed key returns the stored delivery before anything is enqueued; two concurrent same-key requests race on the idempotency insert and the loser throws, rolling back its own outbox row. A new key is an explicit re-send that points at the one it repeats.
 

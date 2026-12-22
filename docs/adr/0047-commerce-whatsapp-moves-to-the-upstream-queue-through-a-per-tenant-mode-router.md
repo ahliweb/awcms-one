@@ -2,6 +2,8 @@
 
 # ADR-0047 — Commerce WhatsApp moves to the upstream queue through a per-tenant mode router
 
+**Amended by [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 December 2026).** v0.24.0 removes the legacy path (issue #394): the mode router, the legacy writer, dispatcher, purge and providers, `commerce:whatsapp:cutover`, the two commerce jobs, `/admin/commerce-whatsapp`, and, through `sql/1072`, the two outbox tables and the two mode columns. Every sender enqueues through the upstream port. D1 to D17 below describe v0.17.0 to v0.23.x, where the cutover still exists; the known gaps remain.
+
 - **Status:** Accepted
 - **Date:** 14 October 2026
 - **Decision maker:** ahliweb

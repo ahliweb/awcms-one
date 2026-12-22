@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md)
 
-<!-- i18n-source-hash: sha256:7999ed4f9c5e9447c27ad876207d2fb236bfe28174fd15414b871e7c97b22b54 -->
+<!-- i18n-source-hash: sha256:b15d94432e172729cc84ed295196582fb8ec928ed58d88476690440a9a461532 -->
 
 # ADR-0061 — Batas akhir jalur legacy WhatsApp commerce pindah ke v0.24.0
+
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Issue #394 bukan lagi "belum dimulai": penghapusannya dibangun untuk v0.24.0, dengan operasi alias dihapus di v0.25.0. `/admin/commerce-whatsapp` tidak mendapat alias. Tidak ada penundaan ketiga.
 
 - **Status:** Diterima
 - **Tanggal:** 1 Desember 2026

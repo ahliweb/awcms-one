@@ -1130,6 +1130,51 @@ suite("customer Web Push routes (Issue #430)", () => {
     ]);
   });
 
+  test("PUT preferences: a version sent with a withdrawal may be stale, but a malformed one is a 422 that stores nothing", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const { shopper } = await readyTenant(true);
+    const put = (body: unknown) =>
+      invoke<Envelope<{ preferences: unknown[] }>>(preferencesPut, {
+        method: "PUT",
+        path: `${BASE}/preferences`,
+        headers: headersFor(shopper, ORIGIN_A),
+        body
+      });
+    const stored = async () =>
+      (await getHandlerAdminSql()`
+        SELECT purpose, enabled, consent_text_version
+        FROM awcms_commerce_push_preferences
+        WHERE account_id = ${shopper.accountId} ORDER BY purpose
+      `) as Record<string, unknown>[];
+
+    // The account has no row yet, so each body reaches the INSERT of an
+    // explicit "off": an empty or over-long version breaks the column's CHECK,
+    // and one with a space would be stored as it came.
+    for (const textVersion of ["", "x".repeat(33), "draft 2026"]) {
+      const refused = await put({
+        purposes: { order_updates: false },
+        textVersion
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.error?.code).toBe("VALIDATION_ERROR");
+    }
+    expect(await stored()).toEqual([]);
+
+    // A page built under an older wording can still withdraw.
+    const stale = await put({
+      purposes: { order_updates: false },
+      textVersion: "draft-2020-01"
+    });
+    expect(stale.status).toBe(200);
+    expect(await stored()).toEqual([
+      {
+        purpose: "order_updates",
+        enabled: false,
+        consent_text_version: "draft-2020-01"
+      }
+    ]);
+  });
+
   test.each([
     ["blocked", "ACCOUNT_BLOCKED"],
     ["unverified", "ACCOUNT_NOT_VERIFIED"]

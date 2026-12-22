@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](arsitektur.md)
 
-<!-- i18n-source-hash: sha256:6ac3904f16302db1ee83a0e7a20bdf84aecfd7be75aa9df39b8af16c20c66b96 -->
+<!-- i18n-source-hash: sha256:052d188e0f49a55c9b0ce9723591530a528c7f907bc4e62814c66698ca048426 -->
 
 # Arsitektur
 
@@ -132,39 +132,31 @@ Per [ADR-0008](adr/0008-one-commerce-module-carries-the-whole-store-not-three.md
 - **Marketing** (issue #26) — flash sale, voucher, slider, testimoni, popup, pengaturan toko yang di-versioning.
 - **Orders** (issue #29) — pelanggan, alamat, quote keranjang, pesanan, konfirmasi pembayaran, ulasan, wishlist, dan permukaan `/api/v1/commerce/storefront/*` yang anonim.
 - **Akun pelanggan dan afiliasi** (issue #32) — akun terverifikasi OTP, sesi bearer, dan program afiliasi ([ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.id.md)).
-- **Penyedia eksternal, POS, laporan, inbox, kampanye, dan sakelar fitur** (issue #33, [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md)) — ongkos kurir RajaOngkir, outbox WhatsApp dan kanal OTP, payment gateway Midtrans dengan intake webhook publik dan rekonsiliasi, penjualan POS di toko (`orders.channel`, `payment_method = cash`), laporan penjualan berbasis proyeksi `reporting`, inbox pelanggan, kampanye marketing yang di-gate consent, dan sakelar fitur per tenant plus harga bertingkat saat quote — lihat "Penyedia eksternal" di bawah.
+- **Penyedia eksternal, POS, laporan, inbox, kampanye, dan sakelar fitur** (issue #33, [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md)) — ongkos kurir RajaOngkir, kanal OTP WhatsApp, payment gateway Midtrans dengan intake webhook publik dan rekonsiliasi, penjualan POS di toko (`orders.channel`, `payment_method = cash`), laporan penjualan berbasis proyeksi `reporting`, inbox pelanggan, kampanye marketing yang di-gate consent, dan sakelar fitur per tenant plus harga bertingkat saat quote — lihat "Penyedia eksternal" di bawah.
 
 `dependencies` milik `module.ts` adalah `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (gambar produk/slider/testimoni/popup di-resolve lewat `MediaLibraryPort`), dan `module_management` (pengecekan fail-closed milik tenant-resolver storefront anonim). Lihat [`docs/skema-basis-data.md`](skema-basis-data.id.md), [`docs/kamus-data.md`](kamus-data.id.md), [`docs/api.md`](api.id.md), dan [`docs/cms.md`](cms.id.md) untuk isi modul ini secara mendalam, dan [`apps/cms/src/modules/commerce/README.md`](../apps/cms/src/modules/commerce/README.id.md) untuk dokumentasinya sendiri yang berdekatan-kode.
 
 ## Penyedia eksternal: port dan outbox di dalam `commerce`, tidak pernah panggilan sinkron di jalur pesanan
 
-Increment 5 (epic [#33](https://github.com/ahliweb/awcms-one/issues/33)) menambahkan integrasi HTTP eksternal pertama milik `commerce` — agregator ongkos kurir (RajaOngkir), pengirim WhatsApp (Fonnte/Meta Cloud API), dan payment gateway (Midtrans Snap). [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md) (D1) menetapkan bentuknya sekali, dan ketiganya mengikutinya: interface port kecil, satu atau lebih adapter yang dipilih lewat env var, adapter `log` untuk dev/CI, `withTimeout` plus `getProviderCircuitBreaker`, dan — untuk apa pun yang bergantung padanya jalur pesanan — tabel outbox sehingga panggilan penyedia tidak pernah terjadi di dalam transaksi basis data yang mengubah status pesanan (disiplin yang sama yang sudah ditetapkan [ADR-0010](adr/0010-manual-payment-and-alternative-courier-first-gateways-via-outbox.id.md) untuk konfirmasi pembayaran dan catatan kurir). Apa yang terjadi saat provider mati adalah kebijakan terpisah per operasi dengan failover otomatis lintas provider mati secara default, dicatat di [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md); adapter kedua untuk sebuah port adalah pilihan deployment, bukan target failover.
+Increment 5 (epic [#33](https://github.com/ahliweb/awcms-one/issues/33)) menambahkan integrasi HTTP eksternal pertama milik `commerce` — agregator ongkos kurir (RajaOngkir), pengirim WhatsApp (Fonnte/Meta Cloud API, dihapus di v0.24.0), dan payment gateway (Midtrans Snap). [ADR-0017](adr/0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md) (D1) menetapkan bentuknya sekali, dan integrasi kurir serta pembayaran mengikutinya: interface port kecil, satu atau lebih adapter yang dipilih lewat env var, adapter `log` untuk dev/CI, `withTimeout` plus `getProviderCircuitBreaker`, dan — untuk apa pun yang bergantung padanya jalur pesanan — tabel outbox sehingga panggilan penyedia tidak pernah terjadi di dalam transaksi basis data yang mengubah status pesanan (disiplin yang sama yang sudah ditetapkan [ADR-0010](adr/0010-manual-payment-and-alternative-courier-first-gateways-via-outbox.id.md) untuk konfirmasi pembayaran dan catatan kurir). Apa yang terjadi saat provider mati adalah kebijakan terpisah per operasi dengan failover otomatis lintas provider mati secara default, dicatat di [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md); adapter kedua untuk sebuah port adalah pilihan deployment, bukan target failover.
 
 ```mermaid
 flowchart TB
   subgraph Ports["port penyedia milik commerce"]
     SRP["ShippingRateProvider\n{getRates}"]
     PGP["PaymentGatewayProvider\n{createSession, verifyWebhook, fetchStatus}"]
-    WAP["WhatsappProvider\n{send}"]
   end
 
   SRP --> RajaOngkir["adapter RajaOngkir\n(Komerce API v2)"]
   SRP --> LogShip["adapter log"]
   PGP --> Midtrans["adapter Midtrans Snap"]
   PGP --> LogPay["adapter log"]
-  WAP --> Fonnte["adapter Fonnte"]
-  WAP --> Meta["adapter Meta Cloud API"]
-  WAP --> LogWA["adapter log"]
 
   Quote["cart/quote (destination)"] -->|"di luar tx apa pun, cache 6 jam"| SRP
   RajaOngkir --> RatesCache[("awcms_commerce_shipping_rates\n+ courier_destinations")]
 
   Order["order pending_payment"] -->|createSession| PGP
   Midtrans --> GatewaySessions[("awcms_commerce_payment_gateway_sessions")]
-
-  OtpReq["account/otp/request via=whatsapp"] --> WAOutbox[("awcms_commerce_whatsapp_messages\n(outbox)")]
-  Campaign["dispatch kampanye"] --> WAOutbox
-  WAOutbox -->|"commerce:whatsapp:dispatch, tiap 2 menit"| WAP
 
   Webhook["POST /api/v1/commerce/webhooks/{provider}/{endpointToken}"] -->|"pencarian token SECURITY DEFINER"| Resolve["awcms_resolve_commerce_webhook_endpoint"]
   Resolve --> Verify["verifyWebhook (perbandingan tanda tangan timing-safe)"]
@@ -180,10 +172,9 @@ flowchart TB
 | Port penyedia | Adapter (env `COMMERCE_*_PROVIDER`) | Tabel outbox / cache | Job dispatcher / purge |
 | --- | --- | --- | --- |
 | `ShippingRateProvider` (issue #107) | `rajaongkir`, `log` | `awcms_commerce_shipping_rates` (TTL 6 jam, per tenant/origin/destination/weight-bucket/kurir), `awcms_commerce_courier_destinations` | `commerce:shipping-rates:purge` (tiap jam) |
-| `WhatsappProvider` (issue #108) | `fonnte`, `meta`, `log` | `awcms_commerce_whatsapp_messages` (+ `awcms_commerce_whatsapp_delivery_attempts`) | `commerce:whatsapp:dispatch` (tiap 2 menit), `commerce:whatsapp:purge` (tiap 15 menit) |
 | `PaymentGatewayProvider` (issue #110/#113) | `midtrans`, `log` | `awcms_commerce_payment_gateway_sessions`, `awcms_commerce_payment_events` (buku besar anti-replay), `awcms_commerce_webhook_endpoints` (token di-hash) | `commerce:payments:reconcile` (tiap 2 menit) |
 
-**Baris WhatsApp di atas adalah separuh legacy dari sebuah migrasi (issue #392, [ADR-0047](adr/0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md)).** `whatsapp_delivery` upstream memiliki satu antrean per kanal; commerce mencapainya lewat `WhatsappDeliveryPort` ketika `whatsapp_mode` tenant adalah `upstream`. `enqueueWhatsappMessage` adalah satu-satunya router: `legacy` (default) menulis tabel di atas tanpa perubahan, `upstream` memasukkan dalam transaksi pemanggil ke `awcms_whatsapp_messages`. Satu pesan berada di tepat satu antrean, dipilih saat di-enqueue; tidak ada yang disalin dan tidak ada yang ditulis dua kali, sehingga tiap antrean dikosongkan dispatcher-nya sendiri (`commerce:whatsapp:dispatch` dan `whatsapp:dispatch`). Jalur legacy dihapus pada kondisi akhir ADR-0133 upstream bagian 6.
+**WhatsApp bukan port milik commerce ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)).** `whatsapp_delivery` upstream memiliki satu-satunya antrean kanal ini. OTP pelanggan, kampanye, dan pengiriman dokumen commerce semuanya lewat `enqueueUpstreamWhatsappMessage`, yang mengantrekan lewat `WhatsappDeliveryPort` dalam transaksi pemanggil ke `awcms_whatsapp_messages`; `whatsapp:dispatch` yang mengirimnya. Commerce tidak menyebut tabel atau provider WhatsApp miliknya sendiri, dan tes batas gagal bila ada berkas commerce yang melakukannya.
 
 **Webhook masuk tidak pernah mempercayai payload untuk identitas tenant.** `POST /api/v1/commerce/webhooks/{provider}/{endpointToken}` publik me-resolve `(tenant, provider)` dari token per-tenant yang opak dan di-hash lewat fungsi bootstrap `SECURITY DEFINER` yang meniru `awcms_resolve_tenant_domain_lookup` — body webhook yang mengklaim `tenant_id` akan menjadi oracle yang tidak terverifikasi, sesuai tabel alternatif-yang-ditolak milik ADR-0017 D2 sendiri. Perlindungan replay adalah constraint `UNIQUE (tenant_id, provider, event_key)` pada `awcms_commerce_payment_events`, sehingga pengiriman at-least-once milik penyedia menjadi idempoten: event yang di-replay tetap menjawab `200`, hanya tanpa efek samping kedua. Ketidakcocokan jumlah antara `gross_amount` webhook dan total pesanan sendiri dicatat (`outcome = 'amount_mismatch'`) tapi tidak pernah menandai pesanan lunas — `sql/934` menambahkan guard itu setelah #110 dikirim, menutup celah yang ditandai #113. Karena webhook bisa hilang dalam perjalanan, `commerce:payments:reconcile` mem-poll `fetchStatus` setiap sesi gateway yang masih `pending`/`created` pada jadwalnya sendiri — jalur `markOrderPaidBySystem` yang sama yang dipakai handler webhook, sehingga webhook yang hilang menyembuhkan dirinya sendiri dalam interval job itu alih-alih membuat pesanan terdampar selamanya di `pending_payment`.
 
@@ -247,8 +238,8 @@ Yang ditangguhkan D6 [ADR-0016](adr/0016-customer-accounts-are-otp-verified-comm
 
 Empat gagasan menjaga pengiriman dokumen agar tidak menjadi subsistem notifikasi ketiga.
 
-1. **Antreannya bukan milik kita.** `apps/cms/src/modules/commerce/application/document-delivery-directory.ts` mengantrekan ke `awcms_email_messages` (lewat `enqueueDirectAddressEmail` milik modul `email`) atau `awcms_commerce_whatsapp_messages` (lewat `enqueueWhatsappMessage`) di dalam transaksi pemanggil, dan tidak pernah memanggil penyedia. Kedua dispatcher yang ada yang memanggilnya, belakangan, di luar transaksi apa pun, dengan lease, retry, backoff, dan circuit breaker mereka sendiri.
-2. **Status dibaca, bukan disalin.** Baris permintaan append-only dan hanya menyatakan apakah serah-terima berhasil. Riwayat melakukan join ke outbox pada `correlation_id` bersama (id pengiriman), sehingga kegagalan penyedia muncul pada riwayat dokumen tanpa ada yang meng-update baris, dan keduanya tidak pernah bisa berselisih.
+1. **Antreannya bukan milik kita.** `apps/cms/src/modules/commerce/application/document-delivery-directory.ts` mengantrekan ke `awcms_email_messages` (lewat `enqueueDirectAddressEmail` milik modul `email`) atau `awcms_whatsapp_messages` (lewat `enqueueUpstreamWhatsappMessage`) di dalam transaksi pemanggil, dan tidak pernah memanggil penyedia. Kedua dispatcher yang ada yang memanggilnya, belakangan, di luar transaksi apa pun, dengan lease, retry, backoff, dan circuit breaker mereka sendiri.
+2. **Status dibaca, bukan disalin.** Baris permintaan append-only dan hanya menyatakan apakah serah-terima berhasil. Riwayat membaca antrean pada `correlation_id` bersama (id pengiriman), sehingga kegagalan penyedia muncul pada riwayat dokumen tanpa ada yang meng-update baris, dan keduanya tidak pernah bisa berselisih.
 3. **Pesan adalah fungsi dari sumber tersimpan.** Snapshot dokumen (hash diverifikasi ulang lebih dulu), satu versi penawaran, perintah kerja yang dibaca saat permintaan: kode pengiriman tidak membaca baris pesanan, harga, atau stok hidup, dan tes unit mengunci hal itu. Kirim ulang karena itu mengatakan persis apa yang dikatakan yang pertama, apa pun yang terjadi pada pesanan sejak itu; `content_hash` membuktikannya.
 4. **Idempotensi berada dalam transaksi yang sama dengan pengantrean.** Kunci yang diulang mengembalikan pengiriman tersimpan sebelum apa pun diantrekan; dua permintaan serentak dengan kunci sama berlomba pada insert idempotensi dan yang kalah melempar galat, membatalkan baris outbox-nya sendiri. Kunci baru adalah kirim ulang eksplisit yang menunjuk yang diulangnya.
 

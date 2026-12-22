@@ -32,7 +32,8 @@
  *  8. One outbox row per device through `enqueueCustomerPushMessage`: the dedupe
  *     key is (event, device) so a replay writes nothing, the per-account cap
  *     (12 per hour, 40 per day) is applied under a lock, and the text is the
- *     catalogue string in the tenant's locale.
+ *     catalog string in the language of the grant: the one the customer read
+ *     the consent text in, not the tenant's default locale (ADR-0064 D9).
  *
  * The send-time eligibility (`customer-push-dispatch.ts`) re-checks 5 to 7: the
  * world can change between the event and the send.
@@ -40,7 +41,10 @@
 import { log } from "../../../lib/logging/logger";
 import type { DomainEventForHandler } from "../../_shared/domain-event-consumer-contract";
 import { isPushEnabled } from "../../push-delivery/domain/push-config";
-import { isCurrentConsentText } from "../domain/customer-push";
+import {
+  isCurrentConsentText,
+  isCustomerPushLocale
+} from "../domain/customer-push";
 import {
   asEventUuid,
   isStorefrontOriginStillValid,
@@ -51,7 +55,6 @@ import {
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 import {
   loadActiveDomainHostnames,
-  loadTenantPushLocale,
   resolveAdminOrigin
 } from "./customer-push-facts";
 import { enqueueCustomerPushMessage } from "./customer-push-outbox";
@@ -237,12 +240,12 @@ export async function enqueueCustomerPushForEvent(
     consent_text_version: string;
     consent_text_locale: string;
   }[];
+  const grant = preference[0];
+  const grantLocale = grant?.consent_text_locale;
   if (
-    !preference[0]?.enabled ||
-    !isCurrentConsentText(
-      preference[0].consent_text_locale,
-      preference[0].consent_text_version
-    )
+    !grant?.enabled ||
+    !isCustomerPushLocale(grantLocale) ||
+    !isCurrentConsentText(grantLocale, grant.consent_text_version)
   ) {
     return skip("purpose_off");
   }
@@ -265,10 +268,9 @@ export async function enqueueCustomerPushForEvent(
   );
   if (devices.length === 0) return skip("no_device");
 
-  const text = renderCustomerPushText(
-    policy.purpose,
-    await loadTenantPushLocale(tx, tenantId)
-  );
+  // The customer gets the language of the consent text they agreed to, which
+  // is also the language of the example that text shows (ADR-0064 D9).
+  const text = renderCustomerPushText(policy.purpose, grantLocale);
 
   let enqueued = 0;
   let duplicates = 0;

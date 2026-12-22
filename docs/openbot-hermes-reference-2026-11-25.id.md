@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](openbot-hermes-reference-2026-11-25.md)
 
-<!-- i18n-source-hash: sha256:3236a19936f8dad0255364c977cd5cac4c5f04f37fffdd14900db8c3f5a680d4 -->
+<!-- i18n-source-hash: sha256:78465e0664ba373a1b81e49e47291aab0a87d867741006d3bc3f624df7618dae -->
 
 # Evaluasi referensi OpenBot — AWCMS-One: CRM commerce dan persetujuan
 
@@ -116,6 +116,8 @@ Aturan yang mengikutinya:
 - `unknown` diselesaikan dengan bertanya lagi ke penyedia memakai kunci idempotensi sisi penyedia yang sama (id baris refund untuk refund) atau dengan rekonsiliasi, tidak pernah dengan mengulang memakai kunci baru dan tidak pernah dengan mengandaikan berhasil atau gagal.
 - UI atau proyeksi agen menampilkan `accepted` sebagai "dalam antrean", bukan "terkirim". Penerimaan oleh penyedia e-mail bukan bukti sampai di kotak masuk; bila penyedia tidak melaporkan apa-apa lagi, keadaan yang jujur adalah `accepted`, dan "delivered" tetap `unknown`.
 - Gap: keadaan terminal antrean WhatsApp commerce lama hanya `sent` dan `failed` (`apps/cms/src/modules/commerce/domain/whatsapp-cutover.ts`); ia tidak punya `delivered`. Apakah balasan percakapan suatu tenant dapat menampilkan `delivered` karenanya bergantung pada kanal dan modenya. Laporkan ke #459; jangan tambah status di sini.
+
+**Diubah oleh [ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Antrean WhatsApp commerce legacy dan berkas yang disebut di atas dihapus di v0.24.0, sehingga celah pada butir itu tidak berlaku lagi; pesan commerce lewat antrean upstream `whatsapp_delivery`.
 
 ## Korelasi berlingkup
 

@@ -58,7 +58,6 @@ import {
   isCatalogueText,
   isStorefrontOriginStillValid,
   renderCustomerPushText,
-  resolveCustomerPushLocale,
   resolveCustomerPushPolicy,
   resolveProviderTtlSeconds,
   sanitizeProviderSnippet,
@@ -293,15 +292,6 @@ describe("TS-U4 the text is generic by construction", () => {
     expect(renderCustomerPushText("support_replies", "id").title).toBe(
       "Anda mendapat pesan baru dari toko"
     );
-  });
-
-  test("the tenant locale picks Indonesian only for an Indonesian locale; anything else is English", () => {
-    expect(resolveCustomerPushLocale("id")).toBe("id");
-    expect(resolveCustomerPushLocale("id-ID")).toBe("id");
-    expect(resolveCustomerPushLocale(" ID ")).toBe("id");
-    for (const other of ["en", "en-US", "ms", "", null, undefined, "xx"]) {
-      expect(resolveCustomerPushLocale(other)).toBe("en");
-    }
   });
 
   test("only catalogue text passes: a changed word, a number or an order code does not", () => {
@@ -1101,9 +1091,11 @@ describe("TS-S3 the enqueue consumer reaches no network, provider or credential 
   );
 
   test("customer-push-enqueue.ts and customer-push-facts.ts import no push_delivery code but the config flag", () => {
+    // The scan does find imports: the consumer has some. customer-push-facts.ts
+    // has none since ADR-0064 D9, which is the rule in its strictest form.
+    expect(importSpecifiers(enqueue).length).toBeGreaterThan(0);
     for (const file of [enqueue, facts]) {
       const specifiers = importSpecifiers(file);
-      expect(specifiers.length).toBeGreaterThan(0);
       const pushImports = specifiers.filter((s) => s.includes("push-delivery"));
       for (const specifier of pushImports) {
         expect(specifier).toEndWith("push-delivery/domain/push-config");
@@ -1124,6 +1116,18 @@ describe("TS-S3 the enqueue consumer reaches no network, provider or credential 
       );
       expect(code).not.toMatch(/PUSH_VAPID|PUSH_AUTH_SECRET|_ciphertext/);
     }
+  });
+
+  test("the notification language comes from the grant: neither file reads the tenant's default locale (ADR-0064 D9)", () => {
+    for (const file of [enqueue, facts]) {
+      expect(stripComments(readFileSync(file, "utf8"))).not.toContain(
+        "default_locale"
+      );
+    }
+    // The preference row the consumer already reads carries the language.
+    expect(stripComments(readFileSync(enqueue, "utf8"))).toContain(
+      "consent_text_locale"
+    );
   });
 
   test("the policy module (pure) imports nothing from push_delivery, the database or the network", () => {

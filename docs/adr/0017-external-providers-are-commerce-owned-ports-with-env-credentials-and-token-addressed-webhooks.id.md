@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md)
 
-<!-- i18n-source-hash: sha256:0a57e47ec8209fa9ae1fb222e5892babd22ff1e5737b0ec22ba6dd0df092a5d8 -->
+<!-- i18n-source-hash: sha256:b1edec184eb90867a3bbf9c970905547cdc09323b588895800d271480d5a17ce -->
 
 # ADR-0017 — Provider eksternal adalah port milik `commerce`, dengan kredensial per-deployment dari env dan webhook beralamat token
 
@@ -113,6 +113,8 @@ Ditolak: tidak ada yang dipertimbangkan serius selain trade-off cache-vs-tanpa-c
 ### D5 — WhatsApp: satu outbox, dua adapter (Fonnte, Meta Cloud API), dan adapter `CustomerOtpChannel` ketiga
 
 `awcms_commerce_whatsapp_messages` + job `commerce:whatsapp:dispatch` adalah bentuk outbox yang sama dengan `email`/`push_delivery`. Dua adapter: **Fonnte** (`COMMERCE_WHATSAPP_PROVIDER=fonnte`, `COMMERCE_FONNTE_TOKEN`) dan **Meta Cloud API** (`meta`, `COMMERCE_META_WA_TOKEN`, `COMMERCE_META_WA_PHONE_NUMBER_ID`, plus nama template khusus untuk pesan OTP, karena API Meta sendiri mensyaratkan template pra-disetujui untuk percakapan yang diinisiasi bisnis). Adapter ketiga mengimplementasikan port `CustomerOtpChannel` milik ADR-0016 D2 sendiri (`domain/customer-otp-channel.ts`), sehingga pengiriman OTP memakai ulang port yang identik yang sudah diimplementasikan `email`/`log` — `OtpRequest` mendapat `via?: "email" | "whatsapp"` opsional (default `email`); `whatsapp` mensyaratkan `phone` pada request, dan login-lewat-telepon mencari akun lewat baris customer tertautnya (akun itu sendiri tetap tidak membawa kolom telepon-sebagai-kredensial — D1 ADR-0016 tidak berubah, ini hanya menambah alamat pengiriman kedua untuk OTP yang sama).
+
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** Untuk WhatsApp, v0.24.0 menghapus apa yang dijelaskan D5: outbox milik `commerce`, dua adapternya (dan yang `log`), serta job `commerce:whatsapp:dispatch`. Adapter kanal OTP kini mengantre ke antrean upstream `whatsapp_delivery`, sehingga `commerce` tidak lagi memiliki provider WhatsApp; D1 tetap berlaku untuk payment gateway dan tarif kurir.
 
 Ini adalah pengulangan berbentuk sama dari perbandingan D2 ADR-0016 sendiri (e-mail sekarang, WhatsApp sebagai lanjutan) — keputusan itu tidak diperdebatkan ulang di sini; D5 adalah lanjutan yang sudah dinamai ADR-0016, mendarat sesuai jadwal di bawah #33/#108.
 

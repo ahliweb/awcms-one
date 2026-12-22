@@ -244,6 +244,7 @@ Consumers are declared in the `commerce` descriptor (`domainEventConsumers`, the
 5. Select the account's devices that are `active`, whose session is live and whose origin is still valid. None: stop (the inbox is the fallback).
 6. Apply the account notification cap (12 per rolling hour, 40 per rolling day, initial values for Q7). Over the cap: insert nothing and count `suppressed_rate_limit`.
 7. Insert one row per device: `dedupe_key = <event id>:<device id>`, `ON CONFLICT DO NOTHING`, generic title and body in the tenant's default locale, the purpose's fixed path, `expires_at` from the policy.
+   - **Amended by [ADR-0064](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md) D9 (22 December 2026).** The title and body are in the language of the grant (`consent_text_locale` of the purpose's preference row), not in the tenant's default locale.
 
 ### 5.5 Send-time eligibility (one query, evaluated per message in its own short transaction)
 
@@ -618,6 +619,7 @@ The owner answered every question with its recommendation on 24 October 2026 ("i
 **What this does not close**
 
 - Physical-device UAT (D8), counsel's review (Q8/D8), an English consent text (the storefront has no locale mechanism), the sending side (#432). The browser e2e replaces the push stack with an in-page mock and was written without a browser available; it runs on the trusted host.
+  - **Amended by [ADR-0064](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md) (22 December 2026).** The storefront has a build locale (`SITE_LOCALE`), and the English consent text exists as version `draft-2026-12`. Both texts are still drafts.
 - `pushsubscriptionchange` is not handled: the next visit to the settings page reconciles (a marker without a live subscription is dropped and the opt-in is offered again).
 
 **Tests.** TS-E1 (account switch and sign-out, `push-alur.test.ts` and `akun-notifikasi.e2e.ts`), TS-E2 (the prompt only from a click, static in the root guard and in the e2e), TS-E3 (the worker, `push-pekerja.test.ts`), TS-E4 (`push-build-smoke.test.ts`, all three profiles, flag off and on), TS-E5 (axe and 360px in `akun-notifikasi.e2e.ts` and the key-page gates). TS-D1 stays a physical-device gate.

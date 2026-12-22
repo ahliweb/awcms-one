@@ -116,6 +116,8 @@ Rules that follow:
 - A UI or agent projection shows `accepted` as "queued", not as "sent". An e-mail provider's acceptance is not proof of inbox delivery; where the provider reports nothing further, the honest state is `accepted`, and "delivered" stays `unknown`.
 - Gap: the legacy commerce WhatsApp queue's terminal states are `sent` and `failed` only (`apps/cms/src/modules/commerce/domain/whatsapp-cutover.ts`); it has no `delivered`. Whether a tenant's conversation reply can ever show `delivered` therefore depends on its channel and mode. Report to #459; do not add a status here.
 
+**Amended by [ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 December 2026).** The legacy commerce WhatsApp queue and the file named above are removed in v0.24.0, so the gap in the line about it no longer applies; commerce messages go through the upstream `whatsapp_delivery` queue.
+
 ## Scoped correlation
 
 Proposed chain, one opaque correlation id per customer message, carried as a reference and never as content:

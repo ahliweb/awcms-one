@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md)
 
-<!-- i18n-source-hash: sha256:b6024bbaf6b9d9265c671256bc6f44899320dddb6b0994e3db3fc24f05553efb -->
+<!-- i18n-source-hash: sha256:98103a35a5cd252f22a7ccd6dbc509badf3db12bd470f9fab09af52b1acf4c73 -->
 
 # ADR-0059 — Gangguan pihak ketiga ditangani per operasi dengan failover otomatis lintas provider mati, dan `commerce` memegang sendiri state providernya
 
@@ -47,6 +47,8 @@ ADR-0017 D1 memilih "port plus adapter di dalam `commerce`" dan menolak mengadmi
 Konsekuensi tabel itu bagi repositori ini: ia **tidak menambah modul gateway kedua, integration hub, gateway produksi bersama, maupun kredensial provider** milik consumer mana pun; ia tidak pernah menampung lalu lintas provider produk turunan. Kredensial provider tetap variabel lingkungan per deployment (ADR-0017 D1), tidak pernah per tenant.
 
 **D5 — Kompatibilitas dengan ADR-0017.** ADR ini memperjelas, tidak membalik. D1 (port di dalam `commerce`, kredensial env, outbox, adapter `log`, breaker dan timeout), D2 (webhook beralamat token), D3 (alur redirect Midtrans, `PaymentGatewayProvider`), D4 (tarif ter-cache, turun ke `available: false`), serta D5 dan D9 (outbox WhatsApp, kampanye bergerbang consent) semuanya tetap berlaku tanpa perubahan. Yang diperjelas: adapter `log` adalah fixture dev dan CI (resolver pembayaran sudah menolak `log` bila `NODE_ENV` adalah `production`); "adapter Xendit di balik port yang sama" adalah pilihan deployment, bukan failover; dan "tidak ada panggilan provider sinkron di dalam transaksi" (ADR-0006, ADR-0017 D1) adalah dasar di bawah setiap baris D2. Sebuah penunjuk singkat ke ADR ini ditambahkan pada header ADR-0017 di kedua bahasa.
+
+**Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** `commerce` tidak lagi punya port `WhatsappProvider`, outbox WhatsApp, atau `COMMERCE_WHATSAPP_PROVIDER` (v0.24.0): dua port satu-provider miliknya adalah tarif kurir dan payment gateway, dan pengiriman WhatsApp, beserta perilakunya saat outage, menjadi urusan modul upstream `whatsapp_delivery`. Default tanpa failover (D1) tidak berubah.
 
 **D6 — Tidak ada yang berubah di runtime dalam keputusan ini.** Tidak ada kode, migrasi, path OpenAPI, variabel lingkungan, feature flag, dependensi, atau layanan yang ditambah atau diubah, dan tidak ada yang dinyalakan. Astro tetap statis (SSG), autentikasi pelanggan tetap sesi bearer opak ADR-0016, isolasi tenant tetap row-level security PostgreSQL, dan subtree `apps/cms` tetap disinkronkan dengan merge commit. Verifikasi perilaku adalah tugas issue tindak lanjut, bukan dokumen ini: [#564](https://github.com/ahliweb/awcms-one/issues/564) (hasil gateway dan refund yang tidak diketahui, dengan PostgreSQL nyata dan provider palsu), [#565](https://github.com/ahliweb/awcms-one/issues/565) (kesetaraan provider sebelum fallback kuotasi baca-saja apa pun) dan [#566](https://github.com/ahliweb/awcms-one/issues/566) (regresi gangguan gateway dan adopsi sinkronisasi upstream pada tiga profil build).
 
