@@ -85,7 +85,7 @@ async function upload(
   const response = await fetch(url, {
     method: "PUT",
     headers: { "content-type": file.mime_type },
-    body: bytes,
+    body: bytes as BodyInit,
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_SECONDS * 1000)
   });
   if (!response.ok) {

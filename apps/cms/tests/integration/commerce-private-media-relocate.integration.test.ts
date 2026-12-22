@@ -33,7 +33,7 @@ const ACTOR = "26800000-0268-4000-8000-0000000000cc";
 const PUBLIC = "public-bucket";
 const PRIVATE = "private-bucket";
 
-type Stored = { bytes: Uint8Array; type: string | null };
+type Stored = { bytes: Uint8Array<ArrayBuffer>; type: string | null };
 type SeededFile = { id: string; objectKey: string; bytes: Uint8Array };
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -47,7 +47,7 @@ suite("relocating private files (Issue #268)", () => {
   let intercept: (
     method: string,
     bucket: string
-  ) => Response | Promise<Response> | undefined;
+  ) => Response | undefined | Promise<Response | undefined>;
   let server: ReturnType<typeof Bun.serve>;
 
   beforeAll(async () => {
