@@ -1,6 +1,6 @@
 /**
  * The customer notification settings surface (`/akun/notifikasi`), Indonesian:
- * the source catalogue whose shape every other locale satisfies (ADR-0064 D2).
+ * the source catalog whose shape every other locale satisfies (ADR-0064 D2).
  *
  * `consent` is the versioned consent wording of ADR-0048 section 7. Changing a
  * word means a NEW version here and the same value in the CMS; see the docblock
@@ -46,7 +46,7 @@ export const push = {
 
   errors: pushErrors,
 
-  /** Failures of the enrolment flow itself (`src/lib/push-alur.ts`). */
+  /** Failures of the enrollment flow itself (`src/lib/push-alur.ts`). */
   flowErrors: {
     consentTextUnknown:
       "Teks persetujuan di halaman ini belum cocok dengan versi terbaru toko. Muat ulang halaman, lalu coba lagi.",

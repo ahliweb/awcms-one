@@ -1,8 +1,8 @@
 /**
  * The build-locale integration (issue #634, ADR-0064 D2). Points the alias
- * `@i18n/catalog` at the catalogue of `SITE_LOCALE`, so only that language is
+ * `@i18n/catalog` at the catalog of `SITE_LOCALE`, so only that language is
  * in the module graph - the technique `integrations/profil.mjs` uses for
- * `@profil/beranda`. `tsconfig.json` maps the alias to the `id` catalogue for
+ * `@profil/beranda`. `tsconfig.json` maps the alias to the `id` catalog for
  * `astro check` and for `bun test`.
  */
 import { join } from "node:path";

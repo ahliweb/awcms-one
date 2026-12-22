@@ -766,7 +766,7 @@ suite("customer Web Push fan-out (Issue #432)", () => {
           expect(message.status).toBe("queued");
           expect(message.source_event_id).toBe(entry.event.id);
           expect(message.account_id).toBe(shopper.accountId);
-          // The text is the catalogue's, in the language of the grant (the
+          // The text is the catalog's, in the language of the grant (the
           // shopper consented under the Indonesian text): no order data.
           expect(message.title).toBe(
             renderCustomerPushText(entry.purpose as never, "id").title

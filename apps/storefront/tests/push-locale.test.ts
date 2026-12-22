@@ -97,7 +97,7 @@ describe("which version a page uses", () => {
   });
 });
 
-describe("enrolment sends textLocale only when the server published versions", () => {
+describe("enrollment sends textLocale only when the server published versions", () => {
   async function consentSent(cap: PushCapability): Promise<unknown> {
     let sent: unknown;
     const deps = {
@@ -169,8 +169,8 @@ describe("the stub's consent language", () => {
   });
 });
 
-describe("one consent version per language, in the catalogue, the stub and the CMS", () => {
-  test("the stub publishes the version of each catalogue", async () => {
+describe("one consent version per language, in the catalog, the stub and the CMS", () => {
+  test("the stub publishes the version of each catalog", async () => {
     const instance = createPushStub({
       envelope: (data: unknown) => Response.json({ success: true, data }),
       envelopeError: (status: number, code: string, message: string, details: unknown) =>
@@ -191,7 +191,7 @@ describe("one consent version per language, in the catalogue, the stub and the C
     if (existsSync(policy)) expect(readFileSync(policy, "utf8")).toContain(`title: "${example}"`);
   });
 
-  test("the CMS's current version of each language is the catalogue's", () => {
+  test("the CMS's current version of each language is the catalog's", () => {
     const cmsFile = new URL("../../cms/src/modules/commerce/domain/customer-push.ts", import.meta.url).pathname;
     if (!existsSync(cmsFile)) return; // a checkout without apps/cms cannot compare
     const source = readFileSync(cmsFile, "utf8");
