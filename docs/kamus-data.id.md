@@ -433,7 +433,7 @@ Empat tabel milik commerce (`sql/1056`, `sql/1057`) menyimpan langganan push per
 
 ### `awcms_commerce_push_preferences` (persetujuan per akun dan tujuan)
 
-Primary key `(tenant_id, account_id, purpose)`; FK komposit ke akun, `ON DELETE CASCADE`. `purpose` dalam `order_updates`, `payment_updates`, `support_replies`, `marketing` (dicadangkan, tidak pernah dikirim di v1). `enabled`; `consent_text_version` (teks yang ditampilkan, maksimal 32 karakter); `granted_at` (wajib bila aktif), `revoked_at`, `updated_at`. Penarikan mempertahankan barisnya sebagai bukti. `marketing_consent_at` yang sudah ada (e-mail dan WhatsApp) tidak dipakai ulang.
+Primary key `(tenant_id, account_id, purpose)`; FK komposit ke akun, `ON DELETE CASCADE`. `purpose` dalam `order_updates`, `payment_updates`, `support_replies`, `marketing` (dicadangkan, tidak pernah dikirim di v1). `enabled`; `consent_text_version` (teks yang ditampilkan, maksimal 32 karakter); `consent_text_locale` (`id` atau `en`, bawaan `id`: bahasa teks itu, sehingga versinya adalah versi bahasa ini; `sql/1071`, issue #634); `granted_at` (wajib bila aktif), `revoked_at`, `updated_at`. Penarikan mempertahankan barisnya sebagai bukti. `marketing_consent_at` yang sudah ada (e-mail dan WhatsApp) tidak dipakai ulang.
 
 ### `awcms_commerce_push_messages` (outbox, satu baris per peristiwa dan perangkat)
 
