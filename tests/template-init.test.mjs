@@ -32,6 +32,8 @@ import { dirname, join } from "node:path";
 
 import { gitRunOrThrow } from "../packages/gerbang/lib/git.mjs";
 import { buildPlan, describePlan, isEmptyPlan } from "../tools/template-init/plan.mjs";
+import * as dataPribadiConfig from "../packages/gerbang/lib/data-pribadi-config.mjs";
+import { ALLOW_LIST_PATH, pruneAllowList } from "../tools/template-init/allow-list.mjs";
 import { rewriteBunLock } from "../tools/template-init/rewriters.mjs";
 import { describeChecklist, POST_INIT_CHECKLIST } from "../tools/template-init/checklist.mjs";
 import { main } from "../tools/template-init/run.mjs";
@@ -532,6 +534,19 @@ describe("template:init — full run in a temp copy", () => {
           }
           expect(readFileSync(join(dir, "apps/storefront/.env.example"), "utf8")).toContain(`SITE_PROFILE=${profil}`);
 
+          // issue #651 - the committed env template carries a placeholder
+          // login, the allow-list only shrank and names no removed path, and
+          // the audit passes on the initialised tree for every profile.
+          expect(readFileSync(join(dir, ".env.example"), "utf8")).toContain("\nSEED_OWNER_EMAIL=owner@toko-contoh.local\n");
+          const entriesBefore = JSON.parse(readFileSync(join(REPO_ROOT, ALLOW_LIST_PATH), "utf8")).entries;
+          const entriesAfter = JSON.parse(readFileSync(join(dir, ALLOW_LIST_PATH), "utf8")).entries;
+          expect(entriesAfter.length).toBeLessThan(entriesBefore.length);
+          for (const entry of entriesAfter) {
+            expect(entriesBefore).toContainEqual(entry);
+            expect(existsSync(join(dir, entry.path))).toBe(true);
+          }
+          execSync("bun run audit:data-pribadi", { cwd: dir, stdio: "pipe" });
+
           // issue #227 — `bun.lock`'s root workspace name must follow
           // `package.json`'s rewritten `name`, and ONLY the root workspace
           // entry: every other workspace's own name (`apps/cms`'s "awcms",
@@ -558,6 +573,70 @@ describe("template:init — full run in a temp copy", () => {
         90_000
       );
     }
+  }
+});
+
+describe("template:init — allow-list pruning (issue #651)", () => {
+  // Reserved domains count as findings here, so the test needs no
+  // real-looking address.
+  const config = { ...dataPribadiConfig, PLACEHOLDER_EMAIL_DOMAINS: [] };
+  const entry = (path) => ({ path, category: "email", reason: "fixture" });
+  const before = JSON.stringify({
+    entries: [
+      entry("gone/file.json"),
+      entry("gone-dir/nested/file.json"),
+      entry("gone-dir/"),
+      entry("gone-dir-sibling.json"),
+      entry("still-covered.ts"),
+      entry("now-clean.ts"),
+      entry("untouched.ts")
+    ]
+  });
+  const args = {
+    removals: [
+      { path: "gone/file.json", kind: "file" },
+      { path: "gone-dir", kind: "dir" }
+    ],
+    rewrites: [
+      { path: "still-covered.ts", after: 'const contact = "owner@example.com";' },
+      { path: "now-clean.ts", after: "const contact = null;" }
+    ],
+    config
+  };
+
+  test("drops entries for removed paths and for rewritten files with nothing left to cover", () => {
+    const kept = JSON.parse(pruneAllowList(before, args)).entries.map((e) => e.path);
+    expect(kept).toEqual(["gone-dir-sibling.json", "still-covered.ts", "untouched.ts"]);
+  });
+
+  test("returns the input unchanged when there is nothing to drop", () => {
+    expect(pruneAllowList(before, { removals: [], rewrites: [], config })).toBe(before);
+  });
+});
+
+describe("template:init — gates", () => {
+  if (!HAS_GIT || !HAS_BUN) {
+    test.skip("SKIPPED — this environment cannot spawn git/bun", () => {});
+  } else {
+    test("a data-pribadi violation fails the run", async () => {
+      const dir = makeTempCopy();
+      // Built at run time so this file holds no finding of its own. Reserved
+      // number shape: national-ID-like, outside the `99` fake prefix.
+      const planted = ["110101", "010190", "0042"].join("");
+      writeFileSync(join(dir, "planted-fixture.txt"), `${planted}\n`);
+      execSync("git add planted-fixture.txt", { cwd: dir });
+      const errors = [];
+      const original = console.error;
+      console.error = (...args) => errors.push(args.join(" "));
+      let exitCode;
+      try {
+        exitCode = await main([...BASE_FLAGS, "--yes"], { root: dir, isTTY: false, skipInstall: true, testScope: "root" });
+      } finally {
+        console.error = original;
+      }
+      expect(exitCode).toBe(1);
+      expect(errors.join("\n")).toContain("audit:data-pribadi failed");
+    }, 60_000);
   }
 });
 

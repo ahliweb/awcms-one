@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](template.md)
 
-<!-- i18n-source-hash: sha256:d979fbdbf0d5da8791584e0dc552d20cb766871dbb0ec4cd80da427a1384225a -->
+<!-- i18n-source-hash: sha256:233588d4f6eba786b76d01f55bae6087864bc305d0caf50c97dd334c42ceb0eb -->
 
 # Menggunakan awcms-one sebagai template
 
@@ -83,7 +83,8 @@ Persis permukaan merek yang dinamai [ADR-0018 D4](adr/0018-awcms-one-is-a-templa
 - `bun.lock` — HANYA field `name` milik workspace root (`workspaces[""].name`), agar cocok dengan `name` `package.json` yang ditulis ulang; tidak ada bagian lain lockfile yang disentuh atau dibuat ulang (issue #227 — membiarkan field ini tetap `"awcms-one"` membuat `bun run check:lockfile` gagal di setiap repo turunan)
 - `README.md`/`README.id.md` — bagian hero
 - `SUPPORT.md`/`SUPPORT.id.md` — kalimat hero
-- `.env.example` — default tenant skrip seed (`SEED_TENANT_CODE`/`SEED_TENANT_NAME`/`SEED_OFFICE_CODE`/`SEED_OFFICE_NAME`/`SEED_OWNER_EMAIL`)
+- `.env.example` — default tenant skrip seed (`SEED_TENANT_CODE`/`SEED_TENANT_NAME`/`SEED_OFFICE_CODE`/`SEED_OFFICE_NAME`/`SEED_OWNER_EMAIL`). `SEED_OWNER_EMAIL` menjadi placeholder `owner@<slug>.local`, tidak pernah `--kontak-email`: ini login pemilik yang di-seed dan berkas ini di-commit. Isi alamat pemilik yang sebenarnya saat seed, di environment yang tidak dilacak git, dan jangan di-commit (isu [#651](https://github.com/ahliweb/awcms-one/issues/651))
+- `packages/gerbang/data-pribadi-allowlist.json` — entri untuk path yang dihapus, dan entri yang tidak lagi mencakup apa pun setelah penulisan ulang, dibuang; tidak pernah ada yang ditambahkan (isu [#651](https://github.com/ahliweb/awcms-one/issues/651)). Bila jalankan berikutnya menulis kontak nyata ke berkas yang entrinya sudah dibuang, `audit:data-pribadi` melaporkannya
 - `apps/storefront/.env.example` — `SITE_URL`, `SITE_NAME`, `SITE_DESCRIPTION`, dan baris `SITE_PROFILE` milik #137 sendiri (dihapus komentarnya dan diatur ke profil pilihan)
 - `tools/seed-cms.ts` (issue #139) — default `--profil`-nya, dari `contoh:borneojek-mart` menjadi profil pilihan deployment; skrip `db:seed:cms` milik `package.json` ditulis ulang dengan cara yang sama, dari `bun tools/seed-cms.ts` menjadi `bun tools/seed-cms.ts --profil <profil pilihan>`
 
@@ -121,7 +122,7 @@ Artefak khusus BjekMart yang tidak dibutuhkan deployment turunan dan tidak sehar
 
 ### Setelah ia berjalan
 
-`template:init` selesai dengan menjalankan, secara berurutan: `docs:i18n:stamp`, `bun install`, `audit:dokumen`, `audit:translation`, `audit:rilis`, dan root `bun test` — sehingga commit pertama repo turunan sudah hijau, titik awal "gerbang lulus sebelum Anda menyentuh apa pun" yang sama yang diharapkan `AGENTS.md` repo ini sendiri dari setiap perubahan di sini.
+`template:init` selesai dengan menjalankan, secara berurutan: `docs:i18n:stamp`, `bun install`, `audit:dokumen`, `audit:translation`, `audit:rilis`, `audit:data-pribadi`, dan root `bun test` — sehingga commit pertama repo turunan sudah hijau, titik awal "gerbang lulus sebelum Anda menyentuh apa pun" yang sama yang diharapkan `AGENTS.md` repo ini sendiri dari setiap perubahan di sini.
 
 **Repositori turunan dimulai tanpa satu pun workflow GitHub Actions di root, secara sengaja (issue #225, ADR-0021).** `template:init` tidak pernah membuat atau merujuk apa pun di bawah `.github/workflows/`, di bawah flag apa pun — `awcms-one` sendiri menjalankan nol GitHub Actions, dan repositori yang dibuat darinya mewarisi titik awal itu alih-alih sebuah berkas workflow yang toh perlu ditulis ulang untuk owner/repo baru. Rangkaian gerbang yang dijalankan `tools/ci/` (`bun run ci`, `bun run ci:pr -- <pr-number>`, `bun run ci:watch`) berfungsi tanpa modifikasi di repositori turunan dengan cara yang sama seperti di sini — tidak ada apa pun di dalamnya yang spesifik-`awcms-one` di luar owner/repo GitHub yang diresolusi `tools/ci/lib/github.ts` dari `git remote get-url origin` (atau `LOCAL_CI_GITHUB_OWNER`/`LOCAL_CI_GITHUB_REPO`) — jadi menjalankan `bun run ci` secara lokal, atau menyiapkan pengaturan polling/pelaporan-status yang sama di infrastruktur milik repositori turunan sendiri, adalah jalur bawaan. Maintainer repositori turunan boleh sebaliknya memasang sistem CI lain yang disetujui, tapi itu adalah keputusan governance eksplisit milik mereka sendiri untuk repositori mereka sendiri, bukan sesuatu yang dipilih template ini untuk mereka atau diperkenalkan ulang atas nama mereka.
 
