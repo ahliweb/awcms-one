@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)
 
-<!-- i18n-source-hash: sha256:7ddf626be8a056872c6f37d136a953318c1d5be76973443c8e772dc36697f54d -->
+<!-- i18n-source-hash: sha256:6c1d3acbc617085643ac3047e6f4fc4804d90db28bd9699e72755f25b74a2247 -->
 
 # ADR-0064 — Bahasa antarmuka storefront adalah satu locale per build, dan persetujuan push pelanggan mencatat bahasa teks yang ditampilkan
 
@@ -129,6 +129,42 @@ Dua sumber: **(a)** bahasa persetujuan (dipilih); **(b)** locale bawaan tenant, 
 - **Deployment yang sudah ada.** (a) mengubah bahasa bagi tenant yang locale bawaannya bukan Indonesia. (b) tidak mengubah apa pun.
 
 Ditolak: (b), karena halaman tempat pelanggan menyetujui akan menggambarkan teks yang secara bawaan tidak dikirim server.
+
+## Catatan implementasi: issue #634
+
+Tiga irisan membangun ADR ini: bahasa persetujuan di `apps/cms`, mekanisme locale dan permukaan terjemahan pertama di `apps/storefront`, dan integrasi keduanya. Bila pekerjaan itu mengambil pilihan yang dibiarkan terbuka oleh keputusan, menemukan sesuatu, atau berhenti sebelum tuntas, hal itu dicatat di sini.
+
+**Pilihan yang dibiarkan terbuka oleh keputusan**
+
+- **Katalog Indonesia menentukan bentuknya.** `apps/storefront/src/i18n/id/` memegang kunci dan tipenya, dan `apps/storefront/src/i18n/en/` harus memenuhinya. `i18n-catalog.test.ts` membandingkan kunci dan parameter fungsi tiap bahasa dengan milik bahasa Indonesia, sehingga kunci yang hanya ada di satu bahasa menggagalkan uji dan pemeriksaan tipe.
+- **Alias, bukan sakelar saat runtime.** `apps/storefront/integrations/locale.mjs` mengarahkan `@i18n/catalog` ke katalog build itu, dan `apps/storefront/tsconfig.json` memetakannya ke `id` untuk pemeriksa tipe. Tiga tempat mengimpor katalog Indonesia lewat path, masing-masing disengaja: `apps/storefront/src/lib/push-pelanggan.ts` mengambil tipe pesan galat darinya, proses keluar di `/akun` belum diterjemahkan dan menampilkan pesan galat Indonesia, dan rute yang menerbitkan worker push memerlukan literal Indonesia yang digantinya.
+- **Sumber worker tidak disunting per bahasa.** `sw-notifikasi.js` tetap satu berkas yang sudah ditinjau. Rute yang menerbitkannya mengganti dua literal cadangannya dengan milik katalog, dan build gagal kecuali tiap literal muncul tepat satu kali.
+- **`textLocale` hanya dikirim ke backend yang menerbitkan `consentTextVersions`.** Karena itu build `id` baru mengirim ke backend lama persis apa yang dikirim build sebelumnya (D7).
+- **Halaman yang bahasanya tidak punya versi di backend menyembunyikan opt-in dan mempertahankan daftar perangkat,** sehingga pelanggan tetap bisa menghapus perangkat.
+
+**Yang ditemukan pekerjaan ini**
+
+- **Pencabutan bisa gagal karena versinya.** Permintaan yang hanya mematikan tujuan diperiksa `textVersion`-nya sebatas tipe. Nilai kosong atau terlalu panjang melanggar CHECK kolom dan dijawab dengan galat server, dan string lain apa pun disimpan serta ditulis ke event audit. Versi yang dikirim bersama pencabutan kini harus berbentuk benar, dan versi usang tetap diterima. Cacat ini lebih tua daripada ADR ini.
+- **Bahasa notifikasi tidak mengikuti teks persetujuan.** Temuan itu melahirkan D9.
+- **Tiap versi ditulis di tiga tempat:** katalog storefront, stub push, dan konstanta CMS. Uji kini menjaga ketiganya sama, dan menjaga contoh layar kunci tiap teks persetujuan sama dengan judul server dalam bahasa itu.
+
+**Yang tidak ditutup**
+
+- Pada tampilan "aktif", halaman menampilkan teks persetujuan dan versi bahasanya sendiri, juga bila persetujuan tersimpan dibuat di bawah bahasa lain. Itu memerlukan satu akun yang dipakai di dua build. Catatan server tetap menyimpan bahasa yang sebenarnya.
+- Run peramban untuk build `en` adalah bukti yang dicatat di pull request, bukan leg CI (D8).
+- Tinjauan penasihat hukum atas kedua teks dan UAT perangkat fisik tetap menjadi urusan produk turunan (ADR-0048 D8, ADR-0024).
+
+**Identitas kebutuhan**
+
+- `CAP-634-01`: sebuah build storefront punya satu bahasa antarmuka, dipilih saat build.
+- `REQ-634-01`: `SITE_LOCALE` menerima `id` dan `en`, berbawaan `id`, dan menggagalkan build untuk nilai lain (`TST-634-01`: `locale-config.test.ts`).
+- `REQ-634-02`: build bawaan tidak berubah (`TST-634-02`: `locale-build-smoke.test.ts` dan tiga leg profil).
+- `REQ-634-03`: tiap bahasa punya semua kunci katalog, dengan parameter yang sama dan tanpa teks kosong (`TST-634-03`: `i18n-catalog.test.ts`).
+- `REQ-634-04`: build `en` merender `/akun/notifikasi` dalam bahasa Inggris dengan atribut bahasa yang jujur (`TST-634-04`: `locale-build-smoke.test.ts`, `push-localize-worker.test.ts`).
+- `REQ-634-05`: persetujuan mencatat bahasa dan versi teks yang ditampilkan, dan tiap bahasa punya versi berlakunya sendiri (`TST-634-05`: `commerce-customer-push.test.ts`, tiga berkas integrasi `commerce-customer-push*`, `push-locale.test.ts`).
+- `REQ-634-06`: build dan backend lama dan baru tetap bekerja bersama (`TST-634-06`: `push-locale.test.ts`, berkas integrasi rute).
+- `REQ-634-07`: notifikasi ditulis dalam bahasa persetujuan (`TST-634-07`: `commerce-customer-push-fanout.test.ts` dan berkas integrasinya).
+- `REQ-634-08`: versi yang dikirim bersama pencabutan boleh usang tetapi tidak boleh cacat bentuk (`TST-634-08`: `commerce-customer-push.test.ts`, berkas integrasi rute).
 
 ## Konsekuensi
 

@@ -128,6 +128,42 @@ Two sources: **(a)** the language of the grant (chosen); **(b)** the tenant's de
 
 Rejected: (b), because the page a shopper agrees on would describe a text the server does not send by default.
 
+## Implementation record: issue #634
+
+Three slices built this ADR: the consent language in `apps/cms`, the locale mechanism and the first translated surface in `apps/storefront`, and the integration of the two. Where the work made a choice the decisions left open, found something, or stops short, it is recorded here.
+
+**Choices the decisions left open**
+
+- **The Indonesian catalogue defines the shape.** `apps/storefront/src/i18n/id/` holds the keys and the type, and `apps/storefront/src/i18n/en/` must satisfy it. `i18n-catalog.test.ts` compares the keys and the function parameters of every language with the Indonesian ones, so a key that exists in one language only fails a test and the type check.
+- **An alias, not a runtime switch.** `apps/storefront/integrations/locale.mjs` points `@i18n/catalog` at the catalogue of the build, and `apps/storefront/tsconfig.json` maps it to `id` for the type checker. Three places import the Indonesian catalogue by path, each on purpose: `apps/storefront/src/lib/push-pelanggan.ts` takes the type of the error messages from it, the sign-out on `/akun` is not translated yet and shows the Indonesian error messages, and the route that emits the push worker needs the Indonesian literals it replaces.
+- **The worker source is not edited per language.** `sw-notifikasi.js` stays one reviewed file. The route that emits it replaces its two fallback literals with the catalogue's, and the build fails unless each literal occurs exactly once.
+- **`textLocale` is sent only to a backend that publishes `consentTextVersions`.** A new `id` build therefore sends an older backend exactly what the build before it sent (D7).
+- **A page whose language has no version on the backend hides the opt-in and keeps the device list,** so a shopper can still remove a device.
+
+**What the work found**
+
+- **A withdrawal could fail on its version.** A request that only turned purposes off had its `textVersion` checked for type alone. An empty or over-long value broke the column CHECK and answered with a server error, and any other string was stored and written to the audit event. A version sent with a withdrawal must now be well formed, and a stale one is still accepted. The defect is older than this ADR.
+- **The notification language did not follow the consent text.** That finding led to D9.
+- **Each version is written in three places:** the storefront catalogue, the push stub and the CMS constant. Tests now hold them equal, and hold the lock-screen example of each consent text equal to the server's title in that language.
+
+**What this does not close**
+
+- In the "enabled" view the page shows the consent text and the version of its own language, also when the stored grant was made under the other language. That needs one account used on two builds. The server record keeps the true language.
+- A browser run of an `en` build is evidence recorded on the pull request, not a CI leg (D8).
+- Counsel's review of either text and physical-device UAT stay with the derived product (ADR-0048 D8, ADR-0024).
+
+**Requirement identities**
+
+- `CAP-634-01`: a storefront build has one UI language, chosen at build time.
+- `REQ-634-01`: `SITE_LOCALE` accepts `id` and `en`, defaults to `id` and fails the build on another value (`TST-634-01`: `locale-config.test.ts`).
+- `REQ-634-02`: a default build is unchanged (`TST-634-02`: `locale-build-smoke.test.ts` and the three profile legs).
+- `REQ-634-03`: every language has every catalogue key, with the same parameters and no empty text (`TST-634-03`: `i18n-catalog.test.ts`).
+- `REQ-634-04`: an `en` build renders `/akun/notifikasi` in English with truthful language attributes (`TST-634-04`: `locale-build-smoke.test.ts`, `push-localize-worker.test.ts`).
+- `REQ-634-05`: a grant records the language and the version of the text shown, and each language has its own current version (`TST-634-05`: `commerce-customer-push.test.ts`, the three `commerce-customer-push*` integration files, `push-locale.test.ts`).
+- `REQ-634-06`: old and new builds and backends keep working together (`TST-634-06`: `push-locale.test.ts`, the routes integration file).
+- `REQ-634-07`: a notification is written in the language of the grant (`TST-634-07`: `commerce-customer-push-fanout.test.ts` and its integration file).
+- `REQ-634-08`: a version sent with a withdrawal may be stale but not malformed (`TST-634-08`: `commerce-customer-push.test.ts`, the routes integration file).
+
 ## Consequences
 
 - A default build is unchanged: the same routes, the same text, the same language attributes. The proof is a comparison of the built HTML before and after, with hashed asset names set aside.
