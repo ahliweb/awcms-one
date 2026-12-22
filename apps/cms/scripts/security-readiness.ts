@@ -6056,7 +6056,7 @@ export const NON_CREDENTIAL_LOOKALIKES: Readonly<Record<string, string>> = {
   "awcms_commerce_catalog_import_batches.idempotency_key_hash":
     "SHA-256 of the caller's Idempotency-Key, kept so a retry finds the batch it already created (sql/964); the key authorizes nothing",
   "awcms_commerce_customer_sessions.client_ip_hash":
-    "unkeyed SHA-256 of the client IP recorded at sign-in (sql/917): personal data that a reader of the column could recover by trying addresses, so awcms_worker cannot read it (sql/1073); not the session token (token_hash is a credential column)",
+    "hash of the client IP recorded at sign-in (sql/917), keyed with AUTH_IP_HASH_SECRET. A session of an earlier release can still hold an unkeyed one, whose address can be found by trying them all, so awcms_worker cannot read the column (sql/1073); not the session token (token_hash is a credential column)",
   "awcms_commerce_document_deliveries.content_hash":
     "SHA-256 over the message variables handed to the outbox, kept to show what was sent (sql/965); it is one-way and opens nothing (link_token_hash is the credential column)",
   "awcms_commerce_documents.content_hash":
