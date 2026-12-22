@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:b0b09468ea55000a8bb43b4df6a5db07a2572a87271b4464687f3dd0f6b7e9de -->
+<!-- i18n-source-hash: sha256:8ebeb735e613c411446438bcc23c6c3778a90e67a0f22624b7a55b12741c89e7 -->
 
 # Pengujian
 
@@ -70,6 +70,15 @@ AWCMS_API_URL=http://localhost:4310 AWCMS_API_TOKEN=stub-token \
 
 - [`apps/storefront/tests/profil-build-smoke.test.ts`](../apps/storefront/tests/profil-build-smoke.test.ts) membangun setiap profil bergiliran dan memastikan terhadap `dist/client/`: halaman dan endpoint grup yang dikecualikan tidak ada (build `berita` tidak punya `produk.html`, `keranjang.html`, `feed.xml`, `product-labels.css`, `index/produk.json`; build `landing` tidak punya semua itu dan juga tidak punya `berita.html`, `berita/feed.xml`, `index/berita.json`, `index/pengalihan-legacy.json`) dan milik grup yang hadir ada; tidak ada URL `sitemap-*.xml` yang jatuh di bawah rute yang dikecualikan dan setiap URL ter-resolve ke berkas terbangun; baris `Disallow` `robots.txt` sama dengan daftar profil, berurutan; persis feed milik profil yang ada dan berupa RSS; `csp.json` membawa `connect-src` pada setiap profil dan `frame-src` hanya dengan grup berita; nav header, formulir pencarian, tautan feed, dan stylesheet grup di `/kontak` milik profil itu; beranda adalah varian milik profil dengan satu `<h1>` (`toko` tidak punya — tidak berubah), tautan lewati dan `<main id="konten">`; setiap tautan internal di setiap halaman tetap di dalam profil dan ter-resolve; tidak ada `<script>`/`<style>` inline di mana pun; skrip header keranjang, wishlist, dan tautan akun ada di JavaScript hasil build `toko` dan tidak di profil lain (issue #642).
 - [`apps/storefront/tests/profil-routes.test.ts`](../apps/storefront/tests/profil-routes.test.ts) adalah bentuk registri-rute dari sifat yang sama untuk profil AKTIF: setiap `href`/`src`/`action` di setiap halaman terbangun diperiksa terhadap `ROUTE_GROUPS` milik `apps/storefront/src/config/routes.ts` — tautan di bawah rute yang grupnya tidak disusun profil itu gagal, begitu pula tautan ke apa pun yang tidak dilayani `dist/`.
+
+**Kenari keluaran build (issue #639).** Setiap build ber-stub yang dibuat lewat `buildProfile()` (kedua tes di atas dan `push-build-smoke`) diakhiri dengan memindai apa yang ditulisnya, di [`apps/storefront/tests/build-canary.ts`](../apps/storefront/tests/build-canary.ts), dan build gagal bila ada temuan:
+
+- **Rahasia:** setiap nilai di `BUILD_SECRETS` (kini `AWCMS_API_TOKEN` milik stub) dicari di setiap berkas di bawah `dist/`. Rahasia waktu-build yang baru ditambahkan ke daftar itu.
+- **Data pribadi:** `dist/client/`, keluaran yang dipublikasikan, dipindai dengan detektor `bun run audit:data-pribadi`. `dist/server/` tidak dipindai untuk ini: ia tidak dipublikasikan dan memuat baris hak cipta pihak ketiga.
+- **Yang dikecualikan:** hanya alamat dan nomor persis yang sudah diterima allow-list gerbang di `apps/storefront/src/` dan fixture stub (kontak terbit toko rujukan dan sebuah placeholder formulir). `dist/` tidak punya allow-list sendiri.
+- **Keluaran:** path, baris, dan kategori, tidak pernah nilainya.
+
+`profil-build-smoke` juga menanam token stub di sebuah skrip klien hasil build pada setiap profil dan mewajibkan pemindaian gagal; `build-canary.test.ts` menguji pemindaian pada berkas tanaman tanpa build. Berkas build-smoke lain dan build e2e tidak menjalankan kenari ini.
 
 Profil mana yang berjalan bergantung pada lingkungan: `SITE_PROFILE` diset → profil itu saja; tidak diset → ketiganya. Itulah yang membuat satu bentuk melayani local CI maupun shell pengembang. **Local CI (`tools/ci/runners/check.ts`, sebelumnya job `Check` storefront milik `.github/workflows/ci.yml`) adalah matriks 3-leg atas `profile: [toko, berita, landing]`** (satu cache `bun install` bersama yang dikunci pada `bun.lock`). Setiap kaki menjalankan `SITE_PROFILE=<kaki> bun run check` (pemeriksaan tipe mencakup `src/profil/**` apa pun profilnya) dan `cd apps/storefront && SITE_PROFILE=<kaki> bun test tests/profil-build-smoke.test.ts apps/storefront/tests/profil-routes.test.ts` — build kaki itu sendiri terhadap stub. `bun test` akar serta gerbang `audit:*`/dependensi tidak bergantung profil dan berjalan sekali, di kaki `toko`, tanpa `SITE_PROFILE` di lingkungan langkahnya: di sana `profil-build-smoke` membangun ketiga profil sendiri, dan setiap test build-smoke pra-#137 membangun `toko` karena masing-masing menyematkan `SITE_PROFILE: "toko"` di lingkungan yang diserahkannya ke `astro build` (mereka memastikan situs hibrida, dan tidak boleh berubah makna hanya karena sebuah shell kebetulan mengekspor profil lain). `STUB_START_DEADLINE_MS` tidak berubah. Secara lokal:
 

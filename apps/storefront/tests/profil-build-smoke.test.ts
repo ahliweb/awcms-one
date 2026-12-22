@@ -17,7 +17,10 @@
  *   built JavaScript of `toko` and of no other profile (issue #642);
  * - the header nav and `<head>` links of a shared page (`/kontak`) belong
  *   to the profile, and every internal link on every page resolves;
- * - no inline `<script>`/`<style>` anywhere (`script-src 'self'`).
+ * - no inline `<script>`/`<style>` anywhere (`script-src 'self'`);
+ * - no build secret and no personal data in `dist/` (`buildProfile` runs the
+ *   canary of `./build-canary.ts`), and the canary fails once the stub token
+ *   is planted in one of the built client scripts (issue #639).
  *
  * Which profiles: `SITE_PROFILE` set → that one only (CI's matrix, D7:
  * each leg proves its own build); unset → all three in turn, so a bare
@@ -26,7 +29,7 @@
  * page-group file appears in its `dist/`.
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   SITE_PROFILES,
@@ -35,7 +38,9 @@ import {
   isSiteProfile,
   type SiteProfile
 } from "../src/config/profil";
+import { assertCleanBuildOutput } from "./build-canary";
 import {
+  BUILD_SECRETS,
   BUILD_TIMEOUT_MS,
   DIST_CLIENT,
   GROUP_FILES,
@@ -47,6 +52,7 @@ import {
   excludedRoutesHit,
   listBuiltHtml,
   listFiles,
+  STOREFRONT_ROOT,
   readDistText,
   readSitemapPaths
 } from "./profil-uji-bersama";
@@ -210,6 +216,14 @@ describe("profil build smoke: every profile builds against the stub CMS and ship
         }
         expect(excludedHits).toEqual([]);
         expect(dead).toEqual([]);
+
+        // --- the canary is live on THIS build: last, because it spoils the output
+        const planted = listFiles(DIST_CLIENT).find((file) => file.endsWith(".js") && file.startsWith("_astro/"));
+        expect(planted).toBeDefined();
+        appendFileSync(join(DIST_CLIENT, planted!), `\n"${BUILD_SECRETS.AWCMS_API_TOKEN}";\n`);
+        expect(() => assertCleanBuildOutput(join(STOREFRONT_ROOT, "dist"), BUILD_SECRETS)).toThrow(
+          `client/${planted}:`
+        );
       },
       BUILD_TIMEOUT_MS
     );
