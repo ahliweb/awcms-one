@@ -200,6 +200,6 @@ test("a wrong phone shows the neutral not-found state, never a hint about which 
   await page.locator("#pesanan-phone").fill("089999999999");
   await page.locator('[data-phone-form] button[type="submit"]').click();
 
-  await expect(page.locator("[data-order-error]")).toBeVisible();
+  await expect(page.getByRole("alert").and(page.locator("[data-order-error]"))).toBeVisible();
   await expect(page.locator("[data-order-body]")).toBeHidden();
 });
