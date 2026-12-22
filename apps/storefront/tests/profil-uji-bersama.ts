@@ -73,8 +73,13 @@ export function canSpawnBun(): boolean {
  * `dist/`, stops the stub. Throws (with the build's own output) on a
  * non-zero exit — never a silent pass — and when the output holds a build
  * secret or personal data (`./build-canary.ts`, issue #639).
+ *
+ * `siteLocale` becomes `SITE_LOCALE`; empty means the default locale. It is
+ * always set: a variable that is merely absent here would still be read from
+ * `apps/storefront/.env`, and a store that builds in English would then see
+ * the suites that assert on the default build fail.
  */
-export async function buildProfile(profile: SiteProfile): Promise<void> {
+export async function buildProfile(profile: SiteProfile, siteLocale = ""): Promise<void> {
   rmSync(join(STOREFRONT_ROOT, "dist"), { recursive: true, force: true });
 
   const stub = await startStub();
@@ -89,7 +94,8 @@ export async function buildProfile(profile: SiteProfile): Promise<void> {
         ...BUILD_SECRETS,
         SITE_URL: "http://localhost:4321",
         PUBLIC_AWCMS_ORIGIN: "https://cms.example.com",
-        SITE_PROFILE: profile
+        SITE_PROFILE: profile,
+        SITE_LOCALE: siteLocale
       },
       stdout: "pipe",
       stderr: "pipe"

@@ -5,10 +5,12 @@
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CATALOG_ALIAS, localeAliases } from "../integrations/locale.mjs";
 import { CONSENT_TEXT_VERSION, createPushStub } from "../scripts/stub-push.mjs";
 import { push as en } from "../src/i18n/en";
 import { push as id } from "../src/i18n/id";
-import { aktifkanPerangkat, type DepsPush } from "../src/lib/push-alur";
+import { aktifkanPerangkat, type DepsPush, type HasilAktifkan } from "../src/lib/push-alur";
 import {
   consentVersionForPage,
   isGrantedUnderPageText,
@@ -97,42 +99,89 @@ describe("which version a page uses", () => {
   });
 });
 
-describe("enrollment sends textLocale only when the server published versions", () => {
-  async function consentSent(cap: PushCapability): Promise<unknown> {
-    let sent: unknown;
+/**
+ * `push-alur` as a build in `locale` ships it: bundled with that locale's
+ * catalog behind the alias. `bun test` itself maps the alias to `id`.
+ */
+async function enrollmentOf(locale: "id" | "en"): Promise<typeof aktifkanPerangkat> {
+  const root = join(import.meta.dir, "..");
+  const catalog = join(root, (localeAliases(locale) as Record<string, string>)[CATALOG_ALIAS]!);
+  const built = await Bun.build({
+    entrypoints: [join(root, "src/lib/push-alur.ts")],
+    target: "bun",
+    plugins: [
+      {
+        name: "build-locale-catalog",
+        setup(build) {
+          build.onResolve({ filter: new RegExp(`^${CATALOG_ALIAS}$`) }, () => ({ path: catalog }));
+        }
+      }
+    ]
+  });
+  const source = await built.outputs[0]!.text();
+  const flow = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+  return (flow as { aktifkanPerangkat: typeof aktifkanPerangkat }).aktifkanPerangkat;
+}
+
+describe("what an enrollment sends", () => {
+  async function enroll(
+    cap: PushCapability,
+    flow: typeof aktifkanPerangkat = aktifkanPerangkat
+  ): Promise<{ result: HasilAktifkan; consent: unknown; asked: number }> {
+    let consent: unknown;
+    let asked = 0;
     const deps = {
       browser: {
-        izin: () => "granted" as const,
+        izin: () => "default" as const,
+        mintaIzin: async () => {
+          asked += 1;
+          return "granted" as const;
+        },
         daftarkanPekerja: async () => {},
         berlangganan: async () => ({ info: { endpoint: "https://fcm.googleapis.com/x", p256dh: "p", auth: "a" }, baru: false })
       },
       server: {
         daftar: async (input: { consent: unknown }) => {
-          sent = input.consent;
+          consent = input.consent;
           return { device: { id: "d", endpointMasked: "m", registeredAt: "t" }, preferences: [] };
         }
       },
       penanda: { tulis: () => {} }
     } as unknown as DepsPush;
     const key = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString("base64url");
-    await aktifkanPerangkat(deps, {
+    const result = await flow(deps, {
       capability: { ...cap, applicationServerKey: key },
       purposes: ["order_updates"],
       akunId: "a"
     });
-    return sent;
+    return { result, consent, asked };
   }
 
-  test("old server: the request is the one a previous build sent", async () => {
-    expect(await consentSent(capability())).toEqual({ purposes: ["order_updates"], textVersion: "draft-2026-10" });
+  test("id build, old server: the request is the one a previous build sent", async () => {
+    expect((await enroll(capability())).consent).toEqual({ purposes: ["order_updates"], textVersion: "draft-2026-10" });
   });
 
-  test("new server: the language is stated", async () => {
-    expect(await consentSent(capability({ consentTextVersions: VERSIONS }))).toEqual({
+  test("id build, new server: the language is stated", async () => {
+    expect((await enroll(capability({ consentTextVersions: VERSIONS }))).consent).toEqual({
       purposes: ["order_updates"],
       textVersion: "draft-2026-10",
       textLocale: "id"
     });
+  });
+
+  test("en build, new server: the English version and its language", async () => {
+    const { result, consent } = await enroll(capability({ consentTextVersions: VERSIONS }), await enrollmentOf("en"));
+    expect(result.ok).toBe(true);
+    expect(consent).toEqual({ purposes: ["order_updates"], textVersion: "draft-2026-12", textLocale: "en" });
+  });
+
+  test("en build, old server: no permission prompt, nothing sent, an English message", async () => {
+    const { result, consent, asked } = await enroll(capability(), await enrollmentOf("en"));
+    expect(result).toMatchObject({
+      ok: false,
+      galat: { kode: "CONSENT_TEXT_UNKNOWN", pesan: en.flowErrors.consentTextUnknown }
+    });
+    expect({ consent, asked }).toEqual({ consent: undefined, asked: 0 });
   });
 });
 
@@ -165,7 +214,7 @@ describe("the stub's consent language", () => {
     const instance = stub();
     expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12", textLocale: "fr" }).status).toBe(422);
     expect(put(instance, { purposes: { order_updates: true }, textVersion: "draft-2026-12" }).status).toBe(422);
-    expect(await stored(instance)).toMatchObject({ enabled: false, consentTextVersion: null });
+    expect(await stored(instance)).toMatchObject({ enabled: false, consentTextVersion: null, consentTextLocale: null });
   });
 });
 

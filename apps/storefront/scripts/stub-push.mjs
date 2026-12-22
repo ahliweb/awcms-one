@@ -98,7 +98,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
       purpose,
       enabled: prefs[purpose]?.enabled === true,
       consentTextVersion: prefs[purpose]?.consentTextVersion ?? null,
-      consentTextLocale: prefs[purpose]?.consentTextLocale ?? "id",
+      consentTextLocale: prefs[purpose]?.consentTextLocale ?? null,
       grantedAt: prefs[purpose]?.enabled ? new Date().toISOString() : null,
       revokedAt: null
     }));
