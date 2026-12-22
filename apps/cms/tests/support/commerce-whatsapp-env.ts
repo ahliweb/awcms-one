@@ -12,11 +12,13 @@ export const USABLE_WHATSAPP_ENV: Readonly<Record<string, string>> = {
   WHATSAPP_RECIPIENT_HASH_KEYS: `test1:${randomBytes(32).toString("base64")}`
 };
 
-/** Sets the channel's variables; the returned function puts the old ones back. */
-export function installUsableWhatsappEnv(): () => void {
-  const names = Object.keys(USABLE_WHATSAPP_ENV);
+/** Sets the given variables; the returned function puts the old ones back. */
+export function setProcessEnv(
+  values: Readonly<Record<string, string>>
+): () => void {
+  const names = Object.keys(values);
   const saved = new Map(names.map((name) => [name, process.env[name]]));
-  Object.assign(process.env, USABLE_WHATSAPP_ENV);
+  Object.assign(process.env, values);
 
   return () => {
     for (const [name, value] of saved) {
@@ -25,6 +27,10 @@ export function installUsableWhatsappEnv(): () => void {
     }
   };
 }
+
+/** The channel's variables, usable, on the process. */
+export const installUsableWhatsappEnv = () =>
+  setProcessEnv(USABLE_WHATSAPP_ENV);
 
 /** Turns the tenant's `whatsappSignIn` commerce feature on or off (default off). */
 export async function setWhatsappSignIn(

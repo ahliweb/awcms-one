@@ -756,10 +756,12 @@ no provider message id.
 **Availability is per tenant.** `isWhatsappChannelAvailable`
 (`application/whatsapp-channel-availability.ts`) is true when the channel is on
 (`WHATSAPP_ENABLED`, recipient hash keys that parse, the `whatsapp_delivery`
-module enabled for the tenant) and a sender can carry commerce's templates: the
-tenant's own default number, or else the deployment's `WHATSAPP_PROVIDER` (`log`
-outside production only; `meta` only once the templates carry a provider
-identity, Issue #675). Document delivery asks this.
+module enabled for the tenant) and the sender that the queue will choose can
+carry commerce's templates. For a tenant with a default number of its own that is
+this number, which needs `CHANNEL_ACCOUNTS_ENABLED`; for every other tenant it is
+the deployment's `WHATSAPP_PROVIDER` (`log` outside production only; `meta` only
+once the templates carry a provider identity, Issue #675). Document delivery asks
+this.
 
 **WhatsApp sign-in is the tenant's choice.**
 `isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)

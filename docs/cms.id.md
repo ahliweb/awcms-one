@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:2437dc73e0cc8a9ac795399bf66abcd34ef26b2d4cedb4c7bf8ca4634e56cb04 -->
+<!-- i18n-source-hash: sha256:44cc9d7c83dc16e9ade974a28655b812e36eb87e8aec61a1a51083a2d2852918 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -79,7 +79,7 @@ Kirim ganda (Issue #513): verifikasi mengonsumsi kode dengan satu `UPDATE ... WH
 
 ## OTP akun pelanggan lewat WhatsApp (Issue #108, kontrak #106 D5)
 
-Tindak lanjut WhatsApp dari D2: `POST /account/otp/request` menerima `via?: "email"|"whatsapp"` (default `email`). `via: "whatsapp"` mewajibkan `phone` (dinormalisasi ke E.164), hanya pernah mendukung `purpose: "login"` (pendaftaran tetap hanya OTP e-mail — kombinasi `register` adalah `400 VALIDATION_ERROR`), dan menjawab `409 CHANNEL_UNAVAILABLE` — diperiksa dan dijawab SEBELUM baris OTP pernah diterbitkan — saat WhatsApp tidak tersedia untuk tenant: `WHATSAPP_ENABLED` mati, modul `whatsapp_delivery` tidak aktif, hash key penerima tidak dapat diurai, atau `WHATSAPP_PROVIDER` tidak dikenal (atau `log` di produksi). Ini fakta konfigurasi, bukan oracle enumerasi baru: tidak bergantung pada apakah telepon yang diberikan benar-benar punya akun. `POST /account/otp/verify` menerima `phone` sebagai alternatif `email` (saling eksklusif), menyelesaikan akun lewat telepon baris pelanggannya (`findAccountByPhone`), bukan lewat e-mail — "login lewat WhatsApp" hanya pernah mengautentikasi akun yang sudah ada.
+Tindak lanjut WhatsApp dari D2: `POST /account/otp/request` menerima `via?: "email"|"whatsapp"` (default `email`). `via: "whatsapp"` mewajibkan `phone` (dinormalisasi ke E.164), hanya pernah mendukung `purpose: "login"` (pendaftaran tetap hanya OTP e-mail — kombinasi `register` adalah `400 VALIDATION_ERROR`), dan menjawab `409 CHANNEL_UNAVAILABLE` — diperiksa dan dijawab SEBELUM baris OTP pernah diterbitkan — saat masuk lewat WhatsApp tidak tersedia untuk tenant: fitur `whatsappSignIn`-nya mati, atau kanalnya tidak bisa membawa pesan itu ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.id.md) D4). Ini fakta konfigurasi, bukan oracle enumerasi baru: tidak bergantung pada apakah telepon yang diberikan benar-benar punya akun. `POST /account/otp/verify` menerima `phone` sebagai alternatif `email` (saling eksklusif), menyelesaikan akun lewat telepon baris pelanggannya (`findAccountByPhone`), bukan lewat e-mail — "login lewat WhatsApp" hanya pernah mengautentikasi akun yang sudah ada.
 
 Kode diantrekan ke antrean upstream `whatsapp_delivery` (purpose `security`, dengan kedaluwarsa) dalam transaksi yang sama dengan baris OTP dan dikirim oleh `bun run whatsapp:dispatch`; operator membaca antrean di `/admin/whatsapp`. Outbox, dispatcher, provider, dan layar `/admin/commerce-whatsapp` milik commerce dihapus di v0.24.0 ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md); langkah upgrade di [`deployment.md`](deployment.id.md)).
 

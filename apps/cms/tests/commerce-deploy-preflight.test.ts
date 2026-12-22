@@ -254,10 +254,10 @@ describe("checkWhatsappChannel — the whatsapp_delivery channel commerce sends 
 describe("checkRemovedWhatsappVariables — the ten names nothing reads any more (ADR-0065 D7)", () => {
   test("the legacy flag on while the channel is off fails", () => {
     for (const WHATSAPP_ENABLED of [undefined, "false", "TRUE"]) {
-      const result = checkRemovedWhatsappVariables({
-        COMMERCE_WHATSAPP_ENABLED: "true",
-        WHATSAPP_ENABLED
-      });
+      const result = checkRemovedWhatsappVariables(
+        { COMMERCE_WHATSAPP_ENABLED: "true", WHATSAPP_ENABLED },
+        true
+      );
 
       expect(result.status).toBe("FAIL");
       expect(result.reason).toContain("COMMERCE_WHATSAPP_ENABLED");
@@ -266,21 +266,24 @@ describe("checkRemovedWhatsappVariables — the ten names nothing reads any more
   });
 
   test("the legacy flag on while the channel is on passes and asks for its deletion", () => {
-    const result = checkRemovedWhatsappVariables({
-      COMMERCE_WHATSAPP_ENABLED: "true",
-      WHATSAPP_ENABLED: "true"
-    });
+    const result = checkRemovedWhatsappVariables(
+      { COMMERCE_WHATSAPP_ENABLED: "true", WHATSAPP_ENABLED: "true" },
+      true
+    );
 
     expect(result.status).toBe("PASS");
     expect(result.reason).toContain("delete them: COMMERCE_WHATSAPP_ENABLED.");
   });
 
   test("the legacy flag on fails while the provider cannot carry commerce's templates (issue #675)", () => {
-    const result = checkRemovedWhatsappVariables({
-      COMMERCE_WHATSAPP_ENABLED: "true",
-      WHATSAPP_ENABLED: "true",
-      WHATSAPP_PROVIDER: "meta"
-    });
+    const result = checkRemovedWhatsappVariables(
+      {
+        COMMERCE_WHATSAPP_ENABLED: "true",
+        WHATSAPP_ENABLED: "true",
+        WHATSAPP_PROVIDER: "meta"
+      },
+      true
+    );
 
     expect(result.status).toBe("FAIL");
     for (const part of [
@@ -294,18 +297,44 @@ describe("checkRemovedWhatsappVariables — the ten names nothing reads any more
     }
     // Without the legacy flag nobody relied on commerce WhatsApp.
     expect(
-      checkRemovedWhatsappVariables({
-        WHATSAPP_ENABLED: "true",
-        WHATSAPP_PROVIDER: "meta"
-      }).status
+      checkRemovedWhatsappVariables(
+        { WHATSAPP_ENABLED: "true", WHATSAPP_PROVIDER: "meta" },
+        true
+      ).status
     ).toBe("PASS");
+  });
+
+  test("the legacy flag on fails in production while the provider only records a line", () => {
+    // Tenants' own numbers do not change it: whether commerce relies on them
+    // alone is what the operator says by deleting the flag.
+    for (const CHANNEL_ACCOUNTS_ENABLED of [undefined, "true"]) {
+      const env = {
+        CHANNEL_ACCOUNTS_ENABLED,
+        COMMERCE_WHATSAPP_ENABLED: "true",
+        WHATSAPP_ENABLED: "true",
+        WHATSAPP_PROVIDER: "log"
+      };
+      const result = checkRemovedWhatsappVariables(env, true);
+
+      expect(result.status).toBe("FAIL");
+      expect(result.reason).toContain('WHATSAPP_PROVIDER is "log"');
+      expect(result.reason).toContain("delete COMMERCE_WHATSAPP_ENABLED");
+      expect(checkRemovedWhatsappVariables(env, false).status).toBe("PASS");
+      expect(
+        checkRemovedWhatsappVariables(
+          { ...env, COMMERCE_WHATSAPP_ENABLED: undefined },
+          true
+        ).status
+      ).toBe("PASS");
+    }
   });
 
   test("a value the removed parser read as off is a leftover, not a deployment that expects WhatsApp", () => {
     for (const value of ["TRUE", " true ", "1", "yes", "false", ""]) {
-      const result = checkRemovedWhatsappVariables({
-        COMMERCE_WHATSAPP_ENABLED: value
-      });
+      const result = checkRemovedWhatsappVariables(
+        { COMMERCE_WHATSAPP_ENABLED: value },
+        true
+      );
 
       expect(result.status).toBe("PASS");
       expect(result.reason).toContain("COMMERCE_WHATSAPP_ENABLED");
@@ -321,7 +350,7 @@ describe("checkRemovedWhatsappVariables — the ten names nothing reads any more
         `placeholder-value-${index}`
       ])
     );
-    const result = checkRemovedWhatsappVariables(env);
+    const result = checkRemovedWhatsappVariables(env, true);
 
     expect(result.status).toBe("PASS");
     for (const name of REMOVED_COMMERCE_WHATSAPP_VARIABLES) {
@@ -332,7 +361,7 @@ describe("checkRemovedWhatsappVariables — the ten names nothing reads any more
 
   test("with none of them set there is nothing to delete", () => {
     expect(
-      checkRemovedWhatsappVariables({ WHATSAPP_ENABLED: "true" })
+      checkRemovedWhatsappVariables({ WHATSAPP_ENABLED: "true" }, true)
     ).toMatchObject({ status: "PASS", reason: "none of them is set." });
   });
 });
@@ -502,7 +531,7 @@ describe("happy path — a fully-configured production env bag has no FAIL among
     for (const r of checkOtpDelivery(env, true))
       expect(r.status).not.toBe("FAIL");
     expect((await checkWhatsappChannel(env, true)).status).toBe("PASS");
-    expect(checkRemovedWhatsappVariables(env).status).toBe("PASS");
+    expect(checkRemovedWhatsappVariables(env, true).status).toBe("PASS");
     for (const r of checkPaymentAndShipping(env, true))
       expect(r.status).not.toBe("FAIL");
     for (const r of checkPublicUrls(env, true))

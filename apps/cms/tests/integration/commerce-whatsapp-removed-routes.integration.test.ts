@@ -34,6 +34,7 @@ import {
 } from "./harness";
 import {
   installUsableWhatsappEnv,
+  setProcessEnv,
   setWhatsappSignIn
 } from "../support/commerce-whatsapp-env";
 import { hashSessionToken } from "../../src/lib/auth/session-token";
@@ -407,7 +408,7 @@ suite("the removed commerce WhatsApp operations (issue #394)", () => {
     );
 
     run(
-      "a tenant with a default number of its own is served whatever the deployment's provider is; its neighbor is not",
+      "a tenant with a default number of its own is served whatever the deployment's provider is, while such numbers are allowed; its neighbor is not",
       async () => {
         const a = await seedPrincipal(TENANT_A, ["commerce.settings.read"]);
         const b = await seedPrincipal(TENANT_B, ["commerce.settings.read"]);
@@ -436,8 +437,11 @@ suite("the removed commerce WhatsApp operations (issue #394)", () => {
           UPDATE awcms_channel_accounts SET status = 'degraded'
           WHERE tenant_id = ${TENANT_A}
         `;
-        const nodeEnv = process.env.NODE_ENV;
-        process.env.NODE_ENV = "production";
+        // What the production images set; `log` is then no channel for B.
+        const restoreSwitches = setProcessEnv({
+          APP_ENV: "production",
+          CHANNEL_ACCOUNTS_ENABLED: "true"
+        });
 
         try {
           expect(await settingsFor(a)).toBe(true);
@@ -452,8 +456,14 @@ suite("the removed commerce WhatsApp operations (issue #394)", () => {
             code: "CHANNEL_UNAVAILABLE",
             otps: 0
           });
+
+          // The queue refuses A's number now and picks no other sender for A.
+          delete process.env.CHANNEL_ACCOUNTS_ENABLED;
+          process.env.APP_ENV = "development";
+          expect(await settingsFor(a)).toBe(false);
+          expect(await settingsFor(b)).toBe(true);
         } finally {
-          process.env.NODE_ENV = nodeEnv;
+          restoreSwitches();
         }
       }
     );

@@ -13,11 +13,13 @@
  *   * the recipient hash keys parse (without them the queue refuses everything
  *     as `MISCONFIGURED`);
  *   * the `whatsapp_delivery` module is enabled for the tenant;
- *   * a sender can carry commerce's messages: the tenant's own default number,
- *     or else the deployment's provider. The provider counts when it is known,
- *     can carry commerce's templates (Meta cannot yet, issue #675) and is not
- *     `log` in production, which only records a line. A tenant with a number of
- *     its own does not depend on it.
+ *   * the sender that the queue will choose can carry commerce's messages. For a
+ *     tenant whose policy names a default number, that is this number and never
+ *     another one: it counts while the deployment allows such numbers
+ *     (`CHANNEL_ACCOUNTS_ENABLED`). For every other tenant it is the
+ *     deployment's provider, which counts when it is known, can carry commerce's
+ *     templates (Meta cannot yet, issue #675) and is not `log` in production,
+ *     which only records a line.
  *
  * It does not ask whether the tenant's number can send at this moment: the queue
  * answers that per message, and the storefront reads the flag at build time, so
@@ -32,6 +34,7 @@ import {
 } from "../../whatsapp-delivery/domain/whatsapp-config";
 import { parseRecipientHashKeys } from "../../whatsapp-delivery/domain/whatsapp-recipient";
 import { pickPolicy } from "../../whatsapp-delivery/domain/whatsapp-sender";
+import { isProductionDeployment } from "../domain/deployment-environment";
 import { canProviderSendCommerceTemplates } from "../domain/whatsapp-upstream-templates";
 
 const WHATSAPP_DELIVERY_MODULE_KEY = "whatsapp_delivery";
@@ -45,9 +48,11 @@ export type WhatsappChannelFacts = {
   recipientHashKeysUsable: boolean;
   /** The tenant-wide sender policy names a number of the tenant's own. */
   tenantHasOwnSender: boolean;
+  /** `CHANNEL_ACCOUNTS_ENABLED` is `"true"`; without it the queue refuses such a number. */
+  ownSendersAllowed: boolean;
   /** `WHATSAPP_PROVIDER` as configured. */
   provider: string | undefined;
-  /** `NODE_ENV` is `"production"`. */
+  /** `isProductionDeployment`. */
   production: boolean;
 };
 
@@ -62,7 +67,7 @@ export function isWhatsappChannelUsable(facts: WhatsappChannelFacts): boolean {
     facts.channelEnabled &&
     facts.recipientHashKeysUsable &&
     facts.moduleEnabled &&
-    (facts.tenantHasOwnSender || providerCanCarry)
+    (facts.tenantHasOwnSender ? facts.ownSendersAllowed : providerCanCarry)
   );
 }
 
@@ -81,39 +86,37 @@ async function hasOwnDefaultSender(
 
 /**
  * The tenant's answer. The environment is read first (no query when it already
- * says no), then the module, and the sender policy only when the deployment's
- * provider cannot carry the messages.
+ * says no), then the module, and the sender policy only when it decides.
  */
 export async function isWhatsappChannelAvailable(
   tx: Bun.SQL,
   tenantId: string,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean> {
-  // The two tenant facts start as "yes", so a `false` here is the environment's.
   const facts: WhatsappChannelFacts = {
     channelEnabled: isWhatsappEnabled(env),
+    // Asked below, once the environment allows WhatsApp at all.
     moduleEnabled: true,
     recipientHashKeysUsable: parseRecipientHashKeys(env).ok,
-    tenantHasOwnSender: true,
+    tenantHasOwnSender: false,
+    ownSendersAllowed: env.CHANNEL_ACCOUNTS_ENABLED === "true",
     provider: env.WHATSAPP_PROVIDER,
-    production: env.NODE_ENV === "production"
+    production: isProductionDeployment(env)
   };
+  const throughProvider = isWhatsappChannelUsable(facts);
+  const throughOwnSender = isWhatsappChannelUsable({
+    ...facts,
+    tenantHasOwnSender: true
+  });
 
-  if (!isWhatsappChannelUsable(facts)) return false;
+  if (!throughProvider && !throughOwnSender) return false;
 
-  facts.moduleEnabled = await resolveModuleEnabled(
-    tx,
-    tenantId,
-    WHATSAPP_DELIVERY_MODULE_KEY
-  );
+  if (!(await resolveModuleEnabled(tx, tenantId, WHATSAPP_DELIVERY_MODULE_KEY)))
+    return false;
 
-  if (!isWhatsappChannelUsable(facts)) return false;
+  if (throughProvider && throughOwnSender) return true;
 
-  if (isWhatsappChannelUsable({ ...facts, tenantHasOwnSender: false })) {
-    return true;
-  }
-
-  facts.tenantHasOwnSender = await hasOwnDefaultSender(tx, tenantId);
-
-  return isWhatsappChannelUsable(facts);
+  return (await hasOwnDefaultSender(tx, tenantId))
+    ? throughOwnSender
+    : throughProvider;
 }

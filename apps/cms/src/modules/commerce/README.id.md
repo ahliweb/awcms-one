@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:ad462d2b590d7b7c5fb66278e8a050671f54d6ed247c5a1c531f6b65825c9bd4 -->
+<!-- i18n-source-hash: sha256:957f9c0de76a18671ad94be49379a83a6e6913f4e55837c19a5eae259c15461d -->
 
 # `commerce`
 
@@ -814,8 +814,9 @@ mengekspos id pesan penyedia.
 **Ketersediaan bersifat per tenant.** `isWhatsappChannelAvailable`
 (`application/whatsapp-channel-availability.ts`) bernilai true bila kanalnya
 menyala (`WHATSAPP_ENABLED`, hash key penerima yang dapat diurai, modul
-`whatsapp_delivery` aktif untuk tenant) dan ada pengirim yang bisa membawa
-template commerce: nomor bawaan milik tenant sendiri, atau bila tidak ada,
+`whatsapp_delivery` aktif untuk tenant) dan pengirim yang akan dipilih antrean
+bisa membawa template commerce. Untuk tenant yang punya nomor bawaan sendiri,
+pengirimnya nomor itu, yang butuh `CHANNEL_ACCOUNTS_ENABLED`; untuk tenant lain,
 `WHATSAPP_PROVIDER` milik deployment (`log` hanya di luar produksi; `meta` hanya
 setelah template membawa identitas provider, Issue #675). Pengiriman dokumen
 menanyakan ini.

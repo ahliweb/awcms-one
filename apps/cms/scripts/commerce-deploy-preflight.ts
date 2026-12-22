@@ -513,12 +513,15 @@ export const REMOVED_COMMERCE_WHATSAPP_VARIABLES = [
 
 /**
  * ADR-0065 D7: a deployment whose removed flag is on expects WhatsApp, so it is
- * stopped while the only channel left is off or cannot carry commerce's
- * templates. Only the exact `"true"` counts as
- * on, as the removed parser read it. Everything else is a leftover to delete,
- * named and never printed with its value.
+ * stopped while the only channel left is off, cannot carry commerce's templates
+ * or, in production, only records a line. Only the exact `"true"` counts as on,
+ * as the removed parser read it. Everything else is a leftover to delete, named
+ * and never printed with its value.
  */
-export function checkRemovedWhatsappVariables(env: EnvBag): CheckResult {
+export function checkRemovedWhatsappVariables(
+  env: EnvBag,
+  production: boolean
+): CheckResult {
   const name = "removed COMMERCE_* WhatsApp variables are not relied on";
 
   if (
@@ -541,6 +544,19 @@ export function checkRemovedWhatsappVariables(env: EnvBag): CheckResult {
       name,
       status: "FAIL",
       reason: `COMMERCE_WHATSAPP_ENABLED is "true", but WHATSAPP_PROVIDER=${env.WHATSAPP_PROVIDER} cannot send commerce messages yet (issue #675, ADR-0065 D9). Stay on v0.23.x, use another provider, or delete COMMERCE_WHATSAPP_ENABLED when commerce sends only through tenants' own numbers.`
+    };
+  }
+
+  if (
+    production &&
+    env.COMMERCE_WHATSAPP_ENABLED === "true" &&
+    env.WHATSAPP_PROVIDER === "log"
+  ) {
+    return {
+      name,
+      status: "FAIL",
+      reason:
+        'COMMERCE_WHATSAPP_ENABLED is "true", but WHATSAPP_PROVIDER is "log", which records a line and sends nothing. Use a provider that sends, or delete COMMERCE_WHATSAPP_ENABLED when commerce sends only through tenants\' own numbers (ADR-0065 D7).'
     };
   }
 
@@ -743,7 +759,7 @@ async function main() {
   results.push(...(await checkLiveRoleAndRls(env, args.live)));
   results.push(...checkOtpDelivery(env, production));
   results.push(await checkWhatsappChannel(env, production));
-  results.push(checkRemovedWhatsappVariables(env));
+  results.push(checkRemovedWhatsappVariables(env, production));
   results.push(...checkPaymentAndShipping(env, production));
   results.push(...checkPublicUrls(env, production));
 

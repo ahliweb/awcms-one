@@ -422,7 +422,7 @@ suite("commerce upstream WhatsApp across tenant senders (Issue #466)", () => {
           createWhatsappCustomerOtpChannel(),
           undefined,
           new Date(),
-          { ...process.env, NODE_ENV: "production" } as NodeJS.ProcessEnv
+          { ...process.env, APP_ENV: "production" }
         )
       );
     const rows = async (tenantId: string) =>
@@ -441,6 +441,44 @@ suite("commerce upstream WhatsApp across tenant senders (Issue #466)", () => {
 
     expect((await request(TENANT_B)).kind).toBe("channel_unavailable");
     expect(await rows(TENANT_B)).toEqual({ otps: 0, senders: null });
+  });
+
+  test("while CHANNEL_ACCOUNTS_ENABLED is off, a tenant with its own number is refused an OTP before a row, because the queue would refuse the message", async () => {
+    const device = await seedDevice(TENANT_A, userA);
+    await setDefault(TENANT_A, userA, device.id);
+    await setWhatsappSignIn(getAdminSql(), TENANT_A, true);
+    delete process.env.CHANNEL_ACCOUNTS_ENABLED;
+
+    // Outside production `log` can carry the message, but not for this tenant.
+    const requested = await inTenant(TENANT_A, (tx) =>
+      requestCustomerOtp(
+        tx,
+        TENANT_A,
+        "Toko Uji",
+        {
+          email: undefined,
+          purpose: "login",
+          via: "whatsapp",
+          phone: PHONE_2
+        },
+        createWhatsappCustomerOtpChannel(),
+        undefined,
+        new Date(),
+        process.env
+      )
+    );
+    const [otps] = (await getAdminSql()`
+      SELECT count(*)::int AS n FROM awcms_commerce_customer_otps
+      WHERE tenant_id = ${TENANT_A}
+    `) as { n: number }[];
+
+    expect(requested.kind).toBe("channel_unavailable");
+    expect(otps!.n).toBe(0);
+    expect(await commerceEnqueue(TENANT_A)).toMatchObject({
+      enqueued: false,
+      reason: "SENDER_UNAVAILABLE"
+    });
+    expect(await queueCount(TENANT_A)).toBe(0);
   });
 
   test("a queued commerce message stays pinned to its sender across a default switch; only new messages follow the new default", async () => {

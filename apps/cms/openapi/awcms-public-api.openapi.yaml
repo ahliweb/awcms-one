@@ -65613,7 +65613,7 @@ components:
           description: "Issue #118 (contract #106 D10) — the tenant's `commerce` module `features.campaigns` flag, verbatim."
         whatsappOtpEnabled:
           type: boolean
-          description: "Issue #108/#118 — whether sign-in with a WhatsApp code is available for this tenant: the tenant's `commerce` module `features.whatsappSignIn` flag is on (default off), the `whatsapp_delivery` channel is on, its module is enabled for the tenant, and a sender can carry commerce's messages: the tenant's own default number, or else the deployment's provider (`meta` cannot yet, issue #675) (ADR-0065 D4). The same answer `POST /account/otp/request` uses for `409 CHANNEL_UNAVAILABLE`. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
+          description: "Issue #108/#118 — whether sign-in with a WhatsApp code is available for this tenant: the tenant's `commerce` module `features.whatsappSignIn` flag is on (default off), the `whatsapp_delivery` channel is on, its module is enabled for the tenant, and the sender the queue will choose can carry commerce's messages: the tenant's own default number if it has one, otherwise the deployment's provider (`meta` cannot yet, issue #675) (ADR-0065 D4). The same answer `POST /account/otp/request` uses for `409 CHANNEL_UNAVAILABLE`. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
     CommerceTenderMixRow:
       type: object
       description: "Issue #285 — one tender's activity over the report range. Money is a `numeric(14,2)` decimal string."

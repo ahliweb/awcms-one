@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { describe, expect, test } from "bun:test";
 
+import { isChannelAccountsEnabled } from "../src/modules/channel-accounts/domain/channel-accounts-constants";
 import {
   isWhatsappChannelAvailable,
   isWhatsappChannelUsable,
@@ -15,9 +16,9 @@ import {
 
 /**
  * Issue #394 (ADR-0065 D4) - when WhatsApp is available for a tenant: the
- * channel is on, its keys parse, the module is on, and a sender can carry
- * commerce's messages (the tenant's own number, or else the deployment's
- * provider). Each of them, alone, must be able to say no. WhatsApp sign-in adds
+ * channel is on, its keys parse, the module is on, and the sender that the queue
+ * will choose can carry commerce's messages (the tenant's own number, or else
+ * the deployment's provider). Each of them, alone, must be able to say no. WhatsApp sign-in adds
  * the tenant's `whatsappSignIn` switch; the storefront flag and the `409` answer,
  * which both ask for it, are proven against the database in
  * `integration/commerce-whatsapp-removed-routes.integration.test.ts`.
@@ -31,13 +32,15 @@ const USABLE: WhatsappChannelFacts = {
   moduleEnabled: true,
   recipientHashKeysUsable: true,
   tenantHasOwnSender: false,
+  ownSendersAllowed: true,
   provider: "fonnte",
   production: true
 };
 
 /** Generated: only its shape matters. */
 const ENV: NodeJS.ProcessEnv = {
-  NODE_ENV: "production",
+  APP_ENV: "production",
+  CHANNEL_ACCOUNTS_ENABLED: "true",
   WHATSAPP_ENABLED: "true",
   WHATSAPP_PROVIDER: "fonnte",
   WHATSAPP_RECIPIENT_HASH_KEYS: `test1:${randomBytes(32).toString("base64")}`
@@ -106,6 +109,15 @@ describe("isWhatsappChannelUsable: each fact is able to say no", () => {
     ]) {
       expect(isWhatsappChannelUsable({ ...own, ...off })).toBe(false);
     }
+  });
+
+  test("while tenants' numbers are not allowed, one is not replaced by the provider", () => {
+    const off = { ...USABLE, ownSendersAllowed: false };
+
+    expect(isWhatsappChannelUsable({ ...off, tenantHasOwnSender: true })).toBe(
+      false
+    );
+    expect(isWhatsappChannelUsable(off)).toBe(true);
   });
 
   test("a provider that cannot carry commerce's templates is not usable (issue #675)", () => {
@@ -208,7 +220,32 @@ describe("isWhatsappChannelAvailable: the facts come from the environment and th
     });
   }
 
-  test("the policy is read only when the deployment's provider cannot carry, and never for a disabled module", async () => {
+  test("CHANNEL_ACCOUNTS_ENABLED not exactly true: a tenant with its own number has no WhatsApp, every other tenant has the provider's", async () => {
+    const own = [{ sender: SENDER }];
+
+    for (const value of ["true", "TRUE", "1", "false", undefined]) {
+      const env = { ...ENV, CHANNEL_ACCOUNTS_ENABLED: value };
+      const answer = (policies: PolicyFixture[]) =>
+        isWhatsappChannelAvailable(txWith(true, policies).tx, TENANT, env);
+
+      // The registry's own reading of the variable decides, as in the queue.
+      expect(await answer(own)).toBe(isChannelAccountsEnabled(env));
+      expect(await answer([])).toBe(true);
+      expect(await answer([{ sender: null }])).toBe(true);
+    }
+
+    const nothingLeft = txWith(true, own);
+    expect(
+      await isWhatsappChannelAvailable(nothingLeft.tx, TENANT, {
+        ...ENV,
+        CHANNEL_ACCOUNTS_ENABLED: undefined,
+        WHATSAPP_PROVIDER: "log"
+      })
+    ).toBe(false);
+    expect(nothingLeft.reads).toEqual([]);
+  });
+
+  test("the policy is read only when it decides, and never for a disabled module", async () => {
     const carries = txWith(true, [{ sender: SENDER }]);
     await isWhatsappChannelAvailable(carries.tx, TENANT, ENV);
     expect(carries.reads).toEqual(["module"]);
@@ -226,13 +263,13 @@ describe("isWhatsappChannelAvailable: the facts come from the environment and th
   });
 
   test("the log provider is available outside production", async () => {
-    for (const NODE_ENV of ["development", "test", undefined]) {
+    for (const APP_ENV of ["development", "test", undefined]) {
       expect(
         await isWhatsappChannelAvailable(txWith(true).tx, TENANT, {
           ...ENV,
-          NODE_ENV,
+          APP_ENV,
           WHATSAPP_PROVIDER: "log"
-        } as NodeJS.ProcessEnv)
+        })
       ).toBe(true);
     }
   });
