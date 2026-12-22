@@ -16797,7 +16797,7 @@ paths:
       tags:
         - Commerce
       summary: "Issue #294 (ADR-0031). A short-lived presigned GET URL for the expense's PRIVATE receipt. Gated on `commerce.expense_receipts.read` — not implied by `commerce.expenses.read`."
-      description: "Resolves the object server-side from THIS expense (never a caller-supplied media id), re-verifies on every call that it is still a verified private object, audits the issuance decision (`media.download`), and answers `Cache-Control: no-store`. Fails closed: no receipt is a 404, a public-by-mistake or unavailable object is `409 EXPENSE_RECEIPT_UNAVAILABLE`, an unconfigured storage is `502 PROVIDER_ERROR`."
+      description: "Resolves the object server-side from THIS expense (never a caller-supplied media id), re-verifies on every call that it is a verified private object in the private bucket, audits the decision (`media.download`), and answers `Cache-Control: no-store`. Fails closed: no receipt is a 404, a file that is not verified, not private or stored in another bucket is `409 EXPENSE_RECEIPT_UNAVAILABLE`, and without private media storage the answer is `502 PROVIDER_ERROR`."
       parameters:
         - name: id
           in: path
@@ -16841,7 +16841,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "502":
-          description: "`PROVIDER_ERROR` — media storage is not configured."
+          description: "`PROVIDER_ERROR` — private media storage is not configured."
           content:
             application/json:
               schema:
@@ -26877,7 +26877,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: A short-lived presigned GET URL for the product's protected media object.
+          description: "A short-lived presigned GET URL for the product's protected media object. Sent with `Cache-Control: no-store`."
           content:
             application/json:
               schema:
@@ -26924,7 +26924,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "409":
-          description: The product's protected-media link is misconfigured (points at a non-private or non-downloadable object).
+          description: The product's protected-media link points at a file that is not private, not verified or not stored in the private bucket.
           content:
             application/json:
               schema:
@@ -26932,7 +26932,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
         "502":
-          description: Media storage is not configured for this deployment.
+          description: Private media storage is not configured for this deployment.
           content:
             application/json:
               schema:

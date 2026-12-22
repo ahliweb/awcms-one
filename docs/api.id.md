@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:71eefbe9b0197a41d6e6ccb20d966ebb333551d5ee4ebb9f807db5d6ca94eb5b -->
+<!-- i18n-source-hash: sha256:778e6a612f5c519a5d377674e75c8a7745753461bf7b31c3befdb13dbc99f3d6 -->
 
 # API
 
@@ -149,7 +149,7 @@ Setiap rute di bawah berada di balik flag fitur `expenses` tenant (bawaan MATI �
 | `POST`        | `commerce/expenses/{id}/reverse`       | `commerce.expense_reversals.approve`           | `{ reason }` → mutasi penyeimbang untuk pengeluaran laci (sesinya sendiri bila terbuka, selain itu sesi terbuka register tersebut; `409 REGISTER_SESSION_REQUIRED` bila tidak ada); `409 EXPENSE_NOT_REVERSIBLE`                                                                                              |
 | `POST`        | `commerce/expenses/{id}/cancel`        | `commerce.expenses.update`                     | Buang DRAF (akhir)                                                                                                                                                                                                                                                                                            |
 | `POST`        | `commerce/expenses/{id}/receipt`       | `commerce.expense_receipts.create`             | `{ mediaObjectId }` — objek privat terverifikasi yang diunggah pemanggil; `409 EXPENSE_RECEIPT_NOT_ELIGIBLE \| _ALREADY_USED \| _ALREADY_ATTACHED`                                                                                                                                                            |
-| `GET`         | `commerce/expenses/{id}/receipt-url`   | `commerce.expense_receipts.read`               | GET presigned berumur pendek, `Cache-Control: no-store`, diaudit sebagai `media.download`; diselesaikan di sisi server dari pengeluaran; `409 EXPENSE_RECEIPT_UNAVAILABLE` gagal tertutup                                                                                                                     |
+| `GET`         | `commerce/expenses/{id}/receipt-url`   | `commerce.expense_receipts.read`               | GET presigned berumur pendek, `Cache-Control: no-store`, diaudit sebagai `media.download`; diselesaikan di sisi server dari pengeluaran; `409 EXPENSE_RECEIPT_UNAVAILABLE` bila berkasnya tidak ada di bucket privat, `502` bila bucketnya tidak ada                                                          |
 | `GET`         | `commerce/expenses/summary?from&to`    | `commerce.expenses.read`                       | Total diposting dan dibalik per kategori dan metode (sen yang tepat), jumlah draf / tertunda; rentang wajib, ≤ 366 hari                                                                                                                                                                                       |
 | `GET`         | `commerce/expenses/export.csv?from&to` | `commerce.expenses.export`                     | Satu CSV, dinetralkan dari formula, ≤ 10.000 baris (`X-Export-Truncated`), `no-store`                                                                                                                                                                                                                         |
 

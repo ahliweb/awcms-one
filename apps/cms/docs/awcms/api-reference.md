@@ -12423,7 +12423,7 @@ The object must exist in this tenant, be `visibility: private`, verified, and up
 - **operationId**: `getCommerceExpenseReceiptUrl`
 - **Security**: bearerAuth + tenantHeader
 
-Resolves the object server-side from THIS expense (never a caller-supplied media id), re-verifies on every call that it is still a verified private object, audits the issuance decision (`media.download`), and answers `Cache-Control: no-store`. Fails closed: no receipt is a 404, a public-by-mistake or unavailable object is `409 EXPENSE_RECEIPT_UNAVAILABLE`, an unconfigured storage is `502 PROVIDER_ERROR`.
+Resolves the object server-side from THIS expense (never a caller-supplied media id), re-verifies on every call that it is a verified private object in the private bucket, audits the decision (`media.download`), and answers `Cache-Control: no-store`. Fails closed: no receipt is a 404, a file that is not verified, not private or stored in another bucket is `409 EXPENSE_RECEIPT_UNAVAILABLE`, and without private media storage the answer is `502 PROVIDER_ERROR`.
 
 **Parameters**
 
@@ -12440,7 +12440,7 @@ Resolves the object server-side from THIS expense (never a caller-supplied media
 | 403    | Access denied by RBAC/ABAC.                                                                            | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 409    | `EXPENSE_RECEIPT_UNAVAILABLE` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
-| 502    | `PROVIDER_ERROR` — media storage is not configured.                                                    | [`ApiError`](#standard-error-envelope) |
+| 502    | `PROVIDER_ERROR` — private media storage is not configured.                                            | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/expenses/{id}/reverse` — Issue #294 (ADR-0031). Reverses a POSTED expense with a compensating entry. Gated on `commerce.expense_reversals.approve` (a high-risk verb); requires `Idempotency-Key` and a `reason`.
 
@@ -17721,16 +17721,16 @@ Missing entitlement → `403 ENTITLEMENT_REQUIRED`, with NO `url` field anywhere
 
 **Responses**
 
-| Status | Description                                                                                                       | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | A short-lived presigned GET URL for the product's protected media object.                                         | object                                 |
-| 400    | Validation error.                                                                                                 | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                                                                                  | [`ApiError`](#standard-error-envelope) |
-| 403    | ACCOUNT_BLOCKED, or ENTITLEMENT_REQUIRED (no active entitlement for this product — the body never carries a url). | [`ApiError`](#standard-error-envelope) |
-| 404    | This product has no protected content to download.                                                                | [`ApiError`](#standard-error-envelope) |
-| 409    | The product's protected-media link is misconfigured (points at a non-private or non-downloadable object).         | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.    | [`ApiError`](#standard-error-envelope) |
-| 502    | Media storage is not configured for this deployment.                                                              | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | A short-lived presigned GET URL for the product's protected media object. Sent with `Cache-Control: no-store`.             | object                                 |
+| 400    | Validation error.                                                                                                          | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                                           | [`ApiError`](#standard-error-envelope) |
+| 403    | ACCOUNT_BLOCKED, or ENTITLEMENT_REQUIRED (no active entitlement for this product — the body never carries a url).          | [`ApiError`](#standard-error-envelope) |
+| 404    | This product has no protected content to download.                                                                         | [`ApiError`](#standard-error-envelope) |
+| 409    | The product's protected-media link points at a file that is not private, not verified or not stored in the private bucket. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.             | [`ApiError`](#standard-error-envelope) |
+| 502    | Private media storage is not configured for this deployment.                                                               | [`ApiError`](#standard-error-envelope) |
 
 ## Commerce Affiliates
 
