@@ -290,7 +290,7 @@ const OTP_VARIABLES = {
 
 let correlation = 0;
 
-/** A commerce message through commerce's OWN entry point (the router), as the customer OTP does. */
+/** A commerce message through commerce's OWN entry point, as the customer OTP does. */
 function commerceEnqueue(tenantId: string, phone = PHONE) {
   return inTenant(tenantId, (tx) =>
     enqueueUpstreamWhatsappMessage(tx, {

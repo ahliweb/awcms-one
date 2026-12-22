@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:2003bc4e6dd0a7fad4328fe9792c189f8f8591f649aa4e9934cc4dc011c609af -->
+<!-- i18n-source-hash: sha256:7c99ed4dca61f2c934b7d151e59f4633e8f00f4c9eb3ec23dbae8d5201244daa -->
 
 # Deployment
 
@@ -476,7 +476,7 @@ v0.24.0 menghapus outbox WhatsApp milik commerce, pengirim Fonnte dan Meta Cloud
 2. **Pasang crontab baru** (`apps/cms/ops/awcms-jobs.crontab`). Job `commerce:whatsapp:dispatch` dan `commerce:whatsapp:purge` sudah tidak ada, demikian pula perintah `commerce:whatsapp:cutover`; crontab lama memanggil dua perintah yang gagal sampai berkas baru dipasang.
 3. **Gunakan `/admin/whatsapp`** untuk antrean pesan. Layar `/admin/commerce-whatsapp` beserta entri sidebar-nya dihapus.
 4. **Pindahkan klien API.** Sampai v0.25.0 (issue [#676](https://github.com/ahliweb/awcms-one/issues/676)), dengan izin yang sama seperti sebelumnya: `GET /api/v1/commerce/whatsapp/messages` menjawab `308` ke `/api/v1/whatsapp/diagnostics` (query string tidak diteruskan, dan tujuannya butuh `whatsapp_delivery.messages.read`), sedangkan `GET` dan `POST /api/v1/commerce/whatsapp/mode` menjawab `410 WHATSAPP_MODE_REMOVED`.
-5. **Periksa masuk lewat WhatsApp per tenant**: `/admin/commerce-settings`, bagian Fitur, "Sign in with a WhatsApp code". Sakelar ini menyala untuk tenant yang tadinya bermode `upstream` dan mati untuk semua tenant lain, juga bila `whatsapp_delivery` melayani modul lain.
+5. **Periksa masuk lewat WhatsApp per tenant**: `/admin/commerce-settings`, bagian Fitur, "Sign in with a WhatsApp code". Sakelar ini menyala untuk tenant yang tadinya bermode `upstream` dan mati untuk semua tenant lain, juga bila `whatsapp_delivery` melayani modul lain. Basis data yang daftar modulnya belum pernah disinkronkan tidak punya baris `commerce` untuk menyimpan pengaturan ini: di sana sakelarnya mati untuk semua tenant, dan Anda menyalakannya sendiri.
 6. **Bangun ulang storefront** bila `whatsappOtpEnabled` berubah.
 
 **Rollback.** Kembali ke v0.23.x setelah `sql/1072` berarti memulihkan cadangan pra-migrasi, yang menghilangkan setiap tulisan sesudahnya. Tidak ada jalur yang didukung yang mempertahankannya.
