@@ -152,7 +152,7 @@
       ],
       "permissionCount": 173,
       "navigationCount": 29,
-      "jobCount": 11,
+      "jobCount": 12,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
