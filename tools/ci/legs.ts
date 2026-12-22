@@ -61,7 +61,8 @@ export const TEMPLATE_LEGS: readonly LegDefinition[] = [
   {
     context: "local-ci/check-cms",
     group: "check",
-    description: "apps/cms's own ~53-step check chain, then tests/integration/ against an ephemeral postgres:18.7"
+    description:
+      "apps/cms's own ~53-step check chain, then tests/integration/ and upstream's ad-hoc database suite against an ephemeral postgres:18.7"
   },
   {
     context: "local-ci/template-toko",
