@@ -12,7 +12,7 @@ Ikuti `apps/cms/AGENTS.md`, `apps/cms/CONTRIBUTING.md` (Definition of Done), dan
 
 ## Setiap tabel baru
 
-1. `NNN_awcms_commerce_<area>_<desc>.sql` di bawah `apps/cms/sql/`, melanjutkan urutan migrasi modul ini sendiri (153–168 per tulisan ini — cek `ls apps/cms/sql/ | tail` untuk nomor berikutnya yang sebenarnya).
+1. `NNN_awcms_commerce_<area>_<desc>.sql` di bawah `apps/cms/sql/`, bernomor di atas semua berkas di direktori itu, termasuk milik upstream (`ls apps/cms/sql | sort -n | tail -n 1`). Jangan pernah memakai celah ([ADR-0066](../../../docs/adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md)). Kolom baru yang menyimpan id media juga ditambahkan ke `awcms_commerce_media_object_is_referenced` dalam migrasi baru, atau pembersihan media milik upstream menghapus berkasnya selagi dipakai.
 2. `tenant_id uuid NOT NULL REFERENCES awcms_tenants`, `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` **dan** `... FORCE ROW LEVEL SECURITY`, satu policy isolasi-tenant (`tenant_id = current_setting('app.current_tenant_id')::uuid`) — salin bentuk persisnya dari tabel commerce mana pun yang sudah ada di [`docs/skema-basis-data.md`](../../../docs/skema-basis-data.id.md), jangan tulis varian baru.
 3. Setiap kolom foreign-key punya indeksnya sendiri (gate `db:fk-index:check` milik `apps/cms` menegakkan ini).
 4. Uang adalah `numeric(14,2)`, tidak pernah `float`/`real` — lihat [ADR-0003](../../../docs/adr/0003-money-is-numeric-14-2-and-crosses-the-wire-as-a-string.id.md) dan aturan `normalizeMoney` di bawah.
@@ -86,7 +86,7 @@ Jangan pernah meng-insert ke `awcms_commerce_whatsapp_messages` atau memanggil `
 ## Verifikasi
 
 ```bash
-cd apps/cms && DATABASE_URL="" bun run check     # rantai penuh ~53 langkah
+cd apps/cms && DATABASE_URL="" bun run check     # rantai gerbang penuh
 # lalu, terhadap Postgres sekali-pakai (bun run db:up dari root repo):
 cd apps/cms && DATABASE_URL=postgres://... bun test tests/integration/ --timeout 60000
 ```

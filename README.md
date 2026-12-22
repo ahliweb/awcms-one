@@ -82,7 +82,7 @@ This repo is **Bun-only**: Bun is both the runtime and the package manager, its 
 | `bun install` | Resolves the whole workspace |
 | `bun test` | The root gate suite. `bunfig.toml` excludes `apps/cms/**` — that suite is ~500 files and needs a live PostgreSQL; it runs under its own gate, `bun run check:cms` |
 | `bun run check:lockfile` | Proves `bun.lock` actually belongs to this repo's `package.json`, for the root and every workspace member |
-| `bun run check:cms` | `apps/cms`'s own full gate chain (53 steps — lint, docs, inventories, spec, gates, typecheck, its own tests, its own build) |
+| `bun run check:cms` | `apps/cms`'s own full gate chain (lint, docs, inventories, spec, gates, typecheck, its own tests, its own build) |
 | `bun run db:up` / `db:down` / `db:reset` | Starts/stops/resets the disposable local `postgres:18.7` (`compose.yaml`) |
 | `bun run db:migrate:cms` | Runs `apps/cms`'s migrations against `DATABASE_URL` — see `apps/cms/.env.example` |
 | `bun run db:seed:cms` | Seeds the `borneojek-mart` tenant, catalog, marketing surfaces, and sample orders through `apps/cms`'s own public API — see [`docs/deployment.md`](docs/deployment.md) |
@@ -137,7 +137,7 @@ A live, provisioned PostgreSQL exists for local development and CI (`compose.yam
 | `bun run audit:translation` | An Indonesian mirror (`<name>.id.md`) whose recorded source hash no longer matches its English source, or a governance document with no mirror at all |
 | `bun run audit:graf` (alias: `knowledge:check`) | The root knowledge-graph corpus (`graphify-out/`) describing itself honestly, including that the corpus has not drifted more than `MAX_STALE_FILES` (40) files from the tree it describes — see [`knowledge/README.md`](knowledge/README.md) |
 | `bun test` | The root gate test suite — `tests/*.test.mjs` — plus `apps/storefront`'s own unit/build-smoke/route tests |
-| `local-ci/check-cms` | `apps/cms`'s own ~53-step `bun run check` chain, then its `tests/integration/` suite and upstream's ad-hoc database suite against a real, migrated PostgreSQL |
+| `local-ci/check-cms` | `apps/cms`'s own `bun run check` chain, then its `tests/integration/` suite and upstream's ad-hoc database suite against a real, migrated PostgreSQL |
 
 `local-ci/security` (OpenGrep SAST, gitleaks, `bun audit`, the per-ecosystem L1 layer and a non-blocking Betterleaks pilot; CodeQL is not run, see [ADR-0060](docs/adr/0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.md) and [ADR-0062](docs/adr/0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.md)) also runs as part of `bun run ci`/`ci:pr` — see `docs/alur-kerja-pengembangan.md`'s "Local CI: the twelve legs" for what the leg checks. Image build/publish and release publication are no longer CI-triggered at all: `bun run release:images -- --publish` (`apps/cms`'s `runtime`/`jobs` images to GHCR with SBOM and provenance) and `bun run release:publish` (a GitHub Release from a tagged version's `CHANGELOG.md` section) are both run by hand from a trusted release host — see [`docs/rilis.md`](docs/rilis.md). See [`docs/README.md`](docs/README.md) for the full documentation index.
 

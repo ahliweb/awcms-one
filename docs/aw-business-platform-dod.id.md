@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-dod.md)
 
-<!-- i18n-source-hash: sha256:07f8d03856d52ef0f7ab0c8abd470fb436d2538342ecf38a8b5d50c910b9268f -->
+<!-- i18n-source-hash: sha256:f1a2c913cfd276569ea52e8766d26411f949be5049a8e0611ce070b3015c6170 -->
 
 # AW Business Platform — penelusuran Definition of Done
 
@@ -50,7 +50,7 @@ Tidak ada butir yang berstatus **Not met** mutlak. Tujuh belas butir Met atau Me
 
 ### 2. Kapabilitas AWCMS generik bukan divergensi `awcms-one` yang tak disengaja: Met
 
-Booking, HR workforce, HR commission, dan pengiriman WhatsApp dispesifikasikan dan dibangun **di upstream** (`awcms` ADR-0131 sampai ADR-0133, [Booking](../apps/cms/docs/awcms/booking.md), [HR dan payroll](../apps/cms/docs/awcms/hr-payroll.md)) lalu tiba di sini lewat sinkronisasi subtree (isu [#347](https://github.com/ahliweb/awcms-one/issues/347), [#409](https://github.com/ahliweb/awcms-one/issues/409), [#377](https://github.com/ahliweb/awcms-one/issues/377), [#424](https://github.com/ahliweb/awcms-one/issues/424), [#427](https://github.com/ahliweb/awcms-one/issues/427), [#452](https://github.com/ahliweb/awcms-one/issues/452)); `commerce` hanya menambah adapter di atas port upstream. Divergensi yang memang ada disengaja, didaftar satu per satu di [`AGENTS.md`](../AGENTS.md) ("Known local divergences") beserta aturan penyelesaiannya, dan dilacak untuk diusulkan ke upstream di [#420](https://github.com/ahliweb/awcms-one/issues/420). `apps/cms/tests/module-boundary.test.ts` dan `apps/cms/tests/commerce-migrations-range.test.ts` menjaga garis struktural (tidak ada modul yang mengimpor modul lain; migrasi commerce tetap di bandnya).
+Booking, HR workforce, HR commission, dan pengiriman WhatsApp dispesifikasikan dan dibangun **di upstream** (`awcms` ADR-0131 sampai ADR-0133, [Booking](../apps/cms/docs/awcms/booking.md), [HR dan payroll](../apps/cms/docs/awcms/hr-payroll.md)) lalu tiba di sini lewat sinkronisasi subtree (isu [#347](https://github.com/ahliweb/awcms-one/issues/347), [#409](https://github.com/ahliweb/awcms-one/issues/409), [#377](https://github.com/ahliweb/awcms-one/issues/377), [#424](https://github.com/ahliweb/awcms-one/issues/424), [#427](https://github.com/ahliweb/awcms-one/issues/427), [#452](https://github.com/ahliweb/awcms-one/issues/452)); `commerce` hanya menambah adapter di atas port upstream. Divergensi yang memang ada disengaja, didaftar satu per satu di [`AGENTS.md`](../AGENTS.md) ("Known local divergences") beserta aturan penyelesaiannya, dan dilacak untuk diusulkan ke upstream di [#420](https://github.com/ahliweb/awcms-one/issues/420). `apps/cms/tests/module-boundary.test.ts` dan `apps/cms/tests/migration-lineage.test.ts` menjaga garis struktural (tidak ada modul yang mengimpor modul lain; tiap migrasi punya pemilik yang tercatat).
 
 ### 3. Otoritas pelanggan CRM dan relasi `profile_identity` ke depan: Met
 
@@ -94,7 +94,7 @@ Kontrak metrik untuk pendapatan, okupansi, utilisasi, retensi, dan produktivitas
 
 ### 13. Model ancaman, privasi, ERD, matriks, spesifikasi domain, kontrak, UX, dan rencana migrasi lengkap: Met
 
-Kesepuluh artefak DoR tercatat terpenuhi atau dikecualikan eksplisit di [pelacak DoR](aw-business-platform-dor.md): [model ancaman dan analisis privasi](aw-business-platform-threat-model.md), [ERD dan kamus data](booking-commerce-adapter-data-model.md), [matriks RBAC/ABAC/RLS](booking-commerce-access-matrix.md), [draf OpenAPI/AsyncAPI](booking-commerce-adapter-contracts.md) (draf; jalur yang aktif ada di `apps/cms/openapi/modules/commerce.openapi.yaml`), [UX](booking-ux-flows.md) (ditambah [UI/UX omnichannel](omnichannel-crm-ui-ux.md)), PRD, dan metrik. Rencana migrasinya adalah [ADR-0037](adr/0037-the-commerce-migration-band-is-allocated-gap-first-and-widened-upstream.md) dan aturan band di `AGENTS.md`, ditegakkan `apps/cms/tests/commerce-migrations-range.test.ts`. Tiga sisa yang dikecualikan pemilik pada 11 Oktober 2026 (R1 sampai R3) tercatat di sana beserta alasannya.
+Kesepuluh artefak DoR tercatat terpenuhi atau dikecualikan eksplisit di [pelacak DoR](aw-business-platform-dor.md): [model ancaman dan analisis privasi](aw-business-platform-threat-model.md), [ERD dan kamus data](booking-commerce-adapter-data-model.md), [matriks RBAC/ABAC/RLS](booking-commerce-access-matrix.md), [draf OpenAPI/AsyncAPI](booking-commerce-adapter-contracts.md) (draf; jalur yang aktif ada di `apps/cms/openapi/modules/commerce.openapi.yaml`), [UX](booking-ux-flows.md) (ditambah [UI/UX omnichannel](omnichannel-crm-ui-ux.md)), PRD, dan metrik. Rencana migrasinya dulu [ADR-0037](adr/0037-the-commerce-migration-band-is-allocated-gap-first-and-widened-upstream.md); sejak sinkronisasi v11.0.0 rencananya [ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md), ditegakkan `apps/cms/tests/migration-lineage.test.ts`. Tiga sisa yang dikecualikan pemilik pada 11 Oktober 2026 (R1 sampai R3) tercatat di sana beserta alasannya.
 
 ### 14. Kriteria Penerimaan ke uji otomatis dapat ditelusuri: Met
 

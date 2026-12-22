@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](research-downstream-security-adoption.md)
 
-<!-- i18n-source-hash: sha256:f09059f316477b3098524f3816b79f206be60c6a105018d04092183e5f3504b5 -->
+<!-- i18n-source-hash: sha256:6de4f6b8cb3aeedd1d934de54f4ee8193f1a2a66ee59e32ca7f311ad99c92e4c -->
 
 # Adopsi keamanan hilir dan kontrak regresi penyalahgunaan sesi
 
@@ -13,6 +13,8 @@
 ## 1. Baseline
 
 Seluruh isi dokumen ini dibaca terhadap revisi di bawah. Sebuah klaim hanya semutakhir tabel ini.
+
+**Sejak itu:** sinkronisasi v11.0.0 mengganti garis objek privat pada baris O13 sampai O19 dengan milik upstream sendiri (`awcms` ADR-0186). Kedua migrasinya kini `sql/890` dan `sql/891`, dan dua berkas uji yang disebut baris E8 sudah tidak ada; endpoint unduhan `media_library` diuji oleh `apps/cms/tests/integration/media-private-download.integration.test.ts` milik upstream.
 
 | Butir | Nilai |
 | --- | --- |

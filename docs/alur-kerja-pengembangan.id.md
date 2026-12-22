@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:1afc1a268b9263e3c8368def1a24d0e9263abec266def0a613629e71ee464efe -->
+<!-- i18n-source-hash: sha256:bd03d01e78fd1b17a5c90636cb5c258f2353506f98a9845e134e909616ec23d2 -->
 
 # Alur kerja pengembangan
 
@@ -68,7 +68,7 @@ Mendorong (push) tag itu tidak lagi mempublikasikan apa pun dengan sendirinya (i
 **`local-ci/check-cms`** (`tools/ci/runners/check-cms.ts`) berjalan terhadap container `postgres:18.7` nyata dan sekali-pakai yang dimulainya sendiri:
 
 1. `bun install --frozen-lockfile` di root.
-2. `cd apps/cms && DATABASE_URL="" bun run check` — rantai penuh ~53 langkah (lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test` dengan setiap suite ber-gate-DB skip bersih, `bun run build`).
+2. `cd apps/cms && DATABASE_URL="" bun run check` — rantai penuh (lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test` dengan setiap suite ber-gate-DB skip bersih, `bun run build`).
 3. Mengarahkan `DATABASE_URL` ke container yang segar, lalu `bun run db:migrate:cms` menerapkan setiap migrasi.
 4. `cd apps/cms && bun test tests/integration/ --timeout 60000` — suite integrasi ber-gate-DB, benar-benar berjalan (jauh lebih dari 670 tes).
 5. `cd apps/cms && bun test <berkas> --timeout 60000` — suite basis data ad-hoc milik hulu (issue #682): berkas ber-gate-DB langsung di bawah `apps/cms/tests/`, dalam prosesnya sendiri karena bertabrakan dengan suite langkah 4. Nama-namanya dibaca dari `apps/cms/.github/workflows/ci.yml` milik hulu, yang dicocokkan dengan berkas di disk oleh `apps/cms/tests/db-gated-suite-ci-parity.test.ts` (bagian dari langkah 2). Leg gagal bila daftarnya kosong, atau bila salah satu tes ini skip padahal basis datanya ada.

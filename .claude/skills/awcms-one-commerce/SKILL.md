@@ -15,7 +15,7 @@ Follow `apps/cms/AGENTS.md`, `apps/cms/CONTRIBUTING.md` (Definition of Done), an
 
 ## Every new table
 
-1. `NNN_awcms_commerce_<area>_<desc>.sql` under `apps/cms/sql/`, continuing the module's own migration sequence (153–168 as of this writing — check `ls apps/cms/sql/ | tail` for the real next number).
+1. `NNN_awcms_commerce_<area>_<desc>.sql` under `apps/cms/sql/`, numbered above every file in that directory, upstream's included (`ls apps/cms/sql | sort -n | tail -n 1`). Never use a gap ([ADR-0066](../../../docs/adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md)). A new column that holds a media id is also added to `awcms_commerce_media_object_is_referenced` in a new migration, or upstream's media clean-up deletes the file while it is in use.
 2. `tenant_id uuid NOT NULL REFERENCES awcms_tenants`, `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` **and** `... FORCE ROW LEVEL SECURITY`, one tenant-isolation policy (`tenant_id = current_setting('app.current_tenant_id')::uuid`) — copy the exact shape from any existing commerce table in [`docs/skema-basis-data.md`](../../../docs/skema-basis-data.md), do not write a new variant.
 3. Every foreign-key column gets its own index (`apps/cms`'s `db:fk-index:check` gate enforces this).
 4. Money is `numeric(14,2)`, never `float`/`real` — see [ADR-0003](../../../docs/adr/0003-money-is-numeric-14-2-and-crosses-the-wire-as-a-string.md) and the `normalizeMoney` rule below.
@@ -89,7 +89,7 @@ Never insert into `awcms_commerce_whatsapp_messages` or call `WhatsappDeliveryPo
 ## Verification
 
 ```bash
-cd apps/cms && DATABASE_URL="" bun run check     # full ~53-step chain
+cd apps/cms && DATABASE_URL="" bun run check     # the full gate chain
 # then, against a disposable Postgres (bun run db:up from the repo root):
 cd apps/cms && DATABASE_URL=postgres://... bun test tests/integration/ --timeout 60000
 ```

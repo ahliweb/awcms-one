@@ -66,7 +66,7 @@ Pushing that tag no longer publishes anything by itself (issue #181 introduced a
 **`local-ci/check-cms`** (`tools/ci/runners/check-cms.ts`) runs against a real, ephemeral `postgres:18.7` container it starts itself:
 
 1. `bun install --frozen-lockfile` at the root.
-2. `cd apps/cms && DATABASE_URL="" bun run check` — the full ~53-step chain (lint, docs/i18n, every registry/consistency gate, typecheck, `bun test` with every DB-gated suite skipping cleanly, `bun run build`).
+2. `cd apps/cms && DATABASE_URL="" bun run check` — the full chain (lint, docs/i18n, every registry/consistency gate, typecheck, `bun test` with every DB-gated suite skipping cleanly, `bun run build`).
 3. Points `DATABASE_URL` at the fresh container, then `bun run db:migrate:cms` applies every migration.
 4. `cd apps/cms && bun test tests/integration/ --timeout 60000` — the DB-gated integration suite, running for real (well over 670 tests).
 5. `cd apps/cms && bun test <files> --timeout 60000` — upstream's ad-hoc database suite (issue #682): the database-gated files directly under `apps/cms/tests/`, in a process of their own because they collide with the suite of step 4. Their names are read from upstream's `apps/cms/.github/workflows/ci.yml`, which `apps/cms/tests/db-gated-suite-ci-parity.test.ts` (part of step 2) holds to the files on disk. The leg fails when the list is empty, or when one of these tests skips although a database is there.

@@ -2,6 +2,8 @@
 
 # ADR-0015 — Commerce migrations live in the reserved `9xx` range
 
+**Superseded in part by [ADR-0066](0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md):** upstream v11.0.0 numbers its own migrations up to `1001`, so the range no longer says who owns a file. The name does, a new local migration takes the next number above every file, and `migration-lineage.test.ts` replaces the range test. The renumbering of the first sixteen files and `db:commerce:renumber` stand.
+
 - **Status:** Accepted
 - **Date:** 18 September 2026
 - **Decision maker:** ahliweb
