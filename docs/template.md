@@ -223,6 +223,8 @@ Every file under `apps/storefront/src/pages/**` belongs to exactly one group. Th
 
 **Totals:** shared 10, `toko` 26, `berita` 19 (55 total).
 
+The shop's header scripts (cart count, wishlist, account link) are reached only through the `@profil/shop-header-scripts` and `@profil/shop-account-script` aliases of `apps/storefront/integrations/profil.mjs`, which are empty without the `toko` group, so `berita` and `landing` builds ship none of them ([#642](https://github.com/ahliweb/awcms-one/issues/642)). Referral capture (`?ref=`) stays on every profile by decision ([`docs/routing.md`](routing.md)).
+
 ### Navigation, sitemap, feeds, robots, CSP, and fixtures per profile
 
 | | `toko` (default) | `berita` | `landing` |
