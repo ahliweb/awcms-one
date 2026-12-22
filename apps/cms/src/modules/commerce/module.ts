@@ -2974,7 +2974,7 @@ export const commerceModule = defineModule({
       ],
       batchLimit: 5000,
       backupRestoreNotes:
-        "Included in ordinary full-database backup/restore; no standalone archive artifact. No purge job runs against this table yet — a live (non-revoked) endpoint's revoked_at stays NULL forever and can never match this engine's age-based predicate.",
+        "Included in ordinary full-database backup/restore; no standalone archive artifact. The generic purge (`data-lifecycle:archive-purge`) judges a row by revoked_at alone: a live (non-revoked) endpoint's revoked_at stays NULL forever and can never match that age-based predicate.",
       executionMode: "generic"
     },
     // Issue #108, contract #106/ADR-0017 D5 — the WhatsApp outbox, same
