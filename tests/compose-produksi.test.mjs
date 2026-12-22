@@ -324,6 +324,10 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   const SCRIPT = join(REPO_ROOT, "ops", "run-job-compose.sh");
   const UPSTREAM = join(REPO_ROOT, "apps", "cms", "ops", "run-job.sh");
 
+  // These tests spawn bash once per crontab target (40+); a loaded CI host
+  // takes longer than bun:test's 5 s default to get through the loop.
+  const ROUTE_LOOP_TIMEOUT_MS = 30_000;
+
   function route(job, upstream = UPSTREAM) {
     const r = spawnSync("bash", [SCRIPT, job], {
       encoding: "utf8",
@@ -390,13 +394,17 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     });
   });
 
-  test("every generated-crontab target routes exactly as upstream's classification says", () => {
-    const targets = crontabTargets();
-    expect(targets.length).toBeGreaterThan(20);
-    for (const t of targets) {
-      expect(route(t).out).toBe(expectedService(t));
-    }
-  });
+  test(
+    "every generated-crontab target routes exactly as upstream's classification says",
+    () => {
+      const targets = crontabTargets();
+      expect(targets.length).toBeGreaterThan(20);
+      for (const t of targets) {
+        expect(route(t).out).toBe(expectedService(t));
+      }
+    },
+    ROUTE_LOOP_TIMEOUT_MS,
+  );
 
   test("a dedicated-role job runs in jobs-dedicated, never beside a shared login (issue #609)", () => {
     for (const t of dedicatedTargets()) {
@@ -489,9 +497,13 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     expect(contradiction.err).toMatch(/BOTH app-client and dedicated-role/);
   });
 
-  test("never routes an operator-only target and never names a service other than the three jobs roles", () => {
-    for (const t of crontabTargets()) {
-      expect(["jobs", "jobs-app", "jobs-dedicated"]).toContain(route(t).out);
-    }
-  });
+  test(
+    "never routes an operator-only target and never names a service other than the three jobs roles",
+    () => {
+      for (const t of crontabTargets()) {
+        expect(["jobs", "jobs-app", "jobs-dedicated"]).toContain(route(t).out);
+      }
+    },
+    ROUTE_LOOP_TIMEOUT_MS,
+  );
 });

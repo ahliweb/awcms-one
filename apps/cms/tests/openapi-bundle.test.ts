@@ -122,6 +122,11 @@ function isAdditiveSuperset(subset: unknown, superset: unknown): boolean {
   return subset === superset;
 }
 
+// Each test below builds the whole bundle from every fragment, some twice. That
+// takes about 5 s on a loaded CI host, right at bun:test's default timeout,
+// so these tests get an explicit budget instead of failing on load alone.
+const BUNDLE_TEST_TIMEOUT_MS = 30_000;
+
 async function loadFragment(fileName: string): Promise<AnyRecord> {
   const raw = await readFile(
     path.join(ROOT, "openapi/modules", fileName),
@@ -187,41 +192,53 @@ describe("openapi bundle — fragment resolver", () => {
 });
 
 describe("openapi bundle — merge conflict detection", () => {
-  test("a duplicate path across fragments throws BundleConflictError", async () => {
-    // The reporting fragment owns `/api/v1/reports/projections`; re-declaring it
-    // through the derived seam must be rejected, not silently overriding base.
-    const conflicting = path.join(
-      ROOT,
-      "tests/fixtures/openapi-conflict-path.openapi.yaml"
-    );
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
-    ).rejects.toBeInstanceOf(BundleConflictError);
-  });
+  test(
+    "a duplicate path across fragments throws BundleConflictError",
+    async () => {
+      // The reporting fragment owns `/api/v1/reports/projections`; re-declaring it
+      // through the derived seam must be rejected, not silently overriding base.
+      const conflicting = path.join(
+        ROOT,
+        "tests/fixtures/openapi-conflict-path.openapi.yaml"
+      );
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
+      ).rejects.toBeInstanceOf(BundleConflictError);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
-  test("a duplicate schema across fragments throws BundleConflictError", async () => {
-    const conflicting = path.join(
-      ROOT,
-      "tests/fixtures/openapi-conflict-schema.openapi.yaml"
-    );
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
-    ).rejects.toBeInstanceOf(BundleConflictError);
-  });
+  test(
+    "a duplicate schema across fragments throws BundleConflictError",
+    async () => {
+      const conflicting = path.join(
+        ROOT,
+        "tests/fixtures/openapi-conflict-schema.openapi.yaml"
+      );
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
+      ).rejects.toBeInstanceOf(BundleConflictError);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
-  test("a fragment declaring an unsupported components section (responses) throws BundleConflictError", async () => {
-    // The bundler carries only `paths` + `components.schemas`; a fragment-local
-    // `components.responses` would otherwise be silently dropped, leaving a
-    // dangling 2xx `$ref` that the 4xx/5xx-only error-envelope gate never
-    // catches. Must fail closed with an actionable message.
-    const conflicting = path.join(
-      ROOT,
-      "tests/fixtures/openapi-conflict-components.openapi.yaml"
-    );
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
-    ).rejects.toBeInstanceOf(BundleConflictError);
-  });
+  test(
+    "a fragment declaring an unsupported components section (responses) throws BundleConflictError",
+    async () => {
+      // The bundler carries only `paths` + `components.schemas`; a fragment-local
+      // `components.responses` would otherwise be silently dropped, leaving a
+      // dangling 2xx `$ref` that the 4xx/5xx-only error-envelope gate never
+      // catches. Must fail closed with an actionable message.
+      const conflicting = path.join(
+        ROOT,
+        "tests/fixtures/openapi-conflict-components.openapi.yaml"
+      );
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [conflicting] })
+      ).rejects.toBeInstanceOf(BundleConflictError);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 });
 
 describe("openapi bundle — truncated scalar detection (Issue #786)", () => {
@@ -231,44 +248,52 @@ describe("openapi bundle — truncated scalar detection (Issue #786)", () => {
   // mentioning their own issue number) and left pre-existing instances
   // silently truncated in the published bundle for releases. The bundler must
   // now fail loudly instead of emitting the corrupted text.
-  test("an unquoted plain scalar truncated at ' #' throws TruncatedScalarError naming the fragment", async () => {
-    const truncated = path.join(
-      ROOT,
-      "tests/fixtures/openapi-truncated-scalar.openapi.yaml"
-    );
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [truncated] })
-    ).rejects.toBeInstanceOf(TruncatedScalarError);
+  test(
+    "an unquoted plain scalar truncated at ' #' throws TruncatedScalarError naming the fragment",
+    async () => {
+      const truncated = path.join(
+        ROOT,
+        "tests/fixtures/openapi-truncated-scalar.openapi.yaml"
+      );
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [truncated] })
+      ).rejects.toBeInstanceOf(TruncatedScalarError);
 
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [truncated] })
-    ).rejects.toThrow(/carries a same-line " #"/);
-  });
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [truncated] })
+      ).rejects.toThrow(/carries a same-line " #"/);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
-  test("a correct value followed by a genuine, unrelated same-line comment also throws -- this repo disallows the shape entirely because it's indistinguishable from truncation", async () => {
-    // This is the false-positive shape flagged in PR #796's review: a plain
-    // scalar whose parsed VALUE is already correct, immediately followed by a
-    // real "# TODO"-style comment on the same line. YAML attributes both this
-    // shape and actual truncation identically (a non-empty same-line
-    // `.comment` on a PLAIN scalar), so the detector cannot tell them apart --
-    // and this repo's convention (documented in openapi/README.md) is that it
-    // shouldn't try to: same-line trailing comments on a plain scalar are
-    // disallowed outright in these fragments. This test proves that posture is
-    // deliberate and tested, not an unconsidered gap that would surprise a
-    // future contributor who writes a perfectly correct value with an
-    // innocent trailing "# TODO" next to it.
-    const genuineComment = path.join(
-      ROOT,
-      "tests/fixtures/openapi-genuine-trailing-comment.openapi.yaml"
-    );
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [genuineComment] })
-    ).rejects.toBeInstanceOf(TruncatedScalarError);
+  test(
+    "a correct value followed by a genuine, unrelated same-line comment also throws -- this repo disallows the shape entirely because it's indistinguishable from truncation",
+    async () => {
+      // This is the false-positive shape flagged in PR #796's review: a plain
+      // scalar whose parsed VALUE is already correct, immediately followed by a
+      // real "# TODO"-style comment on the same line. YAML attributes both this
+      // shape and actual truncation identically (a non-empty same-line
+      // `.comment` on a PLAIN scalar), so the detector cannot tell them apart --
+      // and this repo's convention (documented in openapi/README.md) is that it
+      // shouldn't try to: same-line trailing comments on a plain scalar are
+      // disallowed outright in these fragments. This test proves that posture is
+      // deliberate and tested, not an unconsidered gap that would surprise a
+      // future contributor who writes a perfectly correct value with an
+      // innocent trailing "# TODO" next to it.
+      const genuineComment = path.join(
+        ROOT,
+        "tests/fixtures/openapi-genuine-trailing-comment.openapi.yaml"
+      );
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [genuineComment] })
+      ).rejects.toBeInstanceOf(TruncatedScalarError);
 
-    await expect(
-      buildBundledDocument(ROOT, { extraFragmentFiles: [genuineComment] })
-    ).rejects.toThrow(/genuinely IS an unrelated comment/);
-  });
+      await expect(
+        buildBundledDocument(ROOT, { extraFragmentFiles: [genuineComment] })
+      ).rejects.toThrow(/genuinely IS an unrelated comment/);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
   // Whole-repo scan: regenerates the full bundle; exceeds the 5 s default under load.
   test("the same prose, correctly double-quoted, does not false-positive", async () => {
@@ -298,349 +323,364 @@ describe("openapi bundle — truncated scalar detection (Issue #786)", () => {
 });
 
 describe("openapi bundle — contract equivalence to pre-migration monolith", () => {
-  test("every pre-migration path/schema is preserved byte-identically in the current bundle (modularization changed no existing contract; additive endpoints allowed)", async () => {
-    // The snapshot is the FROZEN pre-#182 monolith. Its purpose is to prove the
-    // fragmentation (and every later additive PR) never mutated a contract that
-    // existed before the split — NOT to mirror the current bundle. So this is a
-    // SUBSET assertion: each pre-migration path/schema must still be present and
-    // byte-identical; new endpoints (e.g. MFA #184) may be added on top. Never
-    // edit the frozen snapshot — that would make this test compare the bundle
-    // against a copy of itself and silently defeat it. A backward-compatible
-    // change to an EXISTING pre-migration endpoint (e.g. Turnstile #186 adding
-    // an optional field) is acknowledged in INTENTIONALLY_EVOLVED_PATHS below,
-    // NOT by mutating the snapshot.
-    const [snapshotRaw, bundleRaw] = await Promise.all([
-      readFile(
-        path.join(
-          ROOT,
-          "tests/fixtures/openapi-pre-migration-snapshot.openapi.yaml"
+  test(
+    "every pre-migration path/schema is preserved byte-identically in the current bundle (modularization changed no existing contract; additive endpoints allowed)",
+    async () => {
+      // The snapshot is the FROZEN pre-#182 monolith. Its purpose is to prove the
+      // fragmentation (and every later additive PR) never mutated a contract that
+      // existed before the split — NOT to mirror the current bundle. So this is a
+      // SUBSET assertion: each pre-migration path/schema must still be present and
+      // byte-identical; new endpoints (e.g. MFA #184) may be added on top. Never
+      // edit the frozen snapshot — that would make this test compare the bundle
+      // against a copy of itself and silently defeat it. A backward-compatible
+      // change to an EXISTING pre-migration endpoint (e.g. Turnstile #186 adding
+      // an optional field) is acknowledged in INTENTIONALLY_EVOLVED_PATHS below,
+      // NOT by mutating the snapshot.
+      const [snapshotRaw, bundleRaw] = await Promise.all([
+        readFile(
+          path.join(
+            ROOT,
+            "tests/fixtures/openapi-pre-migration-snapshot.openapi.yaml"
+          ),
+          "utf8"
         ),
-        "utf8"
-      ),
-      readFile(path.join(ROOT, "openapi/awcms-public-api.openapi.yaml"), "utf8")
-    ]);
-    const before = parseYaml(snapshotRaw) as AnyRecord;
-    const after = parseYaml(bundleRaw) as AnyRecord;
+        readFile(
+          path.join(ROOT, "openapi/awcms-public-api.openapi.yaml"),
+          "utf8"
+        )
+      ]);
+      const before = parseYaml(snapshotRaw) as AnyRecord;
+      const after = parseYaml(bundleRaw) as AnyRecord;
 
-    // Global, root-owned surfaces must NOT change with an endpoint addition.
-    for (const key of ["security", "info", "servers"] as const) {
-      expect(sortDeep(after[key])).toEqual(sortDeep(before[key]));
-    }
-    // `securitySchemes` is NOT compared byte-for-byte here (awcms-one,
-    // Issue #89): it gets the additive-only treatment further below, because
-    // `commerce` adds the `customerBearer` scheme.
-    // Root responses: frozen, EXCEPT the two admitted rate-limit components
-    // (Issue #1385) — the only additions allowed.
-    const afterResponses = {
-      ...((after.components as AnyRecord).responses as AnyRecord)
-    };
-    for (const name of ["RateLimited", "RateLimitedNoRetryAfter"]) {
-      expect(afterResponses[name]).toBeDefined();
-      delete afterResponses[name];
-    }
-    expect(sortDeep(afterResponses)).toEqual(
-      sortDeep((before.components as AnyRecord).responses)
-    );
-    // The snapshot declares no reusable headers; the bundle adds exactly
-    // `RetryAfter` (Issue #1385).
-    expect(before.components as AnyRecord).not.toHaveProperty("headers");
-    expect(
-      Object.keys(
-        ((after.components as AnyRecord).headers as AnyRecord) ?? {}
-      ).sort()
-    ).toEqual(["RetryAfter"]);
-    // Root parameters: frozen, EXCEPT the deliberately admitted shared
-    // `IdempotencyKey` component (ADR-0129) and its optional sibling
-    // `IdempotencyKeyOptional` (ADR-0129 §2, Issue #1385) — the only additions
-    // allowed.
-    const afterParameters = {
-      ...((after.components as AnyRecord).parameters as AnyRecord)
-    };
-    expect(afterParameters.IdempotencyKey).toBeDefined();
-    expect(afterParameters.IdempotencyKeyOptional).toBeDefined();
-    delete afterParameters.IdempotencyKey;
-    delete afterParameters.IdempotencyKeyOptional;
-    expect(sortDeep(afterParameters)).toEqual(
-      sortDeep((before.components as AnyRecord).parameters)
-    );
-
-    // `securitySchemes` gets the same additive-only treatment as tags below,
-    // not byte equality — Issue #89 (contract #86/ADR-0016) adds
-    // `customerBearer`, a genuinely NEW scheme authenticating a `commerce`
-    // customer, deliberately separate from staff `bearerAuth` (see the
-    // scheme's own `description`). Every PRE-MIGRATION scheme must still be
-    // present and byte-identical; only a new, named key may be added.
-    const ADDED_SECURITY_SCHEMES = new Set(["customerBearer"]);
-    const beforeSchemes = (before.components as AnyRecord)
-      .securitySchemes as AnyRecord;
-    const afterSchemes = (after.components as AnyRecord)
-      .securitySchemes as AnyRecord;
-    for (const schemeName of Object.keys(beforeSchemes)) {
-      expect(sortDeep(afterSchemes[schemeName])).toEqual(
-        sortDeep(beforeSchemes[schemeName])
+      // Global, root-owned surfaces must NOT change with an endpoint addition.
+      for (const key of ["security", "info", "servers"] as const) {
+        expect(sortDeep(after[key])).toEqual(sortDeep(before[key]));
+      }
+      // `securitySchemes` is NOT compared byte-for-byte here (awcms-one,
+      // Issue #89): it gets the additive-only treatment further below, because
+      // `commerce` adds the `customerBearer` scheme.
+      // Root responses: frozen, EXCEPT the two admitted rate-limit components
+      // (Issue #1385) — the only additions allowed.
+      const afterResponses = {
+        ...((after.components as AnyRecord).responses as AnyRecord)
+      };
+      for (const name of ["RateLimited", "RateLimitedNoRetryAfter"]) {
+        expect(afterResponses[name]).toBeDefined();
+        delete afterResponses[name];
+      }
+      expect(sortDeep(afterResponses)).toEqual(
+        sortDeep((before.components as AnyRecord).responses)
       );
-    }
-    const addedSchemes = Object.keys(afterSchemes).filter(
-      (name) => !(name in beforeSchemes)
-    );
-    expect(addedSchemes.sort()).toEqual([...ADDED_SECURITY_SCHEMES].sort());
+      // The snapshot declares no reusable headers; the bundle adds exactly
+      // `RetryAfter` (Issue #1385).
+      expect(before.components as AnyRecord).not.toHaveProperty("headers");
+      expect(
+        Object.keys(
+          ((after.components as AnyRecord).headers as AnyRecord) ?? {}
+        ).sort()
+      ).toEqual(["RetryAfter"]);
+      // Root parameters: frozen, EXCEPT the deliberately admitted shared
+      // `IdempotencyKey` component (ADR-0129) and its optional sibling
+      // `IdempotencyKeyOptional` (ADR-0129 §2, Issue #1385) — the only additions
+      // allowed.
+      const afterParameters = {
+        ...((after.components as AnyRecord).parameters as AnyRecord)
+      };
+      expect(afterParameters.IdempotencyKey).toBeDefined();
+      expect(afterParameters.IdempotencyKeyOptional).toBeDefined();
+      delete afterParameters.IdempotencyKey;
+      delete afterParameters.IdempotencyKeyOptional;
+      expect(sortDeep(afterParameters)).toEqual(
+        sortDeep((before.components as AnyRecord).parameters)
+      );
 
-    // Documented, reviewed BACKWARD-COMPATIBLE evolutions of a pre-migration
-    // endpoint (like the tags test's single allowed `Domain Event Runtime`
-    // addition). A path listed here is NOT required to stay byte-identical, but
-    // its pre-migration contract must remain a strict subset of the current one
-    // (every pre-existing field preserved; only additive changes allowed) — a
-    // removal or a type change still fails. The FROZEN snapshot is never edited;
-    // intentional divergences are acknowledged HERE instead. Each entry needs a
-    // reason so an accidental drift can't hide behind the allow-list.
-    const INTENTIONALLY_EVOLVED_PATHS: Record<string, string> = {
-      // #1160 adds OPTIONAL `senderAccountId`/`businessScope` to the request
-      // body, a 422 SENDER_UNAVAILABLE and a second 409 reason; every existing
-      // field and response is preserved.
-      "/api/v1/email/announcements":
-        "#1160 optional tenant sender routing (backward-compatible)",
-      // #1161 adds a 422 TEMPLATE_CATEGORY_RESERVED: security templates are
-      // never previewed or sent as announcements. Every existing field and
-      // response is preserved.
-      "/api/v1/email/announcements/preview":
-        "#1161 added 422 TEMPLATE_CATEGORY_RESERVED (additive)",
-      // Turnstile #186 adds an OPTIONAL `turnstileToken` to the request body.
-      "/api/v1/auth/login":
-        "#186 optional turnstileToken (backward-compatible)",
-      "/api/v1/setup/initialize":
-        "#186 optional turnstileToken; #1385 declares the 429 RATE_LIMITED the handler already answers (both additive)",
-      // #1004 adds an OPTIONAL `currentPassword` body and 400/429 responses to
-      // the TOTP enrolment start; the operation description is untouched.
-      // #1004 follow-up: enroll/verify gains a 429 (rate limit / pending secret
-      // destroyed after five wrong codes).
-      "/api/v1/auth/mfa/totp/enroll/verify":
-        "#1004 added 429 response (backward-compatible)",
-      "/api/v1/auth/mfa/totp/enroll/start":
-        "#1004 optional currentPassword body + 400/429 (backward-compatible for the grant path; a session start now needs the password)",
-      // The one entry here that is NOT backward-compatible, and is listed as
-      // such on purpose. `events` gains `maxItems: 500` — a document-additive
-      // change (no field removed, no type changed, so `isAdditiveSuperset`
-      // holds) that is a genuine NARROWING for a caller: a node pushing more
-      // than 500 events in one batch now gets VALIDATION_ERROR where it used to
-      // be accepted. Accepted deliberately. The write side had no count bound
-      // at all behind a 5 MB body, so one request could carry ~30,000 events,
-      // each costing a compare-and-set plus an INSERT, sequentially, inside one
-      // transaction holding the aggregate rows it had advanced. `minItems: 1`
-      // in the same schema documents a refusal that already existed.
-      "/api/v1/sync/push":
-        "maxItems: 500 on events — a deliberate NARROWING, not an addition; matches the /sync/pull page cap"
-    };
-
-    // Per-operation contract: every pre-migration path is byte-identical now,
-    // except the explicitly-acknowledged additive evolutions above.
-    const beforePaths = before.paths as AnyRecord;
-    const afterPaths = after.paths as AnyRecord;
-    for (const pathKey of Object.keys(beforePaths)) {
-      expect(afterPaths[pathKey]).toBeDefined();
-      if (pathKey in INTENTIONALLY_EVOLVED_PATHS) {
-        // Additive-only: the frozen contract must still be fully contained.
-        expect(
-          isAdditiveSuperset(
-            withoutIdempotencyKeyParameter(beforePaths[pathKey]),
-            withoutIdempotencyKeyParameter(afterPaths[pathKey])
-          )
-        ).toBe(true);
-      } else {
-        expect(
-          sortDeep(withoutIdempotencyKeyParameter(afterPaths[pathKey]))
-        ).toEqual(
-          sortDeep(withoutIdempotencyKeyParameter(beforePaths[pathKey]))
+      // `securitySchemes` gets the same additive-only treatment as tags below,
+      // not byte equality — Issue #89 (contract #86/ADR-0016) adds
+      // `customerBearer`, a genuinely NEW scheme authenticating a `commerce`
+      // customer, deliberately separate from staff `bearerAuth` (see the
+      // scheme's own `description`). Every PRE-MIGRATION scheme must still be
+      // present and byte-identical; only a new, named key may be added.
+      const ADDED_SECURITY_SCHEMES = new Set(["customerBearer"]);
+      const beforeSchemes = (before.components as AnyRecord)
+        .securitySchemes as AnyRecord;
+      const afterSchemes = (after.components as AnyRecord)
+        .securitySchemes as AnyRecord;
+      for (const schemeName of Object.keys(beforeSchemes)) {
+        expect(sortDeep(afterSchemes[schemeName])).toEqual(
+          sortDeep(beforeSchemes[schemeName])
         );
       }
-    }
-
-    // Every pre-migration schema is byte-identical now (new schemas allowed).
-    const beforeSchemas = (before.components as AnyRecord).schemas as AnyRecord;
-    const afterSchemas = (after.components as AnyRecord).schemas as AnyRecord;
-    for (const schemaName of Object.keys(beforeSchemas)) {
-      expect(afterSchemas[schemaName]).toBeDefined();
-      expect(sortDeep(afterSchemas[schemaName])).toEqual(
-        sortDeep(beforeSchemas[schemaName])
+      const addedSchemes = Object.keys(afterSchemes).filter(
+        (name) => !(name in beforeSchemes)
       );
-    }
-  });
+      expect(addedSchemes.sort()).toEqual([...ADDED_SECURITY_SCHEMES].sort());
 
-  test("bundle tags are a SUPERSET of the monolith tags (only additive, documented tag declarations allowed)", async () => {
-    const [snapshotRaw, bundleRaw] = await Promise.all([
-      readFile(
-        path.join(
-          ROOT,
-          "tests/fixtures/openapi-pre-migration-snapshot.openapi.yaml"
+      // Documented, reviewed BACKWARD-COMPATIBLE evolutions of a pre-migration
+      // endpoint (like the tags test's single allowed `Domain Event Runtime`
+      // addition). A path listed here is NOT required to stay byte-identical, but
+      // its pre-migration contract must remain a strict subset of the current one
+      // (every pre-existing field preserved; only additive changes allowed) — a
+      // removal or a type change still fails. The FROZEN snapshot is never edited;
+      // intentional divergences are acknowledged HERE instead. Each entry needs a
+      // reason so an accidental drift can't hide behind the allow-list.
+      const INTENTIONALLY_EVOLVED_PATHS: Record<string, string> = {
+        // #1160 adds OPTIONAL `senderAccountId`/`businessScope` to the request
+        // body, a 422 SENDER_UNAVAILABLE and a second 409 reason; every existing
+        // field and response is preserved.
+        "/api/v1/email/announcements":
+          "#1160 optional tenant sender routing (backward-compatible)",
+        // #1161 adds a 422 TEMPLATE_CATEGORY_RESERVED: security templates are
+        // never previewed or sent as announcements. Every existing field and
+        // response is preserved.
+        "/api/v1/email/announcements/preview":
+          "#1161 added 422 TEMPLATE_CATEGORY_RESERVED (additive)",
+        // Turnstile #186 adds an OPTIONAL `turnstileToken` to the request body.
+        "/api/v1/auth/login":
+          "#186 optional turnstileToken (backward-compatible)",
+        "/api/v1/setup/initialize":
+          "#186 optional turnstileToken; #1385 declares the 429 RATE_LIMITED the handler already answers (both additive)",
+        // #1004 adds an OPTIONAL `currentPassword` body and 400/429 responses to
+        // the TOTP enrolment start; the operation description is untouched.
+        // #1004 follow-up: enroll/verify gains a 429 (rate limit / pending secret
+        // destroyed after five wrong codes).
+        "/api/v1/auth/mfa/totp/enroll/verify":
+          "#1004 added 429 response (backward-compatible)",
+        "/api/v1/auth/mfa/totp/enroll/start":
+          "#1004 optional currentPassword body + 400/429 (backward-compatible for the grant path; a session start now needs the password)",
+        // The one entry here that is NOT backward-compatible, and is listed as
+        // such on purpose. `events` gains `maxItems: 500` — a document-additive
+        // change (no field removed, no type changed, so `isAdditiveSuperset`
+        // holds) that is a genuine NARROWING for a caller: a node pushing more
+        // than 500 events in one batch now gets VALIDATION_ERROR where it used to
+        // be accepted. Accepted deliberately. The write side had no count bound
+        // at all behind a 5 MB body, so one request could carry ~30,000 events,
+        // each costing a compare-and-set plus an INSERT, sequentially, inside one
+        // transaction holding the aggregate rows it had advanced. `minItems: 1`
+        // in the same schema documents a refusal that already existed.
+        "/api/v1/sync/push":
+          "maxItems: 500 on events — a deliberate NARROWING, not an addition; matches the /sync/pull page cap"
+      };
+
+      // Per-operation contract: every pre-migration path is byte-identical now,
+      // except the explicitly-acknowledged additive evolutions above.
+      const beforePaths = before.paths as AnyRecord;
+      const afterPaths = after.paths as AnyRecord;
+      for (const pathKey of Object.keys(beforePaths)) {
+        expect(afterPaths[pathKey]).toBeDefined();
+        if (pathKey in INTENTIONALLY_EVOLVED_PATHS) {
+          // Additive-only: the frozen contract must still be fully contained.
+          expect(
+            isAdditiveSuperset(
+              withoutIdempotencyKeyParameter(beforePaths[pathKey]),
+              withoutIdempotencyKeyParameter(afterPaths[pathKey])
+            )
+          ).toBe(true);
+        } else {
+          expect(
+            sortDeep(withoutIdempotencyKeyParameter(afterPaths[pathKey]))
+          ).toEqual(
+            sortDeep(withoutIdempotencyKeyParameter(beforePaths[pathKey]))
+          );
+        }
+      }
+
+      // Every pre-migration schema is byte-identical now (new schemas allowed).
+      const beforeSchemas = (before.components as AnyRecord)
+        .schemas as AnyRecord;
+      const afterSchemas = (after.components as AnyRecord).schemas as AnyRecord;
+      for (const schemaName of Object.keys(beforeSchemas)) {
+        expect(afterSchemas[schemaName]).toBeDefined();
+        expect(sortDeep(afterSchemas[schemaName])).toEqual(
+          sortDeep(beforeSchemas[schemaName])
+        );
+      }
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    "bundle tags are a SUPERSET of the monolith tags (only additive, documented tag declarations allowed)",
+    async () => {
+      const [snapshotRaw, bundleRaw] = await Promise.all([
+        readFile(
+          path.join(
+            ROOT,
+            "tests/fixtures/openapi-pre-migration-snapshot.openapi.yaml"
+          ),
+          "utf8"
         ),
-        "utf8"
-      ),
-      readFile(path.join(ROOT, "openapi/awcms-public-api.openapi.yaml"), "utf8")
-    ]);
-    const beforeTags = new Set(
-      ((parseYaml(snapshotRaw) as AnyRecord).tags as AnyRecord[]).map(
-        (t) => t.name as string
-      )
-    );
-    const afterTags = new Set(
-      ((parseYaml(bundleRaw) as AnyRecord).tags as AnyRecord[]).map(
-        (t) => t.name as string
-      )
-    );
-    for (const name of beforeTags) expect(afterTags.has(name)).toBe(true);
-    // The documented additive tags beyond the pre-migration monolith:
-    // "Domain Event Runtime" (a previously-undeclared operation tag),
-    // "Theming" (ADR-0034 Fase 3 — the first website module in the base),
-    // the three "News *" tags owned by the ported news_portal module (R2 media
-    // registry/upload, editorial homepage sections, R2-only ad placements), and
-    // "SEO & Distribution" owned by the ported seo_distribution module (ADR-0038
-    // discovery scope — the tenant SEO config admin surface; its public
-    // sitemap/robots/feed routes are unauthenticated Astro routes, not OpenAPI),
-    // "Form Drafts" owned by the ported form_drafts module (awcms-micro
-    // Issue #484 — the generic multi-step-form draft store), and "Site Search"
-    // owned by the ported site_search module (ADR-0040 — the cross-content FTS
-    // index; its two PUBLIC query/suggest operations are in the contract, while
-    // the public /search HTML page is an Astro route, not OpenAPI), and
-    // "Comments" owned by the ported comments module (ADR-0041 — the public
-    // submit/list/reply/report surface plus the admin moderation queue; the six
-    // unauthenticated operations are in the contract and individually justified
-    // in ALLOWED_PUBLIC_OPERATIONS).
-    //
-    // The last four were not "added" surfaces at all — their operations had
-    // been in the bundle for releases, carrying tags the root catalog never
-    // declared, so `scripts/api-docs-generate.ts` (which groups by DECLARED
-    // tag) dropped all 55 of them from the reference document without a single
-    // gate going red: "Blog Content" (blog_content, 30 paths), "Visitor
-    // Analytics" (visitor_analytics, 12), "Tenant Domains" (tenant_domain, 7),
-    // "Data Lifecycle" (data_lifecycle, 6). `collectTagCatalogProblems` in
-    // scripts/api-spec-check.ts now fails on both halves of that defect.
-    const added = [...afterTags].filter((n) => !beforeTags.has(n)).sort();
-    expect(added).toEqual([
-      "Blog Content",
-      // "Booking" (booking, ADR-0131, Issue #938) -- genuinely new surface:
-      // schedules, schedule exceptions and the availability read. Nothing here
-      // is anonymous.
-      "Booking",
-      // "CRM Follow-up" (crm_follow_up, ADR-0159, Issue #1165) — genuinely new
-      // surface: versioned follow-up rules, simulation, the task queue and stop
-      // signals. Nothing here is anonymous. ("CRM F" < "CRM L".)
-      "CRM Follow-up",
-      // "CRM Leads" (crm_leads, ADR-0153, Issue #1166) — genuinely new surface:
-      // versioned pipelines, lead intake, moves, merges with undo, conversions
-      // and erasure. Nothing here is anonymous. (Code-unit order: "CR" < "Ch".)
-      "CRM Leads",
-      "Channel Accounts",
-      "Comments",
-      // "Commerce" (commerce, Issue #4, epic #1) — genuinely new surface: the
-      // catalog slice (categories + products) of the re-platformed
-      // storefront. Nothing here is anonymous.
-      "Commerce",
-      // Issue #86/ADR-0016 (epic #32 wave 0) — the customer-accounts/OTP/
-      // bearer-session/address/wishlist/order-history/review surface under
-      // `/api/v1/commerce/storefront/account/*`. Anonymous only for the two
-      // OTP operations (ALLOWED_PUBLIC_OPERATIONS); everything else requires
-      // `customerBearer`.
-      "Commerce Accounts",
-      // Issue #86/ADR-0016 — the affiliate program: the storefront's own
-      // `customerBearer`-secured enrol/stats surface plus the staff-side
-      // approve/pay/void routes under `commerce.affiliates.*` permissions.
-      "Commerce Affiliates",
-      // Issue #430 / ADR-0048 -- customer Web Push device enrolment under
-      // `/api/v1/commerce/storefront/account/push/*` (`customerBearer` only)
-      // and the aggregate-only staff diagnostics. Nothing here is anonymous.
-      "Commerce Customer Push",
-      // Issue #108 (contract #106/ADR-0017 D5) — read-only owner diagnostics
-      // over the WhatsApp outbox, plus WhatsApp as a third CustomerOtpChannel
-      // and second login identifier (`via: "whatsapp"`/`phone`).
-      "Commerce WhatsApp",
-      "Data Lifecycle",
-      "Domain Event Runtime",
-      "Form Drafts",
-      // "HR Workforce" (hr_workforce, ADR-0132, Issue #945) — genuinely new
-      // surface: the employment context (employments, effective-dated terms,
-      // settings). Nothing here is anonymous.
-      // "HR Commission" (hr_commission, ADR-0132, Issue #950) — genuinely new
-      // surface: versioned commission rules (draft, publish, retire). Nothing
-      // here is anonymous.
-      "HR Commission",
-      "HR Workforce",
-      "Indonesia Regions",
-      // "Inventory" (inventory, ADR-0126, Issue #887) — genuinely new surface:
-      // the multi-location stock ledger (locations, movements, adjustments,
-      // transfers, balances, reconciliation). Nothing here is anonymous.
-      "Inventory",
-      "News Media",
-      "News Portal Ad Placements",
-      "News Portal Homepage Sections",
-      // ADR-0103 — `newsletter`, whose three subscription operations are
-      // anonymous by design and individually justified in
-      // ALLOWED_PUBLIC_OPERATIONS. Sorts AFTER the "News Portal" pair because
-      // a space sorts before a letter.
-      "Newsletter",
-      // "OMES Control Center" (omes_control, ADR-0122, Issue ahliweb/omes#198)
-      // — the owner/operator API for OMES projections and safe operations:
-      // fleet overview, server registration/decommission, enrollment-challenge
-      // issuance/revocation, desired-vs-observed deployments, allowlisted
-      // safe-operation submission, worker jobs, health/backup/audit
-      // projections. Genuinely new surface.
-      "OMES Control Center",
-      // "Omnichannel Inbox" (omnichannel_inbox, ADR-0160, Issue #1164) --
-      // genuinely new surface: conversations, assignment, tags, SLA policies
-      // and the projection rebuild. Nothing here is anonymous.
-      "Omnichannel Inbox",
-      // "Push Delivery" (push_delivery, ADR-0074, Issue #466) — the device
-      // registration/revocation self-service plus the operator's queue
-      // diagnostics, cancel and delivery probe. Genuinely new surface, unlike
-      // the four below it whose operations had been in the bundle for releases
-      // under tags the root catalog never declared.
-      // "Procurement" (procurement, ADR-0128, Issue #888) — genuinely new
-      // surface: suppliers, receiving/return/requisition/transfer documents,
-      // reconciliation and reports. Nothing here is anonymous.
-      "Procurement",
-      "Push Delivery",
-      "SEO & Distribution",
-      // "Site Profile" (site_profile, ADR-0102, Issue #596) — genuinely new
-      // surface: the tenant's masthead/footer/contact identity plus the
-      // composed read a build client uses. Nothing here is anonymous.
-      "Site Profile",
-      "Site Search",
-      // "Social Publishing" (social_publishing, ADR-0157, Issue #1145) —
-      // genuinely new surface: publications with a per-account job each,
-      // approval, schedule, cancel and per-job retry, article-event rules and the
-      // tenant switches. Nothing here is anonymous.
-      "Social Publishing",
-      // "Tax" (tax, ADR-0127, Issue #889) — genuinely new surface: the
-      // jurisdiction-neutral calculator (quote, snapshot, reversal), rule-version
-      // authoring and the reconciliation report. Nothing here is anonymous.
-      "Tax",
-      // "Telegram Delivery" (telegram_delivery, ADR-0140, Issue #965) — genuinely
-      // new surface: self-service chat linking and confirmation, queue
-      // diagnostics, templates and the tenant switch. The ONE anonymous
-      // operation is the bot webhook (`receiveTelegramWebhook`), authenticated
-      // by its secret header and individually justified in
-      // ALLOWED_PUBLIC_OPERATIONS.
-      "Telegram Delivery",
-      // "Telegram Engagement" (telegram_engagement, ADR-0152, Issue #1156) --
-      // genuinely new surface: customer bots, contacts, consent prompts and
-      // the outbound queue. The ONE anonymous operation is the per-bot webhook
-      // (`telegramEngagementWebhook`), authenticated by its callback token and
-      // the constant-time secret header, individually justified in
-      // ALLOWED_PUBLIC_OPERATIONS.
-      "Telegram Engagement",
-      "Tenant Domains",
-      "Theming",
-      "Visitor Analytics",
-      // "Website Engagement" (website_engagement, ADR-0155, Issue #1153) --
-      // genuinely new surface. The ONE anonymous operation is the public
-      // intake (`websiteEngagementSubmit`), authenticated by the per-source token
-      // and the verified Origin host, individually justified in
-      // ALLOWED_PUBLIC_OPERATIONS.
-      "Website Engagement",
-      // "WhatsApp Delivery" (whatsapp_delivery, ADR-0133, Issue #963) — genuinely
-      // new surface: queue diagnostics, cancel, templates, suppressions and the
-      // consent store. Nothing here is anonymous.
-      "WhatsApp Delivery"
-    ]);
-  });
+        readFile(
+          path.join(ROOT, "openapi/awcms-public-api.openapi.yaml"),
+          "utf8"
+        )
+      ]);
+      const beforeTags = new Set(
+        ((parseYaml(snapshotRaw) as AnyRecord).tags as AnyRecord[]).map(
+          (t) => t.name as string
+        )
+      );
+      const afterTags = new Set(
+        ((parseYaml(bundleRaw) as AnyRecord).tags as AnyRecord[]).map(
+          (t) => t.name as string
+        )
+      );
+      for (const name of beforeTags) expect(afterTags.has(name)).toBe(true);
+      // The documented additive tags beyond the pre-migration monolith:
+      // "Domain Event Runtime" (a previously-undeclared operation tag),
+      // "Theming" (ADR-0034 Fase 3 — the first website module in the base),
+      // the three "News *" tags owned by the ported news_portal module (R2 media
+      // registry/upload, editorial homepage sections, R2-only ad placements), and
+      // "SEO & Distribution" owned by the ported seo_distribution module (ADR-0038
+      // discovery scope — the tenant SEO config admin surface; its public
+      // sitemap/robots/feed routes are unauthenticated Astro routes, not OpenAPI),
+      // "Form Drafts" owned by the ported form_drafts module (awcms-micro
+      // Issue #484 — the generic multi-step-form draft store), and "Site Search"
+      // owned by the ported site_search module (ADR-0040 — the cross-content FTS
+      // index; its two PUBLIC query/suggest operations are in the contract, while
+      // the public /search HTML page is an Astro route, not OpenAPI), and
+      // "Comments" owned by the ported comments module (ADR-0041 — the public
+      // submit/list/reply/report surface plus the admin moderation queue; the six
+      // unauthenticated operations are in the contract and individually justified
+      // in ALLOWED_PUBLIC_OPERATIONS).
+      //
+      // The last four were not "added" surfaces at all — their operations had
+      // been in the bundle for releases, carrying tags the root catalog never
+      // declared, so `scripts/api-docs-generate.ts` (which groups by DECLARED
+      // tag) dropped all 55 of them from the reference document without a single
+      // gate going red: "Blog Content" (blog_content, 30 paths), "Visitor
+      // Analytics" (visitor_analytics, 12), "Tenant Domains" (tenant_domain, 7),
+      // "Data Lifecycle" (data_lifecycle, 6). `collectTagCatalogProblems` in
+      // scripts/api-spec-check.ts now fails on both halves of that defect.
+      const added = [...afterTags].filter((n) => !beforeTags.has(n)).sort();
+      expect(added).toEqual([
+        "Blog Content",
+        // "Booking" (booking, ADR-0131, Issue #938) -- genuinely new surface:
+        // schedules, schedule exceptions and the availability read. Nothing here
+        // is anonymous.
+        "Booking",
+        // "CRM Follow-up" (crm_follow_up, ADR-0159, Issue #1165) — genuinely new
+        // surface: versioned follow-up rules, simulation, the task queue and stop
+        // signals. Nothing here is anonymous. ("CRM F" < "CRM L".)
+        "CRM Follow-up",
+        // "CRM Leads" (crm_leads, ADR-0153, Issue #1166) — genuinely new surface:
+        // versioned pipelines, lead intake, moves, merges with undo, conversions
+        // and erasure. Nothing here is anonymous. (Code-unit order: "CR" < "Ch".)
+        "CRM Leads",
+        "Channel Accounts",
+        "Comments",
+        // "Commerce" (commerce, Issue #4, epic #1) — genuinely new surface: the
+        // catalog slice (categories + products) of the re-platformed
+        // storefront. Nothing here is anonymous.
+        "Commerce",
+        // Issue #86/ADR-0016 (epic #32 wave 0) — the customer-accounts/OTP/
+        // bearer-session/address/wishlist/order-history/review surface under
+        // `/api/v1/commerce/storefront/account/*`. Anonymous only for the two
+        // OTP operations (ALLOWED_PUBLIC_OPERATIONS); everything else requires
+        // `customerBearer`.
+        "Commerce Accounts",
+        // Issue #86/ADR-0016 — the affiliate program: the storefront's own
+        // `customerBearer`-secured enrol/stats surface plus the staff-side
+        // approve/pay/void routes under `commerce.affiliates.*` permissions.
+        "Commerce Affiliates",
+        // Issue #430 / ADR-0048 -- customer Web Push device enrolment under
+        // `/api/v1/commerce/storefront/account/push/*` (`customerBearer` only)
+        // and the aggregate-only staff diagnostics. Nothing here is anonymous.
+        "Commerce Customer Push",
+        // Issue #108 (contract #106/ADR-0017 D5) — read-only owner diagnostics
+        // over the WhatsApp outbox, plus WhatsApp as a third CustomerOtpChannel
+        // and second login identifier (`via: "whatsapp"`/`phone`).
+        "Commerce WhatsApp",
+        "Data Lifecycle",
+        "Domain Event Runtime",
+        "Form Drafts",
+        // "HR Workforce" (hr_workforce, ADR-0132, Issue #945) — genuinely new
+        // surface: the employment context (employments, effective-dated terms,
+        // settings). Nothing here is anonymous.
+        // "HR Commission" (hr_commission, ADR-0132, Issue #950) — genuinely new
+        // surface: versioned commission rules (draft, publish, retire). Nothing
+        // here is anonymous.
+        "HR Commission",
+        "HR Workforce",
+        "Indonesia Regions",
+        // "Inventory" (inventory, ADR-0126, Issue #887) — genuinely new surface:
+        // the multi-location stock ledger (locations, movements, adjustments,
+        // transfers, balances, reconciliation). Nothing here is anonymous.
+        "Inventory",
+        "News Media",
+        "News Portal Ad Placements",
+        "News Portal Homepage Sections",
+        // ADR-0103 — `newsletter`, whose three subscription operations are
+        // anonymous by design and individually justified in
+        // ALLOWED_PUBLIC_OPERATIONS. Sorts AFTER the "News Portal" pair because
+        // a space sorts before a letter.
+        "Newsletter",
+        // "OMES Control Center" (omes_control, ADR-0122, Issue ahliweb/omes#198)
+        // — the owner/operator API for OMES projections and safe operations:
+        // fleet overview, server registration/decommission, enrollment-challenge
+        // issuance/revocation, desired-vs-observed deployments, allowlisted
+        // safe-operation submission, worker jobs, health/backup/audit
+        // projections. Genuinely new surface.
+        "OMES Control Center",
+        // "Omnichannel Inbox" (omnichannel_inbox, ADR-0160, Issue #1164) --
+        // genuinely new surface: conversations, assignment, tags, SLA policies
+        // and the projection rebuild. Nothing here is anonymous.
+        "Omnichannel Inbox",
+        // "Push Delivery" (push_delivery, ADR-0074, Issue #466) — the device
+        // registration/revocation self-service plus the operator's queue
+        // diagnostics, cancel and delivery probe. Genuinely new surface, unlike
+        // the four below it whose operations had been in the bundle for releases
+        // under tags the root catalog never declared.
+        // "Procurement" (procurement, ADR-0128, Issue #888) — genuinely new
+        // surface: suppliers, receiving/return/requisition/transfer documents,
+        // reconciliation and reports. Nothing here is anonymous.
+        "Procurement",
+        "Push Delivery",
+        "SEO & Distribution",
+        // "Site Profile" (site_profile, ADR-0102, Issue #596) — genuinely new
+        // surface: the tenant's masthead/footer/contact identity plus the
+        // composed read a build client uses. Nothing here is anonymous.
+        "Site Profile",
+        "Site Search",
+        // "Social Publishing" (social_publishing, ADR-0157, Issue #1145) —
+        // genuinely new surface: publications with a per-account job each,
+        // approval, schedule, cancel and per-job retry, article-event rules and the
+        // tenant switches. Nothing here is anonymous.
+        "Social Publishing",
+        // "Tax" (tax, ADR-0127, Issue #889) — genuinely new surface: the
+        // jurisdiction-neutral calculator (quote, snapshot, reversal), rule-version
+        // authoring and the reconciliation report. Nothing here is anonymous.
+        "Tax",
+        // "Telegram Delivery" (telegram_delivery, ADR-0140, Issue #965) — genuinely
+        // new surface: self-service chat linking and confirmation, queue
+        // diagnostics, templates and the tenant switch. The ONE anonymous
+        // operation is the bot webhook (`receiveTelegramWebhook`), authenticated
+        // by its secret header and individually justified in
+        // ALLOWED_PUBLIC_OPERATIONS.
+        "Telegram Delivery",
+        // "Telegram Engagement" (telegram_engagement, ADR-0152, Issue #1156) --
+        // genuinely new surface: customer bots, contacts, consent prompts and
+        // the outbound queue. The ONE anonymous operation is the per-bot webhook
+        // (`telegramEngagementWebhook`), authenticated by its callback token and
+        // the constant-time secret header, individually justified in
+        // ALLOWED_PUBLIC_OPERATIONS.
+        "Telegram Engagement",
+        "Tenant Domains",
+        "Theming",
+        "Visitor Analytics",
+        // "Website Engagement" (website_engagement, ADR-0155, Issue #1153) --
+        // genuinely new surface. The ONE anonymous operation is the public
+        // intake (`websiteEngagementSubmit`), authenticated by the per-source token
+        // and the verified Origin host, individually justified in
+        // ALLOWED_PUBLIC_OPERATIONS.
+        "Website Engagement",
+        // "WhatsApp Delivery" (whatsapp_delivery, ADR-0133, Issue #963) — genuinely
+        // new surface: queue diagnostics, cancel, templates, suppressions and the
+        // consent store. Nothing here is anonymous.
+        "WhatsApp Delivery"
+      ]);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 });
 
 describe("api-spec-check gate functions (unit)", () => {
@@ -877,15 +917,19 @@ describe("api-spec-check gate functions (unit)", () => {
     ).toBe(true);
   });
 
-  test("collectFragmentOwnershipProblems accepts the real registry against the real fragment directory", async () => {
-    const { listModules } = await import("../src/modules");
-    expect(
-      collectFragmentOwnershipProblems(
-        listModules(),
-        await listModuleFragmentFiles()
-      )
-    ).toEqual([]);
-  });
+  test(
+    "collectFragmentOwnershipProblems accepts the real registry against the real fragment directory",
+    async () => {
+      const { listModules } = await import("../src/modules");
+      expect(
+        collectFragmentOwnershipProblems(
+          listModules(),
+          await listModuleFragmentFiles()
+        )
+      ).toEqual([]);
+    },
+    BUNDLE_TEST_TIMEOUT_MS
+  );
 
   test("collectPathParameterProblems flags a template param with no matching declaration", () => {
     const doc = {
