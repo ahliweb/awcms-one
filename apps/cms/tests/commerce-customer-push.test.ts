@@ -593,6 +593,33 @@ describe("preferences body", () => {
     expect(parsePreferencesBody({ purposes: {} }).ok).toBe(false);
     expect(parsePreferencesBody(null).ok).toBe(false);
   });
+
+  test("a version sent with a withdrawal may be stale, but not malformed", () => {
+    const off = { purposes: { order_updates: false } };
+
+    // A page built under an older wording must still be able to withdraw.
+    const stale = parsePreferencesBody({
+      ...off,
+      textVersion: "draft-2020-01"
+    });
+    expect(stale.ok && stale.value.textVersion).toBe("draft-2020-01");
+
+    // The version is stored with an explicit "off" and written to the audit
+    // event, and the column allows 1 to 32 characters: a malformed one is a
+    // validation error, never a failed insert.
+    for (const textVersion of [
+      "",
+      "x".repeat(33),
+      "draft 2026",
+      "draft/2026",
+      "draft-2026\n"
+    ]) {
+      const result = parsePreferencesBody({ ...off, textVersion });
+      expect(result.ok ? [] : result.errors).toEqual([
+        { field: "textVersion", message: "textVersion is malformed." }
+      ]);
+    }
+  });
 });
 
 describe("preferences body: the consent language (ADR-0064 D6)", () => {

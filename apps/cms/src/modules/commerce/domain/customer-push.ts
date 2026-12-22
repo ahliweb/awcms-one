@@ -526,7 +526,8 @@ export type ValidatedPreferences = {
  * textVersion?, textLocale? }`. Only the listed purposes change. Turning a
  * purpose ON needs the current `textVersion` of the stated `textLocale` (omitted
  * means Indonesian; consent is recorded with the wording shown); turning one OFF
- * never does (a withdrawal must always be possible). Unknown keys, an unsupported
+ * never does (a withdrawal must always be possible), and a version sent with a
+ * withdrawal may be stale but must be well formed. Unknown keys, an unsupported
  * language and the reserved `marketing` purpose are refused.
  */
 export function parsePreferencesBody(
@@ -601,6 +602,15 @@ export function parsePreferencesBody(
       );
       if (versionError) errors.push(versionError);
     }
+  } else if (
+    textVersion !== null &&
+    !CONSENT_VERSION_PATTERN.test(textVersion)
+  ) {
+    // A withdrawal needs no version and a stale one must not block it, but a
+    // version that is sent is stored with an explicit "off" and written to the
+    // audit event, so it has to be well formed (the column allows 1 to 32
+    // characters; a longer one used to fail the insert instead of the request).
+    errors.push({ field: "textVersion", message: "textVersion is malformed." });
   }
 
   return errors.length > 0 || textLocale === null
