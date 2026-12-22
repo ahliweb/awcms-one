@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:6b5967f7fb3c02b740ab426b42349d04273b60e390a38b86520f5f729d27188e -->
+<!-- i18n-source-hash: sha256:fa2b325f035efd1e925ad2b3373d237372060c609ea108911ea484aa477d282b -->
 
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE) [![runtime](https://img.shields.io/badge/runtime-Bun-blue?logo=bun&logoColor=white)](https://bun.sh)
 
@@ -139,7 +139,7 @@ PostgreSQL hidup dan tersedia ada untuk pengembangan lokal dan CI (`compose.yaml
 | `bun run audit:translation` | Cermin Indonesia (`<nama>.id.md`) yang hash sumber tercatatnya tidak lagi cocok dengan sumber Inggrisnya, atau dokumen governance tanpa cermin sama sekali |
 | `bun run audit:graf` (alias: `knowledge:check`) | Korpus graf pengetahuan akar (`graphify-out/`) menggambarkan dirinya sendiri secara jujur, termasuk bahwa korpus tidak melenceng lebih dari `MAX_STALE_FILES` (40) berkas dari pohon yang digambarkannya — lihat [`knowledge/README.md`](knowledge/README.md) |
 | `bun test` | Rangkaian tes gerbang akar — `tests/*.test.mjs` — plus tes unit/build-smoke/route milik `apps/storefront` sendiri |
-| `local-ci/check-cms` | Rangkaian `bun run check` ~53 langkah `apps/cms` sendiri, lalu rangkaian `tests/integration/`-nya terhadap PostgreSQL hidup yang termigrasi sungguhan |
+| `local-ci/check-cms` | Rangkaian `bun run check` ~53 langkah `apps/cms` sendiri, lalu rangkaian `tests/integration/`-nya dan suite basis data ad-hoc milik hulu terhadap PostgreSQL hidup yang termigrasi sungguhan |
 
 `local-ci/security` (SAST OpenGrep, gitleaks, `bun audit`, lapis L1 per ekosistem, dan pilot Betterleaks yang tidak memblokir; CodeQL tidak dijalankan, lihat [ADR-0060](docs/adr/0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.id.md) dan [ADR-0062](docs/adr/0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.id.md)) juga berjalan sebagai bagian `bun run ci`/`ci:pr` — lihat "Local CI: dua belas leg" di `docs/alur-kerja-pengembangan.md` untuk isi pemeriksaan leg itu. Build/publish image dan publikasi rilis tidak lagi dipicu CI sama sekali: `bun run release:images -- --publish` (image `runtime`/`jobs` milik `apps/cms` ke GHCR dengan SBOM dan provenance) dan `bun run release:publish` (GitHub Release dari bagian `CHANGELOG.md` sebuah versi yang di-tag) keduanya dijalankan dengan tangan dari server rilis terpercaya — lihat [`docs/rilis.md`](docs/rilis.id.md). Lihat [`docs/README.md`](docs/README.id.md) untuk indeks dokumentasi lengkap.
 
