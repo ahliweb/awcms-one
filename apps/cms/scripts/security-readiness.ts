@@ -2241,7 +2241,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // flip, never actually matched by the generic engine's purge predicate in
   // practice (revocation is `commerce-entitlement-directory.ts`'s
   // `revokeEntitlementByAdmin`, never a deletion), but the descriptor still
-  // requires the grant to exist.
+  // requires the grant to exist. The paid-order consumer's INSERT is a COLUMN
+  // grant, pinned in WORKER_COLUMN_GRANTS.
   awcms_commerce_entitlements: ["SELECT", "DELETE"],
   // Issue #285 (`sql/940`/`sql/942`): the payment-allocation ledger's
   // `dataLifecycle` descriptor (`commerce/module.ts`, cursor `created_at`,
@@ -2763,6 +2764,18 @@ export const WORKER_COLUMN_GRANTS: Record<
   },
   awcms_commerce_webhook_endpoints: {
     SELECT: ["id", "tenant_id", "revoked_at"]
+  },
+  // sql/1075 (Issue #683): the paid-order consumer adds an active entitlement.
+  // NOT writable: `granted_at` and `revoked_at`, and nothing after the insert -
+  // revoking is an owner action, as awcms_app.
+  awcms_commerce_entitlements: {
+    INSERT: [
+      "tenant_id",
+      "owner_customer_id",
+      "product_id",
+      "source_order_id",
+      "status"
+    ]
   },
   // sql/1058 (Issue #430, ADR-0048 section 3.5): the maintenance job and the
   // dispatcher (#432) settle a customer push device's status and the re-key job

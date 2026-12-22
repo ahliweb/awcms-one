@@ -14,6 +14,9 @@
  *     twice yields exactly one entitlement row per (order, product), never
  *     two (`applyConsumerEffectOnce` guarding the handler, `sql/936`'s
  *     unique index guarding the INSERT itself);
+ *   - that consumer grants access when it connects as `awcms_worker`, the role
+ *     `domain-events:dispatch` runs as, which may add an entitlement and not
+ *     change one (Issue #683);
  *   - `verifyEntitlement` returns the active row for an entitled pair and
  *     `null` otherwise, and reflects a revoke on the very next call (no
  *     cache);
@@ -42,12 +45,15 @@ import {
 import { listDomainEventConsumers } from "../../src/modules/domain-event-runtime/infrastructure/consumer-registry";
 import type { DomainEventForHandler } from "../../src/modules/domain-event-runtime/domain/consumer-types";
 import {
+  assertRejected,
   getAdminSql,
   getRuntimeSql,
+  getWorkerRoleSql,
   integrationEnabled,
   resetDatabase,
   setupIntegrationDatabase,
-  teardownIntegrationDatabase
+  teardownIntegrationDatabase,
+  workerRoleActivated
 } from "./harness";
 
 // ADR-0134: commerce declares its consumers in its own descriptor; look it up by name.
@@ -251,6 +257,63 @@ suite(
       );
 
       expect(await countEntitlements(TENANT_A, orderId)).toBe(1);
+    });
+
+    test("the consumer grants access as awcms_worker, which cannot change an entitlement (Issue #683)", async () => {
+      expect(workerRoleActivated).toBe(true);
+      const customerId = await seedCustomer(TENANT_A, "0812-0000-0009");
+      const productId = await seedProduct(TENANT_A, "SKU-W");
+      const orderId = await seedPaidOrder(TENANT_A, customerId, [productId]);
+      const event = fakeOrderPaidEvent(orderId, crypto.randomUUID());
+      const ctx = { tenantId: TENANT_A, correlationId: "test-correlation" };
+
+      await withTenantOrThrow(getWorkerRoleSql(), TENANT_A, (tx) =>
+        orderPaidEntitlementGrantorConsumer.handler(tx, event, ctx)
+      );
+
+      expect(await countEntitlements(TENANT_A, orderId)).toBe(1);
+      // A plain transaction: the tenant helper counts a refusal as an outage.
+      const refusal = await assertRejected(
+        getWorkerRoleSql().begin(async (tx) => {
+          await tx`SELECT set_config('app.current_tenant_id', ${TENANT_A}, true)`;
+          await tx`UPDATE awcms_commerce_entitlements SET status = 'revoked'`;
+        }),
+        "awcms_worker revoked an entitlement"
+      );
+      expect(String(refusal)).toContain(
+        "permission denied for table awcms_commerce_entitlements"
+      );
+    });
+
+    test("a late delivery still grants access, unless the order was canceled (Issue #683)", async () => {
+      const customerId = await seedCustomer(TENANT_A, "0812-0000-0010");
+      const productId = await seedProduct(TENANT_A, "SKU-L");
+      const granted: Record<string, number> = {};
+
+      for (const status of [
+        "processing",
+        "shipped",
+        "completed",
+        "cancelled"
+      ]) {
+        const orderId = await seedPaidOrder(TENANT_A, customerId, [productId]);
+        await inTenant(
+          TENANT_A,
+          (tx) =>
+            tx`UPDATE awcms_commerce_orders SET status = ${status} WHERE id = ${orderId}`
+        );
+        await inTenant(TENANT_A, (tx) =>
+          grantEntitlementsForPaidOrder(tx, TENANT_A, orderId)
+        );
+        granted[status] = await countEntitlements(TENANT_A, orderId);
+      }
+
+      expect(granted).toEqual({
+        processing: 1,
+        shipped: 1,
+        completed: 1,
+        cancelled: 0
+      });
     });
 
     test("verifyEntitlement is null for an unentitled pair, and revokeEntitlementByAdmin is reflected on the very next call (no cache)", async () => {

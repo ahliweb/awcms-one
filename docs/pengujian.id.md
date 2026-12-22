@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:328bd43683cb206f912d2a31897f3f8872567da87bc618a8098138d2432b5e6a -->
+<!-- i18n-source-hash: sha256:e019cfa09f28aecfd2c693b70f9a3b6b20d767a4be8a06c601682d3a114ecbe6 -->
 
 # Pengujian
 
@@ -209,6 +209,8 @@ Setiap issue di epic commerce admin v2 mengirim satu berkas `apps/cms/tests/*.te
 **Peran worker dan kolom kredensial commerce (isu #681).** `apps/cms/tests/integration/commerce-worker-credential-columns.integration.test.ts` (PostgreSQL sungguhan) membuktikan `sql/1073` di kedua arah: `awcms_worker` ditolak dengan `42501` saat membaca atau menyaring salah satu dari lima kolom hash atau memilih satu baris utuh dari tabelnya, dan purge autentikasi pelanggan, mesin retensi beserta dry run-nya, serta aliran laporan nilai tersimpan tetap berjalan sebagai peran itu. Suite keduanya menjalankan dua pemeriksaan `security:readiness` yang gagal sebelum migrasi itu. `apps/cms/tests/commerce-worker-credential-columns.test.ts` tidak butuh basis data: berkas itu menjaga agar daftar kolom pada migrasi sama dengan yang dikunci gerbang readiness.
 
 **Peran web dan hibah commerce (isu #685).** `apps/cms/tests/integration/commerce-app-role-grants.integration.test.ts` (PostgreSQL sungguhan) menjalankan dua pemeriksaan `security:readiness` lain yang gagal pada skema ini: matriks hibah `awcms_app` dan pemeriksaan view. Suite ini membuktikan bahwa `awcms_app` membaca keenam view sumber laporan dan ditolak dengan `42501` saat menulis lewat salah satunya, dan bahwa `UPDATE` tingkat kolom pada tabel sempit harus sama dengan deklarasinya: kolom yang tidak dideklarasikan, kolom lebih, dan kolom kurang masing-masing gagal, begitu juga `UPDATE` tingkat tabel.
+
+**Peran worker dan titik masuk commerce (isu #683).** `apps/cms/tests/commerce-worker-privileges.test.ts` tidak butuh basis data. Uji ini menelusuri setiap job terjadwal `commerce:*` dan setiap consumer event commerce lewat kodenya (`apps/cms/tests/support/worker-privilege-scan.ts`), lalu membandingkan setiap hak tabel yang dibutuhkan SQL-nya dengan hibah `awcms_worker` yang dikunci gerbang readiness. Penelusuran itu juga melaporkan cabang yang tidak pernah dilewati sebuah titik masuk, sehingga uji ini menyimpan dua daftar yang sudah ditinjau: cabang tersebut, masing-masing dengan alasannya, dan celah yang sudah diketahui, masing-masing dengan isunya. Temuan baru membuatnya gagal, begitu juga entri yang tidak berlaku lagi. `apps/cms/tests/integration/commerce-entitlement-directory.integration.test.ts` (PostgreSQL sungguhan) menjalankan consumer pesanan dibayar sebagai `awcms_worker` dan membuktikan bahwa peran ini tidak bisa mengubah hak akses sesudahnya.
 
 ## 4. CI lokal (`tools/ci/`, issue #225, ADR-0021)
 
