@@ -1,0 +1,121 @@
+🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
+
+<!-- i18n-source-hash: sha256:83602fa0168a21889a57ce16d67ad860e7d0fbdcbab24d37f5934499b7bf2840 -->
+
+# ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
+
+- **Status:** Diterima
+- **Tanggal:** 22 Desember 2026
+- **Pengambil keputusan:** ahliweb. Pemilik membuat empat pilihan lewat dialog pilihan baku pada 22 Desember 2026, semuanya tercatat di issue #394: penghapusan dikerjakan sekarang untuk v0.24.0 (D1), kedua tabel dan kolom mode dihapus di v0.24.0 (D6), deployment yang tidak pernah memakai jalur itu boleh menunjukkan hal tersebut sebagai pengganti `mode: upstream` (D8), dan celah Meta dicatat, tidak ditutup (D9). D2 sampai D5, D7 dan D10 adalah desain yang mengikuti pilihan itu.
+- **Terkait:** issue [#394](https://github.com/ahliweb/awcms-one/issues/394) (penghapusannya, fase 4); [ADR-0047](0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md) (router mode dan cutover terjaga yang diakhiri ADR ini, serta celah yang tetap berlaku); [ADR-0054](0054-the-adr-0133-whatsapp-legacy-path-backstop-moves-to-v0-22-0.md) (D2 lima kondisi akhir, D4 buktinya, D5 yang dikerjakan produk turunan); [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) (tanggalnya: v0.24.0 dan v0.25.0); ADR-0133 upstream bagian 6 di `apps/cms/docs/adr/`; [ADR-0024](0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (produk turunan memiliki tenant dan runtime-nya sendiri); [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) D5 (outbox milik commerce yang dihapus ADR ini untuk WhatsApp); issue [#675](https://github.com/ahliweb/awcms-one/issues/675) (identitas template penyedia Meta); issue [#676](https://github.com/ahliweb/awcms-one/issues/676) (rute alias dihapus di v0.25.0)
+
+## Konteks
+
+ADR-0133 `awcms` upstream bagian 6 menyatakan bahwa begitu kelima kondisi akhirnya terpenuhi, adapter kompatibilitas WhatsApp commerce dan jalur legacy "dihapus, bukan dibiarkan dorman". [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) D1 menetapkan rilis penghapusan paling lambat v0.24.0, dan alias serta penghapusan tabel paling lambat v0.25.0.
+
+Issue #394 dibuat dengan kalimat "jangan dimulai sampai setiap kondisi terpenuhi". Kalimat itu tidak mungkin dipenuhi: kondisi 4 dan 5 serta separuh kondisi 1 adalah hasil penghapusan itu sendiri, sedangkan kondisi 2 dan 3 adalah fakta tentang tenant yang dimiliki produk turunan ([ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) D4). Pekerjaan ini tidak dimulai melewati dua batas akhir. Pada 22 Desember 2026 pemilik memutuskan penghapusan dikerjakan sekarang, dan yang menunggu bukti adalah rilisnya, bukan pekerjaannya.
+
+Enam fakta dari pohon kode pada tanggal itu membentuk desainnya. Masing-masing dibaca dari kode, bukan dari laporan.
+
+1. **Flip tidak bisa dijalankan bila WhatsApp tidak pernah dipakai.** Flip ke `upstream` ditolak kecuali kanal upstream sudah dikonfigurasi: flag menyala, modul `whatsapp_delivery` aktif untuk tenant itu, kunci hash penerima terbaca dan penyedia sudah diisi. `--force` hanya melewati penghalang drain pada rollback ke `legacy`. Deployment yang tidak pernah mengirim pesan WhatsApp commerce dan tidak punya kanal upstream tidak bisa menghasilkan `mode: upstream`.
+2. **Job purge tidak bisa dipercepat, dan melewati tenant yang tidak aktif.** `commerce:whatsapp:purge` tidak punya opsi retensi. Job itu menghapus percobaan kirim yang lebih tua dari 30 hari dan pesan terminal (`sent`, `failed`) yang pembaruan terakhirnya lebih tua dari 90 hari dan tidak lagi punya percobaan kirim, dan hanya mendatangi tenant berstatus `active`. Setelah pesan legacy terakhir sebuah tenant, tabel masih menyimpan barisnya sampai 90 hari, dan job itu tidak pernah menghapus baris milik tenant yang sudah tidak aktif.
+3. **Perintah bukti ikut dihapus bersama jalurnya.** `commerce:whatsapp:cutover --status` adalah catatan yang diminta ADR-0054 D4. Perintah itu ada sejak v0.17.0 dan hilang di v0.24.0, jadi bukti harus diambil di rilis v0.23.x, sebelum naik versi.
+4. **Flag storefront mengabaikan mode.** `whatsappOtpEnabled` di pengaturan toko publik, yang dibaca halaman masuk dan daftar saat build, dihitung hanya dari lingkungan penyedia legacy. Tenant bermode `upstream` yang deployment-nya sudah mengosongkan variabel legacy kehilangan pilihan WhatsApp di build storefront berikutnya, walaupun server tetap akan mengirim.
+5. **Meta hanya berjalan di jalur legacy.** Dengan `WHATSAPP_PROVIDER=meta` setiap pesan commerce di jalur upstream gagal secara terminal, karena keempat template `commerce.*` tidak membawa identitas template penyedia (celah yang sudah dikenal di ADR-0047; cutover memberi peringatan `META_PROVIDER_TEMPLATE_MISSING`). Jalur legacy bisa mengirim OTP pelanggan lewat Meta. Upstream v11.0.0 tidak mengubah hal ini.
+6. **Satu dari empat pemanggil tidak ada.** Kondisi 1 menyebut OTP pelanggan, pesanan dibayar, kampanye dan pengiriman dokumen. Template `commerce.order_paid` terdaftar dan tidak ada yang mengirimnya. Pengirim yang ada berjumlah tiga.
+
+## Keputusan
+
+**D1 — Penghapusan dikerjakan sekarang dan dirilis di v0.24.0; yang menunggu bukti adalah rilisnya, bukan pekerjaannya** (keputusan pemilik). Perintah di issue #394 untuk menunggu setiap kondisi diganti dengan urutan ini:
+
+1. Pull request penghapusan dibuka sebagai draf dan membawa bukti kondisi 1, 4 dan 5, yang merupakan hasilnya sendiri.
+2. Pull request itu di-merge ketika juga membawa bukti kondisi 2 dan 3 dalam bentuk yang diterima D8. Produk turunan yang dikenal dan belum memberi pernyataan pada saat itu disebut di pull request sebagai **tidak tercakup**, seperti yang sudah diatur ADR-0054 D4.
+3. v0.24.0 diberi tag setelah merge itu, tidak pernah sebelumnya.
+
+Sampai saat itu hanya rilis patch yang dibuat. Rilis minor tanpa penghapusan akan menjadi v0.24.0 dan melewati batas akhir, dan ADR-0054 D6 menjawab kelalaian itu dengan ADR penundaan ketiga sebelum tag. Perubahan yang butuh bump `minor` boleh di-merge dan menunggu v0.24.0.
+
+**D2 — Apa yang dihapus, dan apa yang tetap.** Dihapus dalam satu perubahan:
+
+- outbox legacy: penulis, dispatcher, purge dan direktori pesannya, serta tiga pengirim legacy (Fonnte, Meta Cloud dan `log`) dengan port, resolver dan konfigurasinya;
+- dua job terjadwal `commerce:whatsapp:dispatch` dan `commerce:whatsapp:purge`, dengan barisnya di berkas job hasil generator;
+- layar admin `/admin/commerce-whatsapp` dan entri sidebarnya. `/admin/whatsapp` milik upstream adalah layar untuk satu antrean yang tersisa; path admin tidak mendapat alias, karena kondisi 4 hanya memintanya untuk path API;
+- mode: router, pembaca mode, flip terjaga, perintah `commerce:whatsapp:cutover`, dan dua kolom yang menyimpan mode (D6);
+- sepuluh variabel lingkungan yang hanya dibaca jalur legacy: `COMMERCE_WHATSAPP_ENABLED`, `COMMERCE_WHATSAPP_PROVIDER`, `COMMERCE_WHATSAPP_SEND_TIMEOUT_MS`, `COMMERCE_WHATSAPP_SEND_MAX_RETRIES`, `COMMERCE_FONNTE_TOKEN`, `COMMERCE_FONNTE_API_BASE_URL`, `COMMERCE_META_WA_TOKEN`, `COMMERCE_META_WA_PHONE_NUMBER_ID`, `COMMERCE_META_WA_OTP_TEMPLATE` dan `COMMERCE_META_WA_API_BASE_URL`;
+- setiap baris registri yang menyebut jalur legacy: deskriptor siklus hidup data dan data subjek untuk kedua tabel, grant worker di matriks kesiapan, entri register penyedia untuk pengirim legacy Meta dan Fonnte, dan entri rahasia berlingkup job.
+
+Tetap: keempat template `commerce.*` dan pendaftarannya ke `whatsapp_delivery`; kode enqueue dan status upstream; adapter kanal OTP, kini dengan satu jalur; kolom `phone_normalized` di `awcms_commerce_customer_otps`, yang ditambahkan oleh migrasi yang sama dengan pembuat outbox. Migrasi yang sudah diterapkan `sql/925`, `sql/965`, `sql/1013`, `sql/1027` dan `sql/1028` tidak disunting.
+
+**D3 — Satu antrean dan satu pintu masuk.** Setiap pengirim commerce memasukkan pesan lewat port upstream melalui satu fungsi commerce, dan tidak ada berkas commerce yang menyebut tabel atau penyedia WhatsApp miliknya sendiri. `apps/cms/tests/commerce-whatsapp-upstream-boundary.test.ts` tetap menahan ketiga pengirim (OTP pelanggan, kampanye, pengiriman dokumen) pada fungsi itu, dan allowlist berkas legacy-nya kosong, yaitu separuh kondisi 1 yang hanya bisa dipenuhi oleh penghapusan. Template `commerce.order_paid` tetap terdaftar; pengirim yang kelak ditulis untuknya memanggil fungsi yang sama. Tidak ada yang ditinggalkan sebagai penerus kosong: router dengan satu cabang adalah adapter dorman yang dilarang kondisi akhir upstream.
+
+**D4 — Ketersediaan berasal dari kanal upstream, per tenant.** "WhatsApp tersedia untuk tenant ini" berarti empat fakta yang dulu disyaratkan flip dari targetnya: `WHATSAPP_ENABLED` menyala, modul `whatsapp_delivery` aktif untuk tenant itu, kunci hash penerima terbaca, dan `WHATSAPP_PROVIDER` menyebut penyedia yang dikenal. Penyedia `log` hanya dihitung di luar produksi, aturan yang sudah diterapkan flag legacy, sehingga storefront produksi tidak pernah menawarkan kanal yang hanya menulis satu baris log. Dua tempat memakai satu jawaban ini:
+
+- permintaan OTP, yang tetap menjawab `409 CHANNEL_UNAVAILABLE` sebelum menerbitkan baris OTP bila tidak ada yang akan mengirimnya;
+- `whatsappOtpEnabled` di pengaturan toko publik, yang nama dan tipenya tetap. Ini memperbaiki fakta konteks nomor 4. Storefront dibangun ulang untuk mengambil nilai yang berubah, seperti sebelumnya.
+
+Flip memeriksa fakta ini satu kali, ketika sebuah tenant berpindah. Tanpa flip, fakta itu diperiksa di tempat yang membutuhkannya, pada setiap permintaan.
+
+**D5 — Tiga operasi API tetap menjawab selama satu rilis minor lagi, lalu dihapus** (kondisi 4; ADR-0054 D4: "dihapus di rilis minor berikutnya, tidak pernah di rilis yang sama").
+
+- `GET /api/v1/commerce/whatsapp/messages` menjawab `308` dengan `Location: /api/v1/whatsapp/diagnostics`, yaitu tampilan upstream untuk satu antrean itu. Query string tidak diteruskan: tampilan upstream tidak dihalamankan dengan kursor dan punya filternya sendiri. Jawabannya berupa redirect, bukan handler kedua di path lama, karena tampilan upstream mencakup pesan setiap modul di bawah izinnya sendiri (`whatsapp_delivery.messages.read`), dan menyajikannya di bawah `commerce.whatsapp.read` akan memperluas apa yang diberikan izin itu.
+- `GET` dan `POST /api/v1/commerce/whatsapp/mode` menjawab `410 Gone` dengan kode galat `WHATSAPP_MODE_REMOVED`. Upstream tidak punya mode untuk dituju. Nilai tetap "mode: upstream" dalam bentuk respons lama akan harus mengarang angka antrean yang diwajibkan bentuk itu.
+- Ketiganya mempertahankan penjaganya, sehingga pemanggil yang sebelumnya bisa mencapainya mendapat jawaban baru dan tidak ada pemanggil lain yang bisa. Ketiganya ditandai `deprecated` di dokumen OpenAPI dengan respons baru yang dideklarasikan.
+- v0.25.0 menghapus ketiga operasi itu dan tiga kunci izin yang hanya ditegakkan olehnya (`commerce.whatsapp.read`, `commerce.whatsapp_mode.read`, `commerce.whatsapp_mode.manage`). Issue #676 melacaknya.
+
+**D6 — Satu migrasi menghapus kedua tabel dan kolom mode, dan menolak berjalan kecuali kedua tabel kosong** (keputusan pemilik: di v0.24.0, bukan v0.25.0). Migrasinya adalah `sql/1072`. Urutannya:
+
+1. **Penjaga.** Migrasi menghitung setiap baris `awcms_commerce_whatsapp_messages` dan `awcms_commerce_whatsapp_delivery_attempts`, untuk setiap tenant. Bila salah satunya berisi baris, migrasi melempar galat dan runner membatalkan seluruh berkas. Pesannya memberi jumlah baris per status dan menyebut ADR ini. Pesan itu tidak pernah mencetak nomor telepon atau isi pesan.
+2. **Hitungan harus melihat setiap tenant, siapa pun peran yang menjalankannya.** Kedua tabel berada di bawah `FORCE ROW LEVEL SECURITY`. Migrasi mencabut `FORCE` pada kedua tabel di dalam transaksinya sendiri, pola yang dipakai `sql/103` dan `sql/244` untuk pekerjaan lintas tenant, sehingga peran pemilik membaca semua baris. Peran yang bukan pemilik tabel dan tidak melewati row-level security gagal pada pernyataan itu, dan tidak ada yang dihapus. Hitungan nol yang diam-diam di bawah kebijakan tenant adalah kegagalan yang dicegah langkah ini.
+3. **Penghapusan.** Tabel percobaan kirim, lalu tabel pesan (indeks, kebijakan dan grant ikut terhapus), lalu `whatsapp_mode` dan `whatsapp_mode_changed_at` dari `awcms_commerce_store_settings`. Setiap pernyataan idempoten, seperti `sql/099` milik upstream, sehingga run kedua tidak mengubah apa pun.
+
+Penjaga ini lebih ketat daripada kondisi 2 dan 3 bila dibaca harfiah. Kondisi 3 terpenuhi ketika jendela retensi sudah lewat, baik job sudah berjalan maupun belum; penjaga juga menolak baris yang sekadar sudah lewat retensi. Itu disengaja. Deployment yang masih menyimpan baris mengetahui sesuatu yang tidak diketahui migrasi ini, dan ia dihentikan, bukan dibersihkan diam-diam. Migrasi ini tidak menghapus baris apa pun dalam keadaan apa pun.
+
+**Ini adalah keputusan kelas-pemulihan** (kondisi 5). Tidak ada migrasi `down`. Cadangan pra-migrasi yang diambil skrip deploy adalah jalur pemulihannya, dan tabel yang dikembalikannya kosong karena penjaga. Yang dibutuhkan untuk kembali ke v0.23.x adalah skema lama: kode v0.23.x membaca kolom mode dan kedua tabel, jadi setelah migrasi ini rollback aplikasi berarti memulihkan cadangan itu, yang kehilangan setiap penulisan sesudahnya. Skrip deploy memang sudah menolak me-rollback aplikasi sendiri begitu sebuah migrasi diterapkan pada percobaan yang sama.
+
+**D7 — Dua penghenti mekanis berdiri di depan naik versi.** ADR-0061 D5 tidak menambah gerbang pada nomor versi, dan ADR ini juga tidak. Kedua penghenti ini memeriksa fakta deployment itu sendiri, yaitu hal yang dibicarakan kondisi 2 dan 3:
+
+- **Penjaga migrasi di D6**, pada basis data: naik versi tidak bisa menghapus tabel yang masih berisi baris legacy.
+- **Preflight deploy**, pada lingkungan, sebelum cadangan dan migrasi: `commerce:deploy:preflight` gagal ketika `COMMERCE_WHATSAPP_ENABLED` bernilai `true` dan `WHATSAPP_ENABLED` tidak, karena deployment itu mengharapkan WhatsApp sementara satu-satunya kanal yang tersisa mati. Ketika variabel yang sudah dihapus masih terisi dan tidak ada yang akan rusak, pemeriksaan lolos dan menyebut variabel yang harus dihapus, hanya namanya. Pemeriksaan lamanya atas penyedia legacy diganti dengan pemeriksaan yang sama atas kanal upstream.
+
+Tidak satu pun dari keduanya melihat deployment yang jalur legacy-nya menyala tetapi menganggur cukup lama sampai purge mengosongkan tabel, dengan flag yang kemudian dihapus dengan tangan. Kasus itulah yang ditangani pernyataan di D8.
+
+**D8 — Apa yang diserahkan produk turunan, dan dalam bentuk apa** (bentuk (b) adalah keputusan pemilik). Pekerjaannya milik produk itu sendiri, di repositori dan issue-nya sendiri (ADR-0024). Bukti diambil di v0.23.x.
+
+- **(a) Produk memakai jalur legacy.** Produk mem-flip setiap tenant seperti dijelaskan ADR-0054 D5, lalu membiarkan purge terjadwal berjalan sampai kedua tabel kosong. Pernyataannya berisi pemilik, tanggal dan, untuk setiap tenant, catatan `--status` dengan `mode: upstream` dan `queues.legacy.nonTerminal: 0`, ditambah run purge yang mengosongkan tabel. Baris yang tidak bisa dijangkau job (tenant yang sudah tidak aktif, baris yang tertahan non-terminal) adalah keputusan produk itu atas datanya sendiri; migrasi template ini tidak memutuskannya untuk mereka.
+- **(b) Produk tidak pernah memakai jalur legacy.** Flip tidak bisa dijalankan di sana (fakta konteks nomor 1). Pernyataannya berisi pemilik, tanggal dan, untuk setiap tenant, catatan `--status` dengan `channel.legacyEnabled: false` dan tanpa baris di antrean legacy (`queues.legacy.countsByStatus` kosong). Ini membaca kondisi 2 menurut tujuannya, yaitu tidak ada tenant yang masih bergantung pada antrean legacy. Teks upstream tidak disunting; bila upstream membaca kondisinya sendiri secara berbeda, paragraf ini ditinjau ulang.
+- **(c) Produk belum mengadopsi v0.24.0.** Produk disebut di pull request sebagai tidak tercakup. Produk mem-flip sebelum mengadopsi rilis itu, atau tetap di rilis terakhir yang membawa jalur itu (ADR-0054 D5).
+- **Deployment referensi** memberikan `--status`-nya sendiri, dari operator repositori ini.
+
+Produk di rilis yang lebih tua dari v0.17.0 tidak punya perintah `--status`. Produk itu dapat menyatakan dua fakta yang sama dari (b) berdasarkan lingkungannya (hanya nama variabel) dan hitungan baris kedua tabel. Cukup atau tidaknya sebuah pernyataan diputuskan pemilik ketika pull request di-merge; agent tidak mencatat pernyataan yang tidak diterima pemilik.
+
+**D9 — Meta adalah celah yang dicatat, bukan penghalang penghapusan** (keputusan pemilik). Deployment yang mengirim WhatsApp commerce lewat Meta Cloud API tidak tercakup penghapusan ini: deployment itu tetap di v0.23.x sampai issue #675 memberi template `commerce.*` identitas template penyedia. Celah lain yang sudah dikenal di ADR-0047 tidak berubah dan tidak ditutup di sini: persetujuan pemasaran tidak dijembatani ke penyimpanan persetujuan upstream, sehingga kampanye melewati penerima yang tidak punya persetujuan upstream yang diberikan; variabel hanya satu baris dan dibatasi 1.000 karakter; batas lajunya adalah milik antrean upstream.
+
+**D10 — Rilisnya.** Changeset penghapusan ini `bump: minor`. Perubahan ini memutus kontrak publik (tiga perintah, tiga jawaban API, sepuluh variabel, dua tabel), yang oleh aturan changeset disebut `major`; di `0.x` sebuah pemutusan dirilis dalam rilis minor, seperti penghapusan dataset BPS di v0.22.0, dan ADR-0061 D1 menamai rilis ini v0.24.0. Naik ke `1.0.0` adalah keputusan yang belum dibuat siapa pun. Entri changelog v0.24.0:
+
+- mengumumkan masa alias di D5 dan akhirnya di v0.25.0;
+- memberi langkah sebelum naik versi: ambil bukti di v0.23.x, kosongkan kedua tabel, hapus sepuluh variabel dari lingkungan CMS dan jobs, dan pasang crontab baru, yang tidak lagi memuat kedua job;
+- menyebut deployment mana yang tidak tercakup (D8 (c), D9) dan bahwa mereka tetap di v0.23.x;
+- menyebut bahwa storefront dibangun ulang setelah naik versi bila `whatsappOtpEnabled` berubah.
+
+Sampai sebuah deployment naik versi, tenant bermode `upstream` membiarkan variabel legacy-nya terisi, atau build storefront berikutnya menyembunyikan pilihan WhatsApp (fakta konteks nomor 4). Issue #394 memuat catatan itu untuk operator di v0.23.x.
+
+## Konsekuensi
+
+- Outbox WhatsApp kedua keluar dari pohon kode: satu antrean, satu dispatcher, satu job retensi, satu layar admin, satu set kredensial penyedia. Allowlist uji batas kosong.
+- Naik versi tidak menghapus baris legacy apa pun: migrasi menghapus kedua tabel hanya ketika keduanya tidak berisi apa-apa.
+- Naik versi tidak seketika bagi deployment yang memakai jalur itu. Setelah pesan legacy terakhirnya, deployment menunggu sampai 90 hari untuk purge, kecuali pemiliknya memutuskan lain atas datanya sendiri. Ini kondisi 3 yang bekerja sebagaimana tertulis, kini ditegakkan migrasi, bukan diingat.
+- Antara migrasi dan mulainya container baru, kode v0.23.x berjalan di atas skema baru: enqueue WhatsApp, reset pengaturan toko dan kedua job legacy gagal selama jendela itu. Skrip deploy menjalankan kedua langkah berurutan langsung, yang membuat jendelanya pendek; operator menaikkan versi pada jam sepi.
+- Crontab host dipasang dengan tangan. Crontab lama terus memanggil dua perintah yang sudah tidak ada; keduanya gagal dengan jelas sampai berkas baru dipasang.
+- Me-rollback aplikasi ke v0.23.x setelah migrasi membutuhkan cadangan pra-migrasi. Tidak ada jalur yang didukung yang mempertahankan penulisan sesudahnya.
+- Rilis minor menunggu pernyataan. Sampai penghapusan di-merge, hanya rilis patch yang dibuat; perubahan yang butuh bump minor boleh di-merge dan menunggu.
+- Deployment Meta tidak punya jalur naik versi sampai issue #675 selesai.
+- Perintah bukti hilang setelah naik versi. Deployment yang naik versi tanpa mengambil catatannya tidak bisa mengambilnya kemudian; penjaga migrasi tetap membuktikan bahwa tabelnya kosong.
+- ADR-0047, ADR-0054, ADR-0061 dan ADR-0017 mendapat catatan yang menunjuk ke sini. Teksnya dipertahankan sebagaimana diputuskan. ADR-0133 upstream tidak disunting.
+
+## Alternatif yang ditolak
+
+- **Penundaan ketiga** (ADR-0054 D6). Pemilik memilih penghapusan. Tanggal ketiga juga akan harus menjawab apakah template masih membawa jalur itu.
+- **Mempertahankan tabel kosong dan kolom mode sampai v0.25.0.** Ini membuat rollback aplikasi tetap mungkin selama satu rilis lagi, tetapi deskriptor siklus hidup dan job purge harus ikut bertahan, dan kondisi 1 baru terpenuhi di v0.25.0. Pemilik memilih satu rilis.
+- **Membiarkan migrasi melakukan purge.** Menghapus baris yang sudah lewat retensi di dalam migrasi akan menghemat satu run job bagi operator, tetapi juga menghapus tanpa catatan audit yang ditulis job itu dan memutuskan bagi sebuah deployment apa arti baris sisanya.
+- **Hanya menolak baris non-terminal.** Ini memenuhi kondisi 2 dan menghapus baris terminal yang masih di dalam jendela retensinya, yang dilarang kondisi 3.
+- **Menyajikan handler upstream di path lama.** Alias sejati akan memperlihatkan pesan WhatsApp setiap modul kepada pemegang izin khusus commerce.
+- **Gerbang pada nomor versi.** Sudah ditolak dua kali (ADR-0054 D7, ADR-0061 D5), dengan alasan yang sama: gerbang itu menyandikan tanggal untuk kedua kalinya. Dua penghenti di D7 menguji fakta, bukan angka.
