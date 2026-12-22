@@ -41,10 +41,12 @@ import {
   CUSTOMER_PUSH_HOURLY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_HOUR_MS,
   CUSTOMER_PUSH_DAY_MS,
-  CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_LOCALES,
   CUSTOMER_PUSH_TARGET_PATHS,
+  isCurrentConsentText,
   isTransactionalPurpose,
   type CustomerPushErrorCode,
+  type CustomerPushLocale,
   type CustomerPushPurpose,
   type CustomerPushStatusReason
 } from "./customer-push";
@@ -250,7 +252,8 @@ export function asEventUuid(value: unknown): string | null {
 // The generic text catalogue (ADR-0048 section 6.5)
 // ---------------------------------------------------------------------------
 
-export type CustomerPushLocale = "en" | "id";
+/** Declared in `customer-push.ts` (the one closed list); re-exported for this module's callers. */
+export type { CustomerPushLocale };
 
 type CatalogueText = { title: string; body: string };
 
@@ -320,7 +323,7 @@ export function isCatalogueText(
 ): boolean {
   if (!isTransactionalPurpose(purpose)) return false;
 
-  return (["en", "id"] as const).some((locale) => {
+  return CUSTOMER_PUSH_LOCALES.some((locale) => {
     const text = CUSTOMER_PUSH_TEXT_CATALOGUE[purpose][locale];
     return text.title === title && text.body === body;
   });
@@ -425,7 +428,12 @@ export type SendEligibilityFacts = {
   /** The customer row bound to the account; `null` when absent. */
   customerStatus: string | null;
   /** The account's preference for the MESSAGE's purpose; `null` when never set. */
-  preference: { enabled: boolean; consentTextVersion: string } | null;
+  preference: {
+    enabled: boolean;
+    consentTextVersion: string;
+    /** As stored: a value outside the closed list is not a valid consent. */
+    consentTextLocale: string;
+  } | null;
   /** Normalised hostnames of the tenant's active, non-deleted domains. */
   domainHostnames: ReadonlySet<string>;
   /** The CMS/admin origin (`APP_URL`), or `null` when unset or unparseable. */
@@ -528,11 +536,15 @@ export function evaluateSendEligibility(
     });
   }
 
-  // Opt-in: the purpose is explicitly on, under the CURRENT consent wording (T13).
+  // Opt-in: the purpose is explicitly on, under the CURRENT consent wording of
+  // the language it was granted in (T13, ADR-0064 D6).
   if (
     !facts.preference ||
     !facts.preference.enabled ||
-    facts.preference.consentTextVersion !== CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+    !isCurrentConsentText(
+      facts.preference.consentTextLocale,
+      facts.preference.consentTextVersion
+    )
   ) {
     return CANCEL("consent_withdrawn");
   }

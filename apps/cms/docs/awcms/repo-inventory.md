@@ -8,7 +8,7 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 437   |
+| Migrations                          | 438   |
 | `awcms_*` tables                    | 385   |
 | Tables with `FORCE` RLS             | 364   |
 | RLS-free tables (global, by design) | 21    |
@@ -503,6 +503,7 @@
 | 435 | `sql/1068_awcms_commerce_customer_subject_permissions.sql`                  |
 | 436 | `sql/1069_awcms_commerce_crm_lead_links.sql`                                |
 | 437 | `sql/1070_awcms_commerce_crm_lead_link_permissions.sql`                     |
+| 438 | `sql/1071_awcms_commerce_push_preferences_consent_locale.sql`               |
 
 ### Tables & Row-Level Security
 

@@ -162,14 +162,68 @@ export const CUSTOMER_PUSH_RATE_LIMITS = {
 } as const;
 
 /**
- * The version of the consent wording the storefront shows (ADR-0048 Q8): a
- * versioned DRAFT (Indonesian first, then English); counsel's review of the
- * wording is a production-activation gate of the `customerPush` flag (D8), not a
- * gate for building. The server hands the current version to the page in the
- * capability answer and records the version a customer granted under; a request
- * naming any other version is refused (the page was stale).
+ * The languages customer push has text in: the one closed list, for the consent
+ * wording a customer is shown and for the notification catalogue. Mirrors the
+ * CHECK on `consent_text_locale` (sql/1071).
+ */
+export const CUSTOMER_PUSH_LOCALES = ["id", "en"] as const;
+
+export type CustomerPushLocale = (typeof CUSTOMER_PUSH_LOCALES)[number];
+
+export function isCustomerPushLocale(
+  value: unknown
+): value is CustomerPushLocale {
+  return (
+    typeof value === "string" &&
+    (CUSTOMER_PUSH_LOCALES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * The language of a request that names none (ADR-0064 D6, D7): a storefront
+ * build made before the language was recorded showed the Indonesian wording.
+ */
+export const CUSTOMER_PUSH_DEFAULT_CONSENT_LOCALE: CustomerPushLocale = "id";
+
+/**
+ * The version of the INDONESIAN consent wording (ADR-0048 Q8): a versioned
+ * DRAFT; counsel's review of the wording, in each language a deployment builds,
+ * is a production-activation gate of the `customerPush` flag (D8), not a gate
+ * for building. The other languages are in
+ * {@link CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS}.
  */
 export const CUSTOMER_PUSH_CONSENT_TEXT_VERSION = "draft-2026-10";
+
+/**
+ * The current consent wording version of each language (ADR-0064 D6). A
+ * correction to one language changes only its own version, so it does not end the
+ * grants made under the other. The server hands these to the page in the
+ * capability answer and records the language and version a customer granted
+ * under; a request naming a version that is not the current one of its stated
+ * language is refused (the page was stale).
+ */
+export const CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS: Readonly<
+  Record<CustomerPushLocale, string>
+> = {
+  id: CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  en: "draft-2026-12"
+};
+
+/**
+ * Whether a consent recorded as `(locale, version)` is under the CURRENT wording
+ * of its own language. The one comparison the validators, the enqueue consumer
+ * and the send-time gate share. A language this code does not know is not a valid
+ * consent (fail closed).
+ */
+export function isCurrentConsentText(
+  locale: unknown,
+  version: string
+): boolean {
+  return (
+    isCustomerPushLocale(locale) &&
+    version === CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS[locale]
+  );
+}
 
 const CONSENT_VERSION_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
 
@@ -263,7 +317,7 @@ function unknownKeys(
 export type RegisterBodyShape = {
   endpoint: string;
   keys: { p256dh: string; auth: string };
-  consent: { purposes: unknown[]; textVersion: string };
+  consent: { purposes: unknown[]; textVersion: string; textLocale?: string };
 };
 
 export type ShapeResult<T> =
@@ -324,7 +378,11 @@ export function parseRegisterBodyShape(
     errors.push({ field: "consent", message: "consent must be an object." });
   } else {
     errors.push(
-      ...unknownKeys(consent, ["purposes", "textVersion"], "consent")
+      ...unknownKeys(
+        consent,
+        ["purposes", "textVersion", "textLocale"],
+        "consent"
+      )
     );
     if (!Array.isArray(consent.purposes)) {
       errors.push({
@@ -338,6 +396,12 @@ export function parseRegisterBodyShape(
         message: "consent.textVersion must be a string."
       });
     }
+    if (
+      consent.textLocale !== undefined &&
+      typeof consent.textLocale !== "string"
+    ) {
+      errors.push(unsupportedLocale("consent.textLocale"));
+    }
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -346,6 +410,7 @@ export function parseRegisterBodyShape(
   const typedConsent = consent as {
     purposes: unknown[];
     textVersion: string;
+    textLocale?: string;
   };
 
   return {
@@ -361,16 +426,19 @@ export function parseRegisterBodyShape(
 export type ValidatedConsent = {
   purposes: CustomerPushPurpose[];
   textVersion: string;
+  textLocale: CustomerPushLocale;
 };
 
 /**
  * Semantic validation of a registration's consent (422 on failure): at least one
  * purpose, each a distinct TRANSACTIONAL purpose (`marketing` is reserved and
- * refused), and the version the server currently publishes.
+ * refused), a supported language (omitted means Indonesian), and the version the
+ * server currently publishes for that language.
  */
 export function validateRegisterConsent(consent: {
   purposes: unknown[];
   textVersion: string;
+  textLocale?: unknown;
 }): ShapeResult<ValidatedConsent> {
   const errors: FieldError[] = [];
   const purposes: CustomerPushPurpose[] = [];
@@ -393,25 +461,45 @@ export function validateRegisterConsent(consent: {
     if (!purposes.includes(purpose)) purposes.push(purpose);
   }
 
-  const versionError = checkConsentVersion(
-    consent.textVersion,
-    "consent.textVersion"
-  );
-  if (versionError) errors.push(versionError);
+  const textLocale = parseConsentLocale(consent.textLocale);
+  if (textLocale === null) {
+    errors.push(unsupportedLocale("consent.textLocale"));
+  } else {
+    const versionError = checkConsentVersion(
+      consent.textVersion,
+      textLocale,
+      "consent.textVersion"
+    );
+    if (versionError) errors.push(versionError);
+  }
 
-  return errors.length > 0
+  return errors.length > 0 || textLocale === null
     ? { ok: false, errors }
-    : { ok: true, value: { purposes, textVersion: consent.textVersion } };
+    : {
+        ok: true,
+        value: { purposes, textVersion: consent.textVersion, textLocale }
+      };
+}
+
+/** The stated consent language, the default when omitted, `null` when not supported. */
+function parseConsentLocale(value: unknown): CustomerPushLocale | null {
+  if (value === undefined) return CUSTOMER_PUSH_DEFAULT_CONSENT_LOCALE;
+  return isCustomerPushLocale(value) ? value : null;
+}
+
+function unsupportedLocale(field: string): FieldError {
+  return { field, message: "textLocale is not supported." };
 }
 
 function checkConsentVersion(
   version: string,
+  locale: CustomerPushLocale,
   field: string
 ): FieldError | null {
   if (!CONSENT_VERSION_PATTERN.test(version)) {
     return { field, message: "textVersion is malformed." };
   }
-  if (version !== CUSTOMER_PUSH_CONSENT_TEXT_VERSION) {
+  if (!isCurrentConsentText(locale, version)) {
     return {
       field,
       message:
@@ -429,14 +517,17 @@ export type PreferenceChange = {
 export type ValidatedPreferences = {
   changes: PreferenceChange[];
   textVersion: string | null;
+  /** The language of the wording shown; Indonesian when the body names none. */
+  textLocale: CustomerPushLocale;
 };
 
 /**
  * `PUT .../push/preferences` body: `{ purposes: { <purpose>: boolean, ... },
- * textVersion? }`. Only the listed purposes change. Turning a purpose ON needs
- * the current `textVersion` (consent is recorded with the wording shown);
- * turning one OFF never does (a withdrawal must always be possible). Unknown
- * keys and the reserved `marketing` purpose are refused.
+ * textVersion?, textLocale? }`. Only the listed purposes change. Turning a
+ * purpose ON needs the current `textVersion` of the stated `textLocale` (omitted
+ * means Indonesian; consent is recorded with the wording shown); turning one OFF
+ * never does (a withdrawal must always be possible). Unknown keys, an unsupported
+ * language and the reserved `marketing` purpose are refused.
  */
 export function parsePreferencesBody(
   body: unknown
@@ -448,7 +539,11 @@ export function parsePreferencesBody(
     };
   }
 
-  const errors = unknownKeys(body, ["purposes", "textVersion"], "");
+  const errors = unknownKeys(
+    body,
+    ["purposes", "textVersion", "textLocale"],
+    ""
+  );
   const purposes = body.purposes;
   const changes: PreferenceChange[] = [];
 
@@ -489,19 +584,26 @@ export function parsePreferencesBody(
     }
   }
 
+  const textLocale = parseConsentLocale(body.textLocale);
+  if (textLocale === null) errors.push(unsupportedLocale("textLocale"));
+
   if (changes.some((change) => change.enabled)) {
     if (textVersion === null) {
       errors.push({
         field: "textVersion",
         message: "textVersion is required when turning a purpose on."
       });
-    } else {
-      const versionError = checkConsentVersion(textVersion, "textVersion");
+    } else if (textLocale !== null) {
+      const versionError = checkConsentVersion(
+        textVersion,
+        textLocale,
+        "textVersion"
+      );
       if (versionError) errors.push(versionError);
     }
   }
 
-  return errors.length > 0
+  return errors.length > 0 || textLocale === null
     ? { ok: false, errors }
-    : { ok: true, value: { changes, textVersion } };
+    : { ok: true, value: { changes, textVersion, textLocale } };
 }

@@ -24929,7 +24929,7 @@ paths:
       tags:
         - Commerce Customer Push
       summary: "Issue #430 (ADR-0048 sections 2.3, 6.1). Set consent per purpose. Only the named purposes change; every change is audited."
-      description: Turning a purpose ON needs the current consent wording version (`capability.consentTextVersion`) and is recorded with it; turning one OFF never needs it (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
+      description: Turning a purpose ON needs the current consent wording version of the stated language (`textLocale`, `id` when omitted; see `capability.consentTextVersions`) and is recorded with both; the same purpose under another language or version is a new grant. Turning one OFF never needs a version (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
       security:
         - customerBearer: []
       requestBody:
@@ -24986,7 +24986,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "422":
-          description: VALIDATION_ERROR (a missing or stale `textVersion`, an unknown purpose, `marketing`).
+          description: VALIDATION_ERROR (a missing or stale `textVersion`, an unsupported `textLocale`, an unknown purpose, `marketing`).
           content:
             application/json:
               schema:
@@ -60688,6 +60688,7 @@ components:
         - transports
         - purposes
         - consentTextVersion
+        - consentTextVersions
         - maxDevices
       properties:
         enabled:
@@ -60716,7 +60717,21 @@ components:
             $ref: "#/components/schemas/CommerceCustomerPushPurpose"
         consentTextVersion:
           type: string
-          description: The version of the consent wording the page must show and echo back as `textVersion`.
+          description: The current version of the INDONESIAN consent wording. Kept for storefront builds that predate `consentTextVersions`; it always equals `consentTextVersions.id`.
+        consentTextVersions:
+          type: object
+          additionalProperties: false
+          description: "Issue #634 (ADR-0064 D6). The current consent wording version of each language. The page shows the wording of its own language and echoes back that language as `textLocale` and its version as `textVersion`."
+          required:
+            - id
+            - en
+          properties:
+            id:
+              type: string
+              description: The Indonesian wording.
+            en:
+              type: string
+              description: The English wording.
         maxDevices:
           type: integer
           description: Active devices allowed per account.
@@ -60846,6 +60861,7 @@ components:
         - purpose
         - enabled
         - consentTextVersion
+        - consentTextLocale
         - grantedAt
         - revokedAt
       properties:
@@ -60856,6 +60872,14 @@ components:
         consentTextVersion:
           type: string
           nullable: true
+        consentTextLocale:
+          type: string
+          nullable: true
+          enum:
+            - id
+            - en
+            - null
+          description: "Issue #634 (ADR-0064 D6). The language of the wording `consentTextVersion` names; `null` when there is no consent record. A grant is valid while its version is the current one of this language."
         grantedAt:
           type: string
           format: date-time
@@ -60867,7 +60891,7 @@ components:
     CommerceCustomerPushPreferencesRequest:
       type: object
       additionalProperties: false
-      description: "Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true."
+      description: "Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true, and must be the current version of the stated `textLocale`."
       required:
         - purposes
       properties:
@@ -60885,6 +60909,12 @@ components:
         textVersion:
           type: string
           maxLength: 32
+        textLocale:
+          type: string
+          enum:
+            - id
+            - en
+          description: "Issue #634 (ADR-0064 D6). The language of the wording shown. Omitted means `id`."
     CommerceCustomerPushPurpose:
       type: string
       enum:
@@ -60955,7 +60985,13 @@ components:
             textVersion:
               type: string
               maxLength: 32
-              description: Must equal `capability.consentTextVersion`.
+              description: Must equal the current version of the stated `textLocale` in `capability.consentTextVersions`.
+            textLocale:
+              type: string
+              enum:
+                - id
+                - en
+              description: "Issue #634 (ADR-0064 D6). The language of the wording shown. Omitted means `id`."
     CommerceCustomerPushSubscribeResult:
       type: object
       properties:
