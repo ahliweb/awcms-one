@@ -295,7 +295,7 @@ describe("ADR-0186 section 3 — the private credentials have exactly three read
     return found.sort();
   }
 
-  test("the reader file is imported by exactly one file, and that file by exactly one script (news-media:reconcile)", async () => {
+  test("the reader file is imported by exactly one file, and that file by the two scripts that hold the private pair", async () => {
     expect(
       await importersOf(
         "src/modules/media-library/domain/private-media-job-storage"
@@ -307,7 +307,11 @@ describe("ADR-0186 section 3 — the private credentials have exactly three read
       await importersOf(
         "src/modules/media-library/application/private-reconcile-storage"
       )
-    ).toEqual(["scripts/news-media-r2-reconcile.ts"]);
+    ).toEqual([
+      // awcms-one (Issue #268): moves private files out of the public bucket.
+      "scripts/commerce-private-media-relocate.ts",
+      "scripts/news-media-r2-reconcile.ts"
+    ]);
   });
 
   test("the importer finder sees the shapes the old regex missed", () => {

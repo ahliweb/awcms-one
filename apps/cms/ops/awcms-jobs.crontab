@@ -604,6 +604,10 @@ AWCMS_JOB_STATE=/opt/awcms-jobs/state
 #   rows itself from sql/1075 on. A timer would hide the next defect of that
 #   consumer.
 
+# commerce:private-media:relocate
+#   A one-time move after the upgrade to AWCMS v11 (Issue #268): new private
+#   files go straight to the private bucket, so a timer would find nothing.
+
 # config:validate
 #   A deploy gate, not a background task: it runs as the first stage of a
 #   deployment and its whole value is failing BEFORE the app starts.

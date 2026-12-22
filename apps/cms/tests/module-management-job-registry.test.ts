@@ -120,6 +120,8 @@ describe("fetchModuleJobs", () => {
         "bun run commerce:orders:expire",
         // Issue #113 (awcms-one epic #33): the payment-gateway reconcile sweep.
         "bun run commerce:payments:reconcile",
+        // Issue #268: the one-time move of private files out of the public bucket.
+        "bun run commerce:private-media:relocate",
         // Issue #107 (awcms-one epic #33): the courier-rate cache purge sweep.
         "bun run commerce:shipping-rates:purge",
         // Issue #108 (awcms-one epic #33): the WhatsApp delivery-queue drain.

@@ -1332,6 +1332,12 @@ export const CENTRAL_JOB_SCOPED: readonly JobScopedSecret[] = [
               {
                 target: "news-media:reconcile",
                 reason: "lists and verifies stored objects against the registry"
+              },
+              // awcms-one (Issue #268): private files stored before the private bucket.
+              {
+                target: "commerce:private-media:relocate",
+                reason:
+                  "operator-run after the upgrade to v11: reads private files that are still in the public bucket and removes them there once the private copy is confirmed"
               }
             ]
     }))
@@ -1345,6 +1351,12 @@ export const CENTRAL_JOB_SCOPED: readonly JobScopedSecret[] = [
         target: "news-media:reconcile",
         reason:
           "reconciles the PRIVATE bucket against the registry (ADR-0186 section 8): listing and deleting there needs the private pair, and the public pair must never be used for it. Read only in private-media-job-storage.ts, which only application/private-reconcile-storage.ts imports (and only the job script imports that). It holds neither sync-storage's R2 pair nor the signing path of the download route"
+      },
+      // awcms-one (Issue #268): private files stored before the private bucket.
+      {
+        target: "commerce:private-media:relocate",
+        reason:
+          "operator-run after the upgrade to v11: writes the copy of each private file into the private bucket and reads it back, through the same private-reconcile-storage.ts as the reconciliation job"
       }
     ]
   }))
