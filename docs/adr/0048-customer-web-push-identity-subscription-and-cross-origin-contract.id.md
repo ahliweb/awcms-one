@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0048-customer-web-push-identity-subscription-and-cross-origin-contract.md)
 
-<!-- i18n-source-hash: sha256:b3b3ff8aae6a5565d1438f0be382dde1c4706b1b64337fa54dede9f8c3c813b4 -->
+<!-- i18n-source-hash: sha256:e1c90dbd3b77e5b32debe69e4dd757382ce462f8d9cbebfec318b3d62723caf4 -->
 
 # ADR-0048 — Web Push pelanggan: identitas, model langganan, dan kontrak lintas origin
 

@@ -1,13 +1,13 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)
 
-<!-- i18n-source-hash: sha256:cc4a8134caa32a5425eb30f851f093d277019821e1bfc7ff626800d4b7380505 -->
+<!-- i18n-source-hash: sha256:7ddf626be8a056872c6f37d136a953318c1d5be76973443c8e772dc36697f54d -->
 
 # ADR-0064 — Bahasa antarmuka storefront adalah satu locale per build, dan persetujuan push pelanggan mencatat bahasa teks yang ditampilkan
 
 - **Status:** Diterima
 - **Tanggal:** 22 Desember 2026
-- **Pengambil keputusan:** ahliweb. Pemilik memilih D1 (satu bahasa per build) dan D6 (kolom bahasa dengan versi per bahasa) lewat dialog pilihan baku pada 22 Desember 2026; kedua pilihan dicatat di issue #634. D2 sampai D5, D7, dan D8 adalah rancangan yang mengikuti kedua pilihan itu.
-- **Terkait:** issue [#634](https://github.com/ahliweb/awcms-one/issues/634) (keputusan ini dan implementasi pertamanya); [ADR-0002](0002-static-output-with-build-time-fetch-for-the-storefront.id.md) dan [ADR-0050](0050-lynxjs-for-separate-persona-apps-astro-stays-for-admin-and-public-profiles.id.md) (storefront tetap statis); [ADR-0018](0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.id.md) (`SITE_PROFILE`, mekanisme saat build yang disalin ADR ini); [ADR-0048](0048-customer-web-push-identity-subscription-and-cross-origin-contract.id.md) (Web Push pelanggan: teks persetujuan berversi, Q8 dan D8); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.id.md) (ekspor data pembeli); [ADR-0024](0024-awcms-one-is-template-only-derived-apps-own-their-backend.id.md) (repositori ini adalah template)
+- **Pengambil keputusan:** ahliweb. Pemilik memilih D1 (satu bahasa per build), D6 (kolom bahasa dengan versi per bahasa), dan D9 (notifikasi ditulis dalam bahasa persetujuan) lewat dialog pilihan baku pada 22 Desember 2026; ketiga pilihan dicatat di issue #634. D2 sampai D5, D7, dan D8 adalah rancangan yang mengikuti dua pilihan pertama.
+- **Terkait:** issue [#634](https://github.com/ahliweb/awcms-one/issues/634) (keputusan ini dan implementasi pertamanya); [ADR-0002](0002-static-output-with-build-time-fetch-for-the-storefront.id.md) dan [ADR-0050](0050-lynxjs-for-separate-persona-apps-astro-stays-for-admin-and-public-profiles.id.md) (storefront tetap statis); [ADR-0018](0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.id.md) (`SITE_PROFILE`, mekanisme saat build yang disalin ADR ini); [ADR-0048](0048-customer-web-push-identity-subscription-and-cross-origin-contract.id.md) (Web Push pelanggan: teks persetujuan berversi, Q8 dan D8; D9 mengamandemen langkah 7 bagian 5.4-nya); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.id.md) (ekspor data pembeli); [ADR-0024](0024-awcms-one-is-template-only-derived-apps-own-their-backend.id.md) (repositori ini adalah template)
 
 ## Konteks
 
@@ -20,7 +20,7 @@ Kini ada dua hal yang memerlukan lebih dari satu bahasa:
 
 Catatan persetujuan adalah bagian masalahnya. `awcms_commerce_push_preferences.consent_text_version` menyimpan redaksi mana yang disetujui pembeli, server menerima tepat satu versi, dan persetujuan pada versi lama berhenti berlaku. Tidak ada yang menyimpan bahasanya, karena hanya ada satu.
 
-Satu hal sudah ada dan tidak diubah di sini: teks notifikasinya sendiri punya bentuk Inggris dan Indonesia di server (`CUSTOMER_PUSH_TEXT_CATALOGUE`), dipilih dari locale bawaan tenant.
+Satu hal sudah ada: teks notifikasinya sendiri punya bentuk Inggris dan Indonesia di server (`CUSTOMER_PUSH_TEXT_CATALOGUE`). Bentuk itu dulu dipilih dari locale bawaan tenant, dan D9 mengubahnya.
 
 ## Keputusan
 
@@ -79,6 +79,15 @@ Kedua teks tetap draf. Tinjauan penasihat hukum, untuk tiap bahasa yang dibangun
 - Dua belas leg `local-ci/*` tetap membangun locale bawaan. Katalog `en` ditahan oleh unit test dan oleh satu build-smoke di dalam leg check yang sudah ada. Tidak ada konteks wajib yang ditambahkan.
 - `apps/storefront/Dockerfile` dan `compose.production.yaml` meneruskan `SITE_LOCALE` ke build seperti `SITE_PROFILE`.
 
+### D9 — Notifikasi ditulis dalam bahasa persetujuan
+
+Konsumen fan-out memilih bentuk teks notifikasi dari `consent_text_locale` pada baris preferensi tujuan itu, yang memang sudah dibacanya untuk memeriksa persetujuan. Ia tidak lagi membaca locale bawaan tenant. Ini mengamandemen langkah 7 ADR-0048 bagian 5.4.
+
+- Pelanggan disapa dalam bahasa teks persetujuan yang disetujuinya. Tiap teks persetujuan memberi contoh judul layar kunci dalam bahasanya sendiri ("Pesanan Anda ada pembaruan", "Your order has an update"), dan contoh itulah judul yang tiba.
+- Dua build untuk satu toko, satu per bahasa, masing-masing mendapat bahasanya sendiri. Preferensi milik akun, bukan milik perangkat, sehingga pelanggan yang menyetujui lagi di build lain disapa dalam bahasa persetujuan terakhir di semua perangkatnya.
+- Semua persetujuan yang dibuat sebelum migrasi `1071` tercatat `id`. Tenant yang locale bawaannya Indonesia, yaitu nilai bawaan kolomnya, tidak mengalami perubahan. Tenant dengan locale bawaan lain dulu mengirim teks Inggris kepada pelanggan yang menyetujui teks persetujuan Indonesia; kini ia mengirim teks Indonesia.
+- Teks ditulis ke baris outbox saat baris itu diantrekan. Baris yang diantrekan sebelum sebuah deployment tetap memakai teks yang sudah dimilikinya.
+
 ## Yang dipertimbangkan
 
 ### Mekanisme (D1)
@@ -110,11 +119,22 @@ Tiga bentuk: **(a)** kolom bahasa dan versi per bahasa (dipilih); **(b)** bahasa
 
 Ditolak: (b), karena bukti persetujuan harus bisa dibaca dari catatannya sendiri; (c), karena ia menjadikan perbaikan ejaan pada satu bahasa sebagai peristiwa privasi bagi pembaca bahasa lain.
 
+### Bahasa teks notifikasi (D9)
+
+Dua sumber: **(a)** bahasa persetujuan (dipilih); **(b)** locale bawaan tenant, seperti sebelumnya, dengan kewajiban terdokumentasi bagi operator untuk menyamakannya dengan locale build.
+
+- **Kebenaran teks persetujuan.** Pada (a), contoh yang ditampilkan teks persetujuan adalah judul yang tiba. Pada (b), itu hanya benar selama operator menjaga dua setelan tetap sama, dan `awcms_tenants.default_locale` berbawaan `id`, sehingga build Inggris akan mengirim notifikasi Indonesia sampai seseorang mengubah setelan kedua.
+- **Dua build untuk satu toko.** (a) melayani kedua bahasa. (b) melayani satu bahasa per tenant.
+- **Biaya.** (a) adalah satu baris yang berubah di konsumen yang memang sudah memegang baris itu. (b) tidak berbiaya.
+- **Deployment yang sudah ada.** (a) mengubah bahasa bagi tenant yang locale bawaannya bukan Indonesia. (b) tidak mengubah apa pun.
+
+Ditolak: (b), karena halaman tempat pelanggan menyetujui akan menggambarkan teks yang secara bawaan tidak dikirim server.
+
 ## Konsekuensi
 
 - Build bawaan tidak berubah: rute, teks, dan atribut bahasa yang sama. Buktinya adalah perbandingan HTML hasil build sebelum dan sesudah, dengan nama aset ber-hash dikesampingkan.
 - Build `en` ada dan jujur bahwa ia sebagian: satu permukaan berbahasa Inggris, sisanya Indonesia dan ditandai demikian.
 - Aturan "setiap string yang menghadap pengguna berbahasa Indonesia" berubah menjadi "string tinggal di katalog, dan bentuk `id`-nya adalah bawaan". [`docs/ui-ux.md`](../ui-ux.id.md) dan skill storefront membawa aturan baru itu. Permukaan yang belum dipindah tetap memuat teks Indonesia di tempatnya.
 - Kontrak push bertambah tiga field, dan satu migrasi skema ditambahkan. Keduanya aditif.
-- Teks notifikasi tetap dipilih dari locale bawaan tenant, bukan dari bahasa persetujuan. Operator mengatur keduanya untuk sebuah deployment. Mengikat keduanya tidak diputuskan di sini.
+- Notifikasi ditulis dalam bahasa persetujuan (D9), dan locale bawaan tenant tidak lagi memilihnya. Tenant yang locale bawaannya bukan Indonesia kini mengirim teks Indonesia kepada pelanggan yang menyetujui teks persetujuan Indonesia.
 - Memindahkan permukaan sisanya, menerjemahkan header dan footer bersama, run end-to-end `en` di CI, admin CMS, konten seed, dan beberapa bahasa dalam satu build semuanya di luar ADR ini.
