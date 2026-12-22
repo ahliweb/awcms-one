@@ -72,6 +72,14 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
     "The auth_hash gate caps THIS process's concurrent argon2id work; its size is the node's vCPUs divided by APP_PROCESS_COUNT, so the processes on a node together run at most one hash per vCPU (Issue #1962).",
     "Gerbang auth_hash membatasi kerja argon2id serentak di proses INI; ukurannya jumlah vCPU node dibagi APP_PROCESS_COUNT, sehingga proses-proses di satu node bersama-sama menjalankan paling banyak satu hash per vCPU (Issue #1962)."
   ),
+  "src/lib/composition/booking-port.ts#port": pure(
+    "The composed Booking port, built once from code on first use; it holds no state, so every process has the same one.",
+    "Port Booking hasil komposisi, dibangun sekali dari kode saat pemakaian pertama; tanpa state, sehingga sama di setiap proses."
+  ),
+  "src/lib/composition/crm-lead-port.ts#port": pure(
+    "The composed CRM lead port, built once from code on first use; it holds no state, so every process has the same one.",
+    "Port lead CRM hasil komposisi, dibangun sekali dari kode saat pemakaian pertama; tanpa state, sehingga sama di setiap proses."
+  ),
   "src/lib/database/circuit-breaker.ts#providerCircuitBreakers": bounded(
     "One breaker per provider per process; each opens on its own failure sample and half-open lets one probe per process. Accepted by design in ADR-0172; processes may disagree for seconds.",
     "Satu breaker per provider per proses; masing-masing membuka dari sampel kegagalannya sendiri dan half-open meloloskan satu probe per proses. Diterima oleh desain di ADR-0172; proses dapat berbeda pendapat beberapa detik."
@@ -246,6 +254,10 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
   "src/lib/ui/row-actions-client.ts#ready": pure(
     "Runs in the browser, not in a server process; one copy per page view by nature.",
     "Berjalan di peramban, bukan di proses server; satu salinan per tampilan halaman menurut sifatnya."
+  ),
+  "src/modules/commerce/domain/sales-report-deltas.ts#dayFormatterCache": pure(
+    "Memoized Intl formatters, a pure function of time zone and options.",
+    "Formatter Intl yang dimemo, fungsi murni dari zona waktu dan opsi."
   ),
   "src/modules/email/domain/email-recipient-ring-source.ts#source": pure(
     "Ring source installed once by the composition root at startup; it resolves the same environment ring in every process.",

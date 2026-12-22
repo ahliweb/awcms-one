@@ -4,7 +4,7 @@
  * a schedule (cron/systemd timer — `module.ts`'s `jobs` descriptor: every
  * 5-15 minutes).
  *
- * For every active tenant, deletes every expired
+ * For every tenant, whatever its status (upstream issue #1939), deletes every expired
  * `awcms_commerce_customer_otps` row and every `awcms_commerce_customer_sessions`
  * row that is either expired or revoked more than 7 days ago. Built on the
  * shared worker runner, the same shape `commerce-orders-expire.ts` already
@@ -20,7 +20,7 @@ import {
   runJob,
   writeJobTelemetry
 } from "../src/lib/jobs/job-runner";
-import { fetchActiveTenants } from "../src/lib/jobs/batching";
+import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeCustomerAuthForTenant } from "../src/modules/commerce/application/customer-account-store";
 
 async function main() {
@@ -32,9 +32,9 @@ async function main() {
       {
         name: "commerce:customer-auth:purge",
         description:
-          "Deletes every expired customer OTP and every expired or revoked-more-than-7-days-ago customer session, in every active tenant.",
+          "Deletes every expired customer OTP and every expired or revoked-more-than-7-days-ago customer session, in every tenant.",
         handler: async (ctx) => {
-          const tenants = await fetchActiveTenants(sql);
+          const tenants = await fetchRetentionTenants(sql);
 
           if (ctx.dryRun) {
             return {
