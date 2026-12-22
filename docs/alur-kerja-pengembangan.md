@@ -107,7 +107,7 @@ Pushing that tag no longer publishes anything by itself (issue #181 introduced a
 | Section | Source | Scope |
 | --- | --- | --- |
 | Direct dependencies | `bun outdated --no-cache --filter …` | root `package.json`, `apps/storefront`, `packages/*` — **never `apps/cms`** (upstream's, see [AGENTS.md](../AGENTS.md) "The subtree embed") |
-| Root `overrides` | npm registry vs the version `bun.lock` resolved | the four security/compat overrides in the root `package.json` |
+| Root `overrides` | npm registry vs the version `bun.lock` resolved | every entry of `overrides` in the root `package.json` |
 | Advisories | `bun audit --json` | the whole lockfile; blocking = high/critical without an entry in `tools/ci/dependency-audit-exceptions.json`, i.e. the same rule the audit gates apply |
 | Bun pin | the latest Bun release (GitHub `oven-sh/bun` first, the npm `bun` package as the fallback) vs `packageManager`; `engines.bun` floor; the storefront Dockerfile's `ARG BUN_VERSION` | |
 | Container images | Docker Hub tags | every `FROM` in `apps/storefront/Dockerfile` and `docker/backup/Dockerfile`, the literal `image:` values of `compose.yaml` / `compose.production.yaml`, and the local-ci tool images in `tools/ci` (`postgres:18.7`, the digest-pinned gitleaks — whose tag is recovered from the registry, because a digest does not say which release it is) |
