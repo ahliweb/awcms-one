@@ -5,6 +5,7 @@
  * misconfiguration rather than throwing (one misconfigured deployment must
  * not crash the dispatcher).
  */
+import { isProductionDeployment } from "../domain/deployment-environment";
 import {
   isKnownWhatsappProvider,
   resolveWhatsappSendTimeoutMs
@@ -101,7 +102,7 @@ export function isWhatsappProviderConfigured(
   const provider = env.COMMERCE_WHATSAPP_PROVIDER;
 
   if (provider === "log") {
-    return env.NODE_ENV !== "production";
+    return !isProductionDeployment(env);
   }
   if (provider === "fonnte") {
     return Boolean(env.COMMERCE_FONNTE_TOKEN);
