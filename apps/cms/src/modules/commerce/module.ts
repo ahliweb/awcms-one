@@ -38,7 +38,7 @@ import {
   BOOKING_REPORT_SUBJECT_DATA
 } from "./domain/booking-report-lifecycle";
 import { BOOKING_ADAPTER_PERMISSIONS } from "./domain/booking-adapter-permissions";
-import { BOOKING_ADAPTER_CONSUMERS } from "./application/booking-adapter-consumers";
+import { BOOKING_ADAPTER_CONSUMERS } from "./booking-adapter-consumers";
 import {
   BOOKING_REPORT_PROJECTIONS,
   RETENTION_BOOKING_METRIC_LABELS,
@@ -1179,7 +1179,7 @@ export const commerceModule = defineModule({
       }
     },
     // Issue #378 (ADR-0045 D15) - the booking adapter's consumers; empty until
-    // their handlers land. See `application/booking-adapter-consumers.ts`.
+    // their handlers land. See `booking-adapter-consumers.ts`.
     ...BOOKING_ADAPTER_CONSUMERS,
     // Issue #391 (ADR-0046 D12) - the commission attributor and its two
     // reversers, through `hr_commission`'s intake queue (see above).

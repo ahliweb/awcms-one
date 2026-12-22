@@ -246,7 +246,7 @@ function commands(): EntryPoint[] {
 
 /** A consumer loads its implementation inside `handle`, by relative path. */
 function consumers(scan: PrivilegeScan): EntryPoint[] {
-  const declaredIn = ["module.ts", "application/booking-adapter-consumers.ts"];
+  const declaredIn = ["module.ts", "booking-adapter-consumers.ts"];
 
   return (commerceModule.domainEventConsumers ?? []).map(
     ({ name, handle }) => ({

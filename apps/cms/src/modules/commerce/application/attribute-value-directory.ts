@@ -289,6 +289,15 @@ export async function applyAttributeAssignments(
   }
   if (assignments.length === 0) return { changedKeys: [] };
 
+  // The writes below touch attribute rows, not the product row, while the event
+  // is keyed on the product. Lock the product so that two writers of one product
+  // commit in the order of their event sequences.
+  await tx`
+    SELECT 1 FROM awcms_commerce_products
+    WHERE tenant_id = ${tenantId} AND id = ${target.productId}
+    FOR NO KEY UPDATE
+  `;
+
   const existingRows = (await tx`
     SELECT definition_id, value_text, value_scaled::text AS value_scaled,
            value_boolean, value_date::text AS value_date

@@ -235,6 +235,15 @@ export async function tryCreateAccountForCustomer(
     correlationId
   );
 
+  // The registration event is keyed on the customer, and an existing guest row
+  // is only read above. Lock it so that this event and a CRM conversion of the
+  // same customer commit in the order of their event sequences.
+  await tx`
+    SELECT 1 FROM awcms_commerce_customers
+    WHERE tenant_id = ${tenantId} AND id = ${customer.id}
+    FOR NO KEY UPDATE
+  `;
+
   const historyFrom = existingGuest
     ? resolveHistoryFrom({
         guestCustomerEmail: existingGuest.email,
