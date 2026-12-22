@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 
 import { checkNoViewBypassesRls } from "../scripts/security-readiness";
 import {
+  REVIEWED_VIEW_GRANTS,
   evaluateViewRlsBypass,
   findViewRlsBypass,
   type ViewGrantRow,
@@ -176,7 +177,7 @@ describeOrSkip("security:readiness — views (database)", () => {
     END $$;
   `;
 
-  test("the clean schema passes (this repository defines no view)", async () => {
+  test("the clean schema passes", async () => {
     const result = await checkNoViewBypassesRls();
 
     expect(result.status).toBe("pass");
@@ -295,6 +296,7 @@ describeOrSkip("security:readiness — views (database)", () => {
       undo,
       async () => {
         const reviewedGrants = [
+          ...REVIEWED_VIEW_GRANTS,
           {
             view: "public.awcms_rdy_view",
             role: "awcms_app",
@@ -328,6 +330,7 @@ describeOrSkip("security:readiness — views (database)", () => {
       ),
       async () => {
         const reviewedOne = [
+          ...REVIEWED_VIEW_GRANTS,
           {
             view: "awcms_rdy_schema.v",
             role: "awcms_app",
