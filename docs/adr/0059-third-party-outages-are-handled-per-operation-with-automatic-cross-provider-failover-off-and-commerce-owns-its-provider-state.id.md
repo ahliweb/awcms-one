@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md)
 
-<!-- i18n-source-hash: sha256:98103a35a5cd252f22a7ccd6dbc509badf3db12bd470f9fab09af52b1acf4c73 -->
+<!-- i18n-source-hash: sha256:243af61b198ab7cb1e10f8a0a39c32ce5e4984a7266dadf87fe46e022026e662 -->
 
 # ADR-0059 — Gangguan pihak ketiga ditangani per operasi dengan failover otomatis lintas provider mati, dan `commerce` memegang sendiri state providernya
 
@@ -46,7 +46,7 @@ ADR-0017 D1 memilih "port plus adapter di dalam `commerce`" dan menolak mengadmi
 
 Konsekuensi tabel itu bagi repositori ini: ia **tidak menambah modul gateway kedua, integration hub, gateway produksi bersama, maupun kredensial provider** milik consumer mana pun; ia tidak pernah menampung lalu lintas provider produk turunan. Kredensial provider tetap variabel lingkungan per deployment (ADR-0017 D1), tidak pernah per tenant.
 
-**D5 — Kompatibilitas dengan ADR-0017.** ADR ini memperjelas, tidak membalik. D1 (port di dalam `commerce`, kredensial env, outbox, adapter `log`, breaker dan timeout), D2 (webhook beralamat token), D3 (alur redirect Midtrans, `PaymentGatewayProvider`), D4 (tarif ter-cache, turun ke `available: false`), serta D5 dan D9 (outbox WhatsApp, kampanye bergerbang consent) semuanya tetap berlaku tanpa perubahan. Yang diperjelas: adapter `log` adalah fixture dev dan CI (resolver pembayaran sudah menolak `log` bila `NODE_ENV` adalah `production`); "adapter Xendit di balik port yang sama" adalah pilihan deployment, bukan failover; dan "tidak ada panggilan provider sinkron di dalam transaksi" (ADR-0006, ADR-0017 D1) adalah dasar di bawah setiap baris D2. Sebuah penunjuk singkat ke ADR ini ditambahkan pada header ADR-0017 di kedua bahasa.
+**D5 — Kompatibilitas dengan ADR-0017.** ADR ini memperjelas, tidak membalik. D1 (port di dalam `commerce`, kredensial env, outbox, adapter `log`, breaker dan timeout), D2 (webhook beralamat token), D3 (alur redirect Midtrans, `PaymentGatewayProvider`), D4 (tarif ter-cache, turun ke `available: false`), serta D5 dan D9 (outbox WhatsApp, kampanye bergerbang consent) semuanya tetap berlaku tanpa perubahan. Yang diperjelas: adapter `log` adalah fixture dev dan CI (resolver pembayaran menolak `log` di produksi; sejak 23 Desember 2026 ia membaca `APP_ENV`, yang dipasang image produksi, bukan hanya `NODE_ENV`, yang tidak dipasang); "adapter Xendit di balik port yang sama" adalah pilihan deployment, bukan failover; dan "tidak ada panggilan provider sinkron di dalam transaksi" (ADR-0006, ADR-0017 D1) adalah dasar di bawah setiap baris D2. Sebuah penunjuk singkat ke ADR ini ditambahkan pada header ADR-0017 di kedua bahasa.
 
 **Diubah oleh [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 Desember 2026).** `commerce` tidak lagi punya port `WhatsappProvider`, outbox WhatsApp, atau `COMMERCE_WHATSAPP_PROVIDER` (v0.24.0): dua port satu-provider miliknya adalah tarif kurir dan payment gateway, dan pengiriman WhatsApp, beserta perilakunya saat outage, menjadi urusan modul upstream `whatsapp_delivery`. Default tanpa failover (D1) tidak berubah.
 

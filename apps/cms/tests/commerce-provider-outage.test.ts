@@ -36,6 +36,7 @@
  * `commerce-gateway-outage` and `commerce-customer-push-fanout` suites.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import {
   getProviderCircuitBreaker,
@@ -45,6 +46,7 @@ import { createMidtransProvider } from "../src/modules/commerce/infrastructure/m
 import { createRajaOngkirProvider } from "../src/modules/commerce/infrastructure/rajaongkir-provider";
 import { resolvePaymentGatewayProvider } from "../src/modules/commerce/infrastructure/payment-gateway-provider-resolver";
 import { resolveShippingRateProvider } from "../src/modules/commerce/infrastructure/shipping-rate-provider-resolver";
+import { parseDockerfile } from "./support/bun-only-launch-scan";
 
 /** `DEFAULT_PROVIDER_FAILURE_THRESHOLD` of `circuit-breaker.ts`. */
 const THRESHOLD = 5;
@@ -408,13 +410,39 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     expect(midtrans.hits()).toBe(THRESHOLD);
   });
 
-  test("payments: the log gateway is refused in production, so no outage can turn into a fake session there", () => {
-    expect(
-      resolvePaymentGatewayProvider({
-        COMMERCE_PAYMENT_GATEWAY: "log",
-        NODE_ENV: "production"
-      } as NodeJS.ProcessEnv)
-    ).toBeNull();
+  /** What the image itself tells the process, before any operator setting. */
+  function imageEnv(stage: "jobs" | "runtime"): NodeJS.ProcessEnv {
+    return Object.fromEntries(
+      parseDockerfile(readFileSync("Dockerfile.production", "utf8"))
+        .filter((line) => line.stage === stage && line.keyword === "ENV")
+        .map((line) => line.args.split("=", 2))
+    );
+  }
+
+  test("payments: the log gateway is refused in both production images, so no outage can turn into a fake session there", () => {
+    for (const env of [
+      imageEnv("runtime"),
+      imageEnv("jobs"),
+      { NODE_ENV: "production" }
+    ]) {
+      expect(
+        resolvePaymentGatewayProvider({
+          ...env,
+          COMMERCE_PAYMENT_GATEWAY: "log"
+        } as NodeJS.ProcessEnv)
+      ).toBeNull();
+    }
+  });
+
+  test("payments: the log gateway stays available outside production", () => {
+    for (const env of [{}, { APP_ENV: "development" }, { APP_ENV: "test" }]) {
+      expect(
+        resolvePaymentGatewayProvider({
+          ...env,
+          COMMERCE_PAYMENT_GATEWAY: "log"
+        } as NodeJS.ProcessEnv)
+      ).not.toBeNull();
+    }
   });
 
   test("courier rates: a down RajaOngkir never falls back to the log rate provider", async () => {
