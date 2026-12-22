@@ -196,7 +196,10 @@ describe("rate limiting is declared where a handler applies it (#1385, F-09)", (
         if (sends && !declares) wrong.push(`${h.key}: sends, does not declare`);
         if (!sends && declares) wrong.push(`${h.key}: declares, never sends`);
       }
-      const { unexpected, stale } = withoutExempt(wrong, EXEMPT.retryAfterUndeclared.map((k) => `${k}: sends, does not declare`));
+      const { unexpected, stale } = withoutExempt(
+        wrong,
+        EXEMPT.retryAfterUndeclared.map((k) => `${k}: sends, does not declare`)
+      );
       expect(unexpected).toEqual([]);
       expect(stale).toEqual([]);
     }

@@ -19,10 +19,7 @@ import {
   clearProtectedMediaLinkForProduct,
   setProtectedMediaLinkForProduct
 } from "../../../../../../modules/commerce/application/protected-media-directory";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../../../../../modules/media-library/application/media-object-directory";
+import { fetchNewsMediaObjectById } from "../../../../../../modules/media-library/application/media-object-directory";
 import { isMediaObjectId } from "../../../../../../modules/media-library/domain/media-object-id";
 
 /** Managed as part of editing a PRODUCT — gated on `products.update`, same convention as `products/{id}/images` (that route's own header). */
@@ -42,9 +39,8 @@ type PutPrepared = { idempotencyKey: string; mediaObjectId: string };
  * download`.
  *
  * `mediaObjectId` must resolve, same-tenant, non-deleted, to a
- * `visibility: "private"` object in a downloadable status
- * (`isMediaObjectDownloadable` — `verified`/`attached`). A `"public"` object
- * is refused here: linking one would make FR-LIB-002's "no permanent public
+ * `visibility: "private"` object that is `verified` (a private object is never
+ * `attached`, sql/892). A `"public"` object is refused here: linking one would make FR-LIB-002's "no permanent public
  * URL for protected content" a lie the caller told themselves, since the
  * object already has one.
  */
@@ -121,7 +117,7 @@ export const PUT = defineTenantRoute<PutPrepared>({
     if (
       !media ||
       media.visibility !== "private" ||
-      !isMediaObjectDownloadable(media.status)
+      media.status !== "verified"
     ) {
       return fail(
         400,

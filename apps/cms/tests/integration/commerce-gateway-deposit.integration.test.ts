@@ -1029,6 +1029,7 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
         eventVersion: "1.0",
         aggregateType: "commerce.order",
         aggregateId: String(row.payload.orderId),
+        eventSequence: "1",
         orderKey: `commerce.order:${String(row.payload.orderId)}`,
         correlationId: null,
         causationId: null,

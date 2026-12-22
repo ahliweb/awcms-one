@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:24a0baa87ad51bd4aa0fefffaced320a4c805cc583fdc1c8b80148fa30c3bd85 -->
+<!-- i18n-source-hash: sha256:8a5c646a2cee37b6edc630e1705f0451807c90fa923d737c99bdbbc88a9d21e1 -->
 
 # `commerce`
 
@@ -822,8 +822,8 @@ melempar error).
 dalam transaksi milik PEMANGGIL sendiri, sama seperti enqueue alamat
 langsung milik `email`), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`,
 claim/send/finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(retensi baris terminal — `bun run commerce:whatsapp:purge`, `*/15 * * *
+commerce:whatsapp:dispatch`, `1-59/2 * * * *`), `whatsapp-queue-purge.ts`
+(retensi baris terminal — `bun run commerce:whatsapp:purge`, `7-59/15 * * *
 *`), `whatsapp-message-directory.ts` (baca diagnostik berpaginasi keyset).
 `COMMERCE_WHATSAPP_ENABLED=true` menggerbangi klaim, persis seperti
 `EMAIL_ENABLED` menggerbangi dispatcher email.

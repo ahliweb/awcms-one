@@ -334,6 +334,12 @@ export const emailModule = defineModule({
             target: "domain-events:dispatch-email",
             reason:
               "runs the domain-event consumers declared requiresEmailRing (today hr_workforce's attendance-correction settler, which enqueues the requester's outcome email through the workflow notification port). domain-events:dispatch, which runs every other consumer, is deliberately NOT here (Issue #1869)"
+          },
+          // awcms-one: a name can be scoped in one descriptor only.
+          {
+            target: "commerce:campaigns:dispatch",
+            reason:
+              "enqueues the campaign e-mail through enqueueWorkerDirectAddressEmail, which writes the keyed hash and checks the suppression list under every form"
           }
         ]
       }

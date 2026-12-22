@@ -20,23 +20,14 @@
  * reasoning as the media route. The URL is returned with `Cache-Control:
  * no-store` and is never logged.
  */
-import { fail, ok } from "../../../../../../modules/_shared/api-response";
+import { fail } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import { fetchExpenseReceiptObjectId } from "../../../../../../modules/commerce/application/expense-directory";
 import { requireExpenseFeature } from "../../../../../../modules/commerce/application/expense-http";
 import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { COMMERCE_EXPENSE_RECEIPTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 import { recordMediaDownloadIssuance } from "../../../../../../modules/media-library/application/media-download-audit";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../../../../../modules/media-library/application/media-object-directory";
-import {
-  boundPresignedDownloadTtlSeconds,
-  findMissingNewsMediaR2Vars,
-  resolveNewsMediaR2Config
-} from "../../../../../../modules/media-library/domain/media-r2-config";
-import { createNewsMediaR2Client } from "../../../../../../modules/media-library/infrastructure/media-r2-client";
+import { fetchNewsMediaObjectById } from "../../../../../../modules/media-library/application/media-object-directory";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -46,9 +37,8 @@ const READ_GUARD = {
 
 export const GET = defineTenantRoute({
   workClass: "interactive",
-  prepare: () => ({ config: resolveNewsMediaR2Config() }),
   authorize: READ_GUARD,
-  handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
+  handler: async ({ tx, tenantId, auth, params, locals }) => {
     const gate = await requireExpenseFeature(tx, tenantId);
     if (gate) return gate;
     if (!isUuid(params.id)) {
@@ -71,61 +61,23 @@ export const GET = defineTenantRoute({
     if (!media) {
       return fail(404, "RESOURCE_NOT_FOUND", "This expense has no receipt.");
     }
-    if (
-      media.visibility !== "private" ||
-      !isMediaObjectDownloadable(media.status)
-    ) {
-      await recordMediaDownloadIssuance(tx, {
-        tenantId,
-        mediaObjectId: media.id,
-        objectKey: media.objectKey,
-        outcome: "denied_not_downloadable",
-        actorTenantUserId: auth.context.tenantUserId,
-        correlationId: locals.correlationId
-      });
-      return fail(
-        409,
-        "EXPENSE_RECEIPT_UNAVAILABLE",
-        "The receipt is not in a state that can be downloaded."
-      );
-    }
-
-    const { config } = prepared;
-    if (!config.enabled || findMissingNewsMediaR2Vars().length > 0) {
-      return fail(
-        502,
-        "PROVIDER_ERROR",
-        "Media storage is not configured for this deployment."
-      );
-    }
-
+    // awcms-one (sync v11, stage B): private objects now live in their own
+    // private bucket (upstream ADR-0186). Signing with the public-bucket
+    // configuration this route used would mint a link into the wrong bucket, so
+    // no URL is issued until the route is ported to upstream's
+    // `resolvePrivateDownloadTarget`. Every request is refused and audited.
     await recordMediaDownloadIssuance(tx, {
       tenantId,
       mediaObjectId: media.id,
       objectKey: media.objectKey,
-      outcome: "issued",
+      outcome: "denied_not_downloadable",
       actorTenantUserId: auth.context.tenantUserId,
       correlationId: locals.correlationId
     });
-
-    const ttlSeconds = boundPresignedDownloadTtlSeconds(
-      config.presignedDownloadTtlSeconds
-    );
-    const url = createNewsMediaR2Client({
-      accountId: config.accountId,
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-      bucket: config.bucket
-    }).presignDownloadUrl({ objectKey: media.objectKey, ttlSeconds });
-
-    return ok(
-      {
-        expenseId: params.id,
-        url,
-        expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString()
-      },
-      {},
-      { "cache-control": "no-store" }
+    return fail(
+      409,
+      "EXPENSE_RECEIPT_UNAVAILABLE",
+      "The receipt is not in a state that can be downloaded."
     );
   }
 });

@@ -13,6 +13,10 @@ import { installExtensionPointSource } from "../src/modules/_shared/extension-po
 import { listModules } from "../src/modules";
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
 import { logScriptFailure } from "../src/lib/logging/error-log";
+import {
+  emailRecipientRingPreflightRefusal,
+  installEmailRecipientRingFromEnv
+} from "../src/modules/email/domain/email-recipient-ring-env";
 import { dispatchCampaignQueue } from "../src/modules/commerce/application/campaign-dispatch";
 
 // Composition root (ADR-0164): the campaign fan-out renders the
@@ -22,12 +26,27 @@ import { dispatchCampaignQueue } from "../src/modules/commerce/application/campa
 // upstream's COMPOSITION_ROOTS list, so
 // `tests/commerce-campaigns-dispatch-composition-root.test.ts` pins it.
 installExtensionPointSource(listModules);
+// The campaign e-mail hashes its recipient under the keyed ring (ADR-0179), so
+// this process installs it; without a ring the enqueue fails closed.
+installEmailRecipientRingFromEnv();
 
 const MAX_PASSES_PER_TENANT = 10;
 
 type TenantRow = { id: string };
 
 async function main() {
+  // With e-mail on and no usable ring no campaign e-mail can be queued: refuse
+  // before any statement, so no recipient page is consumed.
+  const refusal = emailRecipientRingPreflightRefusal(
+    "commerce:campaigns:dispatch"
+  );
+
+  if (refusal !== null) {
+    console.error(refusal);
+    process.exitCode = 1;
+    return;
+  }
+
   const sql = getWorkerDatabaseClient();
   const correlationId = crypto.randomUUID();
 

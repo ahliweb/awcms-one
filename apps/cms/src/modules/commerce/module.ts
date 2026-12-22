@@ -1236,11 +1236,20 @@ export const commerceModule = defineModule({
    * run costs no more than any later run (a bounded scan of live,
    * non-terminal rows, never an unbounded backlog), matching
    * `blog:publish:scheduled`'s own classification for the same reason.
+   *
+   * The start minutes are staggered on purpose: `jobs:crontab:check` holds the
+   * worst minute of ALL modules' jobs to 60 connections (upstream Issue #1733),
+   * and with every periodic job starting at :00 this embed reached 81. The
+   * cadence of each job is unchanged; a new job picks a minute the check accepts.
    */
   jobs: [
     {
       command: "bun run commerce:flash-sales:tick",
-      schedule: { mode: "cron", expression: "*/5 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "3-59/5 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Recompute every active tenant's non-draft, non-ended flash sales against now() and persist the derived status, firing commerce.flash_sale.started/.ended on the transition. Idempotent — a sale whose derived status has not changed since the last tick is a no-op on re-run.",
       recommendedSchedule: "Every 1-5 minutes via cron/systemd timer.",
@@ -1250,7 +1259,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:orders:expire",
-      schedule: { mode: "cron", expression: "*/5 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "4-59/5 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Move every pending_payment order in every active tenant whose expires_at has elapsed to expired, restocking its line items and un-redeeming its voucher (if any). Idempotent — an order already moved out of pending_payment is simply absent from the next tick's scan (FOR UPDATE SKIP LOCKED, bounded batch).",
       recommendedSchedule: "Every 1-5 minutes via cron/systemd timer.",
@@ -1262,7 +1275,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:customer-auth:purge",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "4-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1276,7 +1289,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:shipping-rates:purge",
       schedule: {
         mode: "cron",
-        expression: "0 * * * *",
+        expression: "2 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1288,7 +1301,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:whatsapp:dispatch",
-      schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "1-59/2 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Drain the due WhatsApp delivery queue (claim-lease, retry/backoff, circuit breaker) for every active tenant (Issue #108).",
       recommendedSchedule: "Every 1-2 minutes via cron/systemd timer.",
@@ -1300,7 +1317,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:whatsapp:purge",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "7-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1314,7 +1331,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:customer-push:maintenance",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "8-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1376,7 +1393,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:campaigns:dispatch",
-      schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "1-59/2 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Fans a scheduled/sending campaign out into the same e-mail/WhatsApp outboxes D5/D7 already dispatch from, in pages of 200 (Issue #114). Resumable: a crash mid-dispatch is picked back up on the next tick from wherever awcms_commerce_campaign_recipients left off.",
       recommendedSchedule: "Every 1-2 minutes via cron/systemd timer.",

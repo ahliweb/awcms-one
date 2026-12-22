@@ -876,7 +876,8 @@ suite(
         // effect-once marker stops it; the handler itself is a no-op as well.
         const expired = (await getAdminSql()`
         SELECT id, event_type, event_version, aggregate_type, aggregate_id,
-               order_key, correlation_id, causation_id, producer_module,
+               order_key, event_sequence, correlation_id, causation_id,
+               producer_module,
                payload, occurred_at, recorded_at
         FROM awcms_domain_events
         WHERE aggregate_id = ${view.reservationId}
@@ -890,6 +891,7 @@ suite(
           eventVersion: row.event_version as string,
           aggregateType: row.aggregate_type as string,
           aggregateId: row.aggregate_id as string,
+          eventSequence: String(row.event_sequence),
           orderKey: row.order_key as string,
           correlationId: row.correlation_id as string | null,
           causationId: row.causation_id as string | null,

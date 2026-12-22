@@ -61,6 +61,7 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
+import { hashPassword } from "../../src/lib/auth/password";
 import { hashSessionToken } from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { grantRolePolicy } from "../../src/modules/identity-access/application/access-policy-writer";
@@ -163,9 +164,11 @@ async function provisionTenant(
   tenantCode: string,
   login: string
 ): Promise<Tenant> {
+  const ownerPasswordHash = await hashPassword(OWNER_PASSWORD);
   const created = await admin().begin((tx) =>
     createTenantWithOwner(tx, SETUP_BODY(tenantName, tenantCode, login), {
-      grantPlatformScope: false
+      grantPlatformScope: false,
+      ownerPasswordHash
     })
   );
   return loginOwner(created.tenantId, login);

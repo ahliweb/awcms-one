@@ -764,8 +764,8 @@ provider on misconfiguration rather than throwing).
 inside the CALLER's own transaction, same as `email`'s direct-address
 enqueue), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`, claim/send/
 finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(terminal-row retention — `bun run commerce:whatsapp:purge`, `*/15 * * * *`),
+commerce:whatsapp:dispatch`, `1-59/2 * * * *`), `whatsapp-queue-purge.ts`
+(terminal-row retention — `bun run commerce:whatsapp:purge`, `7-59/15 * * * *`),
 `whatsapp-message-directory.ts` (keyset-paginated diagnostics read).
 `COMMERCE_WHATSAPP_ENABLED=true` gates claiming, exactly like
 `EMAIL_ENABLED` gates the email dispatcher.

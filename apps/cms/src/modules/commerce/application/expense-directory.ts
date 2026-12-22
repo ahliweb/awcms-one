@@ -32,10 +32,7 @@ import {
   keysetCursorCreatedAtSql,
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../media-library/application/media-object-directory";
+import { fetchNewsMediaObjectById } from "../../media-library/application/media-object-directory";
 import { fetchModuleSettingsView } from "../../module-management/application/module-settings";
 import {
   foldExpenseTotals,
@@ -693,7 +690,9 @@ export async function attachExpenseReceipt(
   if (!media) return { kind: "media_not_found" };
   if (
     media.visibility !== "private" ||
-    !isMediaObjectDownloadable(media.status) ||
+    // A private object is never `attached` (sql/892): `verified` is the one
+    // status whose bytes passed the MIME and checksum pipeline.
+    media.status !== "verified" ||
     media.createdByTenantUserId !== actorTenantUserId
   ) {
     return { kind: "media_not_eligible" };

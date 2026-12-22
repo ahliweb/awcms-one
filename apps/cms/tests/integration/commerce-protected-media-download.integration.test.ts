@@ -3,8 +3,7 @@
  * issuance flow (`GET /api/v1/commerce/storefront/products/{id}/download`),
  * exercised against a REAL PostgreSQL through the exact composed functions
  * the route calls (`fetchProtectedMediaLinkForProduct`,
- * `fetchNewsMediaObjectById`, `isMediaObjectDownloadable`,
- * `verifyEntitlement`) — the same "real chokepoint, not a mock" discipline
+ * `fetchNewsMediaObjectById`, `verifyEntitlement`) — the same "real chokepoint, not a mock" discipline
  * `commerce-entitlement-directory.integration.test.ts` already established
  * for the sibling entitlement-check route. The route file itself is thin
  * request/response wiring around this composition (auth/CORS/rate-limit
@@ -43,10 +42,7 @@ import {
   fetchProtectedMediaLinkForProduct,
   setProtectedMediaLinkForProduct
 } from "../../src/modules/commerce/application/protected-media-directory";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../src/modules/media-library/application/media-object-directory";
+import { fetchNewsMediaObjectById } from "../../src/modules/media-library/application/media-object-directory";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -173,7 +169,7 @@ async function resolveDownloadDecision(
     if (
       !media ||
       media.visibility !== "private" ||
-      !isMediaObjectDownloadable(media.status)
+      media.status !== "verified"
     ) {
       return { kind: "misconfigured" };
     }

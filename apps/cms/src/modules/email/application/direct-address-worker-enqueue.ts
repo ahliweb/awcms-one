@@ -28,10 +28,14 @@
  * INSERT names no column outside the worker's grant.
  */
 import {
-  hashIdentifierValue,
   maskIdentifierValue,
   normalizeIdentifierValue
 } from "../../profile-identity/domain/identifier";
+import {
+  buildEmailRecipientHashes,
+  matchesAnyRecipientForm,
+  requireEmailRecipientRing
+} from "../domain/email-recipient-hash";
 import { purposeForEmailCategory } from "../domain/email-sender";
 import { renderEmailTemplate } from "../domain/email-template-render";
 import { fetchActiveEmailTemplateByKey } from "./email-template-directory";
@@ -68,14 +72,21 @@ export async function enqueueWorkerDirectAddressEmail(
   }
 
   const normalized = normalizeIdentifierValue("email", toAddress);
-  const addressHash = hashIdentifierValue(normalized);
+  // Keyed under the recipient ring (ADR-0179). A process that installed no ring
+  // throws here rather than writing an unkeyed hash.
+  const hashes = buildEmailRecipientHashes(
+    tenantId,
+    normalized,
+    requireEmailRecipientRing()
+  );
   const suppressedHashes = await fetchSuppressedRecipientHashes(
     tx,
     tenantId,
-    "transactional"
+    "transactional",
+    hashes.all
   );
 
-  if (suppressedHashes.has(addressHash)) {
+  if (matchesAnyRecipientForm(suppressedHashes, hashes)) {
     return { enqueued: false };
   }
 
@@ -94,7 +105,7 @@ export async function enqueueWorkerDirectAddressEmail(
        to_address_hash, to_address_masked, subject, variables, priority)
     VALUES
       (${tenantId}, ${correlationId}, ${templateKey}, ${templateKey},
-       ${normalized}, ${addressHash}, ${maskIdentifierValue(normalized)},
+       ${normalized}, ${hashes.primary}, ${maskIdentifierValue(normalized)},
        ${rendered.subject}, ${variables}::jsonb, 'high')
   `;
 
