@@ -27,11 +27,13 @@ import { stripComments } from "../scripts/lib/source-text";
 import { commerceModule } from "../src/modules/commerce/module";
 import {
   CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
   CUSTOMER_PUSH_DAILY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_HOURLY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_ERROR_CODES,
   CUSTOMER_PUSH_TARGET_PATHS,
-  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES
+  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES,
+  isCurrentConsentText
 } from "../src/modules/commerce/domain/customer-push";
 import {
   COMMERCE_CONVERSATION_STORE_REPLIED_EVENT_TYPE,
@@ -445,7 +447,8 @@ function goodFacts(): SendEligibilityFacts {
     customerStatus: "active",
     preference: {
       enabled: true,
-      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+      consentTextLocale: "id"
     },
     domainHostnames: new Set(["shop.example.test"]),
     adminOrigin: ADMIN
@@ -639,6 +642,28 @@ describe("TS-I4 send-time eligibility (pure)", () => {
       { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
     ],
     [
+      "an English grant carries the Indonesian version",
+      (f) => {
+        f.preference!.consentTextLocale = "en";
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
+      "an Indonesian grant carries the English version",
+      (f) => {
+        f.preference!.consentTextVersion =
+          CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en;
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
+      "the stored consent language is unknown to this code",
+      (f) => {
+        f.preference!.consentTextLocale = "fr";
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
       "the origin is no longer one of the tenant's domains",
       (f) => {
         f.domainHostnames = new Set(["other.example.test"]);
@@ -675,6 +700,31 @@ describe("TS-I4 send-time eligibility (pure)", () => {
       expect(verdict.tombstone).toEqual(expected.tombstone as never);
     });
   }
+
+  test("an English grant under the current English version is eligible; a stale one is not", () => {
+    const facts = goodFacts();
+    facts.preference = {
+      enabled: true,
+      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en,
+      consentTextLocale: "en"
+    };
+    expect(evaluateSendEligibility(facts, NOW)).toEqual({ eligible: true });
+
+    facts.preference.consentTextVersion = "draft-2020-01";
+    expect(evaluateSendEligibility(facts, NOW)).toMatchObject({
+      eligible: false,
+      error: "consent_withdrawn"
+    });
+  });
+
+  test("the shared consent comparison fails closed on a language outside the list", () => {
+    expect(isCurrentConsentText("id", "draft-2026-10")).toBe(true);
+    expect(isCurrentConsentText("en", "draft-2026-12")).toBe(true);
+    for (const locale of ["fr", "EN", "", "toString", null, undefined, 1]) {
+      expect(isCurrentConsentText(locale, "draft-2026-10")).toBe(false);
+      expect(isCurrentConsentText(locale, "draft-2026-12")).toBe(false);
+    }
+  });
 
   test("the origin check matches hostnames case-insensitively and rejects a malformed origin", () => {
     const hosts = new Set(["shop.example.test"]);

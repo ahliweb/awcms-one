@@ -42,6 +42,7 @@ import {
   CUSTOMER_PUSH_MAX_DEVICES,
   deviceCapAllows,
   type CustomerPushErrorCode,
+  type CustomerPushLocale,
   type CustomerPushStatusReason
 } from "../domain/customer-push";
 import {
@@ -115,7 +116,11 @@ export type RegisterCustomerPushInput = {
   p256dhKey: string;
   authSecret: string;
   userAgentSummary: string | null;
-  consent: { purposes: readonly string[]; textVersion: string };
+  consent: {
+    purposes: readonly string[];
+    textVersion: string;
+    textLocale: CustomerPushLocale;
+  };
   ring: KeyRing;
   correlationId?: string;
 };
@@ -232,6 +237,7 @@ export async function registerCustomerPushDevice(
         accountId,
         input.consent.purposes,
         input.consent.textVersion,
+        input.consent.textLocale,
         now
       );
       const device = toView(inserted[0]!, input.sessionId);
@@ -264,6 +270,7 @@ export async function registerCustomerPushDevice(
         accountId,
         input.consent.purposes,
         input.consent.textVersion,
+        input.consent.textLocale,
         now
       );
       if (preferences.changed.length > 0) {
@@ -312,6 +319,7 @@ export async function registerCustomerPushDevice(
       accountId,
       input.consent.purposes,
       input.consent.textVersion,
+      input.consent.textLocale,
       now
     );
     const device = toView(rows[0]!, input.sessionId);

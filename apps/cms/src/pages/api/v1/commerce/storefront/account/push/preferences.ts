@@ -12,9 +12,10 @@ import { CUSTOMER_PUSH_RATE_LIMITS } from "../../../../../../../modules/commerce
  * `GET|PUT /api/v1/commerce/storefront/account/push/preferences` (Issue #430,
  * ADR-0048 sections 2.3 and 6.1) - the shopper's consent per purpose
  * (`order_updates`, `payment_updates`, `support_replies`; `marketing` is reserved
- * and refused). `PUT` takes `{ purposes: { <purpose>: boolean }, textVersion }`
- * and changes only the purposes it names; turning one ON records the consent
- * wording version, turning one OFF never needs it. Bearer only.
+ * and refused). `PUT` takes `{ purposes: { <purpose>: boolean }, textVersion,
+ * textLocale }` and changes only the purposes it names; turning one ON records
+ * the consent wording shown (its language, Indonesian when omitted, and that
+ * language's current version), turning one OFF never needs it. Bearer only.
  */
 const PREFLIGHT_ALLOWED_HEADERS = ["content-type", "authorization"] as const;
 
