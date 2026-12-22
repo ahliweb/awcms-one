@@ -845,9 +845,15 @@ export async function touchSession(
     now.getTime() + CUSTOMER_SESSION_TTL_SECONDS * 1000
   );
 
+  // Earlier releases stored a plain hash of the client address, which anyone can
+  // reverse by trying every address. A session in use never expires, so the
+  // value is dropped here; the keyed one starts with `hmac-sha256:`.
   await tx`
     UPDATE awcms_commerce_customer_sessions
-    SET last_seen_at = ${now}, expires_at = ${newExpiresAt}
+    SET last_seen_at = ${now}, expires_at = ${newExpiresAt},
+      client_ip_hash = CASE
+        WHEN client_ip_hash LIKE 'sha256:%' THEN NULL ELSE client_ip_hash
+      END
     WHERE tenant_id = ${tenantId}
       AND id = ${sessionId}
       AND revoked_at IS NULL
