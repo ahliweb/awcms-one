@@ -136,6 +136,15 @@ Use `status_reason = 'kill_switch'` for the same statement when abandoning the f
 
 **Kill switch and rollback.** Three independent switches, any of which stops sending at once: `PUSH_ENABLED` not `true` on the deployment (the consumer enqueues nothing and the dispatcher claims nothing), a missing VAPID pair or key ring (the dispatcher claims nothing), and the tenant's `customerPush` feature off (routes answer the neutral `404`, the consumer enqueues nothing, the dispatcher claims nothing for that tenant, existing devices stay inert, and the maintenance job keeps cleaning and expires what was already queued). Messages queued before the switch stay queued until they expire (at most 12 hours) or the switch is turned back on, when they are re-checked for eligibility and sent. To abandon the feature, revoke devices through `DELETE .../account/push/subscriptions` per customer or by the SQL above (`status = 'revoked'` with the credentials cleared). The schema is additive and has no down migration; roll the application forward. Logout, blocking a customer and session expiry already revoke devices without the flag.
 
+**Rolling back past migration `1071` (issue #634, [ADR-0064](adr/0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md) D7).** The older release ignores `consent_text_locale`. It stops sending to shoppers who agreed to the English text, and a shopper who turns a purpose on again gets the Indonesian version stored beside `en`. Correct those rows before you roll forward again, or sending stays off for them. The correction is true because only a page that showed the Indonesian text could store that version:
+
+```sql
+-- Same session rule as the statement above: a superuser/BYPASSRLS role, or the app role with `app.current_tenant_id` set.
+UPDATE awcms_commerce_push_preferences
+   SET consent_text_locale = 'id'
+ WHERE consent_text_locale = 'en' AND consent_text_version = 'draft-2026-10';
+```
+
 **Backup and restore.** Restore devices and customer sessions together and deploy the same ring keys that wrote the backup, or the ciphertext cannot be read. After a point-in-time restore to an earlier moment, a logout that happened later is lost for both tables: treat every device as suspect and revoke them all.
 
 ## Customer Web Push: storefront build flag and activation checklist (issue #431)

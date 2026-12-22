@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:582cb130dc86fce476dcbb389dd7748be8dd99978fc9df66b08ebb87dd118ff7 -->
+<!-- i18n-source-hash: sha256:d702de3d4e2442f2d6185ca677b7f39ccdb03387d836acba65703d5d3eb82b3b -->
 
 # Deployment
 
@@ -137,6 +137,15 @@ UPDATE awcms_commerce_push_devices
 Gunakan `status_reason = 'kill_switch'` dengan pernyataan yang sama saat meninggalkan fitur.
 
 **Saklar mati dan rollback.** Tiga saklar independen, yang mana pun menghentikan pengiriman seketika: `PUSH_ENABLED` bukan `true` pada deployment (konsumen tidak mengantrekan apa pun dan dispatcher tidak meng-claim apa pun), pasangan VAPID atau cincin kunci yang hilang (dispatcher tidak meng-claim apa pun), dan fitur `customerPush` tenant mati (rute menjawab `404` netral, konsumen tidak mengantrekan apa pun, dispatcher tidak meng-claim apa pun untuk tenant itu, perangkat yang ada tetap tak aktif, dan job pemeliharaan terus membersihkan serta mengkedaluwarsakan yang sudah diantrekan). Pesan yang diantrekan sebelum saklar tetap diantrekan sampai kedaluwarsa (paling lama 12 jam) atau saklar dinyalakan kembali, saat mana mereka diperiksa ulang kelayakannya dan dikirim. Untuk meninggalkan fitur, cabut perangkat lewat `DELETE .../account/push/subscriptions` per pelanggan atau lewat SQL (`status = 'revoked'` dengan kredensial dikosongkan). Skema bersifat aditif dan tanpa migrasi turun; maju-gulung (roll forward) aplikasi. Logout, pemblokiran pelanggan, dan kedaluwarsa sesi sudah mencabut perangkat tanpa flag.
+
+**Rollback melewati migrasi `1071` (issue #634, [ADR-0064](adr/0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.id.md) D7).** Rilis yang lebih lama mengabaikan `consent_text_locale`. Ia berhenti mengirim ke pembeli yang menyetujui teks Inggris, dan pembeli yang menyalakan lagi sebuah tujuan mendapat versi Indonesia yang tersimpan di samping `en`. Koreksi baris-baris itu sebelum maju lagi ke rilis baru, atau pengiriman kepada mereka tetap mati. Koreksi ini benar karena hanya halaman yang menampilkan teks Indonesia yang bisa menyimpan versi itu:
+
+```sql
+-- Same session rule as the statement above: a superuser/BYPASSRLS role, or the app role with `app.current_tenant_id` set.
+UPDATE awcms_commerce_push_preferences
+   SET consent_text_locale = 'id'
+ WHERE consent_text_locale = 'en' AND consent_text_version = 'draft-2026-10';
+```
 
 **Backup dan restore.** Pulihkan perangkat dan sesi pelanggan bersama dan deploy kunci cincin yang sama dengan yang menulis backup, atau ciphertext tak dapat dibaca. Setelah restore point-in-time ke saat lebih awal, logout yang terjadi kemudian hilang untuk kedua tabel: anggap semua perangkat patut dicurigai dan cabut semuanya.
 
