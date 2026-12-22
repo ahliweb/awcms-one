@@ -119,8 +119,10 @@ export function tableNeeds(source: string): TableNeed[] {
       );
     const locked = lock?.[1]?.split(",").map((name) => name.trim());
 
+    // The alias is only looked at, not consumed: after a table without one comes
+    // the next JOIN or USING, and the next match has to start there.
     for (const match of sql.matchAll(
-      /(?:\b(?:FROM|JOIN|USING)|,)\s+(awcms_\w+)(?:\s+(?:AS\s+)?(\w+))?/gi
+      /(?:\b(?:FROM|JOIN|USING)|,)\s+(awcms_\w+)(?=(?:\s+(?:AS\s+)?(\w+))?)/gi
     )) {
       const [, table, alias] = match;
 

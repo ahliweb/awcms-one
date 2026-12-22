@@ -290,6 +290,12 @@ describe("tableNeeds", () => {
     ).toEqual(["awcms_a SELECT", "awcms_a UPDATE", "awcms_b SELECT"]);
   });
 
+  test("reads a table joined to one without an alias", () => {
+    expect(
+      needs("SELECT 1 FROM awcms_a JOIN awcms_b ON true JOIN awcms_c c ON true")
+    ).toEqual(["awcms_a SELECT", "awcms_b SELECT", "awcms_c SELECT"]);
+  });
+
   test("DELETE needs DELETE and reads what it joins", () => {
     expect(
       needs(
