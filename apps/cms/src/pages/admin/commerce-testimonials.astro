@@ -221,6 +221,7 @@ const showActions = canUpdate || canDelete;
                       class="testimonial-author-input"
                       type="text"
                       value={testimonial.authorName}
+                      aria-label={`${t("Author")}: ${testimonial.authorName}`}
                       data-testimonial-author={testimonial.id}
                     />
                   ) : (
@@ -236,6 +237,7 @@ const showActions = canUpdate || canDelete;
                       class="testimonial-body-input"
                       type="text"
                       value={testimonial.body}
+                      aria-label={`${t("Quote")}: ${testimonial.authorName}`}
                       data-testimonial-body={testimonial.id}
                     />
                   ) : (
@@ -254,6 +256,7 @@ const showActions = canUpdate || canDelete;
                       max="5"
                       step="1"
                       value={testimonial.rating}
+                      aria-label={`${t("Rating")}: ${testimonial.authorName}`}
                       data-testimonial-rating={testimonial.id}
                     />
                   ) : (
@@ -269,6 +272,7 @@ const showActions = canUpdate || canDelete;
                       type="checkbox"
                       class="testimonial-active-input"
                       checked={testimonial.isActive}
+                      aria-label={`${t("Active")}: ${testimonial.authorName}`}
                       data-testimonial-active={testimonial.id}
                     />
                   ) : testimonial.isActive ? (

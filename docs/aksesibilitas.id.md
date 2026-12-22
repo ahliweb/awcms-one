@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aksesibilitas.md)
 
-<!-- i18n-source-hash: sha256:cf163be996ded780e8aa0b0f9aa3117b4a69b042dc3feaeb42e3209a42c8fd81 -->
+<!-- i18n-source-hash: sha256:9d0bed9104b6b6f74faa55252bac78e9aae3a5f6589a94be8a389f8ed3d1a177 -->
 
 # Aksesibilitas
 
@@ -35,6 +35,7 @@ Apa yang dilakukan `apps/storefront` untuk aksesibilitas, dan bagaimana itu dipe
 - **`akun-header.ts` kini memperbarui setiap elemen `[data-akun-tautan]`, bukan hanya yang pertama.** Issue #166 menambahkan elemen kedua (tautan "Akun saya" di utility bar) di samping tautan "Masuk"/akun milik header sendiri; skrip diubah dari `querySelector` ke `querySelectorAll` pada perubahan yang sama justru agar KEDUANYA tetap sinkron dengan status masuk — sebuah label "Masuk" yang basi bertahan setelah login pada salah satu dari keduanya akan menjadi regresi nyata dan senyap.
 - **Admin v2 commerce milik `apps/cms` (epic #249)** — disebutkan di sini karena pembaca yang mencari fakta aksesibilitas milik `apps/cms` sendiri kalau tidak akan menyimpulkan ketidakadaannya dari kebisuan, sama seperti butir semantik-tabel di atas. Dialog `CommerceConfirmDialog.astro` (issue #242) memakai `role="alertdialog"` dengan `aria-labelledby`/`aria-describedby` menunjuk judul/pesannya, dibuka lewat `showModal()` untuk focus trap native dan batal-dengan-Escape, dengan panggilan `.focus()` eksplisit yang mendaratkan fokus di Batal untuk aksi `danger` dan di Konfirmasi untuk selainnya, serta fokus dikembalikan ke elemen pemicu saat ditutup. Bar milik `CommerceSettingsSaveBar.astro` (issue #244) memakai `role="region"` dengan `aria-label` yang default ke label simpannya sendiri (selalu diterjemahkan), memberi pengguna pembaca layar sebuah landmark yang terpisah dari field-field formulir. Bar seleksi-massal daftar produk (issue #247) melabeli setiap checkbox baris dengan nama produknya sendiri dan mengumumkan hitungan seleksi lewat region `aria-live` khusus — tak pernah kolom checkbox polos tanpa label. `data-label` tampilan-stack setiap tabel admin commerce (issue #253) kini diterjemahkan `t()` bukan literal Inggris, sehingga pengguna pembaca layar atau penglihatan-rendah lebar-ponsel di admin berbahasa Indonesia mendengar/membaca nama kolom yang sama dengan yang ditunjukkan tampilan desktop.
 - **Sakelar fitur di `/admin/commerce-settings`** (issue #678) adalah bagian `apps/cms`, bukan storefront ini. Setiap sakelar adalah kotak centang asli yang namanya diambil dari teks yang terlihat lewat `<label for>`, sehingga teksnya juga bisa diklik. Kenopnya bergeser saat sakelar aktif, jadi keadaannya tidak hanya dibedakan oleh warna, dan kenop tetap terlihat di mode kontras tinggi (`forced-colors`).
+- **Kontrol formulir di layar admin commerce** (issue #679) semuanya punya nama. Kolom di sebuah formulir punya `<label>` yang terikat; kontrol di baris tabel punya `aria-label` yang menyebut kolom dan barisnya, misalnya "Urutan: Slider A", dengan nama kolom dari katalog. `apps/cms/tests/commerce-control-names.test.ts` membaca setiap halaman commerce dan gagal bila ada kontrol tanpa nama.
 
 ## Panel preferensi baca (issue #539, ADR-0057)
 

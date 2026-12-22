@@ -211,7 +211,7 @@ const showActions = canUpdate || canDelete;
                         class="category-name-input"
                         type="text"
                         value={category.name}
-                        aria-label={`Name for ${category.slug}`}
+                        aria-label={`${t("Name")}: ${category.slug}`}
                         data-category-name={category.id}
                       />
                     ) : (
@@ -227,7 +227,7 @@ const showActions = canUpdate || canDelete;
                         class="category-slug-input"
                         type="text"
                         value={category.slug}
-                        aria-label={`Slug for ${category.name}`}
+                        aria-label={`${t("Slug")}: ${category.name}`}
                         data-category-slug={category.id}
                       />
                     ) : (
