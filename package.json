@@ -79,6 +79,7 @@
     "ajv": "^8.20.0"
   },
   "overrides": {
+    "@astrojs/compiler-rs": "0.5.2",
     "css-what": ">=8.1.0",
     "semver": ">=7.8.6",
     "sharp": "^0.35.5",
