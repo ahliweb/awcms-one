@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
 
-<!-- i18n-source-hash: sha256:a38add3dc57ff3c29b0f140b83754fd22ae8561b7dadd5c856d8002ca65682eb -->
+<!-- i18n-source-hash: sha256:8fed6daed14a3c6588e1ecfd2d6f0441f09210202f729269c6fb2cb57da46964 -->
 
 # ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
 
@@ -144,7 +144,7 @@ Bila pekerjaan ini mengambil pilihan yang dibiarkan terbuka oleh keputusan, mene
 - `REQ-394-02`: satu jawaban ketersediaan per tenant, dengan syarat pengirim pada D4 (`TST-394-02`: `commerce-whatsapp-channel-availability.test.ts`, `commerce-whatsapp-removed-routes.integration.test.ts`).
 - `REQ-394-03`: migrasi menolak selama masih ada tenant yang punya baris legacy, menghapus kedua tabel bila kosong, dan bisa dijalankan dua kali (`TST-394-03`: `commerce-whatsapp-legacy-drop.integration.test.ts`).
 - `REQ-394-04`: tiga operasi lama menjawab `308` atau `410` di balik penjaganya (`TST-394-04`: `commerce-whatsapp-removed-routes.integration.test.ts`).
-- `REQ-394-05`: preflight menghentikan deployment yang bergantung pada jalur yang dihapus (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
+- `REQ-394-05`: preflight menghentikan deployment yang flag lamanya masih menyala dan tidak akan bisa mengirim sesudah upgrade (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
 - `REQ-394-06`: naik versi tidak menyalakan masuk lewat WhatsApp bagi tenant yang tidak memilihnya, dan mempertahankannya bagi yang memilih (`TST-394-06`: `commerce-feature-toggles.test.ts`, `commerce-whatsapp-legacy-drop.integration.test.ts`).
 
 ## Konsekuensi

@@ -142,7 +142,7 @@ Where the work made a choice the decisions left open, found something, or stops 
 - `REQ-394-02`: one availability answer per tenant, with the sender condition of D4 (`TST-394-02`: `commerce-whatsapp-channel-availability.test.ts`, `commerce-whatsapp-removed-routes.integration.test.ts`).
 - `REQ-394-03`: the migration refuses while any tenant has a legacy row, drops both tables when they are empty, and can run twice (`TST-394-03`: `commerce-whatsapp-legacy-drop.integration.test.ts`).
 - `REQ-394-04`: the three old operations answer `308` or `410` behind their guards (`TST-394-04`: `commerce-whatsapp-removed-routes.integration.test.ts`).
-- `REQ-394-05`: the preflight stops a deployment that relies on the removed path (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
+- `REQ-394-05`: the preflight stops a deployment whose removed flag is still on and that could not send after the upgrade (`TST-394-05`: `commerce-deploy-preflight.test.ts`).
 - `REQ-394-06`: an upgrade does not turn WhatsApp sign-in on for a tenant that did not choose it, and keeps it for one that did (`TST-394-06`: `commerce-feature-toggles.test.ts`, `commerce-whatsapp-legacy-drop.integration.test.ts`).
 
 ## Consequences
