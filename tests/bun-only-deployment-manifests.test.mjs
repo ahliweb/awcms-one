@@ -374,6 +374,16 @@ describe("the scanner itself: positives are caught, false positives are not", ()
     expect(pinViolations("f", "FROM oven/bun\n", FIXTURE_PIN).length).toBe(1);
   });
 
+  test("bun-pin: a digest beside the pin is accepted, and does not hide a wrong tag", () => {
+    const digest = `@sha256:${"0a".repeat(32)}`;
+    const count = (tag) => pinViolations("f", `FROM oven/bun:${tag}\n`, FIXTURE_PIN).length;
+    expect(count(`9.9.9-distroless${digest}`)).toBe(0);
+    expect(count(`9.9.9${digest}`)).toBe(0);
+    expect(count(`1.4.3-distroless${digest}`)).toBe(1);
+    expect(count(`latest${digest}`)).toBe(1);
+    expect(count("9.9.9-distroless@sha256:0a0a")).toBe(1);
+  });
+
   test("bun-pin: a floating ARG default is resolved, and a wrong one is caught", () => {
     const good = "ARG BUN_VERSION=9.9.9\nFROM oven/bun:${BUN_VERSION} AS deps\n";
     const bad = "ARG BUN_VERSION=1.4.3\nFROM oven/bun:${BUN_VERSION} AS deps\n";
