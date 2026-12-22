@@ -2,6 +2,95 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
+## [0.23.1] — 2026-12-22
+
+### Hold the local-ci documentation to the leg table
+
+Refs issue #652. `tests/local-ci-docs-parity.test.mjs` fails when the documents that name the twelve `local-ci/*` contexts (`AGENTS.md`, ADR-0021, `docs/pengujian.md`, `docs/alur-kerja-pengembangan.md`, with their mirrors) name a context `tools/ci/legs.ts` lacks, when the context list in `docs/pengujian.md` differs from the leg table, or when `tools/ci/cli/ci-pr.ts` sets an exit code other than the documented `0` and `1`.
+
+- `docs/pengujian.md` (and its mirror) gain the list of the twelve required contexts and the `ci:pr` exit-code table.
+- No workflow, runner or leg changes. This repository still has no GitHub Actions (ADR-0021): merging needs the twelve `local-ci/*` statuses from the trusted CI server.
+
+### The held half-open probe no longer times out on a busy host
+
+Closes issue #659. The concurrent half-open test in `apps/cms/tests/commerce-provider-outage.test.ts` holds its single probe on purpose, but used the 60 ms client timeout meant for the timeout tests, so a loaded CI host failed it with no `ok` verdict. That one client now gets a 10 s budget; the timeout tests keep 60 ms. Test-only.
+
+### OpenAPI bundle and conformance tests get a 30 s budget in apps/cms
+
+Closes issue #663. Brings upstream awcms #2073 into the `apps/cms` subtree ahead of the next full sync: the bundle and family-conformance tests that run the bundler took 5-8 s on a loaded CI host and failed bun's 5 s default. Test-only.
+
+### Stay test nights no longer expire
+
+Closes issue #660. `local-ci/check-cms` failed on `main` and every PR from 2026-12-13 because one booking-stay integration test in `apps/cms` hard-coded 2026-12-10..12, which became the past. Upstream fixed it in ahliweb/awcms c43a4b76; this applies that commit unchanged under `apps/cms` ahead of the next subtree sync.
+
+- The test now picks nights 30 and 32 days from today; the security-readiness trigger test gets an explicit 30 s bound.
+- Test-only; no production code changes.
+
+### Require css-what 8.1.0 or later
+
+Closes issue #655. `bun audit --audit-level=low` failed on `main`, and so on every PR, on three moderate advisories in `css-what@7.0.0` reached through `apps/cms > astro > svgo > css-select`. A root `overrides` entry `"css-what": ">=8.1.0"` moves the whole workspace to 8.1.0, the latest release and the first with the fixes.
+
+- Root `package.json` and `bun.lock` only; `apps/cms` is untouched and receives the upstream fix (ahliweb/awcms#2070) with its next subtree sync.
+- css-what 8 is ESM-only; `svgo@4.1.0` and `css-select@6.0.0` are already ESM.
+
+### Job routing and the production healthcheck no longer race on SIGPIPE
+
+Closes issue #662. Under `set -o pipefail`, `printf ... | grep -q` could fail when `grep` exited on its match before `printf` finished writing, so `ops/run-job-compose.sh` sometimes routed an app-role job to the worker service (and could miss an operator-only refusal), and `tools/deploy/healthcheck-production.sh` could miss an `unhealthy` service. The checks now read a here-string instead of a pipe.
+
+### Job-routing loop tests get a 30 s budget
+
+Part of issue #663. The two `tests/compose-produksi.test.mjs` tests that spawn `ops/run-job-compose.sh` once per crontab target (40+) took longer than bun's 5 s default on a loaded CI host; they now get 30 s. The `apps/cms` subtree also gains upstream awcms #2087 (push half-open probe waits for arrival; consumer-contract and transaction-swallow scans get 30 s). Test-only.
+
+### Non-binding note on AI output quality and external concept adoption
+
+Closes issue #665. Adds `docs/ai-quality-adoption.md` (with its Indonesian mirror and index rows): non-binding guidance on task-specific AI output checks for the template and reference deployment. Concept-only adoption; nothing is imported, and no required check, gate or ADR changes. Docs only.
+
+### Adopt the input validation and sanitization standard
+
+Adds `docs/input-validation-and-sanitization.md` (with its Indonesian mirror and index rows) and a pointer bullet in `AGENTS.md` and `AGENTS.id.md`: the internal cross-portfolio standard (DL-190) on server-side allow-list validation, per-context output encoding and parameterized queries for untrusted input. Documentation only; no code, gate or ADR changes, and nothing under `apps/cms` is touched.
+
+### Require semver 7.8.6 or later
+
+`bun audit --audit-level=low` fails on `main`, and so on every PR (it blocked `local-ci/check-toko` on #666), on one moderate advisory in `semver@7.8.5`: GHSA-rfgr-cjwv-66j6, a regular expression denial of service in range parsing (affects `>=7.0.0 <7.8.6`). It is reached through `@changesets/cli`, `astro > sharp` and `@astrojs/check`. A root `overrides` entry `"semver": ">=7.8.6"` moves the whole workspace to 7.8.6, the first fixed release (same minor and major).
+
+- Root `package.json` and `bun.lock` only; `apps/cms` is untouched and receives the upstream fix with its next subtree sync.
+
+### Local CI accepts GitHub repository names that contain dots
+
+Closes issue #650. `parseGitHubRemoteUrl` rejected a repository name with a dot, such as one named after a domain, so `ci:pr` stopped with "is not a github.com remote" unless `LOCAL_CI_GITHUB_OWNER` and `LOCAL_CI_GITHUB_REPO` were set. Only a trailing `.git` is now stripped.
+
+### Local CI sweeps leftover disposable worktrees at startup
+
+Closes issue #667. A killed run left its worktrees (about 520 MB each) in the temp directory, which is a RAM-backed tmpfs on the work machine. `ci:pr` and `ci:watch` now remove old, unused worktrees of this clone first and run `git worktree prune`; anything that cannot be verified is kept and logged.
+
+- A worktree kept with `--keep` is removed by a later run once it is older than 6 hours.
+
+### Adopt the internal orchestrator section v1.18.0, US English code rule, and development flow v2.21.0
+
+Replaces the stale "Orchestrator & agents" table in `AGENTS.md` (and its Indonesian mirror) with the internal cross-portfolio standard's section v1.18.0: a tier-3 (mid-tier) default orchestrator on the five-tier model hierarchy with need detection and stepwise escalation (EKS-23), EKS-17 to EKS-25 and the US English code rule EKS-27. The `.claude/agents/` set gains `pelaksana-kritis` and the read-only `peninjau-senior`, and the two existing executors are refreshed. The "Language" section now states the US English rule and its scope, and the product development flow section moves from v2.0.0 to v2.21.0 (steps 13-14 for an upstream, requirement identity, AI output quality). Docs and agent instructions only; no code, configuration, or CI changes.
+
+### Move the orchestrator section to template v1.19.0, the current model versions
+
+Moves the orchestrator section of `AGENTS.md` and its Indonesian mirror from template v1.18.0 to v1.19.0 of the internal cross-portfolio standard (DL-205). The section named models that have since been replaced: tier 3, the default, is now Sonnet 5.6 and Gemini Helium, and tier 4 is Opus 5.6 and GPT-6.3 Astra. The five tiers, the escalation triggers and every other rule are unchanged. Agent instructions only; no code, configuration or CI changes.
+
+### Fail a stub build whose output holds a build secret or personal data
+
+Nothing but naming and review kept the build token and personal data out of the static storefront (issue #639). Every stub-backed profile build now scans `dist/`: the stub token in any file, and personal data in `dist/client/` using the `audit:data-pribadi` detector. Findings name path, line and category only.
+
+- `apps/storefront/tests/build-canary.ts`, run by `buildProfile()`; documented in `docs/pengujian.md`.
+
+### `berita` and `landing` builds ship no shop client script
+
+The shared header and the news layout imported the cart count, wishlist button and account link scripts on every build profile, so a news portal or a landing site shipped shop code it never used (issue #642). The scripts now sit in components reached through the `@profil/shop-header-scripts` and `@profil/shop-account-script` aliases, which are empty without the `toko` group.
+
+- `berita` and `landing`: none of the three scripts, and no customer push chunk they loaded, is in `dist/`.
+- `toko`: same scripts on the same pages.
+- Referral capture (`?ref=`) stays on every profile, as documented in `docs/routing.md`.
+
+### `template:init` leaves a tree that passes `audit:data-pribadi`
+
+`template:init` now leaves a tree that passes `audit:data-pribadi` (issue #651): `.env.example`'s `SEED_OWNER_EMAIL` is the placeholder `owner@<slug>.local` instead of `--kontak-email`, allow-list entries that no longer cover anything are dropped, and the audit is one of the gates the tool runs.
+
 ## [0.23.0] — 2026-12-07
 
 ### `compose.production.yaml` routes dedicated-role jobs to a role of their own
