@@ -905,12 +905,31 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             role="alert"
                             hidden
                           />
-                          <label>{t("Name")}</label>
-                          <input name="name" type="text" value={product.name} />
-                          <label>{t("Slug")}</label>
-                          <input name="slug" type="text" value={product.slug} />
-                          <label>{t("Category")}</label>
-                          <select name="categoryId">
+                          <label for={`product-${product.id}-name`}>
+                            {t("Name")}
+                          </label>
+                          <input
+                            id={`product-${product.id}-name`}
+                            name="name"
+                            type="text"
+                            value={product.name}
+                          />
+                          <label for={`product-${product.id}-slug`}>
+                            {t("Slug")}
+                          </label>
+                          <input
+                            id={`product-${product.id}-slug`}
+                            name="slug"
+                            type="text"
+                            value={product.slug}
+                          />
+                          <label for={`product-${product.id}-categoryId`}>
+                            {t("Category")}
+                          </label>
+                          <select
+                            id={`product-${product.id}-categoryId`}
+                            name="categoryId"
+                          >
                             <option value="" selected={!product.categoryId}>
                               {t("None")}
                             </option>
@@ -923,8 +942,10 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                               </option>
                             ))}
                           </select>
-                          <label>{t("Type")}</label>
-                          <select name="type">
+                          <label for={`product-${product.id}-type`}>
+                            {t("Type")}
+                          </label>
+                          <select id={`product-${product.id}-type`} name="type">
                             {PRODUCT_TYPES.map((type) => (
                               <option
                                 value={type}
@@ -934,29 +955,43 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                               </option>
                             ))}
                           </select>
-                          <label>{t("Price")}</label>
+                          <label for={`product-${product.id}-price`}>
+                            {t("Price")}
+                          </label>
                           <input
+                            id={`product-${product.id}-price`}
                             name="price"
                             type="text"
                             value={product.price}
                           />
-                          <label>{t("Discount percent")}</label>
+                          <label for={`product-${product.id}-discountPercent`}>
+                            {t("Discount percent")}
+                          </label>
                           <input
+                            id={`product-${product.id}-discountPercent`}
                             name="discountPercent"
                             type="number"
                             min="0"
                             max="100"
                             value={product.discountPercent}
                           />
-                          <label>{t("Stock")}</label>
+                          <label for={`product-${product.id}-stock`}>
+                            {t("Stock")}
+                          </label>
                           <input
+                            id={`product-${product.id}-stock`}
                             name="stock"
                             type="number"
                             min="0"
                             value={product.stock}
                           />
-                          <label>{t("Status")}</label>
-                          <select name="status">
+                          <label for={`product-${product.id}-status`}>
+                            {t("Status")}
+                          </label>
+                          <select
+                            id={`product-${product.id}-status`}
+                            name="status"
+                          >
                             {PRODUCT_STATUSES.map((status) => (
                               <option
                                 value={status}
@@ -966,15 +1001,21 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                               </option>
                             ))}
                           </select>
-                          <label>{t("Minimum purchase")}</label>
+                          <label for={`product-${product.id}-minPurchase`}>
+                            {t("Minimum purchase")}
+                          </label>
                           <input
+                            id={`product-${product.id}-minPurchase`}
                             name="minPurchase"
                             type="number"
                             min="1"
                             value={product.minPurchase}
                           />
-                          <label>{t("Weight (grams)")}</label>
+                          <label for={`product-${product.id}-weightGrams`}>
+                            {t("Weight (grams)")}
+                          </label>
                           <input
+                            id={`product-${product.id}-weightGrams`}
                             name="weightGrams"
                             type="number"
                             min="0"
@@ -993,8 +1034,13 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                 "This product is a bundle (a kit of other products)"
                               )}
                             </label>
-                            <label>{t("Bundle pricing")}</label>
-                            <select name="bundlePricing">
+                            <label for={`product-${product.id}-bundlePricing`}>
+                              {t("Bundle pricing")}
+                            </label>
+                            <select
+                              id={`product-${product.id}-bundlePricing`}
+                              name="bundlePricing"
+                            >
                               <option
                                 value="fixed"
                                 selected={product.bundlePricing === "fixed"}
@@ -1010,16 +1056,26 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                 )}
                               </option>
                             </select>
-                            <label>{t("Bundle discount percent")}</label>
+                            <label
+                              for={`product-${product.id}-bundleDiscountPercent`}
+                            >
+                              {t("Bundle discount percent")}
+                            </label>
                             <input
+                              id={`product-${product.id}-bundleDiscountPercent`}
                               name="bundleDiscountPercent"
                               type="text"
                               inputmode="decimal"
                               autocomplete="off"
                               value={product.bundleDiscountPercent ?? ""}
                             />
-                            <label>{t("Bundle contents")}</label>
+                            <label
+                              for={`product-${product.id}-bundleComponents`}
+                            >
+                              {t("Bundle contents")}
+                            </label>
                             <textarea
+                              id={`product-${product.id}-bundleComponents`}
                               name="bundleComponents"
                               rows="4"
                               placeholder="SKU-001 x 2"
@@ -1028,8 +1084,11 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                               )}
                             >{product.bundle ? formatBundleLines(product.bundle.components) : ""}</textarea>
                           </fieldset>
-                          <label>{t("Tax category")}</label>
+                          <label for={`product-${product.id}-taxCategoryCode`}>
+                            {t("Tax category")}
+                          </label>
                           <input
+                            id={`product-${product.id}-taxCategoryCode`}
                             name="taxCategoryCode"
                             type="text"
                             maxlength="63"
@@ -1037,8 +1096,13 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             placeholder={t("standard")}
                             value={product.taxCategoryCode ?? ""}
                           />
-                          <label>{t("Description")}</label>
-                          <textarea name="description">
+                          <label for={`product-${product.id}-description`}>
+                            {t("Description")}
+                          </label>
+                          <textarea
+                            id={`product-${product.id}-description`}
+                            name="description"
+                          >
                               {product.description ?? ""}
                             </textarea>
                           <label>
@@ -1059,8 +1123,14 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             />{" "}
                             {t("Recommended")}
                           </label>
-                          <label>{t("Advanced fields (JSON)")}</label>
-                          <textarea name="advancedFields" rows="6">
+                          <label for={`product-${product.id}-advancedFields`}>
+                            {t("Advanced fields (JSON)")}
+                          </label>
+                          <textarea
+                            id={`product-${product.id}-advancedFields`}
+                            name="advancedFields"
+                            rows="6"
+                          >
                               {advancedFieldsJson(product)}
                             </textarea>
                           <button type="submit">{t("Save")}</button>
@@ -1147,8 +1217,16 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             class="admin-create-form product-image-add-form"
                             data-product-id={product.id}
                           >
-                            <label>{t("Media object")}</label>
-                            <select name="mediaObjectId" required>
+                            <label
+                              for={`product-${product.id}-image-mediaObjectId`}
+                            >
+                              {t("Media object")}
+                            </label>
+                            <select
+                              id={`product-${product.id}-image-mediaObjectId`}
+                              name="mediaObjectId"
+                              required
+                            >
                               <option value="">
                                 {t("Select a media object")}
                               </option>
@@ -1158,10 +1236,25 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                 </option>
                               ))}
                             </select>
-                            <label>{t("Alt text")}</label>
-                            <input name="altText" type="text" />
-                            <label>{t("Sort order")}</label>
-                            <input name="sortOrder" type="number" value="0" />
+                            <label for={`product-${product.id}-image-altText`}>
+                              {t("Alt text")}
+                            </label>
+                            <input
+                              id={`product-${product.id}-image-altText`}
+                              name="altText"
+                              type="text"
+                            />
+                            <label
+                              for={`product-${product.id}-image-sortOrder`}
+                            >
+                              {t("Sort order")}
+                            </label>
+                            <input
+                              id={`product-${product.id}-image-sortOrder`}
+                              name="sortOrder"
+                              type="number"
+                              value="0"
+                            />
                             <button type="submit">{t("Add image")}</button>
                           </form>
                         </section>
@@ -1235,26 +1328,47 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             class="admin-create-form product-variant-add-form"
                             data-product-id={product.id}
                           >
-                            <label>{t("Attribute name")}</label>
+                            <label for={`product-${product.id}-variant-name`}>
+                              {t("Attribute name")}
+                            </label>
                             <input
+                              id={`product-${product.id}-variant-name`}
                               name="name"
                               type="text"
                               required
                               placeholder="Size"
                             />
-                            <label>{t("Value")}</label>
+                            <label for={`product-${product.id}-variant-value`}>
+                              {t("Value")}
+                            </label>
                             <input
+                              id={`product-${product.id}-variant-value`}
                               name="value"
                               type="text"
                               required
                               placeholder="L"
                             />
-                            <label>{t("SKU (optional)")}</label>
-                            <input name="sku" type="text" />
-                            <label>{t("Price (optional)")}</label>
-                            <input name="price" type="text" />
-                            <label>{t("Stock")}</label>
+                            <label for={`product-${product.id}-variant-sku`}>
+                              {t("SKU (optional)")}
+                            </label>
                             <input
+                              id={`product-${product.id}-variant-sku`}
+                              name="sku"
+                              type="text"
+                            />
+                            <label for={`product-${product.id}-variant-price`}>
+                              {t("Price (optional)")}
+                            </label>
+                            <input
+                              id={`product-${product.id}-variant-price`}
+                              name="price"
+                              type="text"
+                            />
+                            <label for={`product-${product.id}-variant-stock`}>
+                              {t("Stock")}
+                            </label>
+                            <input
+                              id={`product-${product.id}-variant-stock`}
                               name="stock"
                               type="number"
                               min="0"

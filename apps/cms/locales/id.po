@@ -5426,6 +5426,9 @@ msgstr "Biarkan kosong untuk menonaktifkan program afiliasi toko ini. Atur tarif
 msgid "Affiliate commission rate (%)"
 msgstr "Tarif komisi afiliasi (%)"
 
+msgid "Courier rates"
+msgstr "Tarif kurir"
+
 msgid "Courier rates (RajaOngkir)"
 msgstr "Tarif kurir (RajaOngkir)"
 
@@ -11265,6 +11268,9 @@ msgstr "Kembalikan barang"
 msgid "Return recorded"
 msgstr "Pengembalian dicatat"
 
+msgid "Returns, refunds and exchanges"
+msgstr "Pengembalian barang, pengembalian dana, dan penukaran"
+
 msgid "Returns and refunds"
 msgstr "Pengembalian barang dan dana"
 
@@ -12868,6 +12874,9 @@ msgstr[0] "{min}–{max} malam"
 
 msgid "Continue"
 msgstr "Lanjutkan"
+
+msgid "Customer push notifications (browser, opt-in)"
+msgstr "Notifikasi push pelanggan (peramban, dengan persetujuan)"
 
 # booking-adapter #378
 msgid "Sell Booking reservations (deposits, links)"

@@ -218,7 +218,9 @@ const hasStatusSlot = Astro.slots.has("status");
       align-items: stretch;
     }
 
+    /* Two long labels do not fit side by side at 320px. */
     .commerce-save-bar-actions {
+      flex-wrap: wrap;
       justify-content: flex-end;
     }
   }

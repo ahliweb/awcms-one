@@ -264,6 +264,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       {canUpdate && (
                         <select
                           class="order-status-input"
+                          aria-label={`${t("Status")}: ${order.orderCode}`}
                           data-order-status={order.id}
                         >
                           {ORDER_STATUSES.map((status) => (

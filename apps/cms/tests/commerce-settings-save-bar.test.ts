@@ -106,6 +106,15 @@ describe("CommerceSettingsSaveBar.astro — static contract", () => {
     expect(source).toContain('class="btn commerce-save-bar-reset"');
   });
 
+  test("its buttons wrap on a narrow phone instead of leaving the card", async () => {
+    const source = await readFile(COMPONENT, "utf8");
+    const narrow = source.slice(source.indexOf("@media (max-width: 480px)"));
+
+    expect(narrow.replace(/\s+/g, " ")).toContain(
+      ".commerce-save-bar-actions { flex-wrap: wrap;"
+    );
+  });
+
   test("is a landmark region with an aria-label, separate from the form's own fields", async () => {
     const source = await readFile(COMPONENT, "utf8");
 

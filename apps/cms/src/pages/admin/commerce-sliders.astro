@@ -208,6 +208,7 @@ const showActions = canUpdate || canDelete;
                       class="slider-title-input"
                       type="text"
                       value={slider.title}
+                      aria-label={`${t("Title")}: ${slider.title}`}
                       data-slider-title={slider.id}
                     />
                   ) : (
@@ -224,6 +225,7 @@ const showActions = canUpdate || canDelete;
                       type="number"
                       step="1"
                       value={slider.sortOrder}
+                      aria-label={`${t("Sort order")}: ${slider.title}`}
                       data-slider-sort={slider.id}
                     />
                   ) : (
@@ -239,6 +241,7 @@ const showActions = canUpdate || canDelete;
                       type="checkbox"
                       class="slider-active-input"
                       checked={slider.isActive}
+                      aria-label={`${t("Active")}: ${slider.title}`}
                       data-slider-active={slider.id}
                     />
                   ) : slider.isActive ? (
