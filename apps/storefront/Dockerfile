@@ -20,6 +20,7 @@
 #   DOCKER_BUILDKIT=1 docker build \
 #     -f apps/storefront/Dockerfile \
 #     --build-arg SITE_PROFILE=toko \
+#     --build-arg SITE_LOCALE=id \
 #     --build-arg SITE_URL=https://shop.example.test \
 #     --build-arg AWCMS_API_URL=https://cms.example.test \
 #     --build-arg PUBLIC_AWCMS_ORIGIN=https://cms.example.test \
@@ -72,6 +73,8 @@ WORKDIR /repo
 COPY . .
 
 ARG SITE_PROFILE=toko
+# The UI locale of this build (ADR-0064): id (default) or en.
+ARG SITE_LOCALE=id
 ARG SITE_URL
 ARG AWCMS_API_URL
 ARG PUBLIC_AWCMS_ORIGIN
@@ -89,6 +92,7 @@ WORKDIR /repo/apps/storefront
 # does not exist) rather than silently building with an empty token.
 RUN --mount=type=secret,id=awcms_api_token \
     export SITE_PROFILE="${SITE_PROFILE}" \
+    SITE_LOCALE="${SITE_LOCALE}" \
     SITE_URL="${SITE_URL}" \
     AWCMS_API_URL="${AWCMS_API_URL}" \
     PUBLIC_AWCMS_ORIGIN="${PUBLIC_AWCMS_ORIGIN}" \

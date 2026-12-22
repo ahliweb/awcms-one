@@ -109,9 +109,11 @@ import ShopHeaderScripts from "@profil/shop-header-scripts";
 
 interface Props {
   identity: SiteIdentity;
+  /** Set only when this region's language differs from its page's (ADR-0064 D3). */
+  lang?: string;
 }
 
-const { identity } = Astro.props;
+const { identity, lang } = Astro.props;
 
 const primaryNav = await getPrimaryNav();
 const tokoAktif = isGroupActive("toko");
@@ -120,7 +122,7 @@ const brandInitial = identity.name.trim().charAt(0).toUpperCase() || "•";
 ---
 
 {tokoAktif && (
-  <div class="utility-bar band-inverse">
+  <div class="utility-bar band-inverse" lang={lang}>
     <div class="container utility-bar-inner">
       <div class="utility-bar-spacer" />
       <a href={ROUTES.orderTracking}>Lacak pesanan</a>
@@ -132,7 +134,7 @@ const brandInitial = identity.name.trim().charAt(0).toUpperCase() || "•";
   </div>
 )}
 
-<header class="site-header">
+<header class="site-header" lang={lang}>
   <div class="container site-header-inner">
     <a href="/" class="site-brand">
       <span class="site-brand-tile" aria-hidden="true">{brandInitial}</span>

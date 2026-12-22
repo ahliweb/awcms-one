@@ -19,6 +19,7 @@
  *  - after an action focus moves to the `aria-live` status region so a
  *    keyboard or screen-reader user hears the outcome.
  */
+import { locale, push, tags } from "@i18n/catalog";
 import { penjagaUntuk } from "../lib/kirim-tunggal";
 import { ambilStatusPush, ubahPreferensiPush } from "../lib/akun-klien";
 import { bacaSesi } from "../lib/akun-sesi";
@@ -38,13 +39,16 @@ import { buatDepsNyata } from "../lib/push-deps";
 import {
   PESAN_PEMBERITAHUAN,
   PUSH_PURPOSES,
+  consentVersionForPage,
   deteksiPlatform,
+  isGrantedUnderPageText,
   parsePreferences,
   parseStatus,
   perangkatIni,
   petakanGalat,
   teksPersetujuan,
   tentukanKeadaan,
+  textLocaleToSend,
   tujuanDitawarkan,
   type GalatPush,
   type HasilMuat,
@@ -56,10 +60,11 @@ import {
 } from "../lib/push-pelanggan";
 import { TokoApiError } from "../lib/toko-permintaan";
 
+const copy = push.script;
 const root = document.querySelector<HTMLElement>("[data-notif-root]");
 
 if (root) {
-  const namaToko = root.dataset.storeName ?? "toko";
+  const namaToko = root.dataset.storeName ?? copy.storeFallback;
   const bantuanPasang = root.dataset.bantuanPasang ?? "";
 
   const statusEl = root.querySelector<HTMLElement>("[data-notif-status]");
@@ -175,7 +180,7 @@ if (root) {
   function formatTanggal(iso: string): string {
     const tanggal = new Date(iso);
     if (Number.isNaN(tanggal.getTime())) return "";
-    return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(tanggal);
+    return new Intl.DateTimeFormat(tags.intl, { dateStyle: "medium", timeStyle: "short" }).format(tanggal);
   }
 
   // -------------------------------------------------------------------------
@@ -197,12 +202,12 @@ if (root) {
       const kepala = document.createElement("div");
       kepala.className = "akun-perangkat-kepala";
       const nama = document.createElement("strong");
-      nama.textContent = device.userAgentSummary ?? "Perangkat tidak dikenal";
+      nama.textContent = device.userAgentSummary ?? copy.unknownDeviceTitle;
       kepala.append(nama);
       if (ini) {
         const lencana = document.createElement("span");
         lencana.className = "akun-badge-utama";
-        lencana.textContent = "Perangkat ini";
+        lencana.textContent = copy.thisDeviceBadge;
         kepala.append(lencana);
       }
 
@@ -212,21 +217,21 @@ if (root) {
       const terakhir = device.lastSuccessAt ? formatTanggal(device.lastSuccessAt) : "";
       rincian.textContent =
         `${device.endpointMasked}` +
-        (terdaftar ? ` · Terdaftar ${terdaftar}` : "") +
-        (terakhir ? ` · Pemberitahuan terakhir dikirim ${terakhir}` : " · Belum ada pemberitahuan terkirim");
+        (terdaftar ? ` · ${copy.registeredAt(terdaftar)}` : "") +
+        ` · ${terakhir ? copy.lastSentAt(terakhir) : copy.neverSent}`;
 
       const aksi = document.createElement("div");
       aksi.className = "akun-actions";
       const hapus = document.createElement("button");
       hapus.type = "button";
       hapus.className = "btn btn--quiet btn--sm akun-btn-danger";
-      hapus.textContent = ini ? "Hapus perangkat ini" : "Hapus";
+      hapus.textContent = ini ? copy.removeThis : copy.remove;
       // WCAG 2.5.3 (Label in Name): the accessible name must START with the visible text, so for this device
-      // the visible "Hapus perangkat ini" leads and the device summary follows.
-      const ringkasan = device.userAgentSummary ?? "perangkat tidak dikenal";
+      // the visible "remove this device" text leads and the device summary follows.
+      const ringkasan = device.userAgentSummary ?? copy.unknownDevice;
       hapus.setAttribute(
         "aria-label",
-        ini ? `Hapus perangkat ini (${ringkasan}) dari daftar notifikasi` : `Hapus ${ringkasan} dari daftar notifikasi`
+        ini ? copy.removeThisLabel(ringkasan) : copy.removeLabel(ringkasan)
       );
       hapus.addEventListener("click", () => void hapusPerangkat(device, ini));
       aksi.append(hapus);
@@ -277,8 +282,7 @@ if (root) {
       // Nothing is on by default. Only a purpose this account already granted
       // under THIS text version comes back ticked (the shopper's own earlier choice).
       const sebelumnya = statusSaatIni.preferences.find((p) => p.purpose === purpose);
-      const dicentang =
-        sebelumnya?.enabled === true && sebelumnya.consentTextVersion === statusSaatIni.capability.consentTextVersion;
+      const dicentang = isGrantedUnderPageText(sebelumnya, statusSaatIni.capability, locale);
       tujuanEl.append(
         buatCheckbox({
           id: `notif-tujuan-${purpose}`,
@@ -339,9 +343,18 @@ if (root) {
     }
 
     if (status && status.capability.enabled) {
-      const teks = teksPersetujuan(status.capability.consentTextVersion);
+      const version = consentVersionForPage(status.capability, locale);
+      const teks = version === null ? null : teksPersetujuan(version);
       if (maksEl) maksEl.textContent = String(status.capability.maxDevices);
       renderPerangkat(status.devices, perangkatTersimpan);
+
+      if (version === null) {
+        // The server names no consent version for this page's language, so there
+        // is nothing to enrol under. The device list stays: removing a device
+        // needs no text.
+        if (keadaan.jenis === "siap" || keadaan.jenis === "aktif") pasangKeadaan("disembunyikan", tampilPerangkat);
+        return;
+      }
 
       if (!teks) {
         // The page does not know the wording the server will accept: it must not
@@ -350,7 +363,7 @@ if (root) {
           pasangKeadaan(null, tampilPerangkat);
           tampilkanGalat({
             kode: "CONSENT_TEXT_UNKNOWN",
-            pesan: "Teks persetujuan di halaman ini belum cocok dengan versi terbaru toko. Muat ulang halaman, lalu coba lagi.",
+            pesan: push.flowErrors.consentTextUnknown,
             tindakan: "muat_ulang",
             tunggu: null
           });
@@ -489,7 +502,7 @@ if (root) {
 
     const purposes = tujuanTercentang();
     if (purposes.length === 0) {
-      if (tujuanGalatEl) tujuanGalatEl.textContent = "Pilih minimal satu jenis notifikasi.";
+      if (tujuanGalatEl) tujuanGalatEl.textContent = copy.choosePurpose;
       tujuanEl?.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus();
       return;
     }
@@ -502,7 +515,7 @@ if (root) {
     const capability = status.capability;
 
     await aktifkanGuard.jalankan(async () => {
-      umumkan("Mengaktifkan notifikasi…", false);
+      umumkan(copy.enabling, false);
 
       // The promise is created here, in the submit handler's own call stack.
       const hasil = await aktifkanPerangkat(dapatkanDeps(), { capability, purposes, akunId });
@@ -517,7 +530,7 @@ if (root) {
       }
 
       await muat();
-      umumkan("Notifikasi diaktifkan di perangkat ini.");
+      umumkan(copy.enabledNotice);
     });
   }
 
@@ -531,14 +544,15 @@ if (root) {
       try {
         // Turning ON records the version of the text the shopper can read on this
         // very page; turning OFF needs none.
-        const jawaban = await ubahPreferensiPush({ [purpose]: diinginkan }, diinginkan ? teks.version : undefined);
+        const jawaban = await ubahPreferensiPush(
+          { [purpose]: diinginkan },
+          diinginkan ? teks.version : undefined,
+          diinginkan && status ? textLocaleToSend(status.capability, locale) : undefined
+        );
         const diurai = (jawaban as { preferences?: unknown } | null)?.preferences;
         if (Array.isArray(diurai) && status) status = { ...status, preferences: parsePreferences(diurai) };
-        umumkan(
-          diinginkan
-            ? `${teks.tujuan[purpose].label} diaktifkan.`
-            : `${teks.tujuan[purpose].label} dimatikan.`
-        );
+        const label = teks.tujuan[purpose].label;
+        umumkan(diinginkan ? copy.purposeOn(label) : copy.purposeOff(label));
       } catch (error) {
         // Never leave the box showing a state the server did not confirm.
         input.checked = !diinginkan;
@@ -562,11 +576,7 @@ if (root) {
       const tersimpan = buatPortPenanda().baca()?.deviceId ?? status?.devices.find((d) => d.current)?.id ?? null;
       const hasil = await matikanPerangkatIni(dapatkanDeps(), tersimpan);
       await muat();
-      umumkan(
-        hasil.terkonfirmasi
-          ? "Notifikasi dimatikan di perangkat ini."
-          : "Notifikasi sudah dimatikan di perangkat ini, tetapi server belum bisa dihubungi, jadi perangkat masih tercantum di daftar. Coba hapus lagi dari daftar perangkat nanti."
-      );
+      umumkan(hasil.terkonfirmasi ? copy.turnedOff : copy.turnedOffUnconfirmed);
     });
   });
 
@@ -577,11 +587,7 @@ if (root) {
       if (ini) {
         const hasil = await matikanPerangkatIni(dapatkanDeps(), device.id);
         await muat();
-        umumkan(
-          hasil.terkonfirmasi
-            ? "Perangkat ini dihapus dan notifikasi dimatikan."
-            : "Notifikasi sudah dimatikan di perangkat ini, tetapi server belum bisa dihubungi. Coba hapus lagi nanti."
-        );
+        umumkan(hasil.terkonfirmasi ? copy.thisDeviceRemoved : copy.thisDeviceRemoveUnconfirmed);
         return;
       }
 
@@ -595,7 +601,7 @@ if (root) {
         return;
       }
       await muat();
-      umumkan("Perangkat dihapus dari daftar notifikasi.");
+      umumkan(copy.deviceRemoved);
     });
   }
 

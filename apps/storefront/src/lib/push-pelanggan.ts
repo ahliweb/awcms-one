@@ -10,13 +10,16 @@
  *  - the browser/platform facts and the ONE function that turns server answer
  *    plus browser facts into a screen state (`tentukanKeadaan`);
  *  - the error vocabulary: every code ADR-0048 section 6 can answer, mapped to
- *    a plain Indonesian sentence and a next action (`petakanGalat`);
+ *    a plain sentence in the site locale and a next action (`petakanGalat`);
  *  - the versioned consent text (draft; counsel's review is a production gate
  *    of the `customerPush` flag, ADR-0048 Q8/D8).
  *
  * The build flag and why it exists next to the server's own `customerPush`
  * flag: `push-konfig.ts`.
  */
+import { push } from "@i18n/catalog";
+import { isSiteLocale, type SiteLocale } from "../config/locale";
+import type { PushErrorsCatalog } from "../i18n/id/push-errors";
 import { TokoApiError } from "./toko-permintaan";
 
 // ---------------------------------------------------------------------------
@@ -62,6 +65,8 @@ export type PushCapability = {
   applicationServerKey: string | null;
   purposes: PushPurpose[];
   consentTextVersion: string;
+  /** The current consent version of each language (ADR-0064 D7). Absent from a server that knows only Indonesian. */
+  consentTextVersions?: Readonly<Record<SiteLocale, string>>;
   maxDevices: number;
 };
 
@@ -69,6 +74,8 @@ export type PushPreference = {
   purpose: PushPurpose;
   enabled: boolean;
   consentTextVersion: string | null;
+  /** The language of the text the grant was made under; absent means `id`. */
+  consentTextLocale?: SiteLocale;
 };
 
 export type PushDevice = {
@@ -94,11 +101,22 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+/** `consentTextVersions` when both languages carry a version; anything else counts as absent. */
+function parseVersionsByLocale(value: unknown): Readonly<Record<SiteLocale, string>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const id = stringOrNull(value.id);
+  const en = stringOrNull(value.en);
+  return id !== null && en !== null ? { id, en } : undefined;
+}
+
 /** Parses the `capability` object; `null` for anything that is not a well-shaped answer. Unknown purposes (for example a future `marketing`) are dropped, never offered. */
 export function parseCapability(value: unknown): PushCapability | null {
   if (!isRecord(value)) return null;
   if (typeof value.enabled !== "boolean") return null;
   if (typeof value.consentTextVersion !== "string" || value.consentTextVersion.length === 0) return null;
+
+  const versions = parseVersionsByLocale(value.consentTextVersions);
+  const byLocale = versions === undefined ? {} : { consentTextVersions: versions };
 
   const reason =
     value.reason === "push_not_configured" || value.reason === "origin_not_supported" ? value.reason : null;
@@ -110,6 +128,7 @@ export function parseCapability(value: unknown): PushCapability | null {
       applicationServerKey: null,
       purposes: [],
       consentTextVersion: value.consentTextVersion,
+      ...byLocale,
       maxDevices: typeof value.maxDevices === "number" ? value.maxDevices : 5
     };
   }
@@ -121,6 +140,7 @@ export function parseCapability(value: unknown): PushCapability | null {
     applicationServerKey: value.enabled ? stringOrNull(value.applicationServerKey) : null,
     purposes,
     consentTextVersion: value.consentTextVersion,
+    ...byLocale,
     maxDevices:
       typeof value.maxDevices === "number" && Number.isFinite(value.maxDevices) && value.maxDevices > 0
         ? Math.floor(value.maxDevices)
@@ -136,7 +156,8 @@ export function parsePreferences(value: unknown): PushPreference[] {
     result.push({
       purpose: entry.purpose,
       enabled: entry.enabled === true,
-      consentTextVersion: stringOrNull(entry.consentTextVersion)
+      consentTextVersion: stringOrNull(entry.consentTextVersion),
+      ...(isSiteLocale(entry.consentTextLocale) ? { consentTextLocale: entry.consentTextLocale } : {})
     });
   }
   return result;
@@ -176,6 +197,38 @@ export function parseRegistrasi(value: unknown): { device: PushDevice; preferenc
   const device = parseDevice(value.device);
   if (!device) return null;
   return { device, preferences: parsePreferences(value.preferences) };
+}
+
+// ---------------------------------------------------------------------------
+// Which consent text a page of one language uses (ADR-0064 D6, D7)
+// ---------------------------------------------------------------------------
+
+/**
+ * The version a page in `locale` may show and record, or `null` when the server
+ * names none for that language. A server without `consentTextVersions` knows
+ * only Indonesian.
+ */
+export function consentVersionForPage(capability: PushCapability, locale: SiteLocale): string | null {
+  if (capability.consentTextVersions) return capability.consentTextVersions[locale];
+  return locale === "id" ? capability.consentTextVersion : null;
+}
+
+/** The `textLocale` to send with a grant: only a server that published `consentTextVersions` accepts it. */
+export function textLocaleToSend(capability: PushCapability, locale: SiteLocale): SiteLocale | undefined {
+  return capability.consentTextVersions ? locale : undefined;
+}
+
+/** Whether `preference` is on under exactly the text a page in `locale` shows: same version AND same language. */
+export function isGrantedUnderPageText(
+  preference: PushPreference | undefined,
+  capability: PushCapability,
+  locale: SiteLocale
+): boolean {
+  return (
+    preference?.enabled === true &&
+    preference.consentTextVersion === consentVersionForPage(capability, locale) &&
+    (preference.consentTextLocale ?? "id") === locale
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -369,10 +422,10 @@ export type GalatPush = {
   tunggu: number | null;
 };
 
-function lamaTunggu(detik: number | null): string {
-  if (detik === null || detik <= 0) return "beberapa saat lagi";
-  if (detik < 90) return `${detik} detik lagi`;
-  return `${Math.ceil(detik / 60)} menit lagi`;
+function lamaTunggu(detik: number | null, copy: PushErrorsCatalog): string {
+  if (detik === null || detik <= 0) return copy.waitSoon;
+  if (detik < 90) return copy.waitSeconds(detik);
+  return copy.waitMinutes(Math.ceil(detik / 60));
 }
 
 /**
@@ -381,15 +434,17 @@ function lamaTunggu(detik: number | null): string {
  * it is English, written for operators, and may name internals. The mapping is
  * by `code` first (the contract is defined in codes, as `toko-permintaan.ts`
  * says), then by status for the ones that have no dedicated code.
+ *
+ * The sentences come from the active catalogue. `copy` overrides them for a
+ * caller whose page is not in the site locale (the sign-out on `/akun`).
  */
-export function petakanGalat(error: unknown, konteks: { maxDevices?: number } = {}): GalatPush {
+export function petakanGalat(
+  error: unknown,
+  konteks: { maxDevices?: number; copy?: PushErrorsCatalog } = {}
+): GalatPush {
+  const copy = konteks.copy ?? push.errors;
   if (!(error instanceof TokoApiError)) {
-    return {
-      kode: "UNKNOWN",
-      pesan: "Terjadi kesalahan yang tidak terduga. Coba lagi.",
-      tindakan: "coba_lagi",
-      tunggu: null
-    };
+    return { kode: "UNKNOWN", pesan: copy.unexpected, tindakan: "coba_lagi", tunggu: null };
   }
 
   const { code, status } = error;
@@ -397,117 +452,50 @@ export function petakanGalat(error: unknown, konteks: { maxDevices?: number } = 
 
   switch (code) {
     case "NETWORK_ERROR":
-      return {
-        kode: code,
-        pesan: "Tidak bisa terhubung ke toko. Periksa koneksi internet Anda, lalu coba lagi.",
-        tindakan: "coba_lagi",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.network, tindakan: "coba_lagi", tunggu: null };
     case "UNAUTHENTICATED":
-      return {
-        kode: code,
-        pesan: "Sesi masuk Anda sudah berakhir. Masuk lagi untuk mengatur notifikasi.",
-        tindakan: "masuk_ulang",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.sessionEnded, tindakan: "masuk_ulang", tunggu: null };
     case "ACCOUNT_BLOCKED":
-      return {
-        kode: code,
-        pesan: "Akun Anda sedang diblokir, sehingga notifikasi tidak bisa diaktifkan. Hubungi toko untuk bantuan.",
-        tindakan: "tidak_ada",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.accountBlocked, tindakan: "tidak_ada", tunggu: null };
     case "ACCOUNT_NOT_VERIFIED":
-      return {
-        kode: code,
-        pesan: "Verifikasi alamat e-mail Anda terlebih dahulu sebelum mengaktifkan notifikasi.",
-        tindakan: "tidak_ada",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.accountNotVerified, tindakan: "tidak_ada", tunggu: null };
     case "PUSH_UNAVAILABLE":
-      return {
-        kode: code,
-        pesan: "Notifikasi sedang tidak tersedia di toko ini. Anda tetap bisa melihat pembaruan di kotak pesan dan halaman pesanan.",
-        tindakan: "tidak_ada",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.unavailable, tindakan: "tidak_ada", tunggu: null };
     case "DEVICE_LIMIT":
-      return {
-        kode: code,
-        pesan: `Anda sudah memakai ${batas} perangkat, batas maksimum. Hapus salah satu perangkat di daftar di bawah, lalu aktifkan lagi.`,
-        tindakan: "hapus_perangkat",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.deviceLimit(batas), tindakan: "hapus_perangkat", tunggu: null };
     case "ENDPOINT_NOT_ALLOWED":
-      return {
-        kode: code,
-        pesan: "Layanan notifikasi pada browser ini belum didukung. Gunakan Chrome, Edge, Firefox, atau Safari versi terbaru.",
-        tindakan: "tidak_ada",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.endpointNotAllowed, tindakan: "tidak_ada", tunggu: null };
     case "ORIGIN_NOT_ALLOWED":
-      return {
-        kode: code,
-        pesan: "Notifikasi hanya bisa diaktifkan dari alamat resmi toko ini. Buka toko dari alamat utamanya, lalu coba lagi.",
-        tindakan: "tidak_ada",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.originNotAllowed, tindakan: "tidak_ada", tunggu: null };
     case "PAYLOAD_TOO_LARGE":
     case "UNSUPPORTED_MEDIA_TYPE":
-      return {
-        kode: code,
-        pesan: "Permintaan tidak bisa diproses oleh toko. Muat ulang halaman ini, lalu coba lagi.",
-        tindakan: "muat_ulang",
-        tunggu: null
-      };
+      return { kode: code, pesan: copy.requestRejected, tindakan: "muat_ulang", tunggu: null };
     case "RATE_LIMITED": {
       const tunggu = error.retryAfterSeconds;
-      return {
-        kode: code,
-        pesan: `Terlalu banyak percobaan. Coba lagi ${lamaTunggu(tunggu)}.`,
-        tindakan: "coba_lagi",
-        tunggu
-      };
+      return { kode: code, pesan: copy.rateLimited(lamaTunggu(tunggu, copy)), tindakan: "coba_lagi", tunggu };
     }
     case "VALIDATION_ERROR": {
       const kenaVersi = error.fieldErrors.some(
-        (entry) => entry.field === "textVersion" || entry.field.startsWith("consent")
+        (entry) => entry.field === "textVersion" || entry.field === "textLocale" || entry.field.startsWith("consent")
       );
-      return kenaVersi
-        ? {
-            kode: code,
-            pesan: "Teks persetujuan di halaman ini sudah diperbarui. Muat ulang halaman, baca teksnya, lalu pilih lagi.",
-            tindakan: "muat_ulang",
-            tunggu: null
-          }
-        : {
-            kode: code,
-            pesan: "Data notifikasi tidak valid. Muat ulang halaman ini, lalu coba lagi.",
-            tindakan: "muat_ulang",
-            tunggu: null
-          };
+      return {
+        kode: code,
+        pesan: kenaVersi ? copy.consentUpdated : copy.invalidData,
+        tindakan: "muat_ulang",
+        tunggu: null
+      };
     }
     default:
       break;
   }
 
   if (status === 404) {
-    return { kode: "NOT_FOUND", pesan: "Notifikasi tidak tersedia di toko ini.", tindakan: "sembunyikan", tunggu: null };
+    return { kode: "NOT_FOUND", pesan: copy.notFound, tindakan: "sembunyikan", tunggu: null };
   }
   if (status === 429) {
-    return {
-      kode: "RATE_LIMITED",
-      pesan: "Terlalu banyak percobaan. Coba lagi beberapa saat lagi.",
-      tindakan: "coba_lagi",
-      tunggu: null
-    };
+    return { kode: "RATE_LIMITED", pesan: copy.tooManyAttempts, tindakan: "coba_lagi", tunggu: null };
   }
-  return {
-    kode: code,
-    pesan: "Toko sedang mengalami gangguan. Coba lagi beberapa saat lagi.",
-    tindakan: "coba_lagi",
-    tunggu: null
-  };
+  return { kode: code, pesan: copy.storeTrouble, tindakan: "coba_lagi", tunggu: null };
 }
 
 /** A failure raised by the browser's own push stack (permission, service worker, `subscribe`), not by the store's API. */
@@ -519,7 +507,7 @@ export function petakanGalatPeramban(error: unknown): GalatPush {
   if (nama === "NotAllowedError") {
     return {
       kode: "PERMISSION_DENIED",
-      pesan: "Izin notifikasi tidak diberikan. Anda bisa mengubahnya lewat pengaturan browser atau perangkat.",
+      pesan: push.flowErrors.permissionDenied,
       tindakan: "tidak_ada",
       tunggu: null
     };
@@ -527,7 +515,7 @@ export function petakanGalatPeramban(error: unknown): GalatPush {
   if (nama === "AbortError" || nama === "InvalidStateError" || nama === "NetworkError") {
     return {
       kode: "PUSH_SERVICE_ERROR",
-      pesan: "Layanan notifikasi pada browser ini sedang tidak bisa dihubungi. Coba lagi beberapa saat lagi.",
+      pesan: push.flowErrors.pushService,
       tindakan: "coba_lagi",
       tunggu: null
     };
@@ -535,14 +523,14 @@ export function petakanGalatPeramban(error: unknown): GalatPush {
   if (nama === "SecurityError") {
     return {
       kode: "SECURITY_ERROR",
-      pesan: "Browser menolak mengaktifkan notifikasi di halaman ini. Pastikan Anda membuka situs lewat HTTPS.",
+      pesan: push.flowErrors.insecure,
       tindakan: "tidak_ada",
       tunggu: null
     };
   }
   return {
     kode: "BROWSER_ERROR",
-    pesan: "Browser ini tidak bisa mengaktifkan notifikasi. Coba lagi, atau gunakan browser lain.",
+    pesan: push.flowErrors.browser,
     tindakan: "coba_lagi",
     tunggu: null
   };
@@ -561,45 +549,23 @@ export type TeksPersetujuan = {
 };
 
 /**
- * THE consent wording, by version. The server publishes the version it will
- * accept (`capability.consentTextVersion`) and refuses a registration that
- * names any other (ADR-0048 section 6.1). The page may therefore show a text
- * only if it has THAT version: an unknown version means the page is older (or
- * newer) than the server, and the page refuses to enrol rather than record a
- * grant against wording the shopper never saw.
+ * THE consent wording of this build's language, by version. The server
+ * publishes the version it will accept per language
+ * (`consentVersionForPage`) and refuses a registration that names any other
+ * (ADR-0048 section 6.1). The page may therefore show a text only if it has
+ * THAT version: an unknown version means the page is older (or newer) than the
+ * server, and the page refuses to enrol rather than record a grant against
+ * wording the shopper never saw.
  *
- * Changing a word of a text means a NEW key here and the same new value in
- * `CUSTOMER_PUSH_CONSENT_TEXT_VERSION` (`apps/cms/.../domain/customer-push.ts`);
- * `tests/push-pelanggan.test.ts` fails when the CMS's current version has no
- * text. This is a DRAFT (Indonesian first); counsel's review is a production
- * gate of the `customerPush` flag (ADR-0048 Q8/D8), recorded by the operator.
+ * The words live in `src/i18n/<locale>/push.ts`. Changing a word of a text
+ * means a NEW version there and the same new value for that language in the
+ * CMS (`apps/cms/.../domain/customer-push.ts`); `tests/push-pelanggan.test.ts`
+ * fails when the CMS's current Indonesian version has no text. Both texts are
+ * DRAFTS; counsel's review, per language built, is a production gate of the
+ * `customerPush` flag (ADR-0048 Q8/D8), recorded by the operator.
  */
 export const TEKS_PERSETUJUAN: Readonly<Record<string, TeksPersetujuan>> = {
-  "draft-2026-10": {
-    version: "draft-2026-10",
-    tujuan: {
-      order_updates: {
-        label: "Pembaruan pesanan",
-        deskripsi: "Pesanan Anda diproses, dikirim, selesai, atau dibatalkan, dan barang retur diterima."
-      },
-      payment_updates: {
-        label: "Pembaruan pembayaran",
-        deskripsi: "Pembayaran diterima, batas waktu pembayaran habis, atau pengembalian dana selesai."
-      },
-      support_replies: {
-        label: "Balasan dari toko",
-        deskripsi: "Ada pesan baru dari toko di kotak pesan Anda."
-      }
-    },
-    paragraf: (namaToko) => [
-      `Jika Anda mengaktifkan notifikasi, ${namaToko} mengirim pemberitahuan singkat ke perangkat ini hanya untuk jenis yang Anda pilih di bawah. Tidak ada jenis yang aktif sebelum Anda memilihnya sendiri.`,
-      "Layar kunci hanya menampilkan teks umum, misalnya \"Pesanan Anda ada pembaruan\". Kode pesanan, jumlah, nama, dan alamat tidak pernah dikirim lewat notifikasi; rinciannya baru terlihat di akun Anda setelah Anda masuk.",
-      "Isi pemberitahuan dikirim terenkripsi lewat layanan notifikasi dari pembuat browser Anda (misalnya Google, Apple, Mozilla, atau Microsoft). Layanan itu tetap mengetahui bahwa ada pemberitahuan untuk perangkat ini, tetapi tidak bisa membaca isinya.",
-      "Kami tidak mengirim promosi lewat notifikasi dan tidak mencatat apakah Anda membuka sebuah notifikasi.",
-      "Anda bisa mematikan tiap jenis, atau menghapus perangkat, kapan saja di halaman ini. Izin notifikasi di browser hanya bisa dicabut dari pengaturan browser atau perangkat Anda; halaman ini tidak bisa mencabutnya.",
-      "Notifikasi berhenti sendiri jika sesi masuk Anda berakhir (sekitar 30 hari tanpa dipakai). Anda tinggal mengaktifkannya lagi dengan satu ketukan."
-    ]
-  }
+  [push.consent.version]: push.consent
 };
 
 /** The text for `version`, or `null` when this page does not know it. */
@@ -636,7 +602,4 @@ export function parsePenanda(raw: string | null | undefined): PenandaPush | null
 /** The notices the settings page can show once, after a flow that had to finish without the server's confirmation. */
 export type PemberitahuanPush = "sesi_lama_belum_terkonfirmasi";
 
-export const PESAN_PEMBERITAHUAN: Readonly<Record<PemberitahuanPush, string>> = {
-  sesi_lama_belum_terkonfirmasi:
-    "Sesi akun sebelumnya belum bisa dikeluarkan di server karena koneksi terputus. Notifikasi di perangkat ini sudah dimatikan; sesi itu akan berakhir sendiri."
-};
+export const PESAN_PEMBERITAHUAN: Readonly<Record<PemberitahuanPush, string>> = push.notices;

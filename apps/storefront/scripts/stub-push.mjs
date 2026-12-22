@@ -38,6 +38,15 @@ export const APPLICATION_SERVER_KEY = (() => {
 /** The consent text version the page ships (`TEKS_PERSETUJUAN` in `src/lib/push-pelanggan.ts`; `CUSTOMER_PUSH_CONSENT_TEXT_VERSION` in the CMS). */
 export const CONSENT_TEXT_VERSION = "draft-2026-10";
 
+/** The current version of each language (ADR-0064 D6). A request that names no `textLocale` is Indonesian. */
+const CONSENT_TEXT_VERSIONS = { id: CONSENT_TEXT_VERSION, en: "draft-2026-12" };
+
+/** The stated language, `"id"` when none is stated, or `null` for one the contract does not know. */
+function statedLocale(value) {
+  if (value === undefined) return "id";
+  return Object.hasOwn(CONSENT_TEXT_VERSIONS, value) ? value : null;
+}
+
 const PURPOSES = ["order_updates", "payment_updates", "support_replies"];
 const MAX_DEVICES = 5;
 
@@ -61,7 +70,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
   let mode = process.env.STUB_CUSTOMER_PUSH ?? "on";
   /** accountId -> Map<deviceId, device> */
   const devicesByAccount = new Map();
-  /** accountId -> { [purpose]: { enabled, consentTextVersion } } */
+  /** accountId -> { [purpose]: { enabled, consentTextVersion, consentTextLocale } } */
   const preferencesByAccount = new Map();
   let sequence = 0;
 
@@ -89,6 +98,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
       purpose,
       enabled: prefs[purpose]?.enabled === true,
       consentTextVersion: prefs[purpose]?.consentTextVersion ?? null,
+      consentTextLocale: prefs[purpose]?.consentTextLocale ?? "id",
       grantedAt: prefs[purpose]?.enabled ? new Date().toISOString() : null,
       revokedAt: null
     }));
@@ -111,6 +121,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
     transports: ["web_push"],
     purposes: PURPOSES,
     consentTextVersion: CONSENT_TEXT_VERSION,
+    consentTextVersions: { ...CONSENT_TEXT_VERSIONS },
     maxDevices: MAX_DEVICES
   });
 
@@ -174,7 +185,11 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
         if (!PUSH_HOSTS.some((pattern) => pattern.test(host)) && !String(process.env.STUB_PUSH_EXTRA_HOSTS ?? "").split(",").includes(host)) {
           return envelopeError(422, "ENDPOINT_NOT_ALLOWED", "This push service is not supported.", undefined, headers);
         }
-        if (consent.textVersion !== CONSENT_TEXT_VERSION) {
+        const locale = statedLocale(consent.textLocale);
+        if (locale === null) {
+          return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: "consent.textLocale", message: "Unknown consent text locale." }], headers);
+        }
+        if (consent.textVersion !== CONSENT_TEXT_VERSIONS[locale]) {
           return envelopeError(
             422,
             "VALIDATION_ERROR",
@@ -193,7 +208,7 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
         // Consent: the listed purposes are granted under this version.
         const prefs = preferencesOf(account);
         for (const purpose of consent.purposes) {
-          prefs[purpose] = { enabled: true, consentTextVersion: consent.textVersion };
+          prefs[purpose] = { enabled: true, consentTextVersion: consent.textVersion, consentTextLocale: locale };
         }
 
         let status = 201;
@@ -246,7 +261,11 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
           return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: "purposes", message: "Name at least one purpose." }], headers);
         }
         const turningOn = Object.values(purposes).some((value) => value === true);
-        if (turningOn && body.textVersion !== CONSENT_TEXT_VERSION) {
+        const locale = statedLocale(body.textLocale);
+        if (locale === null) {
+          return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: "textLocale", message: "Unknown consent text locale." }], headers);
+        }
+        if (turningOn && body.textVersion !== CONSENT_TEXT_VERSIONS[locale]) {
           return envelopeError(
             422,
             "VALIDATION_ERROR",
@@ -260,7 +279,13 @@ export function createPushStub({ envelope, envelopeError, findAccountByBearer, s
           if (!PURPOSES.includes(purpose) || typeof enabled !== "boolean") {
             return envelopeError(400, "VALIDATION_ERROR", "Invalid request.", [{ field: `purposes.${purpose}`, message: "Unknown purpose." }], headers);
           }
-          prefs[purpose] = { enabled, consentTextVersion: enabled ? body.textVersion : (prefs[purpose]?.consentTextVersion ?? CONSENT_TEXT_VERSION) };
+          prefs[purpose] = enabled
+            ? { enabled, consentTextVersion: body.textVersion, consentTextLocale: locale }
+            : {
+                enabled,
+                consentTextVersion: prefs[purpose]?.consentTextVersion ?? CONSENT_TEXT_VERSION,
+                consentTextLocale: prefs[purpose]?.consentTextLocale ?? "id"
+              };
         }
         return envelope({ preferences: serializePreferences(account) }, { headers });
       }
