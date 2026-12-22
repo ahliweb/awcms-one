@@ -855,6 +855,12 @@ a.admin-segmented-option {
   cursor: pointer;
 }
 
+/* The painted track lies over the invisible checkbox. Without this, a click on
+   the switch itself reaches the track and changes nothing. */
+.admin-feature-toggle-row .admin-toggle-track {
+  pointer-events: none;
+}
+
 /* The knob is INSIDE the track, where `admin.css` does not look for it. Without
    this, "on" differs from "off" by color alone. */
 .admin-feature-toggle-row

@@ -14,6 +14,7 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
+import { getTranslator } from "../src/lib/i18n";
 import { DEFAULT_COMMERCE_FEATURES } from "../src/modules/commerce/domain/commerce-features";
 
 const ROOT = path.resolve(import.meta.dir, "..");
@@ -25,6 +26,10 @@ const styles = read("src/styles/admin-screens.css");
 const row = page.slice(
   page.indexOf("FEATURE_TOGGLES.map("),
   page.indexOf("</form>", page.indexOf("FEATURE_TOGGLES.map("))
+);
+const list = page.slice(
+  page.indexOf("const FEATURE_TOGGLES = ["),
+  page.indexOf("] as const;", page.indexOf("const FEATURE_TOGGLES = ["))
 );
 
 describe("/admin/commerce-settings feature switches", () => {
@@ -40,6 +45,12 @@ describe("/admin/commerce-settings feature switches", () => {
     expect(row).not.toContain('<label class="admin-toggle">');
   });
 
+  test("a click on the painted part reaches the checkbox under it", () => {
+    expect(styles).toContain(
+      ".admin-feature-toggle-row .admin-toggle-track { pointer-events: none; }"
+    );
+  });
+
   test("an active switch moves its knob, so the state does not rest on color alone", () => {
     expect(styles).toContain(
       ".admin-feature-toggle-row input:checked ~ .admin-toggle-track .admin-toggle-thumb { transform: translateX(18px); }"
@@ -53,14 +64,20 @@ describe("/admin/commerce-settings feature switches", () => {
   });
 
   test("every commerce feature has exactly one switch", () => {
-    const list = page.slice(
-      page.indexOf("const FEATURE_TOGGLES = ["),
-      page.indexOf("] as const;", page.indexOf("const FEATURE_TOGGLES = ["))
-    );
     const keys = [...list.matchAll(/key: "(\w+)"/g)].map((match) => match[1]!);
 
     expect(keys.toSorted()).toEqual(
       Object.keys(DEFAULT_COMMERCE_FEATURES).toSorted()
     );
+  });
+
+  test("every switch has a name in Indonesian too", () => {
+    const translate = getTranslator("id");
+    const labels = [...list.matchAll(/label: "([^"]+)"/g)].map(
+      (match) => match[1]!
+    );
+
+    expect(labels).toHaveLength(Object.keys(DEFAULT_COMMERCE_FEATURES).length);
+    expect(labels.filter((label) => translate(label) === label)).toEqual([]);
   });
 });
