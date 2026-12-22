@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](AGENTS.md)
 
-<!-- i18n-source-hash: sha256:999e8d7814810efc39ce8b816eca831968da0e55e4076a9c58510b6cc272a2cf -->
+<!-- i18n-source-hash: sha256:263f58dc1d946fdbc713e03b34be31fca30f6c87d7aecde75ff85ce4c3a35f40 -->
 
 # AGENTS.md — kontrak kerja awcms-one
 
@@ -134,6 +134,8 @@ Sumber `apps/cms` sendiri adalah pohon milik upstream, dibawa ke sini untuk alas
 - `apps/cms/scripts/provider-api-register.ts` dan `apps/cms/tests/provider-changelog-check.test.ts` — dua entri `commerce-*` (Midtrans, RajaOngkir), lima host ditambahkan ke `PROVIDER_HOSTS`, dan `commerce/domain/customer-push-endpoint.ts` didaftarkan di bawah `google-fcm-http-v1`. `lastReview` bernilai `null`: belum ada tinjauan, dan pemelihara mencatat di mana Midtrans dan Komerce mengumumkan perubahan API pada tinjauan pertama. Uji memakai hari kalender nyata, bukan `2026-11-14` yang tetap, sehingga baris yang dicatat setelah hari itu tidak dibaca sebagai "di masa depan". Pertahankan versi kita saat konflik.
 
 - `apps/cms/scripts/dependency-license-check.ts` dan skrip `deps:license:check` pada `apps/cms/package.json` — gerbang membaca store linker terisolasi (`node_modules/.bun`) bila path ter-hoist tidak ada, dan skrip memberi `--root ../..` agar membaca `bun.lock` ROOT, satu-satunya lockfile yang mengatur workspace ini (`apps/cms/bun.lock` milik upstream sendiri dan me-resolve versi lain). Pertahankan versi kita saat konflik; kandidat untuk diusulkan ke upstream.
+
+- `apps/cms/scripts/lib/table-rls-states.ts` — `deriveTableRlsStates` melipat migrasi menurut urutan runner (`compareMigrationNames`), bukan urutan teks (issue #394). Urutan teks menaruh `1072_` sebelum `925_`, sehingga tabel yang dihapus migrasi empat digit tetap ada di hasil lipatan, dan `data-lifecycle:table-coverage:check` serta `subject-data:coverage:check` meminta deskriptor untuk tabel yang sudah tidak ada. Satu import dan satu pembanding; kedua gerbang tidak dilemahkan, dan `apps/cms/tests/commerce-migrations-range.test.ts` menjaga urutannya. Pertahankan versi kita saat konflik; kandidat untuk diusulkan ke upstream, yang pohon v11-nya masih mengurutkan menurut teks.
 
 Sebelum mengklaim daftar ini lengkap, jalankan `git diff awcms/main:<path> HEAD:apps/cms/<path>` untuk path yang bersangkutan. Semua hal lain yang pernah ditambahkan modul `commerce` adalah pekerjaan modul aditif biasa di dalam disiplin admission `apps/cms` sendiri. Riwayat bagaimana daftar ini tumbuh ada di [`docs/subtree-sync-log.id.md`](docs/subtree-sync-log.id.md).
 

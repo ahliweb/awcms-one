@@ -754,11 +754,18 @@ history reads the queue back by correlation id through the port, which exposes
 no provider message id.
 
 **Availability is per tenant.** `isWhatsappChannelAvailable`
-(`application/whatsapp-channel-availability.ts`) is true when `WHATSAPP_ENABLED`
-is on, the `whatsapp_delivery` module is enabled for the tenant, the recipient
-hash keys parse and `WHATSAPP_PROVIDER` is known (`log` outside production
-only). The OTP request, `whatsappOtpEnabled` in the public store settings and
-the WhatsApp channel check of document delivery use this one answer.
+(`application/whatsapp-channel-availability.ts`) is true when the channel is on
+(`WHATSAPP_ENABLED`, recipient hash keys that parse, the `whatsapp_delivery`
+module enabled for the tenant) and a sender can carry commerce's templates: the
+tenant's own default number, or else the deployment's `WHATSAPP_PROVIDER` (`log`
+outside production only; `meta` only once the templates carry a provider
+identity, Issue #675). Document delivery asks this.
+
+**WhatsApp sign-in is the tenant's choice.**
+`isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)
+adds the feature `whatsappSignIn`, off by default because the phone number of an
+account is never verified (ADR-0016 D6). The OTP request and `whatsappOtpEnabled`
+in the public store settings use this one answer, so they cannot disagree.
 
 **OTP as a third `CustomerOtpChannel`**: the `whatsapp` adapter enqueues inside
 the SAME transaction as the OTP row. `domain/customer-otp-channel.ts` keeps the
@@ -1154,11 +1161,10 @@ always did: `shipping.courierEnabled`/`payment.gatewayEnabled` gain an
 ADDITIONAL `features.courier`/`features.gateway` AND-term (unchanged names,
 same masking discipline), and two new top-level booleans join them —
 `inboxEnabled`/`campaignsEnabled` (the raw flag; neither has its own
-store-setting toggle to AND against) and `whatsappOtpEnabled`
-(`application/whatsapp-channel-availability.ts`'s
-`isWhatsappChannelAvailable`, per tenant — NOT a `features.*` flag, since Issue #108
-never gained one; `apps/storefront`'s `masuk.astro`/`daftar.astro` already
-read this exact key).
+store-setting toggle to AND against) and `whatsappOtpEnabled` (the feature
+`whatsappSignIn` AND an available WhatsApp channel, see "WhatsApp sign-in is the
+tenant's choice"; `apps/storefront`'s `masuk.astro`/`daftar.astro` already read
+this exact key).
 
 **Settings form**: `/admin/commerce-settings` gains a "Fitur" section that
 writes through the GENERIC `PATCH /api/v1/tenant/modules/commerce/settings`

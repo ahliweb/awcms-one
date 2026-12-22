@@ -134,6 +134,8 @@ Every other PR in this repo is now also merged with a merge commit — GitHub of
 
 - `apps/cms/scripts/dependency-license-check.ts` and the `deps:license:check` script of `apps/cms/package.json` — the gate reads the isolated-linker store (`node_modules/.bun`) when the hoisted path does not exist, and the script passes `--root ../..` so it reads the ROOT `bun.lock`, the only lockfile that governs this workspace (`apps/cms/bun.lock` is upstream's own and resolves other versions). Keep ours on conflict; a candidate to propose upstream.
 
+- `apps/cms/scripts/lib/table-rls-states.ts` — `deriveTableRlsStates` folds the migrations in the runner's order (`compareMigrationNames`), not in text order (issue #394). Text order puts `1072_` before `925_`, so a table that a four-digit migration drops stayed in the fold, and `data-lifecycle:table-coverage:check` and `subject-data:coverage:check` asked for descriptors of tables that no longer exist. One import and one comparator; neither gate is weakened, and `apps/cms/tests/commerce-migrations-range.test.ts` holds the order. Keep ours on conflict; a candidate to propose upstream, whose v11 tree still sorts by text.
+
 Before claiming this list is complete, run `git diff awcms/main:<path> HEAD:apps/cms/<path>` for the paths in question. Everything else the `commerce` module ever added was ordinary additive module work inside `apps/cms`'s own admission discipline. The history of how this list grew is in [`docs/subtree-sync-log.md`](docs/subtree-sync-log.md).
 
 **Lessons every sync applies** (each comes from a sync recorded in [`docs/subtree-sync-log.md`](docs/subtree-sync-log.md); the section named in brackets has the detail):

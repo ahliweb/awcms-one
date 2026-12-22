@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:140438d8b946206261c713117c006b2a5dfe0b568983141724754b8e78a7a829 -->
+<!-- i18n-source-hash: sha256:7a933a2aa6dd06e1ea6c950d0724e91115d2cf5456ae65016e33d97c0749ddb3 -->
 
 # Deployment
 
@@ -67,7 +67,7 @@ Berkas yang jauh lebih besar, dimiliki sepenuhnya oleh `apps/cms` sebagai kode `
 
 **Job terjadwal — `commerce:payments:reconcile` (issue #113).** Jalankan `bun run commerce:payments:reconcile` tiap 1-2 menit lewat cron/systemd timer, dengan cara yang sama seperti `commerce:orders:expire`/`commerce:customer-auth:purge` (descriptor `jobs` milik `commerce/module.ts` sendiri menyebut jadwal yang direkomendasikan untuk setiap job di modul ini, termasuk yang ini). Job ini membaca variabel `COMMERCE_PAYMENT_GATEWAY`/`COMMERCE_MIDTRANS_*` yang sama di atas dan merupakan no-op bersih saat tidak ada provider yang dikonfigurasi.
 
-**WhatsApp untuk masuk, dokumen, dan kampanye adalah kanal `whatsapp_delivery` ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)).** Commerce tidak punya variabel WhatsApp sendiri. `POST account/otp/request` dengan `via: "whatsapp"` menjawab `409 CHANNEL_UNAVAILABLE` kecuali keempatnya terpenuhi: `WHATSAPP_ENABLED=true`, modul `whatsapp_delivery` aktif untuk tenant, `WHATSAPP_RECIPIENT_HASH_KEYS` dapat diurai, dan `WHATSAPP_PROVIDER` menyebut provider yang dikenal (`log` hanya dihitung di luar produksi). Jawaban yang sama mengisi `whatsappOtpEnabled` pada pengaturan toko publik, yang dibaca storefront saat build, jadi bangun ulang storefront bila nilainya berubah. Variabel `WHATSAPP_*` didokumentasikan di `apps/cms/.env.example`. WhatsApp adalah kanal login-saja untuk akun yang sudah ada — pendaftaran tidak terpengaruh dan tetap hanya OTP e-mail.
+**WhatsApp untuk masuk, dokumen, dan kampanye adalah kanal `whatsapp_delivery` ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)).** Commerce tidak punya variabel WhatsApp sendiri. Kanalnya tersedia untuk sebuah tenant bila `WHATSAPP_ENABLED=true`, `WHATSAPP_RECIPIENT_HASH_KEYS` dapat diurai, modul `whatsapp_delivery` aktif untuk tenant, dan ada pengirim yang bisa membawa pesan commerce: nomor bawaan milik tenant sendiri, atau bila tidak ada, `WHATSAPP_PROVIDER` (`fonnte`; `log` hanya di luar produksi; `meta` belum, sampai issue [#675](https://github.com/ahliweb/awcms-one/issues/675)). **Masuk lewat WhatsApp juga merupakan sakelar per tenant yang bawaannya mati**: "Sign in with a WhatsApp code" di bagian Fitur pada `/admin/commerce-settings`. Pendaftaran tidak memverifikasi nomor telepon akun, jadi dengan sakelar itu menyala, siapa pun yang memegang nomornya bisa masuk ke akun tersebut. Tanpa kanal atau sakelar itu, `POST account/otp/request` dengan `via: "whatsapp"` menjawab `409 CHANNEL_UNAVAILABLE`. Jawaban yang sama mengisi `whatsappOtpEnabled` pada pengaturan toko publik, yang dibaca storefront saat build, jadi bangun ulang storefront bila nilainya berubah. Variabel `WHATSAPP_*` didokumentasikan di `apps/cms/.env.example`. WhatsApp adalah kanal login-saja untuk akun yang sudah ada — pendaftaran tidak terpengaruh dan tetap hanya OTP e-mail.
 
 Variabel storefront `PUBLIC_*` tidak berubah oleh increment 4 — sesi bearer hidup sepenuhnya di `localStorage` browser sendiri, sehingga tidak ada env var build-time atau runtime baru yang dibutuhkan di sisi `apps/storefront` untuk akun atau afiliasi.
 
@@ -435,7 +435,7 @@ Pembelian dan penerimaan adalah modul `procurement` hulu (pemasok, dokumen `rece
 
 v0.24.0 menghapus outbox WhatsApp milik commerce, pengirim Fonnte dan Meta Cloud-nya, serta mode per tenant. Commerce mengirim WhatsApp hanya lewat antrean `whatsapp_delivery`. Tidak ada migrasi `down`, jadi kerjakan langkahnya berurutan.
 
-**Jangan adopsi v0.24.0 dulu bila deployment mengirim WhatsApp commerce lewat Meta Cloud API.** Template `commerce.*` tidak membawa identitas template provider, sehingga setiap pesan commerce gagal pada `WHATSAPP_PROVIDER=meta`. Tetap di v0.23.x sampai issue [#675](https://github.com/ahliweb/awcms-one/issues/675) selesai.
+**Jangan adopsi v0.24.0 dulu bila deployment mengirim WhatsApp commerce lewat Meta Cloud API.** Template `commerce.*` tidak membawa identitas template provider, sehingga dengan `WHATSAPP_PROVIDER=meta` commerce tidak menawarkan masuk lewat WhatsApp maupun pengiriman dokumen, dan kampanye WhatsApp gagal. Tetap di v0.23.x sampai issue [#675](https://github.com/ahliweb/awcms-one/issues/675) selesai. Deployment yang memakai Meta hanya untuk modul lain boleh naik versi.
 
 ### Sebelum upgrade, di v0.23.x
 
@@ -457,9 +457,9 @@ v0.24.0 menghapus outbox WhatsApp milik commerce, pengirim Fonnte dan Meta Cloud
 
 ### Upgrade
 
-1. **Preflight.** `commerce:deploy:preflight` di v0.24.0 **gagal** bila `COMMERCE_WHATSAPP_ENABLED` bernilai `"true"` dan `WHATSAPP_ENABLED` tidak, karena deployment itu mengharapkan WhatsApp sedangkan satu-satunya kanal yang tersisa mati. Selain itu, variabel terhapus yang masih terisi tidak menggagalkannya: pemeriksaan lolos dan menyebut variabel yang harus dihapus. Ia juga memeriksa kanal upstream: dilewati bila `WHATSAPP_ENABLED` bukan `"true"`, gagal pada provider tidak dikenal, hash key penerima atau kredensial provider yang tidak bisa dipakai, dan pada `log` di produksi.
+1. **Preflight.** `commerce:deploy:preflight` di v0.24.0 **gagal** bila `COMMERCE_WHATSAPP_ENABLED` bernilai `"true"` dan commerce tidak akan bisa mengirim sesudah upgrade: `WHATSAPP_ENABLED` bukan `"true"`, atau `WHATSAPP_PROVIDER` adalah `meta`. (Dengan `meta`, bila commerce hanya mengirim lewat nomor milik tenant, hapus `COMMERCE_WHATSAPP_ENABLED` lebih dulu.) Selain itu, variabel terhapus yang masih terisi tidak menggagalkannya: pemeriksaan lolos dan menyebut variabel yang harus dihapus. Ia juga memeriksa kanal upstream: dilewati bila `WHATSAPP_ENABLED` bukan `"true"`, gagal pada provider tidak dikenal, hash key penerima atau kredensial provider yang tidak bisa dipakai, dan pada `log` di produksi kecuali tenant bisa punya nomor sendiri (`CHANNEL_ACCOUNTS_ENABLED=true`).
 2. **Cadangkan sebelum migrasi.** `tools/deploy/deploy-production.sh` melakukannya sendiri. Cadangan itu satu-satunya jalan kembali ke v0.23.x setelah migrasi.
-3. **Migrasi.** `sql/1072` menghitung setiap baris kedua tabel legacy, untuk semua tenant. Bila salah satunya memuat baris, ia memunculkan galat, menyebut jumlah baris per status, dan tidak men-drop apa pun; tetap di v0.23.x dan selesaikan langkah di atas. Dalam kasus apa pun ia tidak menghapus baris. Bila keduanya kosong, ia men-drop kedua tabel serta kolom `whatsapp_mode` dan `whatsapp_mode_changed_at` pada `awcms_commerce_store_settings`. Jalankan dengan role pemilik tabel, seperti yang dilakukan skrip deploy. Antara migrasi dan start kontainer baru, kode v0.23.x yang masih berjalan tidak bisa mengantrekan WhatsApp, mereset pengaturan toko, atau menjalankan dua job legacy-nya, jadi lakukan upgrade pada jam sepi.
+3. **Migrasi.** `sql/1072` menghitung setiap baris kedua tabel legacy, untuk semua tenant. Bila salah satunya memuat baris, ia memunculkan galat, menyebut jumlah baris per status, dan tidak men-drop apa pun; tetap di v0.23.x dan selesaikan langkah di atas. Dalam kasus apa pun ia tidak menghapus baris. Bila keduanya kosong, ia lebih dulu menyalakan masuk lewat WhatsApp (fitur commerce `whatsappSignIn`) untuk setiap tenant yang modenya `upstream`, lalu men-drop kedua tabel serta kolom `whatsapp_mode` dan `whatsapp_mode_changed_at` pada `awcms_commerce_store_settings`. Jalankan dengan role pemilik tabel, seperti yang dilakukan skrip deploy. Antara migrasi dan start kontainer baru, kode v0.23.x yang masih berjalan tidak bisa mengantrekan WhatsApp, mereset pengaturan toko, atau menjalankan dua job legacy-nya, jadi lakukan upgrade pada jam sepi.
 
 ### Sesudah upgrade
 
@@ -467,7 +467,8 @@ v0.24.0 menghapus outbox WhatsApp milik commerce, pengirim Fonnte dan Meta Cloud
 2. **Pasang crontab baru** (`apps/cms/ops/awcms-jobs.crontab`). Job `commerce:whatsapp:dispatch` dan `commerce:whatsapp:purge` sudah tidak ada, demikian pula perintah `commerce:whatsapp:cutover`; crontab lama memanggil dua perintah yang gagal sampai berkas baru dipasang.
 3. **Gunakan `/admin/whatsapp`** untuk antrean pesan. Layar `/admin/commerce-whatsapp` beserta entri sidebar-nya dihapus.
 4. **Pindahkan klien API.** Sampai v0.25.0 (issue [#676](https://github.com/ahliweb/awcms-one/issues/676)), dengan izin yang sama seperti sebelumnya: `GET /api/v1/commerce/whatsapp/messages` menjawab `308` ke `/api/v1/whatsapp/diagnostics` (query string tidak diteruskan, dan tujuannya butuh `whatsapp_delivery.messages.read`), sedangkan `GET` dan `POST /api/v1/commerce/whatsapp/mode` menjawab `410 WHATSAPP_MODE_REMOVED`.
-5. **Bangun ulang storefront** bila `whatsappOtpEnabled` berubah.
+5. **Periksa masuk lewat WhatsApp per tenant**: `/admin/commerce-settings`, bagian Fitur, "Sign in with a WhatsApp code". Sakelar ini menyala untuk tenant yang tadinya bermode `upstream` dan mati untuk semua tenant lain, juga bila `whatsapp_delivery` melayani modul lain.
+6. **Bangun ulang storefront** bila `whatsappOtpEnabled` berubah.
 
 **Rollback.** Kembali ke v0.23.x setelah `sql/1072` berarti memulihkan cadangan pra-migrasi, yang menghilangkan setiap tulisan sesudahnya. Tidak ada jalur yang didukung yang mempertahankannya.
 
@@ -549,7 +550,7 @@ Ini runbook penerimaan sisi commerce untuk produk yang tenant-nya memilih **Star
 ### 4. Pengiriman canary
 
 1. Hanya ke **penguji internal yang sudah memberi persetujuan** untuk tujuan dan merek itu, dengan nomor yang Anda kendalikan. Jangan daftar pelanggan, jangan CSV hasil impor (impor bukan persetujuan).
-2. Kirim satu pesan keamanan (OTP pelanggan), satu transaksional, dan, hanya untuk penguji yang setuju, satu pemasaran. Pastikan masing-masing tiba lewat perangkat yang **dimaksud** dan baris antrean menunjukkan `sent`. Untuk StarSender, `sent` berarti diterima gateway; pastikan kedatangan di ponsel, karena tidak ada laporan pengiriman.
+2. Kirim satu pesan keamanan (OTP pelanggan, yang butuh sakelar "Sign in with a WhatsApp code" milik tenant), satu transaksional, dan, hanya untuk penguji yang setuju, satu pemasaran. Pastikan masing-masing tiba lewat perangkat yang **dimaksud** dan baris antrean menunjukkan `sent`. Untuk StarSender, `sent` berarti diterima gateway; pastikan kedatangan di ponsel, karena tidak ada laporan pengiriman.
 3. Pastikan jejak audit dan event hanya membawa penerima **tersamarkan** (tanpa nomor, kunci perangkat, atau id perangkat). Uji integrasi `commerce-whatsapp-sender-matrix.integration.test.ts` menegaskan hal yang sama di setiap rilis.
 
 ### 5. Rotasi token (kunci perangkat)

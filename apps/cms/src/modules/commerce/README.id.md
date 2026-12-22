@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:156b6845eea78c8ef7c323891185c9ec9f4ad4403bd21f780feb58f1650b58f1 -->
+<!-- i18n-source-hash: sha256:29c95ffd58ef9f312c93787d3d28cc307bbea0fb8ecaa6f89d3183e49671431c -->
 
 # `commerce`
 
@@ -812,11 +812,20 @@ membaca antrean lewat port berdasarkan correlation id, dan port tidak
 mengekspos id pesan penyedia.
 
 **Ketersediaan bersifat per tenant.** `isWhatsappChannelAvailable`
-(`application/whatsapp-channel-availability.ts`) bernilai true bila
-`WHATSAPP_ENABLED` aktif, modul `whatsapp_delivery` aktif untuk tenant, hash key
-penerima dapat diurai, dan `WHATSAPP_PROVIDER` dikenal (`log` hanya di luar
-produksi). Request OTP, `whatsappOtpEnabled` pada pengaturan toko publik, dan
-pemeriksaan kanal WhatsApp pada pengiriman dokumen memakai satu jawaban ini.
+(`application/whatsapp-channel-availability.ts`) bernilai true bila kanalnya
+menyala (`WHATSAPP_ENABLED`, hash key penerima yang dapat diurai, modul
+`whatsapp_delivery` aktif untuk tenant) dan ada pengirim yang bisa membawa
+template commerce: nomor bawaan milik tenant sendiri, atau bila tidak ada,
+`WHATSAPP_PROVIDER` milik deployment (`log` hanya di luar produksi; `meta` hanya
+setelah template membawa identitas provider, Issue #675). Pengiriman dokumen
+menanyakan ini.
+
+**Masuk lewat WhatsApp adalah pilihan tenant.**
+`isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)
+menambahkan fitur `whatsappSignIn`, yang bawaannya mati karena nomor telepon
+sebuah akun tidak pernah diverifikasi (ADR-0016 D6). Request OTP dan
+`whatsappOtpEnabled` pada pengaturan toko publik memakai satu jawaban ini,
+sehingga keduanya tidak bisa berbeda.
 
 **OTP sebagai `CustomerOtpChannel` ketiga**: adapter `whatsapp` mengantrekan
 dalam transaksi yang SAMA dengan baris OTP. `domain/customer-otp-channel.ts`
@@ -1241,11 +1250,10 @@ kompilasi dan menghitung jawaban yang SAMA seperti sebelumnya:
 TAMBAHAN `features.courier`/`features.gateway` (nama tak berubah, disiplin
 masking yang sama), dan dua boolean tingkat-atas baru bergabung —
 `inboxEnabled`/`campaignsEnabled` (flag mentah; keduanya tak punya toggle
-pengaturan-toko sendiri untuk di-AND-kan) dan `whatsappOtpEnabled`
-(`isWhatsappChannelAvailable`, per tenant, di
-`application/whatsapp-channel-availability.ts` — BUKAN flag `features.*`,
-karena Issue #108 tak pernah mendapat satu; `masuk.astro`/`daftar.astro`
-milik `apps/storefront` sudah membaca kunci persis ini).
+pengaturan-toko sendiri untuk di-AND-kan) dan `whatsappOtpEnabled` (fitur
+`whatsappSignIn` DAN kanal WhatsApp yang tersedia, lihat "Masuk lewat WhatsApp
+adalah pilihan tenant"; `masuk.astro`/`daftar.astro` milik `apps/storefront`
+sudah membaca kunci persis ini).
 
 **Formulir pengaturan**: `/admin/commerce-settings` mendapat bagian "Fitur"
 yang menulis lewat rute GENERIK `PATCH /api/v1/tenant/modules/commerce/settings`
