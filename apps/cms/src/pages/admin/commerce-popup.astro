@@ -198,6 +198,7 @@ const showActions = canUpdate || canDelete;
                       class="popup-title-input"
                       type="text"
                       value={popup.title}
+                      aria-label={`${t("Title")}: ${popup.title}`}
                       data-popup-title={popup.id}
                     />
                   ) : (
@@ -219,6 +220,7 @@ const showActions = canUpdate || canDelete;
                       type="checkbox"
                       class="popup-active-input"
                       checked={popup.isActive}
+                      aria-label={`${t("Active")}: ${popup.title}`}
                       data-popup-active={popup.id}
                     />
                   ) : popup.isActive ? (

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:5009737885fabf6aacfe0fe14007cf0bd8bb94e14851f4c0e170b7eeadeb2590 -->
+<!-- i18n-source-hash: sha256:39bf453e6a67280254a6e4cd05d1dc68b481116bdefc5b902aef98ed4cc1da46 -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-190 target menjalankan berkas di `scripts/`; 70 di antaranya
+191 target menjalankan berkas di `scripts/`; 70 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -86,6 +86,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `commerce:customer-push:maintenance`      | `commerce-customer-push-maintenance.ts`        | —    |
 | `commerce:customer-push:rekey`            | `commerce-customer-push-rekey.ts`              | —    |
 | `commerce:deploy:preflight`               | `commerce-deploy-preflight.ts`                 | —    |
+| `commerce:entitlements:backfill`          | `commerce-entitlements-backfill.ts`            | —    |
 | `commerce:flash-sales:tick`               | `commerce-flash-sales-tick.ts`                 | —    |
 | `commerce:inventory:cutover`              | `commerce-inventory-cutover.ts`                | —    |
 | `commerce:loyalty:expire`                 | `commerce-loyalty-expire.ts`                   | —    |

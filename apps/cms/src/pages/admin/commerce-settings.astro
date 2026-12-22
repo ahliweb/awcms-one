@@ -593,9 +593,10 @@ const COURIER_OPTIONS = [
       <form id="commerce-features-form">
         {FEATURE_TOGGLES.map((toggle) => (
           <p class="admin-feature-toggle-row">
-            <label class="admin-toggle">
+            <span class="admin-toggle">
               <input
                 type="checkbox"
+                id={`feature-${toggle.key}`}
                 name={toggle.key}
                 data-feature-toggle={toggle.key}
                 checked={commerceFeatures[toggle.key]}
@@ -603,8 +604,8 @@ const COURIER_OPTIONS = [
               <span class="admin-toggle-track">
                 <span class="admin-toggle-thumb" />
               </span>
-            </label>
-            <span>{t(toggle.label)}</span>
+            </span>
+            <label for={`feature-${toggle.key}`}>{t(toggle.label)}</label>
           </p>
         ))}
       </form>

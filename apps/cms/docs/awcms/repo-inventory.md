@@ -8,11 +8,11 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 439   |
+| Migrations                          | 442   |
 | `awcms_*` tables                    | 383   |
 | Tables with `FORCE` RLS             | 362   |
 | RLS-free tables (global, by design) | 21    |
-| Test files                          | 1145  |
+| Test files                          | 1151  |
 | Route files                         | 979   |
 | ADR                                 | 348   |
 
@@ -505,6 +505,9 @@
 | 437 | `sql/1070_awcms_commerce_crm_lead_link_permissions.sql`                     |
 | 438 | `sql/1071_awcms_commerce_push_preferences_consent_locale.sql`               |
 | 439 | `sql/1072_awcms_commerce_whatsapp_legacy_drop.sql`                          |
+| 440 | `sql/1073_awcms_commerce_worker_credential_columns.sql`                     |
+| 441 | `sql/1074_awcms_commerce_report_views_read_only.sql`                        |
+| 442 | `sql/1075_awcms_commerce_worker_entitlement_insert.sql`                     |
 
 ### Tables & Row-Level Security
 
@@ -898,9 +901,9 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 807        |
+| `(root)`      | 811        |
 | `e2e`         | 35         |
-| `integration` | 301        |
+| `integration` | 303        |
 | `unit`        | 2          |
 
 ### Routes

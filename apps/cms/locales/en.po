@@ -5447,6 +5447,9 @@ msgstr ""
 msgid "Affiliate commission rate (%)"
 msgstr ""
 
+msgid "Courier rates"
+msgstr ""
+
 msgid "Courier rates (RajaOngkir)"
 msgstr ""
 
@@ -10665,6 +10668,9 @@ msgstr ""
 msgid "Return recorded"
 msgstr ""
 
+msgid "Returns, refunds and exchanges"
+msgstr ""
+
 msgid "Returns and refunds"
 msgstr ""
 
@@ -12892,6 +12898,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Continue"
+msgstr ""
+
+msgid "Customer push notifications (browser, opt-in)"
 msgstr ""
 
 # booking-adapter #378

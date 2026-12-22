@@ -107,6 +107,8 @@ describe("fetchModuleJobs", () => {
         "bun run commerce:customer-push:dispatch",
         "bun run commerce:customer-push:maintenance",
         "bun run commerce:customer-push:rekey",
+        // Issue #683: the manual repair of entitlements that paid orders miss.
+        "bun run commerce:entitlements:backfill",
         // Issue #26 (awcms-one epic #21): the flash-sale status tick.
         "bun run commerce:flash-sales:tick",
         // Issue #289 (awcms-one epic #281): the loyalty expiry sweep and the

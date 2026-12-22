@@ -1328,6 +1328,21 @@ export const commerceModule = defineModule({
       safeInOfflineLan: true
     },
     {
+      command: "bun run commerce:entitlements:backfill",
+      schedule: {
+        mode: "manual",
+        because:
+          "A repair after an upgrade (Issue #683): the paid-order consumer adds these rows itself from sql/1075 on. A timer would hide the next defect of that consumer."
+      },
+      purpose:
+        "Add the entitlements that paid orders should have and do not, because the consumer could not add them as `awcms_worker` or reached an order that had already moved past `paid`. Counts them and changes nothing without --commit; --tenant and --since narrow it. Idempotent and audited; canceled orders, fully refunded orders and revoked entitlements are left out.",
+      recommendedSchedule:
+        "on demand, once after the upgrade across sql/1075 (docs/deployment.md)",
+      environmentNotes:
+        "Pure PostgreSQL operation as `awcms_worker`, in the grants the consumer already needs - no network egress. Safe in offline/LAN deployments.",
+      safeInOfflineLan: true
+    },
+    {
       command: "bun run commerce:payments:reconcile",
       schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
       purpose:
@@ -2946,7 +2961,7 @@ export const commerceModule = defineModule({
       ],
       batchLimit: 5000,
       backupRestoreNotes:
-        "Included in ordinary full-database backup/restore; no standalone archive artifact. No purge job runs against this table yet — a live (non-revoked) endpoint's revoked_at stays NULL forever and can never match this engine's age-based predicate.",
+        "Included in ordinary full-database backup/restore; no standalone archive artifact. The generic purge (`data-lifecycle:archive-purge`) judges a row by revoked_at alone: a live (non-revoked) endpoint's revoked_at stays NULL forever and can never match that age-based predicate.",
       executionMode: "generic"
     },
     // Issue #111, contract #106 D8 — the commerce inbox. `conversations`
