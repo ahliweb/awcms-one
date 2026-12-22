@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:10ea96e35838668443aad6ca9cbfd1ec9635af04f751f684f54fc223b8de09fc -->
+<!-- i18n-source-hash: sha256:f8d8f04c4000cd3ada4b32e0b1c24cd5161c1d8028491a618e20234d659befd5 -->
 
 # Management Reporting
 

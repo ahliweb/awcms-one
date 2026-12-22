@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](13_final_master_index_traceability.md)
 
-<!-- i18n-source-hash: sha256:ee667034c983848d13997e7757e4204d23c13f87a97599eff92c9a601c16cb7d -->
+<!-- i18n-source-hash: sha256:af54aef2c894db67d90603458b5c12849effbbf7c9eff251d62fd1005288ff90 -->
 
 # Bagian 13 — Final Master Index dan Traceability Matrix
 

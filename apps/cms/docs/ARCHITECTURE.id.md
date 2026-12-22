@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ARCHITECTURE.md)
 
-<!-- i18n-source-hash: sha256:91b321df733433225d29c1198b637af6ac7539ec9a70823a2701117e4f1d9a38 -->
+<!-- i18n-source-hash: sha256:4b34278e21e6c7d1330a441c27d6986afb8b146917bbcb71f8f20bb109e0e68a -->
 
 # Arsitektur AWCMS
 
