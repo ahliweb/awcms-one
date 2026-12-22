@@ -152,6 +152,17 @@ case "$DEPLOY_TARGET_KIND" in
     ;;
 esac
 
+# --- Step: adopted migrations in the ledger (ADR-0066 D5) -------------------------
+# Upstream adopted two migrations of this repository under other numbers. A
+# database that applied them under the old names needs its two ledger rows
+# renamed first, or db:migrate stops at the first constraint that exists. On any
+# other database the command changes nothing, and the image of an older release
+# does not have it (--if-present).
+deploy_log "step: adopted migrations in the ledger (docker compose --profile migrate run --rm migrate bun run --if-present db:adopted-migrations:rename)"
+if ! deploy_compose --profile migrate run --rm migrate bun run --if-present db:adopted-migrations:rename 2>&1 | $REDACT_LOG; then
+  deploy_fail "the ledger rename failed. No migration has run; no runtime mutation has occurred."
+fi
+
 # --- Step: migrate ---------------------------------------------------------------
 # The migrate step runs on EVERY deployment, so "it exited 0" says nothing
 # about whether the schema changed. What decides whether an automatic code

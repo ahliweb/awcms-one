@@ -60,6 +60,7 @@ case "$*" in
     exit 0 ;;
   *"build migrate cms jobs"*) [[ "\${STUB_BUILD_FAIL:-0}" == "1" ]] && exit 1 || exit 0 ;;
   *"pull migrate cms jobs"*) [[ "\${STUB_PULL_FAIL:-0}" == "1" ]] && exit 1 || exit 0 ;;
+  *"db:adopted-migrations:rename"*) [[ "\${STUB_RENAME_FAIL:-0}" == "1" ]] && exit 1 || exit 0 ;;
   *"--profile migrate run --rm migrate"*) [[ "\${STUB_MIGRATE_FAIL:-0}" == "1" ]] && exit 1 || exit 0 ;;
   *"awcms_schema_migrations"*)
     # First read = the ledger before migrate, every later read = after.
@@ -311,6 +312,27 @@ describe("tools/deploy/deploy-production.sh — the deployment transaction", () 
     const result = run(DEPLOY_PRODUCTION, [GOOD_TAG], { STUB_BACKUP_FAIL: "1" });
     expect(result.exitCode).not.toBe(0);
     expect(callIndexOf("--profile migrate run --rm migrate")).toBe(-1);
+    expect(callIndexOf("up -d cms storefront")).toBe(-1);
+  });
+
+  test("the adopted migrations are renamed in the ledger after the backup and before the migration", () => {
+    const result = run(DEPLOY_PRODUCTION, [GOOD_TAG]);
+    const backupIdx = callIndexOf("--profile backup run --rm backup");
+    const renameIdx = callIndexOf("run --rm migrate bun run --if-present db:adopted-migrations:rename");
+    const migrateIdx = calls().findIndex((call) => call.endsWith("--profile migrate run --rm migrate"));
+
+    expect(result.exitCode).toBe(0);
+    expect(backupIdx).toBeGreaterThanOrEqual(0);
+    expect(renameIdx).toBeGreaterThan(backupIdx);
+    expect(migrateIdx).toBeGreaterThan(renameIdx);
+  });
+
+  test("a refused ledger rename stops before the migration", () => {
+    const result = run(DEPLOY_PRODUCTION, [GOOD_TAG], { STUB_RENAME_FAIL: "1" });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr + result.stdout).toContain("the ledger rename failed");
+    expect(calls().some((call) => call.endsWith("--profile migrate run --rm migrate"))).toBe(false);
     expect(callIndexOf("up -d cms storefront")).toBe(-1);
   });
 
