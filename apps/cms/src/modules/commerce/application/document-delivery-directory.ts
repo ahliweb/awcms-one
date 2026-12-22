@@ -54,7 +54,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -109,6 +108,7 @@ import { normalizeMoney } from "../domain/price-calculation";
 import { isWhatsappChannelEnabled } from "../domain/whatsapp-config";
 import { documentDeliveryFailureReason } from "../domain/whatsapp-enqueue-types";
 import { fetchDocument } from "./document-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { fetchStoreSettings } from "./store-settings-directory";
 import {
@@ -623,7 +623,7 @@ export async function requestDocumentDelivery(
     includeLink: input.includeLink,
     linkTtlHours: input.includeLink ? input.linkTtlHours : null
   });
-  const stored = await findIdempotencyRecord(
+  const stored = await claimIdempotencyKey(
     tx,
     tenantId,
     DELIVERY_SCOPE,

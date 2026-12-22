@@ -21,7 +21,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -43,6 +42,7 @@ import {
   type WorkOrderTransitionInput
 } from "../domain/documents";
 import { allocateDocumentNumber } from "./document-numbering";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -243,7 +243,7 @@ export async function createWorkOrder(
     assigneeTenantUserId: input.assigneeTenantUserId,
     dueAt: input.dueAt ? input.dueAt.toISOString() : null
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -398,7 +398,7 @@ export async function updateWorkOrder(
           : null,
     priority: input.priority
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     UPDATE_SCOPE,

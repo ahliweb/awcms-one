@@ -5,7 +5,6 @@ import {
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
@@ -18,6 +17,7 @@ import {
   requireCampaignSegmentAudienceFeature
 } from "../../../../../../modules/commerce/application/campaign-segment-audience";
 import { audienceRefusalResponse } from "../../../../../../modules/commerce/application/campaign-segment-http";
+import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 
 const IDEMPOTENCY_SCOPE = "commerce_campaign_send";
 
@@ -64,7 +64,7 @@ export const POST = defineTenantRoute<Prepared>({
 
     const requestHash = computeRequestHash({ campaignId, action: "send" });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       IDEMPOTENCY_SCOPE,

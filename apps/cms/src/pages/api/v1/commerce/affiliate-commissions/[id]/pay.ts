@@ -6,7 +6,6 @@ import {
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
@@ -14,6 +13,7 @@ import {
   payAffiliateCommission,
   InvalidCommissionTransitionError
 } from "../../../../../../modules/commerce/application/affiliate-directory";
+import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 import { COMMERCE_AFFILIATE_COMMISSIONS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 
 const IDEMPOTENCY_SCOPE = "commerce_affiliate_commission_pay";
@@ -49,7 +49,7 @@ export const POST = defineTenantRoute<Prepared>({
 
     const requestHash = computeRequestHash({ commissionId, action: "pay" });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       IDEMPOTENCY_SCOPE,

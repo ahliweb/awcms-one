@@ -9,7 +9,6 @@ import {
 } from "../../../../../../lib/security/request-body-limit";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
@@ -17,6 +16,7 @@ import { postStoreReply } from "../../../../../../modules/commerce/application/c
 import { validateConversationMessageInput } from "../../../../../../modules/commerce/domain/conversation-validation";
 import { COMMERCE_CONVERSATIONS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
+import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 
 const IDEMPOTENCY_SCOPE = "commerce_conversation_reply";
 
@@ -83,7 +83,7 @@ export const POST = defineTenantRoute<Prepared>({
       action: "reply"
     });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       IDEMPOTENCY_SCOPE,

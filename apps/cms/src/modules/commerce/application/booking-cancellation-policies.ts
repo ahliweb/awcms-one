@@ -31,7 +31,6 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -44,6 +43,7 @@ import {
   type PolicyDraftInput
 } from "../domain/booking-cancellation";
 import type { RefundPolicySource } from "../domain/booking-adapter";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -232,7 +232,7 @@ export async function createPolicyDraft(
 ): Promise<CreateDraftOutcome> {
   const requestHash = computeRequestHash(input);
   const actor = userIdempotencyActor(actorTenantUserId);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -342,7 +342,7 @@ export async function approvePolicy(
 ): Promise<ApprovePolicyOutcome> {
   const requestHash = computeRequestHash({ policyId, action: "approve" });
   const actor = userIdempotencyActor(actorTenantUserId);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     APPROVE_SCOPE,
@@ -443,7 +443,7 @@ export async function retirePolicy(
 ): Promise<RetirePolicyOutcome> {
   const requestHash = computeRequestHash({ policyId, action: "retire" });
   const actor = userIdempotencyActor(actorTenantUserId);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     RETIRE_SCOPE,

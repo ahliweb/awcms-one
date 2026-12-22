@@ -34,7 +34,6 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -50,6 +49,7 @@ import {
   type HeldSaleStatus,
   type HoldSaleInput
 } from "../domain/documents";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -145,7 +145,7 @@ export async function holdSale(
     registerId: input.registerId,
     ttlHours: input.ttlHours
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     HOLD_SCOPE,
@@ -323,7 +323,7 @@ async function decide(
     actorTenantUserId,
     heldSaleId
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     scope,

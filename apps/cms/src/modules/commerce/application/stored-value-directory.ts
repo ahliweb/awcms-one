@@ -26,7 +26,6 @@
  */
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -59,6 +58,7 @@ import {
   normalizeMoney,
   toCents
 } from "../domain/price-calculation";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import {
   appendStoredValueEntry,
@@ -268,7 +268,7 @@ export async function issueStoredValueAccount(
           : input.expiresAt.toISOString(),
     reason: input.reason
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     ISSUE_SCOPE,
@@ -432,7 +432,7 @@ async function mutateAccount(
     accountId,
     ...spec.hashPayload
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     spec.scope,
