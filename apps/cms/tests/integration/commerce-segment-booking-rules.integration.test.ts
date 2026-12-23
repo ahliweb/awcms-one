@@ -49,6 +49,7 @@ import {
   type CreateSegmentInput
 } from "../../src/modules/commerce/domain/segment";
 import { validateSegmentRules } from "../../src/modules/commerce/domain/segment-rules";
+import { analyzeParents } from "../support/analyze-parents";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -1273,10 +1274,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       //    run of 7 December 2026 (loyalty-accounts phase, cancelled at 60 s)
       //    showed the seeding backend idle and no locks, because the
       //    statement was already gone. Hence step 5.
-      // 4. `bk` and the tables the links statements read are ANALYZEd before
-      //    the links phase, so a plan built on missing statistics (candidate 2
-      //    of the issue) is no longer possible; the post-seeding ANALYZE loop
-      //    stays.
+      // 4. Every table is counted before the phases that read it or refer to
+      //    it. The samples of step 5 found the stall: a foreign key check that
+      //    read the whole tenant for each row (see `analyzeParents`).
       // 5. A watchdog (`createStallWatchdog`) samples the database from a
       //    separate connection WHILE a phase runs: at +20 s, then every 15 s,
       //    at most 8 samples, as `[M7/booking] stall sample (<phase>, +<ms>)`
@@ -1316,6 +1316,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM generate_series(1, 100000) g
       `;
         phase("customers");
+        step("analyze-customers", ["awcms_commerce_customers"]);
+        await analyzeParents(admin, ["awcms_commerce_customers"]);
+        phase("analyze-customers");
         // ~2.5 paid orders per customer on average, spread over two years (the
         // same order world as the v1 M7 test, so the booking scans are added to
         // an unchanged baseline).
@@ -1343,7 +1346,10 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         WHERE tenant_id = ${TENANT_A} AND email IS NOT NULL
       `;
         phase("customer-accounts");
-        step("loyalty-accounts", ["awcms_commerce_loyalty_accounts"]);
+        step("loyalty-accounts", [
+          "awcms_commerce_loyalty_accounts",
+          "awcms_commerce_customers"
+        ]);
         await admin`
         INSERT INTO awcms_commerce_loyalty_accounts (tenant_id, customer_id, balance)
         SELECT tenant_id, id, (extract(epoch FROM created_at)::bigint % 1000)
@@ -1411,14 +1417,15 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       `;
         await admin`ALTER TABLE awcms_booking_reservations ENABLE TRIGGER awcms_booking_reservations_update_guard`;
         phase("booking-reservations");
-        // Fresh statistics for the two statements below: `bk` is a temp table
-        // (autovacuum never analyzes it) and the other tables were just
-        // bulk-loaded. Runs on the same session that owns `bk`.
+        // `bk` is a temp table, which autovacuum never analyzes; this session
+        // owns it.
         step("analyze-before-links", ["awcms_booking_reservations"]);
-        await admin.unsafe("ANALYZE bk");
-        await admin.unsafe("ANALYZE awcms_booking_reservations");
-        await admin.unsafe("ANALYZE awcms_commerce_orders");
-        await admin.unsafe("ANALYZE awcms_commerce_order_items");
+        await analyzeParents(admin, [
+          "bk",
+          "awcms_booking_reservations",
+          "awcms_commerce_orders",
+          "awcms_commerce_order_items"
+        ]);
         phase("analyze-before-links");
         step("booking-reservation-links", [
           "awcms_commerce_booking_reservation_links",
@@ -1438,6 +1445,11 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM bk WHERE l.id = bk.link_id AND bk.final_status IN ('cancelled', 'no_show')
       `;
         phase("booking-reservation-links");
+        step("analyze-links", ["awcms_commerce_booking_reservation_links"]);
+        await analyzeParents(admin, [
+          "awcms_commerce_booking_reservation_links"
+        ]);
+        phase("analyze-links");
         step("booking-refund-decisions", [
           "awcms_commerce_booking_refund_decisions",
           "awcms_commerce_booking_reservation_links"

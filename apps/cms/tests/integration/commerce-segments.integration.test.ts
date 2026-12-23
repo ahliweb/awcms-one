@@ -53,6 +53,7 @@ import {
   validateUpdateSegmentInput
 } from "../../src/modules/commerce/domain/segment";
 import { validateSegmentRules } from "../../src/modules/commerce/domain/segment-rules";
+import { analyzeParents } from "../support/analyze-parents";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -1259,6 +1260,7 @@ suite(
           1 + (g % 4), now() - (g % 700) * interval '1 day'
         FROM generate_series(1, 100000) g
       `;
+        await analyzeParents(admin, ["awcms_commerce_customers"]);
         // ~2.5 paid orders per customer on average, spread over two years.
         await admin`
         INSERT INTO awcms_commerce_orders
@@ -1286,7 +1288,6 @@ suite(
         FROM awcms_commerce_customers
         WHERE tenant_id = ${TENANT_A} AND level IN (2, 3)
       `;
-        await admin`ANALYZE awcms_commerce_customers`;
         await admin`ANALYZE awcms_commerce_orders`;
         await admin`ANALYZE awcms_commerce_customer_accounts`;
         await admin`ANALYZE awcms_commerce_loyalty_accounts`;
