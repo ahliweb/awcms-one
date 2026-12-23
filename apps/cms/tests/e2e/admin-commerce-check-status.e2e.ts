@@ -306,5 +306,15 @@ test.describe("check status of an order's payment", () => {
       );
       expect.soft(past, `pixels past the right edge: ${label}`).toBeLessThan(2);
     }
+
+    for (const width of [320, 375, 768, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      const past = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect
+        .soft(past, `pixels past the right edge: ${width}px`)
+        .toBeLessThan(2);
+    }
   });
 });
