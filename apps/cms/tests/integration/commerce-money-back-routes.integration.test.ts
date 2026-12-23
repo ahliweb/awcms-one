@@ -298,9 +298,8 @@ suite("money back notices through the routes (Issue #712)", () => {
     expect(await notify(endpointToken, order.ref, FULL)).toBe("replay");
 
     const admin = getHandlerAdminSql();
-    // The payload is stored as text inside jsonb, hence the two steps.
     const events = (await admin`
-      SELECT (payload #>> '{}')::jsonb->>'transaction_status' AS status
+      SELECT payload->>'transaction_status' AS status
       FROM awcms_commerce_payment_events
       WHERE order_id = ${order.id} AND event_key <> ${`${order.ref}:200`}
     `) as { status: string }[];
@@ -397,6 +396,48 @@ suite("money back notices through the routes (Issue #712)", () => {
     ).toBeNull();
   });
 
+  test("a notice is kept field by field, and a character that PostgreSQL refuses does not stop it (Issue #721)", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+    const notice = { ...FULL, custom_field1: "a\u0000b \ud83d" };
+
+    expect(await notify(endpointToken, order.ref, notice)).toBe("applied");
+
+    const kept = { said: "refund", note: "a\ufffdb \ufffd" };
+    const admin = getHandlerAdminSql();
+    const events = (await admin`
+      SELECT payload->>'transaction_status' AS said, payload->>'custom_field1' AS note
+      FROM awcms_commerce_payment_events
+      WHERE order_id = ${order.id} AND event_key <> ${`${order.ref}:200`}
+    `) as unknown[];
+    expect(events).toEqual([kept]);
+    const sessions = (await admin`
+      SELECT raw_status->>'transaction_status' AS said, raw_status->>'custom_field1' AS note
+      FROM awcms_commerce_payment_gateway_sessions
+      WHERE order_id = ${order.id}
+    `) as unknown[];
+    expect(sessions).toEqual([kept]);
+
+    // Rows from before hold the object as one JSON string. This way of reading,
+    // from docs/skema-basis-data.md, finds the field in both forms.
+    await admin`
+      UPDATE awcms_commerce_payment_events
+      SET payload = to_jsonb(${JSON.stringify({ transaction_status: "settlement" })}::text)
+      WHERE order_id = ${order.id} AND event_key = ${`${order.ref}:200`}
+    `;
+    const both = (await admin`
+      SELECT jsonb_typeof(payload) AS form,
+             (payload #>> '{}')::jsonb->>'transaction_status' AS said
+      FROM awcms_commerce_payment_events
+      WHERE order_id = ${order.id}
+      ORDER BY received_at
+    `) as unknown[];
+    expect(both).toEqual([
+      { form: "string", said: "settlement" },
+      { form: "object", said: "refund" }
+    ]);
+  });
+
   test("check status answers what the provider said, and says so when it said nothing", async () => {
     if (!handlerReady) return;
     const order = await seedPaidOrder(owner.tenantId, "MB-0001");
@@ -416,6 +457,12 @@ suite("money back notices through the routes (Issue #712)", () => {
     expect(
       (await detail(owner, order.id)).body.data.moneyBackNotices
     ).toHaveLength(1);
+    const sessions = (await getHandlerAdminSql()`
+      SELECT raw_status->>'refund_amount' AS refunded
+      FROM awcms_commerce_payment_gateway_sessions
+      WHERE order_id = ${order.id}
+    `) as unknown[];
+    expect(sessions).toEqual([{ refunded: GROSS }]);
 
     providerAnswer = null;
     const repeated = await check(owner, order.id, "attempt-0123456789abcdef");

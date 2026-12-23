@@ -50,6 +50,7 @@ import type {
   PaymentGatewayFetchedStatus,
   PaymentGatewayProvider
 } from "../domain/payment-gateway-provider";
+import { storableProviderAnswer } from "../domain/provider-answer";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { requireCustomerSession } from "./customer-session-auth";
 import {
@@ -780,7 +781,7 @@ export async function updateGatewaySessionStatus(
   const updated = (await tx`
     UPDATE awcms_commerce_payment_gateway_sessions
     SET status = ${status},
-        raw_status = ${JSON.stringify(rawStatus ?? null)},
+        raw_status = ${storableProviderAnswer(rawStatus)}::jsonb,
         last_checked_at = now(),
         updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${sessionId}

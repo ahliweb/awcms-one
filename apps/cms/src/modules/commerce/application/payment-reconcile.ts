@@ -71,6 +71,7 @@ import {
   type PaymentGatewayStatus,
   type PaymentGatewayStatusResult
 } from "../domain/payment-gateway-provider";
+import { storableProviderAnswer } from "../domain/provider-answer";
 
 /** Sessions younger than this are left alone — the webhook is still the expected path; only a session stuck `pending` longer than this is worth a provider round trip. */
 export const PENDING_SESSION_AGE_MS = 2 * 60_000;
@@ -160,7 +161,7 @@ async function applyFetchedStatus(
           )
           VALUES (
             ${tenantId}, ${providerKey}, ${eventKey}, ${session.providerRef},
-            ${session.orderId}, ${JSON.stringify(raw ?? null)}, 'amount_mismatch'
+            ${session.orderId}, ${storableProviderAnswer(raw ?? {})}::jsonb, 'amount_mismatch'
           )
           ON CONFLICT (tenant_id, provider, event_key) DO NOTHING
         `;
