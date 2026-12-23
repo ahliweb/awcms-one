@@ -48,8 +48,8 @@ test("a retry after a dropped connection reuses the key and lands on the one ord
   const pesan = page.locator("[data-submit-order]");
   await pesan.click();
 
-  // The failure is shown and the form is usable again (not a dead disabled form).
-  await expect(page.locator("[data-submit-error]")).toBeVisible();
+  // The failure is shown and announced, and the form is usable again (not a dead disabled form).
+  await expect(page.getByRole("alert").and(page.locator("[data-submit-error]"))).toBeVisible();
   await expect(pesan).toBeEnabled();
   await expect(page.locator('[data-step="review"]')).toBeVisible();
 
