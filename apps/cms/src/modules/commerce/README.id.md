@@ -1332,6 +1332,26 @@ sama seperti token tak dikenal), kurir (pemilik
 memasang gate itu di cabangnya sendiri, secara paralel; flag-nya sudah ada
 sekarang agar bentuk dokumen pengaturan tidak berubah lagi saat itu tiba.
 
+**Menu toko dikelompokkan menurut jenis** (issue #647).
+`domain/commerce-navigation.ts` mendaftar setiap tautan sidebar milik modul ini
+dalam urutan tampilnya di menu, masing-masing dalam satu bagian: Ringkasan,
+Katalog, Penjualan, Pelanggan dan program, Penjualan reservasi, Promosi, Pesan
+dan ulasan, Impor dan ekspor, Toko online, Administrasi. Persediaan, pengadaan,
+pajak, pemesanan, dan CRM berada di antaranya menurut `order` masing-masing.
+Layar baru menambahkan tautannya ke berkas itu, lengkap dengan bagian dan ikon.
+Labelnya masuk ke `SIDEBAR_LABELS` di `module-management/domain/sidebar-menu.ts`:
+`label` pada entri akan mengalahkan nama yang diberikan toko untuk tautan itu di
+editor menu. Bagian tanpa tautan yang terlihat tidak digambar.
+`tests/commerce-sidebar-sections.test.ts` mengunci urutannya dan membuktikan
+bahwa pengelompokan menampilkan dan menyembunyikan tautan yang persis sama
+seperti sebelumnya.
+
+Toko yang pernah menyimpan susunannya sendiri tetap memakai susunan itu.
+Posisinya mengurutkan tautan di dalam bagian, dan sebuah bagian berada di tempat
+tautan pertamanya. Menyimpan mencatat posisi 0 untuk setiap tautan yang isiannya
+tidak disentuh, sehingga bagian pada menu seperti itu tampil menurut urutan abjad
+kuncinya, bukan urutan di atas.
+
 **Navigasi admin** menyembunyikan entri sidebar Kotak Masuk/Kampanye begitu
 fiturnya nonaktif (`ModuleNavigationEntry.requiredFeature`, field baru dan
 aditif pada kontrak entri-nav bersama; di-resolve per-request di

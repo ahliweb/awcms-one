@@ -6221,6 +6221,31 @@ msgstr ""
 msgid "Commerce overview"
 msgstr ""
 
+#. Section headings of the store menu (commerce-navigation.ts, issue #647); "Sales" and "Storefront" are shared with other screens
+msgid "Overview"
+msgstr ""
+
+msgid "Catalog"
+msgstr ""
+
+msgid "Customers and programs"
+msgstr ""
+
+msgid "Booking sales"
+msgstr ""
+
+msgid "Promotion"
+msgstr ""
+
+msgid "Messages and reviews"
+msgstr ""
+
+msgid "Import and export"
+msgstr ""
+
+msgid "Administration"
+msgstr ""
+
 #. CommerceConfirmDialog.astro (Issue #242) -- shared accessible confirm
 #. dialog rendered once per commerce admin screen; these are its own STATIC
 #. chrome defaults, carried to the client via `data-default-*` attributes.

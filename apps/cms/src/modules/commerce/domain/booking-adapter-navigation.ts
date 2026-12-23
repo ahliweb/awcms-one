@@ -1,7 +1,7 @@
 /**
  * Sidebar entries of the booking-commerce adapter (ADR-0045), declared once here
- * and spread into `module.ts`'s `navigation` array. Each screen issue appends
- * its entry HERE rather than editing `module.ts`. Every entry is hidden the
+ * and spread into `COMMERCE_NAVIGATION` (`commerce-navigation.ts`), where they
+ * are the section "Booking sales" of the store menu. Every entry is hidden the
  * moment the tenant's `booking` feature is off (it defaults OFF).
  *
  * Issue #385 - the offering-link and deposit-policy screens
@@ -11,25 +11,36 @@
  */
 import type { ModuleNavigationEntry } from "../../_shared/module-contract";
 
+const BOOKING_SALES = {
+  sectionLabelKey: "admin.layout.section_commerce_booking",
+  sectionLabel: "Booking sales"
+} as const;
+
 export const BOOKING_ADAPTER_NAVIGATION: ModuleNavigationEntry[] = [
   {
+    ...BOOKING_SALES,
     labelKey: "admin.layout.nav_commerce_booking_links",
     path: "/admin/commerce-booking-links",
-    order: 29,
+    icon: "link",
+    order: 27,
     requiredPermission: "commerce.booking_offering_links.read",
     requiredFeature: { moduleKey: "commerce", feature: "booking" }
   },
   {
+    ...BOOKING_SALES,
     labelKey: "admin.layout.nav_commerce_booking_deposits",
     path: "/admin/commerce-booking-deposits",
-    order: 30,
+    icon: "clock",
+    order: 28,
     requiredPermission: "commerce.booking_deposit_policies.read",
     requiredFeature: { moduleKey: "commerce", feature: "booking" }
   },
   {
+    ...BOOKING_SALES,
     labelKey: "admin.layout.nav_commerce_booking_policies",
     path: "/admin/commerce-booking-policies",
-    order: 31,
+    icon: "shield",
+    order: 29,
     requiredPermission: "commerce.booking_cancellation_policies.read",
     requiredFeature: { moduleKey: "commerce", feature: "booking" }
   }
