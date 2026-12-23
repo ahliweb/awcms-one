@@ -142,7 +142,7 @@ async function seedPrincipal(
 async function stepUp(who: Principal) {
   await getHandlerAdminSql()`
     UPDATE awcms_sessions
-    SET assurance_level = 'aal2', stepped_up_at = now(), last_authenticated_at = now()
+    SET assurance_level = 'aal2', stepped_up_method = 'totp', stepped_up_at = now(), last_authenticated_at = now()
     WHERE token_hash = ${hashSessionToken(who.token)}
   `;
 }

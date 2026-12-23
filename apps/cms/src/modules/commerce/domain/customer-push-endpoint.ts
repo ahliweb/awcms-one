@@ -119,6 +119,31 @@ export function resolvePushHostPolicy(
   ];
 }
 
+/**
+ * `env` with the operator's extra customer hosts added to the host suffixes that
+ * upstream's validator and Web Push adapter accept
+ * (`PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES`), so that one setting is enough for a
+ * customer device. Only this module's calls see the result: a staff device still
+ * follows upstream's setting alone. Upstream matches subdomains too; the exact
+ * rule stays with {@link checkCustomerPushEndpoint}, which runs first.
+ */
+export function withCustomerPushHosts(
+  env: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const hosts = parseExtraPushHosts(
+    env[CUSTOMER_PUSH_EXTRA_HOSTS_ENV]
+  ).rules.map((rule) => (rule.kind === "exact" ? rule.host : rule.suffix));
+  if (hosts.length === 0) return env;
+
+  return {
+    ...env,
+    PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES: [
+      env.PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES ?? "",
+      ...hosts
+    ].join(",")
+  };
+}
+
 export function isPushHostAllowed(
   hostname: string,
   policy: PushHostPolicy = DEFAULT_PUSH_SERVICE_HOST_RULES

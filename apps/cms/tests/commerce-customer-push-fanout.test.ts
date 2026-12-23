@@ -973,6 +973,25 @@ describe("the customer provider (reuses the upstream Web Push provider)", () => 
     expect(createCustomerPushProviderFactory({ env: {} as never })).toBeNull();
   });
 
+  test("without an injected client, a host off the push-service list is refused before any request", async () => {
+    resetProviderCircuitBreakersForTests();
+    const factory = createCustomerPushProviderFactory({ env })!;
+
+    const result = await factory({
+      storefrontOrigin: "https://shop.example.test",
+      ttlSeconds: 60,
+      urgency: "low"
+    }).send(
+      { ...target, endpoint: "https://unknown.invalid/push/x" },
+      { title: "Title", body: "Body", targetPath: "/akun", data: {} }
+    );
+
+    expect(result).toMatchObject({ ok: false, retryable: false });
+    expect(result.ok === false && result.error).toContain(
+      "known push service host"
+    );
+  });
+
   test("a send carries the TTL of the remaining lifetime and the Urgency header", async () => {
     resetProviderCircuitBreakersForTests();
     const { requests, http } = capture();

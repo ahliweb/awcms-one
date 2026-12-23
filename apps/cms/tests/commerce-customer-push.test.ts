@@ -41,7 +41,8 @@ import {
   DEFAULT_PUSH_SERVICE_HOST_RULES,
   isPushHostAllowed,
   parseExtraPushHosts,
-  resolvePushHostPolicy
+  resolvePushHostPolicy,
+  withCustomerPushHosts
 } from "../src/modules/commerce/domain/customer-push-endpoint";
 import {
   CUSTOMER_PUSH_AUTH_SECRET_PURPOSE,
@@ -51,6 +52,7 @@ import {
   encryptCustomerPushAuthSecret,
   encryptCustomerPushEndpoint
 } from "../src/modules/commerce/domain/customer-push-secrets";
+import { resolveWebPushHostSuffixes } from "../src/modules/push-delivery/domain/web-push-service-hosts";
 import { classifyUserAgent } from "../src/modules/commerce/domain/customer-push-user-agent";
 import { DEFAULT_COMMERCE_FEATURES } from "../src/modules/commerce/domain/commerce-features";
 import {
@@ -276,7 +278,26 @@ describe("operator override of the host allowlist (ADR-0048 Q6)", () => {
     ).toBe(true);
   });
 
+  test("upstream's host list learns the extra hosts, for this module's calls only", () => {
+    const env = {
+      COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS:
+        "push.vendor.example, *.relay.example.org, 10.0.0.5",
+      PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES: "staff.example.net"
+    } as NodeJS.ProcessEnv;
+    const suffixes = resolveWebPushHostSuffixes(withCustomerPushHosts(env));
+
+    expect(suffixes).toContain("push.vendor.example");
+    expect(suffixes).toContain("relay.example.org");
+    expect(suffixes).toContain("staff.example.net");
+    expect(suffixes).not.toContain("10.0.0.5");
+    expect(resolveWebPushHostSuffixes(env)).not.toContain(
+      "push.vendor.example"
+    );
+  });
+
   test("an unset or blank override changes nothing", () => {
+    const env = {} as NodeJS.ProcessEnv;
+    expect(withCustomerPushHosts(env)).toBe(env);
     expect(parseExtraPushHosts(undefined)).toEqual({ rules: [], invalid: [] });
     expect(parseExtraPushHosts("  ,  ")).toEqual({ rules: [], invalid: [] });
   });
