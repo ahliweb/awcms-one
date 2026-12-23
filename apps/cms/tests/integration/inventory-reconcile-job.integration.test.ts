@@ -32,6 +32,8 @@ import {
   expect,
   test
 } from "bun:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import {
   assertRejected,
@@ -553,9 +555,23 @@ suite("inventory sliced reconciliation (Issue #2098, ADR-0126)", () => {
     test("the worker holds no table privilege and the request role cannot call or write", async () => {
       const worker = getWorkerRoleSql();
 
+      // awcms-one divergence (ADR-0038 of ahliweb/awcms-one): on this embed
+      // `commerce`'s sql/947 grants the worker the movements and the balances ON
+      // PURPOSE - the job that expires an unpaid order posts its return movement
+      // as `awcms_worker` - and `security-readiness.ts` pins those grants
+      // exactly. So these two probes hold only where that migration is absent
+      // (upstream's own tree). The stored verdicts stay closed on both.
+      const ledgerOpenedByCommerce = existsSync(
+        path.join(
+          import.meta.dir,
+          "../../sql/947_awcms_commerce_inventory_adapter.sql"
+        )
+      );
+
       for (const table of [
-        "awcms_inventory_movements",
-        "awcms_inventory_balances",
+        ...(ledgerOpenedByCommerce
+          ? []
+          : ["awcms_inventory_movements", "awcms_inventory_balances"]),
         "awcms_inventory_reconciliation_verdicts"
       ]) {
         const error = await assertRejected(

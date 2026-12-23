@@ -190,6 +190,14 @@ export const CROSS_OWNER_FK_PAIRS: readonly string[] = [
   "blog_content -> media_library",
   "booking -> identity_access",
   "channel_accounts -> identity_access",
+  // awcms-one: the store's couplings, each older than this list. Booking is
+  // ADR-0045, the inventory ledger ADR-0038 and tax snapshots ADR-0039 of
+  // ahliweb/awcms-one; media and tenant users are what its rows name directly.
+  "commerce -> booking",
+  "commerce -> identity_access",
+  "commerce -> inventory",
+  "commerce -> media_library",
+  "commerce -> tax",
   "crm_follow_up -> identity_access",
   "crm_leads -> identity_access",
   "data_lifecycle -> identity_access",
