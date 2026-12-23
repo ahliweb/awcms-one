@@ -983,6 +983,18 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(wrong.markedPaid).toBe(0);
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
       expect((await orderRow(orderId)).status).toBe("pending_payment");
+      // Whoever looks into it finds both amounts (Issue #721).
+      expect(
+        await inTenant(
+          TENANT_A,
+          (tx) => tx`
+            SELECT payload->>'gross_amount' AS reported
+            FROM awcms_commerce_payment_events
+            WHERE order_id = ${orderId}
+            ORDER BY received_at
+          `
+        )
+      ).toEqual([{ reported: "1.00" }, { reported: "9999.00" }]);
 
       gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
       const right = await reconcile(gateway);

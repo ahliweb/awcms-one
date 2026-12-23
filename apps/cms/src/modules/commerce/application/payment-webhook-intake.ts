@@ -72,6 +72,7 @@ import {
 } from "../domain/payment-amount-guard";
 import type { MoneyBackReport } from "../domain/money-back-notice";
 import type { PaymentGatewayStatus } from "../domain/payment-gateway-provider";
+import { storableProviderAnswer } from "../domain/provider-answer";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 
 export type ResolvedWebhookEndpoint = {
@@ -321,7 +322,7 @@ export async function applyVerifiedWebhookEvent(
       )
       VALUES (
         ${tenantId}, ${input.provider}, ${input.eventKey}, ${input.providerRef},
-        ${session?.orderId ?? null}, ${JSON.stringify(input.payload ?? null)}, ${outcome}
+        ${session?.orderId ?? null}, ${storableProviderAnswer(input.payload ?? {})}::jsonb, ${outcome}
       )
       ON CONFLICT (tenant_id, provider, event_key) DO NOTHING
       RETURNING id
