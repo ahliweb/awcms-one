@@ -19,8 +19,9 @@
  * test sleeps for the 30 s open window.
  *
  * What is proven, per client:
- *   - five consecutive 5xx answers, five timeouts and five connection errors
- *     each open the breaker, and the next call never reaches the wire;
+ *   - five consecutive 5xx answers, five timeouts, five connection errors and
+ *     five answers that are not JSON each open the breaker, and the next call
+ *     never reaches the wire;
  *   - in `half_open`, N concurrent calls put exactly ONE request on the wire,
  *     the rest are refused, and a good probe closes the breaker;
  *   - a probe that fails re-opens it and admits nobody;
@@ -348,6 +349,22 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
     expect(seam.hits()).toBe(before);
   });
 
+  test("five answers that are not JSON open the breaker, whatever their status says", async () => {
+    const seam = startSeam(client.okBody);
+    seam.respond({ kind: "status", status: 200, body: "<html>" });
+    const { call } = client.build(seam.baseUrl);
+
+    for (let i = 0; i < THRESHOLD; i += 1) {
+      expect(await call()).toBe("failed");
+    }
+    expect(
+      getProviderCircuitBreaker(client.breakerKey).getState(new Date())
+    ).toBe("open");
+
+    expect(await call()).toBe("refused");
+    expect(seam.hits()).toBe(THRESHOLD);
+  });
+
   test("five connection errors open the breaker, and the open breaker makes no further attempt", async () => {
     const dead = deadBaseUrl();
     const { call } = client.build(dead);
@@ -432,6 +449,31 @@ describe.each(CLIENTS.filter((client) => client.noVerdictStatus !== undefined))(
 );
 
 describe("Midtrans: one breaker for every operation of the gateway (Issue #566)", () => {
+  test("a JSON answer that lacks what the caller needs leaves the breaker closed: it can belong to one order", async () => {
+    const seam = startSeam({ status_message: "no payment page" });
+    const provider = createMidtransProvider({
+      serverKey: "SB-Mid-server-test",
+      isProduction: false,
+      snapBaseUrl: seam.baseUrl,
+      timeoutMs: CLIENT_TIMEOUT_MS,
+      env: LOCAL_PROVIDER_ENV
+    });
+
+    for (let i = 0; i <= THRESHOLD; i += 1) {
+      await expect(
+        provider.createSession({
+          orderCode: "ORD-ODD-ANSWER",
+          attempt: i + 1,
+          grossAmount: "1000.00",
+          customerName: "Budi",
+          customerPhone: "+6281234567890",
+          customerEmail: null
+        })
+      ).rejects.toThrow("is missing token/redirect_url");
+    }
+    expect(seam.hits()).toBe(THRESHOLD + 1);
+  });
+
   test("the breaker that createSession opened also refuses fetchStatus and refund, and none of them reaches the wire", async () => {
     const seam = startSeam({});
     seam.respond({ kind: "status", status: 500 });
