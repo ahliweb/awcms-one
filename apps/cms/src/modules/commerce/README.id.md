@@ -1232,15 +1232,21 @@ di-expire (Isu #567, ADR-0059 D2, `domain/payment-expiry-decision.ts`):
 fakta provider yang terminal (`paid`/`failed`/`refunded`) menempuh jalur
 yang sama dengan webhook, provider yang memastikan tidak ada pembayaran
 meng-expire sesi beserta order-nya seperti sebelumnya, dan probe yang tidak
-dapat diselesaikan meng-expire sesi — halaman pembayarannya mati — tetapi
+mendapat jawaban meng-expire sesi — halaman pembayarannya mati — tetapi
 membiarkan ORDER tetap `pending_payment`, karena tidak-diketahui bukan
 `expired` dan klaim uangnya tidak dihancurkan atas pertanyaan yang tak
-terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`.
+terjawab. Kejadian itu dihitung tersendiri sebagai `expiryProbeFailures`,
+dan satu baris log menyebut setiap pesanannya. Probe yang ditahan circuit
+breaker yang sedang terbuka tidak pernah dikirim: ia tidak mengubah apa
+pun, dihitung sebagai `expiryDeferred`, dan run berikutnya yang bertanya
+(Isu #683, awcms-one ADR-0067).
 `application/payment-reconcile.ts` juga mengekspos
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, digerbangi `commerce.orders.update`,
-`Idempotency-Key` wajib), tidak pernah batch penuh.
+`Idempotency-Key` wajib), tidak pernah batch penuh. Job ini terhubung
+sebagai `awcms_app`, seperti rute webhook, bukan sebagai `awcms_worker`
+(Isu #683, awcms-one ADR-0067).
 
 **Admin**: layar daftar pesanan (`/admin/commerce-orders` — modul ini
 tidak punya halaman DETAIL pesanan terpisah) mendapat panel baca-saja

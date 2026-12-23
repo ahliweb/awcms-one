@@ -162,19 +162,6 @@ const COLUMN_READS: Reviewed[] = [
 /** Real gaps with an open issue. Remove the entry in the change that closes it. */
 const KNOWN_GAPS: Reviewed[] = [
   {
-    entryPoints: ["commerce:payments:reconcile"],
-    needs: [
-      "awcms_commerce_payment_gateway_sessions UPDATE",
-      "awcms_commerce_payment_events INSERT",
-      "awcms_commerce_payment_allocations INSERT",
-      "awcms_commerce_payment_allocations UPDATE",
-      "awcms_commerce_affiliate_commissions INSERT",
-      "awcms_commerce_affiliate_commissions UPDATE",
-      "awcms_commerce_stored_value_accounts SELECT in payment-allocation-directory.ts#hydrateStoredValue"
-    ],
-    reason: "#683: the job records payments, which the worker must not"
-  },
-  {
     entryPoints: [
       "commerce:campaigns:dispatch",
       "commerce.order_paid_loyalty_earner",

@@ -117,6 +117,21 @@ export type PaymentGatewayRefundResult = {
   raw: unknown;
 };
 
+/**
+ * Issue #683 — the adapter did not make the call, so NOTHING reached the
+ * provider: its circuit breaker is open. This is the outcome `not_sent` of
+ * `src/lib/integration/provider-outcome.ts`. Every other thrown error may have
+ * been sent, and possibly answered, so a caller that is about to give something
+ * up because the provider was silent has to tell the two apart: a question
+ * nobody asked is not a question nobody answered.
+ */
+export class PaymentGatewayCallNotSentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaymentGatewayCallNotSentError";
+  }
+}
+
 export interface PaymentGatewayProvider {
   createSession(
     input: PaymentGatewayCreateSessionInput

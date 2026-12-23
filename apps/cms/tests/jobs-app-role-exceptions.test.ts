@@ -1,11 +1,12 @@
 /**
  * Scheduled jobs that run as `awcms_app` are a NAMED, REASONED list (ADR-0162).
  *
- * Issue #1132 withholds `DATABASE_URL` from every crontab job; three jobs keep
- * it on purpose (ADR-0147, ADR-0160, ADR-0162). The list lives in
- * `APP_ROLE_SCHEDULED_EXCEPTIONS`, and this file holds it to the real crontab in
- * both directions, then proves with mutated inputs that each direction fails when
- * it should (a control without a test that goes red when broken is untested).
+ * Issue #1132 withholds `DATABASE_URL` from every crontab job; four jobs keep
+ * it on purpose (ADR-0147, ADR-0160, ADR-0162 and awcms-one ADR-0067). The list
+ * lives in `APP_ROLE_SCHEDULED_EXCEPTIONS`, and this file holds it to the real
+ * crontab in both directions, then proves with mutated inputs that each direction
+ * fails when it should (a control without a test that goes red when broken is
+ * untested).
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -61,6 +62,7 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
   test("the real list matches the real crontab in both directions", () => {
     expect(run(APP_ROLE_SCHEDULED_EXCEPTIONS)).toEqual([]);
     expect(APP_ROLE_SCHEDULED_EXCEPTIONS.map((e) => e.target).sort()).toEqual([
+      "commerce:payments:reconcile",
       "email:senders:verify",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla"
@@ -86,6 +88,16 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
     // An ADR that is merely Proposed, or that does not exist, is not one.
     expect(adrIsAccepted("ADR-0146")).toBe(false);
     expect(adrIsAccepted("ADR-9999")).toBe(false);
+  });
+
+  test("a decision of awcms-one is read from the repository's own ADRs (awcms-one issue #683)", () => {
+    // Both series count from 0001. ADR-0015 is accepted in this repository and
+    // superseded upstream; ADR-0051 is the other way around.
+    expect(adrIsAccepted("awcms-one ADR-0015")).toBe(true);
+    expect(adrIsAccepted("ADR-0015")).toBe(false);
+    expect(adrIsAccepted("awcms-one ADR-0051")).toBe(false);
+    expect(adrIsAccepted("ADR-0051")).toBe(true);
+    expect(adrIsAccepted("awcms-one ADR-9999")).toBe(false);
   });
 
   test("MUTANT: an entry whose ADR is Proposed or missing turns it red (audit L-3)", () => {

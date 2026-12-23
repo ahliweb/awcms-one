@@ -313,13 +313,24 @@ export function needsAppConnectionString(
 }
 
 /**
+ * awcms-one (issue #683): a decision of this product is written
+ * `awcms-one ADR-0067`. Its files are in the repository's root `docs/adr`; both
+ * series count from 0001, so a bare number would name upstream's decision.
+ */
+const PRODUCT_ADR_PREFIX = "awcms-one ";
+const ADR_REFERENCE = /^(?:awcms-one )?ADR-\d{4}$/;
+
+/**
  * Whether the ADR file `docs/adr/<number>-*.md` says `Status: Accepted`. A
  * Proposed or Superseded ADR does not admit an app-role exception (audit L-3 of
  * PR #1301: the index-link check accepted any ADR that merely existed).
  */
 export function adrIsAccepted(adr: string, root = process.cwd()): boolean {
-  const number = adr.replace(/^ADR-/, "");
-  const dir = path.join(root, "docs/adr");
+  const number = adr.replace(PRODUCT_ADR_PREFIX, "").replace(/^ADR-/, "");
+  const dir = path.join(
+    root,
+    adr.startsWith(PRODUCT_ADR_PREFIX) ? "../../docs/adr" : "docs/adr"
+  );
   const file = readdirSync(dir).find(
     (name) => name.startsWith(`${number}-`) && /(?<!\.id)\.md$/.test(name)
   );
@@ -368,6 +379,14 @@ export const APP_ROLE_SCHEDULED_EXCEPTIONS: readonly {
     entrypoint: "scripts/email-senders-verify.ts",
     reason:
       "records channel-account health and status, which only awcms_app may write (a worker that could would mark an unverified sender verified); the provider calls are read-only GETs (Issue #1160, owner decision of 11 November 2026)"
+  },
+  // awcms-one (issue #683)
+  {
+    target: "commerce:payments:reconcile",
+    adr: "awcms-one ADR-0067",
+    entrypoint: "scripts/commerce-payments-reconcile.ts",
+    reason:
+      "records payments, as the webhook route does; awcms_worker must not, because it runs the retention engine that deletes them (sql/942)"
   }
 ];
 
@@ -405,10 +424,12 @@ export function validateAppRoleExceptions(
   }
 
   for (const entry of exceptions) {
-    if (!/^ADR-\d{4}$/.test(entry.adr)) {
-      problems.push(`${entry.target}: adr must look like ADR-0147`);
+    if (!ADR_REFERENCE.test(entry.adr)) {
+      problems.push(
+        `${entry.target}: adr must look like ADR-0147, or awcms-one ADR-0067 for a decision of this product`
+      );
     }
-    if (/^ADR-\d{4}$/.test(entry.adr) && !adrAccepted(entry.adr)) {
+    if (ADR_REFERENCE.test(entry.adr) && !adrAccepted(entry.adr)) {
       problems.push(`${entry.target}: ${entry.adr} is not an Accepted ADR`);
     }
     if (entry.reason.trim().length < 40) {
