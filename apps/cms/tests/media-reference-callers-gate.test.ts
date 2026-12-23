@@ -36,7 +36,10 @@ const DEFINITIONS = new Set([
   "src/modules/_shared/ports/media-library-port.ts",
   "src/modules/media-library/application/media-library-port-adapter.ts",
   "src/modules/media-library/application/media-reference-safety.ts",
-  "src/modules/media-library/application/media-object-directory.ts"
+  "src/modules/media-library/application/media-object-directory.ts",
+  // awcms-one: the commerce module's own check for a row that may name an image.
+  // It stores nothing; the files that call it do.
+  "src/modules/commerce/application/store-image-reference.ts"
 ]);
 
 /**
@@ -93,6 +96,9 @@ const CALLERS: Readonly<Record<string, readonly string[]>> = {
   "src/modules/commerce/application/product-image-directory.ts": [
     "column:awcms_commerce_product_images.media_object_id"
   ],
+  "src/modules/commerce/application/product-variant-directory.ts": [
+    "column:awcms_commerce_product_variants.image_media_object_id"
+  ],
   "src/modules/commerce/application/slider-directory.ts": [
     "column:awcms_commerce_sliders.media_object_id"
   ],
@@ -129,7 +135,10 @@ const CALLERS: Readonly<Record<string, readonly string[]>> = {
   ]
 };
 
-const CALL = /\b(?:isMediaReferenceSafe|resolveMediaReferences)\s*\(/;
+// awcms-one: `isMediaReferenceSafeForTenant` is the same check without the port,
+// `assertStoreImageReference` is the commerce module's call of it.
+const CALL =
+  /\b(?:isMediaReferenceSafe(?:ForTenant)?|resolveMediaReferences|assertStoreImageReference)\s*\(/;
 
 async function actualCallers(): Promise<string[]> {
   const found: string[] = [];

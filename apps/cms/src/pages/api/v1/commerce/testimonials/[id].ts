@@ -9,6 +9,7 @@ import {
   fetchTestimonialById,
   updateTestimonial
 } from "../../../../../modules/commerce/application/testimonial-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdateTestimonialInput,
   type UpdateTestimonialInput
@@ -73,18 +74,33 @@ export const PATCH = defineTenantRoute({
     if (!testimonialId)
       return fail(400, "VALIDATION_ERROR", "Testimonial id is required.");
 
-    const testimonial = await updateTestimonial(
-      tx,
-      tenantId,
-      auth.context.tenantUserId,
-      testimonialId,
-      prepared,
-      locals.correlationId
-    );
-    if (!testimonial)
-      return fail(404, "RESOURCE_NOT_FOUND", "Testimonial not found.");
+    try {
+      const testimonial = await updateTestimonial(
+        tx,
+        tenantId,
+        auth.context.tenantUserId,
+        testimonialId,
+        prepared,
+        locals.correlationId
+      );
+      if (!testimonial)
+        return fail(404, "RESOURCE_NOT_FOUND", "Testimonial not found.");
 
-    return ok(testimonial);
+      return ok(testimonial);
+    } catch (error) {
+      // tx-swallow-ok: StoreImageReferenceInvalidError is raised by application
+      // code before a write, so the transaction is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Testimonial update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
+      throw error;
+    }
   }
 });
 

@@ -70,6 +70,9 @@ const showActions = canUpdate || canDelete;
     data-msg-create-failed={t(
       "Could not create the testimonial. Please try again."
     )}
+    data-msg-create-refused={t(
+      "Could not create the testimonial. Check the avatar media object id is a live, verified image."
+    )}
     data-msg-save-failed={t(
       "Could not save the testimonial. Please try again."
     )}
@@ -107,6 +110,7 @@ const showActions = canUpdate || canDelete;
         name="authorName"
         type="text"
         required
+        maxlength="200"
         autocomplete="off"
       />
 
@@ -115,12 +119,19 @@ const showActions = canUpdate || canDelete;
         id="testimonial-authorRole"
         name="authorRole"
         type="text"
+        maxlength="100"
         autocomplete="off"
         placeholder="Pelanggan"
       />
 
       <label for="testimonial-body">{t("Quote")}</label>
-      <textarea id="testimonial-body" name="body" required rows="3" />
+      <textarea
+        id="testimonial-body"
+        name="body"
+        required
+        rows="3"
+        maxlength="2000"
+      />
 
       <label for="testimonial-rating">{t("Rating (1-5)")}</label>
       <input
@@ -367,7 +378,10 @@ const showActions = canUpdate || canDelete;
           sortOrder: integerValue("testimonial-sortOrder", 0),
           isActive: checkboxChecked("testimonial-isActive", true)
         }),
-      screenText("msgCreateFailed")
+      (errorCode) =>
+        errorCode === "VALIDATION_ERROR"
+          ? screenText("msgCreateRefused")
+          : screenText("msgCreateFailed")
     );
   });
 

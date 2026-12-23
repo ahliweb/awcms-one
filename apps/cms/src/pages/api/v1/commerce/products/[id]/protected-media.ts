@@ -135,6 +135,7 @@ export const PUT = defineTenantRoute<PutPrepared>({
       prepared.mediaObjectId,
       locals.correlationId
     );
+    if (!link) return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
 
     const response = ok(link);
     const body = await response.clone().json();

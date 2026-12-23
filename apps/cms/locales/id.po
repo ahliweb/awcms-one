@@ -19742,6 +19742,9 @@ msgstr "Tidak dapat membuat kategori. Pastikan slug belum dipakai, lalu coba lag
 msgid "Could not create the flash sale. Check the slug is unique and the window is valid."
 msgstr "Tidak dapat membuat flash sale. Pastikan slug belum dipakai dan rentang waktunya valid."
 
+msgid "Could not create the popup. Check the media object id is a live, verified image."
+msgstr "Tidak dapat membuat popup. Pastikan ID objek media adalah gambar aktif yang sudah terverifikasi."
+
 msgid "Could not create the popup. Please try again."
 msgstr "Tidak dapat membuat popup. Silakan coba lagi."
 
@@ -19753,6 +19756,9 @@ msgstr "Tidak dapat membuat versi program. Periksa nilainya, lalu coba lagi."
 
 msgid "Could not create the slider. Check the media object id is a live, verified image."
 msgstr "Tidak dapat membuat slider. Pastikan id objek media adalah gambar aktif yang sudah terverifikasi."
+
+msgid "Could not create the testimonial. Check the avatar media object id is a live, verified image."
+msgstr "Tidak dapat membuat testimoni. Pastikan ID objek media avatar adalah gambar aktif yang sudah terverifikasi."
 
 msgid "Could not create the testimonial. Please try again."
 msgstr "Tidak dapat membuat testimoni. Silakan coba lagi."
@@ -19844,8 +19850,8 @@ msgstr "Tidak dapat menjalankan pemeriksaan saldo. Silakan coba lagi."
 msgid "Could not save features. Try again."
 msgstr "Tidak dapat menyimpan fitur. Coba lagi."
 
-msgid "Could not save store settings. Check the advanced JSON shape and try again."
-msgstr "Tidak dapat menyimpan pengaturan toko. Periksa bentuk JSON lanjutannya, lalu coba lagi."
+msgid "Could not save store settings. Check that the logo, favicon and QRIS images are live and verified, and check the advanced JSON shape."
+msgstr "Tidak dapat menyimpan pengaturan toko. Pastikan gambar logo, favicon, dan QRIS aktif dan sudah terverifikasi, dan periksa bentuk JSON lanjutannya."
 
 msgid "Could not save the campaign. Please try again."
 msgstr "Tidak dapat menyimpan kampanye. Silakan coba lagi."

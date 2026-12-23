@@ -584,7 +584,7 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    - an `APP_URL` that is not `https:` while `CHANNEL_ACCOUNTS_ENABLED=true`;
    - a scheduled job that reaches PostgreSQL through PgBouncer. `WORKER_DATABASE_URL` must be a direct connection, and with `DATABASE_PGBOUNCER=true` so must `APP_DIRECT_DATABASE_URL`, the login of `DATABASE_URL` without the pooler.
 4. **Take the social media secrets out of the env file.** The CMS refuses to start when it finds a name that begins with `SOCIAL_META_APP_SECRET`, or `SOCIAL_TOKEN_DATABASE_URL`. They belong in the host files described under "Scheduled jobs" below.
-5. **Look for one kind of row.** As a superuser, because row-level security can hide rows:
+5. **Look for private files that are marked as attached.** As a superuser, because row-level security can hide rows:
 
    ```sql
    SELECT count(*) FROM awcms_news_media_objects
@@ -592,8 +592,50 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    ```
 
    It must answer `0`, or `sql/892` stops the migration and changes nothing. No code in this repository writes such a row, so a hit was made by hand and is yours to correct.
-6. **Prepare the bucket for private files** if the deployment stores expense receipts or sells protected downloads: see "Private files" below.
-7. **Check the integrations that write `commerce` data with a machine credential.** After the upgrade such a credential may only create and change products, variants, attribute values, images and categories. Everything else answers `403 ACCESS_DENIED`: orders, vouchers, flash sales, settings, the file behind a paid product. Until now the credential's permissions and address range decided alone. As a superuser, list the credentials that can write:
+6. **Look for store rows that name another tenant's record.** Five references were not compared with the tenant until this release (issue #722). The database now refuses them, and `sql/1081` stops the migration when an old row has one. As a superuser:
+
+   ```sql
+   SELECT 'popup' AS kind, r.id, r.tenant_id, p.tenant_id AS belongs_to
+   FROM awcms_commerce_popups r
+   JOIN awcms_news_media_objects p ON p.id = r.media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'testimonial', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_testimonials r
+   JOIN awcms_news_media_objects p ON p.id = r.avatar_media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'variant', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_product_variants r
+   JOIN awcms_news_media_objects p ON p.id = r.image_media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'size chart', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_products r
+   JOIN awcms_news_media_objects p ON p.id = r.size_chart_media_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'protected file', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_protected_media_links r
+   JOIN awcms_commerce_products p ON p.id = r.product_id
+   WHERE p.tenant_id <> r.tenant_id;
+   ```
+
+   No row is the normal answer. For a hit, run the line of its kind. Customers never saw such an image or got such a file, so this takes nothing away from them; staff can choose an image of their own afterwards.
+
+   ```sql
+   UPDATE awcms_commerce_popups SET media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_testimonials SET avatar_media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_product_variants SET image_media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_products
+   SET size_chart_type = 'none', size_chart_media_id = NULL, size_chart_details = NULL
+   WHERE id = '<id>';
+   DELETE FROM awcms_commerce_protected_media_links WHERE id = '<id>';
+   ```
+
+   If the migration has stopped there, make the same repair and run it again.
+7. **Prepare the bucket for private files** if the deployment stores expense receipts or sells protected downloads: see "Private files" below.
+8. **Check the integrations that write `commerce` data with a machine credential.** After the upgrade such a credential may only create and change products, variants, attribute values, images and categories. Everything else answers `403 ACCESS_DENIED`: orders, vouchers, flash sales, settings, the file behind a paid product. Until now the credential's permissions and address range decided alone. As a superuser, list the credentials that can write:
 
    ```sql
    SELECT tenant_id, name, allowed_permission_keys
@@ -614,7 +656,7 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    ```
 
    Upstream adopted two migrations of this repository under other numbers (`880` became `890`, `881` became `891`). Without this step `db:migrate` stops at `890`, because what it creates exists. The command can be run again and touches nothing but the ledger. A fresh database does not need it. If the migration stops after this step, the previous release keeps running, but on a schema that already has some of the new migrations, and no test covers that. Correct the cause and run the upgrade again soon, or restore the backup. Do not run `db:migrate` of the previous release in between, because it would try to apply its `880` a second time.
-2. **Migrate before the new containers start,** in a quiet hour: some of the new indexes and triggers block writes to their table while they are built.
+2. **Migrate before the new containers start,** in a quiet hour: some of the new indexes, keys and triggers block writes to their table while they are made. On a large store the indexes of `sql/1079` can be built ahead; its header says how.
 3. **Give the new job roles a login.** The migration creates them without one:
 
    ```sql

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:3591b4c6bf72ce8cf68fb5c588258f556394c151c52724e635b2b5e7858a4e29 -->
+<!-- i18n-source-hash: sha256:e193e58dbb91c7de13c77f1eba7190148908f58828edfe9c01adadf1d778a1a2 -->
 
 # API
 
@@ -34,6 +34,8 @@ Dikelompokkan berdasarkan tiga area yang sama yang dideskripsikan [`docs/arsitek
 
 Paginasi: keyset, terbaru lebih dulu secara default (`sort=newest`), ukuran halaman tetap 100 di sisi server. Sort `price_asc`/`price_desc`/`name` mengembalikan satu halaman terbatas tunggal (`nextCursor: null`) alih-alih penelusuran keyset — `cursor` yang dikombinasikan dengan sort selain `newest` ditolak 400.
 
+Gambar tabel ukuran (`sizeChartMediaId`) atau varian (`imageMediaObjectId`) diperiksa dengan aturan yang sama seperti gambar galeri: `400 VALIDATION_ERROR` menyebut field-nya. Gambar yang sudah dimiliki baris itu tidak diperiksa ulang (issue #722).
+
 ### Atribut katalog, impor dan ekspor (issue #291, [ADR-0027](adr/0027-catalog-custom-attributes-are-typed-and-allowlisted.md))
 
 | Metode                 | Path                                                             | Izin                                                  | Catatan                                                                                                                                                                                                                                                                            |
@@ -61,6 +63,8 @@ Tanpa route baru dan tanpa izin baru: bundel adalah produk, sehingga `commerce.p
 | Voucher                    | `/vouchers`, `/{id}`, `POST /vouchers/validate`                                  | `GET /vouchers/public` — aritmetika sen-bulat eksak, cap `maxDiscount`; penebusannya sendiri terjadi pada pesanan (di bawah)                                                                      |
 | Slider / testimoni / popup | `/sliders`, `/testimonials`, `/popups` (masing-masing CRUD)                      | `/sliders/active`, `/testimonials/active`, `/popups/active` — paling banyak satu popup aktif per tenant (partial unique index)                                                                    |
 | Pengaturan toko            | `GET`/`PUT`/`DELETE /store-settings` (satu dokumen `jsonb` ber-versi per tenant) | `GET /store-settings/public` — tidak pernah nomor rekening bank, pemilik rekening, atau referensi QRIS                                                                                            |
+
+Gambar slider, testimoni, atau popup, serta logo, favicon, dan gambar QRIS di pengaturan toko, diperiksa dengan aturan yang sama seperti gambar produk: `400 VALIDATION_ERROR` menyebut field-nya. `PUT /store-settings` mengganti seluruh dokumen, jadi gambar yang sudah tersimpan ikut terkirim; gambar itu tidak diperiksa ulang.
 
 `DELETE /store-settings` berarti "reset ke default", bukan hapus-pengaturan-tenant: ia mencap `deleted_at`, pembacaan publik dan owner lalu menjawab dengan default, dan `PUT` berikutnya menghapus cap itu.
 

@@ -59,8 +59,8 @@ Issue #4's slice took the catalog core (`categoryId`, `type`, `sku`, `name`,
   `reconcileSizeChart`, called from both the create validator (against
   already-defaulted values) and `updateProduct` (against the row MERGED with
   the patch), and mirrored as a coarse `CHECK` in `sql/904`.
-  `sizeChartMediaId` is validated as UUID-shaped only, not checked for live
-  existence — see "What is still NOT checked" below.
+  `sizeChartMediaId` is checked before the write — see "Images and variants"
+  below.
 - **Service intake form**: `serviceForm` (`jsonb`, `domain/service-form-validation.ts`)
   — an array of `{id, type, label, required, options}` field descriptors for
   a `type: "service"` product's booking form. Shape-validated, stored as-is;
@@ -207,22 +207,27 @@ its own audience.
 A product image's `mediaObjectId` IS checked for live/verified/same-tenant
 existence before insert — `MediaLibraryPort.isMediaReferenceSafe`, the same
 capability `blog_content` consumes, injected at the route (composition-root
-pattern: the route imports `mediaLibraryPortAdapter`, `application/` never
-imports `media_library` directly). `GET` responses (list/detail/by-slug)
+pattern: the route imports `mediaLibraryPortAdapter` and hands it to
+`application/`). `GET` responses (list/detail/by-slug)
 resolve every image's `mediaObjectId` (and a variant's own optional
 `imageMediaObjectId`) to a `publicUrl`/`imageUrl` in ONE batched
 `resolveMediaReferences` call per response — never N+1 — via
 `product-directory.ts`'s `attachProductRelations`.
 
+A row that MAY name an image is checked by the same rule before the write
+(Issue #722): a variant (`imageMediaObjectId`), a size chart
+(`sizeChartMediaId`), a testimonial, a popup and the store settings (logo,
+favicon, QRIS image). `assertStoreImageReference`
+(`application/store-image-reference.ts`) throws, and the route answers
+`400 VALIDATION_ERROR` with the field. It calls `isMediaReferenceSafeForTenant`,
+the query behind the port, because it needs the registry row and nothing else.
+An image that is already saved is not checked again, so a text can still be
+edited after its image was deleted. Behind it stands the foreign key: since
+`sql/1080` it names `tenant_id`, so the database refuses an image of another
+tenant by itself. The store settings are one JSON document and have no key.
+
 ### What is still NOT checked
 
-- **`sizeChartMediaId` (product) and `imageMediaObjectId` (variant) are
-  validated as UUID-shaped only** — not checked for live/verified existence
-  the way an image row's `mediaObjectId` is. A stale or foreign id simply
-  resolves to no `publicUrl` at render time (RLS still keeps a cross-tenant
-  id from ever resolving to another tenant's media); a deliberate scope
-  reduction recorded for #31, not a security gap — every reference is
-  tenant-isolated regardless.
 - **Keyset pagination stays scoped to `sort=newest`.** `?sort=price_asc`/
   `price_desc`/`name` return a single bounded page
   (`PRODUCT_LIST_LIMIT` = 100, `nextCursor: null`) rather than a keyset walk
@@ -1631,7 +1636,7 @@ Four tables (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 
 ## Access to purchased content - IMPLEMENTED (Issues #267 and #268; when it opens and closes: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.md))
 
-A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
+A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`; `404` for a product that the tenant does not have). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
 
 - **Who decides.** Only `application/commerce-entitlement-directory.ts`. The row in `awcms_commerce_entitlements` says who bought which product in which order, and the order says whether that gives access now. Ask `verifyEntitlement`. Never read the `status` column for a decision: it only says whether an administrator revoked the row. `apps/cms/tests/commerce-entitlement-domain.test.ts` fails when another file queries the table.
 - **The rule.** Access is open while the order is paid in full. It is closed when the order is canceled, deleted or refunded in full, or when an administrator revoked the row. A deposit opens nothing. A partial refund closes nothing, and neither does a return that gives no money back: there an administrator decides. What counts is the payment ledger, so a refund made at the payment provider closes nothing until staff cancel the order or book the reversal.

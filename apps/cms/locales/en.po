@@ -19844,6 +19844,9 @@ msgstr ""
 msgid "Could not create the flash sale. Check the slug is unique and the window is valid."
 msgstr ""
 
+msgid "Could not create the popup. Check the media object id is a live, verified image."
+msgstr ""
+
 msgid "Could not create the popup. Please try again."
 msgstr ""
 
@@ -19854,6 +19857,9 @@ msgid "Could not create the program version. Check the values and try again."
 msgstr ""
 
 msgid "Could not create the slider. Check the media object id is a live, verified image."
+msgstr ""
+
+msgid "Could not create the testimonial. Check the avatar media object id is a live, verified image."
 msgstr ""
 
 msgid "Could not create the testimonial. Please try again."
@@ -19946,7 +19952,7 @@ msgstr ""
 msgid "Could not save features. Try again."
 msgstr ""
 
-msgid "Could not save store settings. Check the advanced JSON shape and try again."
+msgid "Could not save store settings. Check that the logo, favicon and QRIS images are live and verified, and check the advanced JSON shape."
 msgstr ""
 
 msgid "Could not save the campaign. Please try again."
