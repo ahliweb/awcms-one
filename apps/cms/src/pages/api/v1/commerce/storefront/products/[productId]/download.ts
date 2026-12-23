@@ -68,7 +68,9 @@ import {
  * entitled customer for product A request ANY other private object by id.
  * `verifyEntitlement`'s `ownerCustomerId` comes ONLY from the verified
  * bearer session, never from request input (same owner-scoping rule
- * `sql/936`'s header states for the sibling entitlement-check route).
+ * `sql/936`'s header states for the sibling entitlement-check route). An
+ * entitlement counts while its order is paid in full and is neither canceled
+ * nor refunded in full (ADR-0069).
  *
  * Missing entitlement → `403`, with NO `url` field anywhere in the body —
  * never a broken link, never a URL of any kind (Issue #268's own acceptance

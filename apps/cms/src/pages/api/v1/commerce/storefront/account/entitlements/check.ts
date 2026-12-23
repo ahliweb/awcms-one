@@ -20,9 +20,9 @@ import {
  * (Issue #267, IRMbyDUS) — entitlement-check for the CALLING customer only;
  * `productId` is the only accepted input, `ownerCustomerId` always comes
  * from the verified bearer session (see `sql/936`'s header on owner
- * scoping). Reads `awcms_commerce_entitlements` live on every call — no
- * cache — so a `POST .../entitlements/{id}/revoke` is reflected on the very
- * next check.
+ * scoping). Works the answer out from the entitlement and its order on every
+ * call — no cache — so a revoke, a cancellation or a full refund is reflected
+ * on the very next check (ADR-0069).
  */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
   process.env.COMMERCE_STOREFRONT_RATE_LIMIT_MAX,

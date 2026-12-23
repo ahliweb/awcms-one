@@ -175,8 +175,9 @@ export const COMMERCE_PAYMENT_REVERSED_EVENT_TYPE =
  * emitted from the ledger write that makes the outstanding amount zero, in the
  * same transaction, on the ORDER aggregate. `order.paid` fires for such an
  * order at the deposit (the release threshold, ADR-0025 D3), so it cannot say
- * "fully paid"; this event does, and it is what the loyalty earner reacts to
- * for a deposit order (a deposit alone never earns). A whole-total order fires
+ * "fully paid"; this event does. For a deposit order the loyalty earner reacts
+ * to it (a deposit alone never earns), and so does the entitlement grantor (a
+ * deposit alone opens no download, ADR-0069). A whole-total order fires
  * `order.paid` at full settlement already and gets NO settled event - nothing
  * changes for a tenant that never takes a deposit. The payload carries ids,
  * money and the settled time, never a customer name/phone or a payment

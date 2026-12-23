@@ -24,6 +24,10 @@
  *   (misconfiguration), never silently served;
  * - an entitlement for a DIFFERENT product does not unlock this one's link
  *   (entitlements are not fungible across products).
+ *
+ * What the route itself answers, before and after an order stops giving
+ * access (ADR-0069), is in
+ * `commerce-protected-media-download-route.integration.test.ts`.
  */
 import {
   afterAll,

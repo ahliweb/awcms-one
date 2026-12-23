@@ -19,6 +19,9 @@
  *     change one (Issue #683);
  *   - `commerce:entitlements:backfill` adds what paid orders miss, as the same
  *     role, and leaves refunded, canceled and revoked ones alone (Issue #683);
+ *   - access follows the money held for the order: a deposit opens nothing, a
+ *     cancellation or a full refund closes, a partial refund does not
+ *     (ADR-0069);
  *   - `verifyEntitlement` returns the active row for an entitled pair and
  *     `null` otherwise, and reflects a revoke on the very next call (no
  *     cache);
@@ -41,10 +44,20 @@ import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { backfillEntitlementsForTenant } from "../../src/modules/commerce/application/commerce-entitlement-backfill";
 import {
   grantEntitlementsForPaidOrder,
+  listEntitlementsForAdmin,
   listEntitlementsForCustomer,
   revokeEntitlementByAdmin,
-  verifyEntitlement
+  verifyEntitlement,
+  type EntitlementAdminListFilter
 } from "../../src/modules/commerce/application/commerce-entitlement-directory";
+import { updateOrderStatusByAdmin } from "../../src/modules/commerce/application/order-directory";
+import { recordPaymentAllocation } from "../../src/modules/commerce/application/payment-allocation-directory";
+import {
+  recordOwnerPayment,
+  recordOwnerReversal
+} from "../../src/modules/commerce/application/payment-recording";
+import { decodeKeysetCursor } from "../../src/modules/_shared/keyset-pagination";
+import { dispatchDomainEventsForTenant } from "../../src/modules/domain-event-runtime/application/dispatch-domain-events";
 import { listDomainEventConsumers } from "../../src/modules/domain-event-runtime/infrastructure/consumer-registry";
 import type { DomainEventForHandler } from "../../src/modules/domain-event-runtime/domain/consumer-types";
 import {
@@ -178,6 +191,102 @@ async function setOrder(
       created_at = coalesce(${values.createdAt ?? null}::timestamptz, created_at),
       deleted_at = coalesce(${values.deletedAt ?? null}::timestamptz, deleted_at)
     WHERE id = ${orderId}
+  `;
+}
+
+type Purchase = { customerId: string; productId: string; orderId: string };
+
+/** One product for 10000.00, not paid yet; with `deposit`, a deposit order. */
+async function buy(
+  customerId: string,
+  productId: string,
+  deposit: string | null = null
+): Promise<Purchase> {
+  const orderId = await seedPaidOrder(TENANT_A, customerId, [productId]);
+  await getAdminSql()`
+    UPDATE awcms_commerce_orders SET
+      status = 'pending_payment',
+      payment_status = 'unpaid',
+      paid_at = NULL,
+      payment_method = ${deposit ? "dp" : "manual_bank"},
+      dp_amount = ${deposit}
+    WHERE id = ${orderId}
+  `;
+  return { customerId, productId, orderId };
+}
+
+async function firstPurchase(deposit: string | null = null): Promise<Purchase> {
+  return buy(
+    await seedCustomer(TENANT_A, "0812-0000-0020"),
+    await seedProduct(TENANT_A, "SKU-M"),
+    deposit
+  );
+}
+
+/** Returns the id of the payment. */
+async function pay(
+  { orderId }: Purchase,
+  amount = "10000.00"
+): Promise<string> {
+  const outcome = await inTenant(TENANT_A, (tx) =>
+    recordOwnerPayment(tx, TENANT_A, ACTOR, orderId, {
+      idempotencyKey: crypto.randomUUID(),
+      tenderType: "manual_bank_transfer",
+      amount,
+      reference: null,
+      note: null
+    })
+  );
+  if (outcome.kind !== "created") throw new Error(outcome.kind);
+  return outcome.body.payment.id;
+}
+
+/** A payment that a provider reports is recorded, wanted or not. */
+async function payAgainAtProvider({ orderId }: Purchase): Promise<string> {
+  const outcome = await inTenant(TENANT_A, (tx) =>
+    recordPaymentAllocation(tx, TENANT_A, {
+      orderId,
+      tenderType: "gateway",
+      amount: "10000.00",
+      provider: "midtrans",
+      providerReference: crypto.randomUUID(),
+      source: "gateway_webhook",
+      sourceKey: crypto.randomUUID(),
+      actor: { kind: "system" },
+      enforceNoOverpayment: false,
+      allowedOrderStatuses: null,
+      release: null,
+      releaseNote: ""
+    })
+  );
+  if (outcome.kind !== "recorded") throw new Error(outcome.kind);
+  return outcome.allocation.id;
+}
+
+/** Without an amount, all that is left of the payment. Returns when. */
+async function giveBack(
+  { orderId }: Purchase,
+  paymentId: string,
+  amount: string | null = null
+): Promise<Date> {
+  const outcome = await inTenant(TENANT_A, (tx) =>
+    recordOwnerReversal(tx, TENANT_A, ACTOR, orderId, paymentId, {
+      idempotencyKey: crypto.randomUUID(),
+      amount,
+      note: "Refund"
+    })
+  );
+  if (outcome.kind !== "created") throw new Error(outcome.kind);
+  return new Date(outcome.body.payment.settledAt!);
+}
+
+/** What a release before ADR-0069 did when the deposit arrived. */
+async function grantAtDeposit(purchase: Purchase): Promise<void> {
+  await getAdminSql()`
+    INSERT INTO awcms_commerce_entitlements
+      (tenant_id, owner_customer_id, product_id, source_order_id, status)
+    VALUES (${TENANT_A}, ${purchase.customerId}, ${purchase.productId},
+            ${purchase.orderId}, 'active')
   `;
 }
 
@@ -318,7 +427,6 @@ suite(
         processing: { status: "processing" },
         shipped: { status: "shipped" },
         completed: { status: "completed" },
-        partlyRefunded: { paymentStatus: "partially_paid" },
         cancelled: { status: "cancelled" },
         refunded: { status: "completed", paymentStatus: "refunded" },
         deleted: { deletedAt: NOW }
@@ -335,10 +443,263 @@ suite(
         processing: 1,
         shipped: 1,
         completed: 1,
-        partlyRefunded: 1,
         cancelled: 0,
         refunded: 0,
         deleted: 0
+      });
+    });
+
+    describe("access follows the money (ADR-0069)", () => {
+      const setStatus = ({ orderId }: Purchase, status: "paid" | "cancelled") =>
+        inTenant(TENANT_A, (tx) =>
+          updateOrderStatusByAdmin(tx, TENANT_A, ACTOR, orderId, status, null)
+        );
+      const cancel = (purchase: Purchase) => setStatus(purchase, "cancelled");
+
+      /** The dispatcher in its own role, until nothing is due. */
+      async function dispatch(): Promise<void> {
+        let claimed: number;
+        do {
+          claimed = (
+            await dispatchDomainEventsForTenant(getWorkerRoleSql(), TENANT_A)
+          ).count;
+        } while (claimed > 0);
+      }
+
+      const mine = async ({ customerId }: Purchase) =>
+        (
+          await inTenant(TENANT_A, (tx) =>
+            listEntitlementsForCustomer(tx, TENANT_A, customerId, null)
+          )
+        ).items;
+
+      /** What decides a download, and what the shopper's own list says. */
+      const access = async (purchase: Purchase) => ({
+        open:
+          (await inTenant(TENANT_A, (tx) =>
+            verifyEntitlement(
+              tx,
+              TENANT_A,
+              purchase.customerId,
+              purchase.productId
+            )
+          )) !== null,
+        listed: (await mine(purchase)).map(({ status }) => status)
+      });
+
+      type Access = Awaited<ReturnType<typeof access>>;
+      const OPEN: Access = { open: true, listed: ["active"] };
+      const CLOSED: Access = { open: false, listed: ["revoked"] };
+      const NOT_PAID_IN_FULL: Access = { open: false, listed: [] };
+
+      test("a deposit opens nothing, the rest of the money does", async () => {
+        const order = await firstPurchase("4000.00");
+
+        await pay(order, "4000.00");
+        await dispatch();
+        expect(await access(order)).toEqual(NOT_PAID_IN_FULL);
+
+        await pay(order, "6000.00");
+        await dispatch();
+        expect(await access(order)).toEqual(OPEN);
+      });
+
+      test("a partial refund closes nothing, a full refund does, and then only the full price opens again", async () => {
+        const order = await firstPurchase();
+        const first = await pay(order, "6000.00");
+        await dispatch();
+        expect(await access(order)).toEqual(NOT_PAID_IN_FULL);
+
+        const second = await pay(order, "4000.00");
+        await dispatch();
+        expect(await access(order)).toEqual(OPEN);
+
+        await giveBack(order, first, "5999.99");
+        expect(await access(order)).toEqual(OPEN);
+        await giveBack(order, first);
+        expect(await access(order)).toEqual(OPEN);
+
+        const refundedAt = await giveBack(order, second);
+        expect(await access(order)).toEqual(CLOSED);
+        expect((await mine(order))[0]!.revokedAt).toEqual(refundedAt as never);
+
+        await pay(order, "9999.99");
+        expect(await access(order)).toEqual(NOT_PAID_IN_FULL);
+        await pay(order, "0.01");
+        expect(await access(order)).toEqual(OPEN);
+      });
+
+      test("canceling the order closes, although no money went back", async () => {
+        const order = await firstPurchase();
+        await pay(order);
+        await dispatch();
+        expect(await access(order)).toEqual(OPEN);
+
+        await cancel(order);
+        expect(await access(order)).toEqual(CLOSED);
+
+        const [canceled] = (await getAdminSql()`
+          SELECT cancelled_at FROM awcms_commerce_orders
+          WHERE id = ${order.orderId}
+        `) as { cancelled_at: Date }[];
+        expect((await mine(order))[0]!.revokedAt).toEqual(
+          canceled!.cancelled_at as never
+        );
+      });
+
+      test("an order paid twice stays open when one payment goes back, and closes with the other", async () => {
+        const order = await firstPurchase();
+        const transfer = await pay(order);
+        await dispatch();
+        const second = await payAgainAtProvider(order);
+        expect(await access(order)).toEqual(OPEN);
+
+        await giveBack(order, transfer);
+        expect(await access(order)).toEqual(OPEN);
+        await giveBack(order, second);
+        expect(await access(order)).toEqual(CLOSED);
+      });
+
+      test("an order that costs nothing opens without a payment, and canceling it closes", async () => {
+        const order = await firstPurchase();
+        await getAdminSql()`
+          UPDATE awcms_commerce_orders
+          SET voucher_discount = subtotal, total = 0
+          WHERE id = ${order.orderId}
+        `;
+
+        await setStatus(order, "paid");
+        await dispatch();
+        expect(await access(order)).toEqual(OPEN);
+        await cancel(order);
+        expect(await access(order)).toEqual(CLOSED);
+      });
+
+      test("an event delivered late gives access, unless all the money went back or the order was canceled", async () => {
+        const { customerId, productId } = await firstPurchase();
+        const meanwhile: Record<
+          string,
+          (purchase: Purchase, paymentId: string) => Promise<unknown>
+        > = {
+          partlyRefunded: (purchase, id) => giveBack(purchase, id, "9999.99"),
+          refunded: (purchase, id) => giveBack(purchase, id),
+          canceled: (purchase) => cancel(purchase)
+        };
+        const granted: Record<string, number> = {};
+
+        for (const [name, happens] of Object.entries(meanwhile)) {
+          const purchase = await buy(customerId, productId);
+          await happens(purchase, await pay(purchase));
+          await dispatch();
+          granted[name] = await countEntitlements(TENANT_A, purchase.orderId);
+        }
+
+        expect(granted).toEqual({
+          partlyRefunded: 1,
+          refunded: 0,
+          canceled: 0
+        });
+      });
+
+      test("another order for the same product keeps the access", async () => {
+        const older = await firstPurchase();
+        const newer = await buy(older.customerId, older.productId);
+        for (const order of [older, newer]) {
+          await pay(order);
+          await dispatch();
+        }
+
+        // The older one must be found behind the newer.
+        await cancel(newer);
+        expect(await access(older)).toEqual({
+          open: true,
+          listed: ["revoked", "active"]
+        });
+
+        await cancel(older);
+        expect(await access(older)).toEqual({
+          open: false,
+          listed: ["revoked", "revoked"]
+        });
+      });
+
+      test("an administrator's revoke outlasts a refund and a new payment", async () => {
+        const order = await firstPurchase();
+        const payment = await pay(order);
+        await dispatch();
+        const [entitlement] = await mine(order);
+        const revoked = await inTenant(TENANT_A, (tx) =>
+          revokeEntitlementByAdmin(tx, TENANT_A, entitlement!.id, ACTOR)
+        );
+        expect(revoked.kind).toBe("revoked");
+
+        await giveBack(order, payment);
+        await pay(order);
+        expect(await access(order)).toEqual(CLOSED);
+      });
+
+      test("access that an earlier release gave at the deposit waits for the rest of the money", async () => {
+        const order = await firstPurchase("4000.00");
+        await pay(order, "4000.00");
+        await grantAtDeposit(order);
+        expect(await access(order)).toEqual(NOT_PAID_IN_FULL);
+
+        // No dispatch: the row is there already.
+        await pay(order, "6000.00");
+        expect(await access(order)).toEqual(OPEN);
+      });
+
+      test("the admin list filters and pages by the access an order gives now", async () => {
+        const open = await firstPurchase();
+        const again = (deposit?: string) =>
+          buy(open.customerId, open.productId, deposit);
+        const refunded = await again();
+        const canceled = await again();
+        const byAdmin = await again();
+        const payments: string[] = [];
+        for (const order of [open, refunded, canceled, byAdmin]) {
+          payments.push(await pay(order));
+          await dispatch();
+        }
+        await giveBack(refunded, payments[1]!);
+        await cancel(canceled);
+        const [newest] = await mine(open);
+        await inTenant(TENANT_A, (tx) =>
+          revokeEntitlementByAdmin(tx, TENANT_A, newest!.id, ACTOR)
+        );
+        const deposit = await again("4000.00");
+        await pay(deposit, "4000.00");
+        await grantAtDeposit(deposit);
+
+        /** Order ids as the list has them, read `limit` rows at a time. */
+        const list = async (
+          filter: EntitlementAdminListFilter,
+          limit?: number
+        ) => {
+          const seen: string[] = [];
+          let cursor: string | null = null;
+          do {
+            const page = await inTenant(TENANT_A, (tx) =>
+              listEntitlementsForAdmin(
+                tx,
+                TENANT_A,
+                filter,
+                cursor ? decodeKeysetCursor(cursor) : null,
+                limit
+              )
+            );
+            seen.push(...page.items.map((item) => item.sourceOrderId));
+            cursor = page.nextCursor;
+          } while (cursor);
+          return seen;
+        };
+
+        const closed = [byAdmin, canceled, refunded].map((o) => o.orderId);
+        expect(await list({ status: "active" })).toEqual([open.orderId]);
+        expect(await list({ status: "revoked" })).toEqual(closed);
+        expect(await list({})).toEqual([...closed, open.orderId]);
+        expect(await list({ status: "revoked" }, 1)).toEqual(closed);
+        expect(await list({}, 1)).toEqual([...closed, open.orderId]);
       });
     });
 
@@ -460,6 +821,23 @@ suite(
           orders: 0,
           granted: 0
         });
+      });
+
+      test("adds for an order that was partly refunded, not for one that has paid only its deposit (ADR-0069)", async () => {
+        const deposit = await firstPurchase("4000.00");
+        await pay(deposit, "4000.00");
+        const partlyRefunded = await buy(deposit.customerId, deposit.productId);
+        await giveBack(partlyRefunded, await pay(partlyRefunded), "9999.99");
+
+        expect(await backfill(TENANT_A, { commit: true })).toMatchObject({
+          orders: 1,
+          missing: 1,
+          granted: 1
+        });
+        expect(await countEntitlements(TENANT_A, deposit.orderId)).toBe(0);
+        expect(await countEntitlements(TENANT_A, partlyRefunded.orderId)).toBe(
+          1
+        );
       });
 
       test("works through more orders than one page holds", async () => {
