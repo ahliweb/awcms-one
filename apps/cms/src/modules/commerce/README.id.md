@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:49226de173b54f22be82f89159c3bf97baece997654488cc7fdd2a76fec4bae9 -->
+<!-- i18n-source-hash: sha256:059c835184c2a3aada81af9e96bde8ae741b0ca8517b7c040f4966a5c17290fe -->
 
 # `commerce`
 
