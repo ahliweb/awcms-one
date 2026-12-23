@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0068-private-files-of-commerce-live-in-the-private-bucket-and-are-refused-until-they-are-moved.md)
 
-<!-- i18n-source-hash: sha256:b203b5c0c25e1acd123673d0822e2c601725774d35ab61870d8be3b0b8e74093 -->
+<!-- i18n-source-hash: sha256:62019fe9e7ba350b1aca8c2309831517fc79b188428266f368db433c4d26f6f5 -->
 
 # ADR-0068 — Berkas privat `commerce` berada di bucket media privat dan ditolak sampai dipindahkan ke sana
 
@@ -42,7 +42,7 @@ Setiap tautan yang diterbitkan meninggalkan satu kejadian audit berisi hasil dan
 3. menghapus aslinya;
 4. mengubah bucket di catatannya dan menulis kejadian audit.
 
-Catatan berubah paling akhir. Karena itu catatan yang menyebut bucket privat tidak punya salinan publik, dan proses yang berhenti di tengah jalan diselesaikan oleh proses berikutnya. Berkas yang berbeda dari catatannya, atau yang tidak ada di kedua bucket, dibiarkan dan disebutkan.
+Catatan berubah paling akhir. Karena itu catatan yang menyebut bucket privat tidak punya salinan publik, dan proses yang berhenti di tengah jalan diselesaikan oleh proses berikutnya. Berkas yang berbeda dari catatannya, atau yang tidak ada di kedua bucket, dibiarkan dan disebutkan. Jenis yang pertama tetap bisa dibaca di alamat publiknya sampai operator menanganinya; panduan upgrade memuat caranya.
 
 ### D4 — Perintah itu memakai login peran web dan kedua pasangan kunci
 
@@ -50,7 +50,7 @@ Peran job `awcms_worker` tidak boleh mengubah bucket sebuah catatan (`sql/870`),
 
 ## Opsi yang dipertimbangkan
 
-- **Bucket privat, berkas lama ditolak sampai dipindahkan** (dipilih). Setelah perintahnya dijalankan, tidak ada berkas privat yang bisa dibaca di alamat publik. Di antara upgrade dan perintah itu, struk dan unduhan berbayar tidak tersedia.
+- **Bucket privat, berkas lama ditolak sampai dipindahkan** (dipilih). Setelah perintahnya memindahkan semua berkas, tidak ada berkas privat yang bisa dibaca di alamat publik. Di antara upgrade dan perintah itu, struk dan unduhan berbayar tidak tersedia.
 - **Bucket privat, berkas lama tetap dilayani dari bucket publik.** Tanpa gangguan. Alamat publik sebuah berkas lama tetap berfungsi sampai seseorang memindahkannya, dan tidak ada yang mendesaknya. Jalur kedua yang menandatangani dengan pasangan kunci publik tetap ada di kode.
 - **Tetap satu bucket.** Operator tidak perlu berbuat apa pun. Setiap berkas privat tetap bisa dibaca di alamat publik, dan 14 berkas yang diubah atau ditambahkan repositori ini di dua modul hulu harus digabungkan dengan tangan pada setiap sinkronisasi.
 

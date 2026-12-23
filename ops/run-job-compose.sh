@@ -202,6 +202,8 @@ NO_WORKER_TARGETS=$(generated_targets "$NO_WORKER_BLOCK" "$NO_WORKER_BLOCK") || 
 SECRET_REQUIRED=$(job_secret_names REQUIRED) || refuse "no 'job-only secret files' block in $UPSTREAM"
 SECRET_OPTIONAL=$(job_secret_names OPTIONAL)
 [ -r "$SCOPED" ] || refuse "$SCOPED, which says which job may read which secret, is not readable"
+# Same rule as upstream's runner: a cut-off file would blank nothing.
+grep -Eq '^[a-z][A-Za-z0-9:_-]*[[:space:]]+[A-Z][A-Z0-9_]*$' "$SCOPED" || refuse "$SCOPED grants no secret to any job, so it is not complete"
 
 if grep -Fxq -- "$JOB" <<<"$OPERATOR_ONLY"; then
   log "$JOB is an operator-only command and does not run in a job container; refusing"

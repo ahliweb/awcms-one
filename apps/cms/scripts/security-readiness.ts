@@ -2719,6 +2719,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // with `executionMode: 'generic'` (module.ts) purely so the table answers
   // `data-lifecycle:table-coverage:check` — `deleted_at` stays NULL forever
   // (sql/917's header), so the generic engine's SELECT + DELETE is granted
+  // but never actually matches a row in practice.
+  awcms_commerce_customer_accounts: ["SELECT", "DELETE"],
   // Issue #294 (`sql/990`/`sql/993`): the two expense tables' `dataLifecycle`
   // descriptors (`commerce/domain/expense-lifecycle.ts`) are `executionMode:
   // "generic"` with `hard_delete`; the retention worker is the only role that
@@ -2744,8 +2746,6 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   awcms_commerce_booking_offering_link_resources: ["SELECT", "DELETE"],
   // Issue #382 (ADR-0045 D7) - the reschedule record (sql/1045).
   awcms_commerce_booking_reschedules: ["SELECT", "DELETE"],
-  // but never actually matches a row in practice.
-  awcms_commerce_customer_accounts: ["SELECT", "DELETE"],
   // Issue #267 (IRMbyDUS, sql/936/937): same shape as
   // `awcms_commerce_customer_accounts` above — `revoked_at` stays a status
   // flip, never actually matched by the generic engine's purge predicate in
@@ -3072,6 +3072,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // WORKER_COLUMN_GRANTS). The worker holds no privilege on the `crm_leads` tables
   // (`awcms_crm_leads`, `awcms_crm_lead_conversions`; upstream sql/342), so it can flag a link and never reverse a conversion.
   awcms_commerce_crm_lead_links: ["SELECT"],
+  // Issue #391 (sql/1031): the commission consumer reads the tenant's time zone,
+  // which decides the day a sale counts for.
   awcms_tenant_settings: ["SELECT"],
   // `awcms_tenant_modules` is deliberately NOT here: the worker reads exactly
   // (tenant_id, module_key, enabled), a COLUMN grant pinned in

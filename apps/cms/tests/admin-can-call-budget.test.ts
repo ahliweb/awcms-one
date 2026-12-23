@@ -26,9 +26,8 @@ const DEFAULT_BUDGET = 12;
  * a screen that asks less must lower it, so the room cannot fill up again.
  */
 const PER_FILE_BUDGET: Record<string, number> = {
-  // One screen, eleven independent report families, each with its own read and
-  // export key. An export key is asked only when the read key was granted, and
-  // no two keys can stand in for each other.
+  // One screen with eleven independent report families: nineteen different
+  // keys, and no two of them can stand in for each other.
   "src/pages/admin/commerce-reports.astro": 19,
   // The expense list, its postings, reversals, receipts and categories on one
   // screen; each button has its own key. Nothing is asked while the feature is

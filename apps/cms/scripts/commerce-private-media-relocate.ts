@@ -15,12 +15,34 @@ import { parseArgs } from "node:util";
 import { getDatabaseClient } from "../src/lib/database/client";
 import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { logScriptFailure } from "../src/lib/logging/error-log";
-import { relocatePrivateMediaForTenant } from "../src/modules/media-library/application/private-media-relocation";
+import {
+  relocatePrivateMediaForTenant,
+  type RelocationStorage
+} from "../src/modules/media-library/application/private-media-relocation";
 import { buildPrivateReconcileStorage } from "../src/modules/media-library/application/private-reconcile-storage";
 import { resolveNewsMediaR2Config } from "../src/modules/media-library/domain/media-r2-config";
 import { createNewsMediaR2Client } from "../src/modules/media-library/infrastructure/media-r2-client";
 
 const LABEL = "commerce:private-media:relocate";
+
+/** For one read of a whole file. The storage client's own limit is 10 seconds. */
+const READ_TIMEOUT_MS = 120_000;
+
+export function buildRelocationStorage(
+  env: NodeJS.ProcessEnv = process.env,
+  createClient: typeof createNewsMediaR2Client = createNewsMediaR2Client
+): RelocationStorage {
+  const create: typeof createClient = (config) =>
+    createClient({ ...config, timeoutMs: READ_TIMEOUT_MS });
+  const { storage, reason } = buildPrivateReconcileStorage(env, create);
+  if (!storage) {
+    throw new Error(`Private media storage is not usable: ${reason}`);
+  }
+  return {
+    publicClient: create(resolveNewsMediaR2Config(env)),
+    privateStorage: storage
+  };
+}
 
 async function main(): Promise<void> {
   const sql = getDatabaseClient();
@@ -29,14 +51,7 @@ async function main(): Promise<void> {
     const { values } = parseArgs({
       options: { commit: { type: "boolean", default: false } }
     });
-    const { storage: privateStorage, reason } = buildPrivateReconcileStorage();
-    if (!privateStorage) {
-      throw new Error(`Private media storage is not usable: ${reason}`);
-    }
-    const storage = {
-      publicClient: createNewsMediaR2Client(resolveNewsMediaR2Config()),
-      privateStorage
-    };
+    const storage = buildRelocationStorage();
 
     const correlationId = crypto.randomUUID();
     const total = {

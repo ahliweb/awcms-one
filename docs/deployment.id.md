@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:d1e7f88564b5610f551b4851eb9137577dc68b609a23a47f08c5e03dd9d3b627 -->
+<!-- i18n-source-hash: sha256:1d286c0d5fa96ec5c9e7abb744bffaf8d5164514dac020f912e65efc942c6848 -->
 
 # Deployment
 
@@ -618,7 +618,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    bun run db:adopted-migrations:rename
    ```
 
-   Upstream mengadopsi dua migrasi repo ini dengan nomor lain (`880` menjadi `890`, `881` menjadi `891`). Tanpa langkah ini `db:migrate` berhenti di `890`, karena yang dibuatnya sudah ada. Perintah ini boleh diulang dan hanya menyentuh buku besar. Database baru tidak membutuhkannya. Bila migrasi berhenti setelah langkah ini, rilis sebelumnya tetap berjalan: perbaiki sebabnya dan jalankan upgrade lagi. Jangan menjalankan `db:migrate` milik rilis sebelumnya di antaranya, karena ia akan mencoba menerapkan `880`-nya untuk kedua kali.
+   Upstream mengadopsi dua migrasi repo ini dengan nomor lain (`880` menjadi `890`, `881` menjadi `891`). Tanpa langkah ini `db:migrate` berhenti di `890`, karena yang dibuatnya sudah ada. Perintah ini boleh diulang dan hanya menyentuh buku besar. Database baru tidak membutuhkannya. Bila migrasi berhenti setelah langkah ini, rilis sebelumnya tetap berjalan, tetapi di atas skema yang sudah memuat sebagian migrasi baru, dan tidak ada uji yang mencakupnya. Perbaiki sebabnya dan segera jalankan upgrade lagi, atau pulihkan cadangan. Jangan menjalankan `db:migrate` milik rilis sebelumnya di antaranya, karena ia akan mencoba menerapkan `880`-nya untuk kedua kali.
 2. **Migrasi dulu, baru container baru dijalankan,** pada jam sepi: sebagian indeks dan trigger baru menahan penulisan ke tabelnya selama dibuat.
 3. **Beri login pada role job yang baru.** Migrasi membuatnya tanpa login:
 
@@ -637,7 +637,18 @@ Struk pengeluaran dan unduhan terlindungi pindah ke bucket tersendiri. Sampai se
 1. **Buat bucketnya,** tanpa domain publik, alamat r2.dev, atau aturan cache. Salin aturan CORS bucket media ke sana: browser mengunggah langsung ke bucket. Buat kunci akses khusus untuk bucket ini, dengan izin mendaftar, membaca, menulis, dan menghapus, lalu isi `NEWS_MEDIA_R2_PRIVATE_BUCKET`, `NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID`, dan `NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY` untuk CMS dan untuk job. Tanpanya berkas privat tidak bisa diunggah maupun dibuka; tidak ada jalan mundur ke bucket publik.
 2. **Periksa berkas yang sudah ada** setelah migrasi: `bun run commerce:private-media:relocate`, atau dengan `compose.production.yaml` lewat `ops/run-job-compose.sh commerce:private-media:relocate`. Perintah ini hanya membaca. Ia membandingkan tiap berkas dengan ukuran dan checksum yang tercatat saat unggah, lalu menghitung berkas yang akan dipindahkan, unggahan yang tidak pernah selesai (`discarded`), berkas yang tidak ada di kedua bucket (`missing`), dan berkas yang berbeda dari catatannya (`mismatched`).
 3. **Pindahkan:** perintah yang sama dengan `--commit`. Untuk tiap berkas ia menulis salinan, membacanya kembali dan membandingkannya, menghapus aslinya di bucket publik, lalu memperbarui catatannya. Perintah ini boleh dihentikan dan dijalankan lagi. Berkas yang tidak bisa dipindahkan dibiarkan; perintah ini menyebutkannya dan berakhir dengan kode keluar 1. Selama sebuah berkas belum dipindahkan, struk atau unduhannya ditolak (`409`).
-4. **Kosongkan cache** domain media bila domain itu dilayani CDN.
+4. **Putuskan tiap berkas yang disebut perintah itu.** Untuk `failed`, baca sebab di sebelahnya, lalu jalankan perintahnya lagi. Untuk dua lainnya, cari kuncinya sebagai superuser:
+
+   ```sql
+   SELECT bucket_name, object_key, size_bytes, checksum_sha256
+   FROM awcms_news_media_objects
+   WHERE id = '<object>';
+   ```
+
+   - `mismatched`: berkas di bucket media bukan berkas yang diperiksa saat unggah, **dan masih bisa dibaca di alamat publiknya**. Kembalikan aslinya dengan kunci yang sama, lalu jalankan perintahnya lagi. Bila aslinya tidak ada, hapus berkas itu dari bucket media; proses berikutnya melaporkannya sebagai `missing`.
+   - `missing`: kembalikan berkasnya ke bucket media dengan kunci yang sama, dari cadangan, lalu jalankan perintahnya lagi. Tanpa cadangan, berkasnya harus diunggah ulang. Berkas baru di balik produk berbayar dipasang pada produknya (`PUT /api/v1/commerce/products/{id}/protected-media`), dan akses pembeli tetap ada. Struk bisa diganti selama pengeluarannya masih draf. Struk pengeluaran yang sudah diposting tidak bisa: ia tetap ditolak, dan perintah itu terus menyebutkannya.
+5. **Kosongkan cache** domain media bila domain itu dilayani CDN.
+6. **Periksa siapa yang boleh membuka berkas privat.** `media_library.media.download` membuka semuanya, struk maupun unduhan berbayar, tanpa izin khusus struk (`commerce.expense_receipts.read`). Berikan hanya kepada staf yang memang boleh melihat semuanya.
 
 ### Setelah upgrade
 
@@ -652,7 +663,7 @@ Struk pengeluaran dan unduhan terlindungi pindah ke bucket tersendiri. Sampai se
    - `GET logs/audit` dan `GET domain-events/events` menolak teks pencarian (`q`) tanpa tanggal awal (`from`).
 6. **Periksa container CMS tanpa shell.** `docker exec <container> sh` dan `printenv` tidak ada lagi. Panduan upstream menunjukkan cara menjalankan container kedua di sampingnya.
 
-**Rollback.** Image bisa kembali ke rilis sebelumnya hanya selama `db:migrate` belum berjalan. Sesudahnya, kembali berarti memulihkan cadangan yang dibuat sebelum migrasi, dan semua penulisan sejak saat itu hilang. Berkas privat yang sudah dipindahkan lalu harus disalin kembali ke bucket media. Tidak ada uji yang mencakup rilis lama di atas skema baru.
+**Rollback.** Image bisa kembali ke rilis sebelumnya hanya selama `db:migrate` belum berjalan. Sesudahnya, kembali berarti memulihkan cadangan yang dibuat sebelum migrasi, dan semua penulisan sejak saat itu hilang. Berkas privat yang sudah dipindahkan lalu harus disalin kembali dari bucket privat ke bucket media, dengan kunci yang sama. Database yang dipulihkan memuat daftarnya: baris `awcms_news_media_objects` dengan `visibility = 'private'`, sejauh berkasnya tidak ada di bucket media. Tidak ada uji yang mencakup rilis lama di atas skema baru.
 
 ## Topologi produksi (issue #150, ADR-0019)
 
@@ -727,7 +738,7 @@ Topologi reproducible untuk deployment self-hosted: `postgres` (tanpa port host 
 
 **Empat job dikirim dengan baris crontab yang masih dikomentari.** `crm-leads:retention:sweep`, `data-lifecycle:retained-profile-anonymization:run`, `sync:retention:purge`, dan `workflow:purge` menghapus atau menganonimkan baris lama untuk selamanya, dan run pertamanya menjangkau semua yang sudah lewat masanya. Baca komentar `FIRST RUN` di atas setiap baris di `apps/cms/ops/awcms-jobs.crontab`, periksa hasil dry run di tiap lingkungan, dan aktifkan barisnya hanya setelah itu.
 
-**Rahasia mana yang dilihat sebuah job di compose.** Ketiga service membaca seluruh berkas env, jadi `ops/run-job-compose.sh` mengosongkan, untuk tiap target, setiap nama yang oleh berkas ter-generate upstream `apps/cms/ops/awcms-jobs.env-scoped` hanya diberikan kepada job lain. Sebuah job tetap memegang login miliknya dan tidak melihat login tetangganya. Dua job token bergantung pada hal ini: keduanya menolak berjalan bila ada login dispatcher publikasi atau dispatcher Telegram di dekatnya. Untuk job ber-role app yang tidak pernah membuka koneksi worker, pembungkus juga mengosongkan `WORKER_DATABASE_URL`. Pembagian itu berasal dari berkas ter-generate di checkout; pembungkus tidak menyimpan daftar sendiri, dan ia menolak menjalankan job bila salah satu berkas atau blok itu tidak ada.
+**Rahasia mana yang dilihat sebuah job di compose.** Ketiga service membaca seluruh berkas env, jadi `ops/run-job-compose.sh` mengosongkan, untuk tiap target, setiap nama yang oleh berkas ter-generate upstream `apps/cms/ops/awcms-jobs.env-scoped` hanya diberikan kepada job lain. Sebuah job tetap memegang login miliknya dan tidak melihat login tetangganya. Dua job token bergantung pada hal ini: keduanya menolak berjalan bila ada login dispatcher publikasi atau dispatcher Telegram di dekatnya. Untuk job ber-role app yang tidak pernah membuka koneksi worker, pembungkus juga mengosongkan `WORKER_DATABASE_URL`. Pembagian itu berasal dari berkas ter-generate di checkout; pembungkus tidak menyimpan daftar sendiri, dan ia menolak menjalankan job bila salah satu berkas atau blok itu tidak ada, atau bila berkas itu tidak memberikan apa pun. Rahasia yang hanya dibaca CMS, misalnya `AUTH_MFA_SECRET_ENCRYPTION_KEY`, tidak tercantum di berkas-berkas itu, sehingga di compose setiap job masih bisa melihatnya. Runner milik upstream tidak punya celah ini: ia hanya menyalin nama yang boleh dimiliki sebuah job.
 
 **Dua job membaca berkas di host.** `social-publishing:token-exchange` dan `social-publishing:token-refresh` mengambil `SOCIAL_TOKEN_DATABASE_URL`, dan job pertama juga app secret Meta, dari `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/<target>.env`. Jangan menaruh nama-nama itu di berkas env yang dibaca `cms`: aplikasi web menolak start bila menemukannya. Aturannya sama dengan `apps/cms/docs/awcms/deploy-coolify.md` milik upstream: baris `NAMA=nilai`, mode 0600 atau lebih ketat, dimiliki pengguna yang crontab-nya menjalankan pembungkus, tanpa nama lain. Nilainya sampai ke kontainer lewat lingkungan proses pembungkus dan tidak muncul di baris perintah maupun log. Tanpa berkas itu job berhenti dengan exit 1, jadi pada host yang tidak memublikasikan ke media sosial, keluarkan kedua baris itu dari crontab.
 

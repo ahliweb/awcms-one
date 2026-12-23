@@ -611,7 +611,7 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    bun run db:adopted-migrations:rename
    ```
 
-   Upstream adopted two migrations of this repository under other numbers (`880` became `890`, `881` became `891`). Without this step `db:migrate` stops at `890`, because what it creates exists. The command can be run again and touches nothing but the ledger. A fresh database does not need it. If the migration stops after this step, the previous release keeps running: correct the cause and run the upgrade again. Do not run `db:migrate` of the previous release in between, because it would try to apply its `880` a second time.
+   Upstream adopted two migrations of this repository under other numbers (`880` became `890`, `881` became `891`). Without this step `db:migrate` stops at `890`, because what it creates exists. The command can be run again and touches nothing but the ledger. A fresh database does not need it. If the migration stops after this step, the previous release keeps running, but on a schema that already has some of the new migrations, and no test covers that. Correct the cause and run the upgrade again soon, or restore the backup. Do not run `db:migrate` of the previous release in between, because it would try to apply its `880` a second time.
 2. **Migrate before the new containers start,** in a quiet hour: some of the new indexes and triggers block writes to their table while they are built.
 3. **Give the new job roles a login.** The migration creates them without one:
 
@@ -630,7 +630,18 @@ Expense receipts and protected downloads move to a bucket of their own. Until no
 1. **Create the bucket,** without a public domain, an r2.dev address or a cache rule. Copy the CORS rule of the media bucket to it: the browser uploads straight to the bucket. Create an access key for this bucket alone, with permission to list, read, write and delete, and set `NEWS_MEDIA_R2_PRIVATE_BUCKET`, `NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID` and `NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY` for the CMS and for the jobs. Without them private files can be neither uploaded nor opened; there is no fallback to the public bucket.
 2. **Check the existing files** after the migration: `bun run commerce:private-media:relocate`, with `compose.production.yaml` as `ops/run-job-compose.sh commerce:private-media:relocate`. It only reads. It compares each file with the size and checksum recorded at upload and counts what it would move, uploads that were never finished (`discarded`), files that are in neither bucket (`missing`) and files that differ from their record (`mismatched`).
 3. **Move them:** the same command with `--commit`. For each file it writes a copy, reads it back and compares it, removes the public original and then updates the record. It can be stopped and run again. A file that could not be moved stays as it is; the command names it and ends with exit code 1. Until a file is moved, its receipt or download is refused (`409`).
-4. **Clear the cache** of the media domain, if a CDN serves it.
+4. **Decide about each file that the command names.** After `failed`, read the reason beside it and run the command again. For the other two, look up the key as a superuser:
+
+   ```sql
+   SELECT bucket_name, object_key, size_bytes, checksum_sha256
+   FROM awcms_news_media_objects
+   WHERE id = '<object>';
+   ```
+
+   - `mismatched`: the file in the media bucket is not the one that was checked at upload, **and it can still be read at its public address**. Put the original back under the same key and run the command again. Without an original, delete the file from the media bucket; the next run then reports it as `missing`.
+   - `missing`: put the file back into the media bucket under the same key, from a backup, and run the command again. Without a backup it has to be uploaded again. A new file behind a paid product goes on that product (`PUT /api/v1/commerce/products/{id}/protected-media`), and buyers keep their access. A receipt can be replaced while its expense is a draft. The receipt of a posted expense cannot: it stays refused, and the command keeps naming it.
+5. **Clear the cache** of the media domain, if a CDN serves it.
+6. **Check who may open private files.** `media_library.media.download` opens every one of them, receipts and paid downloads alike, without the permission for receipts (`commerce.expense_receipts.read`). Give it only to staff who may see them all.
 
 ### After the upgrade
 
@@ -645,7 +656,7 @@ Expense receipts and protected downloads move to a bucket of their own. Until no
    - `GET logs/audit` and `GET domain-events/events` refuse a search text (`q`) without a start date (`from`).
 6. **Look into the CMS container without a shell.** `docker exec <container> sh` and `printenv` no longer exist. Upstream's guide shows how to start a second container beside it.
 
-**Rolling back.** The image can go back to the previous release only as long as `db:migrate` has not run. After it, going back means restoring the backup made before the migration, which loses every write since then. Private files that were moved must then be copied back to the media bucket. No test covers the older release on the new schema.
+**Rolling back.** The image can go back to the previous release only as long as `db:migrate` has not run. After it, going back means restoring the backup made before the migration, which loses every write since then. Private files that were moved must then be copied back from the private bucket to the media bucket, under the same key. The restored database lists them: the rows of `awcms_news_media_objects` with `visibility = 'private'`, as far as the media bucket lacks their file. No test covers the older release on the new schema.
 
 ## Production topology (issue #150, ADR-0019)
 
@@ -720,7 +731,7 @@ A reproducible topology for a self-hosted deployment: `postgres` (no host port p
 
 **Four jobs ship with their crontab line commented out.** `crm-leads:retention:sweep`, `data-lifecycle:retained-profile-anonymization:run`, `sync:retention:purge` and `workflow:purge` delete or anonymize old rows for good, and their first run reaches everything that is already past its period. Read the `FIRST RUN` comment above each line in `apps/cms/ops/awcms-jobs.crontab`, look at a dry run per environment, and enable the line only after that.
 
-**Which secrets a job sees on compose.** All three services read the whole env file, so `ops/run-job-compose.sh` blanks for each target every name that upstream's generated `apps/cms/ops/awcms-jobs.env-scoped` grants to other jobs only. A job keeps its own login and does not see the login of its neighbor. The two token jobs depend on this: they refuse to start beside the login of the publish or the Telegram dispatcher. For an app-role job that never opens the worker connection the wrapper blanks `WORKER_DATABASE_URL` too. Which job is granted what comes from the generated files of the checkout; the wrapper keeps no list of its own, and it refuses to run a job when one of those files or blocks is missing.
+**Which secrets a job sees on compose.** All three services read the whole env file, so `ops/run-job-compose.sh` blanks for each target every name that upstream's generated `apps/cms/ops/awcms-jobs.env-scoped` grants to other jobs only. A job keeps its own login and does not see the login of its neighbor. The two token jobs depend on this: they refuse to start beside the login of the publish or the Telegram dispatcher. For an app-role job that never opens the worker connection the wrapper blanks `WORKER_DATABASE_URL` too. Which job is granted what comes from the generated files of the checkout; the wrapper keeps no list of its own, and it refuses to run a job when one of those files or blocks is missing or the file grants nothing. A secret that only the CMS reads, such as `AUTH_MFA_SECRET_ENCRYPTION_KEY`, is not in those files, so on compose every job can still see it. Upstream's own runner does not have this gap: it copies only the names that a job may have.
 
 **Two jobs read a file on the host.** `social-publishing:token-exchange` and `social-publishing:token-refresh` take `SOCIAL_TOKEN_DATABASE_URL`, and the exchange also the Meta app secrets, from `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/<target>.env`. Do not put those names in the env file that `cms` reads: the web application refuses to start when it finds one. The rules are those of upstream's `apps/cms/docs/awcms/deploy-coolify.md`: `NAME=value` lines, mode 0600 or stricter, owned by the user whose crontab runs the wrapper, no other name. The values reach the container through the wrapper's environment and appear in no command line and no log. Without the file the job stops with exit 1, so on a host that does not publish to social media leave both lines out of the crontab.
 

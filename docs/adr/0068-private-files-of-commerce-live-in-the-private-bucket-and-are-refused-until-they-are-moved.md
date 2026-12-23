@@ -40,7 +40,7 @@ Every link that is issued leaves an audit event with the outcome and the id of t
 3. removes the original;
 4. changes the bucket in the record and writes an audit event.
 
-The record changes last. A record that names the private bucket therefore has no public copy, and a run that stops halfway is completed by the next one. A file that differs from its record, or that is in neither bucket, is left alone and named.
+The record changes last. A record that names the private bucket therefore has no public copy, and a run that stops halfway is completed by the next one. A file that differs from its record, or that is in neither bucket, is left alone and named. The first kind stays readable at its public address until an operator deals with it; the upgrade guide says how.
 
 ### D4 — The command has the web role's login and both key pairs
 
@@ -48,7 +48,7 @@ The jobs' role `awcms_worker` may not change the bucket of a record (`sql/870`),
 
 ## Options considered
 
-- **Private bucket, old files refused until they are moved** (chosen). Once the command has run, no private file can be read at a public address. Between the upgrade and that run, receipts and paid downloads are unavailable.
+- **Private bucket, old files refused until they are moved** (chosen). Once the command has moved every file, no private file can be read at a public address. Between the upgrade and that run, receipts and paid downloads are unavailable.
 - **Private bucket, old files still served from the public one.** No interruption. The public address of an old file keeps working until somebody moves it, and nothing presses for that. A second path that signs with the public key pair stays in the code.
 - **Keep one bucket.** Nothing to do for an operator. Every private file stays readable at the public address, and the 14 files that this repository changed or added in two upstream modules have to be merged by hand at every sync.
 

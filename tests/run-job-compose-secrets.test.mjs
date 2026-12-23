@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,8 +68,8 @@ function run(job, { secretDir = join(stubs, "none"), upstream = join(OPS, "run-j
 }
 
 /** `<target> <NAME>` lines of the generated grant file. */
-const grants = readFileSync(join(OPS, "awcms-jobs.env-scoped"), "utf8")
-  .split("\n")
+const SCOPED = readFileSync(join(OPS, "awcms-jobs.env-scoped"), "utf8");
+const grants = SCOPED.split("\n")
   .filter((line) => line.trim() !== "" && !line.startsWith("#"))
   .map((line) => line.trim().split(/\s+/));
 const scheduled = [...readFileSync(join(OPS, "awcms-jobs.crontab"), "utf8").matchAll(/\$AWCMS_RUN_JOB (\S+)/g)].map((match) => match[1]);
@@ -173,17 +173,30 @@ describe("ops/run-job-compose.sh: the connection pool of one job", () => {
 
 describe("ops/run-job-compose.sh: fails closed when upstream's files are incomplete", () => {
   const without = (block) => RUN_JOB.replace(new RegExp(`# BEGIN GENERATED: ${block}[\\s\\S]*?# END GENERATED: ${block}\\n`), "");
-  const upstreamWith = (text, scoped = true) => {
+  const upstreamWith = (text, scoped = SCOPED) => {
     const dir = tempDir();
     writeFileSync(join(dir, "run-job.sh"), text);
-    if (scoped) copyFileSync(join(OPS, "awcms-jobs.env-scoped"), join(dir, "awcms-jobs.env-scoped"));
+    if (scoped !== null) writeFileSync(join(dir, "awcms-jobs.env-scoped"), scoped);
     return join(dir, "run-job.sh");
   };
 
   test("a missing block or a missing grant file refuses every job", () => {
     expect(run("email:dispatch", { upstream: upstreamWith(RUN_JOB) }).code).toBe(0);
-    for (const upstream of [upstreamWith(without(NO_WORKER_BLOCK)), upstreamWith(without("job-only secret files")), upstreamWith(RUN_JOB, false)]) {
+    for (const upstream of [upstreamWith(without(NO_WORKER_BLOCK)), upstreamWith(without("job-only secret files")), upstreamWith(RUN_JOB, null)]) {
       expect(run("email:dispatch", { upstream })).toMatchObject({ code: 1, args: [], err: expect.stringContaining("refusing to run") });
+    }
+  });
+
+  // It names no secret, so none would be blanked and the job would see them all.
+  test("a grant file that was cut off before its first grant refuses every job", () => {
+    const header = SCOPED.split("\n").filter((line) => line.startsWith("#")).join("\n");
+    expect(header).toContain("awcms-jobs-env-fingerprint");
+    for (const scoped of ["", "\n", `${header}\n`]) {
+      expect(run("email:dispatch", { upstream: upstreamWith(RUN_JOB, scoped) })).toMatchObject({
+        code: 1,
+        args: [],
+        err: expect.stringContaining("refusing to run"),
+      });
     }
   });
 });
