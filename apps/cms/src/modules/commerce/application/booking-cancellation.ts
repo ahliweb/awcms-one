@@ -8,7 +8,7 @@
  * The refund is NEVER a field of a request. The quote is computed from four
  * server facts - the amount paid that can still be given back (the payment
  * ledger), the ORIGINAL arrival of the booking (the root of a reschedule chain,
- * read from Booking through the port), the instant of the decision (the server
+ * read from Booking's reservation), the instant of the decision (the server
  * clock) and the cancellation policy version in force WHEN THE BOOKING WAS MADE
  * (`booking-cancellation-policies.ts`). A guest or customer acknowledges the
  * figure they were shown (`QUOTE_CHANGED` when it moved); only a staff cancel
@@ -97,6 +97,7 @@ import {
   type ResolvedPolicy
 } from "./booking-cancellation-policies";
 import type { ReservationLinkSummary } from "./booking-reservation-links";
+import { readBookingReservation } from "./booking-reservation-reads";
 import { cancelUnpaidOrderForBooking } from "./order-directory";
 import { lockOrderForSettlement } from "./payment-allocation-directory";
 import { loadRefundablePayments } from "./return-directory";
@@ -187,9 +188,9 @@ export async function findRootLink(
 }
 
 /** The nights a Booking reservation holds: its stays' nights, or 1 for a slot. */
-export function nightsOf(
-  reservation: Pick<BookingReservationRecord, "stays">
-): number {
+export function nightsOf(reservation: {
+  stays: readonly { nights: number }[];
+}): number {
   return Math.max(
     1,
     reservation.stays.reduce((sum, stay) => sum + stay.nights, 0)
@@ -199,14 +200,15 @@ export function nightsOf(
 /**
  * The ORIGINAL booking of a reschedule chain (Issue #381 C-37, reused by the
  * reschedule of #382): the root link, the product it was sold as and the
- * ORIGINAL arrival read from Booking through the port. A chain of reschedules
- * can therefore never move the window a cancellation or a reduction is judged
- * by - the instant is the root's, whatever the current reservation says.
+ * ORIGINAL arrival. A chain of reschedules can therefore never move the window a
+ * cancellation or a reduction is judged by - the instant is the root's, whatever
+ * the current reservation says. The no-show recorder calls this as
+ * `awcms_worker`, so the root is read with `readBookingReservation` and not
+ * through the port (Issue #684).
  */
 export async function readOriginalBooking(
   tx: Bun.SQL,
   tenantId: string,
-  port: BookingPort,
   link: Pick<ReservationLinkSummary, "id" | "reservationId">,
   current: Pick<BookingReservationRecord, "startsAt">
 ): Promise<{
@@ -217,12 +219,13 @@ export async function readOriginalBooking(
   if (!root) return null;
   let originalStartsAt = current.startsAt;
   if (root.reservationId !== link.reservationId) {
-    const original = await port.get(tx, {
+    const original = await readBookingReservation(
+      tx,
       tenantId,
-      reservationId: root.reservationId
-    });
-    if (!original.ok) return null;
-    originalStartsAt = original.reservation.startsAt;
+      root.reservationId
+    );
+    if (!original) return null;
+    originalStartsAt = original.startsAt;
   }
   return { root, startsAtMs: Date.parse(originalStartsAt) };
 }
@@ -307,7 +310,6 @@ export async function computeCancellationQuote(
   const original = await readOriginalBooking(
     tx,
     tenantId,
-    port,
     link,
     current.reservation
   );

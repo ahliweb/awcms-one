@@ -71,16 +71,9 @@ const NOT_TAKEN: Reviewed[] = [
   {
     entryPoints: [
       "commerce:orders:expire",
-      "commerce.booking_expired_order_canceller"
+      "commerce.booking_expired_order_canceller",
+      "commerce.booking_cancelled_order_canceller"
     ],
-    needs: [
-      "awcms_commerce_affiliate_commissions INSERT",
-      "awcms_commerce_affiliate_commissions UPDATE"
-    ],
-    reason: "an order that expires neither earns nor voids a commission"
-  },
-  {
-    entryPoints: ["commerce.booking_cancelled_order_canceller"],
     needs: ["awcms_commerce_affiliate_commissions INSERT"],
     reason: "a commission is earned by a completed order only"
   }
@@ -92,6 +85,16 @@ const NOT_TAKEN: Reviewed[] = [
  * these statements as the worker, so a column that is not granted fails there.
  */
 const COLUMN_READS: Reviewed[] = [
+  {
+    entryPoints: [
+      "commerce.booking_order_paid_confirmer",
+      "commerce.booking_order_cancelled_hold_releaser"
+    ],
+    needs: [
+      "awcms_tenant_users SELECT in booking-adapter-settings.ts#fetchBookingServiceActor"
+    ],
+    reason: "commerce-booking-worker-read"
+  },
   {
     entryPoints: ["commerce:customer-auth:purge"],
     needs: [
@@ -160,59 +163,7 @@ const COLUMN_READS: Reviewed[] = [
 ];
 
 /** Real gaps with an open issue. Remove the entry in the change that closes it. */
-const KNOWN_GAPS: Reviewed[] = [
-  {
-    entryPoints: [
-      "commerce:campaigns:dispatch",
-      "commerce.order_paid_loyalty_earner",
-      "commerce.booking_order_paid_confirmer",
-      "commerce.booking_order_cancelled_hold_releaser",
-      "commerce.booking_late_payment_flagger",
-      "commerce.booking_rescheduled_link_reconciler"
-    ],
-    needs: ["awcms_booking_reservations SELECT"],
-    reason: "#684: upstream keeps reservations away from the worker"
-  },
-  {
-    entryPoints: [
-      "commerce.booking_order_paid_confirmer",
-      "commerce.booking_order_cancelled_hold_releaser"
-    ],
-    needs: [
-      "awcms_tenant_users SELECT in booking-adapter-settings.ts#fetchBookingServiceActor"
-    ],
-    reason:
-      "#684: the columns are granted, but no test runs these consumers as the worker yet"
-  },
-  {
-    entryPoints: [
-      "commerce.booking_order_paid_confirmer",
-      "commerce.booking_expired_order_canceller",
-      "commerce.booking_cancelled_order_canceller",
-      "commerce.booking_order_cancelled_hold_releaser",
-      "commerce.booking_late_payment_flagger",
-      "commerce.booking_rescheduled_link_reconciler",
-      "commerce.booking_no_show_decision_recorder"
-    ],
-    needs: ["awcms_commerce_booking_reservation_links UPDATE"],
-    reason: "#684: the booking consumers write the link they reconcile"
-  },
-  {
-    entryPoints: ["commerce.booking_rescheduled_link_reconciler"],
-    needs: ["awcms_commerce_booking_reservation_links INSERT"],
-    reason: "#684: a reschedule adds a link"
-  },
-  {
-    entryPoints: ["commerce.booking_no_show_decision_recorder"],
-    needs: ["awcms_commerce_booking_refund_decisions INSERT"],
-    reason: "#684: a no-show records a refund decision"
-  },
-  {
-    entryPoints: ["commerce.booking_cancelled_order_canceller"],
-    needs: ["awcms_commerce_affiliate_commissions UPDATE"],
-    reason: "#684: a canceled order voids its commission"
-  }
-];
+const KNOWN_GAPS: Reviewed[] = [];
 
 /** The `commerce:*` commands that open the worker's connection. */
 function commands(): EntryPoint[] {
@@ -405,6 +356,16 @@ describe("tableNeeds", () => {
     expect(
       needs("SELECT 1 FROM awcms_a JOIN awcms_b ON true JOIN awcms_c c ON true")
     ).toEqual(["awcms_a SELECT", "awcms_b SELECT", "awcms_c SELECT"]);
+  });
+
+  test("a function in FROM is not a table, and the tables around it still are", () => {
+    expect(
+      needs(`SELECT 1 FROM awcms_a a
+             JOIN awcms_facts(a.tenant_id, ARRAY(SELECT b_id FROM awcms_b)) f
+               ON f.id = a.id
+             JOIN awcms_c c ON c.id = f.id`).sort()
+    ).toEqual(["awcms_a SELECT", "awcms_b SELECT", "awcms_c SELECT"]);
+    expect(needs("SELECT 1 FROM awcms_facts (1)")).toEqual([]);
   });
 
   test("DELETE needs DELETE and reads what it joins", () => {

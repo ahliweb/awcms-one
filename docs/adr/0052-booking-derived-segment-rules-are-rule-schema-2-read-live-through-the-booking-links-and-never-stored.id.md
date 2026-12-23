@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0052-booking-derived-segment-rules-are-rule-schema-2-read-live-through-the-booking-links-and-never-stored.md)
 
-<!-- i18n-source-hash: sha256:a6a69c54e84709bb48e54fbaf95dec7c015525dd5a7bba8b866251b64ca4223d -->
+<!-- i18n-source-hash: sha256:2041826e57553713be93b4167a040f35af7dd9f969af1a59c2595cb1ef4db804 -->
 
 # ADR-0052 — Aturan segmen turunan booking adalah skema aturan 2, dibaca langsung lewat tautan booking dan tidak pernah disimpan
 
@@ -124,6 +124,24 @@ Pembangun kondisi pada layar segmen menawarkan kelima field hanya kepada penampi
 - Biaya: satu pembaca lagi atas tabel Booking (dikunci dua tes); evaluasi yang membaca fakta booking memindai tautan dan keputusan tenant sekali lagi (sekitar 0,3 detik pada 100.000 pelanggan); aturan 25 node kini dapat memakan hingga tiga pemindaian pesanan; status adalah status saat ini, bukan as-of.
 - Kompatibilitas: aditif. Fitur OFF adalah toko hari ini; `sql/1060` adalah kolom berdefault; setiap versi yang ada adalah skema 1; tidak ada route, izin, atau field respons yang dihapus (catatan versi dan audit bertambah `ruleSchemaVersion`).
 - **Tinjau ulang bila** satu evaluasi aturan terberat yang diizinkan melebihi 3 detik pada tenant nyata: pertama indeks cakupan pada tabel tautan, lalu snapshot kohort untuk konsumen yang membutuhkannya (ADR-0042 D10), dan baru kemudian proyeksi (opsi C).
+
+## Pembaruan, 23 Desember 2026 (isu #684): fakta booking berasal dari fungsi
+
+Kampanye dan pemberi poin loyalitas mengevaluasi segmen sebagai `awcms_worker`, yang tidak boleh membaca `awcms_booking_reservations`, sehingga aturan dengan fakta booking gagal di sana dengan `permission denied`. Pemindaian `b` pada D6 kini menggabungkan `awcms_commerce_booking_reservation_facts` (`sql/1077`, [ADR-0045](0045-booking-commerce-adapter.id.md) "Catatan implementasi (isu #684)"), bukan tabelnya, untuk setiap peran. Definisi pada D2 dan jawabannya tidak berubah. Yang berbeda dari teks di atas:
+
+- `segment-booking-sql.ts` tidak lagi menyebut tabel Booking (D4 mencatatnya sebagai pembaca keempat), dan tes statis menguncinya. Berkas itu mengambil `status` dan `starts_at` dari fungsi.
+- Evaluasi seluruh tenant meminta semua reservasi bertautan kepada fungsi; evaluator satu pelanggan mengirim id reservasi pelanggan itu.
+- Sesi yang tenant-nya berbeda dari tenant di kueri tidak mendapat anggota (D5) atau mendapat galat dari fungsi. Mana yang terjadi bergantung pada rencana kueri.
+
+**Terukur** pada satu basis data, kode lama dan baru bergantian: 84.000 pelanggan, 285.600 pesanan, 50.400 tautan aktif, 25.000 reservasi tanpa pesanan, PostgreSQL 18.7 pada mesin bersama dengan load average 11 sampai 27. Median md dari sembilan putaran hitungan, dengan hasil yang sama dari setiap sisi:
+
+| Sisi                         | luas | +keputusan | pesanan+menginap | ATAU | semua keluarga | kontrol v1 | 200 pemeriksaan satu pelanggan |
+| ---------------------------- | ---- | ---------- | ---------------- | ---- | -------------- | ---------- | ------------------------------ |
+| Tabel, `awcms_app` (sebelum) | 222  | 361        | 489              | 337  | 789            | 352        | 51                             |
+| Fungsi, `awcms_app`          | 286  | 384        | 390              | 320  | 488            | 228        | 64                             |
+| Fungsi, `awcms_worker`       | 183  | 274        | 396              | 327  | 498            | 224        | 68                             |
+
+Aturan kontrol tidak membaca fakta booking tetapi tetap berbeda sepertiga antar sisi, jadi angka ini tidak menunjukkan perlambatan maupun percepatan. Fungsinya sendiri mengembalikan seluruh 50.400 reservasi bertautan dalam 36 md, dan dalam 230 md bila juga menghitung malamnya, yang tidak pernah diminta segmen.
 
 ## Ditunda (tidak dibangun di sini, dengan sengaja)
 

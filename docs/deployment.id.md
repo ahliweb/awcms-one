@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:63028a0e2e79f3fae16408c1424431263215a11359befe43e52bfc2fe57b20ab -->
+<!-- i18n-source-hash: sha256:d289dfd01196a7ad0ebfc83b2cd43d4d4e56b07d6de4bb2cd6d02017ba2d4800 -->
 
 # Deployment
 
@@ -643,6 +643,13 @@ Dua job milik buku besar loyalitas (issue #289, [ADR-0026](adr/0026-loyalty-poin
 2. Tambahkan: perintah yang sama dengan `--commit`. `--tenant <uuid>` membatasinya ke satu tenant, dan `--since YYYY-MM-DD` ke pesanan yang dibuat pada atau setelah hari itu. Hak akses ada sejak v0.15.0; pesanan berbayar dari sebelum rilis itu ikut dihitung kecuali `--since` mengecualikannya.
 
 Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
+
+**Booking setelah upgrade melewati migrasi `1077`** ([isu #684](https://github.com/ahliweb/awcms-one/issues/684)). `domain-events:dispatch` menjalankan tujuh consumer bernama `commerce.booking_*`. Consumer ini mengonfirmasi reservasi saat pesanannya dibayar, menutup atau menandai pesanan saat reservasinya berakhir, dan mencatat jadwal ulang serta tamu tidak hadir. Pada rilis sebelumnya semuanya gagal di tempat job memakai login worker, seperti pada `compose.production.yaml`: setiap pengiriman dicoba delapan kali lalu berakhir sebagai dead letter. Consumer loyalitas gagal dengan cara yang sama untuk program yang dibatasi ke segmen booking. Kampanye yang ditujukan ke segmen booking tertahan pada status `sending` tanpa penerima, dan **terkirim pada run pertama setelah upgrade**: batalkan sebelum upgrade bila sudah tidak relevan. Booking setelah upgrade sudah benar. Bila Anda menjalankan `domain-events:dispatch` dengan login aplikasi sebagai jalan sementara, kembalikan ke login worker setelah migrasi. Untuk booking sebelumnya, di setiap tenant yang memakai fitur `booking`:
+
+1. Buka `/admin/domain-events` dan saring pengiriman menurut status `dead_letter` dan menurut setiap consumer `commerce.booking_*`. Daftar itu hanya menampilkan 100 terbaru.
+2. Ulangi (replay) semuanya, mulai dari yang tertua. Pesanan berbayar yang hold-nya sudah berakhir tidak dikonfirmasi lagi: pesanan itu ditandai agar diputuskan orang.
+3. Ulangi juga dead letter `commerce.order_paid_loyalty_earner` bila ada program loyalitas yang dibatasi ke segmen booking.
+4. Periksa pesanan booking yang perlu perhatian dan booking berbayar yang reservasinya belum terkonfirmasi.
 
 **Pembayaran yang belum pernah tercatat** ([isu #683](https://github.com/ahliweb/awcms-one/issues/683), [ADR-0067](adr/0067-the-payment-reconciliation-job-runs-as-the-web-role.id.md)). Di tempat job memakai login worker, `commerce:payments:reconcile` gagal pada setiap run di rilis sebelumnya, sehingga pembayaran yang webhook-nya hilang tidak pernah diketahui. Run pertama rilis baru juga menanyakan sesi-sesi itu kepada provider, sampai sekitar 90 hari ke belakang. Pembayaran untuk pesanan yang masih menunggu melunasinya. Pesanan yang sementara itu kedaluwarsa atau dibatalkan tetap tertutup, dan pembayarannya dicatat di sana. Setelah run-run pertama, di setiap tenant:
 

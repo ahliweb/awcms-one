@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](skema-basis-data.md)
 
-<!-- i18n-source-hash: sha256:27552b8905acebbebaf45a72649720511db3b20df41da0db397205200094fa82 -->
+<!-- i18n-source-hash: sha256:341eab225d780cb0c1efeee9ef2dbddd55517c0a523cd7115c87db980344dd28 -->
 
 # Skema basis data
 
@@ -626,6 +626,7 @@ Enam tabel FORCE-RLS (kebijakan isolasi tenant dengan `WITH CHECK`, foreign key 
 - **Tabel baru `awcms_commerce_booking_reschedules`** (append-only; FORCE RLS; tanpa `UPDATE` atau `DELETE` untuk `awcms_app`, trigger menolak setiap `UPDATE`; `awcms_worker` `SELECT, DELETE` untuk retensi): `order_id`, `from_link_id`, `to_link_id` (masing-masing `UNIQUE` per tenant), `from_nights`, `to_nights`, `difference_direction` (`none`, `charge`, `refund`, sama dengan tanda selisih malam), `priced_amount` dan `refund_amount` (`numeric(14,2)`, refund tidak pernah di atas harga), `supplement_order_id` (tepat untuk penambahan), `return_id` (tepat untuk refund positif), bukti kebijakan untuk refund, `actor_tenant_user_id`, `client_key` (`UNIQUE` per tenant), dan `request_hash`.
 - **`awcms_commerce_booking_refund_decisions`** mendapat `retained_amount`; CHECK menjaga refund keputusan `no_show` tetap nol dan jumlah ditahannya dalam jumlah dibayar, dan fungsi penjaga (diterbitkan ulang, `search_path` dipaku) menolak `return_id` pada keputusan tamu tidak hadir.
 - **`sql/1045`** juga men-seed `commerce.booking_reservation_links.update` dan memberi `awcms_worker` `SELECT, DELETE` pada tabel baru (deskriptor siklus hidup `financial_tax`, lantai lima tahun, batas atas sepuluh tahun).
+- **`sql/1077`** (isu #684) menambah fungsi `awcms_commerce_booking_reservation_facts(uuid, uuid[], boolean)` untuk `awcms_app` dan `awcms_worker`: jadwal, status, dan rujukan pesanan sebuah reservasi Booking, serta jumlah malamnya bila diminta; tidak pernah kolom pelanggan. Peran pemiliknya, `awcms_commerce_booking_reader`, hanya memegang `SELECT` tingkat kolom. Berkas ini juga memberi worker kolom yang ditulis consumer booking pada tautan reservasi, keputusan refund, dan komisi afiliasi.
 - Data subjek: tabel baru hanya mendaftar `actor_tenant_user_id` (cap staf); tanpa kolom pelanggan.
 
 ### Tambahan booking di kasir (`sql/1046`, issue #383)

@@ -34,10 +34,7 @@
  * link goes `released`, the decision, the audit rows and the event are written.
  */
 import { computeRequestHash } from "../../_shared/idempotency";
-import type {
-  BookingPort,
-  BookingReservationRecord
-} from "../../_shared/ports/booking-port";
+import type { BookingPort } from "../../_shared/ports/booking-port";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
@@ -68,6 +65,7 @@ import {
 } from "./booking-cancellation";
 import { resolvePolicyForLink, rulesOf } from "./booking-cancellation-policies";
 import type { ReservationLinkSummary } from "./booking-reservation-links";
+import { readBookingReservationWithNights } from "./booking-reservation-reads";
 import { lockOrderForSettlement } from "./payment-allocation-directory";
 import { loadRefundablePayments } from "./return-directory";
 
@@ -106,7 +104,6 @@ type PreviewInternals = {
   preview: NoShowPreview;
   amountPaidCents: bigint;
   retainedCents: bigint;
-  current: BookingReservationRecord;
 };
 
 export type NoShowPreviewOutcome =
@@ -115,7 +112,9 @@ export type NoShowPreviewOutcome =
 /**
  * What a no-show would retain, without writing anything. `expectStatus` is the
  * Booking status the reservation must be in: `confirmed` for the staff act,
- * `no_show` for the consumer that records what a person already marked.
+ * `no_show` for the consumer that records what a person already marked. That
+ * consumer runs as `awcms_worker`, for which `BookingPort.get` is refused, so
+ * both callers read the reservation with the function of `sql/1077`.
  */
 export async function computeNoShowPreview(
   tx: Bun.SQL,
@@ -124,7 +123,6 @@ export async function computeNoShowPreview(
     ReservationLinkSummary,
     "id" | "orderId" | "reservationId" | "status"
   >,
-  port: BookingPort,
   options: { now: Date; expectStatus: "confirmed" | "no_show" }
 ): Promise<NoShowPreviewOutcome> {
   if (link.status !== "active") {
@@ -141,12 +139,14 @@ export async function computeNoShowPreview(
     };
   }
 
-  const got = await port.get(tx, {
+  const current = await readBookingReservationWithNights(
+    tx,
     tenantId,
-    reservationId: link.reservationId
-  });
-  if (!got.ok) return { ok: false, refusal: { code: "RESERVATION_NOT_FOUND" } };
-  const current = got.reservation;
+    link.reservationId
+  );
+  if (!current) {
+    return { ok: false, refusal: { code: "RESERVATION_NOT_FOUND" } };
+  }
   if (current.status !== options.expectStatus) {
     return {
       ok: false,
@@ -154,7 +154,7 @@ export async function computeNoShowPreview(
     };
   }
 
-  const original = await readOriginalBooking(tx, tenantId, port, link, current);
+  const original = await readOriginalBooking(tx, tenantId, link, current);
   if (!original) {
     return { ok: false, refusal: { code: "RESERVATION_NOT_FOUND" } };
   }
@@ -202,7 +202,7 @@ export async function computeNoShowPreview(
           startsAtMs: original.startsAtMs,
           nowMs,
           rules,
-          nights: nightsOf(current)
+          nights: nightsOf({ stays: [{ nights: current.stayNights }] })
         }).computedCents
       : 0n;
   const retention = computeNoShowRetention({
@@ -230,8 +230,7 @@ export async function computeNoShowPreview(
         notRetainedAmount: fromCents(retention.notRetainedCents)
       },
       amountPaidCents,
-      retainedCents: retention.retainedCents,
-      current
+      retainedCents: retention.retainedCents
     }
   };
 }
@@ -354,7 +353,6 @@ export async function recordBookingNoShow(
       reservationId: fresh[0].reservation_id,
       status: fresh[0].status
     },
-    ctx.port,
     { now, expectStatus: staffId ? "confirmed" : "no_show" }
   );
   if (!previewed.ok) return refuse(previewed.refusal);

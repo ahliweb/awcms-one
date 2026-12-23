@@ -20,7 +20,8 @@
  *   - It does not see a table name that is computed at run time, what lies
  *     behind the module registry and a module descriptor (a port composed
  *     there, such as `BookingPort`), or what the database runs by itself:
- *     triggers, SQL functions and policies.
+ *     triggers, SQL functions and policies. A function in `FROM` is not a
+ *     table: EXECUTE on it is proven by the integration test that calls it.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -109,7 +110,14 @@ export function tableNeeds(source: string): TableNeed[] {
     need(match[1]!, "SELECT");
   }
 
-  for (const sql of queryLevels(source)) {
+  // A name with an argument list is a function. The levels below have lost the
+  // parenthesis, so it is taken out here.
+  const withoutCalls = source.replace(
+    /((?:\b(?:FROM|JOIN)|,)\s+)awcms_\w+(?=\s*\()/gi,
+    "$1called"
+  );
+
+  for (const sql of queryLevels(withoutCalls)) {
     const inserted = /\bINSERT\s+INTO\s+(awcms_\w+)/i.exec(sql)?.[1];
     const onConflict = /\bDO\s+UPDATE\s+SET\s+([\s\S]*)/i.exec(sql)?.[1];
 

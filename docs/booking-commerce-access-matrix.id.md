@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-commerce-access-matrix.md)
 
-<!-- i18n-source-hash: sha256:fc5535afc453f21772a585bb975e52e063fe8b8fa807ca211f524c28465ba3fa -->
+<!-- i18n-source-hash: sha256:635a5926ce5077930170260adf34c229c2e12dfce068491375e79dcaba25d739 -->
 
 # Adapter booking-commerce — matriks RBAC / ABAC / RLS
 
@@ -144,7 +144,7 @@ Setiap tabel mewarisi aturan generik model data (konvensi bagian 4 di sana): `EN
 
 **Pelanggan diturunkan, tidak pernah disimpan, sehingga tidak ada RLS per pelanggan.** Kondisi "pelanggan" tidak pernah menjadi predikat `customer_id = ...` pada tabel adapter, karena tidak ada yang membawanya. Bacaan pelanggan adalah RLS tenant pada tabel adapter, ditambah RLS tenant pesanan yang sudah ada, ditambah kesamaan pelanggan pesanan dengan pelanggan sesi bearer di handler. Sebuah pengujian harus membuktikan bahwa dua pelanggan satu tenant tidak dapat saling membaca tautan walau RLS saja mengizinkannya (jadi kondisi handler menanggung beban, dan pengujian integrasi harus gagal bila kondisi itu dihapus).
 
-**Peran dan `FORCE`.** Karena kebijakan di-`FORCE`, pemilik tabel pun terikat. Pemeliharaan lintas tenant tidak memakai jalur `BYPASSRLS` di kode aplikasi. Peran `awcms_worker` hanya mendapat `SELECT, DELETE` yang diperlukan mesin siklus hidup pada tabel riwayat.
+**Peran dan `FORCE`.** Karena kebijakan di-`FORCE`, pemilik tabel pun terikat. Pemeliharaan lintas tenant tidak memakai jalur `BYPASSRLS` di kode aplikasi. Peran `awcms_worker` mendapat `SELECT, DELETE` yang diperlukan mesin siklus hidup dan, sejak `sql/1077` (isu #684), penulisan tingkat kolom milik consumer booking.
 
 ## 8. Pemisahan tugas dan paket izin
 

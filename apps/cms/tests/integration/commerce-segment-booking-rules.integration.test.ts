@@ -994,29 +994,57 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       ]);
     });
 
+    // The function of sql/1077 refuses such a call. Whether PostgreSQL reaches it
+    // depends on the plan: a nested loop over no link never calls it. Both plans
+    // run here, and either answer is safe: nobody, or that one refusal.
     test("a tenant context that disagrees with the tenant id in the query matches nobody - RLS and the explicit predicate both bind", async () => {
       const parsed = rules(leaf("stay_count", "gte", 1));
-      const crossed = await inTenant(TENANT_B, (tx) =>
-        isCustomerSegmentMember(tx, {
-          tenantId: TENANT_A,
-          node: parsed.node,
-          stats: parsed.stats,
-          asOf: NOW.toISOString(),
-          customerId: crypto.randomUUID()
-        })
-      );
-      expect(crossed).toBe(false);
-      const outcome = await inTenant(TENANT_B, (tx) =>
-        listSegmentMembersPage(
-          tx,
-          { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
-          parsed,
-          null,
-          100
-        )
-      );
-      if (outcome.kind !== "ok") throw new Error(outcome.kind);
-      expect(outcome.page.items).toEqual([]);
+      const crossed = <T>(
+        nestedLoop: "on" | "off",
+        nobody: T,
+        ask: (tx: Bun.TransactionSQL) => Promise<T>
+      ): Promise<T> =>
+        (
+          getRuntimeSql().begin(async (tx) => {
+            await tx`
+              SELECT set_config('app.current_tenant_id', ${TENANT_B}, true),
+                     set_config('enable_nestloop', ${nestedLoop}, true)
+            `;
+            return ask(tx);
+          }) as Promise<T>
+        ).catch((error: unknown) => {
+          expect(String(error)).toContain(
+            "the tenant argument must match the session tenant context"
+          );
+          return nobody;
+        });
+
+      for (const nestedLoop of ["on", "off"] as const) {
+        expect(
+          await crossed(nestedLoop, false, (tx) =>
+            isCustomerSegmentMember(tx, {
+              tenantId: TENANT_A,
+              node: parsed.node,
+              stats: parsed.stats,
+              asOf: NOW.toISOString(),
+              customerId: crypto.randomUUID()
+            })
+          )
+        ).toBe(false);
+        expect(
+          await crossed(nestedLoop, [], async (tx) => {
+            const outcome = await listSegmentMembersPage(
+              tx,
+              { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
+              parsed,
+              null,
+              100
+            );
+            if (outcome.kind !== "ok") throw new Error(outcome.kind);
+            return outcome.page.items;
+          })
+        ).toEqual([]);
+      }
     });
 
     test("the booking tables the scan reads are tenant-scoped for the runtime role", async () => {

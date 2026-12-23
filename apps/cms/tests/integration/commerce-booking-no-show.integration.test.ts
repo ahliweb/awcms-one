@@ -346,14 +346,13 @@ suite("booking no-show (Issue #382)", () => {
       const f = await newFixture();
       await policy(f.productId, undefined, { retention: "retain_all" });
       const view = await arrived(f);
-      const port = await composedBookingPort();
       const preview = await inTenant(async (tx) => {
         const link = (await fetchReservationLinkByReservationId(
           tx,
           TENANT_A,
           view.reservationId
         ))!;
-        return computeNoShowPreview(tx, TENANT_A, link, port, {
+        return computeNoShowPreview(tx, TENANT_A, link, {
           now: new Date(),
           expectStatus: "confirmed"
         });
