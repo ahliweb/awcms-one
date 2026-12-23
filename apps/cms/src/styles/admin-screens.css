@@ -845,10 +845,10 @@ label.admin-segmented-option:has(:focus-visible) {
   display: none;
 }
 
-/* A fieldset, a list and a label around a list do not get narrower than their
-   content unless they are told to: one long product or sale name in a list
+/* A form, a fieldset, a list and a label around a list do not get narrower than
+   their content unless they are told to: one long product or sale name in a list
    pushed a store screen past a phone's edge. */
-.admin-main fieldset {
+.admin-main :is(form, fieldset) {
   min-width: 0;
 }
 
