@@ -1029,10 +1029,10 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         "Frank"
       ]);
 
-      const askedByTenantB = (
+      const askedByTenantB = <Answer>(
         nestedLoop: "on" | "off",
-        ask: (tx: Bun.TransactionSQL) => Promise<unknown>
-      ): Promise<unknown> =>
+        ask: (tx: Bun.TransactionSQL) => Promise<Answer>
+      ): Promise<Answer | string> =>
         (
           getRuntimeSql().begin(async (tx) => {
             await tx`
@@ -1040,7 +1040,7 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
                      set_config('enable_nestloop', ${nestedLoop}, true)
             `;
             return ask(tx);
-          }) as Promise<unknown>
+          }) as Promise<Answer>
         ).catch((error: unknown) => {
           expect(String(error)).toContain(
             "the tenant argument must match the session tenant context"
@@ -1049,12 +1049,10 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         });
 
       for (const nestedLoop of ["on", "off"] as const) {
-        expect([false, "refused"]).toContainEqual(
-          await askedByTenantB(nestedLoop, aliceIsMember)
-        );
-        expect([[], "refused"]).toContainEqual(
-          await askedByTenantB(nestedLoop, memberNames)
-        );
+        const member = await askedByTenantB(nestedLoop, aliceIsMember);
+        expect(member === false || member === "refused").toBe(true);
+        const names = await askedByTenantB(nestedLoop, memberNames);
+        expect(names === "refused" || names.length === 0).toBe(true);
       }
     });
 
