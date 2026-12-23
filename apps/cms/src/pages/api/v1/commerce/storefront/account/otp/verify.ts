@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
-import { createHash } from "node:crypto";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
+import { persistableClientIpHash } from "../../../../../../../lib/security/client-fingerprint";
 import {
   checkSharedRateLimit,
   resolveClientIp
@@ -47,11 +47,6 @@ const RATE_LIMIT_MAX_PER_IP = parsePositiveIntSetting(
 const PREFLIGHT_ALLOWED_HEADERS = commerceIdempotentPreflightHeaders([
   "content-type"
 ]);
-
-/** A coarse, non-reversible client fingerprint for `client_ip_hash` — same idea `awcms_sessions` already uses, own copy so this module has no dependency on the staff session hasher. */
-function hashClientIp(ip: string): string {
-  return `sha256:${createHash("sha256").update(ip, "utf8").digest("hex")}`;
-}
 
 function summarizeUserAgent(value: string | null): string | null {
   if (!value) return null;
@@ -117,7 +112,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
           purpose: unknown;
         },
         {
-          clientIpHash: hashClientIp(clientIp),
+          clientIpHash: persistableClientIpHash(clientIp),
           userAgentSummary: summarizeUserAgent(
             request.headers.get("user-agent")
           )

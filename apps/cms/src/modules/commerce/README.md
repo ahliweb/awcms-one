@@ -25,11 +25,11 @@ added customer accounts and affiliates on top of that same customer row.
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Key / type  | `commerce` · `domain`, `isCore: false`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Tables      | `awcms_commerce_categories`, `awcms_commerce_products` (`sql/901`, extended `sql/904`), `awcms_commerce_product_images`, `awcms_commerce_product_variants` (`sql/905`); `awcms_commerce_flash_sales`, `awcms_commerce_flash_sale_products`, `awcms_commerce_vouchers`, `awcms_commerce_sliders`, `awcms_commerce_testimonials`, `awcms_commerce_popups` (`sql/909`), `awcms_commerce_store_settings` (`sql/910`); `awcms_commerce_customers`, `awcms_commerce_customer_addresses`, `awcms_commerce_orders`, `awcms_commerce_order_items`, `awcms_commerce_order_events`, `awcms_commerce_payment_confirmations`, `awcms_commerce_reviews`, `awcms_commerce_wishlists` (`sql/913`); `awcms_commerce_customer_accounts`, `awcms_commerce_customer_otps`, `awcms_commerce_customer_sessions` (`sql/917`-`918`); the `derived.commerce_customer_otp` `awcms_email_templates` row, seeded per existing tenant (`sql/919`); `awcms_commerce_affiliates`, `awcms_commerce_affiliate_commissions`, plus `orders.affiliate_id`/`store_settings.affiliate_commission_rate` (`sql/921`); `awcms_commerce_whatsapp_messages`, `awcms_commerce_whatsapp_delivery_attempts`, plus `awcms_commerce_customer_otps.phone_normalized` (`sql/925`); `awcms_commerce_conversations`, `awcms_commerce_messages` (`sql/927`); `awcms_commerce_customer_accounts.marketing_consent_at`, `awcms_commerce_campaigns`, `awcms_commerce_campaign_recipients` (`sql/929`); `awcms_commerce_payment_gateway_sessions`, `awcms_commerce_payment_events`, `awcms_commerce_webhook_endpoints`, plus `orders.gateway_provider`/`orders.gateway_ref` (`sql/926`); `payment_events.outcome` widened with `amount_mismatch` (`sql/934`); `awcms_commerce_sales_daily`, `awcms_commerce_sales_by_product`, `awcms_commerce_sales_by_category` (`sql/933`, Issue #117 — derived reporting projections) |
-| Permissions | `categories.{read,create,update,delete,restore}`, `products.{read,create,update,delete,restore}` (`sql/902`, `sql/906`); `{flash_sales,vouchers,sliders,testimonials,popups}.{read,create,update,delete}`, `settings.{read,update}` (`sql/911`); `orders.{read,update}`, `customers.{read,update}`, `reviews.{read,update,delete}` (`sql/914`, deliberately no create/delete for orders or customers — see "Customers, orders and reviews" below); `affiliates.{read,update}`, `affiliate_commissions.{read,update}` (`sql/922`, same no-create/delete reasoning); `whatsapp.read` (`sql/925`, diagnostics only); `conversations.{read,update}` (`sql/928`, same no-create/delete reasoning); `campaigns.{read,update,send}` (`sql/930` — `send` split from `update`, the one action that reaches a real inbox/phone); `webhook_endpoints.update` (`sql/926`, gates list/create/revoke alike) — 50 in all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| API         | `/api/v1/commerce/{categories,products,flash-sales,vouchers,sliders,testimonials,popups,store-settings,orders,customers,reviews,affiliates,affiliates/{id},affiliate-commissions,affiliate-commissions/{id}/{approve,pay,void},whatsapp/messages}` (owner side); `/api/v1/commerce/storefront/{cart/quote,orders,reviews}` (anonymous side, `orders`/`reviews` also accept an OPTIONAL `customerBearer`, Issue #91); `/api/v1/commerce/storefront/account/{otp/request,otp/verify,me,logout}` (anonymous OTP + `customerBearer`, Issue #89; `otp/request`/`otp/verify` gain `via`/`phone`, Issue #108; `me` gains `marketingConsent`, Issue #114); `/api/v1/commerce/storefront/account/{addresses,addresses/{id},addresses/{id}/default,wishlist,wishlist/{productId},orders,orders/{orderCode},reviews,affiliate,affiliate/commissions,conversations,conversations/{id},conversations/{id}/messages}` (`customerBearer`, Issues #91/#92/#111); `/api/v1/commerce/{conversations,conversations/{id},conversations/{id}/messages}` (owner side, Issue #111); `/api/v1/commerce/{campaigns,campaigns/{id},campaigns/{id}/{preview,send,cancel}}` (owner side, Issue #114); `/api/v1/reports/commerce/{sales-daily,sales-by-product,sales-by-category}` (`reporting.dashboard.read`, Issue #117) (`openapi/modules/commerce.openapi.yaml`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Permissions | `categories.{read,create,update,delete,restore}`, `products.{read,create,update,delete,restore}` (`sql/902`, `sql/906`); `{flash_sales,vouchers,sliders,testimonials,popups}.{read,create,update,delete}`, `settings.{read,update}` (`sql/911`); `orders.{read,update}`, `customers.{read,update}`, `reviews.{read,update,delete}` (`sql/914`, deliberately no create/delete for orders or customers — see "Customers, orders and reviews" below); `affiliates.{read,update}`, `affiliate_commissions.{read,update}` (`sql/922`, same no-create/delete reasoning); `whatsapp.read` (`sql/925`; since #394 it guards only the redirected messages operation and goes in v0.25.0); `conversations.{read,update}` (`sql/928`, same no-create/delete reasoning); `campaigns.{read,update,send}` (`sql/930` — `send` split from `update`, the one action that reaches a real inbox/phone); `webhook_endpoints.update` (`sql/926`, gates list/create/revoke alike) — 50 in all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| API         | `/api/v1/commerce/{categories,products,flash-sales,vouchers,sliders,testimonials,popups,store-settings,orders,customers,reviews,affiliates,affiliates/{id},affiliate-commissions,affiliate-commissions/{id}/{approve,pay,void},whatsapp/messages (a `308` redirect since #394)}` (owner side); `/api/v1/commerce/storefront/{cart/quote,orders,reviews}` (anonymous side, `orders`/`reviews` also accept an OPTIONAL `customerBearer`, Issue #91); `/api/v1/commerce/storefront/account/{otp/request,otp/verify,me,logout}` (anonymous OTP + `customerBearer`, Issue #89; `otp/request`/`otp/verify` gain `via`/`phone`, Issue #108; `me` gains `marketingConsent`, Issue #114); `/api/v1/commerce/storefront/account/{addresses,addresses/{id},addresses/{id}/default,wishlist,wishlist/{productId},orders,orders/{orderCode},reviews,affiliate,affiliate/commissions,conversations,conversations/{id},conversations/{id}/messages}` (`customerBearer`, Issues #91/#92/#111); `/api/v1/commerce/{conversations,conversations/{id},conversations/{id}/messages}` (owner side, Issue #111); `/api/v1/commerce/{campaigns,campaigns/{id},campaigns/{id}/{preview,send,cancel}}` (owner side, Issue #114); `/api/v1/reports/commerce/{sales-daily,sales-by-product,sales-by-category}` (`reporting.dashboard.read`, Issue #117) (`openapi/modules/commerce.openapi.yaml`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Events      | `commerce.product.{created,updated,status_changed}`; `commerce.flash_sale.{started,ended}` (Issue #26, emitted by the tick job); `commerce.order.{created,paid,status_changed,cancelled,expired}`, `commerce.voucher.redeemed`, `commerce.review.published` (Issue #29)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Depends on  | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (product images, sliders, testimonial avatars, the popup image and the store logo/favicon all resolve through `MediaLibraryPort`), `module_management` (the anonymous storefront tenant resolver checks the module is enabled for the tenant before answering), `profile_identity` (e-mail/phone masking), `email` (Issue #89 — the customer OTP channel's `email` adapter enqueues into `email`'s own outbox; Issue #108's WhatsApp dispatcher also reuses `email/domain/email-retry.ts`'s pure backoff function)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Jobs        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, every 5 minutes — persists each sale's derived status and fires the two flash-sale events); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, every 5 minutes — expires unpaid orders past the store's configured window, restocks their lines, and fires `commerce.order.expired`); `commerce:whatsapp:dispatch`/`commerce:whatsapp:purge` (Issue #108 — the WhatsApp outbox's own drain/retention jobs); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — hourly points expiry; daily read-only balance reconcile)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Depends on  | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (product images, sliders, testimonial avatars, the popup image and the store logo/favicon all resolve through `MediaLibraryPort`), `module_management` (the anonymous storefront tenant resolver checks the module is enabled for the tenant before answering), `profile_identity` (e-mail/phone masking), `email` (Issue #89 — the customer OTP channel's `email` adapter enqueues into `email`'s own outbox; Issue #108's WhatsApp channel enqueues into `whatsapp_delivery`'s queue instead (#394))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Jobs        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, every 5 minutes — persists each sale's derived status and fires the two flash-sale events); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, every 5 minutes — expires unpaid orders past the store's configured window, restocks their lines, and fires `commerce.order.expired`); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — hourly points expiry; daily read-only balance reconcile)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 **Migrations live in the reserved `901`–`999` range, not upstream's `001`–`899` (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.md) in awcms-one).** This module's original sixteen migrations, numbered 153 through 168, collided with upstream `ahliweb/awcms`'s own numbering the moment it started using the same numbers for its own migrations (`sql/153_awcms_blog_institution_logo.sql`, issue #59). All sixteen were renumbered to `sql/901_awcms_commerce_schema.sql` through `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql` (offset +748); the next commerce migration is `917`. `tests/commerce-migrations-range.test.ts` enforces the split both ways. A database migrated before this rename runs `bun run db:commerce:renumber` once, before its next `bun run db:migrate` (`scripts/commerce-migrations-renumber.ts`).
 
@@ -666,14 +666,12 @@ one at all: every path it touches (`store-settings/public`, `cart/quote`,
 `orders`) already existed, and its one new write surface (the "Fitur"
 section) reuses `module_management`'s own generic, already-documented
 `PATCH /api/v1/tenant/modules/{moduleKey}/settings`. The RajaOngkir env vars
-(`COMMERCE_SHIPPING_RATE_PROVIDER`, `COMMERCE_RAJAONGKIR_API_KEY`, …), the
-WhatsApp env vars (`COMMERCE_WHATSAPP_PROVIDER`, `COMMERCE_FONNTE_TOKEN`,
-`COMMERCE_META_WA_TOKEN`, `COMMERCE_META_WA_PHONE_NUMBER_ID`, …), and the
+(`COMMERCE_SHIPPING_RATE_PROVIDER`, `COMMERCE_RAJAONGKIR_API_KEY`, …) and the
 payment-gateway env vars (`COMMERCE_PAYMENT_GATEWAY`,
 `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`, …) ARE
 already read/declared/checked, and documented in the
 [awcms-one deployment guide](../../../../../docs/deployment.md) — see
-the "Courier rates"/"WhatsApp outbox"/"Payment gateway" sections below.
+the "Courier rates"/"Payment gateway" sections below.
 
 ## Courier rates: RajaOngkir, cached (Issue #107, contract #106 D4)
 
@@ -721,114 +719,59 @@ tenant's own RajaOngkir origin, and which courier codes to quote.
 `shipping.courierEnabled` is derived — `true` only when `courier.enabled`
 AND a provider is configured, never a raw copy of the stored flag.
 
-## WhatsApp outbox & OTP — IMPLEMENTED (Issue #108, epic #33 — contract #106/ADR-0017 D5)
+## WhatsApp: one queue, no commerce outbox (Issue #108; Issues #392 to #394, [ADR-0065](../../../../../docs/adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md))
 
-A second provider outbox, modelled on `email` exactly (ADR-0017 D1 — every
-external provider is a port + adapters inside `commerce`): own table(s), a
-dispatcher job, `log` adapter for dev/CI, provider calls never inside a DB
-transaction.
+`commerce` has no WhatsApp table, provider, dispatcher or purge job of its own.
+v0.24.0 removes the legacy outbox of `sql/925` (writer, dispatcher, purge, the
+Fonnte, Meta Cloud and `log` senders), the per-tenant delivery mode with its
+router and `commerce:whatsapp:cutover`, and the admin screen of that outbox.
+`sql/1072` drops the two tables and the two mode columns, and refuses to drop
+anything while either table holds a row. The applied migrations are unchanged.
 
-**Schema** (`sql/925`): `awcms_commerce_whatsapp_messages` (`queued ->
-sending -> sent|failed`, `attempts`/`next_attempt_at` claim lease —
-identical shape to `awcms_email_messages`) and
-`awcms_commerce_whatsapp_delivery_attempts` (per-attempt ledger, `UNIQUE
-(message_id, attempt_no)`). `to_phone` is kept in the clear — same
-reasoning `sql/913`'s header gives for `customers.phone`: a provider adapter
-cannot deliver a message knowing only a hash — alongside `to_phone_hash`/
-`to_phone_masked`. `sql/925` also adds a nullable `phone_normalized` column
-to `awcms_commerce_customer_otps`, relaxing `email_normalized`'s own `NOT
-NULL` to a `CHECK` that at least one identifier is present.
+**One function.** `enqueueUpstreamWhatsappMessage`
+(`application/whatsapp-upstream-enqueue.ts`) enqueues through
+`WhatsappDeliveryPort` in the caller's transaction. Its callers are the customer
+OTP adapter (`application/whatsapp-otp-channel-adapter.ts`),
+`application/campaign-dispatch.ts` and
+`application/document-delivery-directory.ts`.
+`tests/commerce-whatsapp-upstream-boundary.test.ts` fails when another file
+calls it, or when a commerce file names a WhatsApp table or provider of its own;
+a new sender is added to the test's list on purpose.
 
-**Domain**: `domain/whatsapp-provider.ts` (the `WhatsappProvider` port —
-`send`/`healthCheck`, mirrors `email-provider-contract.ts`), `domain/
-whatsapp-templates.ts` (a MODULE-LOCAL, in-code template registry —
-`commerce.customer_otp`/`commerce.order_paid`/`commerce.campaign`, `{{var}}`
-rendering with a per-template variable allowlist; only `commerce.
-customer_otp` is wired to a caller in this issue — deliberately NOT the
-`email` module's DB-backed, per-tenant-editable templates, since a WhatsApp
-template is also subject to the provider's own approval process, e.g. Meta's
-`COMMERCE_META_WA_OTP_TEMPLATE`).
-
-**Infrastructure** (`infrastructure/`): `fonnte-provider.ts` (`POST
-{baseUrl}/send`, `Authorization: <token>` header, form `target`/`message`,
-JSON `{status, reason?, id?}`), `meta-whatsapp-provider.ts` (Graph API `POST
-/{phoneNumberId}/messages`, `Bearer` token, a TEMPLATE message for OTP —
-`{{1}}` filled with the code, template name from
-`COMMERCE_META_WA_OTP_TEMPLATE` — or a free TEXT message otherwise),
-`log-whatsapp-provider.ts` (structured log line, the ONE place that logs an
-OTP code in the clear), and `whatsapp-provider-resolver.ts` (`COMMERCE_
-WHATSAPP_PROVIDER=fonnte|meta|log`, degrading to a clean failed-result
-provider on misconfiguration rather than throwing).
-
-**Application**: `whatsapp-enqueue.ts` (`enqueueWhatsappMessage(tx, …)` —
-inside the CALLER's own transaction, same as `email`'s direct-address
-enqueue), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`, claim/send/
-finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(terminal-row retention — `bun run commerce:whatsapp:purge`, `*/15 * * * *`),
-`whatsapp-message-directory.ts` (keyset-paginated diagnostics read).
-`COMMERCE_WHATSAPP_ENABLED=true` gates claiming, exactly like
-`EMAIL_ENABLED` gates the email dispatcher.
-
-**OTP as a third `CustomerOtpChannel`** (`application/
-whatsapp-otp-channel-adapter.ts`): `createWhatsappCustomerOtpChannel`
-enqueues into the outbox inside the SAME transaction as the OTP row;
-`createLogWhatsappCustomerOtpChannel` logs the code instead (dev/CI).
-`resolveWhatsappCustomerOtpChannel`/`isWhatsappOtpChannelAvailable` share
-ONE gate, `COMMERCE_WHATSAPP_ENABLED === "true"` — the same condition
-`dispatchWhatsappQueue` uses to decide whether to claim anything at all.
-
-**A per-tenant mode: `legacy` or `upstream` (Issue #392, ADR-0133 section 6
-phase 2, [ADR-0047](../../../../../docs/adr/0047-commerce-whatsapp-moves-to-the-upstream-queue-through-a-per-tenant-mode-router.md)).**
-`whatsapp-enqueue.ts` is now a router with the same signature: it reads
-`awcms_commerce_store_settings.whatsapp_mode` (`sql/1027`, default `legacy`;
-`application/whatsapp-mode.ts`, read under a shared advisory lock) and calls
-`whatsapp-enqueue-legacy.ts` (the function exactly as it was) or
-`whatsapp-upstream-enqueue.ts` (`WhatsappDeliveryPort.enqueue` in the
-caller's transaction, into the `whatsapp_delivery` queue). No dual write, no
-row copying. `domain/whatsapp-upstream-templates.ts` holds the four
+**Templates.** `domain/whatsapp-upstream-templates.ts` holds the four
 `commerce.*` templates, which the module descriptor declares
 (`whatsappTemplates`, ADR-0164) so `whatsapp_delivery` resolves them in every
-process that installs the extension-point source, the upstream dispatcher
-included (OTP `security` with an expiry; order paid and documents
-`transactional`; campaigns `marketing`). In `upstream` mode a refusal comes back as `enqueued: false` with a
-reason, channel availability asks `WHATSAPP_ENABLED` instead of
-`COMMERCE_WHATSAPP_ENABLED`, and the document-delivery history reads the
-queue back by correlation id. The dispatcher, purge and admin screens above
-stay for legacy rows.
-`tests/commerce-whatsapp-upstream-boundary.test.ts` fails if a file on the
-upstream path names a legacy table, provider or dispatcher.
+process that installs the extension-point source, `whatsapp:dispatch` included
+(OTP `security` with an expiry; order paid and documents `transactional`;
+campaigns `marketing`). Nothing sends the order-paid template yet.
+`domain/whatsapp-templates.ts` is commerce's in-code rendering of the same
+wording.
 
-**The guarded flip (Issue #393, ADR-0047 "Cutover").**
-`application/whatsapp-mode-flip.ts` is the ONE writer of `whatsapp_mode`:
-`flipWhatsappMode(tx, tenantId, actor, target, { reason, expected?,
-acknowledgeWarnings?, dryRun? })`, called by both `bun run
-commerce:whatsapp:cutover` (`scripts/commerce-whatsapp-cutover.ts`; `--status`,
-`--to`, `--reason`, `--dry-run`, `--ack-warnings`) and `GET` / `POST
-/api/v1/commerce/whatsapp/mode` (`commerce.whatsapp_mode.read` / `.manage`,
-`sql/1028`; a real flip needs a step-up and an `Idempotency-Key`). Under the
-exclusive mode lock it refuses (`409`) while the queue being LEFT holds a
-non-terminal row (legacy: `queued`, `sending`; upstream, for the reverse flip:
-also `retry_wait`, counted through `whatsapp_delivery`'s own
-`summarizeWhatsappQueue`), while the queue being ENTERED cannot send (its flag
-is off, the `whatsapp_delivery` module is off for the tenant, no recipient-hash
-key ring, no provider) and, for a flip into `upstream`, until the ADR-0047
-known gaps are acknowledged. A refusal writes only the audit event of the
-refused attempt; a flip writes the mode and one audit event; a dry run writes
-nothing. Every attempt returns an evidence record (queue counts per status,
-oldest age, blockers, warnings, audit event id). The rule itself is the pure
-`domain/whatsapp-cutover.ts`.
+**A refusal is returned, not thrown**: `enqueued: false` with a reason (no
+opt-in, opted out, rate limited, queue off). A campaign recipient is then
+recorded `skipped`, and a document delivery `not_enqueued`. The document
+history reads the queue back by correlation id through the port, which exposes
+no provider message id.
 
-Issue #449 (ADR-0047 D16/D17): a rollback counts only COMMERCE's own non-terminal
-rows in the shared upstream queue (read through `whatsapp_delivery`'s paged
-operator read; other modules' rows are reported in `queues.upstreamScope` and
-never block; a status over one page counts its remainder as commerce's), and has
-an audited override, `force` / `--force` (rollback only; the CLI also needs
-`--operator`): it bypasses the drain check and nothing else, writes
-`whatsapp_mode.flip_forced` with the number bypassed, and leaves those rows to
-the upstream dispatcher. Both the status and the evidence carry
-`channelEnvironmentNotice`: the channel facts are read from the process that
-answered (the web server for the API), not from the dispatchers that send.
+**Availability is per tenant.** `isWhatsappChannelAvailable`
+(`application/whatsapp-channel-availability.ts`) is true when the channel is on
+(`WHATSAPP_ENABLED`, recipient hash keys that parse, the `whatsapp_delivery`
+module enabled for the tenant) and the sender that the queue will choose can
+carry commerce's templates. For a tenant with a default number of its own that is
+this number, which needs `CHANNEL_ACCOUNTS_ENABLED`; for every other tenant it is
+the deployment's `WHATSAPP_PROVIDER` (`log` outside production only; `meta` only
+once the templates carry a provider identity, Issue #675). Document delivery asks
+this.
+
+**WhatsApp sign-in is the tenant's choice.**
+`isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)
+adds the feature `waSignIn`, off by default because the phone number of an
+account is never verified (ADR-0016 D6). The OTP request and `whatsappOtpEnabled`
+in the public store settings use this one answer, so they cannot disagree.
+
+**OTP as a third `CustomerOtpChannel`**: the `whatsapp` adapter enqueues inside
+the SAME transaction as the OTP row. `domain/customer-otp-channel.ts` keeps the
+channel contract.
 
 `POST .../account/otp/request` accepts `via?: "email"|"whatsapp"` (default
 `email`). `via: "whatsapp"` requires `phone` (E.164 via `domain/
@@ -924,10 +867,12 @@ order locks its row (`FOR UPDATE`). All six routes list `idempotency-key` in
 their preflight through `commerceIdempotentPreflightHeaders`. Needs
 `IDEMPOTENCY_HMAC_SECRET` in production like every other keyed route.
 
-**Owner diagnostics**: `GET /api/v1/commerce/whatsapp/messages`
-(`commerce.whatsapp.read`, keyset-paginated, masked phone only) plus a
-minimal `/admin/commerce-whatsapp` screen (status filter, no create/update/
-delete action over the outbox in this issue).
+**Removed API operations.** `GET /api/v1/commerce/whatsapp/messages` answers
+`308` to `/api/v1/whatsapp/diagnostics`, and `GET`/`POST
+/api/v1/commerce/whatsapp/mode` answer `410 WHATSAPP_MODE_REMOVED`, behind the
+same permission guards as before. v0.25.0 deletes the three operations and the
+three permission keys (issue #676). Operators read the queue at
+`/admin/whatsapp`.
 
 ## Commerce inbox — IMPLEMENTED (Issue #111, epic #33 — contract #106/ADR-0017 D8)
 
@@ -1218,11 +1163,10 @@ always did: `shipping.courierEnabled`/`payment.gatewayEnabled` gain an
 ADDITIONAL `features.courier`/`features.gateway` AND-term (unchanged names,
 same masking discipline), and two new top-level booleans join them —
 `inboxEnabled`/`campaignsEnabled` (the raw flag; neither has its own
-store-setting toggle to AND against) and `whatsappOtpEnabled`
-(`infrastructure/whatsapp-provider-resolver.ts`'s new
-`isWhatsappProviderConfigured` — NOT a `features.*` flag, since Issue #108
-never gained one; `apps/storefront`'s `masuk.astro`/`daftar.astro` already
-read this exact key).
+store-setting toggle to AND against) and `whatsappOtpEnabled` (the feature
+`waSignIn` AND an available WhatsApp channel, see "WhatsApp sign-in is the
+tenant's choice"; `apps/storefront`'s `masuk.astro`/`daftar.astro` already read
+this exact key).
 
 **Settings form**: `/admin/commerce-settings` gains a "Fitur" section that
 writes through the GENERIC `PATCH /api/v1/tenant/modules/commerce/settings`
@@ -1447,7 +1391,7 @@ Two nullable `barcode` columns (`sql/975`: products and variants), two permissio
 
 ## Document delivery — IMPLEMENTED (Issue #295, epic #281 — [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md))
 
-One table (`sql/965`: `awcms_commerce_document_deliveries`), three permissions (`sql/966`), a worker purge grant (`sql/967`). No column was added to an existing table; one partial index was added to `awcms_commerce_whatsapp_messages` for the correlation-id join.
+One table (`sql/965`: `awcms_commerce_document_deliveries`), three permissions (`sql/966`), a worker purge grant (`sql/967`). No column was added to an existing table; the partial index added to commerce's WhatsApp outbox for the correlation-id join went with that table in `sql/1072`.
 
 - **Where the code is.** `domain/document-delivery.ts` (vocabulary, the request validator, the pure message builders, the versioned template contract, the private-link token — pure), `application/document-delivery-directory.ts` (request / history / link resolution), `application/documents-http.ts` (`requireDocumentDeliveryFeature`), the routes `src/pages/api/v1/commerce/document-deliveries/index.ts` and `src/pages/api/v1/commerce/storefront/document-links/[token].ts`, and the admin dialog `src/components/CommerceDeliveryDialog.astro` + `src/lib/ui/commerce-delivery-dialog-client.ts`.
 - **The rules a change must keep.** No third queue: enqueue into the channel's existing outbox, never call a provider. Build the message from a stored source only (no live order read — a test pins it). The recipient is stored masked; the raw link token is never stored, returned or logged. The e-mail uses the base category `derived.transactional` (a derived category is invisible to the separate `email:dispatch` process). Changing the variable list or wording of either template bumps `DOCUMENT_DELIVERY_TEMPLATE_VERSION`. The request row is append-only; a re-send is a new row.
@@ -1455,7 +1399,7 @@ One table (`sql/965`: `awcms_commerce_document_deliveries`), three permissions (
 - **Permissions.** `commerce.document_deliveries.{read,create}`, `commerce.document_delivery_overrides.create` — existing `AccessAction` verbs only.
 - **Events.** `awcms.commerce.document.delivery_requested`; audit `document_delivery.{request,denied,link_opened,link_expired}` (ids, numbers, channel, status, masked recipient — never an address, name or body).
 - **Env.** `COMMERCE_DOCUMENT_LINK_BASE_URL` (optional; falls back to `APP_URL`).
-- **Deferred.** Customer-requested resend, PDF, push, automatic delivery on payment/status change, a WhatsApp opt-out list, link revocation — see [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md).
+- **Deferred.** Customer-requested resend, PDF, push, automatic delivery on payment/status change, link revocation — see [ADR-0034](../../../../../docs/adr/0034-commercial-documents-are-delivered-through-the-existing-outboxes-as-transactional-messages-built-from-immutable-sources.md).
   | Piece                   | Where                                                                                                                    | What it does                                                                                                                                                                                                                                                                                                                                                                                       |
   | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | Schema                  | `sql/950`, `sql/951`, `sql/952`                                                                                          | `awcms_commerce_loyalty_programs` (versioned, effective-dated earn rules), `_accounts` (one per customer, projected `balance`/`version`), `_ledger` (append-only; kinds `earn`/`redeem`/`expire`/`adjustment`/`reversal`; unique per-tenant `idempotency_key`; composite `(tenant_id, id)` FKs). FORCE RLS; `awcms_app` is REVOKEd UPDATE/DELETE on the ledger and a trigger rejects every UPDATE. |
@@ -1760,14 +1704,14 @@ Behind the `booking` feature. Migrations `sql/1043` (schema) and `sql/1044` (sev
 
 ## Customer Web Push - devices, consent, outbox seam - IMPLEMENTED (Issue #430, [ADR-0048](../../../../../docs/adr/0048-customer-web-push-identity-subscription-and-cross-origin-contract.md))
 
-Behind the per-tenant `customerPush` feature (default OFF = the neutral `404`; production activation additionally gated by ADR-0048 D8). Migrations `sql/1056` to `sql/1059`. Option C of the ADR: this module owns the customer devices, the consent and a thin outbox, and imports upstream `push_delivery`'s pure/domain functions (endpoint hashing and masking, the subscription validator, the auth-secret key ring) without writing any `awcms_push_*` table. There is deliberately no `push_delivery` entry in `dependencies` (a lifecycle edge would block enabling commerce or disabling push); see the ADR's implementation record.
+Behind the per-tenant `customerPush` feature (default OFF = the neutral `404`; production activation additionally gated by ADR-0048 D8). Migrations `sql/1056` to `sql/1059`, plus `sql/1071` (the language of a consent, [ADR-0064](../../../../../docs/adr/0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md)). Option C of the ADR: this module owns the customer devices, the consent and a thin outbox, and imports upstream `push_delivery`'s pure/domain functions (endpoint hashing and masking, the subscription validator, the auth-secret key ring) without writing any `awcms_push_*` table. There is deliberately no `push_delivery` entry in `dependencies` (a lifecycle edge would block enabling commerce or disabling push); see the ADR's implementation record.
 
 - **Tables**: `awcms_commerce_push_devices`, `awcms_commerce_push_preferences`, `awcms_commerce_push_messages`, `awcms_commerce_push_delivery_attempts`; the data lifecycle and subject-data descriptors are in `domain/customer-push-lifecycle.ts`, the permission in `domain/customer-push-permissions.ts`.
-- **Pure rules**: `domain/customer-push.ts` (purposes, limits, the cap and rate-window arithmetic, strict body parsers, the consent text version), `domain/customer-push-endpoint.ts` (the push-service host allowlist and the operator override), `domain/customer-push-secrets.ts` (encryption with row-bound, purpose-bound AAD), `domain/customer-push-user-agent.ts` (a coarse description from closed vocabularies).
+- **Pure rules**: `domain/customer-push.ts` (purposes, limits, the cap and rate-window arithmetic, strict body parsers, the languages and the current consent text version of each), `domain/customer-push-endpoint.ts` (the push-service host allowlist and the operator override), `domain/customer-push-secrets.ts` (encryption with row-bound, purpose-bound AAD), `domain/customer-push-user-agent.ts` (a coarse description from closed vocabularies).
 - **Application**: `application/customer-push-http.ts` (all route behaviour; the route files under `src/pages/api/v1/commerce/storefront/account/push/` are thin adapters), `customer-push-devices.ts` (the only file besides the re-key that names a credential column), `customer-push-preferences.ts`, `customer-push-outbox.ts` (the seam for #432: `enqueueCustomerPushMessage`, `cancelPendingMessagesForDevices`), `customer-push-capability.ts`, `customer-push-audit.ts`, `customer-push-erasure.ts` (`eraseCustomerPushData`, `exportCustomerPushData`), `customer-push-maintenance.ts`, `customer-push-rekey.ts`, `customer-push-diagnostics.ts`.
 - **Routes**: `GET|POST|DELETE .../storefront/account/push/subscriptions`, `DELETE .../subscriptions/{id}`, `GET|PUT .../push/preferences` (bearer only), and `GET /api/v1/commerce/customer-push/diagnostics` (`commerce.customer_push.read`, aggregate counts). Logout (`.../account/logout`) and the admin customer block (`PATCH /api/v1/commerce/customers/{id}`) revoke the devices in their own transaction.
 - **Jobs**: `commerce:customer-push:maintenance` (every 15 minutes), `commerce:customer-push:dispatch` (every minute) and `commerce:customer-push:rekey` (manual); setting `COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS`.
-- **Fan-out (Issue #432)**: `domain/customer-push-policy.ts` (pure: the closed event-to-purpose map, the six catalogue strings, the payload builder, `evaluateSendEligibility`, the send-side cap, provider-outcome classification and snippet redaction), `application/customer-push-enqueue.ts` (the consumer `commerce.customer_push_enqueuer`, database only), `application/customer-push-dispatch.ts` (claim, pre-send transaction, send outside any transaction, finalize), `application/customer-push-facts.ts`, `infrastructure/customer-push-provider.ts` (the upstream Web Push provider with a per-message TTL, `Urgency` and storefront origin; the only file here that imports it) and the job `commerce:customer-push:dispatch` (every minute). New event `awcms.commerce.conversation.store_replied`, appended by `postStoreReply`. `sql/1061`: column-only worker `INSERT` and `UPDATE` on the outbox.
+- **Fan-out (Issue #432)**: `domain/customer-push-policy.ts` (pure: the closed event-to-purpose map, the six catalogue strings, the payload builder, `evaluateSendEligibility`, the send-side cap, provider-outcome classification and snippet redaction), `application/customer-push-enqueue.ts` (the consumer `commerce.customer_push_enqueuer`, database only), `application/customer-push-dispatch.ts` (claim, pre-send transaction, send outside any transaction, finalize), `application/customer-push-facts.ts`, `infrastructure/customer-push-provider.ts` (the upstream Web Push provider with a per-message TTL, `Urgency` and storefront origin; the only file here that imports it) and the job `commerce:customer-push:dispatch` (every minute). New event `awcms.commerce.conversation.store_replied`, appended by `postStoreReply`. `sql/1061`: column-only worker `INSERT` and `UPDATE` on the outbox. The consumer writes each notification in the language of the grant (`consent_text_locale` of the purpose's preference row), not in the tenant's default locale (ADR-0064 D9, issue #634).
 - **Not here**: the storefront UI and service worker (#431); marketing push; the acceptance test against the real push services. Pages: [`cms.md`](../../../../../docs/cms.md), [`api.md`](../../../../../docs/api.md), [`kamus-data.md`](../../../../../docs/kamus-data.md), [`deployment.md`](../../../../../docs/deployment.md).
 
 ## Booking offering link resources - IMPLEMENTED (Issue #437, epic #280 - [ADR-0045](../../../../../docs/adr/0045-booking-commerce-adapter.md))

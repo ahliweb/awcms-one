@@ -31,6 +31,8 @@ Five questions had to be answered before any table: _what is the unit of work_, 
 
 **Decision: B.** `awcms_commerce_document_deliveries` (`sql/965`) records _who asked, for which immutable source, on which channel, to which masked recipient, with which template version and content hash_. In the same transaction the message is written to `awcms_email_messages` (through the `email` module's own `enqueueDirectAddressEmail`) or `awcms_commerce_whatsapp_messages` (through `enqueueWhatsappMessage`), with the delivery id as its `correlation_id`. `bun run email:dispatch` and `bun run commerce:whatsapp:dispatch` call the provider later, outside any transaction. The delivery history **reads the outbox row back** (status, provider message id, retry count, last error) by that correlation id — it is never copied, so it cannot drift, and a failure surfaces on the document's own history without anything writing to the append-only request row. `status` on the request is the _hand-off_ outcome only: `queued`, or `not_enqueued` with a reason (`RECIPIENT_SUPPRESSED`, `TEMPLATE_UNAVAILABLE`).
 
+**Amended by [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 December 2026).** Since v0.24.0 the WhatsApp side of a delivery is written to the upstream `whatsapp_delivery` queue, not to a commerce outbox, sent by `whatsapp:dispatch`, and its history is read through that module's port. That queue has its own opt-out and suppression, so the statements below that WhatsApp has none no longer hold.
+
 ### D2 — The message is built from a stored source and nothing else
 
 | Target | Source read | Why that is the freeze point |

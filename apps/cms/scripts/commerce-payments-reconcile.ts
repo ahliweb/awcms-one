@@ -13,7 +13,7 @@
  *
  * No-op (skips every tenant, exits 0) when `COMMERCE_PAYMENT_GATEWAY` does
  * not resolve to a configured provider — mirrors
- * `commerce-whatsapp-dispatch.ts`'s own "disabled feature is a clean no-op"
+ * `whatsapp-dispatch.ts`'s own "disabled feature is a clean no-op"
  * shape.
  */
 import { getWorkerDatabaseClient } from "../src/lib/database/client";

@@ -255,7 +255,7 @@ export const CUSTOMER_PUSH_SUBJECT_DATA: SubjectDataDescriptor[] = [
     subjectColumns: [],
     exportable: false,
     erasure: "retain_under_obligation",
-    rationale: `Issue #430 (ADR-0048) - per account and purpose consent for push, with the consent text version and the grant/withdrawal times: evidence of a lawful basis, kept while the account exists. Keyed by a customer account id, which this engine's subject vocabulary cannot reach (ADR-0016 D1); the real export and erasure are ${ERASURE_PATH}.`
+    rationale: `Issue #430 (ADR-0048) - per account and purpose consent for push, with the consent text version, its language (#634) and the grant/withdrawal times: evidence of a lawful basis, kept while the account exists. Keyed by a customer account id, which this engine's subject vocabulary cannot reach (ADR-0016 D1); the real export and erasure are ${ERASURE_PATH}.`
   },
   {
     key: "commerce.push_messages",

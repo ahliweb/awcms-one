@@ -64,8 +64,7 @@ const COMMERCE_ADMIN_PAGES = [
   "src/pages/admin/commerce-sliders.astro",
   "src/pages/admin/commerce-stored-value.astro",
   "src/pages/admin/commerce-testimonials.astro",
-  "src/pages/admin/commerce-vouchers.astro",
-  "src/pages/admin/commerce-whatsapp.astro"
+  "src/pages/admin/commerce-vouchers.astro"
 ];
 
 describe("every commerce admin screen's data-label is translated, never a literal", () => {

@@ -1,8 +1,9 @@
 /**
- * Issue #566 - the four `commerce` provider clients under a provider outage.
+ * Issue #566 - the two `commerce` provider clients under a provider outage.
  *
- * `commerce` keeps its own clients for Midtrans, RajaOngkir, Fonnte and the Meta
- * WhatsApp Cloud API (ADR-0017 D1). The upstream resilience work these tests
+ * `commerce` keeps its own clients for Midtrans and RajaOngkir (ADR-0017 D1);
+ * its WhatsApp clients are gone (ADR-0065) and `whatsapp_delivery`'s are proven
+ * by its own tests. The upstream resilience work these tests
  * answer for is the single half-open circuit-breaker probe (ahliweb/awcms#1409,
  * PRs #1416 and #1431: `canAttempt` is gone, a call reserves the probe with
  * `tryAcquire` and gives it back with `permit.release()`) and the typed
@@ -12,8 +13,8 @@
  * rewrite by hand.
  *
  * Every test here drives the REAL client against a LOCAL HTTP seam
- * (`Bun.serve` on 127.0.0.1, the seam `commerce-whatsapp-providers.test.ts` and
- * `commerce-payment-gateway-providers.test.ts` already use). No database, no
+ * (`Bun.serve` on 127.0.0.1, the seam
+ * `commerce-payment-gateway-providers.test.ts` already uses). No database, no
  * real network call, no credential. The breaker registry is the real one; its
  * state is moved by recording failures with a timestamp in the past, so no
  * test sleeps for the 30 s open window.
@@ -23,9 +24,7 @@
  *     each open the breaker, and the next call never reaches the wire;
  *   - in `half_open`, N concurrent calls put exactly ONE request on the wire,
  *     the rest are refused, and a good probe closes the breaker;
- *   - a probe that fails re-opens it and admits nobody;
- *   - (WhatsApp clients) a probe that gets no verdict - a 4xx about the message
- *     - hands the probe back instead of holding it.
+ *   - a probe that fails re-opens it and admits nobody.
  *
  * And, because the issue says an unknown outcome must never switch provider:
  *   - an open breaker on the configured provider is never answered by calling
@@ -37,18 +36,17 @@
  * `commerce-gateway-outage` and `commerce-customer-push-fanout` suites.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import {
   getProviderCircuitBreaker,
   resetProviderCircuitBreakersForTests
 } from "../src/lib/database/circuit-breaker";
-import { createFonnteWhatsappProvider } from "../src/modules/commerce/infrastructure/fonnte-provider";
-import { createMetaWhatsappProvider } from "../src/modules/commerce/infrastructure/meta-whatsapp-provider";
 import { createMidtransProvider } from "../src/modules/commerce/infrastructure/midtrans-provider";
 import { createRajaOngkirProvider } from "../src/modules/commerce/infrastructure/rajaongkir-provider";
 import { resolvePaymentGatewayProvider } from "../src/modules/commerce/infrastructure/payment-gateway-provider-resolver";
 import { resolveShippingRateProvider } from "../src/modules/commerce/infrastructure/shipping-rate-provider-resolver";
-import { resolveWhatsappProvider } from "../src/modules/commerce/infrastructure/whatsapp-provider-resolver";
+import { parseDockerfile } from "./support/bun-only-launch-scan";
 
 /** `DEFAULT_PROVIDER_FAILURE_THRESHOLD` of `circuit-breaker.ts`. */
 const THRESHOLD = 5;
@@ -168,8 +166,6 @@ type Client = {
     baseUrl: string,
     timeoutMs?: number
   ) => { call: () => Promise<Verdict> };
-  /** A client that returns a result object (WhatsApp) reports 4xx about the message without a breaker verdict. */
-  noVerdictStatus?: number;
 };
 
 async function verdictOfThrower(run: () => Promise<unknown>): Promise<Verdict> {
@@ -184,58 +180,7 @@ async function verdictOfThrower(run: () => Promise<unknown>): Promise<Verdict> {
   }
 }
 
-const WA_MESSAGE = {
-  toPhone: "+6281234567890",
-  templateKey: "commerce.order_paid",
-  body: "Pesanan ORD-1 telah dibayar."
-};
-
 const CLIENTS: Client[] = [
-  {
-    name: "Fonnte",
-    breakerKey: "commerce-whatsapp-fonnte",
-    okBody: { status: true, id: "m1" },
-    noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
-      const provider = createFonnteWhatsappProvider({
-        token: "test-token",
-        baseUrl,
-        timeoutMs
-      });
-
-      return {
-        call: async () => {
-          const result = await provider.send(WA_MESSAGE);
-          if (result.ok) return "ok";
-
-          return result.skipped === true ? "refused" : "failed";
-        }
-      };
-    }
-  },
-  {
-    name: "Meta WhatsApp Cloud API",
-    breakerKey: "commerce-whatsapp-meta",
-    okBody: { messages: [{ id: "wamid.1" }] },
-    noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
-      const provider = createMetaWhatsappProvider({
-        token: "test-token",
-        phoneNumberId: "1234567890",
-        baseUrl,
-        timeoutMs
-      });
-
-      return {
-        call: async () => {
-          const result = await provider.send(WA_MESSAGE);
-          if (result.ok) return "ok";
-
-          return result.skipped === true ? "refused" : "failed";
-        }
-      };
-    }
-  },
   {
     name: "Midtrans",
     breakerKey: "commerce-midtrans",
@@ -394,33 +339,6 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
   });
 });
 
-describe.each(CLIENTS.filter((client) => client.noVerdictStatus !== undefined))(
-  "$name hands the half-open probe back when the call gave no verdict (Issue #566)",
-  (client) => {
-    test("a 4xx about the message is not a statement about the service: the breaker stays half_open and the next send is the probe", async () => {
-      const seam = startSeam(client.okBody);
-      seam.respond({
-        kind: "status",
-        status: client.noVerdictStatus!,
-        body: JSON.stringify({ status: false, reason: "invalid target" })
-      });
-      openLongAgo(client.breakerKey);
-      const breaker = getProviderCircuitBreaker(client.breakerKey);
-      const { call } = client.build(seam.baseUrl);
-
-      expect(await call()).toBe("failed");
-      expect(seam.hits()).toBe(1);
-      // Not re-opened, and not stuck holding the probe.
-      expect(breaker.getState(new Date())).toBe("half_open");
-
-      seam.respond({ kind: "ok" });
-      expect(await call()).toBe("ok");
-      expect(seam.hits()).toBe(2);
-      expect(breaker.getState(new Date())).toBe("closed");
-    });
-  }
-);
-
 describe("Midtrans: one breaker for every operation of the gateway (Issue #566)", () => {
   test("the breaker that createSession opened also refuses fetchStatus and refund, and none of them reaches the wire", async () => {
     const seam = startSeam({});
@@ -463,51 +381,6 @@ describe("Midtrans: one breaker for every operation of the gateway (Issue #566)"
 });
 
 describe("an open breaker is never answered by another provider (Issue #566, taxonomy rule: unknown never switches)", () => {
-  test("WhatsApp: with Fonnte configured and its breaker open, the production resolver sends nothing through Meta", async () => {
-    const fonnte = startSeam({ status: true, id: "m1" });
-    const meta = startSeam({ messages: [{ id: "wamid.1" }] });
-    openLongAgo("commerce-whatsapp-fonnte");
-    // Past the open window the probe is allowed; make it fail so the breaker is open NOW.
-    getProviderCircuitBreaker("commerce-whatsapp-fonnte").recordFailure(
-      new Date()
-    );
-
-    const provider = resolveWhatsappProvider({
-      COMMERCE_WHATSAPP_PROVIDER: "fonnte",
-      COMMERCE_FONNTE_TOKEN: "test-token",
-      COMMERCE_FONNTE_API_BASE_URL: fonnte.baseUrl,
-      COMMERCE_META_WA_TOKEN: "test-token",
-      COMMERCE_META_WA_PHONE_NUMBER_ID: "1234567890",
-      COMMERCE_META_WA_API_BASE_URL: meta.baseUrl
-    } as NodeJS.ProcessEnv);
-
-    const result = await provider.send(WA_MESSAGE);
-
-    expect(result).toMatchObject({ ok: false, skipped: true });
-    expect(fonnte.hits()).toBe(0);
-    expect(meta.hits()).toBe(0);
-  });
-
-  test("WhatsApp: the other provider's own breaker is independent, so Meta still works when only Fonnte is down", async () => {
-    const meta = startSeam({ messages: [{ id: "wamid.1" }] });
-    getProviderCircuitBreaker("commerce-whatsapp-fonnte");
-    for (let i = 0; i < THRESHOLD; i += 1) {
-      getProviderCircuitBreaker("commerce-whatsapp-fonnte").recordFailure(
-        new Date()
-      );
-    }
-
-    const provider = resolveWhatsappProvider({
-      COMMERCE_WHATSAPP_PROVIDER: "meta",
-      COMMERCE_META_WA_TOKEN: "test-token",
-      COMMERCE_META_WA_PHONE_NUMBER_ID: "1234567890",
-      COMMERCE_META_WA_API_BASE_URL: meta.baseUrl
-    } as NodeJS.ProcessEnv);
-
-    expect(await provider.send(WA_MESSAGE)).toMatchObject({ ok: true });
-    expect(meta.hits()).toBe(1);
-  });
-
   test("payments: a down Midtrans never falls back to the log gateway, which would issue a fake paid session", async () => {
     const midtrans = startSeam({});
     midtrans.respond({ kind: "status", status: 503 });
@@ -537,13 +410,39 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     expect(midtrans.hits()).toBe(THRESHOLD);
   });
 
-  test("payments: the log gateway is refused in production, so no outage can turn into a fake session there", () => {
-    expect(
-      resolvePaymentGatewayProvider({
-        COMMERCE_PAYMENT_GATEWAY: "log",
-        NODE_ENV: "production"
-      } as NodeJS.ProcessEnv)
-    ).toBeNull();
+  /** What the image itself tells the process, before any operator setting. */
+  function imageEnv(stage: "jobs" | "runtime"): NodeJS.ProcessEnv {
+    return Object.fromEntries(
+      parseDockerfile(readFileSync("Dockerfile.production", "utf8"))
+        .filter((line) => line.stage === stage && line.keyword === "ENV")
+        .map((line) => line.args.split("=", 2))
+    );
+  }
+
+  test("payments: the log gateway is refused in both production images, so no outage can turn into a fake session there", () => {
+    for (const env of [
+      imageEnv("runtime"),
+      imageEnv("jobs"),
+      { NODE_ENV: "production" }
+    ]) {
+      expect(
+        resolvePaymentGatewayProvider({
+          ...env,
+          COMMERCE_PAYMENT_GATEWAY: "log"
+        } as NodeJS.ProcessEnv)
+      ).toBeNull();
+    }
+  });
+
+  test("payments: the log gateway stays available outside production", () => {
+    for (const env of [{}, { APP_ENV: "development" }, { APP_ENV: "test" }]) {
+      expect(
+        resolvePaymentGatewayProvider({
+          ...env,
+          COMMERCE_PAYMENT_GATEWAY: "log"
+        } as NodeJS.ProcessEnv)
+      ).not.toBeNull();
+    }
   });
 
   test("courier rates: a down RajaOngkir never falls back to the log rate provider", async () => {

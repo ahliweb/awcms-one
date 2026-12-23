@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:aabc35f2872a4c8684579c03638cb1dc22e09d67ccf6b732dfc8842b2b23a98a -->
+<!-- i18n-source-hash: sha256:39bf453e6a67280254a6e4cd05d1dc68b481116bdefc5b902aef98ed4cc1da46 -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-193 target menjalankan berkas di `scripts/`; 70 di antaranya
+191 target menjalankan berkas di `scripts/`; 70 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -86,6 +86,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `commerce:customer-push:maintenance`      | `commerce-customer-push-maintenance.ts`        | —    |
 | `commerce:customer-push:rekey`            | `commerce-customer-push-rekey.ts`              | —    |
 | `commerce:deploy:preflight`               | `commerce-deploy-preflight.ts`                 | —    |
+| `commerce:entitlements:backfill`          | `commerce-entitlements-backfill.ts`            | —    |
 | `commerce:flash-sales:tick`               | `commerce-flash-sales-tick.ts`                 | —    |
 | `commerce:inventory:cutover`              | `commerce-inventory-cutover.ts`                | —    |
 | `commerce:loyalty:expire`                 | `commerce-loyalty-expire.ts`                   | —    |
@@ -94,9 +95,6 @@ terjadwal, atau oleh workflow CI tertentu.
 | `commerce:payments:reconcile`             | `commerce-payments-reconcile.ts`               | —    |
 | `commerce:shipping-rates:purge`           | `commerce-shipping-rates-purge.ts`             | —    |
 | `commerce:tax:cutover`                    | `commerce-tax-cutover.ts`                      | —    |
-| `commerce:whatsapp:cutover`               | `commerce-whatsapp-cutover.ts`                 | —    |
-| `commerce:whatsapp:dispatch`              | `commerce-whatsapp-dispatch.ts`                | —    |
-| `commerce:whatsapp:purge`                 | `commerce-whatsapp-purge.ts`                   | —    |
 | `config:env:coverage:check`               | `env-contract-coverage-check.ts`               | ✅   |
 | `config:validate`                         | `validate-env.ts`                              | —    |
 | `contracts:omes:sync`                     | `sync-omes-contracts.ts`                       | —    |

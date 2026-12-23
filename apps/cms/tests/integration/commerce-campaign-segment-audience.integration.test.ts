@@ -69,6 +69,8 @@ import {
   teardownIntegrationDatabase,
   workerRoleActivated
 } from "./harness";
+import { grantMarketingConsent } from "../../src/modules/whatsapp-delivery/application/whatsapp-consent-directory";
+import { installUsableWhatsappEnv } from "../support/commerce-whatsapp-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -336,11 +338,15 @@ const dispatch = (tenantId = TENANT_A, sql = getRuntimeSql()) =>
   dispatchCampaignQueue(sql, tenantId, { correlationId: "camp-seg-dispatch" });
 
 suite("campaigns with a segment audience (Issue #362)", () => {
+  let restoreEnv = () => {};
+
   beforeAll(async () => {
+    restoreEnv = installUsableWhatsappEnv();
     await setupIntegrationDatabase();
   }, 120000);
 
   afterAll(async () => {
+    restoreEnv();
     await teardownIntegrationDatabase();
   }, 60000);
 
@@ -423,6 +429,13 @@ suite("campaigns with a segment audience (Issue #362)", () => {
         segmentId: segment.id,
         channel: "whatsapp"
       });
+      // The WhatsApp queue has its own consent store, which commerce does not write.
+      await inTenant(TENANT_A, (tx) =>
+        grantMarketingConsent(tx, TENANT_A, null, {
+          phone: "+6281300003631",
+          source: "commerce_test"
+        })
+      );
       await schedule(TENANT_A, campaign.id);
       const result = await dispatch();
       expect(result.recipientsEnqueued).toBe(1);
@@ -430,11 +443,11 @@ suite("campaigns with a segment audience (Issue #362)", () => {
       const rows = (await inTenant(
         TENANT_A,
         (tx) => tx`
-        SELECT to_phone FROM awcms_commerce_whatsapp_messages
+        SELECT recipient FROM awcms_whatsapp_messages
         WHERE tenant_id = ${TENANT_A} AND template_key = 'commerce.campaign'
       `
-      )) as { to_phone: string }[];
-      expect(rows.map((r) => r.to_phone)).toEqual(["+6281300003631"]);
+      )) as { recipient: string }[];
+      expect(rows.map((r) => r.recipient)).toEqual(["+6281300003631"]);
     });
   });
 

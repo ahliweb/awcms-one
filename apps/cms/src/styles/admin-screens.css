@@ -847,6 +847,36 @@ a.admin-segmented-option {
   margin: 0 0 var(--sp-2);
 }
 
+/* The text is the switch's own label. `.admin-create-form label` would shrink
+   and mute it, so this undoes that part. */
+.admin-create-form .admin-feature-toggle-row label {
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+/* The painted track lies over the invisible checkbox. Without this, a click on
+   the switch itself reaches the track and changes nothing. */
+.admin-feature-toggle-row .admin-toggle-track {
+  pointer-events: none;
+}
+
+/* The knob is INSIDE the track, where `admin.css` does not look for it. Without
+   this, "on" differs from "off" by color alone. */
+.admin-feature-toggle-row
+  input:checked
+  ~ .admin-toggle-track
+  .admin-toggle-thumb {
+  transform: translateX(18px);
+}
+
+/* High-contrast modes replace every background, which would hide the knob. */
+@media (forced-colors: active) {
+  .admin-feature-toggle-row .admin-toggle-thumb {
+    background: ButtonText;
+  }
+}
+
 .admin-provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

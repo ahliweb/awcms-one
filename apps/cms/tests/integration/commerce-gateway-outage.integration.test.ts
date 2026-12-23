@@ -4,24 +4,23 @@
  * Gated on `DATABASE_URL`; skips cleanly without one. It cannot run on the
  * work machine - it is proven by `local-ci/check-cms` on the CI server.
  *
- * Unit-level proof of the breaker rules of the four provider clients is in
+ * Unit-level proof of the breaker rules of the two provider clients is in
  * `tests/commerce-provider-outage.test.ts` (no database). Payment sessions,
  * refunds and webhooks under failure are already covered, with a real
  * database, by `commerce-payment-unknown-outcomes` and
  * `commerce-refund-unknown-outcomes` (Issues #564, #567, #569); customer Web
  * Push by `commerce-customer-push-fanout`. This file covers what those leave:
  *
- *   W  the LEGACY-mode WhatsApp dispatcher (`application/whatsapp-dispatch.ts`):
- *      a retryable failure, a permanent one, an exhausted retry budget, a
- *      breaker refusal, the pass gate, a whole batch crossing the breaker, and
- *      that no other provider is ever called;
- *   C  consent and opt-out in UPSTREAM mode: provider health never changes an
+ *   C  consent and opt-out of a WhatsApp message: provider health never changes an
  *      enqueue decision, in either direction;
  *   S  courier lookups: a cache is served during an outage, a cold cache says
  *      "unavailable", and an outage never writes a cache row.
  *
- * No provider is real: a scripted `WhatsappProvider`, or the real client
- * against a `Bun.serve` seam on 127.0.0.1. No credential is used.
+ * The WhatsApp dispatcher under an outage is `whatsapp_delivery`'s, and so are
+ * its tests; commerce has none of its own any more (ADR-0065).
+ *
+ * No provider is real: a scripted provider, or the real client against a
+ * `Bun.serve` seam on 127.0.0.1. No credential is used.
  */
 import {
   afterAll,
@@ -38,13 +37,11 @@ import {
   resetProviderCircuitBreakersForTests
 } from "../../src/lib/database/circuit-breaker";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
-import { dispatchWhatsappQueue } from "../../src/modules/commerce/application/whatsapp-dispatch";
-import { enqueueWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-enqueue";
+import { enqueueUpstreamWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-upstream-enqueue";
 import {
   getCourierRates,
   resolveDestination
 } from "../../src/modules/commerce/application/shipping-rate-directory";
-import type { WhatsappProvider } from "../../src/modules/commerce/domain/whatsapp-provider";
 import type {
   ShippingRate,
   ShippingRateProvider
@@ -63,12 +60,12 @@ import {
   setupIntegrationDatabase,
   teardownIntegrationDatabase
 } from "./harness";
+import { installUsableWhatsappEnv } from "../support/commerce-whatsapp-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
 const TENANT_A = "11111111-1111-1111-1111-111111111111";
 const ORIGINAL_ENV = { ...process.env };
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const THRESHOLD = 5;
 
 async function seedTenant(id: string, code: string): Promise<void> {
@@ -89,339 +86,11 @@ function inTenant<T>(
 }
 
 // ---------------------------------------------------------------------------
-// W - the legacy-mode WhatsApp dispatcher under an outage
-// ---------------------------------------------------------------------------
-
-type LegacyRow = {
-  id: string;
-  status: string;
-  attempts: number;
-  next_attempt_at: Date | null;
-  last_error: string | null;
-};
-
-async function enqueueLegacy(count: number): Promise<string[]> {
-  const ids: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const enqueued = await inTenant(TENANT_A, (tx) =>
-      enqueueWhatsappMessage(tx, {
-        tenantId: TENANT_A,
-        toPhone: `+62812345678${String(i).padStart(2, "0")}`,
-        templateKey: "commerce.order_paid",
-        variables: {
-          orderCode: `ORD-OUT-${i}`,
-          total: "Rp 10.000",
-          storeName: "Toko Uji"
-        }
-      })
-    );
-    expect(enqueued.enqueued).not.toBe(false);
-    ids.push(enqueued.id);
-  }
-
-  return ids;
-}
-
-async function legacyRows(): Promise<LegacyRow[]> {
-  return (await getAdminSql()`
-    SELECT id, status, attempts::int AS attempts, next_attempt_at, last_error
-    FROM awcms_commerce_whatsapp_messages
-    WHERE tenant_id = ${TENANT_A}
-    ORDER BY created_at, id
-  `) as LegacyRow[];
-}
-
-async function attemptCount(): Promise<number> {
-  const rows = (await getAdminSql()`
-    SELECT count(*)::int AS n FROM awcms_commerce_whatsapp_delivery_attempts
-    WHERE tenant_id = ${TENANT_A}
-  `) as { n: number }[];
-
-  return rows[0]!.n;
-}
-
-function legacyEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  return {
-    ...process.env,
-    COMMERCE_WHATSAPP_ENABLED: "true",
-    COMMERCE_WHATSAPP_PROVIDER: "fonnte",
-    COMMERCE_FONNTE_TOKEN: "test-token",
-    ...extra
-  } as NodeJS.ProcessEnv;
-}
-
-/** A provider that answers from a script and records every call. */
-function scriptedProvider(
-  answer: Awaited<ReturnType<WhatsappProvider["send"]>>
-): WhatsappProvider & { calls: () => number } {
-  let calls = 0;
-
-  return {
-    calls: () => calls,
-    async send() {
-      calls += 1;
-
-      return answer;
-    },
-    async healthCheck() {
-      return { ok: true };
-    }
-  };
-}
-
-suite(
-  "commerce WhatsApp (legacy mode) dispatch under an outage (Issue #566)",
-  () => {
-    let seamHits = 0;
-    let seamStatus = 500;
-    let seam: ReturnType<typeof Bun.serve>;
-    let otherHits = 0;
-    let other: ReturnType<typeof Bun.serve>;
-
-    beforeAll(async () => {
-      await setupIntegrationDatabase();
-      seam = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch() {
-          seamHits += 1;
-
-          return seamStatus === 200
-            ? Response.json({ status: true, id: `m${seamHits}` })
-            : new Response("{}", { status: seamStatus });
-        }
-      });
-      other = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch() {
-          otherHits += 1;
-
-          return Response.json({ messages: [{ id: "wamid.other" }] });
-        }
-      });
-    }, 120000);
-
-    afterAll(async () => {
-      seam.stop(true);
-      other.stop(true);
-      await teardownIntegrationDatabase();
-    }, 60000);
-
-    beforeEach(async () => {
-      seamHits = 0;
-      seamStatus = 500;
-      otherHits = 0;
-      resetProviderCircuitBreakersForTests();
-      await resetDatabase();
-      await seedTenant(TENANT_A, "tenant-a");
-    }, 30000);
-
-    afterEach(() => {
-      process.env = { ...ORIGINAL_ENV };
-      resetProviderCircuitBreakersForTests();
-    });
-
-    test("W1 a retryable failure queues the message again with its attempt counted and a later due time; it is not sent and not failed", async () => {
-      const [id] = await enqueueLegacy(1);
-      const provider = scriptedProvider({
-        ok: false,
-        error: "upstream 503",
-        retryable: true
-      });
-      const now = new Date();
-
-      const result = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env: legacyEnv(),
-        now,
-        resolveProvider: () => provider
-      });
-
-      expect(result).toMatchObject({
-        claimed: 1,
-        sent: 0,
-        retried: 1,
-        failed: 0,
-        deferred: 0
-      });
-      const [row] = await legacyRows();
-      expect(row).toMatchObject({ id, status: "queued", attempts: 1 });
-      expect(row!.next_attempt_at!.getTime()).toBeGreaterThan(now.getTime());
-      expect(row!.last_error).toContain("upstream 503");
-      expect(await attemptCount()).toBe(1);
-      expect(provider.calls()).toBe(1);
-    });
-
-    test("W2 a permanent refusal is terminal on the first attempt: failed, one attempt row, never retried", async () => {
-      await enqueueLegacy(1);
-      const provider = scriptedProvider({
-        ok: false,
-        error: "invalid target",
-        retryable: false
-      });
-
-      const first = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env: legacyEnv(),
-        resolveProvider: () => provider
-      });
-      expect(first).toMatchObject({ claimed: 1, failed: 1, retried: 0 });
-
-      const second = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env: legacyEnv(),
-        now: new Date(Date.now() + ONE_DAY_MS),
-        resolveProvider: () => provider
-      });
-      expect(second.claimed).toBe(0);
-
-      const [row] = await legacyRows();
-      expect(row).toMatchObject({ status: "failed", attempts: 1 });
-      expect(await attemptCount()).toBe(1);
-      expect(provider.calls()).toBe(1);
-    });
-
-    test("W3 the retry budget is bounded: a retryable failure at the last allowed attempt is failed, and nothing is sent after", async () => {
-      await enqueueLegacy(1);
-      const provider = scriptedProvider({
-        ok: false,
-        error: "still down",
-        retryable: true
-      });
-      const env = legacyEnv({ COMMERCE_WHATSAPP_SEND_MAX_RETRIES: "2" });
-      let now = new Date();
-
-      const outcomes: string[] = [];
-      for (let pass = 0; pass < 5; pass += 1) {
-        const result = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-          env,
-          now,
-          resolveProvider: () => provider
-        });
-        outcomes.push(`${result.retried}/${result.failed}`);
-        now = new Date(now.getTime() + ONE_DAY_MS);
-      }
-
-      // Two retries are scheduled, the third failure is terminal, later passes find nothing.
-      expect(outcomes).toEqual(["1/0", "1/0", "0/1", "0/0", "0/0"]);
-      const [row] = await legacyRows();
-      expect(row).toMatchObject({ status: "failed", attempts: 3 });
-      expect(provider.calls()).toBe(3);
-    });
-
-    test("W4 a breaker refusal records no attempt and spends no retry: the message goes back to queued with its attempts intact", async () => {
-      await enqueueLegacy(1);
-      const provider = scriptedProvider({
-        ok: false,
-        error: "circuit breaker is open; no attempt was made.",
-        retryable: true,
-        skipped: true
-      });
-
-      const result = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env: legacyEnv(),
-        resolveProvider: () => provider
-      });
-
-      expect(result).toMatchObject({
-        claimed: 1,
-        deferred: 1,
-        retried: 0,
-        failed: 0,
-        sent: 0
-      });
-      const [row] = await legacyRows();
-      expect(row).toMatchObject({ status: "queued", attempts: 0 });
-      expect(row!.next_attempt_at).toBeNull();
-      expect(row!.last_error).toContain("Deferred (no attempt made)");
-      expect(await attemptCount()).toBe(0);
-    });
-
-    test("W5 the pass gate: an open breaker claims nothing and never resolves a provider; the backlog waits untouched", async () => {
-      await enqueueLegacy(3);
-      for (let i = 0; i < THRESHOLD; i += 1) {
-        getProviderCircuitBreaker("commerce-whatsapp-fonnte").recordFailure(
-          new Date()
-        );
-      }
-      let resolved = 0;
-
-      const result = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env: legacyEnv(),
-        resolveProvider: () => {
-          resolved += 1;
-
-          return scriptedProvider({ ok: true });
-        }
-      });
-
-      expect(result).toMatchObject({ breakerOpen: true, claimed: 0, sent: 0 });
-      expect(resolved).toBe(0);
-      const rows = await legacyRows();
-      expect(rows.map((row) => [row.status, row.attempts])).toEqual([
-        ["queued", 0],
-        ["queued", 0],
-        ["queued", 0]
-      ]);
-      expect(await attemptCount()).toBe(0);
-    });
-
-    test("W6 a batch that crosses the breaker: five attempts fail and are counted, the rest are deferred unattempted; after recovery every message is sent once, and no other provider is ever called", async () => {
-      await enqueueLegacy(8);
-      const env = legacyEnv({
-        COMMERCE_FONNTE_API_BASE_URL: `http://127.0.0.1:${seam.port}`,
-        // The OTHER provider is fully configured too: an outage must not reach it.
-        COMMERCE_META_WA_TOKEN: "test-token",
-        COMMERCE_META_WA_PHONE_NUMBER_ID: "1234567890",
-        COMMERCE_META_WA_API_BASE_URL: `http://127.0.0.1:${other.port}`
-      });
-
-      const outage = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env,
-        limit: 8
-      });
-
-      expect(outage).toMatchObject({
-        claimed: 8,
-        sent: 0,
-        retried: THRESHOLD,
-        deferred: 8 - THRESHOLD,
-        failed: 0
-      });
-      expect(seamHits).toBe(THRESHOLD);
-      let rows = await legacyRows();
-      expect(rows.every((row) => row.status === "queued")).toBe(true);
-      expect(rows.filter((row) => row.attempts === 1)).toHaveLength(THRESHOLD);
-      expect(rows.filter((row) => row.attempts === 0)).toHaveLength(
-        8 - THRESHOLD
-      );
-      expect(await attemptCount()).toBe(THRESHOLD);
-
-      // The open window elapses (modelled by clearing the registry) and Fonnte recovers.
-      resetProviderCircuitBreakersForTests();
-      seamStatus = 200;
-      const hitsBefore = seamHits;
-      const recovered = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
-        env,
-        limit: 25,
-        now: new Date(Date.now() + ONE_DAY_MS)
-      });
-
-      expect(recovered).toMatchObject({ claimed: 8, sent: 8, failed: 0 });
-      // Exactly one successful send per message: no duplicates from the retries.
-      expect(seamHits - hitsBefore).toBe(8);
-      rows = await legacyRows();
-      expect(rows.every((row) => row.status === "sent")).toBe(true);
-      // At no point did the dispatcher fall back to the other configured provider.
-      expect(otherHits).toBe(0);
-    });
-  }
-);
-
-// ---------------------------------------------------------------------------
-// C - consent and opt-out in upstream mode: provider health decides nothing
+// C - consent and opt-out: provider health decides nothing
 // ---------------------------------------------------------------------------
 
 suite(
-  "commerce WhatsApp (upstream mode) consent is independent of provider health (Issue #566)",
+  "commerce WhatsApp consent is independent of provider health (Issue #566)",
   () => {
     beforeAll(async () => {
       await setupIntegrationDatabase();
@@ -435,14 +104,7 @@ suite(
       resetProviderCircuitBreakersForTests();
       await resetDatabase();
       await seedTenant(TENANT_A, "tenant-a");
-      process.env.WHATSAPP_ENABLED = "true";
-      process.env.WHATSAPP_PROVIDER = "log";
-      process.env.WHATSAPP_RECIPIENT_HASH_KEYS = `k1:${Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 13 + 7) % 251)).toString("base64")}`;
-      await getAdminSql()`
-      INSERT INTO awcms_commerce_store_settings (tenant_id, whatsapp_mode, whatsapp_mode_changed_at)
-      VALUES (${TENANT_A}, 'upstream', now())
-      ON CONFLICT (tenant_id) DO UPDATE SET whatsapp_mode = 'upstream', whatsapp_mode_changed_at = now()
-    `;
+      installUsableWhatsappEnv();
     }, 30000);
 
     afterEach(() => {
@@ -455,7 +117,7 @@ suite(
       templateKey: "commerce.order_paid" | "commerce.campaign"
     ) {
       return inTenant(TENANT_A, (tx) =>
-        enqueueWhatsappMessage(tx, {
+        enqueueUpstreamWhatsappMessage(tx, {
           tenantId: TENANT_A,
           toPhone: phone,
           templateKey,

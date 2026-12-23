@@ -27,11 +27,14 @@
  *     `whatsapp_delivery`'s consent store, independent of segment membership.
  *
  * The wording and the variable allow-lists are `domain/whatsapp-templates.ts`'s
- * own, read through `whatsappTemplateDefinition`, so they cannot drift while both
- * modes exist. `providerTemplate` (Meta's pre-approved template identity) is NOT
+ * own, read through `whatsappTemplateDefinition`, so they cannot drift.
+ * `providerTemplate` (Meta's pre-approved template identity) is NOT
  * set: with `WHATSAPP_PROVIDER=meta` these messages fail terminally rather than
- * fall back to free text (ADR-0133 section 10, Q4); a deployment on Meta needs
- * the approved names added here first. Fonnte and `log` need nothing.
+ * fall back to free text (ADR-0133 section 10, Q4), so that
+ * provider does not count as a sender for commerce
+ * (`canProviderSendCommerceTemplates`). Issue #675 lists what Meta needs.
+ * Declare the identities last: a sign-in code also needs a button component that
+ * the adapter does not send yet. Fonnte and `log` need nothing.
  */
 import type { ModuleWhatsappTemplate } from "../../_shared/module-contract";
 import type { WhatsappPurpose } from "../../whatsapp-delivery/domain/whatsapp-templates";
@@ -77,3 +80,23 @@ export const COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS: readonly ModuleWhatsappTem
       ...(plan.secretVariables ? { secretVariables: plan.secretVariables } : {})
     };
   });
+
+/**
+ * Whether `provider` can carry every commerce template. Meta sends a
+ * business-initiated message only under a pre-approved identity, so it cannot
+ * while any template lacks its `providerTemplate`. Declaring them opens the
+ * channel at once, so that is the last step of issue #675. Other providers send
+ * the body.
+ */
+export function canProviderSendCommerceTemplates(
+  provider: string | undefined,
+  templates: readonly Pick<
+    ModuleWhatsappTemplate,
+    "providerTemplate"
+  >[] = COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS
+): boolean {
+  return (
+    provider !== "meta" ||
+    templates.every((template) => template.providerTemplate !== undefined)
+  );
+}

@@ -861,6 +861,34 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // Issue #295 / `sql/965`. Append-only delivery requests: written once by the
   // sender role, never rewritten (trigger) and never deleted by it.
   awcms_commerce_document_deliveries: ["SELECT", "INSERT"],
+  // Issue #685. Fifteen tables whose own migration narrowed the web role and
+  // that were never declared here, so this check failed on every migrated
+  // database. None is retired. Loyalty (`sql/950`, `sql/1010`): both ledgers are
+  // append-only.
+  awcms_commerce_loyalty_ledger: ["SELECT", "INSERT"],
+  awcms_commerce_loyalty_redemptions: ["SELECT", "INSERT"],
+  // Booking adapter (`sql/1035`-`1038`, `1045`, `1050`): a link, a policy and a
+  // deposit rule are changed or switched off, never deleted; a policy window, a
+  // link's resource and a reschedule are written once. The refund decision is
+  // written once too, except for one column that
+  // `TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS` names.
+  awcms_commerce_booking_offering_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_booking_offering_link_resources: ["SELECT", "INSERT"],
+  awcms_commerce_booking_reservation_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_booking_refund_decisions: ["SELECT", "INSERT"],
+  awcms_commerce_booking_reschedules: ["SELECT", "INSERT"],
+  awcms_commerce_cancellation_policies: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_cancellation_policy_windows: ["SELECT", "INSERT"],
+  awcms_commerce_product_deposit_policies: ["SELECT", "INSERT", "UPDATE"],
+  // Commission attribution (`sql/1030`, `1052`, `1063`): the record of what was
+  // attributed and submitted is append-only; a staff link is ended, not deleted.
+  awcms_commerce_commission_staff_links: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_commission_attributed_sources: ["SELECT", "INSERT"],
+  awcms_commerce_commission_submissions: ["SELECT", "INSERT"],
+  // Shopper data requests and CRM links (`sql/1066`, `1069`): evidence that
+  // moves through its states and is never deleted by the role that handles it.
+  awcms_commerce_customer_subject_requests: ["SELECT", "INSERT", "UPDATE"],
+  awcms_commerce_crm_lead_links: ["SELECT", "INSERT", "UPDATE"],
   // ADR-0155 / `sql/325` (Issue #1153). NOT retired -- the website intake's
   // source registry and its submissions, both actively written. Narrowed by
   // removing exactly one verb, DELETE: a source is revoked (a state), never
@@ -1049,6 +1077,18 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // primary key and never needs a purge. DELETE is revoked so an actor cannot
   // erase the window that is coalescing their reads.
   awcms_sensitive_read_windows: ["SELECT", "INSERT", "UPDATE"]
+};
+
+/**
+ * Columns `awcms_app` may UPDATE on a narrowed tenant table that has no
+ * table-level UPDATE (issue #685). The table keeps its entry in
+ * `RETIRED_TENANT_TABLE_PRIVILEGES`; `checkRuntimeRoleGrants` compares the
+ * columns with this list exactly, in both directions.
+ */
+export const TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS: Record<string, string[]> = {
+  // `sql/1038`: a refund decision is append-only; the return that settles it is
+  // linked afterwards, once (`booking-cancellation.ts`).
+  awcms_commerce_booking_refund_decisions: ["return_id"]
 };
 
 type RlsRow = {
@@ -1387,6 +1427,8 @@ export type RuntimeRoleGrantsPolicy = {
   forbiddenPrivileges: Record<string, string[]>;
   /** Tenant-scoped tables narrowed on purpose — see `RETIRED_TENANT_TABLE_PRIVILEGES`. */
   retiredTablePrivileges: Record<string, string[]>;
+  /** Narrowed tables with a column-level UPDATE — see `TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS`. */
+  columnUpdateGrants?: Record<string, string[]>;
 };
 
 /**
@@ -1400,7 +1442,8 @@ export function defaultRuntimeRoleGrantsPolicy(): RuntimeRoleGrantsPolicy {
   return {
     rlsFreeTables: RLS_FREE_TABLES,
     forbiddenPrivileges: GLOBAL_TABLE_FORBIDDEN_PRIVILEGES,
-    retiredTablePrivileges: RETIRED_TENANT_TABLE_PRIVILEGES
+    retiredTablePrivileges: RETIRED_TENANT_TABLE_PRIVILEGES,
+    columnUpdateGrants: TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS
   };
 }
 
@@ -1414,6 +1457,8 @@ export async function checkRuntimeRoleGrants(
     policy?.forbiddenPrivileges ?? GLOBAL_TABLE_FORBIDDEN_PRIVILEGES;
   const retiredTablePrivileges =
     policy?.retiredTablePrivileges ?? RETIRED_TENANT_TABLE_PRIVILEGES;
+  const columnUpdateGrants =
+    policy?.columnUpdateGrants ?? TENANT_TABLE_APP_COLUMN_UPDATE_GRANTS;
 
   try {
     if (!process.env.DATABASE_URL) {
@@ -1463,6 +1508,33 @@ export async function checkRuntimeRoleGrants(
         evidence:
           "No awcms_% tables found in pg_class — has `bun run db:migrate` been run against this database?"
       };
+    }
+
+    // The columns `awcms_app` may UPDATE on the column-granted tables.
+    // `has_column_privilege` is true for a table-wide grant as well, so this is
+    // the effective set, not only the column-level ACL.
+    const updatableColumns = new Map<string, string[]>();
+    const columnGrantTables = Object.keys(columnUpdateGrants);
+
+    if (columnGrantTables.length > 0) {
+      const columnRows = (await sql`
+        SELECT c.relname, a.attname
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid
+          AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE c.relname = ANY(${sql.array(columnGrantTables, "text")})
+          AND c.relkind IN ('r', 'p') AND n.nspname = current_schema()
+          AND has_column_privilege(${LEAST_PRIVILEGE_APP_ROLE}, c.oid, a.attnum, 'UPDATE')
+        ORDER BY c.relname, a.attname
+      `) as { relname: string; attname: string }[];
+
+      for (const columnRow of columnRows) {
+        const list = updatableColumns.get(columnRow.relname) ?? [];
+
+        list.push(columnRow.attname);
+        updatableColumns.set(columnRow.relname, list);
+      }
     }
 
     const held = (row: RoleGrantRow): Record<string, boolean> => ({
@@ -1532,8 +1604,25 @@ export async function checkRuntimeRoleGrants(
         if (row.col_refs && !row.refs) excess.push("column-level REFERENCES");
         if (row.col_ins && !privileges.INSERT)
           excess.push("column-level INSERT");
-        if (row.col_upd && !privileges.UPDATE)
-          excess.push("column-level UPDATE");
+        const allowedColumns = columnUpdateGrants[row.relname];
+
+        if (allowedColumns === undefined) {
+          if (row.col_upd && !privileges.UPDATE)
+            excess.push("column-level UPDATE");
+        } else if (!privileges.UPDATE) {
+          const actual = updatableColumns.get(row.relname) ?? [];
+          const extra = actual.filter((c) => !allowedColumns.includes(c));
+          const absent = allowedColumns.filter((c) => !actual.includes(c));
+
+          if (extra.length > 0) {
+            excess.push(`UPDATE on column(s) ${extra.join(", ")}`);
+          }
+          if (absent.length > 0) {
+            underGranted.push(
+              `${row.relname} (missing column-level UPDATE on ${absent.join(", ")})`
+            );
+          }
+        }
 
         if (excess.length > 0) {
           overGranted.push(
@@ -2071,8 +2160,11 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // Issue #87 — `commerce:customer-auth:purge` (`sql/918`): expired OTPs and
   // expired/revoked sessions older than 7 days, SELECT + DELETE only, never
   // UPDATE (this job never rewrites a row, only removes ones already past
-  // their own useful life).
-  awcms_commerce_customer_otps: ["SELECT", "DELETE"],
+  // their own useful life). Since sql/1073 the SELECT is COLUMN-only on this
+  // table and on customer_sessions, document_deliveries,
+  // stored_value_accounts and webhook_endpoints below (WORKER_COLUMN_GRANTS):
+  // each of the five holds a credential hash no job reads.
+  awcms_commerce_customer_otps: ["DELETE"],
   // Issue #111 (contract #106 D8, `sql/927`) — the commerce inbox.
   // `commerce.conversations`/`commerce.messages` (`module.ts`'s
   // `dataLifecycle`) both declare `executionMode: "generic"`, same
@@ -2088,17 +2180,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // `executionMode: "generic"` reasoning `sql/928`'s own tail gives.
   awcms_commerce_campaigns: ["SELECT", "UPDATE", "DELETE"],
   awcms_commerce_campaign_recipients: ["SELECT", "INSERT", "DELETE"],
-  // Issue #108 (contract #106/ADR-0017 D5) — commerce:whatsapp:dispatch
-  // (SELECT/UPDATE, the claim/finalize lease) and commerce:whatsapp:purge
-  // (DELETE, terminal rows past retention) both run as awcms_worker,
-  // mirroring the email outbox's own split (sql/022/sql/127).
-  // INSERT added by `sql/1013` (Issue #403): the campaign dispatcher enqueues
-  // WhatsApp messages as the worker.
-  awcms_commerce_whatsapp_messages: ["SELECT", "INSERT", "UPDATE", "DELETE"],
-  // SELECT needed for the same ON CONFLICT arbiter read sql/127's header
-  // documents for awcms_email_delivery_attempts.
-  awcms_commerce_whatsapp_delivery_attempts: ["SELECT", "INSERT", "DELETE"],
-  awcms_commerce_customer_sessions: ["SELECT", "DELETE"],
+  awcms_commerce_customer_sessions: ["DELETE"],
   // Issue #430 (ADR-0048, sql/1058) — customer Web Push. The devices table is
   // table-level SELECT + DELETE (the tombstone purge) with a COLUMN-ONLY UPDATE
   // (see WORKER_COLUMN_GRANTS): the worker can never INSERT a device or rewrite
@@ -2149,7 +2231,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // flip, never actually matched by the generic engine's purge predicate in
   // practice (revocation is `commerce-entitlement-directory.ts`'s
   // `revokeEntitlementByAdmin`, never a deletion), but the descriptor still
-  // requires the grant to exist.
+  // requires the grant to exist. The paid-order consumer's INSERT is a COLUMN
+  // grant, pinned in WORKER_COLUMN_GRANTS.
   awcms_commerce_entitlements: ["SELECT", "DELETE"],
   // Issue #285 (`sql/940`/`sql/942`): the payment-allocation ledger's
   // `dataLifecycle` descriptor (`commerce/module.ts`, cursor `created_at`,
@@ -2159,7 +2242,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   awcms_commerce_payment_allocations: ["SELECT", "DELETE"],
   // Issue #295 (`sql/967`): the delivery-request table's generic hard_delete
   // descriptor, executed by the retention worker only.
-  awcms_commerce_document_deliveries: ["SELECT", "DELETE"],
+  awcms_commerce_document_deliveries: ["DELETE"],
   // Issue #284 (`sql/970`/`sql/973`): the six POS register tables'
   // `dataLifecycle` descriptors (`commerce/domain/register-lifecycle.ts`) are
   // `executionMode: "generic"` with `hard_delete`; the retention worker is the
@@ -2236,7 +2319,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // never set - the guard trigger forbids it) and the ledger only past the
   // ten-year ceiling.
   awcms_commerce_stored_value_programs: ["SELECT", "DELETE"],
-  awcms_commerce_stored_value_accounts: ["SELECT", "DELETE"],
+  awcms_commerce_stored_value_accounts: ["DELETE"],
   awcms_commerce_stored_value_ledger: ["SELECT", "DELETE"],
   // Issue #268 (`sql/939`): the protected-media link table's `dataLifecycle`
   // descriptor (`commerce/module.ts`) is `executionMode: "generic"` with a
@@ -2335,7 +2418,7 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   ],
   awcms_commerce_report_src_booking_legs: ["SELECT"],
   awcms_commerce_payment_events: ["SELECT", "DELETE"],
-  awcms_commerce_webhook_endpoints: ["SELECT", "DELETE"],
+  awcms_commerce_webhook_endpoints: ["DELETE"],
   // omes_control — the generic data_lifecycle purge engine (sql/154's
   // descriptors, all `mode: "hard_delete"`, `executionMode: "generic"`). No
   // scheduled job in this module writes any of these eight tables — the
@@ -2651,6 +2734,37 @@ export const WORKER_COLUMN_GRANTS: Record<
       "updated_at",
       "auth_secret",
       "auth_secret_ciphertext"
+    ]
+  },
+  // awcms-one (sql/1073): five commerce tables hold a credential hash, so the
+  // worker's SELECT names the columns a job reads and nothing else. The purges
+  // read the key, the tenant and their cursor; the push jobs join a session for
+  // its two end dates; the stored-value report joins an account for its kind.
+  awcms_commerce_customer_otps: {
+    SELECT: ["id", "tenant_id", "expires_at"]
+  },
+  awcms_commerce_customer_sessions: {
+    SELECT: ["id", "tenant_id", "expires_at", "revoked_at"]
+  },
+  awcms_commerce_document_deliveries: {
+    SELECT: ["id", "tenant_id", "created_at"]
+  },
+  awcms_commerce_stored_value_accounts: {
+    SELECT: ["id", "tenant_id", "kind", "deleted_at"]
+  },
+  awcms_commerce_webhook_endpoints: {
+    SELECT: ["id", "tenant_id", "revoked_at"]
+  },
+  // sql/1075 (Issue #683): the paid-order consumer adds an active entitlement.
+  // NOT writable: `granted_at` and `revoked_at`. There is no UPDATE either:
+  // revoking is an owner action, as awcms_app.
+  awcms_commerce_entitlements: {
+    INSERT: [
+      "tenant_id",
+      "owner_customer_id",
+      "product_id",
+      "source_order_id",
+      "status"
     ]
   },
   // sql/1058 (Issue #430, ADR-0048 section 3.5): the maintenance job and the
@@ -5797,7 +5911,15 @@ export const CREDENTIAL_COLUMNS: readonly string[] = [
   // WORKER_CREDENTIAL_COLUMN_EXCEPTIONS. It stays a credential for every OTHER
   // role (the setup role checks exceptions as ordinary credential columns).
   "awcms_channel_webhook_subscriptions.callback_token_hash",
-  "awcms_channel_oauth_states.state_hash"
+  "awcms_channel_oauth_states.state_hash",
+  // awcms-one commerce (sql/1073): a shopper's one-time code and bearer session,
+  // the private link of a delivered document, a gift-card or store-credit code
+  // (a bearer instrument), and the token of the payment webhook URL.
+  "awcms_commerce_customer_otps.code_hash",
+  "awcms_commerce_customer_sessions.token_hash",
+  "awcms_commerce_document_deliveries.link_token_hash",
+  "awcms_commerce_stored_value_accounts.code_hash",
+  "awcms_commerce_webhook_endpoints.token_hash"
 ];
 
 /**
@@ -5923,7 +6045,24 @@ export const NON_CREDENTIAL_LOOKALIKES: Readonly<Record<string, string>> = {
   "awcms_whatsapp_suppressions.recipient_hash":
     "keyed hash of a suppressed number; not a login secret",
   "awcms_whatsapp_service_windows.recipient_hash":
-    "keyed hash of the number that wrote to a Meta sender, for the 24-hour window (Issue #1143); not a login secret"
+    "keyed hash of the number that wrote to a Meta sender, for the 24-hour window (Issue #1143); not a login secret",
+  // awcms-one commerce.
+  "awcms_commerce_booking_refund_decisions.request_hash":
+    "keyed hash of the decision request that binds a replay to its first request (ADR-0145, sql/1043); not a login secret",
+  "awcms_commerce_booking_reschedules.request_hash":
+    "keyed hash of the reschedule request that binds a replay to its first request (ADR-0145, sql/1045); not a login secret",
+  "awcms_commerce_booking_reservation_links.request_hash":
+    "keyed hash of the reservation request that binds a replay to its first request (ADR-0145, sql/1035); not a login secret",
+  "awcms_commerce_catalog_import_batches.idempotency_key_hash":
+    "SHA-256 of the caller's Idempotency-Key, kept so a retry finds the batch it already created (sql/964); the key authorizes nothing",
+  "awcms_commerce_customer_sessions.client_ip_hash":
+    "hash of the client IP recorded at sign-in (sql/917), keyed with AUTH_IP_HASH_SECRET. A session of an earlier release can still hold an unkeyed one, whose address can be found by trying them all, so awcms_worker cannot read the column (sql/1073); not the session token (token_hash is a credential column)",
+  "awcms_commerce_document_deliveries.content_hash":
+    "SHA-256 over the message variables handed to the outbox, kept to show what was sent (sql/965); it is one-way and opens nothing (link_token_hash is the credential column)",
+  "awcms_commerce_documents.content_hash":
+    "SHA-256 over an issued document's canonical snapshot, kept as tamper evidence (sql/980); it unlocks nothing",
+  "awcms_commerce_quotation_versions.content_hash":
+    "SHA-256 over a quotation version's canonical content, kept as tamper evidence (sql/980); it unlocks nothing"
 };
 
 export type WorkerPurgePolicyRow = {

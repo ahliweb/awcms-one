@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  isKnownWhatsappTemplateKey,
   renderWhatsappTemplate,
   whatsappTemplateVariables,
   WHATSAPP_TEMPLATE_KEYS
@@ -15,11 +14,6 @@ describe("whatsapp-templates — registry (Issue #108)", () => {
       "commerce.campaign",
       "commerce.document"
     ]);
-  });
-
-  test("isKnownWhatsappTemplateKey rejects an unregistered key", () => {
-    expect(isKnownWhatsappTemplateKey("commerce.customer_otp")).toBe(true);
-    expect(isKnownWhatsappTemplateKey("commerce.not_a_key")).toBe(false);
   });
 
   test("customer_otp allowlists exactly code/expiresInMinutes/storeName", () => {

@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import node from "@astrojs/node";
+import locale from "./integrations/locale.mjs";
 import profil from "./integrations/profil.mjs";
 
 /**
@@ -26,12 +27,14 @@ export default defineConfig({
    * integration injects the routes of every page group that profile
    * composes from `src/profil/<group>/pages/**` and points
    * `src/pages/index.astro`'s `@profil/beranda` import at the profile's own
-   * home variant. It is the only integration, and it runs in
+   * home variant. It runs in
    * `astro:config:setup` — before Astro scans `src/pages/`, so an injected
    * route and a file-based one are resolved together and a collision
    * would fail the build rather than shadow a page silently.
    */
-  integrations: [profil()],
+  // `locale()` (issue #634, ADR-0064) points `@i18n/catalog` at the catalog
+  // of `SITE_LOCALE`.
+  integrations: [profil(), locale()],
 
   /**
    * Static output is the whole premise of this app (issue #5). The catalog

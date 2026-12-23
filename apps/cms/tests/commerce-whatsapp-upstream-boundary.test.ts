@@ -1,53 +1,43 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
 /**
- * ADR-0133 section 6, END CONDITION 1, made checkable before the end condition
- * itself (Issue #392): "every commerce caller - customer OTP, order-paid,
- * campaigns, and document delivery - enqueues through the upstream port,
- * verified by a downstream test that fails if a commerce file imports its own
- * WhatsApp table or provider".
+ * ADR-0133 section 6, END CONDITION 1 (Issue #392), complete since issue #394
+ * (ADR-0065): "every commerce caller - customer OTP, order-paid, campaigns, and
+ * document delivery - enqueues through the upstream port, verified by a
+ * downstream test that fails if a commerce file imports its own WhatsApp table
+ * or provider".
  *
- * While the `legacy` mode exists, commerce still owns a WhatsApp table, a
- * provider and a dispatcher, so the rule cannot yet be "no commerce file names
- * them". It is stated in the two halves that ARE true today, and the second half
- * shrinks to nothing when the legacy path is deleted:
+ * Commerce owns no WhatsApp queue, provider, dispatcher, purge or delivery mode
+ * any more, so the rule has no exception left: `LEGACY_TABLE_FILES` is empty and
+ * stays empty. What this file proves:
  *
- *   1. The files on the `upstream` path name no commerce WhatsApp table, provider,
- *      dispatcher, purge or legacy writer, and import nothing from outside the
- *      port, the `whatsapp_delivery` adapter/config/templates and commerce's own
- *      pure `domain/`.
- *   2. Only an explicit allowlist of legacy files names the legacy tables; every
- *      commerce CALLER reaches WhatsApp through `./whatsapp-enqueue` (the mode
- *      router) and nothing else, so none of them can bypass the router into the
- *      legacy queue, and no new file can start writing it.
+ *   1. No commerce source file names a legacy table, or imports or names a
+ *      legacy provider, dispatcher, purge, writer or router.
+ *   2. The files on the send path import nothing outside the port, the
+ *      `whatsapp_delivery` adapter and templates, and commerce's own pure
+ *      `domain/`.
+ *   3. Every sender calls that one path.
+ *   4. No commerce source file names the removed `whatsapp_mode` column, or,
+ *      except the preflight that reports them, a removed variable.
  */
-const COMMERCE = resolve(import.meta.dir, "../src/modules/commerce");
+const CMS_ROOT = resolve(import.meta.dir, "..");
+const COMMERCE = "src/modules/commerce";
 
-/** Every file on the upstream path: it may name only what the header above allows. */
-const UPSTREAM_PATH_FILES = [
+/** Every file on the send path: it may name only what the header above allows. */
+const SEND_PATH_FILES = [
   "application/whatsapp-upstream-enqueue.ts",
   "application/whatsapp-upstream-status.ts",
+  "application/whatsapp-channel-availability.ts",
   "domain/whatsapp-upstream-templates.ts"
 ];
 
-/** The files that legitimately name a legacy WhatsApp table; deleted with the legacy mode. */
-const LEGACY_TABLE_FILES = new Set([
-  "application/whatsapp-enqueue-legacy.ts",
-  "application/whatsapp-dispatch.ts",
-  "application/whatsapp-queue-purge.ts",
-  "application/whatsapp-message-directory.ts",
-  // The retention/subject-data descriptors of the two tables.
-  "module.ts",
-  // Issue #529 (ADR-0055): the shopper data-subject registry CLASSIFIES the two
-  // tables (as matched only by a phone value, so not erased by a customer id).
-  // Names only; it reads, writes and enqueues nothing.
-  "domain/customer-subject-data.ts"
-]);
+/** The commerce files that may name a legacy WhatsApp table: none (ADR-0065). */
+const LEGACY_TABLE_FILES = new Set<string>();
 
-/** Commerce files that SEND a WhatsApp message. Each must go through the router. */
+/** Commerce files that SEND a WhatsApp message. */
 const CALLERS = [
   "application/whatsapp-otp-channel-adapter.ts",
   "application/campaign-dispatch.ts",
@@ -55,20 +45,33 @@ const CALLERS = [
 ];
 
 const LEGACY_TABLE = /awcms_commerce_whatsapp_(messages|delivery_attempts)/;
+/** The modules of the removed path, by the last part of an import specifier. */
+const LEGACY_MODULE =
+  /(^|\/)(whatsapp-(dispatch|enqueue|enqueue-legacy|queue-purge|message-directory|mode|mode-flip|mode-http|provider|provider-resolver|config|cutover)|fonnte-provider|meta-whatsapp-provider|log-whatsapp-provider)$/;
+/** The names those modules exported, and the providers they called. */
+const LEGACY_NAME =
+  /\b(enqueueLegacyWhatsappMessage|enqueueWhatsappMessage|dispatchWhatsappQueue|createFonnteWhatsappProvider|createMetaWhatsappProvider|createLogWhatsappProvider|resolveWhatsappProvider|flipWhatsappMode|readWhatsappMode)\b|api\.fonnte\.com|graph\.facebook\.com/;
+/** The variables only the removed path read (ADR-0065 D7). */
+const REMOVED_VARIABLE =
+  /\bCOMMERCE_(WHATSAPP_(ENABLED|PROVIDER|SEND)|FONNTE|META_WA)/;
 const IMPORT_SPECIFIER =
-  /^\s*(?:import|export)\b[^"';]*?\bfrom\s+"([^"]+)"|^\s*import\s+"([^"]+)"/gm;
+  /^\s*(?:import|export)\b[^"';]*?\bfrom\s+"([^"]+)"|^\s*import\s+"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/gm;
 
-function read(relative: string): string {
-  return readFileSync(join(COMMERCE, relative), "utf8");
+function read(file: string): string {
+  return readFileSync(join(CMS_ROOT, file), "utf8");
+}
+
+function readCommerce(file: string): string {
+  return read(join(COMMERCE, file));
 }
 
 function specifiers(source: string): string[] {
   return [...source.matchAll(IMPORT_SPECIFIER)].map(
-    (match) => (match[1] ?? match[2])!
+    (match) => (match[1] ?? match[2] ?? match[3])!
   );
 }
 
-/** Lines that are not comments: a docblock may EXPLAIN what it refuses to import. */
+/** Lines that are not comments: a docblock may EXPLAIN what was removed. */
 function code(source: string): string {
   return source
     .split("\n")
@@ -76,47 +79,150 @@ function code(source: string): string {
     .join("\n");
 }
 
-function allCommerceFiles(): string[] {
-  const out: string[] = [];
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-
-      if (entry.isDirectory()) walk(path);
-      else if (path.endsWith(".ts")) out.push(path.slice(COMMERCE.length + 1));
-    }
-  };
-  walk(COMMERCE);
-
-  return out;
+/** Imports of commerce's own removed modules; `whatsapp-delivery`'s files of the same name are the port's. */
+function legacyImports(source: string): string[] {
+  return specifiers(source).filter(
+    (specifier) =>
+      !specifier.includes("whatsapp-delivery/") && LEGACY_MODULE.test(specifier)
+  );
 }
 
-describe("the upstream path never names commerce's own WhatsApp table or provider (ADR-0133 section 6)", () => {
-  test("the scanner finds the imports it is supposed to guard", () => {
-    // A regex that silently stopped matching would make everything below pass
-    // while checking nothing.
+function walk(dir: string, accept: (file: string) => boolean): string[] {
+  return readdirSync(join(CMS_ROOT, dir), { withFileTypes: true }).flatMap(
+    (entry) => {
+      const file = join(dir, entry.name);
+      if (entry.isDirectory()) return walk(file, accept);
+
+      return accept(file) ? [file] : [];
+    }
+  );
+}
+
+/** The module, its API routes, its admin screens and its scripts. */
+function allCommerceSources(): string[] {
+  return [
+    ...walk(COMMERCE, (file) => file.endsWith(".ts")),
+    ...walk("src/pages/api/v1/commerce", (file) => file.endsWith(".ts")),
+    ...walk("src/pages/admin", (file) => file.includes("admin/commerce")),
+    ...walk("scripts", (file) => /\/commerce-[^/]*\.ts$/.test(file))
+  ];
+}
+
+describe("no commerce source names a WhatsApp table, provider, dispatcher, purge or writer of its own (ADR-0133 section 6)", () => {
+  test("the scanner finds the files and the imports it is supposed to guard", () => {
+    // A regex or a walk that silently stopped matching would make everything
+    // below pass while checking nothing.
+    const sources = allCommerceSources();
+
+    for (const file of [
+      `${COMMERCE}/module.ts`,
+      "src/pages/api/v1/commerce/whatsapp/mode.ts",
+      "src/pages/admin/commerce-campaigns.astro",
+      "scripts/commerce-campaigns-dispatch.ts",
+      ...SEND_PATH_FILES.map((file) => join(COMMERCE, file))
+    ]) {
+      expect(sources).toContain(file);
+    }
     expect(
-      specifiers(read("application/whatsapp-upstream-enqueue.ts"))
+      specifiers(readCommerce("application/whatsapp-upstream-enqueue.ts"))
     ).toContain("../../whatsapp-delivery/application/whatsapp-enqueue");
-    expect(specifiers(read("module.ts"))).toContain(
+    expect(specifiers(readCommerce("module.ts"))).toContain(
       "./domain/whatsapp-upstream-templates"
     );
   });
 
-  for (const file of UPSTREAM_PATH_FILES) {
-    test(`${file} imports only the port, whatsapp_delivery and commerce's pure domain`, () => {
-      for (const specifier of specifiers(read(file))) {
+  test("the patterns still recognize what they refuse", () => {
+    expect(LEGACY_TABLE.test("FROM awcms_commerce_whatsapp_messages")).toBe(
+      true
+    );
+    expect(
+      LEGACY_TABLE.test("FROM awcms_commerce_whatsapp_delivery_attempts")
+    ).toBe(true);
+    expect(LEGACY_TABLE.test("FROM awcms_whatsapp_messages")).toBe(false);
+    expect(
+      legacyImports(
+        'import { x } from "./whatsapp-enqueue-legacy";\nimport { y } from "../infrastructure/fonnte-provider";\nimport { z } from "../../whatsapp-delivery/application/whatsapp-enqueue";'
+      )
+    ).toEqual([
+      "./whatsapp-enqueue-legacy",
+      "../infrastructure/fonnte-provider"
+    ]);
+  });
+
+  test("the allowlist of files naming a legacy table is empty, and no file names one", () => {
+    expect(LEGACY_TABLE_FILES.size).toBe(0);
+
+    const offenders = allCommerceSources().filter(
+      (file) =>
+        LEGACY_TABLE.test(code(read(file))) && !LEGACY_TABLE_FILES.has(file)
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
+  test("no file imports or names a legacy provider, dispatcher, purge, writer or router", () => {
+    const offenders = allCommerceSources().flatMap((file) => {
+      const source = read(file);
+      const found = [
+        ...legacyImports(source),
+        // The preflight asks `whatsapp_delivery`'s own resolver about its
+        // credentials, so that one name is the port module's there.
+        ...(file === "scripts/commerce-deploy-preflight.ts"
+          ? []
+          : (code(source).match(LEGACY_NAME) ?? []).slice(0, 1))
+      ];
+
+      return found.map((name) => ({ file, name }));
+    });
+
+    expect(offenders).toEqual([]);
+  });
+
+  test("only the preflight, which reports them, names a removed COMMERCE_* variable", () => {
+    expect(
+      allCommerceSources().filter((file) =>
+        REMOVED_VARIABLE.test(code(read(file)))
+      )
+    ).toEqual(["scripts/commerce-deploy-preflight.ts"]);
+  });
+
+  test("the preflight takes the provider resolver from whatsapp_delivery, not from commerce", () => {
+    expect(
+      specifiers(read("scripts/commerce-deploy-preflight.ts")).filter(
+        (specifier) => specifier.includes("whatsapp-provider-resolver")
+      )
+    ).toEqual([
+      "../src/modules/whatsapp-delivery/infrastructure/whatsapp-provider-resolver"
+    ]);
+  });
+});
+
+describe("the send path imports only the port, whatsapp_delivery and commerce's pure domain", () => {
+  for (const file of SEND_PATH_FILES) {
+    test(file, () => {
+      for (const specifier of specifiers(readCommerce(file))) {
         const allowed =
           specifier.startsWith("node:") ||
           specifier === "../../_shared/ports/whatsapp-delivery-port" ||
           // The descriptor field's type (ADR-0164), `import type` only.
           specifier === "../../_shared/module-contract" ||
-          // The in-process adapter, the config and the template registry.
-          /^\.\.\/\.\.\/whatsapp-delivery\/(application\/whatsapp-enqueue|domain\/whatsapp-templates)$/.test(
+          // Whether the tenant has the whatsapp_delivery module enabled.
+          (file === "application/whatsapp-channel-availability.ts" &&
+            specifier === "../../identity-access/application/auth-context") ||
+          // Whether the tenant's own default number is configured: read with
+          // whatsapp_delivery's own reader and rule, not through a port method.
+          (file === "application/whatsapp-channel-availability.ts" &&
+            [
+              "../../whatsapp-delivery/application/whatsapp-sender-directory",
+              "../../whatsapp-delivery/domain/whatsapp-sender"
+            ].includes(specifier)) ||
+          // The in-process adapter, the config parsers and the template registry.
+          /^\.\.\/\.\.\/whatsapp-delivery\/(application\/whatsapp-enqueue|domain\/whatsapp-(templates|config|recipient))$/.test(
             specifier
           ) ||
-          // Commerce's own pure files: types, the template wording, the mode.
-          /^(\.\/|\.\.\/domain\/)(document-delivery|whatsapp-enqueue-types|whatsapp-templates|whatsapp-mode|whatsapp-upstream-templates)$/.test(
+          // Commerce's own pure files: types, the template wording and the one
+          // check for a production deployment.
+          /^(\.\/|\.\.\/domain\/)(deployment-environment|document-delivery|whatsapp-enqueue-types|whatsapp-templates|whatsapp-upstream-templates)$/.test(
             specifier
           );
 
@@ -127,109 +233,69 @@ describe("the upstream path never names commerce's own WhatsApp table or provide
         });
       }
     });
+  }
+});
 
-    test(`${file} names no legacy table, provider, dispatcher, purge or writer`, () => {
-      const body = code(read(file));
-
-      expect(body).not.toMatch(LEGACY_TABLE);
-      expect(body).not.toMatch(
-        /whatsapp-(dispatch|queue-purge|enqueue-legacy|message-directory|provider|config)|fonnte|meta-whatsapp|enqueueLegacyWhatsappMessage|dispatchWhatsappQueue/
+describe("every commerce WhatsApp sender calls the one path (ADR-0065 D3)", () => {
+  for (const file of CALLERS) {
+    test(`${file} enqueues through ./whatsapp-upstream-enqueue`, () => {
+      expect(specifiers(readCommerce(file))).toContain(
+        "./whatsapp-upstream-enqueue"
+      );
+      expect(code(readCommerce(file))).toContain(
+        "enqueueUpstreamWhatsappMessage("
       );
     });
   }
 
-  test("the mode reader is on the path too and reads only the settings row", () => {
-    const body = code(read("application/whatsapp-mode.ts"));
+  test("and nothing else does: a new sender is added to the list on purpose", () => {
+    const senders = walk(COMMERCE, (file) => file.endsWith(".ts"))
+      .filter((file) =>
+        specifiers(read(file)).some((specifier) =>
+          /(^|\/)whatsapp-upstream-enqueue$/.test(specifier)
+        )
+      )
+      .map((file) => relative(COMMERCE, file))
+      .sort();
 
-    expect(body).not.toMatch(LEGACY_TABLE);
-    expect(body).toContain("awcms_commerce_store_settings");
-    expect(specifiers(read("application/whatsapp-mode.ts"))).toEqual([
-      "../domain/whatsapp-mode"
+    expect(senders).toEqual([...CALLERS].sort());
+  });
+});
+
+describe("the per-tenant delivery mode is gone (ADR-0065 D2)", () => {
+  // The two permission keys outlive the column by one minor release, so the
+  // `410` alias keeps its guard; #676 deletes them and this entry.
+  const PERMISSION_KEYS = `${COMMERCE}/domain/commerce-permissions.ts`;
+
+  test("no commerce source file names the whatsapp_mode column", () => {
+    const hits = allCommerceSources().flatMap((file) =>
+      code(read(file))
+        .split("\n")
+        .filter((line) => /whatsapp_mode/.test(line))
+        .map((line) => `${file}: ${line.trim()}`)
+    );
+
+    expect(hits).toEqual([
+      `${PERMISSION_KEYS}: export const COMMERCE_WHATSAPP_MODE_ACTIVITY_CODE = "whatsapp_mode";`,
+      `${PERMISSION_KEYS}: read: "commerce.whatsapp_mode.read",`,
+      `${PERMISSION_KEYS}: manage: "commerce.whatsapp_mode.manage"`
     ]);
   });
-});
 
-describe("every commerce WhatsApp caller goes through the mode router (ADR-0133 section 6, end condition 1)", () => {
-  for (const file of CALLERS) {
-    test(`${file} reaches WhatsApp only through ./whatsapp-enqueue`, () => {
-      const imported = specifiers(read(file));
-
-      expect(imported).toContain("./whatsapp-enqueue");
-      expect(
-        imported.filter((specifier) =>
-          /whatsapp-(dispatch|queue-purge|enqueue-legacy|provider)|fonnte|meta-whatsapp/.test(
-            specifier
-          )
-        )
-      ).toEqual([]);
-      expect(code(read(file))).not.toMatch(LEGACY_TABLE);
-    });
-  }
-
-  test("only the allowlisted legacy files name a legacy WhatsApp table, so no new file can start writing the legacy queue", () => {
-    const offenders = allCommerceFiles().filter(
-      (file) =>
-        LEGACY_TABLE.test(code(read(file))) && !LEGACY_TABLE_FILES.has(file)
-    );
-
-    expect(offenders).toEqual([]);
-    // The allowlist is not stale either: each entry still names a table.
-    for (const file of LEGACY_TABLE_FILES) {
-      expect({ file, names: LEGACY_TABLE.test(code(read(file))) }).toEqual({
+  test("the removed files stay removed", () => {
+    for (const file of [
+      `${COMMERCE}/application/whatsapp-enqueue.ts`,
+      `${COMMERCE}/application/whatsapp-mode.ts`,
+      `${COMMERCE}/application/whatsapp-mode-flip.ts`,
+      `${COMMERCE}/infrastructure/fonnte-provider.ts`,
+      `${COMMERCE}/infrastructure/meta-whatsapp-provider.ts`,
+      "scripts/commerce-whatsapp-dispatch.ts",
+      "src/pages/admin/commerce-whatsapp.astro"
+    ]) {
+      expect({ file, exists: existsSync(join(CMS_ROOT, file)) }).toEqual({
         file,
-        names: true
+        exists: false
       });
-    }
-  });
-
-  test("the legacy writer is imported by the router and by nothing else", () => {
-    const importers = allCommerceFiles().filter((file) =>
-      specifiers(read(file)).some((specifier) =>
-        specifier.endsWith("whatsapp-enqueue-legacy")
-      )
-    );
-
-    expect(importers).toEqual(["application/whatsapp-enqueue.ts"]);
-  });
-});
-
-describe("the mode has exactly one writer (Issue #393)", () => {
-  // A statement that SETs the mode column, or INSERTs the settings row with it.
-  const MODE_WRITE =
-    /\bSET\s+whatsapp_mode\b|\bwhatsapp_mode_changed_at\s*=|INSERT INTO awcms_commerce_store_settings[^`;]*\bwhatsapp_mode\b/;
-
-  test("only the guarded flip writes whatsapp_mode, so nothing can move a tenant between queues around its drain check", () => {
-    const writers = allCommerceFiles().filter((file) =>
-      MODE_WRITE.test(code(read(file)))
-    );
-
-    expect(writers).toEqual(["application/whatsapp-mode-flip.ts"]);
-  });
-
-  test("the writer takes the exclusive mode lock and does not name the legacy table (it counts through the directory)", () => {
-    const body = code(read("application/whatsapp-mode-flip.ts"));
-
-    expect(body).toContain("lockWhatsappModeExclusive(tx, tenantId)");
-    expect(body).not.toMatch(LEGACY_TABLE);
-    expect(body).not.toContain("awcms_whatsapp_messages");
-    expect(specifiers(read("application/whatsapp-mode-flip.ts"))).toContain(
-      "../../whatsapp-delivery/application/whatsapp-diagnostics"
-    );
-  });
-
-  test("no script or route writes the mode itself: both call flipWhatsappMode", () => {
-    const route = readFileSync(
-      resolve(import.meta.dir, "../src/pages/api/v1/commerce/whatsapp/mode.ts"),
-      "utf8"
-    );
-    const cli = readFileSync(
-      resolve(import.meta.dir, "../scripts/commerce-whatsapp-cutover.ts"),
-      "utf8"
-    );
-
-    for (const source of [route, cli]) {
-      expect(code(source)).toContain("flipWhatsappMode(");
-      expect(code(source)).not.toMatch(MODE_WRITE);
     }
   });
 });

@@ -4,6 +4,8 @@
 
 **Amended by [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) (1 December 2026):** the v0.22.0 date in D1, in the last paragraph of D4 and in the Consequences below was missed (issue #394 not started, no derived product attested, and this ADR itself first ships in v0.22.0). ADR-0061 moves the removal release to no later than v0.24.0, with the aliases and the table-dropping migration gone by v0.25.0, as D6 requires. D2 to D7 stay in force; the text below is kept as decided.
 
+**Amended by [ADR-0065](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) (22 December 2026).** The removal these rules prepare is built for v0.24.0. ADR-0065 D8 sets the forms the evidence of D4 takes, including for a deployment that never used the legacy path, and D5 adds that the three API operations are deleted in v0.25.0. The command `commerce:whatsapp:cutover` named below exists only up to v0.23.x.
+
 - **Status:** Accepted
 - **Date:** 11 November 2026
 - **Decision maker:** ahliweb

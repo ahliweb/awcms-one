@@ -347,26 +347,40 @@ const canManage = screen.state === "allowed" && screen.data.canManage;
                             role="alert"
                             hidden
                           />
-                          <label>{t("Label")}</label>
+                          <label for={`attribute-${definition.id}-label`}>
+                            {t("Label")}
+                          </label>
                           <input
+                            id={`attribute-${definition.id}-label`}
                             name="label"
                             type="text"
                             value={definition.label}
                           />
-                          <label>{t("Label (English)")}</label>
+                          <label for={`attribute-${definition.id}-labelEn`}>
+                            {t("Label (English)")}
+                          </label>
                           <input
+                            id={`attribute-${definition.id}-labelEn`}
                             name="labelEn"
                             type="text"
                             value={definition.labels.en ?? ""}
                           />
-                          <label>{t("Label (Indonesian)")}</label>
+                          <label for={`attribute-${definition.id}-labelId`}>
+                            {t("Label (Indonesian)")}
+                          </label>
                           <input
+                            id={`attribute-${definition.id}-labelId`}
                             name="labelId"
                             type="text"
                             value={definition.labels.id ?? ""}
                           />
-                          <label>{t("Applies to")}</label>
-                          <select name="appliesTo">
+                          <label for={`attribute-${definition.id}-appliesTo`}>
+                            {t("Applies to")}
+                          </label>
+                          <select
+                            id={`attribute-${definition.id}-appliesTo`}
+                            name="appliesTo"
+                          >
                             {ATTRIBUTE_APPLIES_TO.map((target) => (
                               <option
                                 value={target}
@@ -428,8 +442,11 @@ const canManage = screen.state === "allowed" && screen.data.canManage;
                             />{" "}
                             {t("Visible on the storefront API")}
                           </label>
-                          <label>{t("Sort order")}</label>
+                          <label for={`attribute-${definition.id}-sortOrder`}>
+                            {t("Sort order")}
+                          </label>
                           <input
+                            id={`attribute-${definition.id}-sortOrder`}
                             name="sortOrder"
                             type="number"
                             min="0"

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](bun-omnichannel-delivery-realtime.md)
 
-<!-- i18n-source-hash: sha256:01b92504bd57c4c17e0a0ec690d727619a09d3815673772bc515429d0e5293db -->
+<!-- i18n-source-hash: sha256:01deec4cf7a4af71c380ec7e66e66096a7d0101e2a958e317b0ad8177f326f66 -->
 
 # Standar CRM AWCMS-One untuk dispatcher dan real-time Bun-only (usulan)
 
@@ -17,7 +17,7 @@ AWCMS-One adalah Bun monorepo dengan pin **`bun@1.4.5`** di `package.json`. `app
 | Domain | Kondisi main saat ini | Standar target Bun |
 | --- | --- | --- |
 | Email/Mailketing generik | Upstream `email` mempunyai `bun run email:dispatch` dan adapter Mailketing v1 | Multi-akun/v2 CRM #461 dan upstream #1158–#1162 menggunakan antrean email dan API provider yang ada, tanpa mailer kedua |
-| WhatsApp | Bun `whatsapp:dispatch` Meta/Fonnte/log; commerce masih memiliki migrasi mode legacy/upstream | StarSender multi-device / Meta multi-WABA #458/#1141–#1143 memakai **satu antrean WhatsApp Bun** sesudah cutover aman, default per tenant/brand; bukan lewat WebSocket |
+| WhatsApp | Bun `whatsapp:dispatch` Meta/Fonnte/log; commerce mengirim lewat antrean itu dan tidak punya antrean sendiri sejak v0.24.0 | StarSender multi-device / Meta multi-WABA #458/#1141–#1143 memakai **satu antrean WhatsApp Bun**, default per tenant/brand; bukan lewat WebSocket |
 | Web Push | Worker Bun `push:dispatch`; langganan perangkat pelanggan (#430) dan worker fan-out transaksional `commerce:customer-push:dispatch` (#432) sudah ada, push pemasaran dicadangkan dan belum dibangun | Worker push Bun dan service worker browser; bukan Node FCM/push |
 | Telegram | `telegram_delivery` khusus staf | Multi-bot pelanggan #460/#1155–#1157 menggunakan kemampuan Bun yang diadmit terpisah; tidak memakai queue staf |
 | Kampanye sosial | Registry/publikasi sosial masih direncanakan; segmen/kampanye commerce sudah tersedia | Worker Bun yang menghormati izin API, consent dan akun target |

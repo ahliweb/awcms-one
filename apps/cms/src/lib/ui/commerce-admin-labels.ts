@@ -5,14 +5,14 @@
  * screen by screen. A full sweep of every `apps/cms/src/pages/admin/
  * commerce*.astro` file plus `commerce-orders/[id].astro` (every `<option>`
  * text, table cell, status/tone badge, detail field, and filter-tab label
- * that shows an enum value) found the same defect repeated across sixteen
+ * that shows an enum value) found the same defect repeated across fifteen
  * screens: `commerce-inbox.astro` (conversation status), `commerce-
  * dashboard.astro` (order status), `commerce-affiliates.astro` (affiliate
  * and commission status), `commerce-reports.astro` (projection freshness
  * and rebuild-run status), `commerce-orders.astro` + `commerce-orders/
  * [id].astro` (order status, channel, payment status, gateway session
  * status/provider, payment-event provider/outcome), `commerce.astro`
- * (product status and type), `commerce-whatsapp.astro` (message status),
+ * (product status and type),
  * `commerce-pos.astro` (order status), `commerce-reviews.astro` (review
  * status), `commerce-campaigns.astro` (campaign status and channel),
  * `commerce-vouchers.astro` (voucher type and status), `commerce-flash-
@@ -149,7 +149,6 @@ import type {
 import type { PopupFrequency } from "../../modules/commerce/domain/popup-validation";
 import type { PaymentGatewayStatus } from "../../modules/commerce/domain/payment-gateway-provider";
 import type { ReviewStatus } from "../../modules/commerce/application/review-directory";
-import type { WhatsappMessageStatus } from "../../modules/commerce/application/whatsapp-message-directory";
 import type {
   AdminAffiliateRecord,
   AdminAffiliateCommissionRecord
@@ -396,13 +395,6 @@ export function createCommerceLabels(t: Translator["t"]) {
     open: t("Open"),
     closed: t("Closed")
   } satisfies Record<ConversationStatus, string>;
-
-  const whatsappMessageStatus = {
-    queued: t("Queued"),
-    sending: t("Sending"),
-    sent: t("Sent"),
-    failed: t("Failed")
-  } satisfies Record<WhatsappMessageStatus, string>;
 
   const reportRunStatus = {
     running: t("Running"),
@@ -689,7 +681,6 @@ export function createCommerceLabels(t: Translator["t"]) {
     affiliateStatus,
     commissionStatus,
     conversationStatus,
-    whatsappMessageStatus,
     reportRunStatus,
     reportFreshnessStatus,
     voucherStatus,

@@ -39,7 +39,7 @@ Every page belongs to exactly one build-profile group — `shared`, `toko`, or `
 3. If the page renders an image whose origin isn't already `'self'`, or otherwise needs a new external origin, check [`docs/arsitektur.md`](../../../docs/arsitektur.md)'s CSP section — `img-src` is *derived*, not configured; a new image field usually needs no CSP change at all, because `csp-asal-media.ts` collects origins from content automatically.
 4. If the page should appear in the sitemap, register a source: `registerSitemapSource(name, asyncFn)` in `apps/storefront/src/lib/sitemap-sources.ts` or `sitemap-katalog.ts`.
 5. If the page is transactional/personal (an account page, a search results page, anything that should not be indexed), add `<meta slot="head" name="robots" content="noindex, follow" />` through `BaseLayout`'s `head` slot, and add it to `robots.txt.ts`'s `Disallow` list.
-6. Every user-facing string is Indonesian, unconditionally — no i18n framework in this app (see [`docs/ui-ux.md`](../../../docs/ui-ux.md)).
+6. A user-facing string lives in the catalogue (`apps/storefront/src/i18n/`), and its `id` form is the default; a surface that has not moved yet keeps inline Indonesian (see [`docs/ui-ux.md`](../../../docs/ui-ux.md)).
 7. Keep the landmark/skip-link contract: `BaseLayout` renders no `<h1>` — your page owns exactly one. Every interactive element is a real, focusable HTML element — never a `<div>` with a click handler.
 
 ## Adding a runtime (browser-calls-`apps/cms`) page or script

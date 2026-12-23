@@ -230,6 +230,7 @@ const errorMessages = JSON.stringify({
                   {canUpdate ? (
                     <select
                       class="customer-level-input"
+                      aria-label={`${t("Level")}: ${customer.name}`}
                       data-customer-level={customer.id}
                     >
                       {[1, 2, 3, 4].map((level) => (
@@ -252,6 +253,7 @@ const errorMessages = JSON.stringify({
                   {canUpdate ? (
                     <select
                       class="customer-status-input"
+                      aria-label={`${t("Status")}: ${customer.name}`}
                       data-customer-status={customer.id}
                     >
                       <option

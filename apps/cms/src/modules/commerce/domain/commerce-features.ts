@@ -53,7 +53,8 @@ export type CommerceFeatureKey =
   | "loyaltySegments"
   | "campaignSegmentAudience"
   | "booking"
-  | "customerPush";
+  | "customerPush"
+  | "waSignIn";
 
 export type CommerceFeatures = Readonly<Record<CommerceFeatureKey, boolean>>;
 
@@ -159,7 +160,16 @@ export const DEFAULT_COMMERCE_FEATURES: CommerceFeatures = {
   // matrix, device UAT). With it OFF every customer push route answers the
   // neutral 404, the consumers skip and the dispatcher claims nothing. Needs
   // PUSH_ENABLED=true, a VAPID key pair and the auth-secret key ring too.
-  customerPush: false
+  customerPush: false,
+  // Issue #394 (ADR-0065) - OFF. It turns a phone number on a customer account
+  // into a way to sign in, and that number was typed at registration and never
+  // verified (ADR-0016 D6): whoever holds it could sign in. Each code also costs
+  // a message. So `whatsapp_delivery` being on for another module is not enough:
+  // the tenant chooses it. `sql/1072` turned it on for the tenants that had
+  // chosen the upstream channel before this switch existed.
+  // "wa", because the settings route refuses a key that contains "whatsapp" (or
+  // "phone", "email", "token", ...), and with it the whole Features section.
+  waSignIn: false
 };
 
 const FEATURE_KEYS: readonly CommerceFeatureKey[] = [
@@ -182,7 +192,8 @@ const FEATURE_KEYS: readonly CommerceFeatureKey[] = [
   "loyaltySegments",
   "campaignSegmentAudience",
   "booking",
-  "customerPush"
+  "customerPush",
+  "waSignIn"
 ];
 
 function isBoolean(value: unknown): value is boolean {

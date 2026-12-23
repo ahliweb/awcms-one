@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](omnichannel-crm-ui-ux.md)
 
-<!-- i18n-source-hash: sha256:b32c660a5747d861b18da2fcc9690e4d09f8c90587dadc5b4ed15d44e3604347 -->
+<!-- i18n-source-hash: sha256:2111cf4c33c7b911c94b228063c0b669dbf5843e9f93bb11789ef4fe8f0877d1 -->
 
 # AWCMS-One Omnichannel CRM — Spesifikasi UI/UX lengkap v1.0
 
@@ -8,7 +8,7 @@
 
 ## 1. Keputusan dan bukti implementasi
 
-- **Sudah berjalan di commerce:** Astro /admin/commerce-customers, /admin/commerce-segments, /admin/commerce-campaigns, /admin/commerce-inbox, /admin/commerce-whatsapp, /admin/commerce-reports, /admin/commerce-settings, order, booking dan POS. Feature flag/izin tetap berlaku. Inbox commerce tidak identik dengan inbox lintas sosial.
+- **Sudah berjalan di commerce:** Astro /admin/commerce-customers, /admin/commerce-segments, /admin/commerce-campaigns, /admin/commerce-inbox, /admin/commerce-reports, /admin/commerce-settings, order, booking dan POS. Feature flag/izin tetap berlaku. Inbox commerce tidak identik dengan inbox lintas sosial.
 - **Sudah berjalan di upstream AWCMS:** modul email, template, newsletter, suppression, WhatsApp generik, Web Push, Telegram notifikasi staf dan halaman /admin/omes/* sesuai kontrak yang ada. Port social publishing belum menjamin adapter akun provider nyata.
 - **Direncanakan:** lead/pipeline [AWCMS #1163/#1166](https://github.com/ahliweb/awcms/issues/1166), unified inbox/SLA [#1144/#1164](https://github.com/ahliweb/awcms/issues/1164), follow-up [#1165](https://github.com/ahliweb/awcms/issues/1165), multi-akun/sosial [#1139–#1152](https://github.com/ahliweb/awcms/issues/1139), CRM campaign [One #458](https://github.com/ahliweb/awcms-one/issues/458), AI Hermes [#459](https://github.com/ahliweb/awcms-one/issues/459), Telegram [#460](https://github.com/ahliweb/awcms-one/issues/460), Mailketing [#461](https://github.com/ahliweb/awcms-one/issues/461), mapping lead/customer [#463](https://github.com/ahliweb/awcms-one/issues/463), laporan [#464](https://github.com/ahliweb/awcms-one/issues/464).
 - **Versi faktual (24 Oktober):** root AWCMS/AWCMS-One Bun **1.4.3**, Astro Bun **1.4.2**; stabil terbaru terverifikasi **1.4.4** (22 Oktober). Sejak PR #457 (25 Oktober), pin root AWCMS-One dan `packageManager` `apps/cms` adalah **Bun 1.4.4**. Mailketing adapter masih memakai **v1**; target **REST v2.0.2** (23 Oktober). Issue AWCMS #1159 migrasi, #1172 Bun, One #470, Astro #125. Layar v2 harus bertanda belum aktif sampai backend teruji.
@@ -38,7 +38,7 @@ Header berisi tenant/brand berizin, breadcrumb, search, status sinkron, notifika
 | UX-02 | Segmen commerce | Sudah ada, feature-gated | #360/#362 |
 | UX-03 | Kampanye commerce | Sudah ada, feature-gated | #114 |
 | UX-04 | Inbox commerce | Sudah ada, terbatas | #111 |
-| UX-05 | WhatsApp commerce | Sudah ada, legacy/upstream | ADR-0047/#449 |
+| UX-05 | Layar pengiriman WhatsApp yang ada /admin/whatsapp (upstream) | Sudah ada | ADR-0047, ADR-0065, issue #394 |
 | UX-06 | Laporan/dashboard/booking/POS | Sudah ada | docs/cms.md |
 | UX-07 | Admin email/suppression/newsletter/WhatsApp upstream | Sudah ada sesuai izin | AWCMS |
 | UX-08 | OMES Admin /admin/omes/* | Sudah ada sesuai izin | OMES #200/#201 |

@@ -86,7 +86,7 @@ tags:
   - name: Commerce Customer Push
     description: "Issue #430 (ADR-0048). Customer Web Push device enrolment for storefront shoppers: the shopper's own browser push subscription (register, list, revoke one or all), the consent per purpose, and an aggregate-only staff diagnostics read. Bearer only (`customerBearer`, a `cs_` session token; never a cookie or a staff credential), behind the per-tenant `customerPush` feature (default OFF = a neutral 404). The endpoint is personal data and a bearer-grade capability: stored only as an AES-256-GCM envelope under the auth-secret key ring with a customer-specific AAD purpose, returned only masked, destroyed on revoke/logout/block. A host outside the browser push-service allowlist is refused; a shared storefront/CMS origin is unsupported in v1. Notifications carry generic text and a fixed storefront path only; `sent` means the push service accepted the request, never delivered or read. Staff diagnostics are gated on `commerce.customer_push.read`."
   - name: Commerce WhatsApp
-    description: 'Issue #108 (contract #106/ADR-0017 D5). Read-only owner diagnostics over the WhatsApp outbox (`awcms_commerce_whatsapp_messages`) — a message''s masked phone, template key, delivery status and attempt count, never the raw phone/rendered body/OTP code. Gated on `commerce.whatsapp.read`. WhatsApp itself is the third `CustomerOtpChannel` (Fonnte/Meta Cloud API adapters, `log` for dev/CI) and a second login identifier: `POST .../account/otp/request` accepts `via: "whatsapp"` (login only, phone required) and `.../otp/verify` accepts `phone` as an alternative to `email`.'
+    description: 'Issue #108, reduced by issue #394 (ADR-0065). Commerce has no WhatsApp outbox of its own: every message goes through the `whatsapp_delivery` module, whose operations are under `/api/v1/whatsapp/*`. The operations of this tag are deprecated aliases that answer `308` or `410` for one minor release and are deleted in v0.25.0. WhatsApp stays a login channel of the shopper account: `POST .../account/otp/request` accepts `via: "whatsapp"` (login only, phone required) and `.../otp/verify` accepts `phone` as an alternative to `email`.'
   - name: OMES Control Center
     description: Owner/operator API for OMES projections and safe operations (omes_control module, ADR-0122, Issue ahliweb/omes#198) — tenant-scoped fleet overview, server registration/decommission, enrollment-challenge issuance/revocation, desired-vs-observed deployment views, allowlisted safe-operation submission (with destructive operations routed through the canonical workflow-approval engine), worker job listing/cancel/retry-approval, health/backup/audit projections. AWCMS only ever records intent against OMES-owned capability evidence stored server-side — it never executes arbitrary shell/SSH, reads host files directly, or reads Hermes private state. Host/deployment execution is exclusively OMES's own pull worker (ahliweb/omes#199, out of scope here).
   - name: Inventory
@@ -15213,7 +15213,7 @@ paths:
         "404": &a4
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "`CHANNEL_UNAVAILABLE` (the channel is not enabled on this deployment), `RECIPIENT_UNAVAILABLE` (the source names no usable recipient for the channel), `RECIPIENT_SUPPRESSED` or `TEMPLATE_UNAVAILABLE` (`details` is the recorded, not-enqueued delivery), `SOURCE_NOT_DELIVERABLE` (a cancelled quotation), `DOCUMENT_INTEGRITY_FAILURE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`."
+          description: "`CHANNEL_UNAVAILABLE` (the channel is not available for this tenant), `RECIPIENT_UNAVAILABLE` (the source names no usable recipient for the channel), `RECIPIENT_SUPPRESSED` or `TEMPLATE_UNAVAILABLE` (`details` is the recorded, not-enqueued delivery), `SOURCE_NOT_DELIVERABLE` (a cancelled quotation), `DOCUMENT_INTEGRITY_FAILURE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`."
           content: *a1
         "429":
           headers:
@@ -24588,7 +24588,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
-          description: 'CHANNEL_UNAVAILABLE — `via: "whatsapp"` and the tenant has no WhatsApp channel configured/enabled (Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself.'
+          description: 'CHANNEL_UNAVAILABLE — `via: "whatsapp"` and WhatsApp sign-in is not available for the tenant: the channel is not available, or the tenant''s `waSignIn` feature is off (`whatsappOtpEnabled` of the public store settings is false; Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself.'
           content:
             application/json:
               schema:
@@ -24929,7 +24929,7 @@ paths:
       tags:
         - Commerce Customer Push
       summary: "Issue #430 (ADR-0048 sections 2.3, 6.1). Set consent per purpose. Only the named purposes change; every change is audited."
-      description: Turning a purpose ON needs the current consent wording version (`capability.consentTextVersion`) and is recorded with it; turning one OFF never needs it (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
+      description: Turning a purpose ON needs the current consent wording version of the stated language (`textLocale`, `id` when omitted; see `capability.consentTextVersions`) and is recorded with both; the same purpose under another language or version is a new grant. Turning one OFF never needs a version (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
       security:
         - customerBearer: []
       requestBody:
@@ -24986,7 +24986,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "422":
-          description: VALIDATION_ERROR (a missing or stale `textVersion`, an unknown purpose, `marketing`).
+          description: VALIDATION_ERROR (a missing or stale `textVersion`, an unsupported `textLocale`, an unknown purpose, `marketing`).
           content:
             application/json:
               schema:
@@ -27124,50 +27124,22 @@ paths:
   /api/v1/commerce/whatsapp/messages:
     get:
       operationId: listCommerceWhatsappMessages
+      deprecated: true
       tags:
         - Commerce WhatsApp
-      summary: "Issue #108 (contract #106/ADR-0017 D5). Read-only WhatsApp outbox diagnostics, keyset-paginated. Gated on `commerce.whatsapp.read`."
-      description: Masked phone only (`toPhoneMasked`) — never the raw `to_phone`.
-      parameters:
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum:
-              - queued
-              - sending
-              - sent
-              - failed
-        - name: cursor
-          in: query
-          required: false
-          schema:
-            type: string
+      summary: "Issue #394 (ADR-0065 D5). Moved: redirects to `GET /api/v1/whatsapp/diagnostics`. Deleted in v0.25.0. Gated on `commerce.whatsapp.read`."
+      description: Commerce no longer has a WhatsApp outbox of its own; every message is in the `whatsapp_delivery` queue. The answer has no body and the query string is not forwarded. The successor has its own filters, no cursor, and its own permission (`whatsapp_delivery.messages.read`), so a caller that holds only `commerce.whatsapp.read` is refused there.
       responses:
-        "200":
-          description: One page of WhatsApp outbox messages.
-          content:
-            application/json:
+        "308":
+          description: Moved to the WhatsApp diagnostics of the one queue.
+          headers:
+            Location:
+              description: Always `/api/v1/whatsapp/diagnostics`.
+              required: true
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    enum:
-                      - true
-                  data:
-                    type: object
-                    properties:
-                      messages:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/CommerceWhatsappMessage"
-                      nextCursor:
-                        type: string
-                        nullable: true
-        "400":
-          $ref: "#/components/responses/BadRequest"
+                type: string
+                enum:
+                  - /api/v1/whatsapp/diagnostics
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -27175,68 +27147,36 @@ paths:
   /api/v1/commerce/whatsapp/mode:
     get:
       operationId: getCommerceWhatsappMode
+      deprecated: true
       tags:
         - Commerce WhatsApp
-      summary: "Issue #393 (ADR-0047 Cutover). Which queue the tenant's NEW WhatsApp messages go to, and the drain state of both queues. Gated on `commerce.whatsapp_mode.read`."
-      description: "`mode` is `legacy` (commerce's own outbox, drained by `commerce:whatsapp:dispatch`) or `upstream` (the `whatsapp_delivery` queue, drained by `whatsapp:dispatch`). `queues` counts each queue's rows per status and how many are still work; `channel` is what THIS process knows about whether each channel would be serviced; `flip` is what a flip to the other mode would be refused for right now (warnings are assumed acknowledged, so only blockers decide `allowed`). Reads a snapshot and takes no lock: a flip re-reads everything under the exclusive mode lock. `channel` is read from the environment of this web server process, not of the WhatsApp dispatchers (`channelEnvironmentNotice`)."
+      summary: "Issue #394 (ADR-0065 D5). Removed: always `410`. Deleted in v0.25.0. Gated on `commerce.whatsapp_mode.read`."
+      description: "The per-tenant WhatsApp delivery mode no longer exists: every message is sent through the `whatsapp_delivery` queue."
       responses:
-        "200":
-          description: The mode and the drain state.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    enum:
-                      - true
-                  data:
-                    $ref: "#/components/schemas/CommerceWhatsappModeStatus"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-    post:
-      operationId: flipCommerceWhatsappMode
-      tags:
-        - Commerce WhatsApp
-      summary: "Issue #393 (ADR-0047 Cutover). Flips the tenant's WhatsApp delivery mode, or dry-runs the flip. Gated on `commerce.whatsapp_mode.manage` (high-risk)."
-      description: "A tenant is in exactly one mode at a time (ADR-0133 section 6). Under the exclusive per-tenant mode lock the flip is refused `409` while the queue being LEFT holds a non-terminal row for the tenant (`DRAIN_PENDING`; for a rollback only commerce's own rows in the shared upstream queue count, other modules' rows are reported in `queues.upstreamScope` and never block, and `force: true` overrides the rest, see the request body), while the queue being ENTERED cannot send (`TARGET_CHANNEL_UNAVAILABLE`: its enable flag is off, the `whatsapp_delivery` module is off for the tenant, the recipient-hash key ring or the provider is unusable), and, for a flip into `upstream`, until the differences between the queues are acknowledged (`WARNINGS_NOT_ACKNOWLEDGED`). `from` makes the request conditional on the current mode (`MODE_CHANGED`). A refusal writes only an audit event of the refused attempt and carries the full evidence record in `error.details`. No row is ever copied between queues; the old dispatcher drains the old one. A flip to the mode the tenant is already in answers `200` with `outcome: unchanged` and writes nothing. A real flip requires a recent step-up (`403 STEP_UP_REQUIRED`) and an `Idempotency-Key`; a `dryRun` needs neither, runs the same decision and writes nothing, not even an audit event. The same rule runs from the CLI as `bun run commerce:whatsapp:cutover`. The channel checks read the environment of THIS web server process, not of the WhatsApp dispatchers that will send: both the response and the `GET` carry `channelEnvironmentNotice` saying so, and a passing check is not proof the dispatchers are configured alike."
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CommerceWhatsappModeFlipRequest"
-      responses:
-        "200":
-          description: "The evidence record: `outcome` is `flipped`, `would_flip` (dry run) or `unchanged`."
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    enum:
-                      - true
-                  data:
-                    $ref: "#/components/schemas/CommerceWhatsappModeFlipEvidence"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Access denied, or `STEP_UP_REQUIRED` (the session has no recent second-factor proof), or a segregation-of-duties conflict.
+        "410":
+          description: "`WHATSAPP_MODE_REMOVED` - there is no mode to read."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-        "409":
-          description: "Refused: `MODE_CHANGED`, `DRAIN_PENDING`, `TARGET_CHANNEL_UNAVAILABLE`, `WARNINGS_NOT_ACKNOWLEDGED` (`error.details` is the evidence record), or `IDEMPOTENCY_CONFLICT`."
+    post:
+      operationId: flipCommerceWhatsappMode
+      deprecated: true
+      tags:
+        - Commerce WhatsApp
+      summary: "Issue #394 (ADR-0065 D5). Removed: always `410`. Deleted in v0.25.0. Gated on `commerce.whatsapp_mode.manage`."
+      description: The per-tenant WhatsApp delivery mode no longer exists, so there is nothing to flip. A request body is ignored and nothing is written.
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "410":
+          description: "`WHATSAPP_MODE_REMOVED` - there is no mode to change."
           content:
             application/json:
               schema:
@@ -60688,6 +60628,7 @@ components:
         - transports
         - purposes
         - consentTextVersion
+        - consentTextVersions
         - maxDevices
       properties:
         enabled:
@@ -60716,7 +60657,21 @@ components:
             $ref: "#/components/schemas/CommerceCustomerPushPurpose"
         consentTextVersion:
           type: string
-          description: The version of the consent wording the page must show and echo back as `textVersion`.
+          description: The current version of the INDONESIAN consent wording. Kept for storefront builds that predate `consentTextVersions`; it always equals `consentTextVersions.id`.
+        consentTextVersions:
+          type: object
+          additionalProperties: false
+          description: "Issue #634 (ADR-0064 D6). The current consent wording version of each language. The page shows the wording of its own language and echoes back that language as `textLocale` and its version as `textVersion`."
+          required:
+            - id
+            - en
+          properties:
+            id:
+              type: string
+              description: The Indonesian wording.
+            en:
+              type: string
+              description: The English wording.
         maxDevices:
           type: integer
           description: Active devices allowed per account.
@@ -60846,6 +60801,7 @@ components:
         - purpose
         - enabled
         - consentTextVersion
+        - consentTextLocale
         - grantedAt
         - revokedAt
       properties:
@@ -60856,6 +60812,14 @@ components:
         consentTextVersion:
           type: string
           nullable: true
+        consentTextLocale:
+          type: string
+          nullable: true
+          enum:
+            - id
+            - en
+            - null
+          description: "Issue #634 (ADR-0064 D6). The language of the wording `consentTextVersion` names; `null` when there is no consent record. A grant is valid while its version is the current one of this language."
         grantedAt:
           type: string
           format: date-time
@@ -60867,7 +60831,7 @@ components:
     CommerceCustomerPushPreferencesRequest:
       type: object
       additionalProperties: false
-      description: "Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true."
+      description: "Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true, and must be the current version of the stated `textLocale`."
       required:
         - purposes
       properties:
@@ -60885,6 +60849,12 @@ components:
         textVersion:
           type: string
           maxLength: 32
+        textLocale:
+          type: string
+          enum:
+            - id
+            - en
+          description: "Issue #634 (ADR-0064 D6). The language of the wording shown. Omitted means `id`."
     CommerceCustomerPushPurpose:
       type: string
       enum:
@@ -60955,7 +60925,13 @@ components:
             textVersion:
               type: string
               maxLength: 32
-              description: Must equal `capability.consentTextVersion`.
+              description: Must equal the current version of the stated `textLocale` in `capability.consentTextVersions`.
+            textLocale:
+              type: string
+              enum:
+                - id
+                - en
+              description: "Issue #634 (ADR-0064 D6). The language of the wording shown. Omitted means `id`."
     CommerceCustomerPushSubscribeResult:
       type: object
       properties:
@@ -65637,7 +65613,7 @@ components:
           description: "Issue #118 (contract #106 D10) — the tenant's `commerce` module `features.campaigns` flag, verbatim."
         whatsappOtpEnabled:
           type: boolean
-          description: "Issue #108/#118 — whether OTP-via-WhatsApp is usable on this deployment (a configured `WhatsappProvider`, `COMMERCE_WHATSAPP_PROVIDER`/its credentials) — not a `features.*` flag. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
+          description: "Issue #108/#118 — whether sign-in with a WhatsApp code is available for this tenant: the tenant's `commerce` module `features.waSignIn` flag is on (default off), the `whatsapp_delivery` channel is on, its module is enabled for the tenant, and the sender the queue will choose can carry commerce's messages: the tenant's own default number if it has one, otherwise the deployment's provider (`meta` cannot yet, issue #675) (ADR-0065 D4). The same answer `POST /account/otp/request` uses for `409 CHANNEL_UNAVAILABLE`. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
     CommerceTenderMixRow:
       type: object
       description: "Issue #285 — one tender's activity over the report range. Money is a `numeric(14,2)` decimal string."
@@ -65953,372 +65929,6 @@ components:
           type: string
           format: date-time
           nullable: true
-    CommerceWhatsappChannelFacts:
-      type: object
-      required:
-        - legacyEnabled
-        - upstreamEnabled
-        - upstreamModuleEnabled
-        - upstreamHashKeysUsable
-        - upstreamProvider
-        - upstreamProviderKnown
-      properties:
-        legacyEnabled:
-          type: boolean
-          description: COMMERCE_WHATSAPP_ENABLED in the process answering.
-        upstreamEnabled:
-          type: boolean
-          description: WHATSAPP_ENABLED in the process answering.
-        upstreamModuleEnabled:
-          type: boolean
-          description: The whatsapp_delivery module is not switched off for the tenant.
-        upstreamHashKeysUsable:
-          type: boolean
-        upstreamProvider:
-          type: string
-          nullable: true
-          description: WHATSAPP_PROVIDER as configured; never a credential.
-        upstreamProviderKnown:
-          type: boolean
-    CommerceWhatsappConsentFacts:
-      type: object
-      required:
-        - commerceMarketingOptIns
-        - upstreamGrantedConsents
-      properties:
-        commerceMarketingOptIns:
-          type: integer
-        upstreamGrantedConsents:
-          type: integer
-    CommerceWhatsappFlipBlocker:
-      type: object
-      required:
-        - code
-        - message
-      properties:
-        code:
-          type: string
-          enum:
-            - DRAIN_PENDING
-            - TARGET_DISABLED
-            - TARGET_MODULE_DISABLED
-            - TARGET_HASH_KEYS_UNUSABLE
-            - TARGET_PROVIDER_UNSET
-        message:
-          type: string
-    CommerceWhatsappFlipWarning:
-      type: object
-      required:
-        - code
-        - message
-      properties:
-        code:
-          type: string
-          enum:
-            - MARKETING_CONSENT_NOT_BRIDGED
-            - META_PROVIDER_TEMPLATE_MISSING
-            - VARIABLES_SINGLE_LINE_CAPPED
-            - RATE_LIMITS_DIFFER
-        message:
-          type: string
-    CommerceWhatsappMessage:
-      type: object
-      description: "Issue #108 (contract #106/ADR-0017 D5). A row of `awcms_commerce_whatsapp_messages` (`GET /api/v1/commerce/whatsapp/messages` diagnostics). Never carries `to_phone`/the rendered body/the OTP code — masked phone only."
-      properties:
-        id:
-          type: string
-          format: uuid
-        correlationId:
-          type: string
-          nullable: true
-        templateKey:
-          type: string
-          enum:
-            - commerce.customer_otp
-            - commerce.order_paid
-            - commerce.campaign
-        status:
-          type: string
-          enum:
-            - queued
-            - sending
-            - sent
-            - failed
-        toPhoneMasked:
-          type: string
-        attempts:
-          type: integer
-        lastError:
-          type: string
-          nullable: true
-        createdAt:
-          type: string
-          format: date-time
-        sentAt:
-          type: string
-          format: date-time
-          nullable: true
-    CommerceWhatsappModeFlipEvidence:
-      type: object
-      required:
-        - schema
-        - tenantId
-        - from
-        - to
-        - outcome
-        - dryRun
-        - reason
-        - at
-        - surface
-        - operator
-        - queues
-        - channel
-        - consent
-        - blockers
-        - warnings
-        - warningsAcknowledged
-        - force
-        - channelEnvironmentNotice
-        - refusal
-        - auditEventId
-        - correlationId
-      properties:
-        schema:
-          type: string
-          enum:
-            - awcms.commerce.whatsapp_mode_flip/v1
-        tenantId:
-          type: string
-          format: uuid
-        from:
-          type: string
-          enum:
-            - legacy
-            - upstream
-        to:
-          type: string
-          enum:
-            - legacy
-            - upstream
-        outcome:
-          type: string
-          enum:
-            - flipped
-            - would_flip
-            - unchanged
-            - refused
-        dryRun:
-          type: boolean
-        reason:
-          type: string
-        at:
-          type: string
-          format: date-time
-        surface:
-          type: string
-          enum:
-            - api
-            - cli
-        operator:
-          type: string
-          nullable: true
-        queues:
-          type: object
-          required:
-            - legacy
-            - upstream
-            - upstreamScope
-          properties:
-            legacy:
-              $ref: "#/components/schemas/CommerceWhatsappQueueDrain"
-            upstream:
-              $ref: "#/components/schemas/CommerceWhatsappQueueDrain"
-            upstreamScope:
-              $ref: "#/components/schemas/CommerceWhatsappUpstreamScope"
-        channel:
-          $ref: "#/components/schemas/CommerceWhatsappChannelFacts"
-        consent:
-          $ref: "#/components/schemas/CommerceWhatsappConsentFacts"
-        blockers:
-          type: array
-          items:
-            $ref: "#/components/schemas/CommerceWhatsappFlipBlocker"
-        warnings:
-          type: array
-          items:
-            $ref: "#/components/schemas/CommerceWhatsappFlipWarning"
-        warningsAcknowledged:
-          type: boolean
-        force:
-          type: object
-          required:
-            - requested
-            - applied
-            - bypassedNonTerminal
-          properties:
-            requested:
-              type: boolean
-            applied:
-              type: boolean
-              description: true only when the override actually bypassed a drain that would have blocked.
-            bypassedNonTerminal:
-              type: integer
-        channelEnvironmentNotice:
-          type: string
-          description: "Where `channel` was read: the environment of the process that ran the call (the web server for the API, the shell for the CLI), not the WhatsApp dispatchers' (issue #449). Send a test message after a flip."
-        refusal:
-          type: object
-          nullable: true
-          required:
-            - code
-            - message
-          properties:
-            code:
-              type: string
-              enum:
-                - MODE_CHANGED
-                - DRAIN_PENDING
-                - TARGET_CHANNEL_UNAVAILABLE
-                - WARNINGS_NOT_ACKNOWLEDGED
-            message:
-              type: string
-        auditEventId:
-          type: string
-          format: uuid
-          nullable: true
-          description: The awcms_audit_events row of the flip or of the refused attempt; null for a dry run or an unchanged tenant.
-        correlationId:
-          type: string
-    CommerceWhatsappModeFlipRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - to
-        - reason
-      properties:
-        to:
-          type: string
-          enum:
-            - legacy
-            - upstream
-        reason:
-          type: string
-          minLength: 1
-          maxLength: 500
-          description: Why. Recorded in the audit event and the evidence.
-        from:
-          type: string
-          enum:
-            - legacy
-            - upstream
-          description: The mode the caller believes the tenant is in; a mismatch is refused MODE_CHANGED.
-        acknowledgeWarnings:
-          type: boolean
-          default: false
-          description: Required true for a flip into upstream, which always carries warnings (ADR-0047 known gaps).
-        dryRun:
-          type: boolean
-          default: false
-          description: Run the decision and write nothing (no mode change, no audit event). Needs no Idempotency-Key and no step-up.
-        force:
-          type: boolean
-          default: false
-          description: "Rollback only (`to: legacy`; any other value is `400`). Roll back although commerce's own messages are still non-terminal in the upstream queue, typically `retry_wait` behind the provider failure that is the reason to roll back. Bypasses `DRAIN_PENDING` and nothing else; the same `commerce.whatsapp_mode.manage` permission and recent step-up as any real flip; audited as `whatsapp_mode.flip_forced` with the number of messages bypassed. The bypassed messages stay in the upstream queue and its dispatcher keeps working them."
-    CommerceWhatsappModeStatus:
-      type: object
-      required:
-        - mode
-        - changedAt
-        - queues
-        - channelEnvironmentNotice
-        - channel
-        - consent
-        - flip
-      properties:
-        mode:
-          type: string
-          enum:
-            - legacy
-            - upstream
-        changedAt:
-          type: string
-          format: date-time
-          nullable: true
-        queues:
-          type: object
-          required:
-            - legacy
-            - upstream
-            - upstreamScope
-          properties:
-            legacy:
-              $ref: "#/components/schemas/CommerceWhatsappQueueDrain"
-            upstream:
-              $ref: "#/components/schemas/CommerceWhatsappQueueDrain"
-            upstreamScope:
-              $ref: "#/components/schemas/CommerceWhatsappUpstreamScope"
-        channelEnvironmentNotice:
-          type: string
-          description: "Where `channel` was read. The channel facts come from the environment of the web (CMS) server process that answered, not from the WhatsApp dispatchers that will send; a passing check does not prove the dispatchers are configured the same way (issue #449)."
-        channel:
-          $ref: "#/components/schemas/CommerceWhatsappChannelFacts"
-        consent:
-          $ref: "#/components/schemas/CommerceWhatsappConsentFacts"
-        flip:
-          type: object
-          required:
-            - to
-            - allowed
-            - blockers
-            - warnings
-          properties:
-            to:
-              type: string
-              enum:
-                - legacy
-                - upstream
-            allowed:
-              type: boolean
-            blockers:
-              type: array
-              items:
-                $ref: "#/components/schemas/CommerceWhatsappFlipBlocker"
-            warnings:
-              type: array
-              items:
-                $ref: "#/components/schemas/CommerceWhatsappFlipWarning"
-    CommerceWhatsappQueueDrain:
-      type: object
-      required:
-        - countsByStatus
-        - nonTerminal
-        - oldestNonTerminalAgeSeconds
-      properties:
-        countsByStatus:
-          type: object
-          additionalProperties:
-            type: integer
-          description: Rows per status for the tenant. The legacy table has queued, sending, sent, failed; the upstream queue also has retry_wait, cancelled, expired.
-        nonTerminal:
-          type: integer
-          description: Rows still being worked (every status that is not terminal for that queue).
-        oldestNonTerminalAgeSeconds:
-          type: integer
-          nullable: true
-          description: "Age of the oldest non-terminal row; null when there is none. For the upstream queue it is the oldest queued or retry_wait row of commerce (issue #449)."
-    CommerceWhatsappUpstreamScope:
-      type: object
-      description: "How the shared upstream queue was attributed to commerce (issue #449). `queues.upstream` counts only the non-terminal rows of the templates commerce registered (the rows this cutover moves); the rest are reported here and never block a rollback."
-      required:
-        - unrelatedNonTerminal
-        - commerceCountExact
-      properties:
-        unrelatedNonTerminal:
-          type: integer
-          description: Non-terminal upstream rows of other modules (for example booking reminders).
-        commerceCountExact:
-          type: boolean
-          description: false when a status held more rows than one page of the operator read; the unseen remainder was counted as commerce's (fail closed).
     CommerceWorkOrder:
       type: object
       description: "Issue #286 (ADR-0029 D6). An operational work/service order. Holds no money."
@@ -72903,7 +72513,7 @@ components:
             - email
             - whatsapp
           default: email
-          description: 'Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account''s linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when the tenant has no WhatsApp channel configured (`COMMERCE_WHATSAPP_PROVIDER` unset).'
+          description: 'Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account''s linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when WhatsApp sign-in is not available for the tenant (`whatsappOtpEnabled` of the public store settings, which also needs the tenant''s `waSignIn` feature on).'
     OtpVerify:
       type: object
       description: 'Issue #86/#108 (implemented, contract #86/#106 D2/D5). Body of `POST /account/otp/verify`. Exactly one of `email`/`phone` is required — `phone` proves a `via: "whatsapp"` login OTP and only ever supports `purpose: "login"`.'

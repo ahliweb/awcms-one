@@ -2,6 +2,7 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 
 import * as realStore from "../src/modules/commerce/application/customer-account-store";
 import type { CustomerOtpChannel } from "../src/modules/commerce/domain/customer-otp-channel";
+import { USABLE_WHATSAPP_ENV } from "./support/commerce-whatsapp-env";
 
 // Captured at load time, BEFORE any `mock.module` runs — see
 // `identifier-masking.test.ts`'s own header for why: `mock.module` mutates
@@ -226,6 +227,22 @@ describe("verifyCustomerOtp — branching against a mocked store (Issue #89)", (
   });
 });
 
+const WHATSAPP_ON = USABLE_WHATSAPP_ENV as NodeJS.ProcessEnv;
+
+/** `fakeTx` for a tenant that turned the `waSignIn` feature on. */
+const signInOnTx = ((strings: TemplateStringsArray) =>
+  Promise.resolve(
+    strings.join("?").includes("FROM awcms_module_settings")
+      ? [
+          {
+            schema_version: 1,
+            settings: { features: { waSignIn: true } },
+            updated_at: new Date(0)
+          }
+        ]
+      : []
+  )) as unknown as Bun.TransactionSQL;
+
 /**
  * Issue #108, contract #106/ADR-0017 D5 — `via: "whatsapp"` request-side
  * branching. No database: validation and `channel_unavailable` both return
@@ -263,7 +280,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
       explodingChannel,
       undefined,
       new Date(),
-      { COMMERCE_WHATSAPP_ENABLED: "true" } as NodeJS.ProcessEnv
+      WHATSAPP_ON
     );
 
     expect(outcome.kind).toBe("validation_error");
@@ -284,7 +301,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
       explodingChannel,
       undefined,
       new Date(),
-      { COMMERCE_WHATSAPP_ENABLED: "true" } as NodeJS.ProcessEnv
+      WHATSAPP_ON
     );
 
     expect(outcome.kind).toBe("validation_error");
@@ -293,7 +310,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
     }
   });
 
-  test("via: whatsapp answers channel_unavailable when COMMERCE_WHATSAPP_ENABLED is not true, without issuing a code", async () => {
+  test("via: whatsapp answers channel_unavailable when WHATSAPP_ENABLED is not true, without issuing a code", async () => {
     const { requestCustomerOtp } =
       await import("../src/modules/commerce/application/customer-auth");
 
@@ -310,7 +327,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
       explodingChannel,
       undefined,
       new Date(),
-      { COMMERCE_WHATSAPP_ENABLED: "false" } as NodeJS.ProcessEnv
+      { ...WHATSAPP_ON, WHATSAPP_ENABLED: "false" }
     );
 
     expect(outcome.kind).toBe("channel_unavailable");
@@ -352,7 +369,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
     };
 
     const outcome = await requestCustomerOtp(
-      fakeTx,
+      signInOnTx,
       "tenant-1",
       "Toko Uji",
       {
@@ -364,7 +381,7 @@ describe("requestCustomerOtp — via: whatsapp (Issue #108)", () => {
       channel,
       undefined,
       new Date(),
-      { COMMERCE_WHATSAPP_ENABLED: "true" } as NodeJS.ProcessEnv
+      WHATSAPP_ON
     );
 
     expect(outcome.kind).toBe("sent");

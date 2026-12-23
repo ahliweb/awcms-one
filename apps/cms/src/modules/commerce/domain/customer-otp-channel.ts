@@ -6,16 +6,14 @@
  * its provider" split `_shared/ports/auth-notification-port.ts` already
  * established for the staff auth surface.
  *
- * Four adapters exist today: `email` and its `log` counterpart
+ * Three adapters exist today: `email` and its `log` counterpart
  * (`application/customer-otp-channel-adapters.ts` — enqueues into the
  * `email` module's outbox inside the SAME transaction as the OTP row, or
  * writes a structured log line instead, selected whenever
  * `EMAIL_PROVIDER=log` or `EMAIL_ENABLED` is not `"true"`), and `whatsapp`
- * and its own `log` counterpart (`application/whatsapp-otp-channel-
- * adapter.ts` — enqueues into `awcms_commerce_whatsapp_messages` inside the
- * SAME transaction, or logs the code, selected whenever
- * `COMMERCE_WHATSAPP_ENABLED` is not `"true"` or `COMMERCE_WHATSAPP_
- * PROVIDER=log`). `via` on the request tells a caller which one it is
+ * (`application/whatsapp-otp-channel-adapter.ts` — enqueues through the
+ * `whatsapp_delivery` port inside the SAME transaction; it has no `log`
+ * counterpart, ADR-0065 D3). `via` on the request tells a caller which one it is
  * holding; `emailNormalized`/`phoneNormalized` are populated according to
  * which identifier the request actually used — see
  * `application/customer-auth.ts#requestCustomerOtp`.
@@ -27,7 +25,7 @@ export type CustomerOtpChannelRequest = {
   emailNormalized: string | null;
   /** E.164 (`domain/phone-normalisation.ts`). Present only when `via: "whatsapp"`. */
   phoneNormalized: string | null;
-  /** The 6-digit code itself. NEVER logged in full by a real-provider adapter (it only reaches the outbox row, never a log line); each channel's own `log` adapter is the ONE place that prints it, for a developer who has no other way to read it. */
+  /** The 6-digit code itself. NEVER logged in full by a real-provider adapter (it only reaches the outbox row, never a log line); the e-mail channel's `log` adapter is the ONE place that prints it, for a developer who has no other way to read it. */
   code: string;
   purpose: "login" | "register" | "subject_export" | "subject_erasure";
   expiresInMinutes: number;

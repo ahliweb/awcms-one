@@ -271,6 +271,51 @@ suite("commerce customer account store integration (Issue #87)", () => {
     expect(afterRevoke).toBeNull();
   });
 
+  test("a fingerprint that was stored without a key is dropped at the next use", async () => {
+    await inTenant(
+      TENANT_A,
+      (tx) =>
+        tx`
+          INSERT INTO awcms_commerce_customers (tenant_id, name, phone, created_at)
+          VALUES (${TENANT_A}, 'Siti', '+6281234567894', ${NOW})
+        `
+    );
+    const account = await inTenant(TENANT_A, (tx) =>
+      createAccountForCustomer(tx, TENANT_A, {
+        name: "Siti",
+        phone: "+6281234567894",
+        emailNormalized: "siti4@example.com",
+        now: NOW
+      })
+    );
+    const afterUse = async (clientIpHash: string) => {
+      const { sessionId } = await inTenant(TENANT_A, (tx) =>
+        issueSession(
+          tx,
+          TENANT_A,
+          account.id,
+          { clientIpHash, userAgentSummary: null },
+          NOW
+        )
+      );
+      await inTenant(TENANT_A, (tx) =>
+        touchSession(tx, TENANT_A, sessionId, NOW)
+      );
+      const rows = await inTenant(
+        TENANT_A,
+        async (tx) =>
+          (await tx`
+            SELECT client_ip_hash FROM awcms_commerce_customer_sessions
+            WHERE id = ${sessionId}
+          `) as { client_ip_hash: string | null }[]
+      );
+      return rows[0]!.client_ip_hash;
+    };
+
+    expect(await afterUse("sha256:0a1b")).toBeNull();
+    expect(await afterUse("hmac-sha256:0a1b")).toBe("hmac-sha256:0a1b");
+  });
+
   test("revokeAllSessions revokes every live session for the account", async () => {
     await inTenant(
       TENANT_A,

@@ -4,7 +4,7 @@
  * per-tenant-editable template system (`email/domain/email-template-
  * render.ts`) — WhatsApp templates are also subject to Meta's own template
  * *approval* process for the `meta` provider (a template name, not a body,
- * is what actually gets sent — `COMMERCE_META_WA_OTP_TEMPLATE`), so a
+ * is what actually gets sent), so a
  * tenant-editable body would silently drift from what Meta actually
  * approved. Fixed, in-code, `{{var}}` rendering with a per-template
  * variable allowlist — same allowlist discipline
@@ -33,12 +33,6 @@ export const WHATSAPP_TEMPLATE_KEYS = [
 ] as const;
 
 export type WhatsappTemplateKey = (typeof WHATSAPP_TEMPLATE_KEYS)[number];
-
-export function isKnownWhatsappTemplateKey(
-  value: string
-): value is WhatsappTemplateKey {
-  return (WHATSAPP_TEMPLATE_KEYS as readonly string[]).includes(value);
-}
 
 type WhatsappTemplateDefinition = {
   /** The only variables `renderWhatsappTemplate` will interpolate — anything else in the body stays a literal `{{name}}`, matching `email-template-render.ts`'s own "unknown placeholder is left untouched" behaviour. */
@@ -110,8 +104,8 @@ export function renderWhatsappTemplate(
 /**
  * The variable allow-list and wording of one commerce template (Issue #392).
  * `domain/whatsapp-upstream-templates.ts` declares these same definitions to
- * `whatsapp_delivery` (through the module descriptor), so the wording is single-sourced while both modes exist
- * and an `upstream` message cannot say something a `legacy` one does not.
+ * `whatsapp_delivery` (through the module descriptor), so the wording is
+ * single-sourced.
  */
 export function whatsappTemplateDefinition(templateKey: WhatsappTemplateKey): {
   readonly variables: readonly string[];

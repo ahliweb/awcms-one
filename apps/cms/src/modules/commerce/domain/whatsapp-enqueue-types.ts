@@ -1,10 +1,7 @@
 /**
- * The input and result of `enqueueWhatsappMessage`, shared by the mode router
- * (`application/whatsapp-enqueue.ts`), the legacy writer and the upstream
- * adapter (Issue #392). Pure types and one pure mapping; no I/O.
- *
- * It lives in `domain/` so the upstream path can use the types without importing
- * the legacy file that names the legacy table.
+ * The input and result of `enqueueUpstreamWhatsappMessage`
+ * (`application/whatsapp-upstream-enqueue.ts`, Issue #392). Pure types and one
+ * pure mapping; no I/O.
  */
 import type { WhatsappTemplateKey } from "./whatsapp-templates";
 
@@ -16,11 +13,10 @@ export type EnqueueWhatsappMessageInput = {
   variables: Record<string, string>;
   correlationId?: string;
   /**
-   * The caller's own identity for this ONE message (Issue #392), used only in
-   * `upstream` mode as the basis of the queue's idempotency key: a campaign
-   * recipient is `campaign:<campaignId>:<customerId>`, a document delivery is
-   * `document:<deliveryId>`. The `legacy` writer ignores it, so it changes no
-   * legacy row. Leave it unset when each call is a distinct message (a customer
+   * The caller's own identity for this ONE message (Issue #392), the basis of
+   * the queue's idempotency key: a campaign recipient is
+   * `campaign:<campaignId>:<customerId>`, a document delivery is
+   * `document:<deliveryId>`. Leave it unset when each call is a distinct message (a customer
    * OTP: replaying a retry onto the previous code would deliver the old code
    * for the new one), and the adapter supplies a fresh key.
    */
@@ -28,7 +24,7 @@ export type EnqueueWhatsappMessageInput = {
 };
 
 /**
- * Why an `upstream`-mode message was not queued. The upstream port's own reasons, plus its two suppressions.
+ * Why a message was not queued. The upstream port's own reasons, plus its two suppressions.
  *
  * The three sender-aware reasons (`SENDER_UNAVAILABLE`, `SENDER_AFFINITY_CONFLICT`,
  * `REPLY_TARGET_UNKNOWN`, port 1.1.0, upstream awcms#1230) and the four later
@@ -63,9 +59,7 @@ export type WhatsappNotQueuedReason =
   | "SUPPRESSED_OPT_OUT";
 
 /**
- * The legacy result shape (`id`, `bodyRendered`) plus a discriminant. In `legacy`
- * mode `enqueued` is always `true`, as the function always inserted. In
- * `upstream` mode a refusal or suppression is RETURNED with `enqueued: false`
+ * What became of one message. A refusal or suppression is RETURNED with `enqueued: false`
  * and `id: ""` (never thrown: the port's contract, and a caller that is mid-way
  * through a business transaction must be able to carry on); `id` is the queue
  * message id otherwise, including for an idempotent replay.

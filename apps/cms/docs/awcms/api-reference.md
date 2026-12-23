@@ -11203,15 +11203,15 @@ Transactional, not marketing: the message is built from the STORED source only (
 
 **Responses**
 
-| Status | Description                                                                                                                                                                                                                                                                                                                                                                               | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | The delivery request (or the stored replay). `outbox.status` is `queued` until a dispatcher moves it.                                                                                                                                                                                                                                                                                     | object                                 |
-| 400    | `VALIDATION_ERROR` or `IDEMPOTENCY_REQUIRED`.                                                                                                                                                                                                                                                                                                                                             | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                                                                                                                                                                                                                                                                                               | [`ApiError`](#standard-error-envelope) |
-| 403    | `ACCESS_DENIED` - the caller lacks `commerce.document_deliveries.create`, or named a recipient without `commerce.document_delivery_overrides.create`.                                                                                                                                                                                                                                     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                                                                                                                                                                                                                                                                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | `CHANNEL_UNAVAILABLE` (the channel is not enabled on this deployment), `RECIPIENT_UNAVAILABLE` (the source names no usable recipient for the channel), `RECIPIENT_SUPPRESSED` or `TEMPLATE_UNAVAILABLE` (`details` is the recorded, not-enqueued delivery), `SOURCE_NOT_DELIVERABLE` (a cancelled quotation), `DOCUMENT_INTEGRITY_FAILURE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
-| 429    | `DELIVERY_RATE_LIMITED` - too many requests for this source in the rolling window; `Retry-After` is in seconds.                                                                                                                                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                                                                                                                                                                              | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | The delivery request (or the stored replay). `outbox.status` is `queued` until a dispatcher moves it.                                                                                                                                                                                                                                                                                    | object                                 |
+| 400    | `VALIDATION_ERROR` or `IDEMPOTENCY_REQUIRED`.                                                                                                                                                                                                                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                                                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 403    | `ACCESS_DENIED` - the caller lacks `commerce.document_deliveries.create`, or named a recipient without `commerce.document_delivery_overrides.create`.                                                                                                                                                                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                                                                                                                                                                                                                                                                                                      | [`ApiError`](#standard-error-envelope) |
+| 409    | `CHANNEL_UNAVAILABLE` (the channel is not available for this tenant), `RECIPIENT_UNAVAILABLE` (the source names no usable recipient for the channel), `RECIPIENT_SUPPRESSED` or `TEMPLATE_UNAVAILABLE` (`details` is the recorded, not-enqueued delivery), `SOURCE_NOT_DELIVERABLE` (a cancelled quotation), `DOCUMENT_INTEGRITY_FAILURE`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED`. | [`ApiError`](#standard-error-envelope) |
+| 429    | `DELIVERY_RATE_LIMITED` - too many requests for this source in the rolling window; `Retry-After` is in seconds.                                                                                                                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/documents` — Issue #286 (ADR-0029). Lists receipt and invoice documents, newest first. Gated on `commerce.documents.read`.
 
@@ -16615,12 +16615,12 @@ Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpos
 
 **Responses**
 
-| Status | Description                                                                                                                                                                                                                                                                                                                | Schema                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 202    | Always — the OTP was queued (or the request was silently absorbed by a rate limit/tenant resolution failure that answers identically).                                                                                                                                                                                     | object                                 |
-| 400    | Validation error.                                                                                                                                                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
-| 409    | CHANNEL_UNAVAILABLE — `via: "whatsapp"` and the tenant has no WhatsApp channel configured/enabled (Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself. | [`ApiError`](#standard-error-envelope) |
-| 429    | Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                | Schema                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 202    | Always — the OTP was queued (or the request was silently absorbed by a rate limit/tenant resolution failure that answers identically).                                                                                                                                                                                                                                                                                                                     | object                                 |
+| 400    | Validation error.                                                                                                                                                                                                                                                                                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
+| 409    | CHANNEL_UNAVAILABLE — `via: "whatsapp"` and WhatsApp sign-in is not available for the tenant: the channel is not available, or the tenant's `waSignIn` feature is off (`whatsappOtpEnabled` of the public store settings is false; Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself. | [`ApiError`](#standard-error-envelope) |
+| 429    | Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.                                                                                                                                                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/otp/verify` — Issue #89 (implemented, contract #86). Verify a 6-digit e-mail OTP and mint a bearer session (D2/D3).
 
@@ -16916,23 +16916,23 @@ Counts only. The answer never carries an endpoint (masked or not), a device id, 
 - **operationId**: `updateCommerceStorefrontAccountPushPreferences`
 - **Security**: customerBearer
 
-Turning a purpose ON needs the current consent wording version (`capability.consentTextVersion`) and is recorded with it; turning one OFF never needs it (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
+Turning a purpose ON needs the current consent wording version of the stated language (`textLocale`, `id` when omitted; see `capability.consentTextVersions`) and is recorded with both; the same purpose under another language or version is a new grant. Turning one OFF never needs a version (a withdrawal is always possible) and keeps its row as evidence. `marketing` is reserved and refused. Transactional consent never implies marketing consent. Body cap 8 KiB.
 
 **Request body** (required): [`CommerceCustomerPushPreferencesRequest`](#schema-commercecustomerpushpreferencesrequest)
 
 **Responses**
 
-| Status | Description                                                                           | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The updated preferences.                                                              | object                                 |
-| 400    | Validation error.                                                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                                                      | [`ApiError`](#standard-error-envelope) |
-| 403    | ACCOUNT_BLOCKED or ACCOUNT_NOT_VERIFIED.                                              | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                   | [`ApiError`](#standard-error-envelope) |
-| 413    | PAYLOAD_TOO_LARGE (over 8 KiB).                                                       | [`ApiError`](#standard-error-envelope) |
-| 415    | UNSUPPORTED_MEDIA_TYPE.                                                               | [`ApiError`](#standard-error-envelope) |
-| 422    | VALIDATION_ERROR (a missing or stale `textVersion`, an unknown purpose, `marketing`). | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED, with `Retry-After`.                                                     | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                        | Schema                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| 200    | The updated preferences.                                                                                           | object                                 |
+| 400    | Validation error.                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                                   | [`ApiError`](#standard-error-envelope) |
+| 403    | ACCOUNT_BLOCKED or ACCOUNT_NOT_VERIFIED.                                                                           | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                                | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (over 8 KiB).                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 415    | UNSUPPORTED_MEDIA_TYPE.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 422    | VALIDATION_ERROR (a missing or stale `textVersion`, an unsupported `textLocale`, an unknown purpose, `marketing`). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED, with `Retry-After`.                                                                                  | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/push/subscriptions` — Issue #430 (ADR-0048 section 6.1). Customer Web Push state: what the server knows (capability), the account's consent preferences and its active devices.
 
@@ -17016,70 +17016,52 @@ Ownership is enforced inside the query, so an absent id, someone else's id, a ma
 
 ## Commerce WhatsApp
 
-Issue #108 (contract #106/ADR-0017 D5). Read-only owner diagnostics over the WhatsApp outbox (`awcms_commerce_whatsapp_messages`) — a message's masked phone, template key, delivery status and attempt count, never the raw phone/rendered body/OTP code. Gated on `commerce.whatsapp.read`. WhatsApp itself is the third `CustomerOtpChannel` (Fonnte/Meta Cloud API adapters, `log` for dev/CI) and a second login identifier: `POST .../account/otp/request` accepts `via: "whatsapp"` (login only, phone required) and `.../otp/verify` accepts `phone` as an alternative to `email`.
+Issue #108, reduced by issue #394 (ADR-0065). Commerce has no WhatsApp outbox of its own: every message goes through the `whatsapp_delivery` module, whose operations are under `/api/v1/whatsapp/*`. The operations of this tag are deprecated aliases that answer `308` or `410` for one minor release and are deleted in v0.25.0. WhatsApp stays a login channel of the shopper account: `POST .../account/otp/request` accepts `via: "whatsapp"` (login only, phone required) and `.../otp/verify` accepts `phone` as an alternative to `email`.
 
-### `GET /api/v1/commerce/whatsapp/messages` — Issue #108 (contract #106/ADR-0017 D5). Read-only WhatsApp outbox diagnostics, keyset-paginated. Gated on `commerce.whatsapp.read`.
+### `GET /api/v1/commerce/whatsapp/messages` — Issue #394 (ADR-0065 D5). Moved: redirects to `GET /api/v1/whatsapp/diagnostics`. Deleted in v0.25.0. Gated on `commerce.whatsapp.read`.
 
 - **operationId**: `listCommerceWhatsappMessages`
 - **Security**: bearerAuth + tenantHeader
 
-Masked phone only (`toPhoneMasked`) — never the raw `to_phone`.
-
-**Parameters**
-
-| Name     | In    | Required | Type                                        | Description |
-| -------- | ----- | -------- | ------------------------------------------- | ----------- |
-| `status` | query | no       | enum(`queued`, `sending`, `sent`, `failed`) |             |
-| `cursor` | query | no       | string                                      |             |
+Commerce no longer has a WhatsApp outbox of its own; every message is in the `whatsapp_delivery` queue. The answer has no body and the query string is not forwarded. The successor has its own filters, no cursor, and its own permission (`whatsapp_delivery.messages.read`), so a caller that holds only `commerce.whatsapp.read` is refused there.
 
 **Responses**
 
-| Status | Description                           | Schema                                 |
-| ------ | ------------------------------------- | -------------------------------------- |
-| 200    | One page of WhatsApp outbox messages. | object                                 |
-| 400    | Validation error.                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                         | Schema                                 |
+| ------ | --------------------------------------------------- | -------------------------------------- |
+| 308    | Moved to the WhatsApp diagnostics of the one queue. |                                        |
+| 401    | Missing or invalid session.                         | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                         | [`ApiError`](#standard-error-envelope) |
 
-### `GET /api/v1/commerce/whatsapp/mode` — Issue #393 (ADR-0047 Cutover). Which queue the tenant's NEW WhatsApp messages go to, and the drain state of both queues. Gated on `commerce.whatsapp_mode.read`.
+### `GET /api/v1/commerce/whatsapp/mode` — Issue #394 (ADR-0065 D5). Removed: always `410`. Deleted in v0.25.0. Gated on `commerce.whatsapp_mode.read`.
 
 - **operationId**: `getCommerceWhatsappMode`
 - **Security**: bearerAuth + tenantHeader
 
-`mode` is `legacy` (commerce's own outbox, drained by `commerce:whatsapp:dispatch`) or `upstream` (the `whatsapp_delivery` queue, drained by `whatsapp:dispatch`). `queues` counts each queue's rows per status and how many are still work; `channel` is what THIS process knows about whether each channel would be serviced; `flip` is what a flip to the other mode would be refused for right now (warnings are assumed acknowledged, so only blockers decide `allowed`). Reads a snapshot and takes no lock: a flip re-reads everything under the exclusive mode lock. `channel` is read from the environment of this web server process, not of the WhatsApp dispatchers (`channelEnvironmentNotice`).
+The per-tenant WhatsApp delivery mode no longer exists: every message is sent through the `whatsapp_delivery` queue.
 
 **Responses**
 
-| Status | Description                   | Schema                                 |
-| ------ | ----------------------------- | -------------------------------------- |
-| 200    | The mode and the drain state. | object                                 |
-| 401    | Missing or invalid session.   | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.   | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                         | Schema                                 |
+| ------ | --------------------------------------------------- | -------------------------------------- |
+| 401    | Missing or invalid session.                         | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                         | [`ApiError`](#standard-error-envelope) |
+| 410    | `WHATSAPP_MODE_REMOVED` - there is no mode to read. | [`ApiError`](#standard-error-envelope) |
 
-### `POST /api/v1/commerce/whatsapp/mode` — Issue #393 (ADR-0047 Cutover). Flips the tenant's WhatsApp delivery mode, or dry-runs the flip. Gated on `commerce.whatsapp_mode.manage` (high-risk).
+### `POST /api/v1/commerce/whatsapp/mode` — Issue #394 (ADR-0065 D5). Removed: always `410`. Deleted in v0.25.0. Gated on `commerce.whatsapp_mode.manage`.
 
 - **operationId**: `flipCommerceWhatsappMode`
 - **Security**: bearerAuth + tenantHeader
 
-A tenant is in exactly one mode at a time (ADR-0133 section 6). Under the exclusive per-tenant mode lock the flip is refused `409` while the queue being LEFT holds a non-terminal row for the tenant (`DRAIN_PENDING`; for a rollback only commerce's own rows in the shared upstream queue count, other modules' rows are reported in `queues.upstreamScope` and never block, and `force: true` overrides the rest, see the request body), while the queue being ENTERED cannot send (`TARGET_CHANNEL_UNAVAILABLE`: its enable flag is off, the `whatsapp_delivery` module is off for the tenant, the recipient-hash key ring or the provider is unusable), and, for a flip into `upstream`, until the differences between the queues are acknowledged (`WARNINGS_NOT_ACKNOWLEDGED`). `from` makes the request conditional on the current mode (`MODE_CHANGED`). A refusal writes only an audit event of the refused attempt and carries the full evidence record in `error.details`. No row is ever copied between queues; the old dispatcher drains the old one. A flip to the mode the tenant is already in answers `200` with `outcome: unchanged` and writes nothing. A real flip requires a recent step-up (`403 STEP_UP_REQUIRED`) and an `Idempotency-Key`; a `dryRun` needs neither, runs the same decision and writes nothing, not even an audit event. The same rule runs from the CLI as `bun run commerce:whatsapp:cutover`. The channel checks read the environment of THIS web server process, not of the WhatsApp dispatchers that will send: both the response and the `GET` carry `channelEnvironmentNotice` saying so, and a passing check is not proof the dispatchers are configured alike.
-
-**Parameters**
-
-| Name              | In     | Required | Type   | Description                                                                                                                                                                                                     |
-| ----------------- | ------ | -------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Idempotency-Key` | header | yes      | string | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
-
-**Request body** (required): [`CommerceWhatsappModeFlipRequest`](#schema-commercewhatsappmodefliprequest)
+The per-tenant WhatsApp delivery mode no longer exists, so there is nothing to flip. A request body is ignored and nothing is written.
 
 **Responses**
 
-| Status | Description                                                                                                                                                              | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 200    | The evidence record: `outcome` is `flipped`, `would_flip` (dry run) or `unchanged`.                                                                                      | object                                 |
-| 400    | Validation error.                                                                                                                                                        | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied, or `STEP_UP_REQUIRED` (the session has no recent second-factor proof), or a segregation-of-duties conflict.                                               | [`ApiError`](#standard-error-envelope) |
-| 409    | Refused: `MODE_CHANGED`, `DRAIN_PENDING`, `TARGET_CHANNEL_UNAVAILABLE`, `WARNINGS_NOT_ACKNOWLEDGED` (`error.details` is the evidence record), or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                           | Schema                                 |
+| ------ | ----------------------------------------------------- | -------------------------------------- |
+| 401    | Missing or invalid session.                           | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                           | [`ApiError`](#standard-error-envelope) |
+| 410    | `WHATSAPP_MODE_REMOVED` - there is no mode to change. | [`ApiError`](#standard-error-envelope) |
 
 ## OMES Control Center
 
@@ -26923,13 +26905,14 @@ Issue #430 (ADR-0048 section 6.1). One active push device of the authenticated a
 
 Issue #430 (ADR-0048 section 2.3). Consent for one purpose, with its evidence. A withdrawal keeps its row.
 
-| Field                | Type                                                                 | Required | Nullable | Description |
-| -------------------- | -------------------------------------------------------------------- | -------- | -------- | ----------- |
-| `purpose`            | [`CommerceCustomerPushPurpose`](#schema-commercecustomerpushpurpose) | yes      | no       |             |
-| `enabled`            | boolean                                                              | yes      | no       |             |
-| `consentTextVersion` | string                                                               | yes      | yes      |             |
-| `grantedAt`          | string (date-time)                                                   | yes      | yes      |             |
-| `revokedAt`          | string (date-time)                                                   | yes      | yes      |             |
+| Field                | Type                                                                 | Required | Nullable | Description                                                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `purpose`            | [`CommerceCustomerPushPurpose`](#schema-commercecustomerpushpurpose) | yes      | no       |                                                                                                                                                                                                   |
+| `enabled`            | boolean                                                              | yes      | no       |                                                                                                                                                                                                   |
+| `consentTextVersion` | string                                                               | yes      | yes      |                                                                                                                                                                                                   |
+| `consentTextLocale`  | enum(`id`, `en`, `null`)                                             | yes      | yes      | Issue #634 (ADR-0064 D6). The language of the wording `consentTextVersion` names; `null` when there is no consent record. A grant is valid while its version is the current one of this language. |
+| `grantedAt`          | string (date-time)                                                   | yes      | yes      |                                                                                                                                                                                                   |
+| `revokedAt`          | string (date-time)                                                   | yes      | yes      |                                                                                                                                                                                                   |
 
 **Example**
 
@@ -26938,6 +26921,7 @@ Issue #430 (ADR-0048 section 2.3). Consent for one purpose, with its evidence. A
   "purpose": "order_updates",
   "enabled": false,
   "consentTextVersion": "string",
+  "consentTextLocale": "id",
   "grantedAt": "2026-01-01T00:00:00.000Z",
   "revokedAt": "2026-01-01T00:00:00.000Z"
 }
@@ -26945,12 +26929,13 @@ Issue #430 (ADR-0048 section 2.3). Consent for one purpose, with its evidence. A
 
 ### Schema: CommerceCustomerPushPreferencesRequest
 
-Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true.
+Issue #430. Only the purposes named change. `textVersion` is required when any purpose is set to true, and must be the current version of the stated `textLocale`.
 
-| Field         | Type   | Required | Nullable | Description |
-| ------------- | ------ | -------- | -------- | ----------- |
-| `purposes`    | object | yes      | no       |             |
-| `textVersion` | string | no       | no       |             |
+| Field         | Type             | Required | Nullable | Description                                                                      |
+| ------------- | ---------------- | -------- | -------- | -------------------------------------------------------------------------------- |
+| `purposes`    | object           | yes      | no       |                                                                                  |
+| `textVersion` | string           | no       | no       |                                                                                  |
+| `textLocale`  | enum(`id`, `en`) | no       | no       | Issue #634 (ADR-0064 D6). The language of the wording shown. Omitted means `id`. |
 
 **Example**
 
@@ -26961,7 +26946,8 @@ Issue #430. Only the purposes named change. `textVersion` is required when any p
     "payment_updates": false,
     "support_replies": false
   },
-  "textVersion": "string"
+  "textVersion": "string",
+  "textLocale": "id"
 }
 ```
 
@@ -27000,7 +26986,8 @@ Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON(
   "expirationTime": 0,
   "consent": {
     "purposes": ["order_updates"],
-    "textVersion": "string"
+    "textVersion": "string",
+    "textLocale": "id"
   }
 }
 ```
@@ -27032,6 +27019,7 @@ Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON(
         "purpose": "order_updates",
         "enabled": false,
         "consentTextVersion": "string",
+        "consentTextLocale": "id",
         "grantedAt": "2026-01-01T00:00:00.000Z",
         "revokedAt": "2026-01-01T00:00:00.000Z"
       }
@@ -27917,30 +27905,6 @@ Every field optional; status may move between active and inactive.
   "status": "active",
   "startsAt": "2026-01-01T00:00:00.000Z",
   "endsAt": "2026-01-01T00:00:00.000Z"
-}
-```
-
-### Schema: CommerceWhatsappModeFlipRequest
-
-| Field                 | Type                       | Required | Nullable | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------- | -------------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `to`                  | enum(`legacy`, `upstream`) | yes      | no       |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `reason`              | string                     | yes      | no       | Why. Recorded in the audit event and the evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `from`                | enum(`legacy`, `upstream`) | no       | no       | The mode the caller believes the tenant is in; a mismatch is refused MODE_CHANGED.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `acknowledgeWarnings` | boolean                    | no       | no       | Required true for a flip into upstream, which always carries warnings (ADR-0047 known gaps).                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `dryRun`              | boolean                    | no       | no       | Run the decision and write nothing (no mode change, no audit event). Needs no Idempotency-Key and no step-up.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `force`               | boolean                    | no       | no       | Rollback only (`to: legacy`; any other value is `400`). Roll back although commerce's own messages are still non-terminal in the upstream queue, typically `retry_wait` behind the provider failure that is the reason to roll back. Bypasses `DRAIN_PENDING` and nothing else; the same `commerce.whatsapp_mode.manage` permission and recent step-up as any real flip; audited as `whatsapp_mode.flip_forced` with the number of messages bypassed. The bypassed messages stay in the upstream queue and its dispatcher keeps working them. |
-
-**Example**
-
-```json
-{
-  "to": "legacy",
-  "reason": "string",
-  "from": "legacy",
-  "acknowledgeWarnings": false,
-  "dryRun": false,
-  "force": false
 }
 ```
 
@@ -30588,13 +30552,13 @@ A conversation: opaque references (the account-scoped Telegram contact id or the
 
 Issue #86/#108 (implemented, contract #86/#106 D2/D5). Body of `POST /account/otp/request`. `email` is required unless `via` is `"whatsapp"`, in which case `phone` is required instead and `purpose` must be `"login"` (registration stays e-mail OTP only).
 
-| Field     | Type                      | Required | Nullable | Description                                                                                                                                                                                                                                                                                          |
-| --------- | ------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `email`   | string (email)            | no       | no       | Required unless `via` is `"whatsapp"`.                                                                                                                                                                                                                                                               |
-| `purpose` | enum(`login`, `register`) | yes      | no       |                                                                                                                                                                                                                                                                                                      |
-| `name`    | string                    | no       | no       | Required when `purpose` is `register`; ignored for `login`.                                                                                                                                                                                                                                          |
-| `phone`   | string                    | no       | no       | Required when `purpose` is `register` (via e-mail), or when `via` is `"whatsapp"` (E.164 or a locally-typed Indonesian number, normalised server-side).                                                                                                                                              |
-| `via`     | enum(`email`, `whatsapp`) | no       | no       | Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account's linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when the tenant has no WhatsApp channel configured (`COMMERCE_WHATSAPP_PROVIDER` unset). |
+| Field     | Type                      | Required | Nullable | Description                                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | ------------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `email`   | string (email)            | no       | no       | Required unless `via` is `"whatsapp"`.                                                                                                                                                                                                                                                                                                                                      |
+| `purpose` | enum(`login`, `register`) | yes      | no       |                                                                                                                                                                                                                                                                                                                                                                             |
+| `name`    | string                    | no       | no       | Required when `purpose` is `register`; ignored for `login`.                                                                                                                                                                                                                                                                                                                 |
+| `phone`   | string                    | no       | no       | Required when `purpose` is `register` (via e-mail), or when `via` is `"whatsapp"` (E.164 or a locally-typed Indonesian number, normalised server-side).                                                                                                                                                                                                                     |
+| `via`     | enum(`email`, `whatsapp`) | no       | no       | Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account's linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when WhatsApp sign-in is not available for the tenant (`whatsappOtpEnabled` of the public store settings, which also needs the tenant's `waSignIn` feature on). |
 
 **Example**
 
@@ -32964,7 +32928,7 @@ consumer/subscriber contract in this file).
 - `awcms.commerce.conversation.store_replied` — A staff reply was stored in a customer conversation (Issue #432, ADR-0048 Q4). Producer: `commerce/application/conversation-directory.ts`'s `postStoreReply`, in the same transaction as the stored message. Aggregate: the conversation (`commerce.conversation`). Payload: `conversationId` only - never the subject, the body or the customer. Consumed by the customer Web Push enqueuer (`commerce.customer_push_enqueuer`, purpose `support_replies`).
 - `awcms.commerce.customer.converted` — A staff member confirmed a CRM lead as this commerce customer on verified commerce evidence and `crm_leads` recorded the conversion (Issue #463, ADR-0056 D8). Producer: `commerce/application/crm-lead-link-directory.ts`'s `linkLeadToCustomer`, in the same transaction as the link row and the conversion. Never published from a message receipt, a fuzzy match or an unconfirmed manual conversion. Aggregate: the customer (`commerce.customer`). Payload: `linkId`, `customerId`, `leadId`, `conversionId`, `evidenceKind` (`customer_registration` | `paid_order`), `orderId` (paid order only), `firstSourceKind` and `firstTouchId` (the lead's first source touch, for source attribution) - opaque ids and codes, never a name, contact or note. `privacyClass: pseudonymous`. Idempotency: one event per link; a replayed confirmation (same evidence) publishes nothing. The reversal of a conversion is `crm_leads`' own `awcms.crm_leads.lead.conversion_reversed`.
 - `awcms.commerce.customer.registered` — A shopper completed the e-mail OTP registration and a commerce customer account was created (Issue #463, ADR-0056 D8). Producer: `commerce/application/customer-account-store.ts`'s `tryCreateAccountForCustomer`, in the same transaction as the account row. A guest checkout does NOT publish it: only a verified registration is a registration fact. Aggregate: the customer (`commerce.customer`). Payload: `customerId` and `accountId` only - never a name, e-mail or phone. `privacyClass: pseudonymous`. Idempotency: one event per account row (the account is unique per customer); correlation id as on every domain event.
-- `awcms.commerce.document.delivery_requested` — A delivery of a commercial document (receipt, invoice, quotation version or work-order notice) was requested (Issue #295, ADR-0034): handed to the e-mail or commerce WhatsApp outbox, or refused at the hand-off (a suppressed address). Producer: `commerce/application/document-delivery-directory.ts`'s `requestDocumentDelivery`, in the same transaction as the outbox row. Aggregate: the delivery request. Payload: `deliveryId`, `targetType`, `targetId`, `docNumber`, `channel`, `status` (`queued` or `not_enqueued`), `failureReason` - never a recipient or message content; the provider outcome lives in the outbox, not in this event.
+- `awcms.commerce.document.delivery_requested` — A delivery of a commercial document (receipt, invoice, quotation version or work-order notice) was requested (Issue #295, ADR-0034): handed to the e-mail or WhatsApp outbox, or refused at the hand-off (a suppressed address). Producer: `commerce/application/document-delivery-directory.ts`'s `requestDocumentDelivery`, in the same transaction as the outbox row. Aggregate: the delivery request. Payload: `deliveryId`, `targetType`, `targetId`, `docNumber`, `channel`, `status` (`queued` or `not_enqueued`), `failureReason` - never a recipient or message content; the provider outcome lives in the outbox, not in this event.
 - `awcms.commerce.document.issued` — A numbered receipt or invoice document was issued for a finalized order (Issue #286, ADR-0029 D1-D3): an immutable snapshot. Producer: `commerce/application/document-directory.ts`'s `issueDocument`, in the same transaction as the numbered row. Aggregate: the document. Payload: `documentId`, `docType`, `number`, `sourceType`, `sourceId`, `sourceVersion`, `total` - never the customer.
 - `awcms.commerce.expense.posted` — An expense reached `posted` (Issue #294, ADR-0031): within the tenant's approval threshold, or approved by someone other than its creator. Producer: `commerce/application/expense-posting.ts`'s `postExpense` / `decideExpense`, in the same transaction as the status change and - for a drawer-paid expense - the register `expense` movement. Aggregate: the expense (`commerce.expense`). Fired once; a pending submission or a rejection does not fire it. Payload: `expenseId`, `categoryId`, `amount`, `tenderType`, `registerSessionId`, `movementId`, `decision` - never the free-text description or payee.
 - `awcms.commerce.expense.reversed` — A posted expense was reversed with a compensating entry (Issue #294, ADR-0031). Producer: `commerce/application/expense-posting.ts`'s `reverseExpense`, in the same transaction as the status change and - for a drawer-paid expense - the compensating register movement. Aggregate: the expense. Payload: `expenseId`, `categoryId`, `amount`, `tenderType`, `registerSessionId`, `reversalSessionId`, `movementId` - never the free-text reason.
@@ -33060,3 +33024,6 @@ schema, or event channel in the bundled contracts):
 
 - REST: `POST /api/v1/blog/ads` (`blogCreateAd`)
 - REST: `PATCH /api/v1/blog/ads/{id}` (`blogUpdateAd`)
+- REST: `GET /api/v1/commerce/whatsapp/messages` (`listCommerceWhatsappMessages`)
+- REST: `GET /api/v1/commerce/whatsapp/mode` (`getCommerceWhatsappMode`)
+- REST: `POST /api/v1/commerce/whatsapp/mode` (`flipCommerceWhatsappMode`)

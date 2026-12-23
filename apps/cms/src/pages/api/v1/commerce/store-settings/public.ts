@@ -9,7 +9,7 @@ import {
 import { COMMERCE_SETTINGS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
 import { isShippingRateProviderConfigured } from "../../../../../modules/commerce/infrastructure/shipping-rate-provider-resolver";
 import { isPaymentGatewayProviderConfigured } from "../../../../../modules/commerce/infrastructure/payment-gateway-provider-resolver";
-import { isWhatsappProviderConfigured } from "../../../../../modules/commerce/infrastructure/whatsapp-provider-resolver";
+import { isWhatsappOtpChannelAvailableForTenant } from "../../../../../modules/commerce/application/whatsapp-otp-channel-adapter";
 import { fetchCommerceFeatures } from "../../../../../modules/commerce/application/commerce-feature-gate";
 import { fetchTaxAdapterConfig } from "../../../../../modules/commerce/application/tax-adapter-directory";
 
@@ -30,13 +30,19 @@ export const GET = defineTenantRoute({
   workClass: "interactive",
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId }) => {
-    const [settings, affiliateCommissionRate, features, taxConfig] =
-      await Promise.all([
-        fetchStoreSettings(tx, tenantId),
-        fetchAffiliateCommissionRate(tx, tenantId),
-        fetchCommerceFeatures(tx, tenantId),
-        fetchTaxAdapterConfig(tx, tenantId)
-      ]);
+    const [
+      settings,
+      affiliateCommissionRate,
+      features,
+      taxConfig,
+      whatsappSignInAvailable
+    ] = await Promise.all([
+      fetchStoreSettings(tx, tenantId),
+      fetchAffiliateCommissionRate(tx, tenantId),
+      fetchCommerceFeatures(tx, tenantId),
+      fetchTaxAdapterConfig(tx, tenantId),
+      isWhatsappOtpChannelAvailableForTenant(tx, tenantId)
+    ]);
     return ok(
       await toPublicRecord(
         tx,
@@ -47,7 +53,7 @@ export const GET = defineTenantRoute({
         isShippingRateProviderConfigured(),
         isPaymentGatewayProviderConfigured(),
         features,
-        isWhatsappProviderConfigured(),
+        whatsappSignInAvailable,
         taxConfig.mode
       )
     );

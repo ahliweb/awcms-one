@@ -811,7 +811,8 @@ export async function handleCustomerPushPreferencesPut(
         auth.tenantId,
         auth.account.id,
         parsed.value.changes,
-        parsed.value.textVersion
+        parsed.value.textVersion,
+        parsed.value.textLocale
       );
       if (applied.changed.length > 0) {
         await auditPreferences(

@@ -6,7 +6,7 @@
 
 ## 1. Executive decision record, evidence grading, versions
 
-- **Existing AWCMS-One commerce UI:** Astro /admin/commerce-customers, /admin/commerce-segments, /admin/commerce-campaigns, /admin/commerce-inbox, /admin/commerce-whatsapp, /admin/commerce-reports, /admin/commerce-settings, plus orders/booking/POS. Implemented UI does **not** imply a generic omnichannel inbox or full lead pipeline.
+- **Existing AWCMS-One commerce UI:** Astro /admin/commerce-customers, /admin/commerce-segments, /admin/commerce-campaigns, /admin/commerce-inbox, /admin/commerce-reports, /admin/commerce-settings, plus orders/booking/POS. Implemented UI does **not** imply a generic omnichannel inbox or full lead pipeline.
 - **Existing AWCMS upstream UI:** /admin/email*, /admin/email-suppression, newsletter, /admin/whatsapp, /admin/omes/*, push and staff Telegram module. Upstream social publishing port currently has a noop consumer; registered TikTok/LinkedIn/YouTube account connection is **planned**, not shipped.
 - **Existing OMES screens:** AWCMS owns the operator web screens for servers/deployments/jobs/operations/health/backup/audit/enrollment and read-only Mission Control. OMES owns native host lifecycle; Hermes owns agent reasoning/runtime. Future AI management controls are planned.
 - **Future CRM modules:** upstream lead/pipeline [#1163/#1166](https://github.com/ahliweb/awcms/issues/1166); inbox/SLA [#1144/#1164](https://github.com/ahliweb/awcms/issues/1164); follow-up [#1165](https://github.com/ahliweb/awcms/issues/1165); downstream conversion map [#463](https://github.com/ahliweb/awcms-one/issues/463), CRM reporting [#464](https://github.com/ahliweb/awcms-one/issues/464), campaigns/social [#458](https://github.com/ahliweb/awcms-one/issues/458), Telegram [#460](https://github.com/ahliweb/awcms-one/issues/460), Mailketing [#461](https://github.com/ahliweb/awcms-one/issues/461) and AI [#459](https://github.com/ahliweb/awcms-one/issues/459).
@@ -48,7 +48,7 @@ Permission vocabulary is illustrative only: use actual upstream AWCMS RBAC/ABAC 
 | UX-02 | Existing customer segments /admin/commerce-segments | IMPLEMENTED (feature-gated) | commerce #360, #362 closed |
 | UX-03 | Existing campaigns /admin/commerce-campaigns | IMPLEMENTED (feature-gated) | commerce #114 closed |
 | UX-04 | Existing commerce inbox /admin/commerce-inbox | IMPLEMENTED (narrow commerce inbox) | commerce #111 closed |
-| UX-05 | Existing commerce WhatsApp /admin/commerce-whatsapp | IMPLEMENTED (legacy/upstream mode) | ADR-0047, issue #449 |
+| UX-05 | Existing WhatsApp delivery screen /admin/whatsapp (upstream) | IMPLEMENTED | ADR-0047, ADR-0065, issue #394 |
 | UX-06 | Commerce reports, dashboard, booking, POS | IMPLEMENTED by existing modules | docs/cms.md/status.md |
 | UX-07 | Existing upstream Email templates/announcements/suppression, /admin/whatsapp | IMPLEMENTED (deployment and flags matter) | AWCMS email/whatsapp_delivery READMEs |
 | UX-08 | Existing OMES overview, servers, jobs, health, backups, audit and read-only views /admin/omes/* | IMPLEMENTED (authorization-limited) | OMES #200/#201, AWCMS |

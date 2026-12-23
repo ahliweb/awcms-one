@@ -256,7 +256,7 @@ suite("commerce shopper data-subject rights (Issue #529)", () => {
       expect(bundle.sections.messages).toHaveLength(2);
       expect(bundle.sections.sessions).toHaveLength(1);
       expect(bundle.unanswered.map((u) => u.table)).toContain(
-        "awcms_commerce_whatsapp_messages"
+        "awcms_whatsapp_messages"
       );
 
       const serialised = JSON.stringify(bundle);

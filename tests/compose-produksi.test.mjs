@@ -388,7 +388,7 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
       out: "jobs-app",
     });
     expect(route("email:dispatch")).toMatchObject({ code: 0, out: "jobs" });
-    expect(route("commerce:whatsapp:dispatch")).toMatchObject({
+    expect(route("whatsapp:dispatch")).toMatchObject({
       code: 0,
       out: "jobs",
     });

@@ -91,6 +91,18 @@ function parseCommerceColumns(): Map<string, Set<string>> {
       )) {
         columns.add(add[1]!);
       }
+      for (const drop of statement.matchAll(
+        /DROP COLUMN IF EXISTS ([a-z_][a-z0-9_]*)/g
+      )) {
+        columns.delete(drop[1]!);
+      }
+    }
+
+    // `sql/1072` is the first commerce migration that drops a table (ADR-0065).
+    for (const drop of text.matchAll(
+      /^\s*DROP TABLE IF EXISTS (awcms_commerce_\w+);/gm
+    )) {
+      tables.delete(drop[1]!);
     }
   }
   return tables;

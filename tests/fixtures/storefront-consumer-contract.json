@@ -9689,6 +9689,7 @@
           "transports",
           "purposes",
           "consentTextVersion",
+          "consentTextVersions",
           "maxDevices"
         ],
         "properties": {
@@ -9725,6 +9726,22 @@
           },
           "consentTextVersion": {
             "type": "string"
+          },
+          "consentTextVersions": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "en"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            }
           },
           "maxDevices": {
             "type": "integer"
@@ -9780,6 +9797,7 @@
           "purpose",
           "enabled",
           "consentTextVersion",
+          "consentTextLocale",
           "grantedAt",
           "revokedAt"
         ],
@@ -9793,6 +9811,15 @@
           "consentTextVersion": {
             "type": "string",
             "nullable": true
+          },
+          "consentTextLocale": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "id",
+              "en",
+              null
+            ]
           },
           "grantedAt": {
             "type": "string",
@@ -9832,6 +9859,13 @@
           "textVersion": {
             "type": "string",
             "maxLength": 32
+          },
+          "textLocale": {
+            "type": "string",
+            "enum": [
+              "id",
+              "en"
+            ]
           }
         }
       },
@@ -9919,6 +9953,13 @@
               "textVersion": {
                 "type": "string",
                 "maxLength": 32
+              },
+              "textLocale": {
+                "type": "string",
+                "enum": [
+                  "id",
+                  "en"
+                ]
               }
             }
           }

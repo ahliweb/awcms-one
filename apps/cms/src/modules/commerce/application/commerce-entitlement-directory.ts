@@ -20,6 +20,18 @@ import type { CommerceEntitlement } from "../domain/commerce-entitlement";
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "commerce_entitlement";
 
+/**
+ * Every status after payment that is not a cancellation, the loyalty earner's
+ * own set. A delivery can arrive after the order has moved on: the dispatcher
+ * runs once a minute, and a replayed dead letter can be weeks old.
+ */
+export const ENTITLING_ORDER_STATUSES: readonly string[] = [
+  "paid",
+  "processing",
+  "shipped",
+  "completed"
+];
+
 export const ENTITLEMENT_LIST_DEFAULT_LIMIT = 20;
 export const ENTITLEMENT_LIST_MAX_LIMIT = 50;
 
@@ -65,8 +77,9 @@ function toCommerceEntitlement(row: EntitlementRow): CommerceEntitlement {
  * which carries only `{ orderId, orderCode, from, to }`
  * (`order-directory.ts`'s `transitionOrderStatus`) — no customer or line
  * item data. Silently does nothing (returns an empty array) if the order is
- * not found or is not actually `paid` at read time, since a consumer must
- * tolerate an event whose source row has since moved on.
+ * not found, has been canceled, or has had its whole payment returned by the
+ * time the delivery runs. An order that fulfillment has already moved past
+ * `paid` still grants (Issue #683).
  *
  * Every row actually inserted (i.e. not skipped by the conflict guard) gets
  * its own `entitlement.granted` audit event — one per product, not one per
@@ -80,13 +93,24 @@ export async function grantEntitlementsForPaidOrder(
   correlationId?: string
 ): Promise<CommerceEntitlement[]> {
   const orderRows = (await tx`
-    SELECT id, customer_id, status
+    SELECT id, customer_id, status, payment_status
     FROM awcms_commerce_orders
-    WHERE tenant_id = ${tenantId} AND id = ${orderId}
-  `) as { id: string; customer_id: string; status: string }[];
+    WHERE tenant_id = ${tenantId} AND id = ${orderId} AND deleted_at IS NULL
+  `) as {
+    id: string;
+    customer_id: string;
+    status: string;
+    payment_status: string;
+  }[];
 
   const order = orderRows[0];
-  if (!order || order.status !== "paid") return [];
+  if (
+    !order ||
+    !ENTITLING_ORDER_STATUSES.includes(order.status) ||
+    order.payment_status === "refunded"
+  ) {
+    return [];
+  }
 
   const itemRows = (await tx`
     SELECT DISTINCT product_id

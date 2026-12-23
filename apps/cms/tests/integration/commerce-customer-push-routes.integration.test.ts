@@ -48,7 +48,10 @@ import {
   generateCustomerSessionToken,
   hashCustomerSessionToken
 } from "../../src/modules/commerce/domain/customer-session-token";
-import { CUSTOMER_PUSH_CONSENT_TEXT_VERSION } from "../../src/modules/commerce/domain/customer-push";
+import {
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS
+} from "../../src/modules/commerce/domain/customer-push";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
 import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
 import { PATCH as patchModuleSettings } from "../../src/pages/api/v1/tenant/modules/[moduleKey]/settings";
@@ -581,6 +584,7 @@ suite("customer Web Push routes (Issue #430)", () => {
       transports: ["web_push"],
       purposes: ["order_updates", "payment_updates", "support_replies"],
       consentTextVersion: VERSION,
+      consentTextVersions: { id: "draft-2026-10", en: "draft-2026-12" },
       maxDevices: 5
     });
     expect(result.body.data.preferences.map((p) => p.purpose)).toEqual([
@@ -1008,6 +1012,167 @@ suite("customer Web Push routes (Issue #430)", () => {
       WHERE action = 'commerce.customer_push.preferences_changed'
     `) as { n: number }[];
     expect(audit[0]!.n).toBe(2);
+  });
+
+  test("Issue #634: textLocale round-trips through POST, PUT and GET; a body without it stores Indonesian; a refusal stores nothing", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const { shopper } = await readyTenant(true);
+    const EN = CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en;
+    type Preference = {
+      purpose: string;
+      enabled: boolean;
+      consentTextVersion: string | null;
+      consentTextLocale: string | null;
+    };
+    const put = (body: unknown) =>
+      invoke<Envelope<{ preferences: Preference[] }>>(preferencesPut, {
+        method: "PUT",
+        path: `${BASE}/preferences`,
+        headers: headersFor(shopper, ORIGIN_A),
+        body
+      });
+    const stored = async () =>
+      (await getHandlerAdminSql()`
+        SELECT purpose, enabled, consent_text_version, consent_text_locale
+        FROM awcms_commerce_push_preferences
+        WHERE account_id = ${shopper.accountId} ORDER BY purpose
+      `) as Record<string, unknown>[];
+    const consentWith = (consent: Record<string, unknown>) =>
+      subscribe(
+        shopper,
+        subscriptionBody({
+          consent: { purposes: ["order_updates"], ...consent }
+        })
+      );
+
+    // Refusals first: a wrong language or a version of the other language.
+    for (const [consent, status] of [
+      [{ textVersion: EN, textLocale: "fr" }, 422],
+      [{ textVersion: VERSION, textLocale: "en" }, 422],
+      [{ textVersion: EN, textLocale: "id" }, 422],
+      [{ textVersion: EN }, 422],
+      [{ textVersion: EN, textLocale: 1 }, 400],
+      [{ textVersion: EN, textLocale: null }, 400],
+      [{ textVersion: EN, textLocale: "en", locale: "en" }, 400]
+    ] as const) {
+      expect((await consentWith(consent)).status).toBe(status);
+    }
+    for (const body of [
+      { purposes: { order_updates: true }, textVersion: EN },
+      {
+        purposes: { order_updates: true },
+        textVersion: VERSION,
+        textLocale: "en"
+      },
+      { purposes: { order_updates: true }, textVersion: EN, textLocale: "fr" },
+      { purposes: { order_updates: false }, textLocale: 1 }
+    ]) {
+      const refused = await put(body);
+      expect(refused.status).toBe(422);
+      expect(refused.body.error?.code).toBe("VALIDATION_ERROR");
+    }
+    expect(await stored()).toEqual([]);
+    expect(await deviceRows()).toEqual([]);
+
+    // The body of a storefront build made before the field existed.
+    const old = await subscribe(shopper, subscriptionBody());
+    expect(old.status).toBe(201);
+    expect(old.body.data.preferences).toContainEqual(
+      expect.objectContaining({
+        purpose: "order_updates",
+        consentTextVersion: VERSION,
+        consentTextLocale: "id"
+      })
+    );
+
+    const english = await consentWith({ textVersion: EN, textLocale: "en" });
+    expect(english.status).toBe(201);
+    expect(english.body.data.preferences).toContainEqual(
+      expect.objectContaining({
+        purpose: "order_updates",
+        enabled: true,
+        consentTextVersion: EN,
+        consentTextLocale: "en"
+      })
+    );
+
+    // PUT: one purpose on in English, one recorded as off in English.
+    const changed = await put({
+      purposes: { payment_updates: true, support_replies: false },
+      textVersion: EN,
+      textLocale: "en"
+    });
+    expect(changed.status).toBe(200);
+    const read = await invoke<Envelope<{ preferences: Preference[] }>>(
+      preferencesGet,
+      {
+        path: `${BASE}/preferences`,
+        headers: headersFor(shopper, ORIGIN_A)
+      }
+    );
+    expect(read.body.data.preferences).toEqual(changed.body.data.preferences);
+    expect(
+      read.body.data.preferences.map((p) => [
+        p.purpose,
+        p.enabled,
+        p.consentTextVersion,
+        p.consentTextLocale
+      ])
+    ).toEqual([
+      ["order_updates", true, EN, "en"],
+      ["payment_updates", true, EN, "en"],
+      ["support_replies", false, EN, "en"]
+    ]);
+    expect((await stored()).map((row) => row.consent_text_locale)).toEqual([
+      "en",
+      "en",
+      "en"
+    ]);
+  });
+
+  test("PUT preferences: a version sent with a withdrawal may be stale, but a malformed one is a 422 that stores nothing", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const { shopper } = await readyTenant(true);
+    const put = (body: unknown) =>
+      invoke<Envelope<{ preferences: unknown[] }>>(preferencesPut, {
+        method: "PUT",
+        path: `${BASE}/preferences`,
+        headers: headersFor(shopper, ORIGIN_A),
+        body
+      });
+    const stored = async () =>
+      (await getHandlerAdminSql()`
+        SELECT purpose, enabled, consent_text_version
+        FROM awcms_commerce_push_preferences
+        WHERE account_id = ${shopper.accountId} ORDER BY purpose
+      `) as Record<string, unknown>[];
+
+    // The account has no row yet, so each body reaches the INSERT of an
+    // explicit "off": an empty or over-long version breaks the column's CHECK,
+    // and one with a space would be stored as it came.
+    for (const textVersion of ["", "x".repeat(33), "draft 2026"]) {
+      const refused = await put({
+        purposes: { order_updates: false },
+        textVersion
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.error?.code).toBe("VALIDATION_ERROR");
+    }
+    expect(await stored()).toEqual([]);
+
+    // A page built under an older wording can still withdraw.
+    const stale = await put({
+      purposes: { order_updates: false },
+      textVersion: "draft-2020-01"
+    });
+    expect(stale.status).toBe(200);
+    expect(await stored()).toEqual([
+      {
+        purpose: "order_updates",
+        enabled: false,
+        consent_text_version: "draft-2020-01"
+      }
+    ]);
   });
 
   test.each([

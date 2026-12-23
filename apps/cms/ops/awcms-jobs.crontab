@@ -152,15 +152,6 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 # deleted is simply absent from the next run's scan.
 0 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-shipping-rates-purge.lock $AWCMS_RUN_JOB commerce:shipping-rates:purge >> $AWCMS_JOB_LOG/commerce-shipping-rates-purge.log 2>&1
 
-# commerce — Drain the due WhatsApp delivery queue (claim-lease,
-# retry/backoff, circuit breaker) for every active tenant (Issue #108).
-*/2 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-whatsapp-dispatch.lock $AWCMS_RUN_JOB commerce:whatsapp:dispatch >> $AWCMS_JOB_LOG/commerce-whatsapp-dispatch.log 2>&1
-
-# commerce — Deletes terminal (sent/failed) WhatsApp outbox messages and
-# delivery attempts past their retention window, across all tenants (Issue
-# #108). Idempotent and bounded.
-*/15 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-whatsapp-purge.lock $AWCMS_RUN_JOB commerce:whatsapp:purge >> $AWCMS_JOB_LOG/commerce-whatsapp-purge.log 2>&1
-
 # crm_follow_up — Escalates open follow-up tasks whose escalation instant has
 # passed (status, action row, an escalation notice for the rule's recipient)
 # and hands due staff notices to the workflow_notification port (e-mail
@@ -410,6 +401,11 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 #   adding a new first key to PUSH_AUTH_SECRET_ENCRYPTION_KEYS, until no active
 #   device carries a ciphertext under the old key id, and only then is the old
 #   key removed. A timer would re-scan an unchanged table forever.
+
+# commerce:entitlements:backfill
+#   A repair after an upgrade (Issue #683): the paid-order consumer adds these
+#   rows itself from sql/1075 on. A timer would hide the next defect of that
+#   consumer.
 
 # config:validate
 #   A deploy gate, not a background task: it runs as the first stage of a
