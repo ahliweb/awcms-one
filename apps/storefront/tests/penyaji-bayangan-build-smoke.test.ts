@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +25,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 
 function canSpawnBun(): boolean {
   try {
@@ -164,6 +164,6 @@ describe("build smoke: the bundled server serves directory-shadowed pages (issue
         await Promise.all([served?.exited, stub.stop()]);
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

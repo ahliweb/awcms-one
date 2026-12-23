@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -31,7 +32,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 
 const ARTICLE_PAGE = join("berita", "bupati-kobar-resmikan-jembatan-baru.html");
 const VIDEO_PAGE = join("video", "detik-detik-kebakaran-pasar.html");
@@ -142,6 +142,6 @@ describe("build smoke: read-aloud player (issue #52) against the stub CMS", () =
         await stub.stop();
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });
