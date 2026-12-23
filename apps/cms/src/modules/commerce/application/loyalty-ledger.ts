@@ -611,7 +611,7 @@ export async function earnPointsForPaidOrder(
     return { kind: "skipped", reason: "customer_unavailable" };
   }
 
-  // Text with microseconds, not a `Date`: see `decideProgramEligibility`.
+  // Text with microseconds, not a `Date`: see `loyalty-eligibility.ts`.
   let paidAt = order.paid_at ?? new Date().toISOString();
 
   // Issue #379 (ADR-0041 D7): a deposit order earns only at full settlement.

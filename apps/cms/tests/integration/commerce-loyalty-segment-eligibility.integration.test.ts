@@ -528,9 +528,9 @@ suite("loyalty eligibility by segment (Issue #361)", () => {
           await earn(TENANT_A, first),
           await earn(TENANT_A, second)
         ];
-        expect(outcomes.map((outcome) => outcome.kind === "earned")).toEqual(
-          earns
-        );
+        expect(outcomes.map((outcome) => outcome.kind === "earned")).toEqual([
+          ...earns
+        ]);
       }
     );
   });
