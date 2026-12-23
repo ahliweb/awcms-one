@@ -11,7 +11,6 @@ import {
 import { resolveClientIp } from "../../../../../lib/security/rate-limit";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../modules/_shared/idempotency";
@@ -21,6 +20,7 @@ import {
   dryRunCatalogImport,
   sha256Hex
 } from "../../../../../modules/commerce/application/catalog-import";
+import { claimIdempotencyKey } from "../../../../../modules/commerce/application/idempotency-claim";
 import { isCatalogImportContentType } from "../../../../../modules/commerce/domain/catalog-import";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
 
@@ -172,7 +172,7 @@ export const POST = defineTenantRoute<Prepared>({
       fileSha256,
       action: "catalog_import_apply"
     });
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       IDEMPOTENCY_SCOPE,
@@ -204,7 +204,7 @@ export const POST = defineTenantRoute<Prepared>({
       // A concurrent apply with this key committed first (the batch claim
       // found it). Answer with its stored response when the file matches,
       // otherwise a clean 409 — never a 500.
-      const winner = await findIdempotencyRecord(
+      const winner = await claimIdempotencyKey(
         tx,
         tenantId,
         IDEMPOTENCY_SCOPE,

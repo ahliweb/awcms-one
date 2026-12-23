@@ -23,7 +23,6 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -55,6 +54,7 @@ import {
 } from "../domain/price-calculation";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { fetchExpenseCategory } from "./expense-category-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { fetchRegisterSession } from "./register-session-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -312,7 +312,7 @@ export async function createExpenseDraft(
     payeeName: input.payeeName,
     registerSessionId: input.registerSessionId
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -556,7 +556,7 @@ export async function cancelExpenseDraft(
     actorTenantUserId,
     expenseId
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CANCEL_SCOPE,

@@ -37,7 +37,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -79,6 +78,7 @@ import {
   type ReportTenderLine,
   type TenderLedgerSum
 } from "../domain/register";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import {
   fetchRegisterSession,
@@ -567,7 +567,7 @@ export async function closeRegisterSession(
     counted: input.counted,
     varianceReason: input.varianceReason
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CLOSE_SCOPE,
@@ -750,7 +750,7 @@ export async function decideRegisterClose(
     decision: input.decision,
     note: input.note
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     DECISION_SCOPE,
@@ -898,7 +898,7 @@ export async function recordRegisterCorrection(
     reason: input.reason,
     adjustments: input.adjustments
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CORRECT_SCOPE,

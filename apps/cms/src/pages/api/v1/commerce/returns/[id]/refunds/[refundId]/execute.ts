@@ -85,6 +85,9 @@ export const POST = defineTenantRoute<ExecuteRefundInput>({
       registerSessionId: prepared.registerSessionId
     });
     try {
+      // Looked up, not claimed: the provider is asked while this transaction is
+      // open, and the refund row already keeps it from refunding twice
+      // (`tests/commerce-idempotency-claim.test.ts`).
       const existing = await findIdempotencyRecord(
         tx,
         tenantId,
@@ -131,10 +134,9 @@ export const POST = defineTenantRoute<ExecuteRefundInput>({
       }
       return response;
     } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError and
-      // IdempotencyPayloadMismatchError are raised by application code after
-      // statements that succeeded (ON CONFLICT DO NOTHING plus a replay
-      // lookup), so the transaction is healthy.
+      // tx-swallow-ok: only IdempotencyPayloadMismatchError is answered here, and
+      // the key is read before the first write. A lost race is rethrown, and
+      // `withTenant` replays the first answer.
       const mapped = idempotencyErrorResponse(error);
       if (mapped) return mapped;
       throw error;

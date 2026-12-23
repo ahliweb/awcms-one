@@ -147,37 +147,44 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   const sql = getDatabaseClient();
 
-  try {
-    const { result, corsHeaders } = await withPublicCommerceTenant(
-      sql,
-      request,
-      async (tx, tenant) => {
-        let accountCustomerId: string | undefined;
+  const placeOrder = () =>
+    withPublicCommerceTenant(sql, request, async (tx, tenant) => {
+      let accountCustomerId: string | undefined;
 
-        if (hasAuthorizationHeader) {
-          const authOutcome = await requireCustomerSession(
-            request,
-            tx,
-            tenant.tenantId
-          );
-          if (!authOutcome.ok) {
-            return { kind: "unauthenticated" } as const;
-          }
-          accountCustomerId = authOutcome.account.customerId;
-        }
-
-        // `validation.value.affiliateCode` (Issue #91) is shape-validated
-        // only and deliberately NOT passed to `createOrderFromCart` — #92
-        // is what wires affiliate attribution to a commission record.
-        return createOrderFromCart(
+      if (hasAuthorizationHeader) {
+        const authOutcome = await requireCustomerSession(
+          request,
           tx,
-          tenant.tenantId,
-          mediaLibraryPortAdapter,
-          validation.value,
-          undefined,
-          undefined,
-          accountCustomerId
+          tenant.tenantId
         );
+        if (!authOutcome.ok) {
+          return { kind: "unauthenticated" } as const;
+        }
+        accountCustomerId = authOutcome.account.customerId;
+      }
+
+      // `validation.value.affiliateCode` (Issue #91) is shape-validated
+      // only and deliberately NOT passed to `createOrderFromCart` — #92
+      // is what wires affiliate attribution to a commission record.
+      return createOrderFromCart(
+        tx,
+        tenant.tenantId,
+        mediaLibraryPortAdapter,
+        validation.value,
+        undefined,
+        undefined,
+        accountCustomerId
+      );
+    });
+
+  try {
+    const { result, corsHeaders } = await placeOrder().catch(
+      (error: unknown) => {
+        // A writer that did not queue on the key stored its order first, and
+        // this attempt was rolled back. Run it once more: it finds that order
+        // and answers as any later repeat does.
+        if (error instanceof IdempotencyRaceLostError) return placeOrder();
+        throw error;
       }
     );
 
@@ -242,18 +249,6 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       { status: 201, headers: corsHeaders }
     );
   } catch (error) {
-    if (error instanceof IdempotencyRaceLostError) {
-      if (error.replay) {
-        return jsonResponse(error.replay.responseBody, {
-          status: error.replay.responseStatus
-        });
-      }
-      return fail(
-        409,
-        "IDEMPOTENCY_CONFLICT",
-        "idempotencyKey was already used with a different request."
-      );
-    }
     if (error instanceof IdempotencyPayloadMismatchError) {
       return fail(409, "IDEMPOTENCY_CONFLICT", error.message);
     }

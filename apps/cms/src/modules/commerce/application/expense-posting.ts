@@ -47,7 +47,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -75,6 +74,7 @@ import {
   fetchExpenseApprovalThreshold,
   type ExpenseRecord
 } from "./expense-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import {
   appendRegisterMovement,
@@ -155,7 +155,7 @@ async function replayOrNull(
   requestHash: string,
   actorTenantUserId: string
 ): Promise<ExpenseActionResult | null> {
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     scope,

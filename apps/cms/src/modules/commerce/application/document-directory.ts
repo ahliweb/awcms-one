@@ -35,7 +35,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -66,6 +65,7 @@ import {
   renderDocument
 } from "../domain/documents";
 import { allocateDocumentNumber } from "./document-numbering";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import {
   fetchOrderDetailForAdmin,
   IdempotencyPayloadMismatchError,
@@ -240,7 +240,7 @@ export async function issueDocument(
     orderId: input.orderId,
     docType: input.docType
   });
-  const stored = await findIdempotencyRecord(
+  const stored = await claimIdempotencyKey(
     tx,
     tenantId,
     ISSUE_SCOPE,

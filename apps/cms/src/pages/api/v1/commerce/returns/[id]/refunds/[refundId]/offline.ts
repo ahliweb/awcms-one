@@ -10,6 +10,7 @@
  */
 import { fail } from "../../../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../../../modules/_shared/tenant-route";
+import { claimIdempotencyKey } from "../../../../../../../../modules/commerce/application/idempotency-claim";
 import {
   idempotencyErrorResponse,
   readValidatedBody,
@@ -29,7 +30,6 @@ import {
 import { isUuid } from "../../../../../../../../modules/commerce/domain/stored-value";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../../../modules/_shared/idempotency";
@@ -77,7 +77,7 @@ export const POST = defineTenantRoute<OfflineRefundInput>({
       reason: prepared.reason
     });
     try {
-      const existing = await findIdempotencyRecord(
+      const existing = await claimIdempotencyKey(
         tx,
         tenantId,
         SCOPE,
@@ -117,10 +117,9 @@ export const POST = defineTenantRoute<OfflineRefundInput>({
       }
       return response;
     } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError and
-      // IdempotencyPayloadMismatchError are raised by application code after
-      // statements that succeeded (ON CONFLICT DO NOTHING plus a replay
-      // lookup), so the transaction is healthy.
+      // tx-swallow-ok: only IdempotencyPayloadMismatchError is answered here, and
+      // the key is read before the first write. A lost race is rethrown:
+      // answering it here would commit the work.
       const mapped = idempotencyErrorResponse(error);
       if (mapped) return mapped;
       throw error;

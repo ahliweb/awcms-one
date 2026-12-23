@@ -149,10 +149,9 @@ export const POST = defineTenantRoute<OpenSessionInput>({
           return created(outcome.session);
       }
     } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError and
-      // IdempotencyPayloadMismatchError are raised by application code after
-      // statements that succeeded (ON CONFLICT DO NOTHING plus a replay
-      // lookup), so the transaction is healthy.
+      // tx-swallow-ok: only IdempotencyPayloadMismatchError is answered here, and
+      // the key is read before the first write. A lost race is rethrown:
+      // answering it here would commit the work.
       const mapped = idempotencyErrorResponse(error);
       if (mapped) return mapped;
       throw error;

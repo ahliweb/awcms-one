@@ -48,7 +48,6 @@ import { appendDomainEvent } from "../../domain-event-runtime/application/append
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -78,6 +77,7 @@ import {
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { lockOrderForSettlement } from "./payment-allocation-directory";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import {
   modeAwareInventoryPort,
   type ReturnInventoryPort
@@ -449,7 +449,7 @@ async function createReturnWrite(
     return { kind: "booking_order" };
   }
 
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -942,7 +942,7 @@ export async function createRefundsForReturn(
   const header = await lockOrderForSettlement(tx, tenantId, orderId);
   if (!header) return { kind: "return_not_found" };
 
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     REFUND_SCOPE,
@@ -1089,7 +1089,7 @@ export async function linkExchangeOrder(
     returnId,
     exchangeOrderId
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     EXCHANGE_SCOPE,

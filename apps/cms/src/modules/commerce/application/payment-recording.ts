@@ -26,7 +26,6 @@
  */
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -45,6 +44,7 @@ import {
 } from "../domain/stored-value";
 import { FeatureDisabledError } from "../domain/commerce-features";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import {
   refusalToError,
   resolveStoredValueAccounts
@@ -105,7 +105,7 @@ export async function recordOwnerPayment(
       : undefined
   });
 
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     RECORD_SCOPE,
@@ -246,7 +246,7 @@ export async function recordOwnerReversal(
       : {})
   });
 
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     REVERSE_SCOPE,

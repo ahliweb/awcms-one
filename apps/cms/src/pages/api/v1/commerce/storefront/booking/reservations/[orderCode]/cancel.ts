@@ -35,7 +35,6 @@ import { withPublicCommerceTenant } from "../../../../../../../../modules/commer
 import type { BookingRequestActor } from "../../../../../../../../modules/commerce/domain/booking-hold-to-order";
 import { validateCustomerCancelRequest } from "../../../../../../../../modules/commerce/domain/booking-cancellation";
 import { normalizePhoneNumber } from "../../../../../../../../modules/commerce/domain/phone-normalisation";
-import { IdempotencyRaceLostError } from "../../../../../../../../modules/_shared/idempotency";
 
 /**
  * `POST /api/v1/commerce/storefront/booking/reservations/{orderCode}/cancel`
@@ -204,117 +203,97 @@ export const POST: APIRoute = async ({
   }
 
   const sql = getDatabaseClient();
-  try {
-    const { result, corsHeaders } = await withPublicCommerceTenant(
-      sql,
-      request,
-      async (tx, tenant): Promise<Outcome> => {
-        const gate = await requireCommerceFeatureForPublicRoute(
-          tx,
-          tenant.tenantId,
-          "booking",
-          () => fail(404, "NOT_FOUND", "Not found.")
-        );
-        if (gate) return { kind: "not_found" };
+  const { result, corsHeaders } = await withPublicCommerceTenant(
+    sql,
+    request,
+    async (tx, tenant): Promise<Outcome> => {
+      const gate = await requireCommerceFeatureForPublicRoute(
+        tx,
+        tenant.tenantId,
+        "booking",
+        () => fail(404, "NOT_FOUND", "Not found.")
+      );
+      if (gate) return { kind: "not_found" };
 
-        let identity: OwnReservationIdentity;
-        let actor: BookingRequestActor;
-        if (hasAuthorizationHeader) {
-          const auth = await requireCustomerSession(
-            request,
-            tx,
-            tenant.tenantId
-          );
-          if (!auth.ok) return { kind: "unauthenticated" };
-          if (auth.account.status === "blocked") return { kind: "blocked" };
-          identity = { kind: "customer", customerId: auth.account.customerId };
-          actor = { kind: "customer", customerId: auth.account.customerId };
-        } else {
-          identity = { kind: "phone", phone: guestPhone! };
-          actor = { kind: "guest", phoneKey: guestPhoneKey(guestPhone!) };
-        }
-
-        // Ownership is part of the query: the customer id / phone is the
-        // server-resolved identity, never a field of the body.
-        const link = await fetchReservationLinkForOrderCode(
-          tx,
-          tenant.tenantId,
-          orderCode!,
-          identity
-        );
-        if (!link) return { kind: "not_found" };
-
-        return {
-          kind: "result",
-          result: await cancelBookingReservation(
-            tx,
-            {
-              tenantId: tenant.tenantId,
-              actor,
-              correlationId: locals.correlationId ?? crypto.randomUUID(),
-              port: await composedBookingPort()
-            },
-            {
-              link,
-              idempotencyKey,
-              reasonCode: "customer_request",
-              acknowledgedRefund: body.acknowledgedRefund,
-              override: null
-            }
-          )
-        };
+      let identity: OwnReservationIdentity;
+      let actor: BookingRequestActor;
+      if (hasAuthorizationHeader) {
+        const auth = await requireCustomerSession(request, tx, tenant.tenantId);
+        if (!auth.ok) return { kind: "unauthenticated" };
+        if (auth.account.status === "blocked") return { kind: "blocked" };
+        identity = { kind: "customer", customerId: auth.account.customerId };
+        actor = { kind: "customer", customerId: auth.account.customerId };
+      } else {
+        identity = { kind: "phone", phone: guestPhone! };
+        actor = { kind: "guest", phoneKey: guestPhoneKey(guestPhone!) };
       }
-    );
 
-    if (!result || result.kind === "not_found") {
-      return fail(404, "NOT_FOUND", "Not found.", {}, undefined, corsHeaders);
-    }
-    if (result.kind === "unauthenticated") {
-      return fail(
-        401,
-        "UNAUTHENTICATED",
-        "Missing, invalid, or expired session.",
-        {},
-        undefined,
-        corsHeaders
+      // Ownership is part of the query: the customer id / phone is the
+      // server-resolved identity, never a field of the body.
+      const link = await fetchReservationLinkForOrderCode(
+        tx,
+        tenant.tenantId,
+        orderCode!,
+        identity
       );
+      if (!link) return { kind: "not_found" };
+
+      return {
+        kind: "result",
+        result: await cancelBookingReservation(
+          tx,
+          {
+            tenantId: tenant.tenantId,
+            actor,
+            correlationId: locals.correlationId ?? crypto.randomUUID(),
+            port: await composedBookingPort()
+          },
+          {
+            link,
+            idempotencyKey,
+            reasonCode: "customer_request",
+            acknowledgedRefund: body.acknowledgedRefund,
+            override: null
+          }
+        )
+      };
     }
-    if (result.kind === "blocked") {
-      return fail(
-        403,
-        "ACCOUNT_BLOCKED",
-        "This account is blocked.",
-        {},
-        undefined,
-        corsHeaders
-      );
-    }
-    if (result.result.kind === "refused") {
-      return cancelRefusalResponse(result.result.refusal, corsHeaders);
-    }
-    return jsonResponse(
-      {
-        success: true,
-        data: shopperDecisionBody(result.result.decision),
-        meta: {}
-      },
-      { status: 200, headers: corsHeaders }
-    );
-  } catch (error) {
-    if (error instanceof IdempotencyRaceLostError) {
-      if (error.replay) {
-        return jsonResponse(error.replay.responseBody, {
-          status: error.replay.responseStatus
-        });
-      }
-      return fail(
-        409,
-        "IDEMPOTENCY_CONFLICT",
-        "Idempotency-Key was already used with a different request."
-      );
-    }
-    throw error;
+  );
+
+  if (!result || result.kind === "not_found") {
+    return fail(404, "NOT_FOUND", "Not found.", {}, undefined, corsHeaders);
   }
+  if (result.kind === "unauthenticated") {
+    return fail(
+      401,
+      "UNAUTHENTICATED",
+      "Missing, invalid, or expired session.",
+      {},
+      undefined,
+      corsHeaders
+    );
+  }
+  if (result.kind === "blocked") {
+    return fail(
+      403,
+      "ACCOUNT_BLOCKED",
+      "This account is blocked.",
+      {},
+      undefined,
+      corsHeaders
+    );
+  }
+  if (result.result.kind === "refused") {
+    return cancelRefusalResponse(result.result.refusal, corsHeaders);
+  }
+  return jsonResponse(
+    {
+      success: true,
+      data: shopperDecisionBody(result.result.decision),
+      meta: {}
+    },
+    { status: 200, headers: corsHeaders }
+  );
 };
 
 export const OPTIONS: APIRoute = async ({ request, clientAddress }) =>
