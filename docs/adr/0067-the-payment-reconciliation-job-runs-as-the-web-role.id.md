@@ -1,12 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0067-the-payment-reconciliation-job-runs-as-the-web-role.md)
 
-<!-- i18n-source-hash: sha256:283bc7fd043506cc1f8c4d9e95598ff6d0a9e5a9063434b9201415ec94750774 -->
+<!-- i18n-source-hash: sha256:72c8ff44724159469e433524c36377b58ab7174a1f0ac9020ea169f52e0994e7 -->
 
 # ADR-0067 — Job rekonsiliasi pembayaran berjalan sebagai peran web, bukan peran worker milik job
 
-- **Status:** Diusulkan
+- **Status:** Diterima
 - **Tanggal:** 23 Desember 2026
-- **Pengambil keputusan:** ahliweb. Belum diputuskan: pilihannya disajikan kepada pemilik lewat dialog pilihan baku, dan jawabannya dicatat di issue #683. Sebelum itu perubahan ini tidak di-merge.
+- **Pengambil keputusan:** ahliweb, pemilik. Dipilih pada 23 Desember 2026 lewat dialog pilihan baku: "Login aplikasi web (Disarankan)", yang menyebut aturan yang dipertegas untuk sesi kedaluwarsa (D4) sebagai bagiannya. Dua opsi lainnya adalah login baru khusus untuk job ini dan hak yang lebih luas untuk worker.
 - **Terkait:** issue [#683](https://github.com/ahliweb/awcms-one/issues/683); issue [#567](https://github.com/ahliweb/awcms-one/issues/567) (aturan pemilik untuk sesi yang kedaluwarsa, yang dipertegas oleh D4); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.id.md) (buku besar pembayaran); [ADR-0059](0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.id.md) (sesi kedaluwarsa ditanyakan sekali lagi); [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md) (webhook yang dicadangkan job ini); `awcms` ADR-0147, `awcms` ADR-0160, dan `awcms` ADR-0162 (tiga job terjadwal yang kini berjalan sebagai peran web)
 
 ## Konteks

@@ -2,9 +2,9 @@
 
 # ADR-0067 — The payment reconciliation job runs as the web role, not as the jobs' worker role
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 23 December 2026
-- **Decision maker:** ahliweb. Not decided yet: the choice is put to the owner through the standard choice dialog, and the answer is recorded on issue #683. Until then the change is not merged.
+- **Decision maker:** ahliweb, the owner. Chosen on 23 December 2026 in the standard choice dialog: "Login aplikasi web (Disarankan)" (the web application's login, recommended), which names the more precise rule for expired sessions (D4) as part of it. The other two options were a new login for this job alone and wider rights for the worker.
 - **Related:** issue [#683](https://github.com/ahliweb/awcms-one/issues/683); issue [#567](https://github.com/ahliweb/awcms-one/issues/567) (the owner's rule for an expired session, which D4 makes more precise); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.md) (the payment ledger); [ADR-0059](0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md) (an expired session is asked about one last time); [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (the webhook this job backs up); `awcms` ADR-0147, `awcms` ADR-0160 and `awcms` ADR-0162 (the three scheduled jobs that run as the web role today)
 
 ## Context
