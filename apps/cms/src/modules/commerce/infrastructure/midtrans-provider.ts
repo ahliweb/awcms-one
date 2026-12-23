@@ -1,10 +1,10 @@
 /**
  * Midtrans Snap adapter (Issue #110, contract #106's D3) — the first real
  * `PaymentGatewayProvider` implementation (`../domain/payment-gateway-provider.ts`).
- * Same shape `rajaongkir-provider.ts` already follows: `withTimeout` +
- * `getProviderCircuitBreaker` live HERE, in the adapter, never in
- * `application/payment-gateway-directory.ts` — that file only ever calls a
- * plain `PaymentGatewayProvider` method.
+ * Same shape `rajaongkir-provider.ts` already follows: the time limit
+ * (`provider-http.ts`) and `getProviderCircuitBreaker` live HERE, in the
+ * adapter, never in `application/payment-gateway-directory.ts` — that file only
+ * ever calls a plain `PaymentGatewayProvider` method.
  *
  * ## Wire shape (Midtrans Snap)
  *
@@ -29,7 +29,6 @@
  * business outcome a caller must still handle itself.
  */
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
-import { withTimeout } from "../../../lib/integration/timeout";
 import { mapMidtransStatus } from "../domain/gateway-status-mapping";
 import { readMidtransMoneyBack } from "../domain/midtrans-money-back";
 import { verifyMidtransSignature } from "../domain/midtrans-signature";
@@ -44,6 +43,7 @@ import {
   type PaymentGatewayWebhookInput,
   type PaymentGatewayWebhookResult
 } from "../domain/payment-gateway-provider";
+import { callProvider, type ProviderRequest } from "./provider-http";
 
 const PROVIDER_KEY = "commerce-midtrans";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -72,6 +72,8 @@ export type MidtransProviderConfig = {
   /** Override for tests/dev only. */
   statusBaseUrl?: string;
   timeoutMs?: number;
+  /** See `ProviderCallSettings`. */
+  env?: NodeJS.ProcessEnv;
   expiryMinutes?: number;
   /** `callbacks.finish` — where Snap redirects the shopper back to after paying. */
   finishUrl?: string;
@@ -149,7 +151,8 @@ export function createMidtransProvider(
 
   async function guardedFetch(
     label: string,
-    request: () => Promise<Response>,
+    url: string,
+    request: ProviderRequest,
     /**
      * Issue #569 — HTTP statuses this call treats as a legitimate ANSWER
      * rather than a provider failure. Only `fetchStatus` passes any (its 404,
@@ -175,7 +178,10 @@ export function createMidtransProvider(
     }
 
     try {
-      const response = await withTimeout(request(), timeoutMs, label);
+      const response = await callProvider(label, url, request, {
+        timeoutMs,
+        env: config.env
+      });
 
       if (!response.ok) {
         // Issue #569: a status the provider uses to ANSWER a question is a
@@ -224,8 +230,10 @@ export function createMidtransProvider(
       const orderId = midtransOrderId(input.orderCode, input.attempt);
       const grossAmount = Number.parseFloat(input.grossAmount);
 
-      const response = await guardedFetch("midtrans.createSession", () =>
-        fetch(`${snapBaseUrl}/snap/v1/transactions`, {
+      const response = await guardedFetch(
+        "midtrans.createSession",
+        `${snapBaseUrl}/snap/v1/transactions`,
+        {
           method: "POST",
           headers: {
             authorization,
@@ -258,7 +266,7 @@ export function createMidtransProvider(
               ? { finish: config.finishUrl }
               : undefined
           })
-        })
+        }
       );
 
       let body: SnapCreateTransactionResponse;
@@ -288,11 +296,8 @@ export function createMidtransProvider(
     ): Promise<PaymentGatewayStatusResult> {
       const response = await guardedFetch(
         "midtrans.fetchStatus",
-        () =>
-          fetch(
-            `${statusBaseUrl}/v2/${encodeURIComponent(providerRef)}/status`,
-            { headers: { authorization, accept: "application/json" } }
-          ),
+        `${statusBaseUrl}/v2/${encodeURIComponent(providerRef)}/status`,
+        { headers: { authorization, accept: "application/json" } },
         { answeredHttpStatuses: [NOT_FOUND_HTTP_STATUS] }
       );
 
@@ -344,23 +349,22 @@ export function createMidtransProvider(
     async refund(
       input: PaymentGatewayRefundInput
     ): Promise<PaymentGatewayRefundResult> {
-      const response = await guardedFetch("midtrans.refund", () =>
-        fetch(
-          `${statusBaseUrl}/v2/${encodeURIComponent(input.providerRef)}/refund/online/direct`,
-          {
-            method: "POST",
-            headers: {
-              authorization,
-              "content-type": "application/json",
-              accept: "application/json"
-            },
-            body: JSON.stringify({
-              refund_key: input.refundKey,
-              amount: Number.parseFloat(input.amount),
-              reason: input.reason.slice(0, 200)
-            })
-          }
-        )
+      const response = await guardedFetch(
+        "midtrans.refund",
+        `${statusBaseUrl}/v2/${encodeURIComponent(input.providerRef)}/refund/online/direct`,
+        {
+          method: "POST",
+          headers: {
+            authorization,
+            "content-type": "application/json",
+            accept: "application/json"
+          },
+          body: JSON.stringify({
+            refund_key: input.refundKey,
+            amount: Number.parseFloat(input.amount),
+            reason: input.reason.slice(0, 200)
+          })
+        }
       );
 
       let body: MidtransRefundResponse;

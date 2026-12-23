@@ -34,7 +34,8 @@ export function resolveShippingRateProvider(
     baseUrl: env.COMMERCE_RAJAONGKIR_BASE_URL,
     timeoutMs: env.COMMERCE_RAJAONGKIR_TIMEOUT_MS
       ? Number.parseInt(env.COMMERCE_RAJAONGKIR_TIMEOUT_MS, 10)
-      : undefined
+      : undefined,
+    env
   });
 }
 

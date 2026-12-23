@@ -54,6 +54,7 @@ import {
   resolveWhatsappProvider
 } from "../src/modules/commerce/infrastructure/whatsapp-provider-resolver";
 import { parseDockerfile } from "./support/bun-only-launch-scan";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 /** `DEFAULT_PROVIDER_FAILURE_THRESHOLD` of `circuit-breaker.ts`. */
 const THRESHOLD = 5;
@@ -205,7 +206,8 @@ const CLIENTS: Client[] = [
       const provider = createFonnteWhatsappProvider({
         token: "test-token",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -228,7 +230,8 @@ const CLIENTS: Client[] = [
         token: "test-token",
         phoneNumberId: "1234567890",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -254,7 +257,8 @@ const CLIENTS: Client[] = [
         isProduction: false,
         snapBaseUrl: baseUrl,
         statusBaseUrl: baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -284,7 +288,8 @@ const CLIENTS: Client[] = [
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -435,7 +440,8 @@ describe("Midtrans: one breaker for every operation of the gateway (Issue #566)"
       isProduction: false,
       snapBaseUrl: seam.baseUrl,
       statusBaseUrl: seam.baseUrl,
-      timeoutMs: CLIENT_TIMEOUT_MS
+      timeoutMs: CLIENT_TIMEOUT_MS,
+      env: LOCAL_PROVIDER_ENV
     });
 
     for (let i = 0; i < THRESHOLD; i += 1) {
@@ -478,6 +484,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     );
 
     const provider = resolveWhatsappProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_WHATSAPP_PROVIDER: "fonnte",
       COMMERCE_FONNTE_TOKEN: "test-token",
       COMMERCE_FONNTE_API_BASE_URL: fonnte.baseUrl,
@@ -503,6 +510,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     }
 
     const provider = resolveWhatsappProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_WHATSAPP_PROVIDER: "meta",
       COMMERCE_META_WA_TOKEN: "test-token",
       COMMERCE_META_WA_PHONE_NUMBER_ID: "1234567890",
@@ -518,6 +526,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     midtrans.respond({ kind: "status", status: 503 });
 
     const provider = resolvePaymentGatewayProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_PAYMENT_GATEWAY: "midtrans",
       COMMERCE_MIDTRANS_SERVER_KEY: "SB-Mid-server-test",
       COMMERCE_MIDTRANS_SNAP_BASE_URL: midtrans.baseUrl,
@@ -593,6 +602,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     rajaongkir.respond({ kind: "status", status: 502 });
 
     const provider = resolveShippingRateProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_SHIPPING_RATE_PROVIDER: "rajaongkir",
       COMMERCE_RAJAONGKIR_API_KEY: "test-key",
       COMMERCE_RAJAONGKIR_BASE_URL: rajaongkir.baseUrl,

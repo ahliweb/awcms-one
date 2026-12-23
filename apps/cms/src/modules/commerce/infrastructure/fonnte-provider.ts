@@ -13,13 +13,13 @@
  * `mailketing-provider.ts`'s own comment).
  */
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
-import { withTimeout } from "../../../lib/integration/timeout";
 import type {
   WhatsappDeliveryResult,
   WhatsappHealthCheckResult,
   WhatsappMessage,
   WhatsappProvider
 } from "../domain/whatsapp-provider";
+import { callProvider } from "./provider-http";
 
 const PROVIDER_KEY = "commerce-whatsapp-fonnte";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -31,6 +31,8 @@ export type FonnteProviderConfig = {
   /** Override for tests/dev only — a local fake HTTP server standing in for Fonnte. Always from configuration, never request input (SSRF-safe, same convention as `mailketing-provider.ts`'s `baseUrl`). */
   baseUrl?: string;
   timeoutMs?: number;
+  /** See `ProviderCallSettings`. */
+  env?: NodeJS.ProcessEnv;
 };
 
 type FonnteSendResponse = {
@@ -60,21 +62,21 @@ export function createFonnteWhatsappProvider(
   async function callSend(
     formData: URLSearchParams
   ): Promise<{ response: Response; rawBody: string }> {
-    const response = await withTimeout(
-      fetch(`${baseUrl}/send`, {
+    const response = await callProvider(
+      "fonnte send",
+      `${baseUrl}/send`,
+      {
         method: "POST",
         headers: {
           Authorization: config.token,
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: formData.toString()
-      }),
-      timeoutMs,
-      "fonnte send"
+      },
+      { timeoutMs, env: config.env }
     );
-    const rawBody = await response.text().catch(() => "");
 
-    return { response, rawBody };
+    return { response, rawBody: await response.text() };
   }
 
   return {

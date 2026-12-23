@@ -19,13 +19,13 @@
  * unapproved template, malformed payload); 429/5xx/timeout = retryable.
  */
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
-import { withTimeout } from "../../../lib/integration/timeout";
 import type {
   WhatsappDeliveryResult,
   WhatsappHealthCheckResult,
   WhatsappMessage,
   WhatsappProvider
 } from "../domain/whatsapp-provider";
+import { callProvider } from "./provider-http";
 
 const PROVIDER_KEY = "commerce-whatsapp-meta";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -41,6 +41,8 @@ export type MetaWhatsappProviderConfig = {
   /** Override for tests/dev only — a local fake HTTP server standing in for the Graph API. */
   baseUrl?: string;
   timeoutMs?: number;
+  /** See `ProviderCallSettings`. */
+  env?: NodeJS.ProcessEnv;
 };
 
 type MetaSendResponse = {
@@ -118,21 +120,21 @@ export function createMetaWhatsappProvider(
   async function callSend(
     payload: Record<string, unknown>
   ): Promise<{ response: Response; rawBody: string }> {
-    const response = await withTimeout(
-      fetch(`${baseUrl}/${config.phoneNumberId}/messages`, {
+    const response = await callProvider(
+      "meta whatsapp send",
+      `${baseUrl}/${config.phoneNumberId}/messages`,
+      {
         method: "POST",
         headers: {
           Authorization: `Bearer ${config.token}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify(payload)
-      }),
-      timeoutMs,
-      "meta whatsapp send"
+      },
+      { timeoutMs, env: config.env }
     );
-    const rawBody = await response.text().catch(() => "");
 
-    return { response, rawBody };
+    return { response, rawBody: await response.text() };
   }
 
   return {
@@ -227,17 +229,15 @@ export function createMetaWhatsappProvider(
     /** A minimal, harmless read against the phone number id — never sends a real message. A bad token/phone number id answers 401/404; a down server answers 5xx/timeout. */
     async healthCheck(): Promise<WhatsappHealthCheckResult> {
       try {
-        const response = await withTimeout(
-          fetch(`${baseUrl}/${config.phoneNumberId}`, {
-            method: "GET",
-            headers: { Authorization: `Bearer ${config.token}` }
-          }),
-          timeoutMs,
-          "meta whatsapp health check"
+        const response = await callProvider(
+          "meta whatsapp health check",
+          `${baseUrl}/${config.phoneNumberId}`,
+          { headers: { Authorization: `Bearer ${config.token}` } },
+          { timeoutMs, env: config.env }
         );
 
         if (!response.ok) {
-          const rawBody = await response.text().catch(() => "");
+          const rawBody = await response.text();
           return {
             ok: false,
             error: truncate(

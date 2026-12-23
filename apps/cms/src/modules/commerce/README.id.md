@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:05858679cd20efe1a954e4bf03f9110378f830440519456abd4829fc33724c5c -->
+<!-- i18n-source-hash: sha256:0a77f7f528f185e8ee2baf3f44477629c5d9a33140be3029c34f66bfebcfe4d4 -->
 
 # `commerce`
 
@@ -1169,6 +1169,13 @@ dilipat ke dalam `providerRef` — deterministik, tanpa sleep di test)
 sama-sama mengimplementasikannya, di-resolve
 `infrastructure/payment-gateway-provider-resolver.ts` dari
 `COMMERCE_PAYMENT_GATEWAY` (`log` ditolak di luar non-production).
+
+Setiap permintaan klien ini, juga klien RajaOngkir dan WhatsApp, lewat
+`callProvider` di `infrastructure/provider-http.ts` (Issue #719):
+`ssrfSafeFetch` milik inti tanpa mengikuti pengalihan, jawaban paling besar
+1 MiB, dan satu batas waktu untuk seluruh panggilan. Klien penyedia baru
+melakukan hal yang sama; `tests/outbound-fetch-gate.test.ts` menolak `fetch`
+biasa.
 
 **Skema** (`sql/926`): `awcms_commerce_payment_gateway_sessions` (satu
 baris per percobaan hosted-checkout, `UNIQUE (provider, provider_ref)`),

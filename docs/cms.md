@@ -287,7 +287,7 @@ A consent-gated mass send to a filtered slice of a tenant's customer accounts �
 1. In `/admin/commerce-settings`'s webhook-endpoints panel, click "create" for provider `midtrans`. The plaintext token (`awcmswh_…`) is shown **exactly once** — copy it now; only its SHA-256 hash is stored (`GET`/list never returns it again).
 2. Build the full callback URL: `https://<your-tenant-domain>/api/v1/commerce/webhooks/midtrans/<token>`.
 3. Paste that URL into the Midtrans dashboard's **Payment Notification URL** setting (Settings → Configuration, for both the sandbox and production Merchant Portal, matching whichever `COMMERCE_MIDTRANS_IS_PRODUCTION` this deployment runs).
-4. Set the deployment's env vars (see [`docs/deployment.md`](deployment.md)): `COMMERCE_PAYMENT_GATEWAY=midtrans`, `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`. `COMMERCE_MIDTRANS_SNAP_BASE_URL`/`COMMERCE_MIDTRANS_STATUS_BASE_URL`/`COMMERCE_MIDTRANS_TIMEOUT_MS` are optional overrides.
+4. Set the deployment's env vars (see [`docs/deployment.md`](deployment.md)): `COMMERCE_PAYMENT_GATEWAY=midtrans`, `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`. `COMMERCE_MIDTRANS_TIMEOUT_MS` is optional. `COMMERCE_MIDTRANS_SNAP_BASE_URL` and `COMMERCE_MIDTRANS_STATUS_BASE_URL` are for tests; leave them unset.
 5. If a token leaks or an integration is retired, revoke it (`DELETE .../webhook-endpoints/{id}`) and create a fresh one — Midtrans's dashboard URL is updated at the same time, since the old token stops resolving immediately.
 
 ### Webhook intake route (issue #113)

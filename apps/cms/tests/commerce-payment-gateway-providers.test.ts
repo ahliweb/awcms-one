@@ -18,6 +18,7 @@ import {
   createLogPaymentGatewayProvider,
   LOG_PROVIDER_PAID_AFTER_MS
 } from "../src/modules/commerce/infrastructure/log-payment-gateway-provider";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 type FakeBehavior =
   | { kind: "json"; status?: number; body: unknown }
@@ -80,6 +81,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -100,6 +102,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -120,6 +123,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -133,6 +137,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -149,6 +154,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -162,7 +168,8 @@ describe("Midtrans adapter (Issue #110)", () => {
       serverKey: "SB-Mid-server-abc",
       isProduction: false,
       snapBaseUrl: baseUrl,
-      statusBaseUrl: baseUrl
+      statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV
     });
     const outcome = (providerRef: string) =>
       provider.fetchStatus(providerRef).then(
@@ -192,6 +199,7 @@ describe("Midtrans adapter (Issue #110)", () => {
       isProduction: false,
       snapBaseUrl: baseUrl,
       statusBaseUrl: baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 

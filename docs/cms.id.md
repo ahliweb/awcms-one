@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:71a713dd81b709a969320d89bc1453b11267520138415ded259f54b1a760919f -->
+<!-- i18n-source-hash: sha256:e38ff3b142ef377521f84a8a3c308e743e82803a1cd257e4dc0ebd7525f0e3ce -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -281,7 +281,7 @@ Pengiriman massal bergerbang consent ke sebagian pelanggan tenant yang difilter 
 1. Di panel webhook-endpoints pada `/admin/commerce-settings`, klik "create" untuk provider `midtrans`. Token plaintext (`awcmswh_…`) ditampilkan **tepat sekali** — salin sekarang; hanya hash SHA-256-nya yang disimpan (list/`GET` tidak pernah menampilkannya lagi).
 2. Susun URL callback lengkap: `https://<domain-tenant-Anda>/api/v1/commerce/webhooks/midtrans/<token>`.
 3. Tempelkan URL itu ke pengaturan **Payment Notification URL** di dashboard Midtrans (Settings → Configuration, untuk sandbox maupun production Merchant Portal, sesuai `COMMERCE_MIDTRANS_IS_PRODUCTION` deployment ini).
-4. Atur variabel env deployment (lihat [`docs/deployment.md`](deployment.id.md)): `COMMERCE_PAYMENT_GATEWAY=midtrans`, `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`. `COMMERCE_MIDTRANS_SNAP_BASE_URL`/`COMMERCE_MIDTRANS_STATUS_BASE_URL`/`COMMERCE_MIDTRANS_TIMEOUT_MS` adalah override opsional.
+4. Atur variabel env deployment (lihat [`docs/deployment.md`](deployment.id.md)): `COMMERCE_PAYMENT_GATEWAY=midtrans`, `COMMERCE_MIDTRANS_SERVER_KEY`, `COMMERCE_MIDTRANS_IS_PRODUCTION`. `COMMERCE_MIDTRANS_TIMEOUT_MS` opsional. `COMMERCE_MIDTRANS_SNAP_BASE_URL` dan `COMMERCE_MIDTRANS_STATUS_BASE_URL` untuk uji; biarkan tidak diset.
 5. Jika token bocor atau sebuah integrasi dipensiunkan, cabut (`DELETE .../webhook-endpoints/{id}`) dan buat yang baru — URL dashboard Midtrans diperbarui pada saat yang sama, karena token lama langsung berhenti ter-resolve.
 
 ### Rute intake webhook (issue #113)

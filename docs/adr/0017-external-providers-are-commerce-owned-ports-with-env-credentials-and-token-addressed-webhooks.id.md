@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md)
 
-<!-- i18n-source-hash: sha256:0a57e47ec8209fa9ae1fb222e5892babd22ff1e5737b0ec22ba6dd0df092a5d8 -->
+<!-- i18n-source-hash: sha256:cfaac7f40ddbc2d26ad87306bccade767a704ae1eb64b2ccc42ec397676fbee1 -->
 
 # ADR-0017 — Provider eksternal adalah port milik `commerce`, dengan kredensial per-deployment dari env dan webhook beralamat token
 
@@ -172,7 +172,7 @@ Setiap issue anak mendarat dan setiap entri `ROUTE_PARITY_EXEMPTIONS` yang dibut
 
 | Keputusan | Status | Dikirim oleh |
 | --- | --- | --- |
-| D1 — port penyedia di dalam `commerce`, kredensial env | Terimplementasi — `ShippingRateProvider`, `PaymentGatewayProvider`, `WhatsappProvider`, masing-masing dengan adapter `log` dev/CI, `withTimeout` + `getProviderCircuitBreaker`, dipanggil di luar transaksi DB apa pun | #107, #108, #110 |
+| D1 — port penyedia di dalam `commerce`, kredensial env | Terimplementasi — `ShippingRateProvider`, `PaymentGatewayProvider`, `WhatsappProvider`, masing-masing dengan adapter `log` dev/CI, `withTimeout` + `getProviderCircuitBreaker`, dipanggil di luar transaksi DB apa pun; sejak #719 lewat `ssrfSafeFetch` milik inti | #107, #108, #110, #719 |
 | D2 — webhook publik beralamat token, perlindungan replay | Terimplementasi — `POST /api/v1/commerce/webhooks/{provider}/{endpointToken}`, `awcms_resolve_commerce_webhook_endpoint` (`SECURITY DEFINER`), `UNIQUE (tenant_id, provider, event_key)` pada `awcms_commerce_payment_events`, backstop `commerce:payments:reconcile` | #110, #113 |
 | D3 — payment gateway Midtrans Snap | Terimplementasi — checkout berbasis redirect, polling `/pesanan` tiap 5 detik, `COMMERCE_PAYMENT_GATEWAY=midtrans\|none`. Xendit tetap follow-up bernama, belum dibangun | #110, #112, #113 |
 | D4 — ongkos kurir RajaOngkir, di-cache | Terimplementasi — `awcms_commerce_shipping_rates`/`_courier_destinations` (`sql/924`), TTL 6 jam, weight-bucketed, tidak pernah dipanggil dari dalam transaksi pesanan. Pelacakan kurir tetap follow-up bernama, belum dibangun | #107, #109 |

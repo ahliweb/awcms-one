@@ -71,6 +71,7 @@ import type { CreateOrderInput } from "../../src/modules/commerce/domain/order-r
 import type { CreateProductInput } from "../../src/modules/commerce/domain/product-validation";
 import { mediaLibraryPortAdapter } from "../../src/modules/media-library/application/media-library-port-adapter";
 import { FakePaymentGateway } from "../support/fake-payment-gateway";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -1325,7 +1326,8 @@ suite(
         isProduction: false,
         snapBaseUrl: `http://127.0.0.1:${server.port}`,
         statusBaseUrl: `http://127.0.0.1:${server.port}`,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
     }
 

@@ -18,34 +18,6 @@ type Exemption = { file: string; count: number; since: string; reason: string };
 
 const EXEMPTIONS: readonly Exemption[] = [
   {
-    file: "src/modules/commerce/infrastructure/fonnte-provider.ts",
-    count: 1,
-    since: "2026-12-23",
-    reason:
-      "Fonnte API call to the operator's configured base URL; never a URL from request data."
-  },
-  {
-    file: "src/modules/commerce/infrastructure/meta-whatsapp-provider.ts",
-    count: 2,
-    since: "2026-12-23",
-    reason:
-      "Meta Graph API call to the operator's configured base URL; never a URL from request data."
-  },
-  {
-    file: "src/modules/commerce/infrastructure/midtrans-provider.ts",
-    count: 3,
-    since: "2026-12-23",
-    reason:
-      "Midtrans API call to the operator's configured base URLs; never a URL from request data."
-  },
-  {
-    file: "src/modules/commerce/infrastructure/rajaongkir-provider.ts",
-    count: 2,
-    since: "2026-12-23",
-    reason:
-      "RajaOngkir API call to the operator's configured base URL; never a URL from request data."
-  },
-  {
     file: "src/modules/sync-storage/infrastructure/object-storage-uploader.ts",
     count: 1,
     since: "2026-12-11",
