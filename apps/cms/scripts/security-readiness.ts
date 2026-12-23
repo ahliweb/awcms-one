@@ -1083,6 +1083,8 @@ export const RETIRED_TENANT_TABLE_PRIVILEGES: Record<string, string[]> = {
   // moves through its states and is never deleted by the role that handles it.
   awcms_commerce_customer_subject_requests: ["SELECT", "INSERT", "UPDATE"],
   awcms_commerce_crm_lead_links: ["SELECT", "INSERT", "UPDATE"],
+  // Issue #712 / `sql/1078`. A mark is closed, never deleted by the web role.
+  awcms_commerce_money_back_notices: ["SELECT", "INSERT", "UPDATE"],
   // ADR-0155 / `sql/325` (Issue #1153). NOT retired -- the website intake's
   // source registry and its submissions, both actively written. Narrowed by
   // removing exactly one verb, DELETE: a source is revoked (a state), never
@@ -2938,6 +2940,8 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   ],
   awcms_commerce_report_src_booking_legs: ["SELECT"],
   awcms_commerce_payment_events: ["SELECT", "DELETE"],
+  // Issue #712 (`sql/1078`): the purge of reviewed marks and its dry run.
+  awcms_commerce_money_back_notices: ["SELECT", "DELETE"],
   awcms_commerce_webhook_endpoints: ["DELETE"],
   // omes_control — the generic data_lifecycle purge engine (sql/154's
   // descriptors, all `mode: "hard_delete"`, `executionMode: "generic"`). No

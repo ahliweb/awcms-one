@@ -39,7 +39,8 @@
  * webhook or a polled `fetchStatus`. `failed`/`refunded` never move the
  * order at all (see `domain/order-status.ts`'s own header for the
  * `refunded` decision) — only the gateway SESSION row records them, via
- * `updateGatewaySessionStatus`.
+ * `updateGatewaySessionStatus`. Money that went back also puts a mark on the
+ * order for a person to review (Issue #712, `money-back-notices.ts`).
  *
  * ## The replay guard is not the only ordering guard (Issue #568)
  *
@@ -62,12 +63,14 @@ import {
   updateGatewaySessionStatus
 } from "./payment-gateway-directory";
 import { expireOrderBySystem, markOrderPaidBySystem } from "./order-directory";
+import { recordMoneyBackNotice } from "./money-back-notices";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { normalizeMoney } from "../domain/price-calculation";
 import {
   checkSessionPaymentAmount,
   isTerminalFailureStatus
 } from "../domain/payment-amount-guard";
+import type { MoneyBackReport } from "../domain/money-back-notice";
 import type { PaymentGatewayStatus } from "../domain/payment-gateway-provider";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 
@@ -132,6 +135,8 @@ export type ApplyWebhookEventInput = {
    * status response carries no amount at all (the `log` adapter).
    */
   grossAmount?: string;
+  /** Issue #712 — present when the notice says money of this payment went back. */
+  moneyBack?: MoneyBackReport;
   payload: unknown;
   correlationId?: string;
 };
@@ -250,6 +255,17 @@ function isActionableForOrder(
   return status === "paid" || status === "expired";
 }
 
+/**
+ * Issue #712: money can only go back after it came in. The provider's signature
+ * covers the payment's reference, status code and amount, not the words "refund"
+ * or "chargeback", so on a session that is still open here those words stay a
+ * claim: they put a mark on the order and leave the session open, and the
+ * reconcile job goes on asking the provider about the payment.
+ */
+function paymentIsRecorded(sessionStatus: string): boolean {
+  return sessionStatus === "paid" || sessionStatus === "refunded";
+}
+
 /** Every session-row status a webhook status maps to 1:1 — the gateway session's own vocabulary matches `PaymentGatewayStatus` exactly (`sql/926`'s own CHECK constraint). */
 function toSessionStatus(status: PaymentGatewayStatus): string {
   return status;
@@ -327,6 +343,20 @@ export async function applyVerifiedWebhookEvent(
       return { kind: "ignored" };
     }
 
+    // Issue #712: on every path below this comes after the write to the session
+    // row, where there is one, which keeps the lock order (session, then order).
+    const markMoneyBack = async (): Promise<void> => {
+      if (!input.moneyBack) return;
+      await recordMoneyBackNotice(tx, tenantId, {
+        orderId: session.orderId,
+        provider: input.provider,
+        providerRef: input.providerRef,
+        report: input.moneyBack,
+        via: "webhook",
+        correlationId: input.correlationId
+      });
+    };
+
     if (mismatch) {
       // Recorded + audited above; the ORDER is never touched. The session
       // row only moves when the provider itself says the transaction is
@@ -348,7 +378,13 @@ export async function applyVerifiedWebhookEvent(
           input.payload
         );
       }
+      await markMoneyBack();
       return { kind: "amount_mismatch", ...mismatch };
+    }
+
+    if (input.moneyBack && !paymentIsRecorded(session.status)) {
+      await markMoneyBack();
+      return { kind: "applied", orderAffected: false };
     }
 
     const moved = await updateGatewaySessionStatus(
@@ -369,10 +405,10 @@ export async function applyVerifiedWebhookEvent(
       // session (a regressed `pending` row refused the next balance session of
       // a down-payment order).
       //
-      // The order logic below still runs, unchanged: it is idempotent, and
-      // `paid` is never the refused direction, so a refusal can only reach the
-      // `expired` branch — which already does nothing for an order that has
-      // moved on.
+      // The order logic below still runs, unchanged. It is idempotent: a
+      // refused `expired` does nothing for an order that has moved on, and a
+      // `paid` refused because the session already says `refunded` books the
+      // payment that was collected before the money went back.
       await recordAuditEvent(tx, {
         tenantId,
         actorTenantUserId: undefined,
@@ -392,6 +428,8 @@ export async function applyVerifiedWebhookEvent(
         correlationId: input.correlationId
       });
     }
+
+    await markMoneyBack();
 
     if (!isActionableForOrder(input.status)) {
       // `failed`/`refunded` — session status recorded above; the order

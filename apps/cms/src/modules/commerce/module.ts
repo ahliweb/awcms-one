@@ -30,6 +30,10 @@ import {
   CRM_LEAD_LINK_SUBJECT_DATA
 } from "./domain/crm-lead-link-lifecycle";
 import {
+  MONEY_BACK_DATA_LIFECYCLE,
+  MONEY_BACK_SUBJECT_DATA
+} from "./domain/money-back-lifecycle";
+import {
   BOOKING_ADAPTER_DATA_LIFECYCLE,
   BOOKING_ADAPTER_SUBJECT_DATA
 } from "./domain/booking-adapter-lifecycle";
@@ -3347,6 +3351,8 @@ export const commerceModule = defineModule({
     ...COMMISSION_DATA_LIFECYCLE,
     // Issue #463 (ADR-0056) - see `domain/crm-lead-link-lifecycle.ts`.
     ...CRM_LEAD_LINK_DATA_LIFECYCLE,
+    // Issue #712 (ADR-0071) - see `domain/money-back-lifecycle.ts`.
+    ...MONEY_BACK_DATA_LIFECYCLE,
     ...EXPENSE_DATA_LIFECYCLE,
     // Issue #360 (ADR-0042) - the two CRM segment tables; see
     // `domain/segment-lifecycle.ts`.
@@ -4327,6 +4333,8 @@ export const commerceModule = defineModule({
     ...COMMISSION_SUBJECT_DATA,
     // Issue #463 (ADR-0056) - see `domain/crm-lead-link-lifecycle.ts`.
     ...CRM_LEAD_LINK_SUBJECT_DATA,
+    // Issue #712 (ADR-0071) - see `domain/money-back-lifecycle.ts`.
+    ...MONEY_BACK_SUBJECT_DATA,
     ...EXPENSE_SUBJECT_DATA,
     // Issue #360 (ADR-0042) - see `domain/segment-lifecycle.ts`.
     ...SEGMENT_SUBJECT_DATA,

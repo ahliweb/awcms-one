@@ -10892,7 +10892,79 @@ msgstr ""
 msgid "Store credit was issued. Give the customer this code now - it is shown only once and cannot be recovered."
 msgstr ""
 
-msgid "Stored with the refund and recorded in the audit log."
+msgid "Money returned at the payment provider"
+msgstr ""
+
+msgid "Nothing was changed in this shop. Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+msgstr ""
+
+msgid "Needs review"
+msgstr ""
+
+msgid "Reviewed"
+msgstr ""
+
+msgid "Reported"
+msgstr ""
+
+msgid "Reported through"
+msgstr ""
+
+msgid "Notice from the provider"
+msgstr ""
+
+msgid "Status check"
+msgstr ""
+
+msgid "Returned so far"
+msgstr ""
+
+msgid "The provider named no amount"
+msgstr ""
+
+msgid "Recorded here"
+msgstr ""
+
+msgid "Reviewed on"
+msgstr ""
+
+msgid "Mark as reviewed"
+msgstr ""
+
+msgid "Mark this report as reviewed"
+msgstr ""
+
+msgid "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
+msgstr ""
+
+msgid "No confirmation came back. Reload the page to see whether the report is already marked as reviewed."
+msgstr ""
+
+msgid "Full refund"
+msgstr ""
+
+msgid "Partial refund"
+msgstr ""
+
+msgid "Chargeback"
+msgstr ""
+
+msgid "Partial chargeback"
+msgstr ""
+
+msgid "Returned money to review"
+msgstr ""
+
+msgid "Money returned"
+msgstr ""
+
+msgid "Nothing to review"
+msgstr ""
+
+msgid "No order has returned money that waits for a review."
+msgstr ""
+
+msgid "Orders with returned money to review"
 msgstr ""
 
 msgid "That payment cannot be refunded (for example a gift card that no longer accepts value)."

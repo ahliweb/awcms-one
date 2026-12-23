@@ -114,6 +114,7 @@ import type {
   PaymentAllocationStatus,
   PaymentTenderType
 } from "../../modules/commerce/domain/payment-allocation";
+import type { MoneyBackKind } from "../../modules/commerce/domain/money-back-notice";
 import type { ProductStatus } from "../../modules/commerce/domain/product-status";
 import type { ProductType } from "../../modules/commerce/domain/product-type";
 import type { AttributeAppliesTo } from "../../modules/commerce/domain/attribute-definition";
@@ -148,6 +149,7 @@ import type {
 } from "../../modules/commerce/domain/stored-value";
 import type { PopupFrequency } from "../../modules/commerce/domain/popup-validation";
 import type { PaymentGatewayStatus } from "../../modules/commerce/domain/payment-gateway-provider";
+import type { MoneyBackReportedVia } from "../../modules/commerce/application/money-back-notices";
 import type { ReviewStatus } from "../../modules/commerce/application/review-directory";
 import type { WhatsappMessageStatus } from "../../modules/commerce/application/whatsapp-message-directory";
 import type {
@@ -472,6 +474,20 @@ export function createCommerceLabels(t: Translator["t"]) {
     log: t("Log adapter (development)")
   } satisfies Record<PaymentGatewaySessionProvider, string>;
 
+  /** Issue #712 - what the payment provider reports as returned (`domain/money-back-notice.ts`). */
+  const moneyBackKind = {
+    refund: t("Full refund"),
+    partial_refund: t("Partial refund"),
+    chargeback: t("Chargeback"),
+    partial_chargeback: t("Partial chargeback")
+  } satisfies Record<MoneyBackKind, string>;
+
+  /** Issue #712 - a notice is a claim, the answer to a status check is not (`application/money-back-notices.ts`). */
+  const moneyBackReportedVia = {
+    webhook: t("Notice from the provider"),
+    status_check: t("Status check")
+  } satisfies Record<MoneyBackReportedVia, string>;
+
   /** Issue #285 - the payment-allocation ledger's tender vocabulary (`domain/payment-allocation.ts`). `gateway` is created only by the hosted-checkout flow, never typed by staff, but still labelled: it appears in every ledger. */
   const paymentTenderType = {
     cash: t("Cash"),
@@ -700,6 +716,8 @@ export function createCommerceLabels(t: Translator["t"]) {
     webhookEndpointProvider,
     paymentGatewaySessionProvider,
     paymentEventOutcome,
+    moneyBackKind,
+    moneyBackReportedVia,
     paymentTenderType,
     paymentAllocationStatus,
     paymentAllocationKind,

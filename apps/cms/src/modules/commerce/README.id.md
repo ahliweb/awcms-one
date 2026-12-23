@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:1fdf6bc1a2168ac1121a52b1da4abdc15f0eab65674385c9e462b4ffef03e966 -->
+<!-- i18n-source-hash: sha256:cb72757cd7460630bc517fbce0954839005ea07ecd76c250976e8f29aea0760b -->
 
 # `commerce`
 
@@ -1248,9 +1248,9 @@ adalah no-op, tidak pernah error). `domain/order-status.ts` mendapat edge
 `system` `pending_payment -> paid` di samping `-> expired` yang sudah ada.
 **`paid -> refunded` sengaja TIDAK PERNAH diterapkan otomatis** — tidak
 ada status pesanan `refunded` sama sekali; refund yang dilaporkan gateway
-dicatat hanya sebagai peristiwa pembayaran, dan owner me-refund secara
-manual lewat aksi admin `-> cancelled` yang sudah ada. Lihat header
-`order-status.ts` sendiri untuk alasan lengkapnya.
+membuka tanda pada pesanan, dan seseorang yang memutuskan (Issue #712,
+bagian berikutnya). Lihat header `order-status.ts` sendiri untuk alasan
+lengkapnya.
 
 **Job reconcile** `commerce:payments:reconcile`
 (`scripts/commerce-payments-reconcile.ts`, terdaftar di `jobs` milik
@@ -1292,6 +1292,28 @@ replay → 200 no-op, semuanya dengan provider tiruan; sebuah integration
 test terhadap Postgres nyata yang sudah dimigrasikan mencakup jalur penuh
 webhook-`paid`, replay-adalah-no-op, job reconcile dengan provider `log`,
 dan isolasi RLS lintas-tenant milik token webhook-endpoint.
+
+## Uang yang dikembalikan di penyedia pembayaran — tanda untuk ditinjau (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+Pengembalian dana yang dibuat di dasbor penyedia sendiri sampai ke rute
+webhook atau aksi "Cek status" sebagai laporan. Laporan itu tidak
+menggerakkan apa pun; ia membuka satu baris di
+`awcms_commerce_money_back_notices` (`sql/1078`), dan staf yang memutuskan.
+
+- `domain/midtrans-money-back.ts` membaca laporan dari body Midtrans,
+  `domain/money-back-notice.ts` memutuskan apakah itu kabar baru (murni:
+  dibandingkan dengan tanda yang sudah tercatat dan dengan yang dikembalikan
+  sistem ini sendiri), dan `application/money-back-notices.ts` adalah
+  satu-satunya penulis tabelnya.
+- Pemanggil yang mengubah baris sesi melakukannya sebelum menulis tandanya.
+  Webhook membiarkan baris itu selama pembayarannya belum tercatat di sini.
+  Tanda mengambil kunci pesanan, yaitu kunci kedua di jalur pembayaran.
+- `buildEventKey` di `infrastructure/midtrans-provider.ts` memberi
+  pemberitahuan ini kunci sendiri. Pemberitahuan lain tetap memakai kunci lama,
+  sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali.
+- Tanda ditutup satu kali, dengan alasan, oleh
+  `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
+  (`commerce.orders.update`).
 
 ## Toggle fitur & harga bertingkat — SUDAH DIIMPLEMENTASIKAN (Issue #118, epic #33 C9 — kontrak #106/ADR-0017 D10, ADR-0016 D6)
 

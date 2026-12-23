@@ -1,5 +1,6 @@
 import { fail, ok } from "../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../modules/_shared/tenant-route";
+import { listMoneyBackNoticesForOrder } from "../../../../../modules/commerce/application/money-back-notices";
 import {
   fetchOrderDetailForAdmin,
   toAdminOrderRecord
@@ -52,7 +53,12 @@ export const GET = defineTenantRoute({
 
     return ok({
       ...record,
-      gateway: { session: gatewaySession, events: paymentEvents }
+      gateway: { session: gatewaySession, events: paymentEvents },
+      moneyBackNotices: await listMoneyBackNoticesForOrder(
+        tx,
+        tenantId,
+        orderId
+      )
     });
   }
 });

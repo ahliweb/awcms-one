@@ -1167,6 +1167,11 @@
       "source": "factory"
     },
     {
+      "path": "src/pages/api/v1/commerce/orders/[id]/money-back-notices/[noticeId]/review.ts",
+      "workClass": "interactive",
+      "source": "factory"
+    },
+    {
       "path": "src/pages/api/v1/commerce/orders/[id]/payment-confirmations/[cid]/review.ts",
       "workClass": "interactive",
       "source": "factory"

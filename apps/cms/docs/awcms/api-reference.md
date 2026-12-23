@@ -13321,24 +13321,26 @@ A change affects only orders created afterwards: each redemption snapshots the r
 | 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
 | 409    | FEATURE_DISABLED.           | [`ApiError`](#standard-error-envelope) |
 
-### `GET /api/v1/commerce/orders` — Admin order list (Issue 29). Keyset-paginated, newest first; optional status/paymentStatus filters. Gated on orders.read.
+### `GET /api/v1/commerce/orders` — Admin order list (Issue 29). Keyset-paginated, newest first; optional status/paymentStatus filters, and `moneyBack=open` for the orders with a money back mark nobody has reviewed (Issue #712). Gated on orders.read.
 
 - **operationId**: `listCommerceOrders`
 - **Security**: bearerAuth + tenantHeader
 
 **Parameters**
 
-| Name            | In    | Required | Type   | Description |
-| --------------- | ----- | -------- | ------ | ----------- |
-| `cursor`        | query | no       | string |             |
-| `status`        | query | no       | string |             |
-| `paymentStatus` | query | no       | string |             |
+| Name            | In    | Required | Type         | Description                                                                                                                |
+| --------------- | ----- | -------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `cursor`        | query | no       | string       |                                                                                                                            |
+| `status`        | query | no       | string       |                                                                                                                            |
+| `paymentStatus` | query | no       | string       |                                                                                                                            |
+| `moneyBack`     | query | no       | enum(`open`) | Issue #712 — `open` keeps the orders on which the payment provider reported returned money and nobody has reviewed it yet. |
 
 **Responses**
 
 | Status | Description                 | Schema                                 |
 | ------ | --------------------------- | -------------------------------------- |
 | 200    | One page of orders.         | object                                 |
+| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
 | 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
 
@@ -13361,6 +13363,35 @@ A change affects only orders created afterwards: each redemption snapshots the r
 | 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
+
+### `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review` — Closes the mark that a report of returned money put on the order (Issue #712, ADR-0071). Gated on orders.update.
+
+- **operationId**: `reviewCommerceMoneyBackNotice`
+- **Security**: bearerAuth + tenantHeader
+
+A person looked at the report and says why nothing is left to do. The order, its payments, points and commissions are not changed: recording the refund and canceling the order are requests of their own. A machine credential is refused. A mark closes once; a repeat answers `409 ALREADY_REVIEWED`, so there is no `Idempotency-Key`.
+
+**Parameters**
+
+| Name       | In   | Required | Type          | Description |
+| ---------- | ---- | -------- | ------------- | ----------- |
+| `id`       | path | yes      | string (uuid) |             |
+| `noticeId` | path | yes      | string (uuid) |             |
+
+**Request body** (required): object
+
+**Responses**
+
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The closed mark.                                                                                               | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | ALREADY_REVIEWED — somebody closed this mark before.                                                           | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE.                                                                                             | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/orders/{id}/payment-confirmations/{cid}/review` — Admin accept/reject of a submitted payment confirmation (Issue 29). Accepting records the confirmed amount as a payment-allocation ledger leg (Issue #285 — `manual_qris`/`manual_bank_transfer`, capped at the outstanding balance, idempotent on `confirmation:{id}`); the order moves to paid when settlement reaches its total (for a down-payment order, its down payment), not merely because a confirmation was accepted. Gated on orders.update.
 

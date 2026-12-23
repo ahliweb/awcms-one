@@ -199,6 +199,15 @@ describe("customer subject registry covers every commerce table", () => {
     expect(leaks).toEqual([]);
   });
 
+  test("the shopper reads why a money back mark was closed, not which staff member closed it", () => {
+    const marks = SUBJECT_TABLES.find(
+      (entry) => entry.table === "awcms_commerce_money_back_notices"
+    );
+    expect(marks?.exported).toBe(true);
+    expect(marks?.redactedColumns).toContain("reviewed_by_tenant_user_id");
+    expect(marks?.redactedColumns).not.toContain("review_note");
+  });
+
   test("the reviewed allow-list names only real columns", () => {
     const stale = Object.keys(REVIEWED_NOT_SECRET_COLUMNS).filter((key) => {
       const [table, column] = key.split(".") as [string, string];

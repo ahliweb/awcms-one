@@ -8,7 +8,9 @@
  *
  * Midtrans's own vocabulary: `capture` (card, needs `fraud_status`),
  * `settlement` (e-wallet/VA, no fraud check), `pending`, `deny`, `cancel`,
- * `expire`, `refund`, `partial_refund`.
+ * `expire`, `refund`, `partial_refund`, `chargeback`, `partial_chargeback`.
+ * The last four all mean that money of a settled payment went back;
+ * `midtrans-money-back.ts` reads which one it was and how much (Issue #712).
  */
 import type { PaymentGatewayStatus } from "./payment-gateway-provider";
 
@@ -35,6 +37,8 @@ export function mapMidtransStatus(
       return "expired";
     case "refund":
     case "partial_refund":
+    case "chargeback":
+    case "partial_chargeback":
       return "refunded";
     default:
       return "pending";

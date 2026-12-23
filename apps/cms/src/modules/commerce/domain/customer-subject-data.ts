@@ -407,6 +407,15 @@ export const SUBJECT_TABLES: readonly SubjectTable[] = [
     erasure: retain()
   },
   {
+    table: "awcms_commerce_money_back_notices",
+    section: "moneyBackNotices",
+    keySet: "order",
+    keyColumn: "order_id",
+    redactedColumns: ["provider_ref", "reviewed_by_tenant_user_id"],
+    exported: true,
+    erasure: retain()
+  },
+  {
     table: "awcms_commerce_documents",
     section: "documents",
     keySet: "order",

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](skema-basis-data.md)
 
-<!-- i18n-source-hash: sha256:341eab225d780cb0c1efeee9ef2dbddd55517c0a523cd7115c87db980344dd28 -->
+<!-- i18n-source-hash: sha256:336a3105f834f3cfb9575743274b73d815cf9142d2048a24dfe8f535473b4879 -->
 
 # Skema basis data
 
@@ -189,6 +189,17 @@ Issue #110, D2/D3 kontrak #106 — tabel sesi hosted-checkout, buku besar anti-r
 Plus dua kolom nullable pada `awcms_commerce_orders` yang sudah ada: `gateway_provider text`, `gateway_ref text` — gateway/referensi mana yang membayar pesanan ini, jika ada (ditambahkan `ADD COLUMN IF NOT EXISTS`, sehingga migration tetap aditif terhadap tabel `orders` yang sudah terisi).
 
 Ketiga tabel baru: RLS `ENABLE`+`FORCE`, kebijakan isolasi-tenant, indeks FK (termasuk indeks komposit `(tenant_id, <kolom kursor>)` di masing-masing, mengikuti konvensi `data-lifecycle:table-coverage:check` milik repo ini sendiri). Satu objek keempat, `awcms_resolve_commerce_webhook_endpoint(token_hash)`, adalah fungsi `SECURITY DEFINER` yang meniru pola bootstrap-read `awcms_resolve_tenant_domain_lookup` milik `sql/048` persis — peran pemilik `NOLOGIN` khusus (`awcms_webhook_endpoint_bootstrap`), kebijakan `FOR SELECT` eksplisit yang dibatasi hanya untuk peran itu, bentuk balikan tetap yang tidak sensitif (`tenant_id`, `provider` — tidak pernah `token_hash`/`label`/`created_by`), dan `EXECUTE` dibatasi ke `awcms_app`. Fungsi ini me-resolve `(tenant_id, provider)` dari token opak yang di-hash sebelum konteks tenant apa pun ada, celah bootstrap yang sama yang ditutup fungsi tenant-domain untuk sebuah hostname. Mesin retensi menghapus endpoint yang sudah lama dicabut sebagai `awcms_worker`, yang `SELECT`-nya pada tabel ini hanya mencakup `id`, `tenant_id`, dan `revoked_at` sejak `sql/1073`.
+
+## Uang yang dikembalikan di penyedia pembayaran: `awcms_commerce_money_back_notices` (`sql/1078`, issue #712, [ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+Satu baris untuk setiap pengembalian dana yang dilaporkan penyedia pembayaran dan tidak dibuat oleh sistem ini sendiri. Sebuah baris tidak menggerakkan uang maupun status pesanan; ia menunggu seseorang.
+
+- **Yang dilaporkan.** `order_id NOT NULL` (FK komposit `(tenant_id, order_id)`), `provider` (`CHECK IN ('midtrans','log')`), `provider_ref`, `kind` (`CHECK IN ('refund','partial_refund','chargeback','partial_chargeback')`), `reported_total numeric(14,2)` (semua yang sudah kembali sejauh ini; `NULL` bila penyedia tidak menyebut jumlah, tidak pernah nol), `reported_via` (`webhook | status_check`), `reported_at`.
+- **Yang diputuskan orang.** `reviewed_at`, `reviewed_by_tenant_user_id` (cap tanpa foreign key, karena catatannya hidup lebih lama daripada akunnya) dan `review_note` (1 sampai 500 karakter). Sebuah CHECK mengizinkan ketiganya atau tidak satu pun.
+- **Satu laporan, satu baris.** `UNIQUE NULLS NOT DISTINCT (tenant_id, provider, provider_ref, kind, reported_total)`.
+- **Yang boleh berubah.** Trigger `awcms_commerce_money_back_notices_guard` mengizinkan dua penulisan pada baris yang terbuka: jumlah yang tadinya belum ada, dan hasil tinjauan. Baris yang sudah ditinjau bersifat final. Baris yang terbuka tidak pernah dihapus, juga tidak oleh job retensi.
+- **Hak akses.** `awcms_app` memegang `SELECT`, `INSERT`, dan `UPDATE`; `awcms_worker` memegang `SELECT` dan `DELETE`. Job retensi menghitung sejak `reviewed_at` dan secara bawaan menyimpan baris yang ditutup selama sepuluh tahun.
+- RLS `ENABLE` + `FORCE`, kebijakan isolasi tenant, indeks pada `(tenant_id, order_id)` dan `(tenant_id, reviewed_at)`.
 
 ## Kasir (POS): dua kolom dan satu CHECK yang diperlebar pada `awcms_commerce_orders` (`sql/931`, seed izin `sql/932`)
 

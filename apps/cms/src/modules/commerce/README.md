@@ -1166,9 +1166,9 @@ or any non-`pending_payment` status is a no-op, never an error).
 `domain/order-status.ts` gains the `system` edge `pending_payment -> paid`
 alongside the existing `-> expired`. **`paid -> refunded` is deliberately
 NEVER auto-applied** — there is no `refunded` order status at all; a
-gateway-reported refund is recorded as a payment event only, and the owner
-refunds manually via the existing admin `-> cancelled` action. See
-`order-status.ts`'s own header for the full reasoning.
+gateway-reported refund opens a mark on the order, and a person decides
+(Issue #712, the next section). See `order-status.ts`'s own header for the
+full reasoning.
 
 **Reconcile job** `commerce:payments:reconcile` (`scripts/commerce-
 payments-reconcile.ts`, registered in `module.ts`'s `jobs`, `*/2 * * * *`,
@@ -1207,6 +1207,26 @@ no-op, all with a mocked provider; an integration test against a real,
 migrated Postgres covers the full webhook-paid path, replay-is-a-no-op,
 the reconcile job with the `log` provider, and cross-tenant RLS isolation
 of a webhook-endpoint token.
+
+## Money returned at the payment provider — marks for review (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+A refund made in the provider's own dashboard reaches the webhook route or
+the "Check status" action as a report. The report moves nothing; it opens a
+row in `awcms_commerce_money_back_notices` (`sql/1078`), and staff decide.
+
+- `domain/midtrans-money-back.ts` reads the report out of a Midtrans body,
+  `domain/money-back-notice.ts` decides whether it is news (pure: compared
+  with the marks on record and with what this system returned itself), and
+  `application/money-back-notices.ts` is the only writer of the table.
+- A caller that changes the session row does so before it writes the mark. The
+  webhook leaves the row alone while the payment is not on record here. The mark
+  takes the order lock, which is the second lock of the payment path.
+- `buildEventKey` in `infrastructure/midtrans-provider.ts` gives these notices
+  a key of their own. Every other notice keeps the old key, so a notice that is
+  repeated across the upgrade is still recognized.
+- A mark is closed once, with a reason, by
+  `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
+  (`commerce.orders.update`).
 
 ## Feature toggles & tiered pricing — IMPLEMENTED (Issue #118, epic #33 C9 — contract #106/ADR-0017 D10, ADR-0016 D6)
 

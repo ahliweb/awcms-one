@@ -11,7 +11,7 @@ import {
   type OrderStatus
 } from "../../../../../modules/commerce/domain/order-status";
 
-/** `GET /api/v1/commerce/orders` — admin list, `status`/`paymentStatus` filters (Issue #29). */
+/** `GET /api/v1/commerce/orders` — admin list, `status`/`paymentStatus` filters (Issue #29); `moneyBack=open` keeps the orders with a money back mark nobody has reviewed (Issue #712). */
 const READ_GUARD = {
   moduleKey: "commerce",
   activityCode: COMMERCE_ORDERS_ACTIVITY_CODE,
@@ -22,6 +22,7 @@ type PreparedList = {
   cursor: KeysetCursor | null;
   status?: OrderStatus;
   paymentStatus?: string;
+  moneyBackOpen: boolean;
 };
 
 export const GET = defineTenantRoute({
@@ -51,10 +52,16 @@ export const GET = defineTenantRoute({
     const paymentStatusParam =
       url.searchParams.get("paymentStatus") ?? undefined;
 
+    const moneyBackParam = url.searchParams.get("moneyBack");
+    if (moneyBackParam !== null && moneyBackParam !== "open") {
+      return fail(400, "VALIDATION_ERROR", "moneyBack must be: open.");
+    }
+
     return {
       cursor,
       status: statusParam as OrderStatus | undefined,
-      paymentStatus: paymentStatusParam
+      paymentStatus: paymentStatusParam,
+      moneyBackOpen: moneyBackParam === "open"
     };
   },
   authorize: READ_GUARD,
@@ -62,7 +69,8 @@ export const GET = defineTenantRoute({
     ok(
       await listOrdersForAdmin(tx, tenantId, prepared.cursor, {
         status: prepared.status,
-        paymentStatus: prepared.paymentStatus
+        paymentStatus: prepared.paymentStatus,
+        moneyBackOpen: prepared.moneyBackOpen
       })
     )
 });

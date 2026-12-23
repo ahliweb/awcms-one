@@ -8,12 +8,12 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 578   |
-| `awcms_*` tables                    | 406   |
-| Tables with `FORCE` RLS             | 382   |
+| Migrations                          | 579   |
+| `awcms_*` tables                    | 407   |
+| Tables with `FORCE` RLS             | 383   |
 | RLS-free tables (global, by design) | 24    |
-| Test files                          | 1595  |
-| Route files                         | 1030  |
+| Test files                          | 1600  |
+| Route files                         | 1031  |
 | ADR                                 | 400   |
 
 ### Modules
@@ -644,6 +644,7 @@
 | 576 | `sql/1075_awcms_commerce_worker_entitlement_insert.sql`                     |
 | 577 | `sql/1076_awcms_commerce_media_registry_references.sql`                     |
 | 578 | `sql/1077_awcms_commerce_booking_worker_read.sql`                           |
+| 579 | `sql/1078_awcms_commerce_money_back_notices.sql`                            |
 
 ### Tables & Row-Level Security
 
@@ -750,6 +751,7 @@
 | `awcms_commerce_loyalty_redemption_settings`     | `sql/1010_awcms_commerce_loyalty_redemption_schema.sql`       | yes | yes   |
 | `awcms_commerce_loyalty_redemptions`             | `sql/1010_awcms_commerce_loyalty_redemption_schema.sql`       | yes | yes   |
 | `awcms_commerce_messages`                        | `sql/927_awcms_commerce_conversations_schema.sql`             | yes | yes   |
+| `awcms_commerce_money_back_notices`              | `sql/1078_awcms_commerce_money_back_notices.sql`              | yes | yes   |
 | `awcms_commerce_order_events`                    | `sql/913_awcms_commerce_customers_orders_schema.sql`          | yes | yes   |
 | `awcms_commerce_order_item_components`           | `sql/954_awcms_commerce_bundles_order_snapshot.sql`           | yes | yes   |
 | `awcms_commerce_order_items`                     | `sql/913_awcms_commerce_customers_orders_schema.sql`          | yes | yes   |
@@ -1060,16 +1062,16 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 1080       |
-| `e2e`         | 42         |
-| `integration` | 471        |
+| `(root)`      | 1082       |
+| `e2e`         | 43         |
+| `integration` | 473        |
 | `unit`        | 2          |
 
 ### Routes
 
 | Surface         | Files |
 | --------------- | ----- |
-| `/api/v1/**`    | 856   |
+| `/api/v1/**`    | 857   |
 | `/admin/**`     | 143   |
 | publik / anonim | 31    |
 

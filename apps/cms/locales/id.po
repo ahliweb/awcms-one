@@ -11471,8 +11471,80 @@ msgstr "Kredit toko tidak dapat diterbitkan untuk pengembalian ini (fitur, progr
 msgid "Store credit was issued. Give the customer this code now - it is shown only once and cannot be recovered."
 msgstr "Kredit toko diterbitkan. Berikan kode ini kepada pelanggan sekarang - hanya ditampilkan satu kali dan tidak dapat dipulihkan."
 
-msgid "Stored with the refund and recorded in the audit log."
-msgstr "Disimpan bersama pengembalian dana dan dicatat dalam log audit."
+msgid "Money returned at the payment provider"
+msgstr "Uang yang dikembalikan di penyedia pembayaran"
+
+msgid "Nothing was changed in this shop. Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+msgstr "Tidak ada yang diubah di toko ini. Putuskan apa yang terjadi dengan pesanannya, catat pengembaliannya bila termasuk pembukuan, lalu tandai laporannya sudah ditinjau."
+
+msgid "Needs review"
+msgstr "Perlu ditinjau"
+
+msgid "Reviewed"
+msgstr "Sudah ditinjau"
+
+msgid "Reported"
+msgstr "Dilaporkan"
+
+msgid "Reported through"
+msgstr "Dilaporkan lewat"
+
+msgid "Notice from the provider"
+msgstr "Pemberitahuan dari penyedia"
+
+msgid "Status check"
+msgstr "Cek status"
+
+msgid "Returned so far"
+msgstr "Sudah dikembalikan"
+
+msgid "The provider named no amount"
+msgstr "Penyedia tidak menyebut jumlahnya"
+
+msgid "Recorded here"
+msgstr "Tercatat di sini"
+
+msgid "Reviewed on"
+msgstr "Ditinjau pada"
+
+msgid "Mark as reviewed"
+msgstr "Tandai sudah ditinjau"
+
+msgid "Mark this report as reviewed"
+msgstr "Tandai laporan ini sudah ditinjau"
+
+msgid "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
+msgstr "Tulis keputusan Anda, misalnya bahwa pesanannya dibatalkan atau di mana pengembaliannya dicatat. Teks ini tersimpan pada pesanan dan tidak bisa diubah lagi. Tidak ada uang yang berpindah."
+
+msgid "No confirmation came back. Reload the page to see whether the report is already marked as reviewed."
+msgstr "Belum ada konfirmasi. Muat ulang halaman untuk melihat apakah laporan ini sudah ditandai sudah ditinjau."
+
+msgid "Full refund"
+msgstr "Pengembalian dana penuh"
+
+msgid "Partial refund"
+msgstr "Pengembalian dana sebagian"
+
+msgid "Chargeback"
+msgstr "Penarikan dana oleh bank (chargeback)"
+
+msgid "Partial chargeback"
+msgstr "Penarikan dana sebagian oleh bank (chargeback)"
+
+msgid "Returned money to review"
+msgstr "Pengembalian dana perlu ditinjau"
+
+msgid "Money returned"
+msgstr "Dana dikembalikan"
+
+msgid "Nothing to review"
+msgstr "Tidak ada yang perlu ditinjau"
+
+msgid "No order has returned money that waits for a review."
+msgstr "Tidak ada pesanan dengan pengembalian dana yang menunggu tinjauan."
+
+msgid "Orders with returned money to review"
+msgstr "Pesanan dengan pengembalian dana yang perlu ditinjau"
 
 msgid "That payment cannot be refunded (for example a gift card that no longer accepts value)."
 msgstr "Pembayaran itu tidak dapat dikembalikan (misalnya kartu hadiah yang tidak lagi menerima saldo)."

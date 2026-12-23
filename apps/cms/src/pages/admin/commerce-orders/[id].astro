@@ -42,6 +42,7 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import CommerceConfirmDialog from "../../../components/CommerceConfirmDialog.astro";
 import CommerceBookingPanel from "../../../components/CommerceBookingPanel.astro";
+import CommerceMoneyBackPanel from "../../../components/CommerceMoneyBackPanel.astro";
 import CommerceReturnsPanel from "../../../components/CommerceReturnsPanel.astro";
 import ReasonPanel from "../../../components/ReasonPanel.astro";
 import "../../../styles/admin-screens.css";
@@ -53,6 +54,10 @@ import {
   type BookingOrderPanel
 } from "../../../modules/commerce/application/booking-order-panel";
 import { fetchCommerceFeatures } from "../../../modules/commerce/application/commerce-feature-gate";
+import {
+  listMoneyBackNoticesForOrder,
+  type MoneyBackNoticeRecord
+} from "../../../modules/commerce/application/money-back-notices";
 import {
   fetchOrderDetailForAdmin,
   toAdminOrderRecord
@@ -94,6 +99,12 @@ const ORDER_READ = {
   moduleKey: "commerce",
   activityCode: "orders",
   action: "read"
+} as const;
+/** Issue #712 - closing a mark for returned money; the panel asks it, the route decides. */
+const ORDER_UPDATE = {
+  moduleKey: "commerce",
+  activityCode: "orders",
+  action: "update"
 } as const;
 /** Issue #285 — the payments panel's three permissions, each claimed here (and enforced by the routes the panel calls). */
 const PAYMENTS_READ = {
@@ -237,7 +248,9 @@ const screen = await loadAdminScreen({
         payments: null as OrderPaymentSummary | null,
         drawer: null as { sessionId: string; registerCode: string } | null,
         returnsPanel: NO_RETURNS,
-        bookingPanel: null as BookingOrderPanel | null
+        bookingPanel: null as BookingOrderPanel | null,
+        moneyBack: [] as MoneyBackNoticeRecord[],
+        canReviewMoneyBack: false
       };
     }
     const detail = await fetchOrderDetailForAdmin(
@@ -257,7 +270,9 @@ const screen = await loadAdminScreen({
         payments: null as OrderPaymentSummary | null,
         drawer: null as { sessionId: string; registerCode: string } | null,
         returnsPanel: NO_RETURNS,
-        bookingPanel: null as BookingOrderPanel | null
+        bookingPanel: null as BookingOrderPanel | null,
+        moneyBack: [] as MoneyBackNoticeRecord[],
+        canReviewMoneyBack: false
       };
     }
     const record = await toAdminOrderRecord(tx, ssr.tenantId, detail);
@@ -298,6 +313,11 @@ const screen = await loadAdminScreen({
             canReadDecision: await can(BOOKING_DECISIONS_READ)
           })
         : null;
+    const moneyBack = await listMoneyBackNoticesForOrder(
+      tx,
+      ssr.tenantId,
+      orderId
+    );
     return {
       order: record,
       canReadOrder,
@@ -308,7 +328,9 @@ const screen = await loadAdminScreen({
       payments,
       drawer,
       returnsPanel,
-      bookingPanel
+      bookingPanel,
+      moneyBack,
+      canReviewMoneyBack: moneyBack.length > 0 && (await can(ORDER_UPDATE))
     };
   },
   onError: (error) => {
@@ -400,6 +422,15 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
           {commerceLabel(labels.orderChannel, order.channel)}
         </span>
       </p>
+
+      {screen.state === "allowed" && screen.data.moneyBack.length > 0 && (
+        <CommerceMoneyBackPanel
+          locale={Astro.locals.locale}
+          orderId={orderId}
+          notices={screen.data.moneyBack}
+          canReview={screen.data.canReviewMoneyBack}
+        />
+      )}
 
       <div class="admin-order-detail-grid">
         <div class="admin-order-detail-panel">
@@ -890,7 +921,6 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   <ReasonPanel
     cancelLabel={t("Cancel")}
     reasonLabel={t("Reason")}
-    reasonHint={t("Stored with the refund and recorded in the audit log.")}
     defaultSubmitLabel={t("Confirm")}
     defaultFailureMessage={t("Could not save this action. Please try again.")}
   />
