@@ -1240,6 +1240,23 @@ intake answers the SAME neutral 404 an unknown token does), courier (owner
 lands that gate on its own branch, in parallel; the flag exists now so the
 settings document's shape does not change again when it does.
 
+**The store menu is grouped by kind** (issue #647).
+`domain/commerce-navigation.ts` lists every sidebar link of the module in the
+order the menu shows them, each in a section: Overview, Catalog, Sales,
+Customers and programs, Booking sales, Promotion, Messages and reviews, Import
+and export, Storefront, Administration. Inventory, procurement, tax, booking and
+CRM stand between them by their own `order`. A new screen adds its link to that
+file, with a section and an icon. Its label goes to `SIDEBAR_LABELS` in
+`module-management/domain/sidebar-menu.ts`: a `label` on the entry would win
+over the name that a shop gave the link in the menu editor. A section without a
+visible link is not drawn. `tests/commerce-sidebar-sections.test.ts` pins the
+order and proves that grouping shows and hides exactly the same links as before.
+
+A shop that saved its own arrangement keeps it. Its positions sort the links
+inside a section, and a section stands where its first link stands. Saving
+stores position 0 for every link whose field was left alone, so the sections of
+such a menu come in the alphabetical order of their keys, not in the order above.
+
 **Admin navigation** hides the Inbox/Campaigns sidebar entries the instant
 their feature is off (`ModuleNavigationEntry.requiredFeature`, a new,
 additive field on the shared nav-entry contract; resolved per-request in

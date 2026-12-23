@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:90d8273249af192ce5e1806df4104347445cfd20287d60fdf4dd066d9b11b355 -->
+<!-- i18n-source-hash: sha256:f747a089377758842761b2238f8b98488180418655113837d3ff9c00c9e1ae70 -->
 
 # `commerce`
 
@@ -1329,6 +1329,26 @@ sama seperti token tak dikenal), kurir (pemilik
 `GET /shipping/destinations`). `pos` belum punya rute penegak — issue #116
 memasang gate itu di cabangnya sendiri, secara paralel; flag-nya sudah ada
 sekarang agar bentuk dokumen pengaturan tidak berubah lagi saat itu tiba.
+
+**Menu toko dikelompokkan menurut jenis** (issue #647).
+`domain/commerce-navigation.ts` mendaftar setiap tautan sidebar milik modul ini
+dalam urutan tampilnya di menu, masing-masing dalam satu bagian: Ringkasan,
+Katalog, Penjualan, Pelanggan dan program, Penjualan reservasi, Promosi, Pesan
+dan ulasan, Impor dan ekspor, Toko online, Administrasi. Persediaan, pengadaan,
+pajak, pemesanan, dan CRM berada di antaranya menurut `order` masing-masing.
+Layar baru menambahkan tautannya ke berkas itu, lengkap dengan bagian dan ikon.
+Labelnya masuk ke `SIDEBAR_LABELS` di `module-management/domain/sidebar-menu.ts`:
+`label` pada entri akan mengalahkan nama yang diberikan toko untuk tautan itu di
+editor menu. Bagian tanpa tautan yang terlihat tidak digambar.
+`tests/commerce-sidebar-sections.test.ts` mengunci urutannya dan membuktikan
+bahwa pengelompokan menampilkan dan menyembunyikan tautan yang persis sama
+seperti sebelumnya.
+
+Toko yang pernah menyimpan susunannya sendiri tetap memakai susunan itu.
+Posisinya mengurutkan tautan di dalam bagian, dan sebuah bagian berada di tempat
+tautan pertamanya. Menyimpan mencatat posisi 0 untuk setiap tautan yang isiannya
+tidak disentuh, sehingga bagian pada menu seperti itu tampil menurut urutan abjad
+kuncinya, bukan urutan di atas.
 
 **Navigasi admin** menyembunyikan entri sidebar Kotak Masuk/Kampanye begitu
 fiturnya nonaktif (`ModuleNavigationEntry.requiredFeature`, field baru dan
