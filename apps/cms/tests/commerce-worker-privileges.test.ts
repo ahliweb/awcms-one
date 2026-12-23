@@ -326,7 +326,9 @@ describe("commerce worker entry points", () => {
     }).toEqual({ notGranted: [], noLongerFound: [] });
     // Nothing that `needs` followed ended at a name it could not find.
     expect([...scan.unresolved]).toEqual([]);
-  });
+    // Follows every import of every entry point: on a busy host that takes longer
+    // than bun's 5 s.
+  }, 60_000);
 });
 
 describe("tableNeeds", () => {
