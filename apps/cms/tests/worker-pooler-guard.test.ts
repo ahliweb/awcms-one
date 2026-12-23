@@ -345,11 +345,13 @@ describe("app-role jobs get a direct connection (Issue #2102)", () => {
     );
   });
 
-  test("the three app-role job scripts open the job client, never the plain app client", async () => {
+  test("the app-role job scripts open the job client, never the plain app client", async () => {
     for (const script of [
       "hr-commission-intents-post",
       "omnichannel-inbox-sla",
-      "channel-accounts-oauth-state-sweep"
+      "channel-accounts-oauth-state-sweep",
+      // awcms-one (issue #683, ADR-0067 of that repository)
+      "commerce-payments-reconcile"
     ]) {
       const source = await Bun.file(`scripts/${script}.ts`).text();
       const code = source

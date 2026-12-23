@@ -56,6 +56,7 @@
  * figures, `page-break-inside: avoid`).
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -589,6 +590,12 @@ const tenderLabel = (method: string): string =>
       )}
       data-msg-points-customer={t("This customer cannot spend loyalty points.")}
       data-msg-generic={t("Could not complete the sale. Please try again.")}
+      data-msg-no-answer={t(
+        "The server did not answer, and the sale may already be saved. Check the connection and press the button again: this cart is saved only once. Do not ring the items up in a new cart."
+      )}
+      data-msg-cart-sold={t(
+        "This cart was already saved as a sale before you changed it. Check the order list, then clear the cart to start a new sale."
+      )}
       data-msg-search-failed={t("Product search failed. Please try again.")}
       data-msg-no-results={t("No products match.")}
       data-msg-out-of-stock={t("out of stock")}
@@ -1183,6 +1190,7 @@ const tenderLabel = (method: string): string =>
       )}
     </section>
   )}
+  <CommerceConfirmDialog locale={Astro.locals.locale} />
 </AdminLayout>
 
 {barcodeAvailable && (
@@ -1515,6 +1523,11 @@ const tenderLabel = (method: string): string =>
     onSubmit,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
+  import { newKey } from "../../lib/ui/admin-idempotency-key";
+  import {
+    commerceSend,
+    isOutcomeUnknown
+  } from "../../lib/ui/commerce-send-client";
   import { initPosKeyboard } from "../../lib/ui/pos-keyboard-client";
 
   type CartLine = {
@@ -1594,6 +1607,9 @@ const tenderLabel = (method: string): string =>
   }
 
   const cart: CartLine[] = [];
+  // One key per cart, not per click: a cart that is changed after a lost answer
+  // is refused (`IDEMPOTENCY_CONFLICT`) instead of being sold a second time.
+  let saleKey: string | null = null;
   const el = <T extends HTMLElement>(id: string) =>
     document.getElementById(id) as T | null;
   const saleError = messageBox("pos-sale-error");
@@ -1641,6 +1657,7 @@ const tenderLabel = (method: string): string =>
     cartBody.textContent = "";
 
     if (cart.length === 0) {
+      saleKey = null;
       const row = document.createElement("tr");
       row.id = "pos-cart-empty-row";
       const cell = document.createElement("td");
@@ -2054,7 +2071,7 @@ const tenderLabel = (method: string): string =>
       ).trim();
       const notes = (el<HTMLTextAreaElement>("pos-notes")?.value ?? "").trim();
       const registerId = registerEl?.value ?? "";
-      const { ok, errorCode } = await sendJsonForData(
+      const { ok, errorCode } = await commerceSend(
         "POST",
         "/api/v1/commerce/held-sales",
         {
@@ -2067,8 +2084,7 @@ const tenderLabel = (method: string): string =>
             name || phone ? { name: name || null, phone: phone || null } : null,
           notes: notes || null,
           ...(registerId !== "" ? { registerId } : {})
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
+        }
       );
       if (!ok) {
         saleError.show(
@@ -2090,7 +2106,7 @@ const tenderLabel = (method: string): string =>
     if (id === "") return;
     const unlock = lockElement(button, button.textContent ?? "");
     try {
-      const { ok, errorCode, data } = await sendJsonForData<{
+      const { ok, errorCode, data } = await commerceSend<{
         cart: {
           lines: {
             productId: string;
@@ -2100,14 +2116,7 @@ const tenderLabel = (method: string): string =>
           customer: { name: string | null; phone: string | null } | null;
           notes: string | null;
         };
-      }>(
-        "POST",
-        `/api/v1/commerce/held-sales/${id}/resume`,
-        {},
-        {
-          "Idempotency-Key": crypto.randomUUID()
-        }
-      );
+      }>("POST", `/api/v1/commerce/held-sales/${id}/resume`, {});
       if (!ok || !data) {
         saleError.show(
           errorCode === "HELD_SALE_EXPIRED"
@@ -2138,6 +2147,7 @@ const tenderLabel = (method: string): string =>
         }
       }
       cart.length = 0;
+      saleKey = null;
       for (const line of data.cart.lines) {
         const hit = hits.get(line.productId);
         if (!hit) continue;
@@ -2342,10 +2352,7 @@ const tenderLabel = (method: string): string =>
       return;
     }
 
-    // ONE key per attempt-set: a network retry of this same submission
-    // replays the same sale; a fresh submission (after the cart changed)
-    // gets a fresh key. `admin-form-client`'s own idiom.
-    const idempotencyKey = crypto.randomUUID();
+    saleKey ??= newKey();
     const unlock = lockElement(submit, msg("busyLabel"));
     try {
       const {
@@ -2386,7 +2393,7 @@ const tenderLabel = (method: string): string =>
           ...(points > 0 ? { loyaltyRedemption: { points } } : {}),
           notes: notes || null
         },
-        { "Idempotency-Key": idempotencyKey }
+        { "Idempotency-Key": saleKey }
       );
 
       if (!ok || !order) {
@@ -2412,9 +2419,14 @@ const tenderLabel = (method: string): string =>
           REGISTER_SESSION_CLOSING: msg("msgRegisterSessionClosing"),
           NOT_SESSION_CASHIER: msg("msgNotSessionCashier"),
           RESOURCE_NOT_FOUND: msg("msgRegisterNotFound"),
+          IDEMPOTENCY_CONFLICT: msg("msgCartSold"),
           VALIDATION_ERROR: phone ? msg("msgInvalidPhone") : msg("msgGeneric")
         };
-        saleError.show(messages[errorCode ?? ""] ?? msg("msgGeneric"));
+        saleError.show(
+          isOutcomeUnknown({ ok, errorCode })
+            ? msg("msgNoAnswer")
+            : (messages[errorCode ?? ""] ?? msg("msgGeneric"))
+        );
         return;
       }
 

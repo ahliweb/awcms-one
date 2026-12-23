@@ -95,8 +95,8 @@ describe("what the screen talks to", () => {
     expect(urls.length).toBeGreaterThan(0);
   });
 
-  test("every write carries an Idempotency-Key (one stay writer for both verbs, one collector)", () => {
-    expect(island.match(/"Idempotency-Key":/g)?.length).toBe(2);
+  test("every write goes through the shared keyed sender (one stay writer for both verbs, one collector)", () => {
+    expect(island.match(/\bcommerceRequest\(/g)?.length).toBe(2);
     expect(island).toMatch(/writeStay\("check-in"\)/);
     expect(island).toMatch(/writeStay\("check-out"\)/);
   });
@@ -122,7 +122,7 @@ describe("what the screen talks to", () => {
       expect(builder).not.toContain(forbidden);
     }
     // Check-in and check-out send the register and nothing else.
-    expect(island).toMatch(/\{ registerId: register \}/);
+    expect(island).toContain("{ registerId: registerId() }");
   });
 });
 

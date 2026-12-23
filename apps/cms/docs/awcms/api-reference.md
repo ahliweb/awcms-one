@@ -16252,12 +16252,18 @@ Naturally idempotent: cancelling an order that is already `cancelled` answers `2
 
 **Responses**
 
-| Status | Description                                                                                                                                                                                                        | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 200    | Order cancelled, or already cancelled (the same answer). `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.                                                      | object                                 |
-| 404    | Resource not found.                                                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
-| 409    | ORDER_NOT_CANCELLABLE, IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request), or INVENTORY_UNAVAILABLE (ADR-0038) when the inventory ledger refuses the restock; nothing changed. | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                     | [`ApiError`](#standard-error-envelope) |
+- **200**
+  - Description: Order cancelled, or already cancelled (the same answer). `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.
+  - Schema: object
+- **404**
+  - Description: Resource not found.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **409**
+  - Description: ORDER_NOT_CANCELLABLE, BOOKING_ORDER_USE_ADAPTER (a reservation that holds money is canceled through its reservation), IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request), or INVENTORY_UNAVAILABLE (ADR-0038) when the inventory ledger refuses the restock; nothing changed.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **429**
+  - Description: RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.
+  - Schema: [`ApiError`](#standard-error-envelope)
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations` — Anonymous payment confirmation submission (Issue 29). Accepted without a proof image — see payment.proofUpload on the public store-settings read model.
 

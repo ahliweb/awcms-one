@@ -483,6 +483,7 @@ const pendingCommissionTotal = commissions
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("affiliate-action-error");
@@ -525,11 +526,9 @@ const pendingCommissionTotal = commissions
         button,
         actionError,
         () =>
-          sendJson(
+          commerceSend(
             "POST",
-            `/api/v1/commerce/affiliate-commissions/${id}/${action}`,
-            undefined,
-            { "Idempotency-Key": crypto.randomUUID() }
+            `/api/v1/commerce/affiliate-commissions/${id}/${action}`
           ),
         failMessage,
         busyLabel

@@ -41,7 +41,6 @@ import { appendDomainEvent } from "../../domain-event-runtime/application/append
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -78,6 +77,7 @@ import {
   type ReplayEntry
 } from "../domain/loyalty-lots";
 import { fromCents, toCents } from "../domain/price-calculation";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { fetchEffectiveProgramAt } from "./loyalty-program-directory";
 import { isDepositOrder } from "../domain/gateway-deposit";
 import { readOrderSettledAt } from "./payment-allocation-directory";
@@ -930,7 +930,7 @@ export async function redeemPoints(
     points: input.points,
     reason: input.reason
   });
-  const stored = await findIdempotencyRecord(
+  const stored = await claimIdempotencyKey(
     tx,
     tenantId,
     LOYALTY_REDEEM_IDEMPOTENCY_SCOPE,
@@ -1057,7 +1057,7 @@ export async function adjustPoints(
     points: input.points,
     reason: input.reason
   });
-  const stored = await findIdempotencyRecord(
+  const stored = await claimIdempotencyKey(
     tx,
     tenantId,
     LOYALTY_ADJUST_IDEMPOTENCY_SCOPE,

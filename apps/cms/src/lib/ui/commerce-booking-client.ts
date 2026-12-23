@@ -78,11 +78,6 @@ export function pickRefusalMessage(
   }
 }
 
-/** A fresh `Idempotency-Key` for one submit attempt. */
-export function newIdempotencyKey(): string {
-  return globalThis.crypto.randomUUID();
-}
-
 /**
  * Shows only the percent or fixed field that matches the selected kind radio
  * and keeps the hidden one out of the tab order. Idempotent.

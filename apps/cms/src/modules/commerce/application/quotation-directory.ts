@@ -38,7 +38,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -61,6 +60,7 @@ import {
   REVISABLE_QUOTATION_STATUSES,
   canTransitionQuotation,
   contentHash,
+  defaultQuotationValidUntil,
   isQuotationVersionExpired,
   signedDifference,
   totalsDiffer,
@@ -76,6 +76,7 @@ import type { CreatePosOrderInput } from "../domain/pos-order-validation";
 import { allocateDocumentNumber } from "./document-numbering";
 import { buildCartQuote } from "./cart-quote-service";
 import { findOrCreateCustomerByPhone } from "./customer-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { createPosOrder, type PosOrderRecord } from "./pos-directory";
 
@@ -454,10 +455,10 @@ export async function createQuotation(
     actorTenantUserId,
     customer: input.customer,
     lines: input.lines,
-    validUntil: input.validUntil.toISOString(),
+    validUntil: input.validUntil?.toISOString() ?? null,
     notes: input.notes
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -515,7 +516,7 @@ export async function createQuotation(
     1,
     priced,
     {
-      validUntil: input.validUntil,
+      validUntil: input.validUntil ?? defaultQuotationValidUntil(now),
       notes: input.notes,
       customer: { name: input.customer.name, phone: phone.value }
     },
@@ -589,10 +590,10 @@ export async function reviseQuotation(
     actorTenantUserId,
     quotationId,
     lines: input.lines,
-    validUntil: input.validUntil.toISOString(),
+    validUntil: input.validUntil?.toISOString() ?? null,
     notes: input.notes
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     REVISE_SCOPE,
@@ -637,7 +638,7 @@ export async function reviseQuotation(
     nextVersion,
     priced,
     {
-      validUntil: input.validUntil,
+      validUntil: input.validUntil ?? defaultQuotationValidUntil(now),
       notes: input.notes,
       customer: current[0]?.customer ?? null
     },
@@ -730,7 +731,7 @@ export async function applyQuotationAction(
     quotationId,
     note: input.note
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     scope,
@@ -935,7 +936,7 @@ export async function convertQuotation(
     registerId: input.registerId,
     acceptPriceChange: input.acceptPriceChange
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CONVERT_SCOPE,

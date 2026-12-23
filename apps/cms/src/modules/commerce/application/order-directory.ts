@@ -18,13 +18,13 @@
  * this module uses the SAME shared `awcms_idempotency_keys` table every
  * other high-risk mutation in this codebase uses, keyed
  * `(tenantId, "commerce.orders.create", idempotencyKey)` — not a bespoke
- * `idempotency_key` column on `awcms_commerce_orders`. A sequential double
- * submit is caught by `findIdempotencyRecord` before any write; a genuinely
- * concurrent one is caught by `saveIdempotencyRecord`'s `ON CONFLICT`, which
- * throws `IdempotencyRaceLostError` — the ROUTE catches that (since this is
- * a plain `APIRoute`, not `defineTenantRoute`, there is no chokepoint doing
- * it centrally the way `withTenant` does for authenticated routes) and
- * answers with the winner's own response.
+ * `idempotency_key` column on `awcms_commerce_orders`. A double submit,
+ * sequential or concurrent, is caught by `claimIdempotencyKey` before any
+ * write. A writer that does not queue on the key can still win
+ * `saveIdempotencyRecord`'s `ON CONFLICT`, which then throws
+ * `IdempotencyRaceLostError`: the ROUTE catches that outside the rolled-back
+ * transaction (this is a plain `APIRoute`, so there is no `withTenant` doing it
+ * centrally) and runs the request once more, which replays the winner's order.
  *
  * ## Payment-proof upload: 503, not a bespoke anonymous auth seam
  *
@@ -53,7 +53,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor,
   ANONYMOUS_IDEMPOTENCY_ACTOR,
@@ -163,6 +162,7 @@ import {
   resolveAffiliateForOrder,
   voidAffiliateCommissionForOrder
 } from "./affiliate-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "order";
@@ -223,7 +223,7 @@ async function findCheckoutIdempotencyRecord(
   accountCustomerId: string | undefined,
   requestHash: string
 ): Promise<IdempotencyRecord | null> {
-  const own = await findIdempotencyRecord(
+  const own = await claimIdempotencyKey(
     tx,
     tenantId,
     IDEMPOTENCY_SCOPE,
@@ -232,7 +232,7 @@ async function findCheckoutIdempotencyRecord(
   );
   if (own || !accountCustomerId) return own;
 
-  const legacy = await findIdempotencyRecord(
+  const legacy = await claimIdempotencyKey(
     tx,
     tenantId,
     IDEMPOTENCY_SCOPE,
@@ -1279,25 +1279,6 @@ async function createOrderFromCartWrite(
       return { kind: "loyalty_refused", refusal: prepared.refusal };
     }
     redemption = prepared.prepared;
-
-    // The account lock was only just taken: a concurrent request with this
-    // very idempotency key may have committed while we waited for it.
-    const raced = await findCheckoutIdempotencyRecord(
-      tx,
-      tenantId,
-      input.idempotencyKey,
-      accountCustomerId,
-      requestHash
-    );
-    if (raced) {
-      if (raced.requestHash !== requestHash) {
-        throw new IdempotencyPayloadMismatchError();
-      }
-      return {
-        kind: "replayed",
-        order: raced.responseBody as PublicOrderRecord
-      };
-    }
   }
   const quotedTotalCents = toCents(quote.total);
   const redemptionCents = redemption?.discountCents ?? 0n;

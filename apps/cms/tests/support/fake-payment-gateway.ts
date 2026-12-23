@@ -11,7 +11,9 @@
  *                      (`timeout_before`, `http429`, `http500`);
  *   - `fail_after`     the provider ACTED (session created / refund moved) and
  *                      the caller sees a failure anyway (`timeout_after`,
- *                      `malformed`, `lost_ack`) - the unknown outcome.
+ *                      `malformed`, `lost_ack`) - the unknown outcome;
+ *   - `not_sent`       (`fetchStatus` only) the adapter's circuit breaker is
+ *                      open, so the provider is never asked (Issue #683).
  *
  * Two provider behaviours the real adapters depend on are switchable, because
  * the guarantee a retry can rely on is the provider's, not ours:
@@ -27,15 +29,16 @@
  * No timers, no network: a "delay" is an injected async hook, so ordering is
  * decided by the test.
  */
-import type {
-  PaymentGatewayCreateSessionInput,
-  PaymentGatewayProvider,
-  PaymentGatewayRefundInput,
-  PaymentGatewayRefundResult,
-  PaymentGatewaySessionResult,
-  PaymentGatewayStatus,
-  PaymentGatewayStatusResult,
-  PaymentGatewayWebhookResult
+import {
+  PaymentGatewayCallNotSentError,
+  type PaymentGatewayCreateSessionInput,
+  type PaymentGatewayProvider,
+  type PaymentGatewayRefundInput,
+  type PaymentGatewayRefundResult,
+  type PaymentGatewaySessionResult,
+  type PaymentGatewayStatus,
+  type PaymentGatewayStatusResult,
+  type PaymentGatewayWebhookResult
 } from "../../src/modules/commerce/domain/payment-gateway-provider";
 
 export type FaultLabel =
@@ -46,7 +49,8 @@ export type FaultLabel =
   | "timeout_after"
   | "malformed"
   | "lost_ack"
-  | "accepted_pending";
+  | "accepted_pending"
+  | "not_sent";
 
 const BEFORE: ReadonlySet<FaultLabel> = new Set([
   "timeout_before",
@@ -180,6 +184,9 @@ export class FakePaymentGateway implements PaymentGatewayProvider {
   async fetchStatus(providerRef: string): Promise<PaymentGatewayStatusResult> {
     this.calls.fetchStatus.push(providerRef);
     const fault = this.next("fetchStatus");
+    if (fault === "not_sent") {
+      throw new PaymentGatewayCallNotSentError("circuit is open.");
+    }
     if (BEFORE.has(fault) || AFTER.has(fault)) {
       throw new Error(`provider ${fault}`);
     }

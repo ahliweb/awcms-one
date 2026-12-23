@@ -1400,10 +1400,10 @@ export const commerceModule = defineModule({
       command: "bun run commerce:payments:reconcile",
       schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
       purpose:
-        "Polls every payment-gateway session still pending more than 2 minutes across every active tenant (provider.fetchStatus, outside any DB transaction, timeout + circuit breaker), applying the same paid/expired transition path the webhook intake route uses (Issue #113, contract #106 D2 — 'webhooks get lost'). A session past expires_at gets one last fetchStatus before it is expired (Issue #567, ADR-0059 D2): a terminal provider fact is applied, a provider that confirms no payment expires the session and the order, and a probe that cannot be completed expires the session but leaves the order pending_payment — unknown is not expired. Idempotent — a session already moved out of pending is simply absent from the next scan.",
+        "Polls every payment-gateway session still pending more than 2 minutes across every active tenant (provider.fetchStatus, outside any DB transaction, timeout + circuit breaker), applying the same paid/expired transition path the webhook intake route uses (Issue #113, contract #106 D2 — 'webhooks get lost'). A session past expires_at gets one last fetchStatus before it is expired (Issue #567, ADR-0059 D2): a terminal provider fact is applied, a provider that confirms no payment expires the session and the order, and a probe without an answer expires the session but leaves the order as it is — unknown is not expired. A probe that the open circuit breaker held back changes nothing, and the next run asks (Issue #683). Idempotent — a session already moved out of pending is simply absent from the next scan.",
       recommendedSchedule: "Every 1-2 minutes via cron/systemd timer.",
       environmentNotes:
-        "No-op when COMMERCE_PAYMENT_GATEWAY does not resolve to a configured provider — safe to schedule regardless of deployment profile (e.g. offline/LAN).",
+        "Runs as awcms_app, not awcms_worker, because it records payments (Issue #683, awcms-one ADR-0067). No-op when COMMERCE_PAYMENT_GATEWAY does not resolve to a configured provider — safe to schedule regardless of deployment profile (e.g. offline/LAN).",
       safeInOfflineLan: true
     },
     {
@@ -2946,7 +2946,7 @@ export const commerceModule = defineModule({
       ],
       batchLimit: 5000,
       backupRestoreNotes:
-        "Included in ordinary full-database backup/restore; no standalone archive artifact. No purge job runs against this table yet — it is small and reconciliation-relevant for the lifetime of this issue's own scope.",
+        "Included in ordinary full-database backup/restore; no standalone archive artifact. `data-lifecycle:archive-purge` deletes a row 90 days after its `expires_at`.",
       executionMode: "generic"
     },
     {

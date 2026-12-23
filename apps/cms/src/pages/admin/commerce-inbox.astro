@@ -10,6 +10,7 @@
  * control this increment" scope for both halves.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -327,6 +328,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
       </div>
     </div>
   )}
+  <CommerceConfirmDialog locale={Astro.locals.locale} />
 </AdminLayout>
 
 <script>
@@ -339,6 +341,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
 
   const actionError = messageBox("inbox-action-error");
 
@@ -350,12 +353,9 @@ function filterHref(next: { status?: string; unread?: string }): string {
       submit,
       actionError,
       () =>
-        sendJson(
-          "POST",
-          `/api/v1/commerce/conversations/${id}/messages`,
-          { body: field(data, "body") },
-          { "Idempotency-Key": crypto.randomUUID() }
-        ),
+        commerceSend("POST", `/api/v1/commerce/conversations/${id}/messages`, {
+          body: field(data, "body")
+        }),
       screenText("msgSendFailed"),
       screenText("msgSending")
     );

@@ -487,14 +487,13 @@ const errorMessages = JSON.stringify({
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
-  import {
-    newIdempotencyKey,
-    pickRefusalMessage
-  } from "../../lib/ui/commerce-booking-client";
+  import { newKey } from "../../lib/ui/admin-idempotency-key";
+  import { pickRefusalMessage } from "../../lib/ui/commerce-booking-client";
   import {
     confirmFromTrigger,
     confirmFromTriggerWithNote
   } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import {
     promptStepUpCode,
     sendWithStepUp
@@ -545,11 +544,12 @@ const errorMessages = JSON.stringify({
     if (!(await confirmFromTrigger(button))) return;
 
     actionError.clear();
+    // A key of its own per click: the server refuses to export twice under one.
     const result = await sendJsonForData<{ bundle: unknown }>(
       "POST",
       `/api/v1/commerce/customers/${id}/subject-export`,
       undefined,
-      { "Idempotency-Key": newIdempotencyKey() }
+      { "Idempotency-Key": newKey() }
     );
     if (!result.ok || !result.data) {
       actionError.show(
@@ -568,19 +568,16 @@ const errorMessages = JSON.stringify({
     const confirmed = await confirmFromTriggerWithNote(button);
     if (!confirmed) return;
 
-    // One key for the click AND its step-up retry: the second send is safe.
-    const key = newIdempotencyKey();
     await mutateAndReload(
       button,
       actionError,
       () =>
         sendWithStepUp(
           () =>
-            sendJson(
+            commerceSend(
               "POST",
               `/api/v1/commerce/customers/${id}/subject-erasure`,
-              confirmed.note ? { reason: confirmed.note } : {},
-              { "Idempotency-Key": key }
+              confirmed.note ? { reason: confirmed.note } : {}
             ),
           () => promptStepUpCode(STEP_UP_DIALOG)
         ),
@@ -594,18 +591,16 @@ const errorMessages = JSON.stringify({
       if (!id) return;
       if (!(await confirmFromTrigger(button))) return;
 
-      const key = newIdempotencyKey();
       await mutateAndReload(
         button,
         actionError,
         () =>
           sendWithStepUp(
             () =>
-              sendJson(
+              commerceSend(
                 "POST",
                 `/api/v1/commerce/customer-subject-requests/${id}/decide`,
-                { decision },
-                { "Idempotency-Key": key }
+                { decision }
               ),
             () => promptStepUpCode(STEP_UP_DIALOG)
           ),

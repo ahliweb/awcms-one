@@ -47,7 +47,6 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -65,6 +64,7 @@ import {
 } from "../domain/booking-adapter";
 import type { OfferingLinkRefusal } from "./booking-adapter-http";
 import { fetchBookingServiceActor } from "./booking-adapter-settings";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -249,7 +249,7 @@ export async function createOfferingLink(
       : input
   );
   const actor = userIdempotencyActor(actorTenantUserId);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     CREATE_SCOPE,
@@ -391,7 +391,7 @@ export async function unlinkOfferingLink(
 ): Promise<UpdateOfferingLinkOutcome> {
   const requestHash = computeRequestHash({ linkId, status: "unlinked" });
   const actor = userIdempotencyActor(actorTenantUserId);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     UPDATE_SCOPE,

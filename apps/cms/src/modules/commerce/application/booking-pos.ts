@@ -44,7 +44,6 @@
  */
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -97,6 +96,7 @@ import {
   type PosLookupMatch
 } from "./booking-reservation-reads";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { makeOrderRelease } from "./order-directory";
 import {
   fetchOrderPaymentSummary,
@@ -394,19 +394,6 @@ const refuse = (refusal: PosBookingRefusal): Refused => ({
   refusal
 });
 
-/** Two concurrent calls with one key queue here, so the second finds the first's committed record and replays it. */
-async function lockIdempotencyKey(
-  tx: Bun.SQL,
-  tenantId: string,
-  scope: string,
-  actorTenantUserId: string,
-  key: string
-): Promise<void> {
-  await tx`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${scope}:${actorTenantUserId}:${key}`}, 0))
-  `;
-}
-
 type ReplayCheck =
   | { kind: "none" }
   | { kind: "replay"; body: Record<string, unknown> }
@@ -419,8 +406,7 @@ async function checkReplay(
   key: string,
   requestHash: string
 ): Promise<ReplayCheck> {
-  await lockIdempotencyKey(tx, ctx.tenantId, scope, ctx.actorTenantUserId, key);
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     ctx.tenantId,
     scope,

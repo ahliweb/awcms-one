@@ -26,18 +26,13 @@ import {
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { commerceCorsHeaders } from "../../../../../../../modules/commerce/domain/commerce-cors";
-import {
-  resolvePublicCommerceOrigin,
-  withPublicCommerceTenant
-} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   validateBookingReservationRequest,
   type BookingRequestActor
 } from "../../../../../../../modules/commerce/domain/booking-hold-to-order";
 import { normalizePhoneNumber } from "../../../../../../../modules/commerce/domain/phone-normalisation";
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
-import { IdempotencyRaceLostError } from "../../../../../../../modules/_shared/idempotency";
 import { listOwnReservations } from "../../../../../../../modules/commerce/application/booking-storefront-reads";
 import {
   decodeKeysetCursor,
@@ -197,113 +192,84 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
 
   const sql = getDatabaseClient();
 
-  try {
-    const { result, corsHeaders } = await withPublicCommerceTenant(
-      sql,
-      request,
-      async (tx, tenant): Promise<Outcome> => {
-        const gate = await requireCommerceFeatureForPublicRoute(
+  const { result, corsHeaders } = await withPublicCommerceTenant(
+    sql,
+    request,
+    async (tx, tenant): Promise<Outcome> => {
+      const gate = await requireCommerceFeatureForPublicRoute(
+        tx,
+        tenant.tenantId,
+        "booking",
+        () => notFound({})
+      );
+      if (gate) return { kind: "feature_off" };
+
+      let actor: BookingRequestActor;
+      let accountCustomerId: string | undefined;
+      if (hasAuthorizationHeader) {
+        const auth = await requireCustomerSession(request, tx, tenant.tenantId);
+        if (!auth.ok) return { kind: "unauthenticated" };
+        if (auth.account.status === "blocked") return { kind: "blocked" };
+        accountCustomerId = auth.account.customerId;
+        actor = { kind: "customer", customerId: accountCustomerId };
+      } else {
+        actor = { kind: "guest", phoneKey: guestPhoneKey(guestPhone!) };
+      }
+
+      return {
+        kind: "result",
+        result: await createBookingReservation(
           tx,
-          tenant.tenantId,
-          "booking",
-          () => notFound({})
-        );
-        if (gate) return { kind: "feature_off" };
+          {
+            tenantId: tenant.tenantId,
+            actor,
+            accountCustomerId,
+            correlationId: locals.correlationId ?? crypto.randomUUID(),
+            port: await composedBookingPort(),
+            mediaPort: mediaLibraryPortAdapter
+          },
+          body,
+          idempotencyKey
+        )
+      };
+    }
+  );
 
-        let actor: BookingRequestActor;
-        let accountCustomerId: string | undefined;
-        if (hasAuthorizationHeader) {
-          const auth = await requireCustomerSession(
-            request,
-            tx,
-            tenant.tenantId
-          );
-          if (!auth.ok) return { kind: "unauthenticated" };
-          if (auth.account.status === "blocked") return { kind: "blocked" };
-          accountCustomerId = auth.account.customerId;
-          actor = { kind: "customer", customerId: accountCustomerId };
-        } else {
-          actor = { kind: "guest", phoneKey: guestPhoneKey(guestPhone!) };
-        }
-
-        return {
-          kind: "result",
-          result: await createBookingReservation(
-            tx,
-            {
-              tenantId: tenant.tenantId,
-              actor,
-              accountCustomerId,
-              correlationId: locals.correlationId ?? crypto.randomUUID(),
-              port: await composedBookingPort(),
-              mediaPort: mediaLibraryPortAdapter
-            },
-            body,
-            idempotencyKey
-          )
-        };
-      }
-    );
-
-    if (!result || result.kind === "feature_off") {
-      return notFound(corsHeaders);
-    }
-    if (result.kind === "unauthenticated") {
-      return fail(
-        401,
-        "UNAUTHENTICATED",
-        "Missing, invalid, or expired session.",
-        {},
-        undefined,
-        corsHeaders
-      );
-    }
-    if (result.kind === "blocked") {
-      return fail(
-        403,
-        "ACCOUNT_BLOCKED",
-        "This account is blocked.",
-        {},
-        undefined,
-        corsHeaders
-      );
-    }
-    if (result.result.kind === "refused") {
-      return holdRefusalResponse(result.result.refusal, corsHeaders);
-    }
-    const replayed = result.result.kind === "replayed";
-    return jsonResponse(
-      {
-        success: true,
-        data: createdReservationBody(result.result.view, replayed),
-        meta: {}
-      },
-      { status: replayed ? 200 : 201, headers: corsHeaders }
-    );
-  } catch (error) {
-    if (error instanceof IdempotencyRaceLostError) {
-      // The race error is thrown out of `withPublicCommerceTenant`, so its
-      // `corsHeaders` never reached this scope: classify the origin again
-      // (the same decision, a pure function of the request's Origin).
-      const { decision } = await resolvePublicCommerceOrigin(sql, request);
-      const raceCorsHeaders = commerceCorsHeaders(decision);
-      if (error.replay) {
-        return jsonResponse(error.replay.responseBody, {
-          status: error.replay.responseStatus,
-          headers: raceCorsHeaders
-        });
-      }
-      return fail(
-        409,
-        "IDEMPOTENCY_CONFLICT",
-        "Idempotency-Key was already used with a different request.",
-        {},
-        undefined,
-        raceCorsHeaders
-      );
-    }
-    throw error;
+  if (!result || result.kind === "feature_off") {
+    return notFound(corsHeaders);
   }
+  if (result.kind === "unauthenticated") {
+    return fail(
+      401,
+      "UNAUTHENTICATED",
+      "Missing, invalid, or expired session.",
+      {},
+      undefined,
+      corsHeaders
+    );
+  }
+  if (result.kind === "blocked") {
+    return fail(
+      403,
+      "ACCOUNT_BLOCKED",
+      "This account is blocked.",
+      {},
+      undefined,
+      corsHeaders
+    );
+  }
+  if (result.result.kind === "refused") {
+    return holdRefusalResponse(result.result.refusal, corsHeaders);
+  }
+  const replayed = result.result.kind === "replayed";
+  return jsonResponse(
+    {
+      success: true,
+      data: createdReservationBody(result.result.view, replayed),
+      meta: {}
+    },
+    { status: replayed ? 200 : 201, headers: corsHeaders }
+  );
 };
 
 /** The anonymous namespace tag: a digest of the normalised phone (the raw number is not written into a key). */

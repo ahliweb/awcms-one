@@ -451,6 +451,8 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // in apps/cms/scripts/jobs-env-allowlist.ts); the wrapper routes it to
     // `jobs-app` by itself. The v11.0.0 sync added
     // `channel-accounts:oauth-state:sweep`.
+    // 22 December 2026 (issue #683, ADR-0067): `commerce:payments:reconcile`
+    // records payments, which `awcms_worker` must not.
     const app = new Set(appTargets());
     expect(
       crontabTargets()
@@ -458,6 +460,7 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
         .sort(),
     ).toEqual([
       "channel-accounts:oauth-state:sweep",
+      "commerce:payments:reconcile",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla",
     ]);

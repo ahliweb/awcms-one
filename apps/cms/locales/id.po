@@ -5957,6 +5957,12 @@ msgstr "Menyelesaikan…"
 msgid "Could not complete the sale. Please try again."
 msgstr "Penjualan tidak dapat diselesaikan. Silakan coba lagi."
 
+msgid "This cart was already saved as a sale before you changed it. Check the order list, then clear the cart to start a new sale."
+msgstr "Keranjang ini sudah tersimpan sebagai penjualan sebelum Anda mengubahnya. Periksa daftar pesanan, lalu kosongkan keranjang untuk memulai penjualan baru."
+
+msgid "The server did not answer, and the sale may already be saved. Check the connection and press the button again: this cart is saved only once. Do not ring the items up in a new cart."
+msgstr "Server tidak menjawab, dan penjualan ini mungkin sudah tersimpan. Periksa koneksi, lalu tekan tombolnya sekali lagi: keranjang ini hanya tersimpan satu kali. Jangan masukkan barangnya ke keranjang baru."
+
 msgid "Counter sales completed on the New sale tab appear here."
 msgstr "Penjualan kasir yang diselesaikan di tab Penjualan baru akan muncul di sini."
 
@@ -6202,6 +6208,17 @@ msgstr "Konfirmasi tindakan"
 
 msgid "Confirm"
 msgstr "Konfirmasi"
+
+#. The question of commerce-send-client.ts before it sends a request again that
+#. got no answer some minutes ago (issue #699).
+msgid "Send it again as a new request?"
+msgstr "Kirim lagi sebagai permintaan baru?"
+
+msgid "An earlier, identical request got no answer, so it may already have been carried out. Check that first. If you continue, this one is sent as a new request."
+msgstr "Permintaan yang sama persis sebelumnya tidak mendapat jawaban, jadi mungkin sudah dijalankan. Periksa itu dulu. Jika Anda lanjutkan, yang ini dikirim sebagai permintaan baru."
+
+msgid "Send as new"
+msgstr "Kirim sebagai baru"
 
 #. Per-screen confirm-dialog copy for the ten `window.confirm()` call sites
 #. Issue #242 replaced. Each action has a short question (the dialog title),
@@ -8789,6 +8806,9 @@ msgstr "Tidak dapat menyalin; pilih kode lalu salin secara manual."
 
 msgid "Could not issue the card. Please try again."
 msgstr "Tidak dapat menerbitkan kartu. Silakan coba lagi."
+
+msgid "The card {code} was issued, but the answer with its code was lost and the code cannot be shown again. Reload the page, disable that card, then issue a new one."
+msgstr "Kartu {code} sudah terbit, tetapi jawaban yang memuat kodenya hilang dan kode itu tidak dapat ditampilkan lagi. Muat ulang halaman, nonaktifkan kartu itu, lalu terbitkan yang baru."
 
 msgid "Could not run the check. Please try again."
 msgstr "Tidak dapat menjalankan pemeriksaan. Silakan coba lagi."
@@ -11408,6 +11428,9 @@ msgstr "Ukuran atau kecocokan"
 
 msgid "Start a return"
 msgstr "Mulai pengembalian"
+
+msgid "The return is recorded and store credit was issued, but the answer with its code was lost and the code cannot be shown again. Disable that credit under Gift cards and store credit, then issue a new one."
+msgstr "Pengembalian sudah dicatat dan kredit toko sudah diterbitkan, tetapi jawaban yang memuat kodenya hilang dan kode itu tidak dapat ditampilkan lagi. Nonaktifkan kredit itu di Kartu hadiah dan kredit toko, lalu terbitkan yang baru."
 
 msgid "Store credit cannot be issued for this refund (feature, program or customer)."
 msgstr "Kredit toko tidak dapat diterbitkan untuk pengembalian ini (fitur, program, atau pelanggan)."

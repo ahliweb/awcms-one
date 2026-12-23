@@ -65,7 +65,7 @@ const SIDENAV_ACTIVE = "pesan";
       <h1>Pesan Saya</h1>
     </div>
 
-    <div data-submit-error class="toko-banner toko-banner--danger" hidden>
+    <div data-submit-error class="toko-banner toko-banner--danger" role="alert" hidden>
       <p data-submit-error-message></p>
       <div class="toko-actions">
         <a data-wa-fallback-link class="toko-wa-fallback" hidden>Hubungi via WhatsApp</a>
@@ -125,7 +125,7 @@ const SIDENAV_ACTIVE = "pesan";
         <div data-detail-view hidden>
           <p><a data-back-to-list href={ROUTES.accountMessages}>&larr; Kembali ke daftar pesan</a></p>
 
-          <div data-conversation-error class="toko-banner toko-banner--danger" hidden>
+          <div data-conversation-error class="toko-banner toko-banner--danger" role="alert" hidden>
             <p>Percakapan tidak ditemukan, atau bukan milik akun Anda.</p>
           </div>
 

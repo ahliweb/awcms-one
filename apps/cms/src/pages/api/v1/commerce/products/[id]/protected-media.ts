@@ -10,11 +10,11 @@ import {
 } from "../../../../../../lib/security/request-body-limit";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 import {
   clearProtectedMediaLinkForProduct,
   setProtectedMediaLinkForProduct
@@ -88,7 +88,7 @@ export const PUT = defineTenantRoute<PutPrepared>({
       action: "protected_media_link_set"
     });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       "commerce_product_protected_media_set",
@@ -186,7 +186,7 @@ export const DELETE = defineTenantRoute<DeletePrepared>({
       action: "protected_media_link_clear"
     });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       "commerce_product_protected_media_clear",

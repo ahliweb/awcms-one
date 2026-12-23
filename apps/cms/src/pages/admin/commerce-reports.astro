@@ -1164,6 +1164,7 @@ function formatTimestamp(value: Date | string | null): string {
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { newKey } from "../../lib/ui/admin-idempotency-key";
 
   const exportError = messageBox("sales-export-error");
 
@@ -1180,7 +1181,7 @@ function formatTimestamp(value: Date | string | null): string {
           "/api/v1/reports/exports/trigger",
           { projectionKey, format: "csv" },
           // Fresh per click: reusing one key would replay the first response.
-          { "Idempotency-Key": crypto.randomUUID() }
+          { "Idempotency-Key": newKey() }
         ),
       screenText("msgExportFailed"),
       screenText("msgExporting")

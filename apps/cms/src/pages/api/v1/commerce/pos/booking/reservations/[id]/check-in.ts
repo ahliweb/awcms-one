@@ -21,7 +21,6 @@ import { fail, ok } from "../../../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../../../modules/_shared/tenant-route";
 import { composedBookingPort } from "../../../../../../../../lib/composition/booking-port";
 import {
-  idempotencyErrorResponse,
   noStore,
   posRefusalResponse,
   readValidatedBody,
@@ -76,30 +75,21 @@ export const POST = defineTenantRoute<Prepared>({
       return posRefusalResponse({ code: "RESERVATION_NOT_FOUND" });
     }
 
-    try {
-      const result = await checkInAtPos(
-        tx,
-        {
-          tenantId,
-          actorTenantUserId: auth.context.tenantUserId,
-          correlationId: locals.correlationId ?? crypto.randomUUID(),
-          port: await composedBookingPort()
-        },
-        {
-          reservationId: id,
-          registerId: prepared.body.registerId,
-          idempotencyKey: prepared.idempotencyKey
-        }
-      );
-      if (result.kind === "refused") return posRefusalResponse(result.refusal);
-      return noStore(ok(result.body));
-    } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError is raised by the idempotency
-      // store's own savepointed insert after the work, so the transaction is
-      // healthy; a Booking refusal is a returned value, never thrown.
-      const mapped = idempotencyErrorResponse(error);
-      if (mapped) return noStore(mapped);
-      throw error;
-    }
+    const result = await checkInAtPos(
+      tx,
+      {
+        tenantId,
+        actorTenantUserId: auth.context.tenantUserId,
+        correlationId: locals.correlationId ?? crypto.randomUUID(),
+        port: await composedBookingPort()
+      },
+      {
+        reservationId: id,
+        registerId: prepared.body.registerId,
+        idempotencyKey: prepared.idempotencyKey
+      }
+    );
+    if (result.kind === "refused") return posRefusalResponse(result.refusal);
+    return noStore(ok(result.body));
   }
 });

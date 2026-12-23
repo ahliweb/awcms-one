@@ -31,6 +31,7 @@
  * the same pattern `commerce-registers.astro` uses.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -293,6 +294,9 @@ const actorLabel = (id: string | null): string =>
       )}
       data-msg-reason-required={t("A reason is required.")}
       data-msg-issue-failed={t("Could not issue the card. Please try again.")}
+      data-msg-code-lost={t(
+        "The card {code} was issued, but the answer with its code was lost and the code cannot be shown again. Reload the page, disable that card, then issue a new one."
+      )}
       data-msg-program-disabled={t(
         "That kind is not enabled yet. Enable it under Programs first."
       )}
@@ -914,6 +918,7 @@ const actorLabel = (id: string | null): string =>
       )}
     </div>
   )}
+  <CommerceConfirmDialog locale={Astro.locals.locale} />
 </AdminLayout>
 
 <script>
@@ -926,6 +931,7 @@ const actorLabel = (id: string | null): string =>
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
 
   const root = document.getElementById("sv-root");
   const msg = (key: string): string => root?.dataset[key] ?? "";
@@ -982,19 +988,21 @@ const actorLabel = (id: string | null): string =>
     return (async () => {
       if (submit) submit.disabled = true;
       const reason = field(data, "reason");
-      const result = await sendJsonForData<IssueBody>(
-        "POST",
-        `${BASE}/accounts`,
-        {
-          kind: field(data, "kind"),
-          amount,
-          ...(reason === "" ? {} : { reason })
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
-      );
+      const result = await commerceSend<IssueBody>("POST", `${BASE}/accounts`, {
+        kind: field(data, "kind"),
+        amount,
+        ...(reason === "" ? {} : { reason })
+      });
       if (submit) submit.disabled = false;
-      if (!result.ok || !result.data?.code) {
+      if (!result.ok || !result.data) {
         issueError.show(errorMessage(result.errorCode, msg("msgIssueFailed")));
+        return;
+      }
+      if (!result.data.code) {
+        // The first answer got lost: the server never tells a code twice.
+        issueError.show(
+          msg("msgCodeLost").replace("{code}", result.data.account.maskedCode)
+        );
         return;
       }
       shownCode = result.data.code;
@@ -1138,29 +1146,19 @@ const actorLabel = (id: string | null): string =>
     }
     return (async () => {
       if (submit) submit.disabled = true;
-      const headers = { "Idempotency-Key": crypto.randomUUID() };
       const base = `${BASE}/accounts/${managedId}`;
       const result =
         action === "load"
-          ? await sendJson(
-              "POST",
-              `${base}/load`,
-              { amount, ...(reason === "" ? {} : { reason }) },
-              headers
-            )
+          ? await commerceSend("POST", `${base}/load`, {
+              amount,
+              ...(reason === "" ? {} : { reason })
+            })
           : action === "adjust"
-            ? await sendJson(
-                "POST",
-                `${base}/adjust`,
-                { amount, reason },
-                headers
-              )
-            : await sendJson(
-                "POST",
-                `${base}/status`,
-                { action, ...(reason === "" ? {} : { reason }) },
-                headers
-              );
+            ? await commerceSend("POST", `${base}/adjust`, { amount, reason })
+            : await commerceSend("POST", `${base}/status`, {
+                action,
+                ...(reason === "" ? {} : { reason })
+              });
       if (submit) submit.disabled = false;
       if (result.ok) {
         window.location.reload();

@@ -476,6 +476,7 @@ const selectedSegmentName =
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("campaigns-action-error");
@@ -573,10 +574,7 @@ const selectedSegmentName =
     return mutateAndReload(
       button,
       actionError,
-      () =>
-        sendJson("POST", `/api/v1/commerce/campaigns/${id}/send`, undefined, {
-          "Idempotency-Key": crypto.randomUUID()
-        }),
+      () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/send`),
       screenText("msgSendFailed"),
       screenText("msgSending")
     );
@@ -591,10 +589,7 @@ const selectedSegmentName =
     return mutateAndReload(
       button,
       actionError,
-      () =>
-        sendJson("POST", `/api/v1/commerce/campaigns/${id}/cancel`, undefined, {
-          "Idempotency-Key": crypto.randomUUID()
-        }),
+      () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/cancel`),
       screenText("msgCancelFailed"),
       screenText("msgCancelling")
     );

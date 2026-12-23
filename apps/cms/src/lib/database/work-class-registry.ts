@@ -289,11 +289,6 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       'Operator-run repair (commerce:entitlements:backfill, Issue #683): adds the entitlements that paid orders miss, 100 orders per transaction; backfillEntitlementsForTenant passes workClass: "maintenance" explicitly on every transaction. Manual, never on a timer.'
   },
-  "scripts/commerce-payments-reconcile.ts": {
-    workClass: "background_sync",
-    rationale:
-      'Scheduled payment-gateway session reconcile sweep (commerce:payments:reconcile, Issue #113), every 1-2 minutes — same recurring-but-not-latency-sensitive profile as commerce:orders:expire; reconcilePendingSessionsForTenant passes workClass: "background_sync" explicitly on every transaction (the provider.fetchStatus call itself happens with no transaction open at all).'
-  },
   "scripts/commerce-campaigns-dispatch.ts": {
     workClass: "background_sync",
     rationale:

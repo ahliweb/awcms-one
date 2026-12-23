@@ -321,13 +321,24 @@ export function needsAppConnectionString(
 }
 
 /**
+ * awcms-one (issue #683): a decision of this product is written
+ * `awcms-one ADR-0067`. Its files are in the repository's root `docs/adr`; both
+ * series count from 0001, so a bare number would name upstream's decision.
+ */
+const PRODUCT_ADR_PREFIX = "awcms-one ";
+const ADR_REFERENCE = /^(?:awcms-one )?ADR-\d{4}$/;
+
+/**
  * Whether the ADR file `docs/adr/<number>-*.md` says `Status: Accepted`. A
  * Proposed or Superseded ADR does not admit an app-role exception (audit L-3 of
  * PR #1301: the index-link check accepted any ADR that merely existed).
  */
 export function adrIsAccepted(adr: string, root = process.cwd()): boolean {
-  const number = adr.replace(/^ADR-/, "");
-  const dir = path.join(root, "docs/adr");
+  const number = adr.replace(PRODUCT_ADR_PREFIX, "").replace(/^ADR-/, "");
+  const dir = path.join(
+    root,
+    adr.startsWith(PRODUCT_ADR_PREFIX) ? "../../docs/adr" : "docs/adr"
+  );
   const file = readdirSync(dir).find(
     (name) => name.startsWith(`${number}-`) && /(?<!\.id)\.md$/.test(name)
   );
@@ -376,6 +387,14 @@ export const APP_ROLE_SCHEDULED_EXCEPTIONS: readonly {
     entrypoint: "scripts/channel-accounts-oauth-state-sweep.ts",
     reason:
       "deletes expired OAuth state and the ciphertext hanging off it in every tenant; no worker role holds any privilege on the channel tables (Issue #1215 N2)"
+  },
+  // awcms-one (issue #683)
+  {
+    target: "commerce:payments:reconcile",
+    adr: "awcms-one ADR-0067",
+    entrypoint: "scripts/commerce-payments-reconcile.ts",
+    reason:
+      "records payments, as the webhook route does; awcms_worker must not, because it runs the retention engine that deletes them (sql/942)"
   }
 ];
 
@@ -413,10 +432,12 @@ export function validateAppRoleExceptions(
   }
 
   for (const entry of exceptions) {
-    if (!/^ADR-\d{4}$/.test(entry.adr)) {
-      problems.push(`${entry.target}: adr must look like ADR-0147`);
+    if (!ADR_REFERENCE.test(entry.adr)) {
+      problems.push(
+        `${entry.target}: adr must look like ADR-0147, or awcms-one ADR-0067 for a decision of this product`
+      );
     }
-    if (/^ADR-\d{4}$/.test(entry.adr) && !adrAccepted(entry.adr)) {
+    if (ADR_REFERENCE.test(entry.adr) && !adrAccepted(entry.adr)) {
       problems.push(`${entry.target}: ${entry.adr} is not an Accepted ADR`);
     }
     if (entry.reason.trim().length < 40) {
@@ -910,7 +931,7 @@ export const CENTRAL_JOB_SCOPED: readonly JobScopedSecret[] = [
   {
     name: "APP_DIRECT_DATABASE_URL",
     reason:
-      "a secret: a DIRECT (not PgBouncer) awcms_app connection string for the three app-role runJob jobs, whose session-level advisory lock is unsafe behind PgBouncer transaction pooling (Issue #2102). It is the same login as DATABASE_URL, so it reaches only the jobs that already keep DATABASE_URL under an Accepted ADR; every other job, and the web container's own use, never reads it",
+      "a secret: a DIRECT (not PgBouncer) awcms_app connection string for the app-role runJob jobs, whose session-level advisory lock is unsafe behind PgBouncer transaction pooling (Issue #2102). It is the same login as DATABASE_URL, so it reaches only the jobs that already keep DATABASE_URL under an Accepted ADR; every other job, and the web container's own use, never reads it",
     jobs: [
       {
         target: "hr-commission:intents:post",
@@ -926,6 +947,12 @@ export const CENTRAL_JOB_SCOPED: readonly JobScopedSecret[] = [
         target: "channel-accounts:oauth-state:sweep",
         reason:
           "runs as awcms_app (ADR-0148) and takes its lock on getJobAppDatabaseClient()"
+      },
+      // awcms-one (issue #683)
+      {
+        target: "commerce:payments:reconcile",
+        reason:
+          "runs as awcms_app (awcms-one ADR-0067) and takes its lock on getJobAppDatabaseClient()"
       }
     ]
   },

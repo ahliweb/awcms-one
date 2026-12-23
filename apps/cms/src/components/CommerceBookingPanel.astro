@@ -845,16 +845,15 @@ const reschedulePrefix = "booking-reschedule";
     messageBox,
     mutateAndReload,
     onAction,
-    onSubmit,
-    sendJson
+    onSubmit
   } from "../lib/ui/admin-form-client";
+  import { commerceSend } from "../lib/ui/commerce-send-client";
   import {
     buildStaffCancelBody,
     checkOverrideForm,
     type OverrideProblem
   } from "../lib/ui/commerce-booking-refund-client";
   import {
-    newIdempotencyKey,
     pickRefusalMessage,
     showStatusAndFocus
   } from "../lib/ui/commerce-booking-client";
@@ -909,14 +908,15 @@ const reschedulePrefix = "booking-reschedule";
   onAction("#order-booking-cancel", async (button) => {
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
-    const key = newIdempotencyKey();
     await mutateAndReload(
       button,
       panelError,
       () =>
-        sendJson("POST", cancelUrl, buildStaffCancelBody(reasonCode(), null), {
-          "Idempotency-Key": key
-        }),
+        commerceSend(
+          "POST",
+          cancelUrl,
+          buildStaffCancelBody(reasonCode(), null)
+        ),
       failureMessage,
       panel?.dataset.busy
     );
@@ -1014,14 +1014,12 @@ const reschedulePrefix = "booking-reschedule";
       const previousLabel = submit.textContent;
       submit.disabled = true;
       submit.textContent = submit.dataset.busy ?? "…";
-      // One key for the click AND its step-up retry: the second send is safe.
-      const key = newIdempotencyKey();
       const body = buildStaffCancelBody(reasonCode(), {
         finalRefund: result.finalRefund,
         reason: result.reason
       });
       const outcome = await sendWithStepUp(
-        () => sendJson("POST", cancelUrl, body, { "Idempotency-Key": key }),
+        () => commerceSend("POST", cancelUrl, body),
         () => promptStepUpCode("order-booking-stepup")
       );
       if (!outcome.ok) {
@@ -1056,16 +1054,14 @@ const reschedulePrefix = "booking-reschedule";
       select instanceof HTMLSelectElement
         ? select.value
         : "guest_did_not_arrive";
-    const key = newIdempotencyKey();
     await mutateAndReload(
       button,
       panelError,
       () =>
-        sendJson(
+        commerceSend(
           "POST",
           `/api/v1/commerce/booking/reservations/${reservationId}/no-show`,
-          buildNoShowBody(reason),
-          { "Idempotency-Key": key }
+          buildNoShowBody(reason)
         ),
       (code) =>
         pickRefusalMessage(
@@ -1235,11 +1231,10 @@ const reschedulePrefix = "booking-reschedule";
       const previousLabel = submit.textContent;
       submit.disabled = true;
       submit.textContent = submit.dataset.busy ?? "…";
-      const outcome = await sendJson(
+      const outcome = await commerceSend(
         "POST",
         data("rescheduleUrl"),
-        buildRescheduleBody(check, reason.value),
-        { "Idempotency-Key": newIdempotencyKey() }
+        buildRescheduleBody(check, reason.value)
       );
       if (!outcome.ok) {
         dialogError.show(

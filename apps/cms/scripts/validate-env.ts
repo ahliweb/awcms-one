@@ -691,7 +691,7 @@ export function workerPoolerProblems(env: EnvBag): string[] {
 
   if (appReason) {
     problems.push(
-      `${appReason}: the app-role scheduled jobs (hr-commission:intents:post, omnichannel-inbox:sla, channel-accounts:oauth-state:sweep) use session-level advisory locks that are unsafe behind PgBouncer transaction pooling. Set APP_DIRECT_DATABASE_URL to a direct awcms_app PostgreSQL URL (not PgBouncer); the web role may keep using PgBouncer.`
+      `${appReason}: the app-role scheduled jobs (hr-commission:intents:post, omnichannel-inbox:sla, channel-accounts:oauth-state:sweep, commerce:payments:reconcile) use session-level advisory locks that are unsafe behind PgBouncer transaction pooling. Set APP_DIRECT_DATABASE_URL to a direct awcms_app PostgreSQL URL (not PgBouncer); the web role may keep using PgBouncer.`
     );
   }
 

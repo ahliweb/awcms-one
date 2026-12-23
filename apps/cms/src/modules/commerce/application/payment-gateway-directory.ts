@@ -816,7 +816,10 @@ export type PendingGatewaySessionForReconcile = {
 
 /**
  * `commerce:payments:reconcile`'s own scan (Issue #113): every session in
- * `pending` older than `olderThanMs`, for tenant `tenantId` — `FOR UPDATE
+ * `pending` older than `olderThanMs` and not past its own `expires_at`, for
+ * tenant `tenantId`. A session past it belongs to `listExpiredGatewaySessions`,
+ * and one that step 1 had to defer must not be asked about twice in one run or
+ * take a place from a session that is still open (Issue #683). `FOR UPDATE
  * SKIP LOCKED` the same way `listExpirableOrderIds` bounds the expiry job's
  * own scan, so two overlapping reconcile ticks (or the job racing an
  * inbound webhook that is about to mark the same session `paid`) never
@@ -836,6 +839,7 @@ export async function listPendingGatewaySessionsForReconcile(
     WHERE tenant_id = ${tenantId}
       AND status = 'pending'
       AND created_at <= ${cutoff}
+      AND expires_at > ${now}
     ORDER BY created_at ASC
     LIMIT ${limit}
     FOR UPDATE SKIP LOCKED

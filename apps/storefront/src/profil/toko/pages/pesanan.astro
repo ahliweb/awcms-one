@@ -63,7 +63,7 @@ const whatsappNumber = storeSettings.whatsapp ?? identity.whatsappNumber ?? "";
       <button type="submit" class="btn btn--primary">Lihat Pesanan</button>
     </form>
 
-    <div data-order-error class="toko-banner toko-banner--danger" hidden>
+    <div data-order-error class="toko-banner toko-banner--danger" role="alert" hidden>
       <p>Pesanan tidak ditemukan. Periksa kembali kode dan nomor WhatsApp Anda.</p>
     </div>
 
@@ -127,6 +127,7 @@ const whatsappNumber = storeSettings.whatsapp ?? identity.whatsappNumber ?? "";
         <button type="button" data-cancel-order hidden>Batalkan Pesanan</button>
         <a data-contact-wa class="toko-wa-fallback">Hubungi toko via WhatsApp</a>
       </div>
+      <p class="toko-field-error" data-cancel-error></p>
     </div>
   </div>
 

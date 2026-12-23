@@ -2559,8 +2559,14 @@ export const READER_BUDGET_BYTES = 39_000;
  * a knob that moves and stays visible in high-contrast modes) and save bar
  * buttons that wrap on a narrow phone. Rounded up to the next 100 B plus a 100 B
  * margin for the local/CI build difference.
+ *
+ * **Issue #699 then raises it to 575,400 B**, MEASURED 575,267 B (+518 B). One
+ * sender with one key per request replaced the key handling of 19 screens and
+ * client modules; the growth is the question before a late press and the
+ * confirm dialog on the three screens that had none. Rounded up to the next
+ * 100 B plus a 100 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 574_900;
+export const APP_BUDGET_BYTES = 575_400;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.

@@ -8,7 +8,11 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { resetProviderCircuitBreakersForTests } from "../src/lib/database/circuit-breaker";
+import {
+  getProviderCircuitBreaker,
+  resetProviderCircuitBreakersForTests
+} from "../src/lib/database/circuit-breaker";
+import { PaymentGatewayCallNotSentError } from "../src/modules/commerce/domain/payment-gateway-provider";
 import { createMidtransProvider } from "../src/modules/commerce/infrastructure/midtrans-provider";
 import {
   createLogPaymentGatewayProvider,
@@ -29,12 +33,15 @@ let behavior: FakeBehavior = {
 };
 let server: ReturnType<typeof Bun.serve>;
 let baseUrl = "";
+let requests = 0;
 
 beforeEach(() => {
   resetProviderCircuitBreakersForTests();
+  requests = 0;
   server = Bun.serve({
     port: 0,
     async fetch() {
+      requests += 1;
       const current = behavior;
       if (current.kind === "delayMs") {
         await new Promise((resolve) => setTimeout(resolve, current.ms));
@@ -147,6 +154,36 @@ describe("Midtrans adapter (Issue #110)", () => {
 
     const result = await provider.fetchStatus("ORD-ABC-1");
     expect(result.status).toBe("paid");
+  });
+
+  test("a call the open circuit breaker holds back is reported as not sent, unlike a call that failed (Issue #683)", async () => {
+    behavior = { kind: "json", status: 500, body: {} };
+    const provider = createMidtransProvider({
+      serverKey: "SB-Mid-server-abc",
+      isProduction: false,
+      snapBaseUrl: baseUrl,
+      statusBaseUrl: baseUrl
+    });
+    const outcome = (providerRef: string) =>
+      provider.fetchStatus(providerRef).then(
+        () => "answered",
+        (error: unknown) =>
+          error instanceof PaymentGatewayCallNotSentError
+            ? "not_sent"
+            : "failed"
+      );
+    const breaker = getProviderCircuitBreaker("commerce-midtrans");
+
+    const sent: string[] = [];
+    while (breaker.wouldAllowAttempt(new Date()) && sent.length < 20) {
+      sent.push(await outcome(`ORD-ABC-${sent.length + 1}`));
+    }
+    // Each of these reached the provider, which refused to answer.
+    expect(new Set(sent)).toEqual(new Set(["failed"]));
+    expect(requests).toBe(sent.length);
+
+    expect(await outcome("ORD-ABC-LAST")).toBe("not_sent");
+    expect(requests).toBe(sent.length);
   });
 
   test("verifyWebhook delegates to the pure signature check", async () => {

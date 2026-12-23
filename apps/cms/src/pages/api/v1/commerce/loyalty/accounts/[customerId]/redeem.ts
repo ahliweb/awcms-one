@@ -1,10 +1,8 @@
 import {
   created,
-  fail,
-  jsonResponse
+  fail
 } from "../../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../../modules/_shared/tenant-route";
-import { IdempotencyRaceLostError } from "../../../../../../../modules/_shared/idempotency";
 import {
   bodyTooLargeResponse,
   readJsonBody
@@ -113,23 +111,10 @@ export const POST = defineTenantRoute<Prepared>({
       // client retry, not a second redemption.
       return created({ entry: outcome.entry, balance: outcome.balance });
     } catch (error) {
-      // tx-swallow-ok: LoyaltyIdempotencyConflictError,
-      // IdempotencyRaceLostError are raised by application code before a
-      // write, or after the directory rolled its failed statement back to a
-      // savepoint, so the transaction is healthy.
+      // tx-swallow-ok: LoyaltyIdempotencyConflictError is raised before the
+      // ledger entry is written; all that can commit with it is the expiry of
+      // points that are due anyway.
       if (error instanceof LoyaltyIdempotencyConflictError) {
-        return fail(
-          409,
-          "IDEMPOTENCY_CONFLICT",
-          "Idempotency-Key was already used with a different request."
-        );
-      }
-      if (error instanceof IdempotencyRaceLostError) {
-        if (error.replay) {
-          return jsonResponse(error.replay.responseBody, {
-            status: error.replay.responseStatus
-          });
-        }
         return fail(
           409,
           "IDEMPOTENCY_CONFLICT",
