@@ -43,6 +43,7 @@ import {
   setupIntegrationDatabase,
   teardownIntegrationDatabase
 } from "./harness";
+import { restoreProcessEnv } from "../support/restore-process-env";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -227,7 +228,7 @@ suite("commerce shipping rates integration (Issue #107)", () => {
   }, 30000);
 
   afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
+    restoreProcessEnv(ORIGINAL_ENV);
   });
 
   test("resolveDestination: cache miss resolves via the provider and inserts; a second call hits the cache without calling the provider again", async () => {

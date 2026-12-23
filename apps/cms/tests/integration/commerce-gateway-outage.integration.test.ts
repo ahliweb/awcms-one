@@ -56,6 +56,7 @@ import {
 import { createSuppression } from "../../src/modules/whatsapp-delivery/application/whatsapp-consent-directory";
 import { WHATSAPP_CIRCUIT_BREAKER_KEY } from "../../src/modules/whatsapp-delivery/domain/whatsapp-config";
 import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
+import { restoreProcessEnv } from "../support/restore-process-env";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -220,7 +221,7 @@ suite(
     }, 30000);
 
     afterEach(() => {
-      process.env = { ...ORIGINAL_ENV };
+      restoreProcessEnv(ORIGINAL_ENV);
       resetProviderCircuitBreakersForTests();
     });
 
@@ -448,7 +449,7 @@ suite(
     }, 30000);
 
     afterEach(() => {
-      process.env = { ...ORIGINAL_ENV };
+      restoreProcessEnv(ORIGINAL_ENV);
       resetProviderCircuitBreakersForTests();
     });
 
