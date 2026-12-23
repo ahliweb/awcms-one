@@ -147,9 +147,11 @@ new event type, and image/variant CRUD does not publish events either (same
 event" choice categories' own delete already made). A PATCH that touches
 both ordinary fields and `status` still fires both events independently.
 
-## Machine credentials do not write here
+## A machine credential fills the catalog and nothing else
 
-Every `commerce` route whose guard is a `create` or an `update` declares `machineWrite: "refuse"` ([ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md) ceiling, `api:tenant-route:check`): a write-class machine credential gets `403` even when the permission is in its scope. Read-only credentials, such as the storefront build token, are not affected. To open one route to machine writes, change that route to `{ admit: "<reason>" }` in a change of its own.
+A write-class machine credential ([ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md)) may create and change products, variants, attribute values, images and categories. Those ten routes declare `machineWrite: { admit: "<reason>" }`. Every other `commerce` route whose guard is a `create` or an `update` declares `"refuse"` and answers `403`, even when the permission is in the credential's scope: sales, money, settings and permissions, but also the file behind a paid product and deleting an image or a variant. Catalog import stays out of reach, because its guard is the `import` action, which the core never gives a machine credential. Read-only credentials, such as the storefront build token, are not affected.
+
+`tests/commerce-machine-write.test.ts` lists the open routes (owner decision of 23 December 2026, issue #647). Opening another one is a decision of its own.
 
 ## Purge jobs walk every tenant
 

@@ -591,6 +591,16 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
 
    It must answer `0`, or `sql/892` stops the migration and changes nothing. No code in this repository writes such a row, so a hit was made by hand and is yours to correct.
 6. **Prepare the bucket for private files** if the deployment stores expense receipts or sells protected downloads: see "Private files" below.
+7. **Check the integrations that write `commerce` data with a machine credential.** After the upgrade such a credential may only create and change products, variants, attribute values, images and categories. Everything else answers `403 ACCESS_DENIED`: orders, vouchers, flash sales, settings, the file behind a paid product. Until now the credential's permissions and address range decided alone. As a superuser, list the credentials that can write:
+
+   ```sql
+   SELECT tenant_id, name, allowed_permission_keys
+   FROM awcms_machine_credentials
+   WHERE cardinality(allowed_write_actions) > 0
+     AND revoked_at IS NULL AND expires_at > now();
+   ```
+
+   One that holds another `commerce.*` permission than those of products and categories stops working in that part.
 
 ### The upgrade
 

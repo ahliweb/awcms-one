@@ -221,7 +221,10 @@ export const POST = defineTenantRoute({
 
     return validation.value;
   },
-  machineWrite: "refuse",
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     try {

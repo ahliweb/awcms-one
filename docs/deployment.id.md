@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:7055de5416e0fe3eebdaf9e7d2b1dadab1cb866c498b5f2bafe1c4428eb6b89a -->
+<!-- i18n-source-hash: sha256:ea1bb24ff02c8e20762367fdcdbcc0b7bf13e4a73893a2b16b01f57f3477c9ee -->
 
 # Deployment
 
@@ -598,6 +598,16 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
 
    Jawabannya harus `0`; bila tidak, `sql/892` menghentikan migrasi dan tidak mengubah apa pun. Tidak ada kode di repo ini yang menulis baris seperti itu, jadi bila ada, baris itu dibuat dengan tangan dan Anda yang memperbaikinya.
 6. **Siapkan bucket untuk berkas privat** bila deployment menyimpan struk pengeluaran atau menjual unduhan terlindungi: lihat "Berkas privat" di bawah.
+7. **Periksa integrasi yang menulis data `commerce` dengan kredensial mesin.** Setelah upgrade, kredensial seperti itu hanya boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Selain itu dijawab `403 ACCESS_DENIED`: pesanan, voucher, flash sale, pengaturan, berkas di balik produk berbayar. Selama ini hanya izin dan rentang alamat kredensial itu yang menentukan. Sebagai superuser, daftar kredensial yang bisa menulis:
+
+   ```sql
+   SELECT tenant_id, name, allowed_permission_keys
+   FROM awcms_machine_credentials
+   WHERE cardinality(allowed_write_actions) > 0
+     AND revoked_at IS NULL AND expires_at > now();
+   ```
+
+   Kredensial yang memegang izin `commerce.*` selain izin produk dan kategori berhenti bekerja pada bagian itu.
 
 ### Upgrade
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:99d1950d06edc327c5d7c26f24abf5e0941b5df9fe08422b947be4ea91211f20 -->
+<!-- i18n-source-hash: sha256:56957da55f5c2c07cede13eac3ce02090decfb1859f018e8d97476b6a2233850 -->
 
 # `commerce`
 
@@ -161,9 +161,11 @@ event katalog" yang sudah diambil delete milik kategori sendiri). Satu
 `PATCH` yang mengubah field biasa maupun `status` sekaligus tetap
 mempublikasikan keduanya secara independen.
 
-## Kredensial mesin tidak menulis di sini
+## Kredensial mesin mengisi katalog dan tidak lebih
 
-Setiap rute `commerce` yang guard-nya `create` atau `update` mendeklarasikan `machineWrite: "refuse"` (plafon [ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md), `api:tenant-route:check`): kredensial mesin kelas tulis mendapat `403` walaupun izinnya ada di cakupannya. Kredensial baca-saja, misalnya token build storefront, tidak terpengaruh. Untuk membuka satu rute bagi penulisan mesin, ubah rute itu menjadi `{ admit: "<alasan>" }` dalam perubahan tersendiri.
+Kredensial mesin kelas tulis ([ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md)) boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Kesepuluh rute itu mendeklarasikan `machineWrite: { admit: "<alasan>" }`. Setiap rute `commerce` lain yang guard-nya `create` atau `update` mendeklarasikan `"refuse"` dan menjawab `403`, walaupun izinnya ada di cakupan kredensial itu: penjualan, uang, pengaturan, dan izin, tetapi juga berkas di balik produk berbayar dan penghapusan gambar atau varian. Impor katalog tetap di luar jangkauan, karena guard-nya aksi `import`, yang tidak pernah diberikan inti AWCMS kepada kredensial mesin. Kredensial baca-saja, misalnya token build storefront, tidak terpengaruh.
+
+`tests/commerce-machine-write.test.ts` mendaftar rute yang terbuka (keputusan pemilik 23 Desember 2026, issue #647). Membuka satu rute lagi adalah keputusan tersendiri.
 
 ## Job purge menelusuri setiap tenant
 

@@ -44,7 +44,10 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
-  machineWrite: "refuse",
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
