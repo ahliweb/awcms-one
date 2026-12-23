@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:63028a0e2e79f3fae16408c1424431263215a11359befe43e52bfc2fe57b20ab -->
+<!-- i18n-source-hash: sha256:5a244e5a87b63485f3c98f6102c6cd11dce639c77f0c24d622e4948fd5bb8746 -->
 
 # Deployment
 
@@ -642,7 +642,15 @@ Dua job milik buku besar loyalitas (issue #289, [ADR-0026](adr/0026-loyalty-poin
 1. Hitung dulu: `bun run commerce:entitlements:backfill`, atau `ops/run-job-compose.sh commerce:entitlements:backfill` pada `compose.production.yaml`. Perintah ini tidak mengubah apa pun. Untuk setiap tenant ia mencetak jumlah pesanan, jumlah hak akses yang hilang, dan tanggal pesanan tertua.
 2. Tambahkan: perintah yang sama dengan `--commit`. `--tenant <uuid>` membatasinya ke satu tenant, dan `--since YYYY-MM-DD` ke pesanan yang dibuat pada atau setelah hari itu. Hak akses ada sejak v0.15.0; pesanan berbayar dari sebelum rilis itu ikut dihitung kecuali `--since` mengecualikannya.
 
-Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
+Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, pesanan yang belum melunasi sisa setelah uang muka, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
+
+**Akses unduhan mengikuti uang pesanannya** ([ADR-0069](adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md)). Pelanggan bisa mengunduh sebuah produk selama pesanannya untuk produk itu lunas dan tidak dibatalkan maupun dikembalikan penuh. Rilis sebelumnya membuka unduhan saat uang muka dibayar, dan menutupnya hanya bila administrator mencabut hak aksesnya. Karena itu upgrade langsung mengubah akses untuk pesanan yang sudah ada. Tidak ada perintah yang perlu dijalankan.
+
+- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan.
+- Akses berakhir untuk pesanan yang baru dibayar uang mukanya, dan terbuka lagi dengan sendirinya saat sisanya dibayar. `GET /api/v1/commerce/orders?paymentStatus=dp_paid` menampilkannya. Daftar itu juga bisa memuat pesanan yang pernah lunas lalu dananya dikembalikan sebagian; pesanan itu tetap memberi akses.
+- Setelah pengembalian dana sebagian, atau retur yang tidak mengembalikan uang, akses tetap ada. Bila harus berakhir, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Pencabutan itu final untuk pesanan tersebut.
+
+Tautan yang diterbitkan sebelum akses berakhir tetap berfungsi sampai kedaluwarsa (`NEWS_MEDIA_R2_PRESIGNED_DOWNLOAD_TTL_SECONDS`, lima menit bila tidak Anda atur, paling lama lima belas). Bila pelanggan sudah membayar lunas tetapi belum mendapat akses, jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas.
 
 **Pembayaran yang belum pernah tercatat** ([isu #683](https://github.com/ahliweb/awcms-one/issues/683), [ADR-0067](adr/0067-the-payment-reconciliation-job-runs-as-the-web-role.id.md)). Di tempat job memakai login worker, `commerce:payments:reconcile` gagal pada setiap run di rilis sebelumnya, sehingga pembayaran yang webhook-nya hilang tidak pernah diketahui. Run pertama rilis baru juga menanyakan sesi-sesi itu kepada provider, sampai sekitar 90 hari ke belakang. Pembayaran untuk pesanan yang masih menunggu melunasinya. Pesanan yang sementara itu kedaluwarsa atau dibatalkan tetap tertutup, dan pembayarannya dicatat di sana. Setelah run-run pertama, di setiap tenant:
 

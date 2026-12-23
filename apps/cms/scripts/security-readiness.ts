@@ -2236,13 +2236,10 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   awcms_commerce_booking_reschedules: ["SELECT", "DELETE"],
   // but never actually matches a row in practice.
   awcms_commerce_customer_accounts: ["SELECT", "DELETE"],
-  // Issue #267 (IRMbyDUS, sql/936/937): same shape as
-  // `awcms_commerce_customer_accounts` above — `revoked_at` stays a status
-  // flip, never actually matched by the generic engine's purge predicate in
-  // practice (revocation is `commerce-entitlement-directory.ts`'s
-  // `revokeEntitlementByAdmin`, never a deletion), but the descriptor still
-  // requires the grant to exist. The paid-order consumer's INSERT is a COLUMN
-  // grant, pinned in WORKER_COLUMN_GRANTS.
+  // Issue #267 (IRMbyDUS, sql/936/937): the purge reaches only a row that an
+  // administrator revoked, ten years after that (`revoked_at` is the cursor and
+  // stays NULL on every other row). The paid-order consumer's INSERT is a
+  // COLUMN grant, pinned in WORKER_COLUMN_GRANTS.
   awcms_commerce_entitlements: ["SELECT", "DELETE"],
   // Issue #285 (`sql/940`/`sql/942`): the payment-allocation ledger's
   // `dataLifecycle` descriptor (`commerce/module.ts`, cursor `created_at`,

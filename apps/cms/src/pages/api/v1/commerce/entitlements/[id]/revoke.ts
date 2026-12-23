@@ -5,10 +5,11 @@ import { COMMERCE_ENTITLEMENTS_ACTIVITY_CODE } from "../../../../../../modules/c
 
 /**
  * `POST /api/v1/commerce/entitlements/{id}/revoke` (Issue #267, IRMbyDUS) —
- * the only revocation path this module has (`sql/936`'s header: no
- * `refunded` order status/event exists yet to auto-revoke from). Sets
- * `status = 'revoked'`/`revoked_at`; `verifyEntitlement` reflects it on its
- * very next call, no caching anywhere in between.
+ * an administrator ends one entitlement for good. A cancellation or a full
+ * refund closes access without it, but after a refund the full price would
+ * open it again (ADR-0069). Sets `status = 'revoked'`/`revoked_at`;
+ * `verifyEntitlement` reflects it on its very next call, no caching anywhere
+ * in between.
  */
 const UPDATE_GUARD = {
   moduleKey: "commerce",

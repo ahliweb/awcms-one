@@ -13,8 +13,8 @@
  */
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import {
-  ENTITLING_ORDER_STATUSES,
-  grantEntitlementsForPaidOrder
+  grantEntitlementsForPaidOrder,
+  ORDER_GIVES_ACCESS_SQL
 } from "./commerce-entitlement-directory";
 
 const ORDERS_PER_TRANSACTION = 100;
@@ -63,9 +63,7 @@ export async function backfillEntitlementsForTenant(
           JOIN awcms_commerce_order_items i
             ON i.tenant_id = o.tenant_id AND i.order_id = o.id
           WHERE o.tenant_id = ${tenantId}
-            AND o.status = ANY(${tx.array([...ENTITLING_ORDER_STATUSES], "text")}::text[])
-            AND o.payment_status <> 'refunded'
-            AND o.deleted_at IS NULL
+            AND ${tx.unsafe(ORDER_GIVES_ACCESS_SQL)}
             AND (${since}::text IS NULL
               OR o.created_at >= ${since}::timestamp AT TIME ZONE 'UTC')
             AND (${afterId}::uuid IS NULL OR o.id > ${afterId}::uuid)

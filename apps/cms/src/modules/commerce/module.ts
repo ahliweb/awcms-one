@@ -1089,8 +1089,11 @@ export const commerceModule = defineModule({
     {
       name: COMMERCE_ORDER_PAID_ENTITLEMENT_GRANTOR_CONSUMER_NAME,
       description:
-        "commerce module consumer - grants one awcms_commerce_entitlements row per distinct product on an order the moment it turns paid (Issue #267, IRMbyDUS).",
-      eventTypes: [COMMERCE_ORDER_PAID_EVENT_TYPE],
+        "commerce module consumer - grants one awcms_commerce_entitlements row per distinct product on an order once it is paid in full (Issue #267, IRMbyDUS). A deposit order turns paid at its deposit, so it is granted at order.settled (ADR-0069).",
+      eventTypes: [
+        COMMERCE_ORDER_PAID_EVENT_TYPE,
+        COMMERCE_ORDER_SETTLED_EVENT_TYPE
+      ],
       eventVersions: [COMMERCE_EVENT_VERSION],
       handle: async (tx, event, ctx) => {
         const { grantEntitlementsForPaidOrder } =
@@ -3441,7 +3444,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "Technically the generic engine's only mode, but practically UNREACHABLE: this module never deletes a row — revocation is the status flip to 'revoked' (sql/936's header), so the cursor column never matches a purge predicate keyed on an actual deletion. Same 'sealed by never matching' shape commerce.customer_accounts' descriptor documents for its own blocked-not-deleted status column."
+          "The generic engine's only mode. It reaches only a row that an administrator revoked, ten years after that: revoked_at is the cursor, and it stays NULL on every other row, also on one that only its order closed (ADR-0069)."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
