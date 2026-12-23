@@ -26,6 +26,15 @@ The one-item version of this list was written after increment 2 and was already 
 
 ## Per-sync history, newest first
 
+### `bba905ea` sync (24 December 2026)
+
+The `bba905ea` subtree sync took `dbe53752` to `bba905ea`: eleven upstream commits, AWCMS v11.0.0 still, no migration and no change of `bun.lock`. It is one merge commit on top of the `dbe53752` sync, made before that one was merged into `main`, so both arrive with one pull request. Nine files were in conflict. The two message catalogs were merged message by message: 105 messages are new, none is removed or changed. One style file kept both sides, and the other six are generated files. The 117 files that differ from upstream are the same as before.
+
+- **Checks of every admin template.** Astro 7 drops white space that holds a line break beside an element or an expression, and six places of `commerce` had lost a space that way. A message that a script shows needs a live role, and two success messages of the store settings had none. The check finds a message by its id, so three more ids changed: one that another screen uses too, and two that were put together at run time. All of it is in `commerce`'s own files.
+- **Checks in the browser.** Upstream's sweeps open every admin screen that needs no id, so they reach the store screens too: axe in both themes and at two widths, and the look of buttons and checkboxes. None of the twelve checks runs these specs. Run them by hand in a sync.
+- **Feature switches.** Upstream moves a checkbox in a form down to the first line of its words. In a store switch the checkbox lies under the painted switch, and the upper 3 px of 22 ignored a click. `admin-screens.css` sets that back, and a browser test clicks a switch at its four edges.
+- **Data files.** `data-files:check` refuses SQL files that insert rows. The two made-up dumps of the population importer's tests are text in a test module now, so no exception was needed.
+
 ### `dbe53752` sync, AWCMS v11.0.0 (23 December 2026)
 
 The `dbe53752` subtree sync took `c8beaf22` to `dbe53752`: 519 upstream commits, 429 of them on upstream's main line, AWCMS v10.12.0 to v11.0.0, Bun still 1.4.5. It came in two merge commits on top of the integration branch of PR #693. The first, `e163ba67`, left 68 files in conflict. The second brought the last two commits: the `domutils` floor, which this repository had already taken in PR #697, and a purge job that spends one attempt per run, not all five, while the cache server is down.

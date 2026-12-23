@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:c4e1868ec3d255db4e31dd8a731f85eca7c6a2343652968dc1d816d09d0f5771 -->
+<!-- i18n-source-hash: sha256:71a0beb23bad0a5330ef3e5843026e030ad8508da37ecc8d117ca3b7197de71c -->
 
 # Pengujian
 
@@ -157,7 +157,7 @@ Apa yang dibuktikan tiap tingkat, dan apa yang tidak bisa:
 
 ## 3. `apps/cms` (job CI `check-cms`): PostgreSQL nyata yang disediakan
 
-Berbeda dari increment 1, ini bukan lagi prosedur manual-saja — [issue #25](https://github.com/ahliweb/awcms-one/issues/25) menyediakan PostgreSQL baik untuk pengembangan lokal maupun CI. `apps/cms` membawa rantai gate besarnya sendiri (skrip `check` milik `apps/cms/package.json`: 53 langkah gabungan-`&&` — lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test`, `bun run build`) plus `bun test`-nya sendiri (sekitar 7.170 tes per PR afiliasi) dan suite `tests/integration/` yang butuh basis data hidup.
+Berbeda dari increment 1, ini bukan lagi prosedur manual-saja — [issue #25](https://github.com/ahliweb/awcms-one/issues/25) menyediakan PostgreSQL baik untuk pengembangan lokal maupun CI. `apps/cms` membawa rantai gate besarnya sendiri (skrip `check` milik `apps/cms/package.json`, satu rantai langkah yang digabung dengan `&&`: lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test`, `bun run build`) plus `bun test`-nya sendiri (sekitar 7.170 tes per PR afiliasi) dan suite `tests/integration/` yang butuh basis data hidup.
 
 ### Menjalankannya secara lokal
 

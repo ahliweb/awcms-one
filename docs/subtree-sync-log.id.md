@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:7682926441186fc7463a6f69cc9a0c32d800a23570ca3561af4cfa7f9dcd6c9d -->
+<!-- i18n-source-hash: sha256:65fe90c9f27e5e7088741d54584a20dc77cede7c914178132036c5f58e64b7f4 -->
 
 # Log sinkronisasi subtree
 
@@ -27,6 +27,15 @@ Versi satu-butir daftar ini ditulis setelah increment 2 dan sudah basi sejak inc
 **`880`–`899` adalah pita repo ini untuk divergensi lokal non-commerce pada modul milik upstream.** Migrasi yang mengubah modul upstream (seperti kolom visibilitas `media_library`) tidak bisa berada di rentang milik upstream tanpa akhirnya bertabrakan, dan bukan pula di `901`–`9999` milik commerce; ia memakai nomor bebas berikutnya di `880`–`899` (tetap nama 3 digit non-commerce, sehingga `db-migrate.ts` dan `commerce-migrations-range.test.ts` menerimanya, dan urutannya setelah semua berkas upstream dan sebelum migrasi commerce yang mungkin bergantung padanya). Masing-masing adalah kandidat untuk upstream (ADR-0024 D3 milik `awcms`); bila upstream mengadopsinya, berkas lokal dihapus dengan penggantian nama di ledger pada sinkronisasi itu. Nomor bebas berikutnya: `884` (`882` dan `883` adalah tabel penduduk dan luas: dibuat untuk BPS oleh ADR-0051, dipindahkan ke Kepmendagri oleh ADR-0053). Penomoran upstream sendiri mencapai `432` pada sinkronisasi `c8beaf22` (`416`, `418`, `420` dan `432`; `415` pada `ff876138`; `324` pada `45a139fa` (`322`-`324`: perutean pengirim WhatsApp; `316`-`321` pada `ab313273`: antrean intake komisi dan registry channel accounts)); ia masih di bawah pita ini.
 
 ## Riwayat per sinkronisasi, terbaru lebih dulu
+
+### Sinkronisasi `bba905ea` (24 Desember 2026)
+
+Sinkronisasi subtree `bba905ea` membawa `dbe53752` ke `bba905ea`: sebelas commit upstream, AWCMS tetap v11.0.0, tanpa migrasi dan tanpa perubahan `bun.lock`. Bentuknya satu merge commit di atas sinkronisasi `dbe53752`, dibuat sebelum sinkronisasi itu di-merge ke `main`, jadi keduanya tiba dalam satu pull request. Sembilan berkas berkonflik. Kedua katalog pesan digabung pesan demi pesan: 105 pesan baru, tidak ada yang hilang atau berubah. Satu berkas gaya mempertahankan kedua sisi, dan enam lainnya berkas hasil generate. Ke-117 berkas yang berbeda dari upstream sama dengan sebelumnya.
+
+- **Pemeriksaan setiap templat admin.** Astro 7 membuang spasi yang memuat pindah baris di sebelah elemen atau ekspresi, dan enam tempat di `commerce` kehilangan spasinya karena itu. Pesan yang ditampilkan skrip butuh peran live, dan dua pesan sukses di pengaturan toko tidak memilikinya. Pemeriksaan itu mencari pesan lewat id-nya, jadi tiga id lain diubah: satu yang juga dipakai layar lain, dan dua yang dirangkai saat berjalan. Semuanya ada di berkas `commerce` sendiri.
+- **Pemeriksaan di browser.** Sapuan upstream membuka setiap layar admin yang tidak butuh id, jadi layar toko ikut terjangkau: axe di kedua tema dan dua lebar, serta rupa tombol dan kotak centang. Tidak ada dari kedua belas pemeriksaan yang menjalankan uji ini. Jalankan sendiri saat sinkronisasi.
+- **Sakelar fitur.** Upstream menurunkan kotak centang di formulir ke baris pertama kata-katanya. Pada sakelar toko, kotak centang itu berada di bawah gambar sakelarnya, dan 3 px teratas dari 22 mengabaikan klik. `admin-screens.css` mengembalikannya, dan sebuah uji browser mengeklik sakelar di keempat tepinya.
+- **Berkas data.** `data-files:check` menolak berkas SQL yang menyisipkan baris. Dua dump karangan untuk uji pengimpor penduduk kini berupa teks di modul uji, jadi tidak perlu pengecualian.
 
 ### Sinkronisasi `dbe53752`, AWCMS v11.0.0 (23 Desember 2026)
 
