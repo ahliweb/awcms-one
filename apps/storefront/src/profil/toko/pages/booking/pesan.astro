@@ -5,7 +5,7 @@
  * shell with one visible "view" at a time, switched by
  * `src/scripts/booking-pesan.ts`:
  *
- *   memuat -> (kosong | masuk | tidak-tersedia | form) -> menahan -> (tahan | habis)
+ *   memuat -> (kosong | masuk | tidak-tersedia | periksa | form) -> menahan -> (tahan | habis)
  *
  * The stay arrives as `?o=&r=&in=&out=&n=` (ids and plain dates, never an
  * amount). The server's quote fills the summary, the hold response carries the
@@ -98,6 +98,15 @@ const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber.replace(/\
       <div class="toko-actions">
         <a class="btn btn--secondary btn--sm" data-error-change-dates href={ROUTES.booking} hidden>Pilih tanggal lain</a>
         <a data-wa-fallback-link class="toko-wa-fallback" hidden>Hubungi via WhatsApp</a>
+      </div>
+    </div>
+
+    <!-- A hold of this tab that the server could not be asked about. The reason stands in the alert above. -->
+    <div data-view="periksa" hidden>
+      <p>Gangguan ini tidak membatalkan penahanan kamar.</p>
+      <div class="toko-actions">
+        <button type="button" class="btn btn--primary" data-recheck>Coba lagi</button>
+        <a class="btn btn--secondary" href={ROUTES.accountReservations}>Lihat reservasi saya</a>
       </div>
     </div>
 

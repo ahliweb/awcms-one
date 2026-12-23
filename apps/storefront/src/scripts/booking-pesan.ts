@@ -6,7 +6,8 @@
  * ## Views, one at a time
  *
  * `memuat` -> `kosong` (no/invalid stay) | `masuk` (no session) |
- * `tidak-tersedia` (the tenant's booking feature is off) | `form`; `form` ->
+ * `tidak-tersedia` (the tenant's booking feature is off) | `form` | `periksa`
+ * (a hold of this tab that the server could not be asked about); `form` ->
  * `menahan` -> `tahan` | back to `form` with the refusal; `tahan` ->
  * `berhasil` (the server confirmed it) | `habis` (the server expired it).
  *
@@ -208,31 +209,49 @@ if (root) {
       remembered.masuk === param.masuk &&
       remembered.keluar === param.keluar
     ) {
-      if (await recover(remembered.kode)) return;
+      try {
+        if (await recover(remembered.kode)) return;
+      } catch (error) {
+        holdUnchecked(error);
+        return;
+      }
       forgetHold();
     }
     await loadForm();
   }
 
-  /** A reload of this stay's page after a hold was made: find the reservation again and show its state. */
+  /**
+   * A reload of this stay's page after a hold was made: find the reservation again and show its state.
+   * False when the server does not list it; throws when the server could not be asked.
+   */
   async function recover(kode: string): Promise<boolean> {
+    const page = await ambilReservasiSaya();
+    const item = page.items.find((entry) => entry.orderCode === kode);
+    if (!item) return false;
     try {
-      const page = await ambilReservasiSaya();
-      const item = page.items.find((entry) => entry.orderCode === kode);
-      if (!item) return false;
-      try {
-        quote = await ambilKuotaBooking(
-          { offeringId: param!.offeringId, checkInDate: param!.masuk, checkOutDate: param!.keluar },
-          bacaSesi()?.token
-        );
-      } catch {
-        quote = null;
-      }
-      present(item);
-      return true;
+      quote = await ambilKuotaBooking(
+        { offeringId: param!.offeringId, checkInDate: param!.masuk, checkOutDate: param!.keluar },
+        bacaSesi()?.token
+      );
     } catch {
-      return false;
+      quote = null;
     }
+    present(item);
+    return true;
+  }
+
+  /** The room may still be held for this shopper: forget nothing, and do not offer to book the stay a second time. */
+  function holdUnchecked(error: unknown): void {
+    const refusal = error instanceof TokoApiError ? error : null;
+    if (refusal?.code === "UNAUTHENTICATED") {
+      void start();
+      return;
+    }
+    const reason = pesanGalatBooking(refusal?.code ?? "", refusal?.status, refusal?.retryAfterSeconds).message;
+    show("periksa");
+    showError(`Kami belum bisa memeriksa kamar yang Anda tahan. ${reason}`, {
+      whatsapp: !refusal || refusal.code === "NETWORK_ERROR" || refusal.code === "INVALID_RESPONSE"
+    });
   }
 
   async function loadForm(): Promise<void> {
@@ -648,6 +667,8 @@ if (root) {
       // Blocked storage: /pesanan will simply ask for the phone.
     }
   });
+
+  q("[data-recheck]").addEventListener("click", () => void start());
 
   // --- keep the countdown honest ---------------------------------------------
 

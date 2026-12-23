@@ -276,6 +276,68 @@ test.describe("the hold (/booking/pesan)", () => {
     expect(data.items).toHaveLength(1);
   });
 
+  test("a reload that cannot ask the server says so and keeps the hold; trying again shows it", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    const list = /\/storefront\/booking\/reservations(\?|$)/;
+    await page.route(list, (route) =>
+      route.request().method() === "GET" ? route.abort("connectionreset") : route.fallback()
+    );
+    await page.reload();
+
+    const unchecked = page.locator('[data-view="periksa"]');
+    const error = page.locator("[data-submit-error]");
+    await expect(unchecked).toBeVisible();
+    await expect(error).toBeFocused();
+    await expect(error).toContainText("Kami belum bisa memeriksa kamar yang Anda tahan.");
+    // Booking the stay again would be refused or hold a second room.
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+    await scan(page, "/booking/pesan hold not checked");
+    await noOverflow360(page, "/booking/pesan hold not checked");
+
+    await page.unroute(list);
+    await page.locator("[data-recheck]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+    await expect(error).toBeHidden();
+  });
+
+  test("a reload with a session that ended asks for a sign-in and still finds the hold afterwards", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    const list = /\/storefront\/booking\/reservations(\?|$)/;
+    await page.route(list, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 401,
+            headers: { "access-control-allow-origin": PREVIEW },
+            json: { success: false, error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } }
+          })
+        : route.fallback()
+    );
+    await page.reload();
+    await expect(page.locator('[data-view="masuk"]')).toBeVisible();
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+
+    // The next load carries a session again, as after a sign-in in this tab.
+    await page.unroute(list);
+    await page.reload();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+  });
+
   test("a hold that runs out on the page ends in the expired state, announced as an alert, with the same dates prefilled to start again", async ({ page }) => {
     await stubControl({ holdSeconds: 3 });
     const sesi = await login();
