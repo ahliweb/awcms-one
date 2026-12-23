@@ -47,7 +47,8 @@ import {
 import {
   encodeKeysetCursor,
   keysetCursorCreatedAtSql,
-  type KeysetCursor
+  type KeysetCursor,
+  utcMicrosecondTextSql
 } from "../../_shared/keyset-pagination";
 import {
   COMMERCE_EVENT_VERSION,
@@ -571,7 +572,8 @@ export async function earnPointsForPaidOrder(
   if (!features.loyalty) return { kind: "skipped", reason: "feature_disabled" };
 
   const orderRows = (await tx`
-    SELECT o.id, o.status, o.subtotal, o.discount, o.loyalty_discount, o.paid_at, o.customer_id,
+    SELECT o.id, o.status, o.subtotal, o.discount, o.loyalty_discount, o.customer_id,
+      ${tx.unsafe(utcMicrosecondTextSql("o.paid_at", "Z"))} AS paid_at,
       o.total, o.payment_method, o.dp_amount,
       c.phone AS customer_phone, c.status AS customer_status,
       c.deleted_at AS customer_deleted_at
@@ -585,7 +587,7 @@ export async function earnPointsForPaidOrder(
     subtotal: string;
     discount: string;
     loyalty_discount: string;
-    paid_at: Date | string | null;
+    paid_at: string | null;
     customer_id: string;
     total: string;
     payment_method: string;
@@ -609,7 +611,8 @@ export async function earnPointsForPaidOrder(
     return { kind: "skipped", reason: "customer_unavailable" };
   }
 
-  let paidAt = order.paid_at === null ? new Date() : new Date(order.paid_at);
+  // Text with microseconds, not a `Date`: see `decideProgramEligibility`.
+  let paidAt = order.paid_at ?? new Date().toISOString();
 
   // Issue #379 (ADR-0041 D7): a deposit order earns only at full settlement.
   const depositOrder = isDepositOrder({
@@ -630,9 +633,9 @@ export async function earnPointsForPaidOrder(
     if (settledAt === null) {
       return { kind: "skipped", reason: "deposit_not_settled" };
     }
-    paidAt = new Date(settledAt);
+    paidAt = settledAt;
   }
-  const program = await fetchEffectiveProgramAt(tx, tenantId, paidAt);
+  const program = await fetchEffectiveProgramAt(tx, tenantId, new Date(paidAt));
   if (!program) return { kind: "skipped", reason: "no_effective_program" };
 
   // Issue #361 (ADR-0042 amendment, PRD L1): a program version restricted to a
@@ -691,7 +694,7 @@ export async function earnPointsForPaidOrder(
       sourceType: "order",
       sourceId: orderId,
       idempotencyKey: `earn:order:${orderId}`,
-      expiresAt: computeExpiresAt(paidAt, program.expiryDays),
+      expiresAt: computeExpiresAt(new Date(paidAt), program.expiryDays),
       correlationId
     });
   } catch (error) {

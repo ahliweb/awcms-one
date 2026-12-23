@@ -42,6 +42,7 @@
  * went back is a human decision (`domain/order-status.ts`'s header).
  */
 import { recordAuditEvent } from "../../logging/application/audit-log";
+import { utcMicrosecondTextSql } from "../../_shared/keyset-pagination";
 import {
   checkReversalRegisterSession,
   resolveRegisterSessionStamp
@@ -331,7 +332,12 @@ export async function lockOrderAndReadSettledCents(
   return { header, settledCents: settlement.settledCents };
 }
 
-/** The settled time of the leg that brought `orderId` to its total (see `deriveSettledAt`); `null` while anything is owed. */
+/**
+ * The settled time of the leg that brought `orderId` to its total (see
+ * `deriveSettledAt`), as text with its microseconds; `null` while anything is
+ * owed. The loyalty earner counts the orders paid up to this instant, and a
+ * `Date` would drop the microseconds (Issue #708).
+ */
 export async function readOrderSettledAt(
   tx: Bun.SQL,
   tenantId: string,
@@ -339,7 +345,8 @@ export async function readOrderSettledAt(
   total: string
 ): Promise<string | null> {
   const rows = (await tx`
-    SELECT kind, status, amount, settled_at
+    SELECT kind, status, amount,
+      ${tx.unsafe(utcMicrosecondTextSql("settled_at", "Z"))} AS settled_at
     FROM awcms_commerce_payment_allocations
     WHERE tenant_id = ${tenantId} AND order_id = ${orderId} AND status = 'succeeded'
     ORDER BY entry_seq ASC
@@ -347,7 +354,7 @@ export async function readOrderSettledAt(
     kind: string;
     status: string;
     amount: string;
-    settled_at: Date | null;
+    settled_at: string | null;
   }[];
   return deriveSettledAt(
     total,
@@ -355,7 +362,7 @@ export async function readOrderSettledAt(
       kind: row.kind as PaymentAllocationKind,
       status: row.status as PaymentAllocationStatus,
       amount: normalizeMoney(row.amount),
-      settledAt: row.settled_at ? row.settled_at.toISOString() : null
+      settledAt: row.settled_at
     }))
   );
 }
@@ -419,9 +426,12 @@ async function finalizeSettlement(
     settlement.settledCents > 0n &&
     isDepositOrder(header)
   ) {
-    const settledAt =
-      (await readOrderSettledAt(tx, tenantId, header.id, header.total)) ??
-      new Date().toISOString();
+    const settledAt = await readOrderSettledAt(
+      tx,
+      tenantId,
+      header.id,
+      header.total
+    );
     await appendDomainEvent(tx, tenantId, {
       eventType: COMMERCE_ORDER_SETTLED_EVENT_TYPE,
       eventVersion: COMMERCE_EVENT_VERSION,
@@ -434,7 +444,8 @@ async function finalizeSettlement(
         orderCode: header.orderCode,
         total: header.total,
         deposit: fromCents(releaseThresholdCents(header)),
-        settledAt
+        // Milliseconds, like every other time in a payload.
+        settledAt: new Date(settledAt ?? Date.now()).toISOString()
       }
     });
   }

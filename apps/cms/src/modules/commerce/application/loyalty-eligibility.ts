@@ -27,6 +27,11 @@
  * decides". The loyalty balance and the price level are read as they are now:
  * they are not time-travelled, and a rule that reads them is documented as such.
  *
+ * The order that is being paid is paid at that instant, so it counts. That holds
+ * only while the instant keeps its microseconds, which is why it is text here: a
+ * JavaScript `Date` drops them, and the cut then lies before the order it was
+ * taken from (Issue #708).
+ *
  * ## What eligibility is NOT
  *
  * Membership is never consent (C-28): earning points is not a message, and
@@ -67,7 +72,8 @@ export async function decideProgramEligibility(
     "id" | "eligibilitySegmentId" | "eligibilitySegmentVersion"
   >,
   customerId: string,
-  paidAt: Date
+  /** The paid time as text with its microseconds; see the note above. */
+  paidAt: string
 ): Promise<EligibilityDecision> {
   if (
     program.eligibilitySegmentId === null ||
@@ -90,7 +96,7 @@ export async function decideProgramEligibility(
     tenantId,
     node: resolved.node,
     stats: resolved.stats,
-    asOf: paidAt.toISOString(),
+    asOf: paidAt,
     customerId
   });
   return {
