@@ -391,6 +391,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import {
     confirmCommerceActionWithNote,
     readConfirmOptionsWithNote
@@ -622,11 +623,9 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
       button,
       actionError,
       () =>
-        sendJson(
+        commerceSend(
           "POST",
-          `/api/v1/commerce/orders/${id}/payment-gateway/reconcile`,
-          undefined,
-          { "Idempotency-Key": crypto.randomUUID() }
+          `/api/v1/commerce/orders/${id}/payment-gateway/reconcile`
         ),
       "Could not check the payment-gateway status for this order.",
       "Checking…"

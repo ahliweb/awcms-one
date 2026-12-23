@@ -724,19 +724,15 @@ const errorMessages = JSON.stringify({
     messageBox,
     mutateAndReload,
     onAction,
-    onSubmit,
-    sendJson,
-    sendJsonForData
+    onSubmit
   } from "../../lib/ui/admin-form-client";
-  import {
-    newIdempotencyKey,
-    pickRefusalMessage
-  } from "../../lib/ui/commerce-booking-client";
+  import { pickRefusalMessage } from "../../lib/ui/commerce-booking-client";
   import {
     buildPolicyDraftBody,
     type WindowRowInput
   } from "../../lib/ui/commerce-booking-refund-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import {
     promptStepUpCode,
     sendWithStepUp
@@ -825,9 +821,7 @@ const errorMessages = JSON.stringify({
       submit.disabled = true;
       submit.textContent = submit.dataset.busy ?? "…";
     }
-    const result = await sendJsonForData("POST", BASE, built.body, {
-      "Idempotency-Key": newIdempotencyKey()
-    });
+    const result = await commerceSend("POST", BASE, built.body);
     if (!result.ok) {
       formError.show(
         pickRefusalMessage(
@@ -851,17 +845,12 @@ const errorMessages = JSON.stringify({
       if (!id) return;
       const confirmed = await confirmFromTrigger(button);
       if (!confirmed) return;
-      // One key for the click AND its step-up retry: the second send is safe.
-      const key = newIdempotencyKey();
       await mutateAndReload(
         button,
         actionError,
         () =>
           sendWithStepUp(
-            () =>
-              sendJson("POST", `${BASE}/${id}/${path}`, undefined, {
-                "Idempotency-Key": key
-              }),
+            () => commerceSend("POST", `${BASE}/${id}/${path}`),
             () => promptStepUpCode(STEP_UP_DIALOG)
           ),
         (code) =>

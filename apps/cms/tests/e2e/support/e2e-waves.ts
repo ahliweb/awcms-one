@@ -141,6 +141,10 @@ export const WRITE_WAVE: readonly string[] = [
   // then collects the balance, checks the guest in and out through the real POS
   // booking routes. Writes booking, order, payment, register and audit rows.
   "admin-commerce-front-desk.e2e.ts",
+  // Issue #699 - presses a button again after the answer to the first press got
+  // lost: counter sales, a quotation and a gift card are written through the app,
+  // and two commerce features are switched on (and restored).
+  "admin-commerce-lost-answer.e2e.ts",
   // Nothing here mutates — every request it sends is refused by construction —
   // but it sends non-GET requests, and classifying by what a spec ATTEMPTS
   // rather than by what it happens to achieve is the rule that stays true when

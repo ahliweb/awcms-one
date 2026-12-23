@@ -25,6 +25,7 @@
  */
 
 import { sendTextRequest } from "./admin-form-client";
+import { newKey } from "./admin-idempotency-key";
 
 type ReportRow = {
   row: number;
@@ -165,5 +166,5 @@ export function paintReport(
 
 /** A fresh idempotency key for one apply attempt (reused if that attempt is retried). */
 export function newIdempotencyKey(): string {
-  return `catalog-import-${crypto.randomUUID()}`;
+  return `catalog-import-${newKey()}`;
 }

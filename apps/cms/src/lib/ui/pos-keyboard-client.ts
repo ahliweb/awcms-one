@@ -247,7 +247,10 @@ export function initPosKeyboard(options: PosKeyboardOptions): void {
     document.addEventListener(
       "keydown",
       (event) => {
-        if (event.target === scanInput || dialog?.open) {
+        if (
+          event.target === scanInput ||
+          document.querySelector("dialog[open]")
+        ) {
           detector.reset();
           return;
         }
@@ -355,7 +358,7 @@ export function initPosKeyboard(options: PosKeyboardOptions): void {
   document.addEventListener("keydown", (event) => {
     if (event.repeat || event.isComposing) return;
     if (recording) return;
-    if (dialog?.open) return;
+    if (document.querySelector("dialog[open]")) return;
     const combo = comboFromEvent(event);
     const action = actionForCombo(map, combo);
     if (!action) return;

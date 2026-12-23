@@ -13,13 +13,9 @@
  * cent, and the panel reloads to show what it recorded. The wizard's review
  * step restates the user's choices - it does not predict a refund.
  */
-import {
-  lockElement,
-  messageBox,
-  onAction,
-  sendJsonForData
-} from "./admin-form-client";
+import { lockElement, messageBox, onAction } from "./admin-form-client";
 import { confirmFromTrigger } from "./commerce-confirm-dialog-client";
+import { commerceSend } from "./commerce-send-client";
 
 export type WizardLine = {
   orderItemId: string;
@@ -255,8 +251,6 @@ export function initReturnsPanel(): void {
         wizardError.clear();
         if (result) result.hidden = true;
         if (confirmBox) confirmBox.checked = false;
-        // One key per open: a retry of the SAME attempt replays, never records twice.
-        dialog.dataset.idempotencyKey = crypto.randomUUID();
         showStep(1);
         dialog.showModal();
       });
@@ -282,38 +276,36 @@ export function initReturnsPanel(): void {
           note: noteField?.value ?? "",
           shippingAmount
         });
-        const { ok, errorCode, data } = await sendJsonForData<{
+        const { ok, errorCode, data } = await commerceSend<{
           storeCredit?: { code?: string | null } | null;
         }>(
           "POST",
           `/api/v1/commerce/orders/${encodeURIComponent(orderId)}/returns`,
-          body,
-          {
-            "Idempotency-Key":
-              dialog.dataset.idempotencyKey ?? crypto.randomUUID()
-          }
+          body
         );
         if (!ok) {
           wizardError.show(errorText(errorCode));
           return;
         }
-        const code = data?.storeCredit?.code ?? null;
+        if (!data?.storeCredit) {
+          window.location.reload();
+          return;
+        }
+        const { code } = data.storeCredit;
         if (code && result && creditCode) {
           // The only moment the store-credit code exists in plaintext.
           creditCode.textContent = code;
           result.hidden = false;
-          steps.forEach((el) => {
-            el.hidden = true;
-          });
-          if (back) back.hidden = true;
-          if (next) next.hidden = true;
-          if (submit) submit.hidden = true;
-          dialog.addEventListener("close", () => window.location.reload(), {
-            once: true
-          });
-          return;
+        } else {
+          // The first answer got lost: the server never tells a code twice.
+          wizardError.show(msg("msgCodeLost"));
         }
-        window.location.reload();
+        for (const element of [...steps, back, next, submit]) {
+          if (element) element.hidden = true;
+        }
+        dialog.addEventListener("close", () => window.location.reload(), {
+          once: true
+        });
       } finally {
         unlock();
       }
@@ -329,11 +321,10 @@ export function initReturnsPanel(): void {
       const drawer = panel.querySelector<HTMLInputElement>(
         'input[name="executeFromDrawer"]'
       );
-      const { ok, errorCode } = await sendJsonForData(
+      const { ok, errorCode } = await commerceSend(
         "POST",
         `/api/v1/commerce/returns/${encodeURIComponent(button.dataset.returnId ?? "")}/refunds/${encodeURIComponent(button.dataset.refundId ?? "")}/execute`,
-        { registerSessionId: drawer?.checked ? drawer.value : null },
-        { "Idempotency-Key": crypto.randomUUID() }
+        { registerSessionId: drawer?.checked ? drawer.value : null }
       );
       if (!ok) {
         error.show(errorText(errorCode));
