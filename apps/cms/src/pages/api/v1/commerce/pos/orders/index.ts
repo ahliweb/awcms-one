@@ -8,11 +8,9 @@
 import {
   created,
   fail,
-  jsonResponse,
   ok
 } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
-import { IdempotencyRaceLostError } from "../../../../../../modules/_shared/idempotency";
 import {
   bodyTooLargeResponse,
   readJsonBody
@@ -269,27 +267,9 @@ export const POST = defineTenantRoute<CreatePosOrderInput>({
       // `createOrderFromCart`'s own idempotent-replay contract.
       return created(outcome.order);
     } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError,
-      // IdempotencyPayloadMismatchError, AllocationSourceKeyConflictError,
-      // LoyaltyIdempotencyConflictError, PosLoyaltyRefusedError,
-      // PosCartChangedError, InsufficientTenderError, OverpaymentError,
-      // InvalidTenderPlanError, FeatureDisabledError,
-      // PosRegisterSessionError, PosDueRequiresCustomerError,
-      // InventoryLedgerRefusedError are raised by application code before a
-      // write, or after the directory rolled its failed statement back to a
-      // savepoint, so the transaction is healthy.
-      if (error instanceof IdempotencyRaceLostError) {
-        if (error.replay) {
-          return jsonResponse(error.replay.responseBody, {
-            status: error.replay.responseStatus
-          });
-        }
-        return fail(
-          409,
-          "IDEMPOTENCY_CONFLICT",
-          "Idempotency-Key was already used with a different request."
-        );
-      }
+      // tx-swallow-ok: `createPosOrder` runs the whole sale in a savepoint, so
+      // a sale refused by any error below has already been rolled back and
+      // there is nothing to commit. A lost race is rethrown.
       if (
         error instanceof IdempotencyPayloadMismatchError ||
         error instanceof AllocationSourceKeyConflictError ||

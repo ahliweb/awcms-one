@@ -47,12 +47,10 @@
  * still applies, as the outer bound on the whole wait, and its error also
  * carries the captured output.
  */
-import { STUB_START_DEADLINE_MS } from "./stub-deadline";
-
-const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
+import { startServer } from "./server-lifecycle";
 
 /** `scripts/stub-awcms.mjs`'s own last line — see that script's final `console.log`. */
-const READY_LINE = /serving fixtures on http:\/\/localhost:(\d+)/;
+export const STUB_READY_LINE = /serving fixtures on http:\/\/localhost:(\d+)/;
 
 export type StubHandle = {
   /** The real, OS-assigned port the stub bound — never guessed, never reused across a collision. */
@@ -64,98 +62,18 @@ export type StubHandle = {
 };
 
 /**
- * Reads `stream` line by line, calling `onLine` for each complete line,
- * until the stream ends. Never throws — a pipe closing mid-read (the
- * process was killed) is not this function's problem to report, the
- * caller already knows the process is gone.
- */
-async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline !== -1) {
-        onLine(buffer.slice(0, newline));
-        buffer = buffer.slice(newline + 1);
-        newline = buffer.indexOf("\n");
-      }
-    }
-    if (buffer) onLine(buffer);
-  } catch {
-    // See docblock above: a closed pipe from a killed process is expected,
-    // not an error worth surfacing.
-  }
-}
-
-/**
  * Starts `scripts/stub-awcms.mjs` on a real, OS-assigned free port
  * (`STUB_PORT=0`) and resolves once it has printed its own "serving
  * fixtures" line — never before, never by polling an HTTP endpoint.
- * `env` is merged over a copy of `process.env` (a caller can still
- * override `STUB_PORT` explicitly, though no smoke test needs to anymore —
- * the whole point of this helper is that none of them pick their own port
- * any longer). Stdout/stderr keep being drained for the stub's whole
- * lifetime (via `pump`, above) — a full pipe buffer would otherwise block
- * the stub process once it fills, long after this function has returned.
+ * `env` is merged over a copy of `process.env`. The waiting itself is
+ * `startServer()`'s, which the browser suite uses for its two servers too.
  */
-export function startStub(opts: { env?: Record<string, string | undefined> } = {}): Promise<StubHandle> {
-  const proc = Bun.spawn(["bun", "scripts/stub-awcms.mjs"], {
-    cwd: STOREFRONT_ROOT,
+export async function startStub(opts: { env?: Record<string, string | undefined> } = {}): Promise<StubHandle> {
+  const { ready, proc, stop } = await startServer({
+    name: "stub-awcms",
+    command: ["bun", "scripts/stub-awcms.mjs"],
     env: { ...process.env, ...opts.env, STUB_PORT: "0" },
-    stdout: "pipe",
-    stderr: "pipe"
+    readyLine: STUB_READY_LINE
   });
-
-  const stdoutLines: string[] = [];
-  const stderrLines: string[] = [];
-  const diagnostics = () => `--- stdout ---\n${stdoutLines.join("\n")}\n--- stderr ---\n${stderrLines.join("\n")}`;
-
-  return new Promise<StubHandle>((resolve, reject) => {
-    let settled = false;
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      proc.kill();
-      reject(new Error(`stub-awcms did not print its "serving fixtures" line within ${STUB_START_DEADLINE_MS}ms.\n${diagnostics()}`));
-    }, STUB_START_DEADLINE_MS);
-
-    // A stub that exits (a bind failure, a thrown fixture-load error,
-    // anything) before printing its ready line rejects IMMEDIATELY — never
-    // waits out the deadline above looking exactly like ordinary
-    // slowness. `.catch` is not needed: `Bun.Subprocess.exited` resolves
-    // (with the exit code), it never rejects.
-    proc.exited.then((code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error(`stub-awcms exited (code ${code}) before it was ready.\n${diagnostics()}`));
-    });
-
-    pump(proc.stdout as ReadableStream<Uint8Array>, (line) => {
-      stdoutLines.push(line);
-      if (settled) return;
-      const match = READY_LINE.exec(line);
-      if (!match) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({
-        port: Number(match[1]),
-        proc,
-        stop: async () => {
-          proc.kill();
-          await proc.exited;
-        }
-      });
-    });
-
-    pump(proc.stderr as ReadableStream<Uint8Array>, (line) => {
-      stderrLines.push(line);
-    });
-  });
+  return { port: Number(ready[1]), proc, stop };
 }

@@ -22,6 +22,7 @@ import { isValidGatewayRedirectUrl } from "../lib/gateway-redirect";
 import { wirePesananPolling, type PesananPoller } from "../lib/pesanan-poll";
 import { penjagaUntuk } from "../lib/kirim-tunggal";
 import { buatPengelolaKunci, galatKonflikKunci, PESAN_KONFLIK_KUNCI } from "../lib/kunci-idempotensi";
+import { orderRefusalText } from "../lib/order-refusals";
 
 const root = document.querySelector<HTMLElement>("[data-pesanan-root]");
 if (root) {
@@ -43,6 +44,7 @@ if (root) {
   const confirmForm = root.querySelector<HTMLFormElement>("[data-confirm-payment-form]");
   const confirmErrorEl = root.querySelector<HTMLElement>("[data-confirm-error]");
   const cancelButton = root.querySelector<HTMLButtonElement>("[data-cancel-order]");
+  const cancelErrorEl = root.querySelector<HTMLElement>("[data-cancel-error]");
   const contactWaLink = root.querySelector<HTMLAnchorElement>("[data-contact-wa]");
 
   const params = new URLSearchParams(window.location.search);
@@ -202,6 +204,8 @@ if (root) {
     if (!orderCode || !phone) return;
     if (!window.confirm("Yakin ingin membatalkan pesanan ini?")) return;
 
+    if (cancelErrorEl) cancelErrorEl.textContent = "";
+
     await cancelGuard.jalankan(async () => {
       const body = { phone, reason: null };
       try {
@@ -210,7 +214,11 @@ if (root) {
         renderOrder(order);
       } catch (error) {
         cancelKeys.sesudahGalat(error);
-        // The order/error banner state is left as-is; a shopper can retry.
+        if (cancelErrorEl) {
+          cancelErrorEl.textContent = galatKonflikKunci(error)
+            ? PESAN_KONFLIK_KUNCI
+            : (orderRefusalText(error) ?? "Pesanan belum dibatalkan. Periksa koneksi Anda, lalu coba lagi.");
+        }
       }
     });
   });
@@ -253,9 +261,8 @@ if (root) {
         if (confirmErrorEl) {
           confirmErrorEl.textContent = galatKonflikKunci(error)
             ? PESAN_KONFLIK_KUNCI
-            : error instanceof TokoApiError
-              ? error.message
-              : "Gagal mengirim konfirmasi pembayaran.";
+            : (orderRefusalText(error) ??
+              (error instanceof TokoApiError ? error.message : "Gagal mengirim konfirmasi pembayaran."));
         }
       }
     });

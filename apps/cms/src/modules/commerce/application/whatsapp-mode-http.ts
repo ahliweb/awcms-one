@@ -7,7 +7,6 @@
 import { fail, ok } from "../../_shared/api-response";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -18,6 +17,7 @@ import {
 import { COMMERCE_WHATSAPP_MODE_ACTIVITY_CODE } from "../domain/commerce-permissions";
 import { validateFlipReason } from "../domain/whatsapp-cutover";
 import { WHATSAPP_MODES, type WhatsappMode } from "../domain/whatsapp-mode";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import type { FlipEvidence, FlipResult } from "./whatsapp-mode-flip";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
@@ -184,7 +184,7 @@ export async function findFlipReplay(
   actorTenantUserId: string,
   requestHash: string
 ): Promise<FlipEvidence | null> {
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     WHATSAPP_MODE_FLIP_SCOPE,

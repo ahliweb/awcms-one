@@ -1,6 +1,6 @@
 {
   "packVersion": 1,
-  "contractSha256": "e47d81d97176746dae7e95fcf7e129ee072c0023e12949d04d18bd335f45b2a0",
+  "contractSha256": "69c637371b5c336ea0751c82f155b8bb5e9d4c8f16442149557d82169fa7eabe",
   "summary": {
     "operations": 1074,
     "fixtures": 2619,
@@ -30931,6 +30931,7 @@
                   "purpose": "order_updates",
                   "enabled": true,
                   "consentTextVersion": "example",
+                  "consentTextLocale": "id",
                   "grantedAt": "2026-01-01T00:00:00Z",
                   "revokedAt": "2026-01-01T00:00:00Z"
                 }
@@ -31002,6 +31003,7 @@
                   "purpose": "order_updates",
                   "enabled": true,
                   "consentTextVersion": "example",
+                  "consentTextLocale": "id",
                   "grantedAt": "2026-01-01T00:00:00Z",
                   "revokedAt": "2026-01-01T00:00:00Z"
                 }
@@ -31116,7 +31118,8 @@
             "payment_updates": true,
             "support_replies": true
           },
-          "textVersion": "example"
+          "textVersion": "example",
+          "textLocale": "id"
         }
       }
     },
@@ -31139,6 +31142,10 @@
                   "order_updates"
                 ],
                 "consentTextVersion": "example",
+                "consentTextVersions": {
+                  "id": "example",
+                  "en": "example"
+                },
                 "maxDevices": 1
               },
               "preferences": [
@@ -31146,6 +31153,7 @@
                   "purpose": "order_updates",
                   "enabled": true,
                   "consentTextVersion": "example",
+                  "consentTextLocale": "id",
                   "grantedAt": "2026-01-01T00:00:00Z",
                   "revokedAt": "2026-01-01T00:00:00Z"
                 }
@@ -31237,6 +31245,7 @@
                   "purpose": "order_updates",
                   "enabled": true,
                   "consentTextVersion": "example",
+                  "consentTextLocale": "id",
                   "grantedAt": "2026-01-01T00:00:00Z",
                   "revokedAt": "2026-01-01T00:00:00Z"
                 }
@@ -31264,6 +31273,7 @@
                   "purpose": "order_updates",
                   "enabled": true,
                   "consentTextVersion": "example",
+                  "consentTextLocale": "id",
                   "grantedAt": "2026-01-01T00:00:00Z",
                   "revokedAt": "2026-01-01T00:00:00Z"
                 }
@@ -31398,7 +31408,8 @@
             "purposes": [
               "order_updates"
             ],
-            "textVersion": "example"
+            "textVersion": "example",
+            "textLocale": "id"
           }
         }
       }

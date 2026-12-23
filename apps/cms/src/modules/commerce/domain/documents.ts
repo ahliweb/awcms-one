@@ -437,7 +437,13 @@ export function validateHeldSaleDecisionInput(
 
 export type QuotationContentInput = {
   lines: CartLineInput[];
-  validUntil: Date;
+  /**
+   * `null` when the caller named no date. The default is applied where the
+   * version is written ({@link defaultQuotationValidUntil}) and stays out of
+   * this input, because it moves with the clock: the same request sent twice
+   * under one `Idempotency-Key` has to be the same request.
+   */
+  validUntil: Date | null;
   notes: string | null;
 };
 
@@ -450,23 +456,25 @@ export type ReviseQuotationInput = QuotationContentInput & {
   idempotencyKey: string;
 };
 
-function resolveValidUntil(
+/** How long an offer stands when the caller names no date. */
+export function defaultQuotationValidUntil(now: Date): Date {
+  return new Date(now.getTime() + DEFAULT_QUOTATION_VALID_DAYS * 86_400_000);
+}
+
+function readValidUntil(
   record: Record<string, unknown>,
   now: Date,
   errors: ValidationError[]
-): Date {
-  const fallback = new Date(
-    now.getTime() + DEFAULT_QUOTATION_VALID_DAYS * 86_400_000
-  );
+): Date | null {
   if (record.validUntil === undefined || record.validUntil === null) {
-    return fallback;
+    return null;
   }
   if (typeof record.validUntil !== "string") {
     errors.push({
       field: "validUntil",
       message: "validUntil must be an ISO-8601 timestamp string."
     });
-    return fallback;
+    return null;
   }
   const parsed = new Date(record.validUntil);
   if (Number.isNaN(parsed.getTime())) {
@@ -474,7 +482,7 @@ function resolveValidUntil(
       field: "validUntil",
       message: "validUntil must be an ISO-8601 timestamp string."
     });
-    return fallback;
+    return null;
   }
   if (parsed.getTime() <= now.getTime()) {
     errors.push({
@@ -504,7 +512,7 @@ export function validateCreateQuotationInput(
   const key = validateIdempotencyKey(idempotencyKey, errors);
   const customer = validateCustomerSnapshot(record.customer, errors, true);
   const lines = validateCartLines(record.lines, errors);
-  const validUntil = resolveValidUntil(record, now, errors);
+  const validUntil = readValidUntil(record, now, errors);
   const notes = optionalText(record.notes, "notes", 1000, errors);
   if (errors.length > 0 || !customer) {
     return { valid: false, errors };
@@ -524,7 +532,7 @@ export function validateReviseQuotationInput(
   const errors: ValidationError[] = [];
   const key = validateIdempotencyKey(idempotencyKey, errors);
   const lines = validateCartLines(record.lines, errors);
-  const validUntil = resolveValidUntil(record, now, errors);
+  const validUntil = readValidUntil(record, now, errors);
   const notes = optionalText(record.notes, "notes", 1000, errors);
   if (errors.length > 0) return { valid: false, errors };
   return {

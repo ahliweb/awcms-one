@@ -23,8 +23,8 @@
  * > A missing webhook is made up by the reconcile job, not by trusting an
  * > unsigned callback or another provider.
  *
- * The consequence for a probe this deployment cannot complete — a timeout, an
- * open breaker, a non-2xx — is that the outcome is UNKNOWN, and unknown is not
+ * The consequence for a probe that got no usable answer — a timeout, a non-2xx,
+ * an unreadable body — is that the outcome is UNKNOWN, and unknown is not
  * `expired`. Owner decision of 1 December 2026: the SESSION is still expired,
  * because a hosted-checkout page past its own expiry is dead and leaving it
  * `pending` would keep the order's one live-session slot occupied for ever,
@@ -35,6 +35,12 @@
  * money, issue #568's forward-only rule still admits `expired -> paid`, so a
  * late webhook or a later poll lands on the ledger.
  *
+ * A probe that was never SENT, because the adapter's circuit breaker is open, is
+ * a different case (Issue #683, awcms-one ADR-0067 D4). The rule above is about a
+ * provider that had its turn and stayed silent; here nobody asked. During an
+ * outage the breaker opens after a few failed calls, and every other session of
+ * the run would be given up unasked. So nothing is decided: the next run asks.
+ *
  * Pure: no I/O. `application/payment-reconcile.ts` performs the probe (with no
  * transaction open, ADR-0006/0010/ADR-0017 D1) and carries out what this
  * decides.
@@ -44,8 +50,10 @@ import type { PaymentGatewayFetchedStatus } from "./payment-gateway-provider";
 /** What one last `fetchStatus` call before expiry came back with. */
 export type ExpiryProbe =
   | { kind: "answered"; status: PaymentGatewayFetchedStatus }
-  /** Timeout, open breaker, non-2xx, unreadable body — the outcome is UNKNOWN. */
-  | { kind: "unreachable" };
+  /** The question was sent and got no usable answer: timeout, non-2xx, unreadable body. The outcome is UNKNOWN. */
+  | { kind: "unreachable" }
+  /** The question was never sent, because the circuit breaker is open (Issue #683). */
+  | { kind: "not_sent" };
 
 export type ExpiryDecision =
   /**
@@ -61,9 +69,12 @@ export type ExpiryDecision =
    */
   | { kind: "expire_session_and_order" }
   /** Unknown. The dead payment page is retired; the money claim is not. */
-  | { kind: "expire_session_only" };
+  | { kind: "expire_session_only" }
+  /** Nobody asked yet. Session and order stay as they are, and the next run asks. */
+  | { kind: "defer" };
 
 export function decideExpiry(probe: ExpiryProbe): ExpiryDecision {
+  if (probe.kind === "not_sent") return { kind: "defer" };
   if (probe.kind === "unreachable") return { kind: "expire_session_only" };
 
   switch (probe.status) {

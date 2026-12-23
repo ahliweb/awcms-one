@@ -473,5 +473,6 @@ describe("a fresh whatsapp:dispatch process knows the commerce templates (Issue 
       "commerce.document": "transactional",
       "commerce.not_a_key": null
     });
-  });
+    // Starts a process of its own: on a busy host that takes longer than bun's 5 s.
+  }, 60_000);
 });

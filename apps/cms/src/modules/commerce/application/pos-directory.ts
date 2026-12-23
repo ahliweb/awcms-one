@@ -79,14 +79,12 @@ import {
   InventoryLedgerRefusedError,
   postOrderSale,
   resolveInventoryConfig,
-  withInventorySavepoint,
   type InventoryConfig,
   type SaleLine
 } from "./commerce-inventory";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -149,6 +147,7 @@ import { fetchCommerceFeatures } from "./commerce-feature-gate";
 import { FeatureDisabledError } from "../domain/commerce-features";
 import { gateSaleToRegisterSession } from "./register-session-directory";
 import { findOrCreateCustomerByPhone } from "./customer-directory";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import {
   fetchOrderDetailForAdmin,
   IdempotencyPayloadMismatchError,
@@ -308,15 +307,17 @@ export async function createPosOrder(
   now: Date = new Date(),
   correlationId?: string
 ): Promise<CreatePosOrderOutcome> {
-  // Issue #282 (ADR-0038 D2): in `ledger` mode the whole sale runs in a
-  // savepoint, so a ledger refusal leaves no half-written order behind and the
-  // route's 409 (which the handler's commit then honours) is safe.
+  // The whole sale runs in a savepoint, in both inventory modes: a sale that is
+  // refused after its first write (by the ledger, Issue #282 / ADR-0038 D2, or
+  // because the payment ledger already holds a leg under this key) leaves no
+  // half-written order behind, and the route's 409, which the handler's commit
+  // then honours, is safe.
   const inventory = await resolveInventoryConfig(tx, tenantId);
 
   try {
-    return await withInventorySavepoint(tx, inventory, (db) =>
+    return await tx.savepoint((db) =>
       createPosOrderWrite(
-        db,
+        db as Bun.TransactionSQL,
         tenantId,
         actorTenantUserId,
         mediaPort,
@@ -373,7 +374,7 @@ async function createPosOrderWrite(
     notes: input.notes
   });
 
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     IDEMPOTENCY_SCOPE,
@@ -515,22 +516,6 @@ async function createPosOrderWrite(
     });
     if (!prepared.ok) throw new PosLoyaltyRefusedError(prepared.refusal);
     redemption = prepared.prepared;
-
-    // A concurrent request with this very idempotency key may have committed
-    // while we waited for the account lock: replay it.
-    const raced = await findIdempotencyRecord(
-      tx,
-      tenantId,
-      IDEMPOTENCY_SCOPE,
-      input.idempotencyKey,
-      userIdempotencyActor(actorTenantUserId)
-    );
-    if (raced) {
-      if (raced.requestHash !== requestHash) {
-        throw new IdempotencyPayloadMismatchError();
-      }
-      return { kind: "replayed", order: raced.responseBody as PosOrderRecord };
-    }
   }
   const payableTotal = fromCents(
     toCents(quote.total) - (redemption?.discountCents ?? 0n)

@@ -21,8 +21,10 @@ import { stripComments } from "../scripts/lib/source-text";
 
 import {
   CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
   CUSTOMER_PUSH_DAILY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_HOURLY_NOTIFICATION_CAP,
+  CUSTOMER_PUSH_LOCALES,
   CUSTOMER_PUSH_MAX_DEVICES,
   CUSTOMER_PUSH_TARGET_PATHS,
   CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES,
@@ -31,7 +33,8 @@ import {
   notificationWindowStarts,
   parsePreferencesBody,
   parseRegisterBodyShape,
-  validateRegisterConsent
+  validateRegisterConsent,
+  type CustomerPushLocale
 } from "../src/modules/commerce/domain/customer-push";
 import {
   checkCustomerPushEndpoint,
@@ -55,6 +58,7 @@ import {
   resolvePushAvailability,
   resolveStorefrontOrigin
 } from "../src/modules/commerce/application/customer-push-capability";
+import { applyPreferenceChanges } from "../src/modules/commerce/application/customer-push-preferences";
 import {
   decryptPushAuthSecret,
   encryptPushAuthSecret,
@@ -66,6 +70,8 @@ import { validateSubscriptionInput } from "../src/modules/push-delivery/domain/s
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER_TENANT = "22222222-2222-4222-8222-222222222222";
 const HASH = "a".repeat(64);
+/** The current consent text version of each language (ADR-0064 D6). */
+const VERSIONS = CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS;
 const OTHER_HASH = "b".repeat(64);
 
 /** 65 and 16 random bytes, base64url: the key sizes the upstream validator enforces. */
@@ -351,6 +357,40 @@ describe("register body is strict (TS-U5)", () => {
     ).toBe(false);
   });
 
+  test("consent.textLocale is optional, passed through, and must be a string", () => {
+    const withLocale = (textLocale: unknown) =>
+      parseRegisterBodyShape({
+        ...valid,
+        consent: { ...valid.consent, textLocale }
+      });
+
+    const accepted = withLocale("en");
+    expect(accepted.ok && accepted.value.consent.textLocale).toBe("en");
+    const omitted = parseRegisterBodyShape(valid);
+    expect(omitted.ok && omitted.value.consent.textLocale).toBeUndefined();
+
+    for (const bad of [null, 1, true, ["en"], { id: "en" }]) {
+      expect(withLocale(bad)).toEqual({
+        ok: false,
+        errors: [
+          {
+            field: "consent.textLocale",
+            message: "textLocale is not supported."
+          }
+        ]
+      });
+    }
+
+    // The allow-list of keys did not become permissive with the new key.
+    const unknown = parseRegisterBodyShape({
+      ...valid,
+      consent: { ...valid.consent, textLocale: "en", locale: "en" }
+    });
+    expect(!unknown.ok && unknown.errors.map((e) => e.field)).toEqual([
+      "consent.locale"
+    ]);
+  });
+
   test.each([
     ["null", null],
     ["an array", []],
@@ -423,6 +463,72 @@ describe("consent validation", () => {
     ).toBe(false);
   });
 
+  const errorsOf = (consent: Parameters<typeof validateRegisterConsent>[0]) => {
+    const result = validateRegisterConsent(consent);
+    return result.ok ? [] : result.errors;
+  };
+
+  test("an omitted textLocale is Indonesian (a storefront build older than ADR-0064)", () => {
+    const result = validateRegisterConsent({
+      purposes: ["order_updates"],
+      textVersion: version
+    });
+    expect(result.ok && result.value.textLocale).toBe("id");
+  });
+
+  test("each language passes with its own current version", () => {
+    for (const textLocale of CUSTOMER_PUSH_LOCALES) {
+      const result = validateRegisterConsent({
+        purposes: ["order_updates"],
+        textVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS[textLocale],
+        textLocale
+      });
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          purposes: ["order_updates"],
+          textVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS[textLocale],
+          textLocale
+        }
+      });
+    }
+  });
+
+  test("the other language's version is refused on the version field", () => {
+    for (const consent of [
+      { textLocale: "en", textVersion: VERSIONS.id },
+      { textLocale: "id", textVersion: VERSIONS.en },
+      // No language stated means Indonesian, so the English version is stale.
+      { textVersion: VERSIONS.en }
+    ]) {
+      const errors = errorsOf({ purposes: ["order_updates"], ...consent });
+      expect(errors.map((e) => e.field)).toEqual(["consent.textVersion"]);
+      expect(errors[0]!.message).toStartWith("The consent text has changed.");
+    }
+  });
+
+  test.each([
+    ["an unknown language", "fr"],
+    ["a regional tag", "en-ID"],
+    ["another case", "EN"],
+    ["an empty string", ""],
+    ["an inherited property name", "constructor"],
+    ["null", null],
+    ["a number", 1],
+    ["an array", ["en"]]
+  ])("textLocale as %s is refused", (_label, textLocale) => {
+    for (const textVersion of [VERSIONS.id, VERSIONS.en]) {
+      expect(
+        errorsOf({ purposes: ["order_updates"], textVersion, textLocale })
+      ).toEqual([
+        {
+          field: "consent.textLocale",
+          message: "textLocale is not supported."
+        }
+      ]);
+    }
+  });
+
   test("a stale or malformed consent text version is refused", () => {
     expect(
       validateRegisterConsent({
@@ -486,6 +592,281 @@ describe("preferences body", () => {
     ).toBe(false);
     expect(parsePreferencesBody({ purposes: {} }).ok).toBe(false);
     expect(parsePreferencesBody(null).ok).toBe(false);
+  });
+
+  test("a version sent with a withdrawal may be stale, but not malformed", () => {
+    const off = { purposes: { order_updates: false } };
+
+    // A page built under an older wording must still be able to withdraw.
+    const stale = parsePreferencesBody({
+      ...off,
+      textVersion: "draft-2020-01"
+    });
+    expect(stale.ok && stale.value.textVersion).toBe("draft-2020-01");
+
+    // The version is stored with an explicit "off" and written to the audit
+    // event, and the column allows 1 to 32 characters: a malformed one is a
+    // validation error, never a failed insert.
+    for (const textVersion of [
+      "",
+      "x".repeat(33),
+      "draft 2026",
+      "draft/2026",
+      "draft-2026\n"
+    ]) {
+      const result = parsePreferencesBody({ ...off, textVersion });
+      expect(result.ok ? [] : result.errors).toEqual([
+        { field: "textVersion", message: "textVersion is malformed." }
+      ]);
+    }
+  });
+});
+
+describe("preferences body: the consent language (ADR-0064 D6)", () => {
+  const errorsOf = (body: unknown) => {
+    const result = parsePreferencesBody(body);
+    return result.ok ? [] : result.errors;
+  };
+
+  test("an omitted textLocale is Indonesian, on and off", () => {
+    for (const body of [
+      { purposes: { order_updates: true }, textVersion: VERSIONS.id },
+      { purposes: { order_updates: false } }
+    ]) {
+      const result = parsePreferencesBody(body);
+      expect(result.ok && result.value.textLocale).toBe("id");
+    }
+  });
+
+  test("English with the English version passes; with the Indonesian one it is stale", () => {
+    const on = { purposes: { order_updates: true }, textLocale: "en" };
+    const result = parsePreferencesBody({ ...on, textVersion: VERSIONS.en });
+    expect(result.ok && result.value).toEqual({
+      changes: [{ purpose: "order_updates", enabled: true }],
+      textVersion: VERSIONS.en,
+      textLocale: "en"
+    });
+
+    const stale = errorsOf({ ...on, textVersion: VERSIONS.id });
+    expect(stale.map((e) => e.field)).toEqual(["textVersion"]);
+    expect(stale[0]!.message).toStartWith("The consent text has changed.");
+    expect(
+      errorsOf({
+        purposes: { order_updates: true },
+        textVersion: VERSIONS.en
+      }).map((e) => e.field)
+    ).toEqual(["textVersion"]);
+  });
+
+  test("an unknown or non-string language is refused, on and off", () => {
+    for (const textLocale of ["fr", "EN", "", null, 1, ["en"]]) {
+      for (const body of [
+        { purposes: { order_updates: true }, textVersion: VERSIONS.en },
+        { purposes: { order_updates: false } }
+      ]) {
+        expect(errorsOf({ ...body, textLocale })).toEqual([
+          { field: "textLocale", message: "textLocale is not supported." }
+        ]);
+      }
+    }
+  });
+
+  test("a stated language does not excuse the missing version or an unknown key", () => {
+    expect(
+      errorsOf({ purposes: { order_updates: true }, textLocale: "en" }).map(
+        (e) => e.field
+      )
+    ).toEqual(["textVersion"]);
+    expect(
+      errorsOf({
+        purposes: { order_updates: false },
+        textLocale: "en",
+        locale: "en"
+      }).map((e) => e.field)
+    ).toEqual(["locale"]);
+  });
+});
+
+describe("the consent text versions (ADR-0064 D6)", () => {
+  test("one current version per language; the Indonesian one is unchanged", () => {
+    expect(CUSTOMER_PUSH_LOCALES).toEqual(["id", "en"]);
+    expect(CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS).toEqual({
+      id: "draft-2026-10",
+      en: "draft-2026-12"
+    });
+    expect(CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.id).toBe(
+      CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+    );
+  });
+
+  test("the CHECK of sql/1071 allows exactly the languages of the code", async () => {
+    const sql = await Bun.file(
+      new URL(
+        "../sql/1071_awcms_commerce_push_preferences_consent_locale.sql",
+        import.meta.url
+      )
+    ).text();
+    const check = /CHECK \(consent_text_locale IN \(([^)]+)\)\)/.exec(sql);
+    expect(
+      check![1]!.split(",").map((entry) => entry.trim().replaceAll("'", ""))
+    ).toEqual([...CUSTOMER_PUSH_LOCALES]);
+  });
+
+  test("the capability carries both versions, configured or not, and keeps the Indonesian one", () => {
+    for (const capability of [
+      buildCustomerPushCapability({ ok: false }, { ok: false }),
+      buildCustomerPushCapability(
+        { ok: true, applicationServerKey: "k", ring: RING_A },
+        { ok: false }
+      ),
+      buildCustomerPushCapability(
+        { ok: true, applicationServerKey: "k", ring: RING_A },
+        { ok: true, origin: "https://shop.example.test" }
+      )
+    ]) {
+      expect(capability.consentTextVersion).toBe("draft-2026-10");
+      expect(capability.consentTextVersions).toEqual({
+        id: "draft-2026-10",
+        en: "draft-2026-12"
+      });
+    }
+  });
+});
+
+/**
+ * The consent writes against a one-row stand-in for the table, so the statement
+ * values are visible without a database. The integration suites run the same
+ * functions against PostgreSQL.
+ */
+describe("consent writes name the language (ADR-0064 D6)", () => {
+  type Row = {
+    enabled: boolean;
+    consent_text_version: string;
+    consent_text_locale: string;
+  };
+  const AT = new Date("2026-12-22T00:00:00.000Z");
+
+  function stubTx(row: Row | null) {
+    const writes: { sql: string; values: unknown[] }[] = [];
+    const tx = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join("?").replace(/\s+/g, " ").trim();
+      if (sql.startsWith("SELECT")) return Promise.resolve(row ? [row] : []);
+      writes.push({ sql, values });
+      return Promise.resolve([]);
+    }) as unknown as Bun.SQL;
+    return { tx, writes };
+  }
+
+  const grant = (row: Row | null, textLocale: CustomerPushLocale) => {
+    const { tx, writes } = stubTx(row);
+    return applyPreferenceChanges(
+      tx,
+      TENANT,
+      "account",
+      [{ purpose: "order_updates", enabled: true }],
+      VERSIONS[textLocale],
+      textLocale,
+      AT
+    ).then((result) => ({ result, writes }));
+  };
+
+  test("the same version and language again is not a new grant", async () => {
+    for (const locale of CUSTOMER_PUSH_LOCALES) {
+      const { result, writes } = await grant(
+        {
+          enabled: true,
+          consent_text_version: VERSIONS[locale],
+          consent_text_locale: locale
+        },
+        locale
+      );
+      expect(writes).toEqual([]);
+      expect(result.changed).toEqual([]);
+    }
+  });
+
+  test("switching language on an enabled purpose is a new grant", async () => {
+    const { result, writes } = await grant(
+      {
+        enabled: true,
+        consent_text_version: VERSIONS.id,
+        consent_text_locale: "id"
+      },
+      "en"
+    );
+    expect(result).toEqual({
+      changed: [{ purpose: "order_updates", enabled: true }],
+      textVersion: VERSIONS.en,
+      textLocale: "en"
+    });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.sql).toContain("consent_text_locale");
+    expect(writes[0]!.sql).toContain(
+      "consent_text_locale = EXCLUDED.consent_text_locale"
+    );
+    expect(writes[0]!.values).toContain("en");
+  });
+
+  test("the language alone makes it a new grant, even under one version string", async () => {
+    const { result, writes } = await grant(
+      {
+        enabled: true,
+        consent_text_version: VERSIONS.en,
+        consent_text_locale: "id"
+      },
+      "en"
+    );
+    expect(writes).toHaveLength(1);
+    expect(result.changed).toHaveLength(1);
+  });
+
+  test("an explicit off with no prior row stores the stated language and its current version", async () => {
+    for (const locale of CUSTOMER_PUSH_LOCALES) {
+      const { tx, writes } = stubTx(null);
+      const result = await applyPreferenceChanges(
+        tx,
+        TENANT,
+        "account",
+        [{ purpose: "order_updates", enabled: false }],
+        null,
+        locale,
+        AT
+      );
+      expect(writes).toHaveLength(1);
+      expect(writes[0]!.sql).toContain("consent_text_locale");
+      expect(writes[0]!.values).toEqual([
+        TENANT,
+        "account",
+        "order_updates",
+        VERSIONS[locale],
+        locale,
+        AT,
+        AT
+      ]);
+      // No wording was shown, so the audit evidence claims neither.
+      expect(result.textVersion).toBeNull();
+      expect(result.textLocale).toBeNull();
+    }
+  });
+
+  test("a withdrawal keeps the language and version it was granted under", async () => {
+    const { tx, writes } = stubTx({
+      enabled: true,
+      consent_text_version: VERSIONS.en,
+      consent_text_locale: "en"
+    });
+    await applyPreferenceChanges(
+      tx,
+      TENANT,
+      "account",
+      [{ purpose: "order_updates", enabled: false }],
+      null,
+      "id",
+      AT
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.sql).toStartWith("UPDATE");
+    expect(writes[0]!.sql).not.toContain("consent_text");
   });
 });
 

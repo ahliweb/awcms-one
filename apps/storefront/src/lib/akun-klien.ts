@@ -619,7 +619,7 @@ export function ambilStatusPush(): Promise<unknown> {
 export type DaftarPushInput = {
   endpoint: string;
   keys: { p256dh: string; auth: string };
-  consent: { purposes: string[]; textVersion: string };
+  consent: { purposes: string[]; textVersion: string; textLocale?: "id" | "en" };
 };
 
 /** `POST …/account/push/subscriptions` - `201` (new, revived, transferred) or `200` (no-op); both carry `{device, preferences}`. */
@@ -646,13 +646,14 @@ export function cabutSemuaPerangkatPush(): Promise<void> {
 /** `PUT …/account/push/preferences` - turning a purpose ON needs the consent text version the shopper saw; turning one OFF needs none. `marketing` is refused by the server and is not offered. */
 export function ubahPreferensiPush(
   purposes: Record<string, boolean>,
-  textVersion?: string
+  textVersion?: string,
+  textLocale?: "id" | "en"
 ): Promise<unknown> {
   return denganPembersihanSesi(() =>
     kirimPermintaan<unknown>(
       `${PUSH_BASE}/preferences`,
       "PUT",
-      textVersion === undefined ? { purposes } : { purposes, textVersion },
+      textVersion === undefined ? { purposes } : { purposes, textVersion, ...(textLocale ? { textLocale } : {}) },
       authHeader()
     )
   );

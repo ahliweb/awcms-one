@@ -54,7 +54,11 @@ import { enqueueCustomerPushForEvent } from "../../src/modules/commerce/applicat
 import { enqueueCustomerPushMessage } from "../../src/modules/commerce/application/customer-push-outbox";
 import { purgeCustomerPushForTenant } from "../../src/modules/commerce/application/customer-push-maintenance";
 import { applyPreferenceChanges } from "../../src/modules/commerce/application/customer-push-preferences";
-import { CUSTOMER_PUSH_CONSENT_TEXT_VERSION } from "../../src/modules/commerce/domain/customer-push";
+import {
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
+  type CustomerPushLocale
+} from "../../src/modules/commerce/domain/customer-push";
 import {
   COMMERCE_CONVERSATION_AGGREGATE_TYPE,
   COMMERCE_CONVERSATION_STORE_REPLIED_EVENT_TYPE,
@@ -347,6 +351,7 @@ async function addDevice(
     behaviour?: string;
     origin?: string;
     purposes?: string[];
+    textLocale?: CustomerPushLocale;
     ring?: typeof RING_A;
   } = {}
 ): Promise<string> {
@@ -365,7 +370,9 @@ async function addDevice(
         "payment_updates",
         "support_replies"
       ],
-      textVersion: VERSION
+      textVersion:
+        CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS[options.textLocale ?? "id"],
+      textLocale: options.textLocale ?? "id"
     },
     ring: options.ring ?? RING_A
   };
@@ -759,9 +766,10 @@ suite("customer Web Push fan-out (Issue #432)", () => {
           expect(message.status).toBe("queued");
           expect(message.source_event_id).toBe(entry.event.id);
           expect(message.account_id).toBe(shopper.accountId);
-          // The text is the catalogue's, in the tenant's locale: no order data.
+          // The text is the catalog's, in the language of the grant (the
+          // shopper consented under the Indonesian text): no order data.
           expect(message.title).toBe(
-            renderCustomerPushText(entry.purpose as never, "en").title
+            renderCustomerPushText(entry.purpose as never, "id").title
           );
           expect(`${message.title} ${message.body}`).not.toMatch(/\d/);
           expect(
@@ -815,23 +823,42 @@ suite("customer Web Push fan-out (Issue #432)", () => {
       expect(priorities).toEqual(["normal", "high", "low"]);
     });
 
-    test("the text follows the tenant's default locale", async () => {
+    test("the text follows the language of the grant, not the tenant's default locale (ADR-0064 D9)", async () => {
+      const paid = async (customerId: string) => {
+        const orderId = await seedOrder(TENANT_A, customerId);
+        await runConsumer(
+          TENANT_A,
+          eventFor(
+            COMMERCE_ORDER_PAID_EVENT_TYPE,
+            COMMERCE_ORDER_AGGREGATE_TYPE,
+            orderId,
+            { orderId }
+          )
+        );
+      };
+      const titlesOf = async (accountId: string) =>
+        (await messageRows())
+          .filter((row) => row.account_id === accountId)
+          .map((row) => row.title);
+
+      // The tenant's default locale is English here (the fixture's default):
+      // a shopper who agreed to the Indonesian text is still written to in
+      // Indonesian.
+      const indonesian = await seedShopper(TENANT_A);
+      await addDevice(indonesian);
+      await paid(indonesian.customerId);
+      expect(await titlesOf(indonesian.accountId)).toEqual([
+        "Pembaruan pembayaran"
+      ]);
+
+      // And the other way round: an Indonesian tenant, an English grant.
       await getAdminSql()`
         UPDATE awcms_tenants SET default_locale = 'id' WHERE id = ${TENANT_A}
       `;
-      const shopper = await seedShopper(TENANT_A);
-      await addDevice(shopper);
-      const orderId = await seedOrder(TENANT_A, shopper.customerId);
-      await runConsumer(
-        TENANT_A,
-        eventFor(
-          COMMERCE_ORDER_PAID_EVENT_TYPE,
-          COMMERCE_ORDER_AGGREGATE_TYPE,
-          orderId,
-          { orderId }
-        )
-      );
-      expect((await messageRows())[0]!.title).toBe("Pembaruan pembayaran");
+      const english = await seedShopper(TENANT_A);
+      await addDevice(english, { textLocale: "en" });
+      await paid(english.customerId);
+      expect(await titlesOf(english.accountId)).toEqual(["Payment update"]);
     });
 
     test("a replay of the same event writes nothing more (one row per event and device)", async () => {
@@ -940,7 +967,8 @@ suite("customer Web Push fan-out (Issue #432)", () => {
           TENANT_A,
           shopper.accountId,
           [{ purpose: "order_updates", enabled: false }],
-          null
+          null,
+          "id"
         )
       );
       const afterWithdrawal = await runConsumer(
@@ -977,6 +1005,31 @@ suite("customer Web Push fan-out (Issue #432)", () => {
         )
       );
       expect(result).toEqual({ kind: "skipped", reason: "purpose_off" });
+    });
+
+    test("Issue #634: an English grant counts under the English version, and not under the Indonesian one", async () => {
+      const shopper = await seedShopper(TENANT_A);
+      await addDevice(shopper, { textLocale: "en" });
+      const orderId = await seedOrder(TENANT_A, shopper.customerId);
+      const paid = () =>
+        runConsumer(
+          TENANT_A,
+          eventFor(
+            COMMERCE_ORDER_PAID_EVENT_TYPE,
+            COMMERCE_ORDER_AGGREGATE_TYPE,
+            orderId,
+            { orderId }
+          )
+        );
+      expect((await paid()).kind).toBe("processed");
+      expect(await messageRows()).toHaveLength(1);
+
+      await getAdminSql()`
+        UPDATE awcms_commerce_push_preferences SET consent_text_version = ${VERSION}
+        WHERE account_id = ${shopper.accountId}
+      `;
+      expect(await paid()).toEqual({ kind: "skipped", reason: "purpose_off" });
+      expect(await messageRows()).toHaveLength(1);
     });
 
     test("the reserved marketing preference is not a path to anything: enabling it row-wise changes nothing", async () => {
@@ -1631,7 +1684,8 @@ suite("customer Web Push fan-out (Issue #432)", () => {
           TENANT_A,
           shopper.accountId,
           [{ purpose: "payment_updates", enabled: false }],
-          null
+          null,
+          "id"
         )
       );
       const result = await expectCancelled(messageId, "consent_withdrawn");
@@ -1645,6 +1699,25 @@ suite("customer Web Push fan-out (Issue #432)", () => {
         WHERE account_id = ${shopper.accountId}
       `;
       await expectCancelled(messageId, "consent_withdrawn");
+    });
+
+    test("Issue #634: an English grant is sent under the English version, and cancelled under the Indonesian one", async () => {
+      const shopper = await seedShopper(TENANT_A);
+      const device = await addDevice(shopper, { textLocale: "en" });
+      await queueMessage(shopper, device);
+      expect(await dispatch(TENANT_A)).toMatchObject({ claimed: 1, sent: 1 });
+      expect(seen).toHaveLength(1);
+
+      const second = await queueMessage(shopper, device);
+      await getAdminSql()`
+        UPDATE awcms_commerce_push_preferences SET consent_text_version = ${VERSION}
+        WHERE account_id = ${shopper.accountId}
+      `;
+      expect(await dispatch(TENANT_A)).toMatchObject({ claimed: 1, sent: 0 });
+      expect(seen).toHaveLength(1);
+      const row = (await messageRows()).find((m) => m.id === second)!;
+      expect(row.status).toBe("cancelled");
+      expect(row.last_error).toBe("consent_withdrawn");
     });
 
     test("the account was blocked: the message is cancelled and the device's credentials are destroyed", async () => {

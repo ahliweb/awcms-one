@@ -68,6 +68,7 @@ import {
 } from "../../src/modules/commerce/application/customer-push-rekey";
 import {
   CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
   CUSTOMER_PUSH_MAX_DEVICES
 } from "../../src/modules/commerce/domain/customer-push";
 import { decryptCustomerPushAuthSecret } from "../../src/modules/commerce/domain/customer-push-secrets";
@@ -218,7 +219,11 @@ function registerInput(
     p256dhKey: P256DH,
     authSecret: Buffer.alloc(16, 9).toString("base64url"),
     userAgentSummary: "Chrome on Android (mobile)",
-    consent: { purposes: ["order_updates"], textVersion: VERSION },
+    consent: {
+      purposes: ["order_updates"],
+      textVersion: VERSION,
+      textLocale: "id"
+    },
     ring: RING_A,
     ...overrides
   };
@@ -371,10 +376,15 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     const order = preferences.find((p) => p.purpose === "order_updates")!;
     expect(order.enabled).toBe(true);
     expect(order.consentTextVersion).toBe(VERSION);
+    expect(order.consentTextLocale).toBe("id");
     expect(order.grantedAt).not.toBeNull();
     expect(
-      preferences.find((p) => p.purpose === "payment_updates")!.enabled
-    ).toBe(false);
+      preferences.find((p) => p.purpose === "payment_updates")!
+    ).toMatchObject({
+      enabled: false,
+      consentTextVersion: null,
+      consentTextLocale: null
+    });
 
     // The delivery target decrypts back to exactly what was registered.
     const target = await inTenant(TENANT_A, (tx) =>
@@ -489,7 +499,11 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     expect(before.enabled).toBe(false);
 
     const sixth = await register(shopper, {
-      consent: { purposes: ["support_replies"], textVersion: VERSION }
+      consent: {
+        purposes: ["support_replies"],
+        textVersion: VERSION,
+        textLocale: "id"
+      }
     }).outcome;
     expect(sixth.kind).toBe("device_limit");
     expect(await deviceRows()).toHaveLength(5);
@@ -1007,7 +1021,8 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     await register(shopper, {
       consent: {
         purposes: ["order_updates", "support_replies"],
-        textVersion: VERSION
+        textVersion: VERSION,
+        textLocale: "id"
       }
     }).outcome;
 
@@ -1020,7 +1035,8 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
           { purpose: "order_updates", enabled: false },
           { purpose: "payment_updates", enabled: false }
         ],
-        null
+        null,
+        "id"
       )
     );
     expect(applied.changed).toEqual([
@@ -1085,7 +1101,8 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
         TENANT_A,
         shopper.accountId,
         [{ purpose: "order_updates", enabled: true }],
-        "draft-2027-01"
+        "draft-2027-01",
+        "id"
       )
     );
     const third = (
@@ -1095,6 +1112,102 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     ).find((p) => p.purpose === "order_updates")!;
     expect(third.consentTextVersion).toBe("draft-2027-01");
     expect(third.grantedAt).not.toBe(first.grantedAt);
+  });
+
+  test("Issue #634: a row written without the language is Indonesian, and the CHECK refuses any other value", async () => {
+    const shopper = await seedShopper(TENANT_A);
+    // The statement a build older than sql/1071 runs.
+    await getAdminSql()`
+      INSERT INTO awcms_commerce_push_preferences
+        (tenant_id, account_id, purpose, enabled, consent_text_version, granted_at)
+      VALUES (${TENANT_A}, ${shopper.accountId}, 'order_updates', true, ${VERSION}, now())
+    `;
+    const preferences = await inTenant(TENANT_A, (tx) =>
+      listCustomerPushPreferences(tx, TENANT_A, shopper.accountId)
+    );
+    expect(
+      preferences.find((p) => p.purpose === "order_updates")
+    ).toMatchObject({ enabled: true, consentTextLocale: "id" });
+
+    for (const locale of ["fr", "EN", "en-ID", ""]) {
+      await assertRejected(
+        getAdminSql()`
+          UPDATE awcms_commerce_push_preferences
+          SET consent_text_locale = ${locale}
+          WHERE account_id = ${shopper.accountId}
+        `,
+        `consent_text_locale '${locale}'`
+      );
+    }
+    await assertRejected(
+      getAdminSql()`
+        UPDATE awcms_commerce_push_preferences SET consent_text_locale = NULL
+        WHERE account_id = ${shopper.accountId}
+      `,
+      "a NULL consent_text_locale"
+    );
+  });
+
+  test("Issue #634: the same purpose in another language is a new, audited grant; the export names the language", async () => {
+    const shopper = await seedShopper(TENANT_A);
+    const endpoint = newEndpoint();
+    const english = {
+      purposes: ["order_updates"],
+      textVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en,
+      textLocale: "en" as const
+    };
+    const order = async () =>
+      (
+        await inTenant(TENANT_A, (tx) =>
+          listCustomerPushPreferences(tx, TENANT_A, shopper.accountId)
+        )
+      ).find((p) => p.purpose === "order_updates")!;
+    const auditedLocales = async () =>
+      (
+        (await getAdminSql()`
+          SELECT attributes FROM awcms_audit_events
+          WHERE action = 'commerce.customer_push.preferences_changed'
+          ORDER BY created_at, id
+        `) as { attributes: Record<string, unknown> }[]
+      ).map(({ attributes }) => [
+        attributes.textVersion,
+        attributes.textLocale
+      ]);
+
+    await register(shopper, { endpoint }).outcome;
+    const first = await order();
+    expect(first.consentTextLocale).toBe("id");
+
+    // The browser re-registers from an English build: a new consent event.
+    expect(
+      (await register(shopper, { endpoint, consent: english }).outcome).kind
+    ).toBe("unchanged");
+    const second = await order();
+    expect(second).toMatchObject({
+      enabled: true,
+      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en,
+      consentTextLocale: "en"
+    });
+    expect(second.grantedAt).not.toBe(first.grantedAt);
+
+    // Again in English: the grant time stays and nothing is audited.
+    await register(shopper, { endpoint, consent: english }).outcome;
+    expect((await order()).grantedAt).toBe(second.grantedAt);
+    expect(await auditedLocales()).toEqual([
+      [VERSION, "id"],
+      [CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en, "en"]
+    ]);
+
+    const exported = await inTenant(TENANT_A, (tx) =>
+      exportCustomerPushData(tx, TENANT_A, shopper.accountId)
+    );
+    expect(exported.preferences).toMatchObject([
+      {
+        purpose: "order_updates",
+        consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en,
+        consentTextLocale: "en"
+      }
+    ]);
   });
 
   // -------------------------------------------------------------------------
@@ -1196,7 +1309,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
       WHERE id = ${blocked.accountId}
     `;
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
 
     expect(result.sweptSessionEnded).toBe(2);
     expect(result.sweptAccountBlocked).toBe(1);
@@ -1231,7 +1347,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     expect(orphan!.session_id).toBeNull();
     expect(orphan!.status).toBe("active");
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
     expect(result.sweptSessionEnded).toBe(1);
     expect((await deviceRows())[0]!.status).toBe("revoked");
   });
@@ -1294,7 +1413,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
       VALUES (${TENANT_A}, ${oldSent}, 1, 'success', now() - interval '45 days')
     `;
 
-    const result = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const result = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
 
     expect(result.purgedDevices).toBe(1);
     expect(result.purgedMessages).toBe(3);
@@ -1316,7 +1438,10 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     ]);
 
     // Idempotent: a second pass finds nothing.
-    const again = await purgeCustomerPushForTenant(getRuntimeSql(), TENANT_A);
+    const again = await purgeCustomerPushForTenant(
+      getWorkerRoleSql(),
+      TENANT_A
+    );
     expect(
       again.purgedDevices + again.purgedMessages + again.purgedAttempts
     ).toBe(0);
@@ -1343,6 +1468,11 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     );
     expect(exported.devices).toHaveLength(1);
     expect(exported.preferences.length).toBeGreaterThanOrEqual(1);
+    expect(exported.preferences[0]).toMatchObject({
+      purpose: "order_updates",
+      consentTextVersion: VERSION,
+      consentTextLocale: "id"
+    });
     expect(exported.messages).toHaveLength(1);
     const exportedText = JSON.stringify(exported);
     expect(exportedText).not.toContain("SECRETTOKEN");
@@ -1507,7 +1637,8 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     await register(bob, {
       consent: {
         purposes: ["order_updates", "payment_updates"],
-        textVersion: VERSION
+        textVersion: VERSION,
+        textLocale: "id"
       }
     }).outcome;
     const [aliceDevice, bobDevice] = await deviceRows();

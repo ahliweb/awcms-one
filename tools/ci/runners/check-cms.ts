@@ -8,6 +8,11 @@
  * instead of a job-summary note (a local run has no GitHub Step Summary to
  * write into).
  *
+ * Last, upstream's ad-hoc database suite (issue #682): the database-gated
+ * files directly under `apps/cms/tests/`, in a process of their own and in
+ * the order upstream's CI uses. With a database present none of their tests
+ * may skip.
+ *
  * The container gets a unique name (a random suffix — this leg may run
  * concurrently with an unrelated one, or a previous run's container may not
  * have been removed cleanly) and a free host port (never the fixed 5432
@@ -17,7 +22,9 @@
  * SIGINT via a `finally`/signal-handler pair — never left running.
  */
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { AD_HOC_SUITE_SOURCE, parseAdHocDatabaseSuite } from "../lib/ad-hoc-database-suite.ts";
 import { describeFailure, run, runOrThrow, stepBudgetMs } from "../lib/exec.ts";
 import { freePort } from "../lib/net.ts";
 import type { LegContext, LegOutcome } from "../lib/types.ts";
@@ -30,9 +37,9 @@ const POSTGRES_DB = "awcms";
  * Wall-clock budgets in minutes (issue #532), each multiplied by
  * LOCAL_CI_TIMEOUT_SCALE. Deliberately generous - a healthy run on a slow
  * machine must not trip them; they exist to end a HUNG step, not a slow one.
- * The whole leg can therefore take at most ~165 minutes before it fails.
+ * The whole leg can therefore take at most ~315 minutes before it fails.
  */
-const BUDGET_MINUTES = { dockerRun: 5, install: 20, quality: 60, migrate: 20, integration: 180 } as const;
+const BUDGET_MINUTES = { dockerRun: 5, install: 20, quality: 60, migrate: 20, integration: 180, adHocSuite: 30 } as const;
 // The integration suite is the long step: measured 60 to 114 min on this
 // machine in November 2026 (pr552, pr558, pr560, pr562), so its budget is
 // 180 min. Every other budget is several times its measured duration.
@@ -132,10 +139,26 @@ export async function runCheckCmsLeg(context: string, ctx: LegContext): Promise<
       );
     }
 
+    const adHocFiles = parseAdHocDatabaseSuite(readFileSync(join(cmsDir, AD_HOC_SUITE_SOURCE), "utf8"));
+    if (adHocFiles.length === 0) {
+      return fail(`apps/cms/${AD_HOC_SUITE_SOURCE} names no database-gated file — the ad-hoc suite would silently not run`);
+    }
+    const adHoc = await run(["bun", "test", ...adHocFiles, "--timeout", "60000"], {
+      cwd: cmsDir,
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      logFile: log("ad-hoc-database-suite"),
+      timeoutMs: stepBudgetMs(BUDGET_MINUTES.adHocSuite)
+    });
+    if (adHoc.exitCode !== 0) return fail(describeFailure("the ad-hoc database suite", adHoc));
+    const adHocSkips = skipCount(adHoc.stdout + adHoc.stderr);
+    if (adHocSkips > 0) {
+      return fail(`${adHocSkips} test(s) of the ad-hoc database suite skipped although a database is there`);
+    }
+
     return {
       context,
       ok: true,
-      summary: `quality + integration green; DB-gated skips dropped ${before} -> ${after}`,
+      summary: `quality + integration + ad-hoc database suite (${adHocFiles.length} files) green; DB-gated skips dropped ${before} -> ${after}`,
       durationMs: performance.now() - start,
       evidenceDir
     };

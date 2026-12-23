@@ -221,6 +221,15 @@ describe("the otp/verify route", () => {
     expect(source).toContain("commerceIdempotentPreflightHeaders");
   });
 
+  test("the session keeps the shared keyed fingerprint of the address, not a hash of the route's own", async () => {
+    const source = await readFile(
+      "src/pages/api/v1/commerce/storefront/account/otp/verify.ts",
+      "utf8"
+    );
+    expect(source).toContain("clientIpHash: persistableClientIpHash(clientIp)");
+    expect(source).not.toContain("node:crypto");
+  });
+
   test("preflight lists idempotency-key for both routes and never answers * or credentials", async () => {
     const { commerceIdempotentPreflightHeaders, commercePreflightHeaders } =
       await import("../src/modules/commerce/domain/commerce-cors");

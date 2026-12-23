@@ -228,6 +228,7 @@ const pendingCommissionTotal = commissions
                         <input
                           type="text"
                           inputmode="decimal"
+                          aria-label={`${t("Rate (%)")}: ${affiliate.code}`}
                           class="affiliate-rate-input"
                           data-affiliate-id={affiliate.id}
                           placeholder={affiliate.commissionRate}
@@ -307,7 +308,11 @@ const pendingCommissionTotal = commissions
             <th scope="col">
               {t("Filter by status")}
               <form method="get" id="commission-filter-form">
-                <select name="commissionStatus" id="commission-status-select">
+                <select
+                  name="commissionStatus"
+                  aria-label={t("Filter by status")}
+                  id="commission-status-select"
+                >
                   <option value="" selected={statusFilter === ""}>
                     {t("All")}
                   </option>
@@ -452,6 +457,7 @@ const pendingCommissionTotal = commissions
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("affiliate-action-error");
@@ -494,11 +500,9 @@ const pendingCommissionTotal = commissions
         button,
         actionError,
         () =>
-          sendJson(
+          commerceSend(
             "POST",
-            `/api/v1/commerce/affiliate-commissions/${id}/${action}`,
-            undefined,
-            { "Idempotency-Key": crypto.randomUUID() }
+            `/api/v1/commerce/affiliate-commissions/${id}/${action}`
           ),
         failMessage,
         busyLabel

@@ -26,7 +26,6 @@ import { fail, ok } from "../../../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../../../modules/_shared/tenant-route";
 import { composedBookingPort } from "../../../../../../../../lib/composition/booking-port";
 import {
-  idempotencyErrorResponse,
   noStore,
   posRefusalResponse,
   readValidatedBody,
@@ -109,13 +108,11 @@ export const POST = defineTenantRoute<Prepared>({
       if (result.kind === "refused") return posRefusalResponse(result.refusal);
       return noStore(ok(result.body));
     } catch (error) {
-      // tx-swallow-ok: IdempotencyRaceLostError, AllocationSourceKeyConflictError,
-      // OverpaymentError, InvalidTenderPlanError, FeatureDisabledError and the
-      // stored-value tender errors are raised by application code before the
-      // first leg is written, or after the payment savepoint rolled the legs
-      // back, so the transaction is healthy.
-      const mapped = idempotencyErrorResponse(error);
-      if (mapped) return noStore(mapped);
+      // tx-swallow-ok: AllocationSourceKeyConflictError, OverpaymentError,
+      // InvalidTenderPlanError, FeatureDisabledError and the stored-value tender
+      // errors are raised by application code before the first leg is written,
+      // or after the payment savepoint rolled the legs back, so the transaction
+      // is healthy.
       if (error instanceof AllocationSourceKeyConflictError) {
         return noStore(
           fail(

@@ -21,6 +21,7 @@ import {
   canonicalJson,
   checkIssueEligibility,
   contentHash,
+  defaultQuotationValidUntil,
   effectiveHeldSaleStatus,
   escapeHtml,
   formatDocumentNumber,
@@ -210,8 +211,11 @@ describe("request validation", () => {
     const ok = validateCreateQuotationInput(base, "k", NOW);
     expect(ok.valid).toBe(true);
     if (ok.valid) {
-      // The default validity is 14 days.
-      expect(ok.value.validUntil.getTime()).toBe(NOW.getTime() + 14 * DAY);
+      // No date was named: the default (14 days) is not part of the request.
+      expect(ok.value.validUntil).toBeNull();
+      expect(defaultQuotationValidUntil(NOW).getTime()).toBe(
+        NOW.getTime() + 14 * DAY
+      );
     }
     expect(
       validateCreateQuotationInput({ ...base, customer: undefined }, "k", NOW)

@@ -131,7 +131,7 @@ export function computeSelectAllState(
 /**
  * This bulk run's per-item `Idempotency-Key` — see this file's header for
  * why one is sent even though neither route currently reads it. `runId` is
- * minted ONCE per button click (`crypto.randomUUID()` at the DOM-dependent
+ * minted ONCE per button click (`newKey()` at the DOM-dependent
  * call site, never here), so two different products in the same run never
  * collide while a genuine client retry of ONE item (not implemented today,
  * but the shape allows it) could reuse its own key.
@@ -246,6 +246,7 @@ import {
   onAction,
   sendJsonRequest
 } from "./admin-form-client";
+import { newKey } from "./admin-idempotency-key";
 import { confirmCommerceAction } from "./commerce-confirm-dialog-client";
 
 type BulkStatusAction = "publish" | "draft";
@@ -456,7 +457,7 @@ export function initCommerceProductsBulk(): void {
       const items = selectedItems();
       if (items.length === 0) return;
 
-      const runId = crypto.randomUUID();
+      const runId = newKey();
       await runAndReport(
         button,
         items,
@@ -490,7 +491,7 @@ export function initCommerceProductsBulk(): void {
       });
       if (!confirmed) return;
 
-      const runId = crypto.randomUUID();
+      const runId = newKey();
       await runAndReport(
         deleteButton,
         items,

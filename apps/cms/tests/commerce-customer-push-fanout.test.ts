@@ -27,11 +27,13 @@ import { stripComments } from "../scripts/lib/source-text";
 import { commerceModule } from "../src/modules/commerce/module";
 import {
   CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+  CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS,
   CUSTOMER_PUSH_DAILY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_HOURLY_NOTIFICATION_CAP,
   CUSTOMER_PUSH_ERROR_CODES,
   CUSTOMER_PUSH_TARGET_PATHS,
-  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES
+  CUSTOMER_PUSH_TRANSACTIONAL_PURPOSES,
+  isCurrentConsentText
 } from "../src/modules/commerce/domain/customer-push";
 import {
   COMMERCE_CONVERSATION_STORE_REPLIED_EVENT_TYPE,
@@ -56,7 +58,6 @@ import {
   isCatalogueText,
   isStorefrontOriginStillValid,
   renderCustomerPushText,
-  resolveCustomerPushLocale,
   resolveCustomerPushPolicy,
   resolveProviderTtlSeconds,
   sanitizeProviderSnippet,
@@ -293,15 +294,6 @@ describe("TS-U4 the text is generic by construction", () => {
     );
   });
 
-  test("the tenant locale picks Indonesian only for an Indonesian locale; anything else is English", () => {
-    expect(resolveCustomerPushLocale("id")).toBe("id");
-    expect(resolveCustomerPushLocale("id-ID")).toBe("id");
-    expect(resolveCustomerPushLocale(" ID ")).toBe("id");
-    for (const other of ["en", "en-US", "ms", "", null, undefined, "xx"]) {
-      expect(resolveCustomerPushLocale(other)).toBe("en");
-    }
-  });
-
   test("only catalogue text passes: a changed word, a number or an order code does not", () => {
     const text = renderCustomerPushText("order_updates", "en");
     expect(isCatalogueText("order_updates", text.title, text.body)).toBe(true);
@@ -445,7 +437,8 @@ function goodFacts(): SendEligibilityFacts {
     customerStatus: "active",
     preference: {
       enabled: true,
-      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSION
+      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSION,
+      consentTextLocale: "id"
     },
     domainHostnames: new Set(["shop.example.test"]),
     adminOrigin: ADMIN
@@ -639,6 +632,28 @@ describe("TS-I4 send-time eligibility (pure)", () => {
       { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
     ],
     [
+      "an English grant carries the Indonesian version",
+      (f) => {
+        f.preference!.consentTextLocale = "en";
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
+      "an Indonesian grant carries the English version",
+      (f) => {
+        f.preference!.consentTextVersion =
+          CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en;
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
+      "the stored consent language is unknown to this code",
+      (f) => {
+        f.preference!.consentTextLocale = "fr";
+      },
+      { outcome: "cancel", error: "consent_withdrawn", tombstone: null }
+    ],
+    [
       "the origin is no longer one of the tenant's domains",
       (f) => {
         f.domainHostnames = new Set(["other.example.test"]);
@@ -675,6 +690,31 @@ describe("TS-I4 send-time eligibility (pure)", () => {
       expect(verdict.tombstone).toEqual(expected.tombstone as never);
     });
   }
+
+  test("an English grant under the current English version is eligible; a stale one is not", () => {
+    const facts = goodFacts();
+    facts.preference = {
+      enabled: true,
+      consentTextVersion: CUSTOMER_PUSH_CONSENT_TEXT_VERSIONS.en,
+      consentTextLocale: "en"
+    };
+    expect(evaluateSendEligibility(facts, NOW)).toEqual({ eligible: true });
+
+    facts.preference.consentTextVersion = "draft-2020-01";
+    expect(evaluateSendEligibility(facts, NOW)).toMatchObject({
+      eligible: false,
+      error: "consent_withdrawn"
+    });
+  });
+
+  test("the shared consent comparison fails closed on a language outside the list", () => {
+    expect(isCurrentConsentText("id", "draft-2026-10")).toBe(true);
+    expect(isCurrentConsentText("en", "draft-2026-12")).toBe(true);
+    for (const locale of ["fr", "EN", "", "toString", null, undefined, 1]) {
+      expect(isCurrentConsentText(locale, "draft-2026-10")).toBe(false);
+      expect(isCurrentConsentText(locale, "draft-2026-12")).toBe(false);
+    }
+  });
 
   test("the origin check matches hostnames case-insensitively and rejects a malformed origin", () => {
     const hosts = new Set(["shop.example.test"]);
@@ -1051,9 +1091,11 @@ describe("TS-S3 the enqueue consumer reaches no network, provider or credential 
   );
 
   test("customer-push-enqueue.ts and customer-push-facts.ts import no push_delivery code but the config flag", () => {
+    // The scan does find imports: the consumer has some. customer-push-facts.ts
+    // has none since ADR-0064 D9, which is the rule in its strictest form.
+    expect(importSpecifiers(enqueue).length).toBeGreaterThan(0);
     for (const file of [enqueue, facts]) {
       const specifiers = importSpecifiers(file);
-      expect(specifiers.length).toBeGreaterThan(0);
       const pushImports = specifiers.filter((s) => s.includes("push-delivery"));
       for (const specifier of pushImports) {
         expect(specifier).toEndWith("push-delivery/domain/push-config");
@@ -1074,6 +1116,18 @@ describe("TS-S3 the enqueue consumer reaches no network, provider or credential 
       );
       expect(code).not.toMatch(/PUSH_VAPID|PUSH_AUTH_SECRET|_ciphertext/);
     }
+  });
+
+  test("the notification language comes from the grant: neither file reads the tenant's default locale (ADR-0064 D9)", () => {
+    for (const file of [enqueue, facts]) {
+      expect(stripComments(readFileSync(file, "utf8"))).not.toContain(
+        "default_locale"
+      );
+    }
+    // The preference row the consumer already reads carries the language.
+    expect(stripComments(readFileSync(enqueue, "utf8"))).toContain(
+      "consent_text_locale"
+    );
   });
 
   test("the policy module (pure) imports nothing from push_delivery, the database or the network", () => {

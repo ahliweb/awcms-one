@@ -432,7 +432,7 @@ Four commerce-owned tables (`sql/1056`, `sql/1057`) hold a shopper's browser pus
 
 ### `awcms_commerce_push_preferences` (consent per account and purpose)
 
-Primary key `(tenant_id, account_id, purpose)`; composite FK to the account, `ON DELETE CASCADE`. `purpose` in `order_updates`, `payment_updates`, `support_replies`, `marketing` (reserved, never sent in v1). `enabled`; `consent_text_version` (the wording shown, at most 32 characters); `granted_at` (required when enabled), `revoked_at`, `updated_at`. A withdrawal keeps its row as evidence. The existing `marketing_consent_at` (e-mail and WhatsApp) is not reused.
+Primary key `(tenant_id, account_id, purpose)`; composite FK to the account, `ON DELETE CASCADE`. `purpose` in `order_updates`, `payment_updates`, `support_replies`, `marketing` (reserved, never sent in v1). `enabled`; `consent_text_version` (the wording shown, at most 32 characters); `consent_text_locale` (`id` or `en`, default `id`: the language of that wording, so the version is a version of this language; `sql/1071`, issue #634); `granted_at` (required when enabled), `revoked_at`, `updated_at`. A withdrawal keeps its row as evidence. The existing `marketing_consent_at` (e-mail and WhatsApp) is not reused.
 
 ### `awcms_commerce_push_messages` (the outbox, one row per event and device)
 

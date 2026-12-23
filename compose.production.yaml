@@ -199,8 +199,9 @@ services:
         condition: service_healthy
 
   # The SAME jobs image as `jobs`, but with the APP role — for the few job
-  # targets whose code opens the `awcms_app` connection (today
-  # `hr-commission:intents:post`, ADR-0147, plus operator backfills). It is
+  # targets whose code opens the `awcms_app` connection: the scheduled ones
+  # that `APP_ROLE_SCHEDULED_EXCEPTIONS` names, each with its decision
+  # (`apps/cms/scripts/jobs-env-allowlist.ts`), and operator backfills. It is
   # NEVER chosen by hand: `ops/run-job-compose.sh` picks `jobs` or `jobs-app`
   # per target from upstream's generated classification (the "targets that
   # need DATABASE_URL" block of `apps/cms/ops/run-job.sh`), the compose
@@ -270,6 +271,8 @@ services:
       dockerfile: apps/storefront/Dockerfile
       args:
         SITE_PROFILE: ${SITE_PROFILE:-toko}
+        # The UI language of the build (ADR-0064): id (default) or en.
+        SITE_LOCALE: ${SITE_LOCALE:-id}
         SITE_URL: ${SITE_URL:?SITE_URL is required}
         AWCMS_API_URL: ${AWCMS_API_URL:?AWCMS_API_URL is required}
         PUBLIC_AWCMS_ORIGIN: ${PUBLIC_AWCMS_ORIGIN:?PUBLIC_AWCMS_ORIGIN is required}

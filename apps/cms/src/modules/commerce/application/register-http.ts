@@ -5,8 +5,7 @@
  * mapping of the idempotency store's errors to a response. Declared once so
  * ten routes cannot drift into ten slightly different answers.
  */
-import { fail, jsonResponse } from "../../_shared/api-response";
-import { IdempotencyRaceLostError } from "../../_shared/idempotency";
+import { fail } from "../../_shared/api-response";
 import {
   bodyTooLargeResponse,
   readJsonBody
@@ -63,23 +62,13 @@ export function requireRegisterFeature(
 }
 
 /**
- * Maps the two idempotency-store errors every mutation can raise; `null` for
- * anything else (the caller rethrows). A lost race whose winner had the same
- * payload transparently replays the winner's stored response.
+ * `409 IDEMPOTENCY_CONFLICT` for a key that was used with another payload;
+ * `null` for anything else (the caller rethrows). A lost race
+ * (`IdempotencyRaceLostError`) is rethrown on purpose: it is raised after the
+ * work, and an answer from inside the transaction would commit that work
+ * (`idempotency-claim.ts`).
  */
 export function idempotencyErrorResponse(error: unknown): Response | null {
-  if (error instanceof IdempotencyRaceLostError) {
-    if (error.replay) {
-      return jsonResponse(error.replay.responseBody, {
-        status: error.replay.responseStatus
-      });
-    }
-    return fail(
-      409,
-      "IDEMPOTENCY_CONFLICT",
-      "Idempotency-Key was already used with a different request."
-    );
-  }
   if (error instanceof IdempotencyPayloadMismatchError) {
     return fail(
       409,

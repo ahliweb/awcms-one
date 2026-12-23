@@ -5447,6 +5447,9 @@ msgstr ""
 msgid "Affiliate commission rate (%)"
 msgstr ""
 
+msgid "Courier rates"
+msgstr ""
+
 msgid "Courier rates (RajaOngkir)"
 msgstr ""
 
@@ -5879,6 +5882,12 @@ msgstr ""
 msgid "Could not complete the sale. Please try again."
 msgstr ""
 
+msgid "This cart was already saved as a sale before you changed it. Check the order list, then clear the cart to start a new sale."
+msgstr ""
+
+msgid "The server did not answer, and the sale may already be saved. Check the connection and press the button again: this cart is saved only once. Do not ring the items up in a new cart."
+msgstr ""
+
 msgid "Counter sales completed on the New sale tab appear here."
 msgstr ""
 
@@ -6124,6 +6133,17 @@ msgid "Confirm action"
 msgstr ""
 
 msgid "Confirm"
+msgstr ""
+
+#. The question of commerce-send-client.ts before it sends a request again that
+#. got no answer some minutes ago (issue #699).
+msgid "Send it again as a new request?"
+msgstr ""
+
+msgid "An earlier, identical request got no answer, so it may already have been carried out. Check that first. If you continue, this one is sent as a new request."
+msgstr ""
+
+msgid "Send as new"
 msgstr ""
 
 #. Per-screen confirm-dialog copy for the ten `window.confirm()` call sites
@@ -9220,6 +9240,9 @@ msgstr ""
 msgid "Could not issue the card. Please try again."
 msgstr ""
 
+msgid "The card {code} was issued, but the answer with its code was lost and the code cannot be shown again. Reload the page, disable that card, then issue a new one."
+msgstr ""
+
 msgid "Could not run the check. Please try again."
 msgstr ""
 
@@ -10689,6 +10712,9 @@ msgstr ""
 msgid "Return recorded"
 msgstr ""
 
+msgid "Returns, refunds and exchanges"
+msgstr ""
+
 msgid "Returns and refunds"
 msgstr ""
 
@@ -10717,6 +10743,9 @@ msgid "Size or fit"
 msgstr ""
 
 msgid "Start a return"
+msgstr ""
+
+msgid "The return is recorded and store credit was issued, but the answer with its code was lost and the code cannot be shown again. Disable that credit under Gift cards and store credit, then issue a new one."
 msgstr ""
 
 msgid "Store credit cannot be issued for this refund (feature, program or customer)."
@@ -12913,6 +12942,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Continue"
+msgstr ""
+
+msgid "Customer push notifications (browser, opt-in)"
 msgstr ""
 
 # booking-adapter #378

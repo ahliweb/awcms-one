@@ -7,23 +7,14 @@
  * `global-setup.ts` is now a thin Playwright adapter over this function — see
  * its own docblock for why this app needs no `webServer` option at all.
  */
+import { startServer } from "../server-lifecycle";
+import { STUB_READY_LINE } from "../stub-lifecycle";
 import { PREVIEW_PORT, STUB_PORT } from "./ports";
 
 const STOREFRONT_ROOT = new URL("../../", import.meta.url).pathname;
 
-async function waitForHttp(url: string, deadlineMs: number, description: string): Promise<void> {
-  const deadline = Date.now() + deadlineMs;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.status < 500) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error(`${description} did not answer ${url} within ${deadlineMs}ms.`);
-}
+/** What `server/penyaji.mjs` prints once it has its port. */
+const PREVIEW_READY_LINE = /storefront served by Bun at /;
 
 export type BuiltSite = {
   previewOrigin: string;
@@ -45,8 +36,9 @@ export async function buildAndServe(profile: string, options: BuildAndServeOptio
   const previewOrigin = `http://localhost:${previewPort}`;
   const stubOrigin = `http://localhost:${stubPort}`;
 
-  const stub = Bun.spawn(["bun", "scripts/stub-awcms.mjs"], {
-    cwd: STOREFRONT_ROOT,
+  const stub = await startServer({
+    name: "stub-awcms",
+    command: ["bun", "scripts/stub-awcms.mjs"],
     env: {
       ...process.env,
       STUB_PORT: String(stubPort),
@@ -56,11 +48,9 @@ export async function buildAndServe(profile: string, options: BuildAndServeOptio
       // implement.
       STUB_ALLOWED_ORIGIN: previewOrigin
     },
-    stdout: "ignore",
-    stderr: "inherit"
+    readyLine: STUB_READY_LINE,
+    showErrors: true
   });
-
-  await waitForHttp(`${stubOrigin}/api/v1/commerce/products`, 5_000, "stub-awcms");
 
   const buildEnv = {
     ...process.env,
@@ -92,7 +82,7 @@ export async function buildAndServe(profile: string, options: BuildAndServeOptio
   });
 
   if (build.exitCode !== 0) {
-    stub.kill();
+    await stub.stop();
     throw new Error(
       `astro build exited ${build.exitCode}\n--- stdout ---\n${build.stdout.toString()}\n--- stderr ---\n${build.stderr.toString()}`
     );
@@ -100,7 +90,7 @@ export async function buildAndServe(profile: string, options: BuildAndServeOptio
 
   const buildId = Bun.spawnSync(["bun", "scripts/write-build-id.mjs"], { cwd: STOREFRONT_ROOT, env: buildEnv });
   if (buildId.exitCode !== 0) {
-    stub.kill();
+    await stub.stop();
     throw new Error("scripts/write-build-id.mjs failed.");
   }
 
@@ -109,31 +99,25 @@ export async function buildAndServe(profile: string, options: BuildAndServeOptio
     { cwd: STOREFRONT_ROOT, env: buildEnv }
   );
   if (bundlePenyaji.exitCode !== 0) {
-    stub.kill();
+    await stub.stop();
     throw new Error("Bundling server/penyaji.mjs failed.");
   }
 
-  const preview = Bun.spawn(["bun", "dist/server/penyaji.mjs"], {
-    cwd: STOREFRONT_ROOT,
+  const preview = await startServer({
+    name: "preview server",
+    command: ["bun", "dist/server/penyaji.mjs"],
     env: { ...process.env, PORT: String(previewPort), HOST: "127.0.0.1" },
-    stdout: "ignore",
-    stderr: "inherit"
-  });
-
-  try {
-    await waitForHttp(`${previewOrigin}/healthz`, 5_000, "preview server");
-  } catch (error) {
-    stub.kill();
-    preview.kill();
+    readyLine: PREVIEW_READY_LINE,
+    showErrors: true
+  }).catch(async (error) => {
+    await stub.stop();
     throw error;
-  }
+  });
 
   return {
     previewOrigin,
     stop: async () => {
-      preview.kill();
-      stub.kill();
-      await Promise.all([preview.exited, stub.exited]);
+      await Promise.all([preview.stop(), stub.stop()]);
     }
   };
 }

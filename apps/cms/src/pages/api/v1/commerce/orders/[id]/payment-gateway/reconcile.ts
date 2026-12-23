@@ -64,6 +64,9 @@ export const POST = defineTenantRoute<Prepared>({
 
     const requestHash = computeRequestHash({ orderId, action: "reconcile" });
 
+    // Looked up, not claimed: the provider is asked while this transaction is
+    // open, and a second check settles nothing twice
+    // (`tests/commerce-idempotency-claim.test.ts`).
     const existing = await findIdempotencyRecord(
       tx,
       tenantId,

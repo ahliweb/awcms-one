@@ -220,7 +220,7 @@ const showActions = canUpdate || canDelete;
                       class="flash-sale-name-input"
                       type="text"
                       value={sale.name}
-                      aria-label={`Name for ${sale.slug}`}
+                      aria-label={`${t("Name")}: ${sale.slug}`}
                       data-flash-sale-name={sale.id}
                     />
                   ) : (
@@ -236,7 +236,7 @@ const showActions = canUpdate || canDelete;
                       class="flash-sale-slug-input"
                       type="text"
                       value={sale.slug}
-                      aria-label={`Slug for ${sale.name}`}
+                      aria-label={`${t("Slug")}: ${sale.name}`}
                       data-flash-sale-slug={sale.id}
                     />
                   ) : (
@@ -252,6 +252,7 @@ const showActions = canUpdate || canDelete;
                       class="flash-sale-starts-input"
                       type="datetime-local"
                       value={sale.startsAt.slice(0, 16)}
+                      aria-label={`${t("Starts at")}: ${sale.name}`}
                       data-flash-sale-starts={sale.id}
                     />
                   ) : (
@@ -267,6 +268,7 @@ const showActions = canUpdate || canDelete;
                       class="flash-sale-ends-input"
                       type="datetime-local"
                       value={sale.endsAt.slice(0, 16)}
+                      aria-label={`${t("Ends at")}: ${sale.name}`}
                       data-flash-sale-ends={sale.id}
                     />
                   ) : (
@@ -280,6 +282,7 @@ const showActions = canUpdate || canDelete;
                   {canUpdate ? (
                     <select
                       class="flash-sale-status-input"
+                      aria-label={`${t("Status")}: ${sale.name}`}
                       data-flash-sale-status={sale.id}
                     >
                       <option value="draft" selected={sale.status === "draft"}>

@@ -142,9 +142,11 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 # — 'webhooks get lost'). A session past expires_at gets one last fetchStatus
 # before it is expired (Issue #567, ADR-0059 D2): a terminal provider fact is
 # applied, a provider that confirms no payment expires the session and the
-# order, and a probe that cannot be completed expires the session but leaves
-# the order pending_payment — unknown is not expired. Idempotent — a session
-# already moved out of pending is simply absent from the next scan.
+# order, and a probe without an answer expires the session but leaves the
+# order as it is — unknown is not expired. A probe that the open circuit
+# breaker held back changes nothing, and the next run asks (Issue #683).
+# Idempotent — a session already moved out of pending is simply absent from
+# the next scan.
 */2 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-payments-reconcile.lock $AWCMS_RUN_JOB commerce:payments:reconcile >> $AWCMS_JOB_LOG/commerce-payments-reconcile.log 2>&1
 
 # commerce — Deletes every expired awcms_commerce_shipping_rates row across
@@ -410,6 +412,11 @@ AWCMS_LOCK=/opt/awcms-jobs/locks
 #   adding a new first key to PUSH_AUTH_SECRET_ENCRYPTION_KEYS, until no active
 #   device carries a ciphertext under the old key id, and only then is the old
 #   key removed. A timer would re-scan an unchanged table forever.
+
+# commerce:entitlements:backfill
+#   A repair after an upgrade (Issue #683): the paid-order consumer adds these
+#   rows itself from sql/1075 on. A timer would hide the next defect of that
+#   consumer.
 
 # config:validate
 #   A deploy gate, not a background task: it runs as the first stage of a

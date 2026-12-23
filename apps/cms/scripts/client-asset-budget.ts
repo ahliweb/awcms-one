@@ -2264,8 +2264,21 @@ export const READER_BUDGET_BYTES = 39_000;
  * figures (the shared `AdminLayout` CSS bundle and the compiled catalogue are
  * not additive across lineages). A measurement of the merged build, rounded up
  * to the next 100 B plus a 100 B margin for the local/CI build difference.
+ *
+ * **Issue #678 then raises it to 574,900 B**, MEASURED 574,749 B (574,365 B at the
+ * `c8beaf22` sync, so +384 B): style rules for the feature switches of
+ * `/admin/commerce-settings` (a row that keeps a switch and its label together,
+ * a knob that moves and stays visible in high-contrast modes) and save bar
+ * buttons that wrap on a narrow phone. Rounded up to the next 100 B plus a 100 B
+ * margin for the local/CI build difference.
+ *
+ * **Issue #699 then raises it to 575,400 B**, MEASURED 575,267 B (+518 B). One
+ * sender with one key per request replaced the key handling of 19 screens and
+ * client modules; the growth is the question before a late press and the
+ * confirm dialog on the three screens that had none. Rounded up to the next
+ * 100 B plus a 100 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 574_500;
+export const APP_BUDGET_BYTES = 575_400;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.

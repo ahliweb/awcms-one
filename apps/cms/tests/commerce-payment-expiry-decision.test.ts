@@ -2,7 +2,7 @@
  * Issue #567 — what one last look at the provider decides for a gateway
  * session past its own `expires_at`. Pure: no database, no provider.
  *
- * The integration half is "K1", "R3", "R4" and "R5" of
+ * The integration half is "K1", "R3" to "R7" and "H4" of
  * `tests/integration/commerce-payment-unknown-outcomes.integration.test.ts`.
  * What is checked here is the decision table itself, so a future edit has to
  * say which outcome it means to change — in particular that an unanswered
@@ -92,9 +92,14 @@ describe("the last look before a gateway session is expired (Issue #567)", () =>
     expect(decideExpiry({ kind: "unreachable" }).kind).not.toBe("apply");
   });
 
+  test("a question that was never sent retires nothing: not the order, and not the session either (Issue #683)", () => {
+    expect(decideExpiry({ kind: "not_sent" })).toEqual({ kind: "defer" });
+  });
+
   test("the decision is a total function of the probe, with no hidden state", () => {
     const probes: ExpiryProbe[] = [
       { kind: "unreachable" },
+      { kind: "not_sent" },
       ...EVERY_STATUS.map((status): ExpiryProbe => ({
         kind: "answered",
         status

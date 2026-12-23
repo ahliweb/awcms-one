@@ -99,14 +99,14 @@ describe.each(Object.entries(SCREENS))("%s", (path, screen) => {
   });
 });
 
-test("the link screen unlinks through the confirm dialog helper, with an idempotency key", () => {
+test("the link screen unlinks through the confirm dialog helper, with the keyed sender", () => {
   const source = readFileSync(
     SCREENS["/admin/commerce-booking-links"].file,
     "utf8"
   );
   expect(source).toContain("CommerceConfirmDialog");
   expect(source).toContain("confirmFromTrigger");
-  expect(source).toContain("Idempotency-Key");
+  expect(source).toContain("commerceSend(");
   expect(source).toContain('"PATCH"');
 });
 
@@ -176,7 +176,7 @@ test("the policy screen drafts, approves and retires through the confirm and ste
   expect(source).toContain("CommerceStepUpDialog");
   expect(source).toContain("sendWithStepUp");
   expect(source).toContain("buildPolicyDraftBody");
-  expect(source).toContain("Idempotency-Key");
+  expect(source).toContain("commerceSend(");
 });
 
 // Issue #381 (UX 11.5): the booking panel on the order detail.
@@ -214,8 +214,8 @@ describe("the booking panel of the order detail", () => {
     expect(panel).not.toMatch(/<h1[\s>]/);
   });
 
-  test("a cancel is sent with an Idempotency-Key and the override re-sends the same key after step-up", () => {
-    expect(panel).toContain("Idempotency-Key");
+  test("a cancel goes through the keyed sender and the override sends the same request again after step-up", () => {
+    expect(panel).toContain("commerceSend(");
     expect(panel).toContain("sendWithStepUp");
   });
 
@@ -255,10 +255,10 @@ describe("the reschedule and no-show controls of the booking panel", () => {
     expect(panel).not.toMatch(/<h1[\s>]/);
   });
 
-  test("a reschedule and a no-show are sent with an Idempotency-Key", () => {
+  test("a reschedule and a no-show go through the keyed sender", () => {
     expect(panel).toContain("/reschedule`");
     expect(panel).toContain("/no-show`");
-    expect(panel).toContain("Idempotency-Key");
+    expect(panel).toContain("commerceSend(");
   });
 
   test("the browser sends dates and a reason code, never a price, a refund or a retained amount", () => {

@@ -36,7 +36,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../_shared/idempotency";
@@ -60,6 +59,7 @@ import type {
   RegisterMovementType,
   RegisterSessionStatus
 } from "../domain/register";
+import { claimIdempotencyKey } from "./idempotency-claim";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -436,7 +436,7 @@ export async function openRegisterSession(
     registerId: input.registerId,
     openingFloat: input.openingFloat
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     OPEN_SCOPE,
@@ -662,7 +662,7 @@ export async function recordRegisterMovement(
     reference: input.reference,
     note: input.note
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     MOVEMENT_SCOPE,
@@ -766,7 +766,7 @@ export async function handOverRegisterSession(
     toTenantUserId: input.toTenantUserId,
     note: input.note
   });
-  const existing = await findIdempotencyRecord(
+  const existing = await claimIdempotencyKey(
     tx,
     tenantId,
     HANDOVER_SCOPE,

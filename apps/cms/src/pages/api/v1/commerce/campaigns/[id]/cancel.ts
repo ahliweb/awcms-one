@@ -5,13 +5,13 @@ import {
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import {
   computeRequestHash,
-  findIdempotencyRecord,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
 import { cancelCampaign } from "../../../../../../modules/commerce/application/campaign-directory";
 import { COMMERCE_CAMPAIGNS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
+import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 
 const IDEMPOTENCY_SCOPE = "commerce_campaign_cancel";
 
@@ -56,7 +56,7 @@ export const POST = defineTenantRoute<Prepared>({
 
     const requestHash = computeRequestHash({ campaignId, action: "cancel" });
 
-    const existing = await findIdempotencyRecord(
+    const existing = await claimIdempotencyKey(
       tx,
       tenantId,
       IDEMPOTENCY_SCOPE,
