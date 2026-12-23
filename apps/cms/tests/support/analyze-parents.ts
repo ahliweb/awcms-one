@@ -6,7 +6,7 @@
  * next visit. For a foreign key on `(tenant_id, id)` it may then prefer a
  * smaller index that starts with `tenant_id` to the unique one, and read every
  * row of the tenant for each child: 54 s instead of 2 s for 30,000 children of
- * 90,000 rows, and more than two minutes for 50,000 children of 100,000.
+ * 90,000 rows. With 50,000 children of 100,000 rows it was stopped after 60 s.
  *
  * `ANALYZE` cannot run beside such a visit, so what it records is final.
  */
