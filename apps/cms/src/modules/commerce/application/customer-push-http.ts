@@ -68,7 +68,8 @@ import {
 } from "../domain/customer-push";
 import {
   checkCustomerPushEndpoint,
-  resolvePushHostPolicy
+  resolvePushHostPolicy,
+  withCustomerPushHosts
 } from "../domain/customer-push-endpoint";
 import { classifyUserAgent } from "../domain/customer-push-user-agent";
 import { requireCommerceFeatureForPublicRoute } from "./commerce-feature-gate";
@@ -450,29 +451,37 @@ export async function handleCustomerPushSubscribe(
         return { kind: "invalid", status: 400, errors: shape.errors };
       }
 
+      // The push-service host allowlist (T9), before any write and before
+      // upstream's validator: that one also refuses an unknown host, but as a
+      // VALIDATION_ERROR, while this contract promises ENDPOINT_NOT_ALLOWED. An
+      // endpoint that is not an https URL is left to the validator.
+      const env = process.env;
+      if (
+        URL.parse(shape.value.endpoint)?.protocol === "https:" &&
+        !checkCustomerPushEndpoint(
+          shape.value.endpoint,
+          resolvePushHostPolicy(env)
+        ).ok
+      ) {
+        return { kind: "endpoint_not_allowed" };
+      }
+
       // Semantics: upstream's validator (https, no literal private address, key
       // sizes) with the transport fixed SERVER-side, then the consent.
-      const subscription = validateSubscriptionInput({
-        transport: "web_push",
-        endpoint: shape.value.endpoint,
-        keys: shape.value.keys
-      });
+      const subscription = validateSubscriptionInput(
+        {
+          transport: "web_push",
+          endpoint: shape.value.endpoint,
+          keys: shape.value.keys
+        },
+        withCustomerPushHosts(env)
+      );
       if (!subscription.valid) {
         return { kind: "invalid", status: 422, errors: subscription.errors };
       }
       const consent = validateRegisterConsent(shape.value.consent);
       if (!consent.ok) {
         return { kind: "invalid", status: 422, errors: consent.errors };
-      }
-
-      // The push-service host allowlist (T9): refused BEFORE any write.
-      if (
-        !checkCustomerPushEndpoint(
-          subscription.value.endpoint,
-          resolvePushHostPolicy()
-        ).ok
-      ) {
-        return { kind: "endpoint_not_allowed" };
       }
 
       const registered = await registerCustomerPushDevice(tx, {

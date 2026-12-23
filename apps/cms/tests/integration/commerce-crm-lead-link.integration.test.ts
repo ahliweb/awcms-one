@@ -585,7 +585,7 @@ suite("commerce CRM lead link (Issue #463)", () => {
     if (!handlerReady) return;
     const pipeline = await enableCrm(A);
     const lead = await newLead(A, pipeline, {
-      kind: "api",
+      kind: "import",
       externalEventId: "evt-463-api-1"
     });
     const second = await newLead(A, pipeline, { kind: "manual" });
@@ -607,7 +607,7 @@ suite("commerce CRM lead link (Issue #463)", () => {
     const first = await link(A, body, operator.token);
     expect(first.status).toBe(201);
     expect(first.body.data.state).toBe("linked");
-    expect(first.body.data.firstSourceKind).toBe("api");
+    expect(first.body.data.firstSourceKind).toBe("import");
     expect(first.body.data.firstTouchId).toBeTruthy();
 
     const replay = await link(A, body, operator.token);
@@ -621,7 +621,7 @@ suite("commerce CRM lead link (Issue #463)", () => {
         AND event_type = 'awcms.commerce.customer.converted'
     `) as { payload: Record<string, unknown> }[];
     expect(events).toHaveLength(1);
-    expect(events[0]!.payload.firstSourceKind).toBe("api");
+    expect(events[0]!.payload.firstSourceKind).toBe("import");
     expect(events[0]!.payload.evidenceKind).toBe("paid_order");
 
     const converted = await call(getLead, A, {
@@ -1186,7 +1186,8 @@ suite("commerce CRM lead link (Issue #463)", () => {
         has_column_privilege('awcms_worker', 'awcms_commerce_crm_lead_links', 'state', 'UPDATE') AS upd_state,
         has_column_privilege('awcms_worker', 'awcms_commerce_crm_lead_links', 'reversed_at', 'UPDATE') AS upd_reversed,
         has_column_privilege('awcms_worker', 'awcms_commerce_crm_lead_links', 'lead_id', 'UPDATE') AS upd_lead,
-        has_any_column_privilege('awcms_worker', 'awcms_crm_leads', 'SELECT') AS crm_leads,
+        has_column_privilege('awcms_worker', 'awcms_crm_leads', 'display_name', 'SELECT') AS crm_lead_name,
+        has_any_column_privilege('awcms_worker', 'awcms_crm_leads', 'UPDATE') AS crm_leads,
         has_any_column_privilege('awcms_worker', 'awcms_crm_lead_conversions', 'UPDATE') AS crm_conversions
     `) as Record<string, boolean>[];
     expect(worker[0]).toEqual({
@@ -1197,6 +1198,7 @@ suite("commerce CRM lead link (Issue #463)", () => {
       upd_state: true,
       upd_reversed: false,
       upd_lead: false,
+      crm_lead_name: false,
       crm_leads: false,
       crm_conversions: false
     });

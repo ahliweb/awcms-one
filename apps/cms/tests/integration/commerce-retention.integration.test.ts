@@ -667,7 +667,7 @@ suite("commerce customer-retention projection (Issue #364)", () => {
 
     const tables = (await getAdminSql()`
       SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name LIKE '%retention%'
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name LIKE 'awcms_commerce_%retention%'
       ORDER BY table_name
     `) as { table_name: string }[];
     expect(tables.map((row) => row.table_name)).toEqual([
