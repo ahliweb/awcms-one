@@ -109,14 +109,19 @@ export function parseExtraPushHosts(raw: string | undefined): ExtraPushHosts {
 
 export type PushHostPolicy = readonly PushHostRule[];
 
+/**
+ * The operator's setting. The name stands here literally, not through
+ * `CUSTOMER_PUSH_EXTRA_HOSTS_ENV`: the generator of the settings a scheduled job
+ * receives (`jobs:env-allowlist:generate`) sees literal names only.
+ */
+const operatorPushHosts = (env: NodeJS.ProcessEnv): ExtraPushHosts =>
+  parseExtraPushHosts(env.COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS);
+
 /** The effective policy: the vendor defaults plus the operator's extra rules. */
 export function resolvePushHostPolicy(
   env: NodeJS.ProcessEnv = process.env
 ): PushHostPolicy {
-  return [
-    ...DEFAULT_PUSH_SERVICE_HOST_RULES,
-    ...parseExtraPushHosts(env[CUSTOMER_PUSH_EXTRA_HOSTS_ENV]).rules
-  ];
+  return [...DEFAULT_PUSH_SERVICE_HOST_RULES, ...operatorPushHosts(env).rules];
 }
 
 /**
@@ -130,9 +135,9 @@ export function resolvePushHostPolicy(
 export function withCustomerPushHosts(
   env: NodeJS.ProcessEnv
 ): NodeJS.ProcessEnv {
-  const hosts = parseExtraPushHosts(
-    env[CUSTOMER_PUSH_EXTRA_HOSTS_ENV]
-  ).rules.map((rule) => (rule.kind === "exact" ? rule.host : rule.suffix));
+  const hosts = operatorPushHosts(env).rules.map((rule) =>
+    rule.kind === "exact" ? rule.host : rule.suffix
+  );
   if (hosts.length === 0) return env;
 
   return {
