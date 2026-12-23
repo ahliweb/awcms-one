@@ -2,9 +2,9 @@
 
 # ADR-0068 — Private files of `commerce` live in the private media bucket and are refused until they are moved there
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 23 December 2026
-- **Decision maker:** ahliweb. Not decided yet: the choice is put to the owner through the standard choice dialog. Until then the change is not merged.
+- **Decision maker:** ahliweb, the owner. Chosen on 23 December 2026 in the standard choice dialog: "Bucket privat terpisah (Disarankan)" (a separate private bucket, recommended). Recorded on issue [#647](https://github.com/ahliweb/awcms-one/issues/647).
 - **Related:** issue [#268](https://github.com/ahliweb/awcms-one/issues/268), which introduced private files here; `awcms` ADR-0186, which adopted them upstream; [ADR-0031](0031-expenses-are-commerce-local-register-linked-petty-cash.md) D7 (expense receipts).
 
 ## Context
@@ -48,7 +48,7 @@ The jobs' role `awcms_worker` may not change the bucket of a record (`sql/870`),
 
 ## Options considered
 
-- **Private bucket, old files refused until they are moved** (proposed). Once the command has run, no private file can be read at a public address. Between the upgrade and that run, receipts and paid downloads are unavailable.
+- **Private bucket, old files refused until they are moved** (chosen). Once the command has run, no private file can be read at a public address. Between the upgrade and that run, receipts and paid downloads are unavailable.
 - **Private bucket, old files still served from the public one.** No interruption. The public address of an old file keeps working until somebody moves it, and nothing presses for that. A second path that signs with the public key pair stays in the code.
 - **Keep one bucket.** Nothing to do for an operator. Every private file stays readable at the public address, and the 14 files that this repository changed or added in two upstream modules have to be merged by hand at every sync.
 
