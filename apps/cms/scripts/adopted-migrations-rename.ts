@@ -185,7 +185,8 @@ async function main(): Promise<void> {
       );
     } else console.log(`${COMMAND}: ${renames.length} renamed`);
   } catch (error) {
-    // tx-swallow-ok: this is the process boundary; begin() has already rolled back.
+    // tx-swallow-ok: `sql` is a pooled client here, not a transaction; `begin()`
+    // has already rolled back.
     const message = error instanceof Error ? error.message : String(error);
     const safe = databaseUrl
       ? message.replaceAll(databaseUrl, "[redacted DATABASE_URL]")

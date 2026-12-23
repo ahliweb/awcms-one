@@ -239,6 +239,10 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
     "Runs in the browser, not in a server process; one copy per page view by nature.",
     "Berjalan di peramban, bukan di proses server; satu salinan per tampilan halaman menurut sifatnya."
   ),
+  "src/lib/ui/commerce-send-client.ts#unfinished": pure(
+    "Runs in the browser, not in a server process; one copy per page view by nature.",
+    "Berjalan di peramban, bukan di proses server; satu salinan per tampilan halaman menurut sifatnya."
+  ),
   "src/lib/ui/confirm-dialog-client.ts#cachedConfirmer": pure(
     "Runs in the browser, not in a server process; one copy per page view by nature.",
     "Berjalan di peramban, bukan di proses server; satu salinan per tampilan halaman menurut sifatnya."
