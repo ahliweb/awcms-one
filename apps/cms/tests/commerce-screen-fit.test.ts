@@ -69,9 +69,11 @@ describe("store admin screens", () => {
 
   // A raw one is in UTC, so an order of the evening reads as one of the
   // afternoon. Left out: an attribute value (`={...}`), which is for a script,
-  // and `closedAt ? ... : ...`, which only asks whether there is one.
+  // and `closedAt ? ... : ...` or `closedAt === null`, which only ask whether
+  // there is one.
   test.each(SCREENS)("%s shows no raw timestamp", (file) => {
-    const raw = /(?<!=)\{[\w.?]+(?:At|asOf|\.at)\b(?!\s*\?[^?])[^}]*\}/g;
+    const raw =
+      /(?<!=)\{[\w.?]+(?:At|asOf|\.at)\b(?!\s*(?:\?[^?]|[!=]==))[^}]*\}/g;
     expect(readFileSync(file, "utf8").match(raw) ?? []).toEqual([]);
   });
 
