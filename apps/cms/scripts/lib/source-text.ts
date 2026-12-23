@@ -51,7 +51,19 @@
  * oracle, including the case above.
  */
 
+const stripped = new Map<string, string>();
+
+/** Remembered per text: tracing every job asks for the same files hundreds of times. */
 export function stripComments(source: string): string {
+  let text = stripped.get(source);
+  if (text === undefined) {
+    text = blankComments(source);
+    stripped.set(source, text);
+  }
+  return text;
+}
+
+function blankComments(source: string): string {
   const out = source.split("");
   let index = 0;
 

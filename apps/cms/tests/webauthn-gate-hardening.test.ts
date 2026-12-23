@@ -106,15 +106,26 @@ const MAX_JSON_MS = 25;
  * values.
  */
 const REPEATS = 3;
+
+/**
+ * Processor time of this process in ms. The clock on the wall also counts the
+ * wait for a processor, which on a busy machine is longer than the work
+ * (ahliweb/awcms#2277).
+ */
+function cpuMs(): number {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+}
+
 function sample(n: number, body: () => void): { max: number; p99: number } {
   for (let i = 0; i < 20; i++) body(); // JIT warm-up, not measured
   const times: number[] = [];
   for (let i = 0; i < n; i++) {
     let best = Infinity;
     for (let r = 0; r < REPEATS; r++) {
-      const start = Bun.nanoseconds();
+      const start = cpuMs();
       body();
-      best = Math.min(best, (Bun.nanoseconds() - start) / 1e6);
+      best = Math.min(best, cpuMs() - start);
     }
     times.push(best);
   }
