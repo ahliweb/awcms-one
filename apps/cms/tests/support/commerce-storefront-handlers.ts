@@ -17,7 +17,7 @@ const ROUTES = path.resolve(
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 export const STOREFRONT_URL = "https://cms.example/api/v1/commerce/storefront";
-export const KEY = "0123456789abcdef0123456789abcdef";
+export const KEY = "attempt-0123456789abcdef";
 export const PHONE = "081200000000";
 const ID = "00000000-0000-4000-8000-000000000001";
 

@@ -4,9 +4,9 @@
  * may read them (issue #695, ADR-0007): without the header the browser reports a
  * failed connection, and the shopper does not learn how long to wait.
  *
- * Calls every handler under `storefront/`. There is no database here: a handler
- * that gets as far as the shop throws, so whatever it returns was said before.
- * What a page may read after that is in
+ * Calls every handler under `storefront/`. In place of the database stands a
+ * client that throws: a handler that gets as far as the shop throws, so whatever
+ * it returns was said before. What a page may read after that is in
  * `integration/commerce-storefront-readable-refusals.integration.test.ts`.
  */
 import {
@@ -15,10 +15,12 @@ import {
   beforeEach,
   describe,
   expect,
+  mock,
   spyOn,
   test
 } from "bun:test";
 
+import * as realDatabaseClient from "../src/lib/database/client";
 import { resetRateLimitForTests } from "../src/lib/security/rate-limit";
 import { earlyRefusalHeaders } from "../src/modules/commerce/application/public-commerce-tenant";
 import {
@@ -56,6 +58,14 @@ const UNASKED: StorefrontCall = {
   authorization: null
 };
 
+/**
+ * The whole suite is one process, and it keeps the first client that any file
+ * opens. Without a replacement this file would meet that one, or none, depending
+ * on the order of the files. Copied before the mock changes the module in place.
+ */
+const DATABASE_CLIENT = { ...realDatabaseClient };
+class ShopLookup extends Error {}
+
 let handlers: StorefrontHandler[] = [];
 const handler = (name: string): StorefrontHandler => {
   const found = handlers.find((candidate) => candidate.name === name);
@@ -71,9 +81,7 @@ async function call(
   try {
     return await callStorefront(which, { origin: SHOP, ...options });
   } catch (error) {
-    if (String(error).includes("is required to connect to the database")) {
-      return null;
-    }
+    if (error instanceof ShopLookup) return null;
     throw error;
   }
 }
@@ -115,9 +123,16 @@ const silenced = (["log", "warn", "error"] as const).map((level) =>
 describe("an answer given before the shop is known", () => {
   beforeAll(async () => {
     for (const spy of silenced) spy.mockImplementation(() => {});
+    mock.module("../src/lib/database/client", () => ({
+      ...DATABASE_CLIENT,
+      getDatabaseClient: () => {
+        throw new ShopLookup();
+      }
+    }));
     handlers = await loadStorefrontHandlers();
   });
   afterAll(() => {
+    mock.module("../src/lib/database/client", () => DATABASE_CLIENT);
     for (const spy of silenced) spy.mockRestore();
     resetRateLimitForTests();
   });
