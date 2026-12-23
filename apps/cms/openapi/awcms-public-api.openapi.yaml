@@ -26058,7 +26058,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: ORDER_NOT_CANCELLABLE, IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request), or INVENTORY_UNAVAILABLE (ADR-0038) when the inventory ledger refuses the restock; nothing changed.
+          description: ORDER_NOT_CANCELLABLE, BOOKING_ORDER_USE_ADAPTER (a reservation that holds money is canceled through its reservation), IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request), or INVENTORY_UNAVAILABLE (ADR-0038) when the inventory ledger refuses the restock; nothing changed.
           content:
             application/json:
               schema:

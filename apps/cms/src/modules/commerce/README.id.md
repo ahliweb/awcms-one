@@ -300,7 +300,10 @@ tak pernah header pemanggil, 404 netral untuk tenant yang tak bisa
 di-resolve atau modul yang nonaktif, `Vary: Origin`, origin digemakan
 kembali apa adanya dan tak pernah `*`, tanpa kredensial. Setiap POST
 di-rate-limit per IP dan membaca body-nya lewat `readJsonBody`, tak pernah
-`request.json()` mentah.
+`request.json()` mentah. Jawaban yang disusun rute di dalam `catch` di sekitar
+`withPublicCommerceTenant` lewat `withPublicCommerceCors`: handler melempar
+galat, jadi `corsHeaders` tidak pernah dikembalikan, dan tanpanya peramban
+menahan penolakan itu dari halaman.
 
 - **`POST /storefront/cart/quote`** menghitung ulang harga cart dari state
   produk/varian/flash-sale/voucher sisi tenant — tak pernah mempercayai

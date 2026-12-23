@@ -277,7 +277,10 @@ public reads are (`application/public-commerce-tenant.ts` mirrors
 header, a neutral 404 for an unresolvable tenant or a disabled module, `Vary:
 Origin`, the origin echoed back verbatim and never `*`, no credentials. Every
 POST is rate-limited per IP and reads its body through `readJsonBody`, never
-raw `request.json()`.
+raw `request.json()`. An answer that a route builds in the `catch` around
+`withPublicCommerceTenant` goes through `withPublicCommerceCors`: the handler
+threw, so `corsHeaders` was never returned, and without them the browser
+withholds the refusal from the page.
 
 - **`POST /storefront/cart/quote`** re-prices a cart from tenant-side product/
   variant/flash-sale/voucher state — never trusts a client-supplied price —
