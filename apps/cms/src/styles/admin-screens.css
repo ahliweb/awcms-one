@@ -819,22 +819,39 @@ a.admin-segmented-option {
   padding: var(--sp-4);
 }
 
-/* ---- /admin/commerce-reports — CSS-only "Per product"/"Per category" tab
-   switch (a `sr-only` radio pair + `.admin-segmented-option` labels; no JS,
-   same pattern `AdminLayout.astro`'s own sidebar drawer uses). */
-#sales-tab-product:checked + label,
-#sales-tab-category:checked + label {
+/* ---- /admin/commerce-reports — "Per product" / "Per category" without a
+   script: a hidden radio button in each label. */
+label.admin-segmented-option {
+  position: relative;
+}
+
+/* On the line of its words, where a screen reader's touch finds both. */
+label.admin-segmented-option input {
+  top: 50%;
+  left: 0;
+}
+
+label.admin-segmented-option:has(:checked) {
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-xs);
 }
 
-#sales-tab-category:checked ~ #sales-by-product {
+label.admin-segmented-option:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.admin-segmented:has(#sales-tab-category:checked) ~ #sales-by-product,
+.admin-segmented:has(#sales-tab-product:checked) ~ #sales-by-category {
   display: none;
 }
 
-#sales-tab-product:checked ~ #sales-by-category {
-  display: none;
+/* A fieldset does not get narrower than its content unless it is told to: one
+   long product name in a list pushed /admin/commerce-documents past a phone's
+   edge. */
+.admin-main fieldset {
+  min-width: 0;
 }
 
 /* ---- Marketing tab strip (flash-sales / vouchers / sliders / popup /
