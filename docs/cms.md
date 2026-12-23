@@ -311,8 +311,8 @@ When a payment is refunded in the provider's own dashboard, the provider tells t
 
 - **What opens a mark.** A report of more returned money than this system itself returned along that payment. A refund that was ordered here opens none, and the same refund reported again opens no second one. Another partial refund opens another mark.
 - **What to do with it.**
-  1. Make sure that the refund is real. "Reported through" names the source. The result of a status check is the provider's own answer. A notice is a claim: look the payment up in the provider's dashboard by its reference. If the provider knows nothing of the refund, somebody else knows the notification address: create a new webhook endpoint, enter its address at the provider and revoke the old one (steps 1 to 3 and 5 of the runbook above).
-  2. Compare the amount the provider reports with the amount recorded here. Both are on the mark.
+  1. Make sure that the refund is real. "Reported through" names the source. The result of a status check is the provider's own answer. A notice is a claim: look the payment up in the provider's dashboard by its reference. If the provider knows nothing of the refund, somebody else knows the notification address: create a new webhook endpoint, enter its address at the provider and revoke the old one (steps 1 to 3 and 5 of the runbook above). "View gateway status" keeps showing "refunded" after a false notice, and nothing depends on it.
+  2. Compare the amount the provider reports with the amount recorded here. Both are on the mark. A chargeback shows only the first, because no refund covers it.
   3. If the order is still unpaid here, the notice of the payment itself was lost. Record the payment first, or cancel the order.
   4. Cancel the order if it should not be fulfilled any more.
   5. If the refund belongs in the books, record it: a return whose refund is settled as made outside the system, or a reversal on the payment. Neither calls the provider, so the shopper is not paid twice.
@@ -321,9 +321,11 @@ When a payment is refunded in the provider's own dashboard, the provider tells t
 - **What it does not see.**
   - A notice that never arrived. "Check status" on the order (in the order list, under "View gateway status") asks the provider about the order's newest payment and then opens the mark. For an order that was paid in parts, look the older payment up in the provider's dashboard. No job asks about paid orders on a schedule.
   - A refund that is no larger than what was already reversed here along the same payment, also when that reversal stood for money sent another way.
+  - A report without an amount, once a refund along the same payment is recorded here or a mark for that payment exists.
+  - Further notices while 20 marks of the same sort are open on one payment. So many marks point to false notices: replace the address as in step 1.
 - **Once, after upgrading to the version that brings the mark.** Earlier versions dropped these notices: Midtrans sends them with the status code of the payment notice, and they were taken for a repeat of it. Compare the refund report in the provider's dashboard with the orders, and press "Check status" on each order it names.
 - **API.** `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review` closes a mark (`commerce.orders.update`), `GET /api/v1/commerce/orders?moneyBack=open` lists the orders that have an open one, and the order detail carries `moneyBackNotices`.
-- **Tests.** `apps/cms/tests/commerce-money-back-webhook-key.test.ts` (the event key), `commerce-money-back-notice.test.ts` (when a report is news), and against a real Postgres `apps/cms/tests/integration/commerce-money-back-notices.integration.test.ts` (repeats, late and simultaneous notices, refunds booked here, the status check, nothing else moves, the guards of the table) and `commerce-money-back-routes.integration.test.ts` (from the signed notice to the closed mark, permissions, another tenant).
+- **Tests.** `apps/cms/tests/commerce-money-back-webhook-key.test.ts` (the event key), `commerce-money-back-notice.test.ts` (when a report is news), and against a real Postgres `apps/cms/tests/integration/commerce-money-back-notices.integration.test.ts` (repeats, late and simultaneous notices, refunds booked here, the status check, nothing else moves, the guards of the table) and `commerce-money-back-routes.integration.test.ts` (from the signed notice to the closed mark, permissions, another tenant). In a real browser `apps/cms/tests/e2e/admin-commerce-money-back.e2e.ts` (dashboard, list, order and closing, by keyboard, in both languages, at 360 px).
 
 ### Reconcile job (issue #113)
 

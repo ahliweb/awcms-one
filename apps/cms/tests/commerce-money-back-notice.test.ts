@@ -11,10 +11,12 @@ import { describe, expect, test } from "bun:test";
 import { readMidtransMoneyBack } from "../src/modules/commerce/domain/midtrans-money-back";
 import {
   decideMoneyBackNotice,
+  MONEY_BACK_OPEN_LIMIT,
   parseMoneyBackReview,
   type KnownMoneyBackNotice,
   type MoneyBackDecision,
-  type MoneyBackReport
+  type MoneyBackReport,
+  type MoneyBackReportedVia
 } from "../src/modules/commerce/domain/money-back-notice";
 
 function body(fields: Record<string, unknown>): Record<string, unknown> {
@@ -174,6 +176,13 @@ function known(
   return { id, kind, reportedTotal, reviewed };
 }
 
+const decide = (
+  reported: MoneyBackReport,
+  recordedHere: string,
+  marks: readonly KnownMoneyBackNotice[],
+  via: MoneyBackReportedVia = "webhook"
+) => decideMoneyBackNotice(reported, recordedHere, marks, via);
+
 const OPEN: MoneyBackDecision = { action: "open" };
 const RECORDED_HERE: MoneyBackDecision = {
   action: "none",
@@ -186,60 +195,54 @@ const ALREADY_REPORTED: MoneyBackDecision = {
 
 describe("whether a report is news for the order", () => {
   test("the first report opens a mark, also when it names no amount", () => {
-    expect(
-      decideMoneyBackNotice(report("refund", "30000.00"), "0.00", [])
-    ).toEqual(OPEN);
-    expect(
-      decideMoneyBackNotice(report("partial_refund", null), "0.00", [])
-    ).toEqual(OPEN);
+    expect(decide(report("refund", "30000.00"), "0.00", [])).toEqual(OPEN);
+    expect(decide(report("partial_refund", null), "0.00", [])).toEqual(OPEN);
   });
 
   test("a refund that is recorded here already needs nobody", () => {
-    expect(
-      decideMoneyBackNotice(report("partial_refund", "5000.00"), "5000.00", [])
-    ).toEqual(RECORDED_HERE);
-    expect(
-      decideMoneyBackNotice(report("partial_refund", "5000.00"), "8000.00", [])
-    ).toEqual(RECORDED_HERE);
+    expect(decide(report("partial_refund", "5000.00"), "5000.00", [])).toEqual(
+      RECORDED_HERE
+    );
+    expect(decide(report("partial_refund", "5000.00"), "8000.00", [])).toEqual(
+      RECORDED_HERE
+    );
     // Without an amount the report says no more than "a part went back".
-    expect(
-      decideMoneyBackNotice(report("partial_refund", null), "5000.00", [])
-    ).toEqual(RECORDED_HERE);
+    expect(decide(report("partial_refund", null), "5000.00", [])).toEqual(
+      RECORDED_HERE
+    );
   });
 
   test("a report of more than what is recorded here opens a mark", () => {
-    expect(
-      decideMoneyBackNotice(report("partial_refund", "12000.00"), "5000.00", [])
-    ).toEqual(OPEN);
-    expect(
-      decideMoneyBackNotice(report("refund", "30000.00"), "29999.99", [])
-    ).toEqual(OPEN);
+    expect(decide(report("partial_refund", "12000.00"), "5000.00", [])).toEqual(
+      OPEN
+    );
+    expect(decide(report("refund", "30000.00"), "29999.99", [])).toEqual(OPEN);
   });
 
   test("a chargeback always needs a person: it is money lost on top of any refund", () => {
-    expect(
-      decideMoneyBackNotice(report("chargeback", "30000.00"), "30000.00", [])
-    ).toEqual(OPEN);
-    expect(
-      decideMoneyBackNotice(report("partial_chargeback", null), "5000.00", [])
-    ).toEqual(OPEN);
+    expect(decide(report("chargeback", "30000.00"), "30000.00", [])).toEqual(
+      OPEN
+    );
+    expect(decide(report("partial_chargeback", null), "5000.00", [])).toEqual(
+      OPEN
+    );
   });
 
   test("a repeated report adds no mark and reopens none", () => {
     for (const reviewed of [false, true]) {
       expect(
-        decideMoneyBackNotice(report("partial_refund", "5000.00"), "0.00", [
+        decide(report("partial_refund", "5000.00"), "0.00", [
           known("partial_refund", "5000.00", reviewed)
         ])
       ).toEqual(ALREADY_REPORTED);
       // Late, with an older total.
       expect(
-        decideMoneyBackNotice(report("partial_refund", "5000.00"), "0.00", [
+        decide(report("partial_refund", "5000.00"), "0.00", [
           known("partial_refund", "12000.00", reviewed)
         ])
       ).toEqual(ALREADY_REPORTED);
       expect(
-        decideMoneyBackNotice(report("partial_refund", null), "0.00", [
+        decide(report("partial_refund", null), "0.00", [
           known("partial_refund", "5000.00", reviewed)
         ])
       ).toEqual(ALREADY_REPORTED);
@@ -249,12 +252,12 @@ describe("whether a report is news for the order", () => {
   test("a further refund opens a mark of its own", () => {
     for (const reviewed of [false, true]) {
       expect(
-        decideMoneyBackNotice(report("partial_refund", "12000.00"), "0.00", [
+        decide(report("partial_refund", "12000.00"), "0.00", [
           known("partial_refund", "5000.00", reviewed)
         ])
       ).toEqual(OPEN);
       expect(
-        decideMoneyBackNotice(report("refund", "30000.00"), "0.00", [
+        decide(report("refund", "30000.00"), "0.00", [
           known("partial_refund", "12000.00", reviewed)
         ])
       ).toEqual(OPEN);
@@ -263,12 +266,12 @@ describe("whether a report is news for the order", () => {
 
   test("a chargeback after a refund is not a repeat of the refund, nor the other way round", () => {
     expect(
-      decideMoneyBackNotice(report("chargeback", "30000.00"), "0.00", [
+      decide(report("chargeback", "30000.00"), "0.00", [
         known("refund", "30000.00", true)
       ])
     ).toEqual(OPEN);
     expect(
-      decideMoneyBackNotice(report("refund", "30000.00"), "0.00", [
+      decide(report("refund", "30000.00"), "0.00", [
         known("chargeback", "30000.00", false)
       ])
     ).toEqual(OPEN);
@@ -276,7 +279,7 @@ describe("whether a report is news for the order", () => {
 
   test("an amount that arrives later completes the open mark that had none", () => {
     expect(
-      decideMoneyBackNotice(report("partial_refund", "5000.00"), "0.00", [
+      decide(report("partial_refund", "5000.00"), "0.00", [
         known("partial_refund", null, false, "without-amount")
       ])
     ).toEqual({ action: "complete", noticeId: "without-amount" });
@@ -284,7 +287,7 @@ describe("whether a report is news for the order", () => {
 
   test("a full refund never completes the open mark of a partial one", () => {
     expect(
-      decideMoneyBackNotice(report("refund", "30000.00"), "0.00", [
+      decide(report("refund", "30000.00"), "0.00", [
         known("partial_refund", null, false)
       ])
     ).toEqual(OPEN);
@@ -292,10 +295,34 @@ describe("whether a report is news for the order", () => {
 
   test("an amount that arrives after the review is news: nobody knew it then", () => {
     expect(
-      decideMoneyBackNotice(report("partial_refund", "5000.00"), "0.00", [
+      decide(report("partial_refund", "5000.00"), "0.00", [
         known("partial_refund", null, true)
       ])
     ).toEqual(OPEN);
+  });
+
+  test("notices alone fill an order with no more than a limited number of open marks", () => {
+    const marks = (count: number, reviewed = false) =>
+      Array.from({ length: count }, (_, index) =>
+        known("partial_refund", `${index + 1}.00`, reviewed, `n${index}`)
+      );
+    const next = report("partial_refund", "5000.00");
+    const full = marks(MONEY_BACK_OPEN_LIMIT);
+
+    expect(decide(next, "0.00", marks(MONEY_BACK_OPEN_LIMIT - 1))).toEqual(
+      OPEN
+    );
+    expect(decide(next, "0.00", full)).toEqual({
+      action: "none",
+      reason: "enough_open"
+    });
+    // Closed marks take no place, and neither do marks of the other sort.
+    expect(decide(next, "0.00", marks(MONEY_BACK_OPEN_LIMIT, true))).toEqual(
+      OPEN
+    );
+    expect(decide(report("chargeback", "5000.00"), "0.00", full)).toEqual(OPEN);
+    // The provider's own answer is no claim, so it is never held back.
+    expect(decide(next, "0.00", full, "status_check")).toEqual(OPEN);
   });
 });
 

@@ -11485,8 +11485,11 @@ msgstr "Kredit toko diterbitkan. Berikan kode ini kepada pelanggan sekarang - ha
 msgid "Money returned at the payment provider"
 msgstr "Uang yang dikembalikan di penyedia pembayaran"
 
-msgid "Nothing was changed in this shop. Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
-msgstr "Tidak ada yang diubah di toko ini. Putuskan apa yang terjadi dengan pesanannya, catat pengembaliannya bila termasuk pembukuan, lalu tandai laporannya sudah ditinjau."
+msgid "A report changes neither the order nor its recorded payments."
+msgstr "Laporan tidak mengubah pesanan maupun catatan pembayarannya."
+
+msgid "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+msgstr "Putuskan apa yang terjadi dengan pesanannya, catat pengembaliannya bila termasuk pembukuan, lalu tandai laporannya sudah ditinjau."
 
 msgid "Needs review"
 msgstr "Perlu ditinjau"
@@ -11521,8 +11524,8 @@ msgstr "Ditinjau pada"
 msgid "Mark as reviewed"
 msgstr "Tandai sudah ditinjau"
 
-msgid "Mark this report as reviewed"
-msgstr "Tandai laporan ini sudah ditinjau"
+msgid "Mark as reviewed: {report}"
+msgstr "Tandai sudah ditinjau: {report}"
 
 msgid "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
 msgstr "Tulis keputusan Anda, misalnya bahwa pesanannya dibatalkan atau di mana pengembaliannya dicatat. Teks ini tersimpan pada pesanan dan tidak bisa diubah lagi. Tidak ada uang yang berpindah."

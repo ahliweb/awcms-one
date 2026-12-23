@@ -48,6 +48,8 @@ const WORDS = {
     full: "Full refund",
     partial: "Partial refund",
     noAmount: "The provider named no amount",
+    recorded: "Recorded here",
+    unchanged: "A report changes neither the order nor its recorded payments.",
     close: "Mark as reviewed",
     unconfirmed:
       "No confirmation came back. Reload the page to see whether the report is already marked as reviewed.",
@@ -63,6 +65,8 @@ const WORDS = {
     full: "Pengembalian dana penuh",
     partial: "Pengembalian dana sebagian",
     noAmount: "Penyedia tidak menyebut jumlahnya",
+    recorded: "Tercatat di sini",
+    unchanged: "Laporan tidak mengubah pesanan maupun catatan pembayarannya.",
     close: "Tandai sudah ditinjau",
     unconfirmed:
       "Belum ada konfirmasi. Muat ulang halaman untuk melihat apakah laporan ini sudah ditandai sudah ditinjau.",
@@ -86,7 +90,10 @@ async function query<T>(run: (tx: Bun.SQL) => Promise<unknown>): Promise<T[]> {
   }
 }
 
-type Report = { kind: "refund" | "partial_refund"; total: string | null };
+type Report = {
+  kind: "refund" | "partial_refund" | "chargeback";
+  total: string | null;
+};
 type SeededOrder = { id: string; code: string };
 
 /** A paid order of 150,000 with one open mark per report. */
@@ -119,15 +126,15 @@ async function orderWithReports(reports: Report[]): Promise<SeededOrder> {
   return { id: order!.id, code };
 }
 
-/** Somebody else closes every mark of the order. */
-const closeInDatabase = (orderId: string) =>
+/** Somebody else closes every mark of the order, or of all orders. */
+const closeInDatabase = (orderId: string | null = null) =>
   query(
     (tx) => tx`
       UPDATE awcms_commerce_money_back_notices
       SET reviewed_at = now(), review_note = 'Closed by a colleague',
           reviewed_by_tenant_user_id = gen_random_uuid()
-      WHERE tenant_id = ${tenantId} AND order_id = ${orderId}
-        AND reviewed_at IS NULL`
+      WHERE tenant_id = ${tenantId} AND reviewed_at IS NULL
+        AND (${orderId}::uuid IS NULL OR order_id = ${orderId}::uuid)`
   );
 
 const speak = (context: BrowserContext, language: Language) =>
@@ -159,6 +166,8 @@ test.describe("money returned at the payment provider", () => {
   test.describe.configure({ mode: "serial" });
   // The entrance and color transitions would be measured halfway otherwise.
   test.use({ reducedMotion: "reduce" });
+  // A repeated test, or a run that stopped halfway, left its open marks behind.
+  test.beforeEach(() => closeInDatabase());
 
   for (const language of ["en", "id"] as const) {
     test(`from the dashboard to the closed mark, by keyboard (${language})`, async ({
@@ -255,14 +264,18 @@ test.describe("money returned at the payment provider", () => {
         }
       }
 
+      // Two reports on one order: the button and the dialog name the one they close.
+      const words = WORDS[language];
       const panel = panelOf(page, language);
-      await expect(panel).toContainText(WORDS[language].partial);
-      await expect(panel).toContainText("40000.00");
-      await expect(panel).toContainText(WORDS[language].noAmount);
-      await expect(
-        panel.getByRole("button", { name: WORDS[language].close })
-      ).toHaveCount(2);
-      await closeInDatabase(order.id);
+      await expect(panel).toContainText(words.unchanged);
+      for (const amount of ["40000.00", words.noAmount]) {
+        const name = `${words.close}: ${words.partial} (${amount})`;
+        await press(panel.getByRole("button", { name, exact: true }));
+        const dialog = page.getByRole("dialog", { name, exact: true });
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      }
     });
   }
 
@@ -290,6 +303,25 @@ test.describe("money returned at the payment provider", () => {
     await expect(panel).not.toContainText("My own reason");
   });
 
+  test("a chargeback does not show what was recorded here, because no refund covers it", async ({
+    page,
+    context
+  }) => {
+    await speak(context, "en");
+    const refunded = await orderWithReports([
+      { kind: "refund", total: "150000.00" }
+    ]);
+    await page.goto(`/admin/commerce-orders/${refunded.id}`);
+    await expect(panelOf(page, "en")).toContainText(WORDS.en.recorded);
+
+    const disputed = await orderWithReports([
+      { kind: "chargeback", total: "150000.00" }
+    ]);
+    await page.goto(`/admin/commerce-orders/${disputed.id}`);
+    await expect(panelOf(page, "en")).toContainText("150000.00");
+    await expect(panelOf(page, "en")).not.toContainText(WORDS.en.recorded);
+  });
+
   test("staff without the permission to change orders see the mark, not the button", async ({
     browser
   }) => {
@@ -314,8 +346,10 @@ test.describe("money returned at the payment provider", () => {
 
     const panel = panelOf(page, "en");
     await expect(panel).toContainText(WORDS.en.open);
+    await expect(panel).toContainText(WORDS.en.unchanged);
+    // No button, and no instruction to press one.
     await expect(panel.getByRole("button")).toHaveCount(0);
+    await expect(panel).not.toContainText("mark the report as reviewed");
     await context.close();
-    await closeInDatabase(order.id);
   });
 });

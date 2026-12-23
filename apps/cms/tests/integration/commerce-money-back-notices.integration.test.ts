@@ -54,6 +54,7 @@ import { executeRefund } from "../../src/modules/commerce/application/refund-exe
 import { createReturn } from "../../src/modules/commerce/application/return-directory";
 import { upsertStoredValueProgram } from "../../src/modules/commerce/application/stored-value-directory";
 import { MONEY_BACK_DATA_LIFECYCLE } from "../../src/modules/commerce/domain/money-back-lifecycle";
+import { MONEY_BACK_OPEN_LIMIT } from "../../src/modules/commerce/domain/money-back-notice";
 import { parseMidtransWebhookBody } from "../../src/modules/commerce/domain/payment-webhook-request";
 import type { CreateReturnInput } from "../../src/modules/commerce/domain/returns";
 import { createMidtransProvider } from "../../src/modules/commerce/infrastructure/midtrans-provider";
@@ -171,11 +172,12 @@ async function seedTenant(
 type GatewayOrder = { id: string; itemId: string; ref: string };
 let orderSequence = 0;
 
-/** An order of 5 x 10,000 whose one gateway payment is settled, or still open at the provider. */
+/** An order of 5 x 10,000 whose one gateway payment stands at that status here. */
 async function seedOrder(
   tenantId: string,
-  paid: boolean
+  session: "created" | "pending" | "expired" | "failed" | "paid"
 ): Promise<GatewayOrder> {
+  const paid = session === "paid";
   const admin = getAdminSql();
   orderSequence += 1;
   const code = `MB-${String(orderSequence).padStart(4, "0")}`;
@@ -201,7 +203,7 @@ async function seedOrder(
     INSERT INTO awcms_commerce_payment_gateway_sessions
       (tenant_id, order_id, provider, provider_ref, redirect_url, status, expires_at, created_at)
     VALUES (${tenantId}, ${order!.id}, 'midtrans', ${ref}, 'https://pay.example.test/x',
-      ${paid ? "paid" : "pending"}, ${paid ? PAID_AT : IN_AN_HOUR}, ${PAID_AT})
+      ${session}, ${paid ? PAID_AT : IN_AN_HOUR}, ${PAID_AT})
   `;
   return { id: order!.id, itemId: item!.id, ref };
 }
@@ -209,7 +211,7 @@ async function seedOrder(
 /** A settled order with points and a commission on it. */
 async function seedPaidOrder(tenantId = TENANT_A): Promise<GatewayOrder> {
   const admin = getAdminSql();
-  const order = await seedOrder(tenantId, true);
+  const order = await seedOrder(tenantId, "paid");
   const { ref } = order;
   const customerId = tenantId === TENANT_A ? CUSTOMER_A : CUSTOMER_B;
   await admin`
@@ -642,8 +644,25 @@ suite("money that went back at the provider (Issue #712)", () => {
       ]).toEqual(before);
     });
 
-    test("a notice about money back never closes a payment that is still open here", async () => {
-      const order = await seedOrder(TENANT_A, false);
+    test("a notice about money back changes no payment that is not recorded here", async () => {
+      for (const session of [
+        "created",
+        "pending",
+        "expired",
+        "failed"
+      ] as const) {
+        const order = await seedOrder(TENANT_A, session);
+        await deliver(order.ref, PART);
+        expect(await notices(order.id)).toHaveLength(1);
+        expect(await statusOf(order.id)).toEqual({
+          order: "pending_payment",
+          session
+        });
+      }
+    });
+
+    test("the job goes on asking about a payment that only a refund notice named", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
       // What the signature covers says "an open payment". The rest of the body
       // is not signed, so it does not take the payment out of the job's hands.
       await deliver(order.ref, { ...PART, status_code: "201" });
@@ -666,6 +685,31 @@ suite("money that went back at the provider (Issue #712)", () => {
         order: "paid",
         session: "paid"
       });
+    });
+
+    test("notices fill an order with a limited number of open marks, and a status check still gets through", async () => {
+      const order = await seedPaidOrder();
+      for (let part = 1; part <= MONEY_BACK_OPEN_LIMIT + 2; part += 1) {
+        await deliver(order.ref, {
+          transaction_status: "partial_refund",
+          refund_amount: `${part}00.00`
+        });
+      }
+      expect(await notices(order.id)).toHaveLength(MONEY_BACK_OPEN_LIMIT);
+
+      await checkStatus(order, FULL);
+      const marks = await notices(order.id);
+      expect(marks).toHaveLength(MONEY_BACK_OPEN_LIMIT + 1);
+      expect(
+        marks.filter((mark) => mark.reported_via === "status_check")
+      ).toEqual([
+        {
+          kind: "refund",
+          reported_total: GROSS,
+          reported_via: "status_check",
+          open: true
+        }
+      ]);
     });
 
     test("an order whose total changed after the payment is marked too", async () => {
