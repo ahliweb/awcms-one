@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:65fe90c9f27e5e7088741d54584a20dc77cede7c914178132036c5f58e64b7f4 -->
+<!-- i18n-source-hash: sha256:df608b508ee15ef0689e7140adda7c9c5ca2eaffd36f9cba97d9597737230120 -->
 
 # Log sinkronisasi subtree
 
@@ -30,7 +30,7 @@ Versi satu-butir daftar ini ditulis setelah increment 2 dan sudah basi sejak inc
 
 ### Sinkronisasi `bba905ea` (24 Desember 2026)
 
-Sinkronisasi subtree `bba905ea` membawa `dbe53752` ke `bba905ea`: sebelas commit upstream, AWCMS tetap v11.0.0, tanpa migrasi dan tanpa perubahan `bun.lock`. Bentuknya satu merge commit di atas sinkronisasi `dbe53752`, dibuat sebelum sinkronisasi itu di-merge ke `main`, jadi keduanya tiba dalam satu pull request. Sembilan berkas berkonflik. Kedua katalog pesan digabung pesan demi pesan: 105 pesan baru, tidak ada yang hilang atau berubah. Satu berkas gaya mempertahankan kedua sisi, dan enam lainnya berkas hasil generate. Ke-117 berkas yang berbeda dari upstream sama dengan sebelumnya.
+Sinkronisasi subtree `bba905ea` membawa `dbe53752` ke `bba905ea`: sebelas commit upstream, AWCMS tetap v11.0.0, tanpa migrasi dan tanpa perubahan `bun.lock`. Bentuknya satu merge commit di atas sinkronisasi `dbe53752`, dibuat sebelum sinkronisasi itu di-merge ke `main`, jadi keduanya tiba dalam satu pull request. Sembilan berkas berkonflik. Kedua katalog pesan digabung pesan demi pesan: 105 pesan baru, tidak ada yang hilang atau berubah. Satu berkas gaya mempertahankan kedua sisi, dan enam lainnya berkas hasil generate. Ke-117 berkas yang berbeda dari upstream sama dengan sebelumnya. Perubahan repositori ini sesudahnya membuatnya 118: issue #719 mengambil kembali `apps/cms/tests/outbound-fetch-gate.test.ts` milik upstream, sedangkan `apps/cms/scripts/lib/source-text.ts` dan `apps/cms/tests/webauthn-gate-hardening.test.ts` berbeda supaya dua pemeriksaan tidak lagi bergantung pada sibuknya server CI.
 
 - **Pemeriksaan setiap templat admin.** Astro 7 membuang spasi yang memuat pindah baris di sebelah elemen atau ekspresi, dan enam tempat di `commerce` kehilangan spasinya karena itu. Pesan yang ditampilkan skrip butuh peran live, dan dua pesan sukses di pengaturan toko tidak memilikinya. Pemeriksaan itu mencari pesan lewat id-nya, jadi tiga id lain diubah: satu yang juga dipakai layar lain, dan dua yang dirangkai saat berjalan. Semuanya ada di berkas `commerce` sendiri.
 - **Pemeriksaan di browser.** Sapuan upstream membuka setiap layar admin yang tidak butuh id, jadi layar toko ikut terjangkau: axe di kedua tema dan dua lebar, serta rupa tombol dan kotak centang. Tidak ada dari kedua belas pemeriksaan yang menjalankan uji ini. Jalankan sendiri saat sinkronisasi.
