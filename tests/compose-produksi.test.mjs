@@ -469,11 +469,13 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   test("fails closed: a missing or garbled classification, an operator-only target and a path-shaped target all refuse", () => {
     const dir = mkdtempSync(join(tmpdir(), "run-job-compose-"));
     TEMP_TREES.push(dir);
-    // The wrapper reads the grant file from beside run-job.sh.
-    copyFileSync(
-      join(REPO_ROOT, "apps", "cms", "ops", "awcms-jobs.env-scoped"),
-      join(dir, "awcms-jobs.env-scoped"),
-    );
+    // The wrapper reads these two files from beside run-job.sh.
+    for (const file of ["awcms-jobs.env-global", "awcms-jobs.env-scoped"]) {
+      copyFileSync(
+        join(REPO_ROOT, "apps", "cms", "ops", file),
+        join(dir, file),
+      );
+    }
     const noBlock = join(dir, "no-block.sh");
     writeFileSync(
       noBlock,

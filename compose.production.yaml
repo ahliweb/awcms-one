@@ -241,10 +241,9 @@ services:
   # so an empty string here is a real withholding and not a trick.
   #
   # One job sees one login: the service reads the whole `apps/cms/.env`, and
-  # the wrapper blanks every name that upstream's generated
-  # `apps/cms/ops/awcms-jobs.env-scoped` grants to other jobs only. A
-  # `docker compose run` typed by hand skips that step, so start a job
-  # through the wrapper.
+  # the wrapper blanks every secret in it that this job may not read ("Which
+  # secrets a job sees on compose" in docs/deployment.md). A `docker compose
+  # run` typed by hand skips that step, so start a job through the wrapper.
   jobs-dedicated:
     build: *jobs-build
     image: ${AWCMS_ONE_CMS_JOBS_IMAGE:-awcms-one/cms-jobs:latest}

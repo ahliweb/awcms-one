@@ -55,13 +55,18 @@
 #
 # Which secrets a job sees (the v11 sync):
 #   Every service here reads the whole `apps/cms/.env`, while upstream's runner
-#   hands a job only the secrets granted to it. Two of its rules matter most:
-#   the social token jobs REFUSE to start beside another job's database login,
-#   and an app-role job that never opens the worker connection must not hold
-#   that login. So this wrapper blanks (`-e NAME=`) every name that
-#   `apps/cms/ops/awcms-jobs.env-scoped` grants to other jobs only, and
-#   WORKER_DATABASE_URL for a target of the block "app-role jobs that never
-#   open the worker connection". Upstream reads a blank value as unset.
+#   hands a job only the names of `apps/cms/ops/awcms-jobs.env-global` and the
+#   secrets that `awcms-jobs.env-scoped` grants to it. Two of its rules matter
+#   most: the social token jobs REFUSE to start beside another job's database
+#   login, and an app-role job that never opens the worker connection must not
+#   hold that login. So this wrapper blanks (`-e NAME=`):
+#   - every name that is granted to other jobs only;
+#   - every name of the env file that looks like a secret (SECRET_NAME below)
+#     and that no job may read, such as SETUP_DATABASE_URL or the MFA key;
+#   - WORKER_DATABASE_URL for a target of the block "app-role jobs that never
+#     open the worker connection".
+#   Upstream reads a blank value as unset. A setting that does not look like a
+#   secret stays visible, even one that upstream's runner would not pass on.
 #
 #   A target of the block "job-only secret files" gets the rest from a host
 #   file, `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/<target>.env`,
@@ -77,8 +82,13 @@
 #                             default (the directory name) applies.
 #   AWCMS_UPSTREAM_RUN_JOB  — path of upstream's run-job.sh to read the
 #                             classification from (default
-#                             apps/cms/ops/run-job.sh; tests only). The file
-#                             awcms-jobs.env-scoped is read from beside it.
+#                             apps/cms/ops/run-job.sh; tests only). The files
+#                             awcms-jobs.env-global and awcms-jobs.env-scoped
+#                             are read from beside it.
+#   AWCMS_JOB_ENV_FILE      — the env file that the jobs services read
+#                             (default apps/cms/.env beside the compose file).
+#                             Only its names are read here. Set it when your
+#                             own COMPOSE_FILE names another file.
 #   AWCMS_JOB_SECRET_DIR    — directory of the job-only secret files.
 #   AWCMS_JOB_POOL_MAX      — database connections one job process may open
 #                             (default 3, at least 2, as in upstream's runner).
@@ -96,8 +106,14 @@ shift
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-$REPO_ROOT/compose.production.yaml}"
 UPSTREAM="${AWCMS_UPSTREAM_RUN_JOB:-$REPO_ROOT/apps/cms/ops/run-job.sh}"
+GLOBAL="$(dirname "$UPSTREAM")/awcms-jobs.env-global"
 SCOPED="$(dirname "$UPSTREAM")/awcms-jobs.env-scoped"
+ENV_FILE="${AWCMS_JOB_ENV_FILE:-$(dirname "$COMPOSE_FILE")/apps/cms/.env}"
 SECRET_FILE="${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/$JOB.env"
+
+# What the name of a secret looks like: upstream's SECRET_NAME_PATTERN in
+# apps/cms/scripts/jobs-env-allowlist.ts. A test holds the two equal.
+SECRET_NAME='SECRET|TOKEN|_KEYS?$|(^|_)PASS(WORD|PHRASE|WD)?(_|$)|CREDENTIAL|PRIVATE|SALT|_URL$|_DSN$|ACCESS_KEY|PEPPER|HMAC|_AUTH(_|$)'
 
 log() { echo "$(date -Is) run-job-compose.sh: $*" >&2; }
 refuse() { log "$* — refusing to run $JOB"; exit 1; }
@@ -144,6 +160,57 @@ job_secret_names() {
     mine && (at = index($0, key)) { value = substr($0, at + length(key)); sub(/".*/, "", value); print value }
     END { exit (closed ? 0 : 1) }
   ' "$UPSTREAM"
+}
+
+# The names that the env file sets, read the way Compose reads it: `export`,
+# `NAME: value`, a bare NAME, a quoted value that runs over several lines. Prints
+# the number of a line that it cannot read and exits 1: the text of that line may
+# be part of a secret.
+env_file_names() {
+  awk '
+    function fail(line) { print line; failed = 1; exit 1 }
+    {
+      rest = $0
+      for (;;) {
+        if (quote != "") {
+          for (at = 1; at <= length(rest); at++) {
+            char = substr(rest, at, 1)
+            if (char == "\\") at++
+            else if (char == quote) break
+          }
+          if (at > length(rest)) next
+          rest = substr(rest, at + 1); quote = ""
+        }
+        sub(/^[[:space:]]+/, "", rest)
+        if (rest == "" || rest ~ /^#/) next
+        sub(/^export[[:space:]]+/, "", rest)
+        if (!match(rest, /^[][A-Za-z0-9_.-]+/)) fail(NR)
+        name = substr(rest, 1, RLENGTH)
+        rest = substr(rest, RLENGTH + 1); sub(/^[[:space:]]+/, "", rest)
+        if (rest != "" && rest !~ /^[=:]/) fail(NR)
+        names[name] = 1
+        rest = substr(rest, 2); sub(/^[[:space:]]+/, "", rest)
+        if (rest !~ /^["\047]/) next
+        quote = substr(rest, 1, 1); rest = substr(rest, 2); opened = NR
+      }
+    }
+    END {
+      if (!failed && quote != "") fail(opened)
+      if (!failed) for (name in names) print name
+    }
+  ' "$ENV_FILE"
+}
+
+# Every secret that this job may not read, one name per line. Reads the names of
+# the env file from its input.
+hidden_secrets() {
+  awk -v job="$JOB" -v own=" $SECRET_REQUIRED $SECRET_OPTIONAL " -v secret="$SECRET_NAME" '
+    /^[[:space:]]*(#|$)/ { next }
+    part == "global" { global[$1] = 1; next }
+    part == "scoped" { hidden[$2] = 1; if ($1 == job) granted[$2] = 1; next }
+    toupper($0) ~ secret && !($0 in global) { hidden[$0] = 1 }
+    END { for (name in hidden) if (!(name in granted) && !index(own, " " name " ")) print name }
+  ' part=global "$GLOBAL" part=scoped "$SCOPED" part=names - | sort
 }
 
 # Checks the host file of this target and exports its values. Messages name the
@@ -204,6 +271,10 @@ SECRET_OPTIONAL=$(job_secret_names OPTIONAL)
 [ -r "$SCOPED" ] || refuse "$SCOPED, which says which job may read which secret, is not readable"
 # Same rule as upstream's runner: a cut-off file would blank nothing.
 grep -Eq '^[a-z][A-Za-z0-9:_-]*[[:space:]]+[A-Z][A-Z0-9_]*$' "$SCOPED" || refuse "$SCOPED grants no secret to any job, so it is not complete"
+[ -r "$GLOBAL" ] || refuse "$GLOBAL, which names what every job gets, is not readable"
+# The list is sorted, and this is its last name that looks like a secret. From a
+# cut-off list the job would lose secrets that it needs.
+grep -Fxq WORKER_DATABASE_URL "$GLOBAL" || refuse "$GLOBAL lacks WORKER_DATABASE_URL, so it is not complete"
 
 if grep -Fxq -- "$JOB" <<<"$OPERATOR_ONLY"; then
   log "$JOB is an operator-only command and does not run in a job container; refusing"
@@ -233,15 +304,15 @@ if [ "${AWCMS_RUN_JOB_PRINT_SERVICE:-}" = "1" ]; then
   exit 0
 fi
 
+[ -f "$ENV_FILE" ] && [ -r "$ENV_FILE" ] ||
+  refuse "env file $ENV_FILE is missing or unreadable, so the secrets in the container are unknown (AWCMS_JOB_ENV_FILE names another file)"
+ENV_NAMES=$(env_file_names) || refuse "env file $ENV_FILE line $ENV_NAMES is not NAME=value, or its quoted value has no end"
+HIDDEN=$(hidden_secrets <<<"$ENV_NAMES") || refuse "cannot work out which secrets to hide"
+
 ENV_ARGS=()
-# Secrets granted to other jobs only (upstream's `<target> <NAME>` lines).
 while IFS= read -r name; do
-  ENV_ARGS+=(-e "$name=")
-done < <(awk -v job="$JOB" '
-  /^[[:space:]]*(#|$)/ { next }
-  { all[$2] = 1; if ($1 == job) granted[$2] = 1 }
-  END { for (name in all) if (!(name in granted)) print name }
-' "$SCOPED" | sort)
+  [ -z "$name" ] || ENV_ARGS+=(-e "$name=")
+done <<<"$HIDDEN"
 grep -Fxq -- "$JOB" <<<"$NO_WORKER_TARGETS" && ENV_ARGS+=(-e WORKER_DATABASE_URL=)
 [ -z "$SECRET_REQUIRED$SECRET_OPTIONAL" ] || load_job_secret_file "$SECRET_REQUIRED" "$SECRET_OPTIONAL"
 

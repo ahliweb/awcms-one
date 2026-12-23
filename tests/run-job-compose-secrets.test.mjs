@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,8 @@ import { removeTempTree } from "./support/temp-tree.mjs";
 /**
  * Which secrets a job container sees on the compose path. Every jobs service
  * reads the whole `apps/cms/.env`, so `ops/run-job-compose.sh` has to blank what
- * upstream's generated files grant to other jobs only.
+ * upstream's generated files grant to other jobs only, and every secret of that
+ * file which they grant to no job at all.
  *
  * A stub `docker`, first on PATH, records its arguments and its environment: the
  * whole wrapper runs and no container starts. The values below are fake.
@@ -21,6 +22,11 @@ const OPS = join(REPO_ROOT, "apps", "cms", "ops");
 const RUN_JOB = readFileSync(join(OPS, "run-job.sh"), "utf8");
 const TOKEN_JOB = "social-publishing:token-exchange";
 const SECRET_VALUE = "fake-value-that-must-not-leak";
+const names = (text) => text.split("\n").filter((line) => /^[A-Z]/.test(line));
+const GLOBAL = readFileSync(join(OPS, "awcms-jobs.env-global"), "utf8");
+const DOCUMENTED = [...readFileSync(join(OPS, "..", ".env.example"), "utf8").matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
+/** Upstream's own rule for a name that looks like a secret. */
+const SECRET_NAME = readFileSync(join(OPS, "..", "scripts", "jobs-env-allowlist.ts"), "utf8").match(/SECRET_NAME_PATTERN =\s*\/(.+)\/;/)[1];
 const GOOD = `# comment\n\nSOCIAL_TOKEN_DATABASE_URL=postgres://token:${SECRET_VALUE}@db/a$b\n`;
 const NO_WORKER_BLOCK = "app-role jobs that never open the worker connection";
 
@@ -39,17 +45,27 @@ writeFileSync(
   { mode: 0o755 },
 );
 
-function run(job, { secretDir = join(stubs, "none"), upstream = join(OPS, "run-job.sh"), extra = [], poolMax } = {}) {
+const envFileWith = (text) => {
+  const file = join(tempDir(), ".env");
+  writeFileSync(file, text);
+  return file;
+};
+
+function run(
+  job,
+  { secretDir = join(stubs, "none"), upstream = join(OPS, "run-job.sh"), extra = [], poolMax, envFile = FULL_ENV_FILE, composeFile, tools = stubs } = {},
+) {
   const out = tempDir();
-  const { AWCMS_RUN_JOB_PRINT_SERVICE: _, AWCMS_JOB_POOL_MAX: __, ...env } = process.env;
+  const { AWCMS_RUN_JOB_PRINT_SERVICE: _, AWCMS_JOB_POOL_MAX: __, AWCMS_JOB_ENV_FILE: ___, COMPOSE_FILE: ____, ...env } = process.env;
   const result = spawnSync("bash", [SCRIPT, job, ...extra], {
     encoding: "utf8",
     env: {
       ...env,
-      PATH: `${stubs}:${process.env.PATH}`,
+      PATH: `${tools}:${stubs}:${process.env.PATH}`,
       STUB_OUT: out,
       AWCMS_JOB_SECRET_DIR: secretDir,
       AWCMS_UPSTREAM_RUN_JOB: upstream,
+      ...(composeFile === undefined ? { AWCMS_JOB_ENV_FILE: envFile } : { COMPOSE_FILE: composeFile }),
       ...(poolMax === undefined ? {} : { AWCMS_JOB_POOL_MAX: poolMax }),
     },
   });
@@ -80,12 +96,26 @@ const secretFileTargets = [...RUN_JOB.match(/BEGIN GENERATED: job-only secret fi
   (match) => match[1],
 );
 
+/** An env file that sets everything this repository documents or hands to a job. */
+const everyName = [...new Set([...DOCUMENTED, ...names(GLOBAL), ...grants.map(([, name]) => name)])];
+const FULL_ENV_FILE = envFileWith(everyName.map((name) => `${name}=${SECRET_VALUE}\n`).join(""));
+
 function expectedBlanks(job) {
   const granted = new Set(grants.filter(([target]) => target === job).map(([, name]) => name));
-  const names = new Set(grants.map(([, name]) => name).filter((name) => !granted.has(name)));
-  if (noWorkerTargets.includes(job)) names.add("WORKER_DATABASE_URL");
-  return [...names].sort();
+  const readable = new Set([...names(GLOBAL), ...granted]);
+  const blanked = everyName.filter((name) => new RegExp(SECRET_NAME).test(name) && !readable.has(name));
+  if (noWorkerTargets.includes(job)) blanked.push("WORKER_DATABASE_URL");
+  return blanked.sort();
 }
+
+/** What the wrapper blanks because of the env file, for a job that is granted nothing. */
+const PLAIN_JOB = "commerce:orders:expire";
+const blankedFrom = (text) => {
+  const got = run(PLAIN_JOB, { envFile: envFileWith(text) });
+  expect(got.code, got.err).toBe(0);
+  const always = new Set(grants.map(([, name]) => name));
+  return got.blanked.filter((name) => !always.has(name));
+};
 
 function secretDirWith(text, mode = 0o600, target = TOKEN_JOB) {
   const dir = tempDir();
@@ -96,7 +126,7 @@ function secretDirWith(text, mode = 0o600, target = TOKEN_JOB) {
 
 describe("ops/run-job-compose.sh: a job sees its own secrets only", () => {
   test(
-    "every scheduled job has the secrets of other jobs blanked, and nothing it was granted",
+    "every scheduled job has each secret blanked that it may not read, and nothing it was granted",
     () => {
       expect(scheduled.length).toBeGreaterThan(40);
       for (const job of scheduled.filter((target) => !secretFileTargets.includes(target))) {
@@ -118,8 +148,113 @@ describe("ops/run-job-compose.sh: a job sees its own secrets only", () => {
     expect(got.blanked).not.toContain("CHANNEL_SECRETS_ENCRYPTION_KEYS");
   });
 
+  test("no job sees a secret of the web application, and every job keeps the ordinary settings", () => {
+    const secrets = ["SETUP_DATABASE_URL", "AUTH_MFA_SECRET_ENCRYPTION_KEY", "TURNSTILE_SECRET_KEY", "AWCMS_SYNC_HMAC_SECRET", "AUTH_SSO_CLIENT_SECRET_ACME"];
+    const settings = ["DATABASE_URL", "APP_URL", "IDEMPOTENCY_HMAC_SECRET", "PRODUCT_NAME", "TZ", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"];
+    const envFile = envFileWith([...secrets, ...settings].map((name) => `${name}=${SECRET_VALUE}\n`).join(""));
+    for (const job of [PLAIN_JOB, "omnichannel-inbox:sla", "social-publishing:dispatch"]) {
+      const got = run(job, { envFile });
+      expect(got.code, got.err).toBe(0);
+      expect(got.blanked, job).toEqual(expect.arrayContaining(secrets));
+      expect(settings.filter((name) => got.blanked.includes(name)), job).toEqual([]);
+    }
+  });
+
+  test("the wrapper's rule for the name of a secret is upstream's", () => {
+    expect(readFileSync(SCRIPT, "utf8")).toContain(`\nSECRET_NAME='${SECRET_NAME}'\n`);
+  });
+
   test("the set of jobs that need a host file is pinned: a new one needs its file in docs/deployment.md", () => {
     expect(secretFileTargets).toEqual([TOKEN_JOB, "social-publishing:token-refresh"]);
+  });
+});
+
+describe("ops/run-job-compose.sh: the names in the env file", () => {
+  // `docker compose config` (2.40.3) reads the same names from this text, with
+  // BARE_SECRET set in its own environment.
+  test("every form that Compose reads is read, and a line inside a quoted value is not a name", () => {
+    const text = [
+      "# COMMENTED_SECRET=x",
+      "PLAIN_SECRET=x",
+      "  INDENTED_SECRET=x",
+      "export EXPORTED_SECRET=x",
+      "YAML_SECRET: x",
+      "SPACED_SECRET = x",
+      "BARE_SECRET",
+      "EMPTY_SECRET=",
+      'DOUBLE_SECRET="first line',
+      "INSIDE_DOUBLE_SECRET=x",
+      'last line" # comment',
+      "SINGLE_SECRET='first line",
+      "INSIDE_SINGLE_SECRET=x",
+      "last line'",
+      'ESCAPED_SECRET="a \\" b',
+      "INSIDE_ESCAPED_SECRET=x",
+      'c"',
+      'BACKSLASH_SECRET="x\\\\"',
+      "AFTER_BACKSLASH_SECRET=x",
+      'FIRST_SECRET="a" SAME_LINE_SECRET=b',
+      'QUOTE_INSIDE_SECRET=a"b',
+      "CRLF_SECRET=x\r",
+      "lower_case_secret=x",
+    ].join("\n");
+    expect(blankedFrom(text)).toEqual(
+      [
+        "PLAIN_SECRET",
+        "INDENTED_SECRET",
+        "EXPORTED_SECRET",
+        "YAML_SECRET",
+        "SPACED_SECRET",
+        "BARE_SECRET",
+        "EMPTY_SECRET",
+        "DOUBLE_SECRET",
+        "SINGLE_SECRET",
+        "ESCAPED_SECRET",
+        "BACKSLASH_SECRET",
+        "AFTER_BACKSLASH_SECRET",
+        "FIRST_SECRET",
+        "SAME_LINE_SECRET",
+        "QUOTE_INSIDE_SECRET",
+        "CRLF_SECRET",
+        "lower_case_secret",
+      ].sort(),
+    );
+  });
+
+  test("the file is the one beside the compose file, as Compose itself resolves it", () => {
+    const root = tempDir();
+    mkdirSync(join(root, "apps", "cms"), { recursive: true });
+    writeFileSync(join(root, "apps", "cms", ".env"), `SETUP_DATABASE_URL=${SECRET_VALUE}\n`);
+    expect(run(PLAIN_JOB, { composeFile: join(root, "compose.production.yaml") }).blanked).toContain("SETUP_DATABASE_URL");
+  });
+
+  const unreadable = [
+    ["a line that is not a setting", `PLAIN_SECRET=x\nabc+${SECRET_VALUE}/==\n`, /line 2/],
+    ["a quoted value without an end", `PLAIN_SECRET=x\n\nOPEN_SECRET="${SECRET_VALUE}\nmore\n`, /line 3/],
+  ];
+  for (const [title, text, message] of unreadable) {
+    test(`refuses ${title}: names the line, never its text`, () => {
+      const got = run(PLAIN_JOB, { envFile: envFileWith(text) });
+      expect(got.code).toBe(1);
+      expect(got.err).toMatch(message);
+      expect(got.err).not.toContain(SECRET_VALUE);
+      expect(got.args).toEqual([]);
+    });
+  }
+
+  test("refuses a missing file, because it cannot tell what the container would see", () => {
+    expect(run(PLAIN_JOB, { envFile: join(stubs, "no-such-file") })).toMatchObject({
+      code: 1,
+      args: [],
+      err: expect.stringContaining("AWCMS_JOB_ENV_FILE"),
+    });
+  });
+
+  test("no value of the file reaches an argument or the log", () => {
+    const got = run(PLAIN_JOB, { envFile: envFileWith(`A_SECRET="\nB_SECRET=${SECRET_VALUE}\n"\nPLAIN=${SECRET_VALUE}\n`) });
+    expect(got.blanked).toContain("A_SECRET");
+    expect(got.args.join("\n") + got.err).not.toContain(SECRET_VALUE);
+    expect(got.blanked).not.toContain("B_SECRET");
   });
 });
 
@@ -173,16 +308,22 @@ describe("ops/run-job-compose.sh: the connection pool of one job", () => {
 
 describe("ops/run-job-compose.sh: fails closed when upstream's files are incomplete", () => {
   const without = (block) => RUN_JOB.replace(new RegExp(`# BEGIN GENERATED: ${block}[\\s\\S]*?# END GENERATED: ${block}\\n`), "");
-  const upstreamWith = (text, scoped = SCOPED) => {
+  const upstreamWith = (text, scoped = SCOPED, global = GLOBAL) => {
     const dir = tempDir();
     writeFileSync(join(dir, "run-job.sh"), text);
     if (scoped !== null) writeFileSync(join(dir, "awcms-jobs.env-scoped"), scoped);
+    if (global !== null) writeFileSync(join(dir, "awcms-jobs.env-global"), global);
     return join(dir, "run-job.sh");
   };
 
-  test("a missing block or a missing grant file refuses every job", () => {
+  test("a missing block, a missing grant file or a missing list refuses every job", () => {
     expect(run("email:dispatch", { upstream: upstreamWith(RUN_JOB) }).code).toBe(0);
-    for (const upstream of [upstreamWith(without(NO_WORKER_BLOCK)), upstreamWith(without("job-only secret files")), upstreamWith(RUN_JOB, null)]) {
+    for (const upstream of [
+      upstreamWith(without(NO_WORKER_BLOCK)),
+      upstreamWith(without("job-only secret files")),
+      upstreamWith(RUN_JOB, null),
+      upstreamWith(RUN_JOB, SCOPED, null),
+    ]) {
       expect(run("email:dispatch", { upstream })).toMatchObject({ code: 1, args: [], err: expect.stringContaining("refusing to run") });
     }
   });
@@ -198,5 +339,23 @@ describe("ops/run-job-compose.sh: fails closed when upstream's files are incompl
         err: expect.stringContaining("refusing to run"),
       });
     }
+  });
+
+  // The list is sorted, so a file that was cut off has lost its last names. The
+  // job would run without settings that it needs.
+  test("a list of settings that was cut off refuses every job", () => {
+    for (const global of ["", GLOBAL.slice(0, GLOBAL.length / 2), GLOBAL.slice(0, GLOBAL.indexOf("WORKER_DATABASE_URL"))]) {
+      expect(run("email:dispatch", { upstream: upstreamWith(RUN_JOB, SCOPED, global) })).toMatchObject({
+        code: 1,
+        args: [],
+        err: expect.stringContaining("refusing to run"),
+      });
+    }
+  });
+
+  test("a job never starts when the list of secrets to hide cannot be made", () => {
+    const tools = tempDir();
+    writeFileSync(join(tools, "sort"), "#!/usr/bin/env bash\nexit 2\n", { mode: 0o755 });
+    expect(run("email:dispatch", { tools })).toMatchObject({ code: 1, args: [], err: expect.stringContaining("refusing to run") });
   });
 });
