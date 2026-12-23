@@ -637,12 +637,37 @@ Two jobs belong to the loyalty ledger (issue #289, [ADR-0026](adr/0026-loyalty-p
 
 The command connects as `awcms_worker` and can be stopped and run again. Every entitlement it adds is audited. It leaves out cancelled orders, orders whose whole payment was returned, and entitlements that an administrator revoked. Like the consumer, it covers every product of an order, and an order that was refunded in part counts as paid. Where a customer should not have access, revoke the entitlement with `POST /api/v1/commerce/entitlements/{id}/revoke`. The dead letters stay in the list of deliveries. They need no replay: that list shows the newest 100 only, and a skipped order never left one.
 
-**Bookings after an upgrade across migration `1077`** ([issue #684](https://github.com/ahliweb/awcms-one/issues/684)). `domain-events:dispatch` runs seven consumers named `commerce.booking_*`. They confirm a reservation when its order is paid, close or flag an order when its reservation ends, and record a reschedule and a no-show. In earlier releases they failed where the job uses the worker login, as it does with `compose.production.yaml`: each delivery was tried eight times and ended as a dead letter. The loyalty consumer failed in the same way for a program restricted to a booking segment. A campaign aimed at one stayed in the status `sending` without a recipient, and **goes out on the first run after the upgrade**: cancel it before the upgrade if it is out of date. Bookings after the upgrade are right. If you ran `domain-events:dispatch` with the application login as a workaround, return it to the worker login after the migration. For earlier bookings, in each tenant that uses the `booking` feature:
+**Bookings after an upgrade across migration `1077`** ([issue #684](https://github.com/ahliweb/awcms-one/issues/684)). `domain-events:dispatch` runs seven consumers named `commerce.booking_*`. They confirm a reservation when its order is paid, close or flag an order when its reservation ends, and record a reschedule and a no-show. In earlier releases they failed where the job uses the worker login, as it does with `compose.production.yaml`: each delivery about a booking was tried eight times and ended as a dead letter. The loyalty consumer failed in the same way for a program restricted to a booking segment. Bookings after the upgrade are right. For the upgrade itself:
 
-1. Open `/admin/domain-events` and filter the deliveries by status `dead_letter` and by each `commerce.booking_*` consumer. The list shows the newest 100 only.
-2. Replay them, the oldest first. A paid order whose hold has ended in the meantime is not confirmed again: it is flagged for a person to decide.
-3. Replay the dead letters of `commerce.order_paid_loyalty_earner` too, if a loyalty program is restricted to a booking segment.
-4. Look at the booking orders that need attention and at paid bookings whose reservation is not confirmed.
+- Migrate before the new `cms` image serves. The public booking, the till, the cancellation, the reschedule, the no-show and the order page read a reservation through the function that `1077` creates. `tools/deploy/deploy-production.sh` works in that order.
+- Cancel the campaigns that are out of date. A campaign aimed at a booking segment stayed in the status `sending` without a recipient, and it **goes out on the first run after the upgrade**.
+- If you ran `domain-events:dispatch` with the application login as a workaround, return it to the worker login after the migration.
+
+For earlier bookings, in each tenant that uses the `booking` feature:
+
+1. List the failed deliveries with the owner login. The query only reads, and it leaves out what was replayed already:
+
+   ```sql
+   SET app.current_tenant_id = '<tenant uuid>';
+   SELECT d.id, d.consumer_name, d.order_key, d.created_at
+   FROM awcms_domain_event_deliveries d
+   WHERE d.tenant_id = '<tenant uuid>'
+     AND d.status = 'dead_letter'
+     AND (d.consumer_name LIKE 'commerce.booking_%'
+          OR d.consumer_name = 'commerce.order_paid_loyalty_earner')
+     AND NOT EXISTS (
+       SELECT 1 FROM awcms_domain_event_deliveries r
+       WHERE r.tenant_id = d.tenant_id AND r.replay_of_delivery_id = d.id
+     )
+   ORDER BY d.consumer_name <> 'commerce.booking_rescheduled_link_reconciler',
+            d.event_sequence;
+   ```
+
+2. Replay them from the top down, on `/admin/domain-events` or with `POST /api/v1/domain-events/deliveries/{id}/replay`. The page shows only the newest 100 deliveries of a filter, and a replayed one keeps its place there. The reschedules come first, because the other consumers look for the reservation that the order has now. If a reservation was moved more than once, replay one move, wait until it is `delivered`, and then replay the next. A delivery that is replayed too early ends as `delivered` without its effect and cannot be replayed again.
+3. Run the query again until it returns no row.
+4. Look at what needs a person. The audit trail, filtered by the resource type `commerce_booking_reservation_link`, has an entry "Booking attention raised" for each order that a replay flagged. One case is a paid order whose hold has ended: its reservation is not confirmed any more. `GET /api/v1/commerce/booking/reconciliation` (permission `commerce.booking_reservation_links.read`, at most 200 rows) compares money and reservations as they are now. `bun run commerce:booking:reconcile` is the wider check; "Booking adapter restore drill" below says how to run it.
+
+A replay judges a no-show by the moment it was marked. A segment rule that counts no-shows within a number of days counts a replayed one from the day of the replay.
 
 **Payments that were never recorded** ([issue #683](https://github.com/ahliweb/awcms-one/issues/683), [ADR-0067](adr/0067-the-payment-reconciliation-job-runs-as-the-web-role.md)). Where the jobs use the worker login, `commerce:payments:reconcile` failed on every run in earlier releases, so a payment whose webhook was lost stayed unknown. The first runs of the new release ask the provider about these sessions too, up to about 90 days back. A payment for an order that still waits settles it. An order that has expired or was cancelled in the meantime stays closed, and the payment is recorded on it. After the first runs, in each tenant:
 

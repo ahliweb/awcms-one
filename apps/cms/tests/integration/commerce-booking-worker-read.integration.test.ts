@@ -13,9 +13,10 @@
  *   - a no-show keeps the same amount whoever records it, the request role or
  *     the worker, also when the night count or the root of a reschedule chain
  *     decides it;
- *   - the worker still reads neither the reservations nor their items. The function answers for the
- *     session's tenant only, never names a customer, and its owner role holds
- *     exactly the columns that it returns or filters on.
+ *   - the worker still reads neither the reservations nor their items. The
+ *     function answers for the session's tenant only, never names a customer,
+ *     leaves out what belongs to no order, and its owner role holds exactly the
+ *     columns that it returns or filters on.
  */
 import {
   afterAll,
@@ -37,11 +38,13 @@ import {
   activateLoyaltyProgram,
   createLoyaltyProgram
 } from "../../src/modules/commerce/application/loyalty-program-directory";
+import { reconcileBookingOrders } from "../../src/modules/commerce/application/booking-reservation-reads";
 import { updateOrderStatusByAdmin } from "../../src/modules/commerce/application/order-directory";
 import { recordPaymentAllocation } from "../../src/modules/commerce/application/payment-allocation-directory";
 import { createSegment } from "../../src/modules/commerce/application/segment-directory";
 import { validateCreateSegmentInput } from "../../src/modules/commerce/domain/segment";
 import type { DomainEventForHandler } from "../../src/modules/domain-event-runtime/domain/consumer-types";
+import { replayDomainEventDelivery } from "../../src/modules/domain-event-runtime/application/delivery-replay";
 import { dispatchDomainEventsForTenant } from "../../src/modules/domain-event-runtime/application/dispatch-domain-events";
 import { listDomainEventConsumers } from "../../src/modules/domain-event-runtime/infrastructure/consumer-registry";
 import { updateModuleSettings } from "../../src/modules/module-management/application/module-settings";
@@ -115,11 +118,16 @@ function as<T>(
   }) as Promise<T>;
 }
 
-/** Hands the newest event that `consumerName` takes from `aggregateId` to its handler, as `role`. */
+/**
+ * Hands the newest event that `consumerName` takes from `aggregateId` to its
+ * handler, as `role`. `occurredAt` replaces the time of the event, for a delivery
+ * that is replayed long after it.
+ */
 async function handle(
   role: Bun.SQL,
   consumerName: string,
-  aggregateId: string
+  aggregateId: string,
+  occurredAt?: Date
 ): Promise<void> {
   const consumer = listDomainEventConsumers().find(
     (entry) => entry.name === consumerName
@@ -147,7 +155,7 @@ async function handle(
     causationId: null,
     producerModule: row.producer_module,
     payload: row.payload,
-    occurredAt: row.occurred_at,
+    occurredAt: occurredAt ?? row.occurred_at,
     recordedAt: row.recorded_at
   } as DomainEventForHandler;
 
@@ -523,22 +531,105 @@ suite("booking consumers and segments as awcms_worker (Issue #684)", () => {
       });
     });
 
-    test("the dispatcher delivers a booking to every consumer without a refused statement", async () => {
-      const view = await book(await newFixture());
-      await pay(view.orderId, "1000000.00");
+    /** Dispatches as the worker and returns the deliveries that did not arrive. */
+    async function undelivered(): Promise<Record<string, unknown>[]> {
       for (let pass = 0; pass < 4; pass += 1) {
         await dispatchDomainEventsForTenant(getWorkerRoleSql(), TENANT_A, {
           limit: 200
         });
       }
-
-      const failed = (await getAdminSql()`
+      return (await getAdminSql()`
         SELECT consumer_name, last_error_message
         FROM awcms_domain_event_deliveries
         WHERE tenant_id = ${TENANT_A} AND status <> 'delivered'
       `) as Record<string, unknown>[];
-      expect(failed).toEqual([]);
+    }
+
+    test("the dispatcher delivers the events of a paid booking without a refused statement", async () => {
+      const view = await book(await newFixture());
+      await pay(view.orderId, "1000000.00");
+
+      expect(await undelivered()).toEqual([]);
       expect(await reservationStatus(view.reservationId)).toBe("confirmed");
+    });
+
+    test("the dispatcher delivers the events of a canceled booking without a refused statement", async () => {
+      const view = await book(await newFixture());
+      await inBookingItself.cancel(view.reservationId);
+
+      expect(await undelivered()).toEqual([]);
+      expect(await orderStatus(view.orderId)).toBe("cancelled");
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // The recovery that docs/deployment.md describes for the bookings of an earlier
+  // release: replay what gave up, the moves first, one after the other.
+  describe("deliveries that gave up before the upgrade", () => {
+    /** Failed and not replayed yet, in the order of the guide. */
+    async function failedDeliveries(): Promise<string[]> {
+      const rows = (await getAdminSql()`
+        SELECT d.id FROM awcms_domain_event_deliveries d
+        WHERE d.tenant_id = ${TENANT_A} AND d.status = 'dead_letter'
+          AND d.consumer_name LIKE 'commerce.booking_%'
+          AND NOT EXISTS (
+            SELECT 1 FROM awcms_domain_event_deliveries r
+            WHERE r.tenant_id = d.tenant_id AND r.replay_of_delivery_id = d.id
+          )
+        ORDER BY
+          d.consumer_name <> 'commerce.booking_rescheduled_link_reconciler',
+          d.event_sequence
+      `) as { id: string }[];
+      return rows.map((row) => row.id);
+    }
+
+    test("a replay confirms the paid stay and follows the guest who moved twice", async () => {
+      const moved = await bookedAndPaid(await newFixture());
+      const second = await inBookingItself.reschedule(
+        moved.reservationId,
+        D(20),
+        D(22)
+      );
+      const third = await inBookingItself.reschedule(second, D(30), D(32));
+      const paid = await book(await newFixture());
+      await pay(paid.orderId, "1000000.00");
+      await getAdminSql()`
+        UPDATE awcms_domain_event_deliveries
+        SET status = 'dead_letter', dead_letter_at = now(),
+            attempt_count = max_attempts
+        WHERE tenant_id = ${TENANT_A} AND status = 'pending'
+          AND consumer_name LIKE 'commerce.booking_%'
+      `;
+      const failed = await failedDeliveries();
+      expect(failed.length).toBeGreaterThanOrEqual(3);
+
+      for (const deliveryId of failed) {
+        await inTenant((tx) =>
+          replayDomainEventDelivery(
+            tx,
+            TENANT_A,
+            STAFF,
+            deliveryId,
+            "Failed before the upgrade."
+          )
+        );
+        await dispatchDomainEventsForTenant(getWorkerRoleSql(), TENANT_A, {
+          limit: 200
+        });
+      }
+
+      expect(await failedDeliveries()).toEqual([]);
+      expect(await reservationStatus(paid.reservationId)).toBe("confirmed");
+      const links = await linksOf(moved.orderId);
+      expect(links.map((link) => [link.reservation_id, link.status])).toEqual([
+        [moved.reservationId, "superseded"],
+        [second, "superseded"],
+        [third, "active"]
+      ]);
+      const report = await inTenant((tx) =>
+        reconcileBookingOrders(tx, TENANT_A)
+      );
+      expect(report.items).toEqual([]);
     });
   });
 
@@ -625,6 +716,35 @@ suite("booking consumers and segments as awcms_worker (Issue #684)", () => {
         expect(Number(decision.hours_before_start)).toBeGreaterThan(168);
       });
     }
+
+    // Marked three hours after arrival, handled 30 days later. By then every
+    // night has passed, so the clock of the replay would keep the whole amount.
+    test("a delivery replayed a month later is judged by the moment the no-show was marked", async () => {
+      const f = await newFixture();
+      await policy(f.productId, undefined, {
+        basis: "per_night",
+        retention: "refund_per_windows"
+      });
+      const view = await bookedAndPaid(f, { nights: 4 });
+      await arrivedHoursAgo(view.reservationId, 3);
+      await inBookingItself.markNoShow(view.reservationId);
+      const monthInHours = 30 * 24;
+      await arrivedHoursAgo(view.reservationId, monthInHours + 3);
+
+      await handle(
+        getWorkerRoleSql(),
+        "commerce.booking_no_show_decision_recorder",
+        view.reservationId,
+        new Date(Date.now() - monthInHours * 3_600_000)
+      );
+
+      const decision = await decisionOf(view.orderId);
+      expect(decision).toMatchObject({
+        amount_paid: "2000000.00",
+        retained_amount: "1750000.00"
+      });
+      expect(Number(decision.hours_before_start)).toBeGreaterThan(-24);
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -856,6 +976,37 @@ suite("booking consumers and segments as awcms_worker (Issue #684)", () => {
             await as(role, TENANT_A, (tx) => readFacts(tx, TENANT_A, ids, true))
           ).toEqual([]);
         }
+      }
+    });
+
+    test("a reservation that belongs to no order is not returned, not even by id", async () => {
+      const linked = await book(await newFixture());
+      // A restore can lose the reference to the order. The link still counts.
+      await tamperReservation(
+        linked.reservationId,
+        "external_ref_type = NULL, external_ref = NULL"
+      );
+      const others = (await getAdminSql()`
+        INSERT INTO awcms_booking_reservations
+          (tenant_id, status, starts_at, ends_at, external_ref_type, external_ref)
+        SELECT ${TENANT_A}::uuid, 'confirmed', now(), now() + interval '2 days',
+               v.ref_type, v.ref
+        FROM (VALUES (NULL::text, NULL::text), ('front_desk', 'walk-in-7'))
+          AS v (ref_type, ref)
+        RETURNING id
+      `) as { id: string }[];
+      expect(others).toHaveLength(2);
+
+      for (const role of [getWorkerRoleSql(), getRuntimeSql()]) {
+        const rows = await as(role, TENANT_A, (tx) =>
+          readFacts(tx, TENANT_A, [
+            linked.reservationId,
+            ...others.map((row) => row.id)
+          ])
+        );
+        expect(rows.map((row) => row.reservation_id)).toEqual([
+          linked.reservationId
+        ]);
       }
     });
 

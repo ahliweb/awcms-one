@@ -28,11 +28,13 @@
 --   4. EXECUTE revoked from PUBLIC. `awcms_worker` and `awcms_app` hold it, so
 --      both roles run one and the same statement.
 --
--- `p_reservation_ids` names the reservations; an unknown id and another
--- tenant's id are both simply absent. NULL means every reservation that an
--- active, live commerce link points to, which is what a segment over all
--- customers reads. A reservation that Booking's staff made for no order is
--- not among them.
+-- `p_reservation_ids` names the reservations. NULL means every reservation that
+-- an active, live commerce link points to, which is what a segment over all
+-- customers reads. By id, the reservation must name a commerce order or have a
+-- commerce link: the replacement of a reschedule names its order before the link
+-- exists, and a restored reservation can have lost that name but not its link.
+-- A reservation that Booking's staff made for no order is absent either way,
+-- just like an unknown id and another tenant's id.
 --
 -- ## The night count
 --
@@ -142,13 +144,20 @@ BEGIN
                AND i.granularity = 'stay'
            ) END
     FROM awcms_booking_reservations r
-    WHERE r.tenant_id = p_tenant_id AND r.id = ANY (p_reservation_ids);
+    WHERE r.tenant_id = p_tenant_id AND r.id = ANY (p_reservation_ids)
+      AND (
+        r.external_ref_type = 'commerce_order'
+        OR EXISTS (
+          SELECT 1 FROM awcms_commerce_booking_reservation_links l
+          WHERE l.tenant_id = r.tenant_id AND l.reservation_id = r.id
+        )
+      );
   END IF;
 END;
 $function$;
 
 COMMENT ON FUNCTION awcms_commerce_booking_reservation_facts(uuid, uuid[], boolean) IS
-  'Issue #684. The schedule, state and order reference of the session tenant''s Booking reservations, by id, or (ids NULL) of every reservation an active commerce link points to. nights is the sum of the stay items'' nights, computed only when p_with_nights is true. Never returns the customer reference, the note or another personal column. Narrow SECURITY DEFINER with the sql/048 safeguards and a dedicated NOLOGIN memberless owner (awcms_commerce_booking_reader) that holds column SELECT only. The tenant argument must equal the session tenant context. EXECUTE restricted to awcms_app and awcms_worker.';
+  'Issue #684. The schedule, state and order reference of the session tenant''s Booking reservations that belong to a commerce order: by id, or (ids NULL) every one an active commerce link points to. nights is the sum of the stay items'' nights, computed only when p_with_nights is true. Never returns the customer reference, the note or another personal column. Narrow SECURITY DEFINER with the sql/048 safeguards and a dedicated NOLOGIN memberless owner (awcms_commerce_booking_reader) that holds column SELECT only. The tenant argument must equal the session tenant context. EXECUTE restricted to awcms_app and awcms_worker.';
 
 REVOKE ALL ON FUNCTION awcms_commerce_booking_reservation_facts(uuid, uuid[], boolean)
   FROM PUBLIC;

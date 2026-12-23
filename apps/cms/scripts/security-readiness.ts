@@ -2779,7 +2779,9 @@ export const WORKER_COLUMN_GRANTS: Record<
   },
   // sql/1077 (Issue #684): the booking consumers supersede or release a link,
   // raise its attention flag and add the link of a replacement reservation. NOT
-  // writable on an existing link: its order, order line and reservation.
+  // writable on an existing link: its order, order line and reservation. Here and
+  // in the next two entries the grant bounds the columns, not the values: which
+  // status a consumer sets, and what a decision says, is the code's to keep.
   awcms_commerce_booking_reservation_links: {
     INSERT: [
       "tenant_id",

@@ -20,8 +20,8 @@
  *   - It does not see a table name that is computed at run time, what lies
  *     behind the module registry and a module descriptor (a port composed
  *     there, such as `BookingPort`), or what the database runs by itself:
- *     triggers, SQL functions and policies. A function in `FROM` is not a
- *     table: EXECUTE on it is proven by the integration test that calls it.
+ *     triggers, the body of an SQL function and policies. A function that a
+ *     query calls is no table; `calledFunctions` lists those.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -161,6 +161,14 @@ export function tableNeeds(source: string): TableNeed[] {
   }
 
   return needs;
+}
+
+/** Every SQL function of this platform that the SQL texts in `source` call. */
+export function calledFunctions(source: string): string[] {
+  // After INTO, a name with a parenthesis is a table and its column list.
+  return [...source.matchAll(/(?<!\bINTO\s+)\b(awcms_\w+)\s*\(/gi)].map(
+    (match) => match[1]!
+  );
 }
 
 type ParsedFile = {
@@ -320,6 +328,13 @@ export class PrivilegeScan {
       tableNeeds(this.parse(ref.file).declarations.get(ref.name)!).map(
         (need) => ({ ...need, where: `${path.basename(ref.file)}#${ref.name}` })
       )
+    );
+  }
+
+  /** The SQL functions that the code behind `start` calls. */
+  functions(start: readonly SymbolRef[]): string[] {
+    return this.reach(start).flatMap((ref) =>
+      calledFunctions(this.parse(ref.file).declarations.get(ref.name)!)
     );
   }
 }

@@ -973,12 +973,14 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
   });
 
   describe("tenant isolation (RLS)", () => {
+    let world: World;
+
     beforeEach(async () => {
       await resetDatabase();
       await seedTenant(TENANT_A, "tenant-bseg-a");
       await seedTenant(TENANT_B, "tenant-bseg-b");
       await seedTenantUser(TENANT_A, ACTOR);
-      await seedWorld();
+      world = await seedWorld();
     }, 60000);
 
     test("each tenant sees only its own bookings through the same rule", async () => {
@@ -994,16 +996,43 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       ]);
     });
 
-    // The function of sql/1077 refuses such a call. Whether PostgreSQL reaches it
-    // depends on the plan: a nested loop over no link never calls it. Both plans
-    // run here, and either answer is safe: nobody, or that one refusal.
-    test("a tenant context that disagrees with the tenant id in the query matches nobody - RLS and the explicit predicate both bind", async () => {
+    // The function of sql/1077 refuses a tenant that is not the session's. Whether
+    // PostgreSQL reaches it depends on the plan: a nested loop over no link never
+    // calls it. So both plans run, and both the refusal and an empty answer are
+    // fine. What counts is that a shopper who IS a member stays unknown.
+    test("a session of one tenant learns nothing about the members of another", async () => {
       const parsed = rules(leaf("stay_count", "gte", 1));
-      const crossed = <T>(
+      const aliceIsMember = (tx: Bun.TransactionSQL) =>
+        isCustomerSegmentMember(tx, {
+          tenantId: TENANT_A,
+          node: parsed.node,
+          stats: parsed.stats,
+          asOf: NOW.toISOString(),
+          customerId: world.ids.Alice!
+        });
+      const memberNames = async (tx: Bun.TransactionSQL) => {
+        const outcome = await listSegmentMembersPage(
+          tx,
+          { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
+          parsed,
+          null,
+          100
+        );
+        if (outcome.kind !== "ok") throw new Error(outcome.kind);
+        return outcome.page.items.map((member) => member.name).sort();
+      };
+
+      expect(await inTenant(TENANT_A, aliceIsMember)).toBe(true);
+      expect(await inTenant(TENANT_A, memberNames)).toEqual([
+        "Alice",
+        "Bob",
+        "Frank"
+      ]);
+
+      const askedByTenantB = (
         nestedLoop: "on" | "off",
-        nobody: T,
-        ask: (tx: Bun.TransactionSQL) => Promise<T>
-      ): Promise<T> =>
+        ask: (tx: Bun.TransactionSQL) => Promise<unknown>
+      ): Promise<unknown> =>
         (
           getRuntimeSql().begin(async (tx) => {
             await tx`
@@ -1011,39 +1040,21 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
                      set_config('enable_nestloop', ${nestedLoop}, true)
             `;
             return ask(tx);
-          }) as Promise<T>
+          }) as Promise<unknown>
         ).catch((error: unknown) => {
           expect(String(error)).toContain(
             "the tenant argument must match the session tenant context"
           );
-          return nobody;
+          return "refused";
         });
 
       for (const nestedLoop of ["on", "off"] as const) {
-        expect(
-          await crossed(nestedLoop, false, (tx) =>
-            isCustomerSegmentMember(tx, {
-              tenantId: TENANT_A,
-              node: parsed.node,
-              stats: parsed.stats,
-              asOf: NOW.toISOString(),
-              customerId: crypto.randomUUID()
-            })
-          )
-        ).toBe(false);
-        expect(
-          await crossed(nestedLoop, [], async (tx) => {
-            const outcome = await listSegmentMembersPage(
-              tx,
-              { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
-              parsed,
-              null,
-              100
-            );
-            if (outcome.kind !== "ok") throw new Error(outcome.kind);
-            return outcome.page.items;
-          })
-        ).toEqual([]);
+        expect([false, "refused"]).toContainEqual(
+          await askedByTenantB(nestedLoop, aliceIsMember)
+        );
+        expect([[], "refused"]).toContainEqual(
+          await askedByTenantB(nestedLoop, memberNames)
+        );
       }
     });
 

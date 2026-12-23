@@ -240,6 +240,7 @@ export type NoShowContext = {
   actor: NoShowActor;
   correlationId: string;
   port: BookingPort;
+  /** When the no-show was marked; the current time when left out. */
   now?: Date;
 };
 

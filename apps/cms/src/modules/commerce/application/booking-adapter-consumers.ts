@@ -204,6 +204,7 @@ export const BOOKING_ADAPTER_CONSUMERS: ModuleDomainEventConsumer[] = [
         tx as Bun.TransactionSQL,
         ctx.tenantId,
         event.aggregateId,
+        event.occurredAt,
         ctx.correlationId
       );
     }

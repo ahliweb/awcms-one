@@ -20,7 +20,7 @@
  * compared in both directions: a new finding fails, and so does an entry that no
  * longer applies.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
@@ -32,6 +32,7 @@ import {
 } from "../scripts/security-readiness";
 import { commerceModule } from "../src/modules/commerce/module";
 import {
+  calledFunctions,
   type LocatedNeed,
   PrivilegeScan,
   type SymbolRef,
@@ -234,6 +235,23 @@ function described({ table, privilege, columns, where }: LocatedNeed): string {
     : `${table} ${privilege}`;
 }
 
+/** The SQL functions that a migration lets `awcms_worker` execute, by name. */
+function executableByWorker(): Set<string> {
+  const directory = path.join(ROOT, "sql");
+
+  return new Set(
+    readdirSync(directory)
+      .filter((file) => file.endsWith(".sql"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(path.join(directory, file), "utf8").matchAll(
+            /\bGRANT\s+EXECUTE\s+ON\s+FUNCTION\s+(awcms_\w+)\s*\([^;]*?\)\s+TO\s+[^;]*\bawcms_worker\b/gi
+          )
+        ].map((match) => match[1]!)
+      )
+  );
+}
+
 const scan = new PrivilegeScan(ROOT);
 const entryPoints = [...commands(), ...consumers(scan)];
 
@@ -277,6 +295,31 @@ describe("commerce worker entry points", () => {
     }).toEqual({ notGranted: [], noLongerFound: [] });
     // Nothing that `needs` followed ended at a name it could not find.
     expect([...scan.unresolved]).toEqual([]);
+  });
+
+  test("every SQL function they call may be executed by awcms_worker", () => {
+    const called = new Set(
+      entryPoints.flatMap(({ start }) => scan.functions(start))
+    );
+    const executable = executableByWorker();
+
+    expect([...called]).toContain("awcms_commerce_booking_reservation_facts");
+    expect([...called].filter((name) => !executable.has(name))).toEqual([]);
+  });
+});
+
+describe("calledFunctions", () => {
+  test("names a function in FROM, JOIN and SELECT, and no table", () => {
+    expect(
+      calledFunctions(`SELECT awcms_first(1) FROM awcms_a a
+                       JOIN awcms_second (a.id, ARRAY(SELECT id FROM awcms_b)) f
+                         ON f.id = a.id`)
+    ).toEqual(["awcms_first", "awcms_second"]);
+    expect(
+      calledFunctions(
+        "INSERT INTO awcms_a (id, name) SELECT id, name FROM awcms_b"
+      )
+    ).toEqual([]);
   });
 });
 
