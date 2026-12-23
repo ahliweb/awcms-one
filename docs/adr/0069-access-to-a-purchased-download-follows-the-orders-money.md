@@ -34,7 +34,7 @@ Access needs an order that is paid in full. A deposit opens nothing. The consume
 
 Refunded in full means that the payment ledger holds nothing for the order anymore. It makes no difference whether the money went back to the customer's bank or into store credit, or whether staff reversed a payment by hand. After that, only the full price opens access again, not a first part of it.
 
-What counts is what the ledger records. A refund or a chargeback that is made at the payment provider, outside this system, is kept as a payment event and changes neither the order nor the ledger (a decision of issue [#113](https://github.com/ahliweb/awcms-one/issues/113)). Access stays open until staff cancel the order or book the reversal with `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`. Whether such a notice should do more is a decision of its own.
+What counts is what the ledger records. A refund or a chargeback that is made at the payment provider, outside this system, changes neither the order nor the ledger (a decision of issue [#113](https://github.com/ahliweb/awcms-one/issues/113)). The admin does not show it either: the notice that Midtrans sends for a refund has the order ID and the status code of the payment's own notice, and this version drops it as a repeat (issue [#712](https://github.com/ahliweb/awcms-one/issues/712)). Access stays open until staff cancel the order or book the reversal with `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`. Whether such a notice should do more is a decision of its own.
 
 A partial refund changes nothing, and neither does a return that gives no money back. What such a return means for the file is a question for the shop. The administrator can revoke the entitlement.
 

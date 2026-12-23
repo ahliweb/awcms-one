@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0069-access-to-a-purchased-download-follows-the-orders-money.md)
 
-<!-- i18n-source-hash: sha256:87bfe6de34353e9742247adfb12823ced215b560128253c25e6e69add45136d4 -->
+<!-- i18n-source-hash: sha256:fc9f0b3bc74b90170d0d1579ea60185b7ccf5e1ea85fa99031572f33722831b3 -->
 
 # ADR-0069 — Akses ke unduhan yang dibeli mengikuti uang pesanannya
 
@@ -36,7 +36,7 @@ Akses membutuhkan pesanan yang lunas. Uang muka tidak membuka apa pun. Consumer 
 
 Dikembalikan penuh berarti buku besar pembayaran tidak lagi memegang uang apa pun untuk pesanan itu. Tidak ada bedanya apakah uangnya kembali ke rekening pelanggan atau menjadi kredit toko, atau apakah staf membalik pembayarannya secara manual. Setelah itu hanya harga penuh yang membuka akses lagi, bukan bagian pertamanya.
 
-Yang menentukan adalah apa yang tercatat di buku besar. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran, di luar sistem ini, disimpan sebagai peristiwa pembayaran dan tidak mengubah pesanan maupun buku besarnya (keputusan issue [#113](https://github.com/ahliweb/awcms-one/issues/113)). Akses tetap terbuka sampai staf membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`. Apakah pemberitahuan seperti itu perlu berbuat lebih adalah keputusan tersendiri.
+Yang menentukan adalah apa yang tercatat di buku besar. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran, di luar sistem ini, tidak mengubah pesanan maupun buku besarnya (keputusan issue [#113](https://github.com/ahliweb/awcms-one/issues/113)). Admin juga tidak menampilkannya: pemberitahuan pengembalian dana dari Midtrans membawa ID pesanan dan kode status yang sama dengan pemberitahuan pembayarannya, dan versi ini membuangnya sebagai ulangan (issue [#712](https://github.com/ahliweb/awcms-one/issues/712)). Akses tetap terbuka sampai staf membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`. Apakah pemberitahuan seperti itu perlu berbuat lebih adalah keputusan tersendiri.
 
 Pengembalian dana sebagian tidak mengubah apa pun, begitu pula retur yang tidak mengembalikan uang. Apa arti retur seperti itu bagi berkasnya adalah urusan toko. Administrator bisa mencabut hak aksesnya.
 

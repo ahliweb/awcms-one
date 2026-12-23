@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:f3f74036618bede41668f25c711530e16beb415ddd793cbaee56a0b291714833 -->
+<!-- i18n-source-hash: sha256:3b2f1a4b48bd5b9b7a4206b5001f23131875612e84b4e13a21de159718541a32 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -296,7 +296,7 @@ Pengiriman massal bergerbang consent ke sebagian pelanggan tenant yang difilter 
 
 `markOrderPaidBySystem` (`application/order-directory.ts`) menyetel `paid_at`/`payment_status`, `gateway_provider`/`gateway_ref` pada pesanan, satu baris `order_events` dengan aktor `system`, dan satu entri audit-log — idempoten: pesanan yang sudah `paid` adalah no-op, dan pesanan dalam status apa pun selain `pending_payment`/`paid` (mis. sudah `cancelled`) juga no-op, bukan error.
 
-**Mengapa `paid -> refunded` tidak pernah diterapkan otomatis.** Graf status `domain/order-status.ts` TIDAK memiliki status `refunded` sama sekali — refund yang dilaporkan gateway (Midtrans `refund`/`partial_refund`) dicatat sebagai peristiwa pembayaran (terlihat di panel peristiwa-pembayaran detail pesanan admin) tapi tidak pernah memindahkan pesanan secara otomatis. Alasannya: refund di gateway bisa dipicu oleh sesuatu di luar pengetahuan platform ini tentang MENGAPA (sengketa pembeli, tindakan tim fraud), dan pembatalan otomatis konsekuensi fulfilment (restock, pembatalan komisi afiliasi, notifikasi pelanggan) dari webhook tanpa pengawasan adalah radius ledakan yang lebih besar daripada mewajibkan owner membaca peristiwa itu dan menerapkan sendiri aksi admin manual `-> cancelled` yang SUDAH ADA. Lihat header `domain/order-status.ts` sendiri untuk alasan yang sama ditujukan ke developer.
+**Mengapa `paid -> refunded` tidak pernah diterapkan otomatis.** Graf status `domain/order-status.ts` TIDAK memiliki status `refunded` sama sekali — refund yang dilaporkan gateway (Midtrans `refund`/`partial_refund`) tidak pernah memindahkan pesanan secara otomatis. **Versi ini juga tidak menampilkan laporan itu.** Pemberitahuannya membawa ID pesanan dan kode status yang sama dengan pemberitahuan pembayarannya, sehingga dibuang sebagai ulangan (issue [#712](https://github.com/ahliweb/awcms-one/issues/712)). Cari refund di dashboard penyedia pembayaran, lalu batalkan pesanannya atau catat pembalikannya di sini. Alasannya: refund di gateway bisa dipicu oleh sesuatu di luar pengetahuan platform ini tentang MENGAPA (sengketa pembeli, tindakan tim fraud), dan pembatalan otomatis konsekuensi fulfilment (restock, pembatalan komisi afiliasi, notifikasi pelanggan) dari webhook tanpa pengawasan adalah radius ledakan yang lebih besar daripada meminta owner menerapkan sendiri aksi admin manual `-> cancelled` yang SUDAH ADA. Lihat header `domain/order-status.ts` sendiri untuk alasan yang sama ditujukan ke developer.
 
 ### Job reconcile (issue #113)
 
