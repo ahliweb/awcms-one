@@ -119,6 +119,22 @@ async function activeLinkForReservation(
     : null;
 }
 
+/**
+ * The active link with its order locked. It is read again under the lock: a staff
+ * reschedule that held the lock has replaced the link meanwhile, and judging the
+ * old reservation would raise a false flag.
+ */
+async function lockActiveLink(
+  tx: Bun.SQL,
+  tenantId: string,
+  read: () => Promise<LinkRef | null>
+): Promise<LinkRef | null> {
+  const found = await read();
+  if (!found) return null;
+  await lockOrderForSettlement(tx, tenantId, found.orderId);
+  return read();
+}
+
 function flag(
   tx: Bun.SQL,
   tenantId: string,
@@ -157,9 +173,10 @@ export async function confirmReservationForPaidOrder(
   orderId: string,
   correlationId: string
 ): Promise<ConfirmOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
-  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const by = "commerce.booking_order_paid_confirmer";
   const status = await readBookingReservationStatus(
@@ -235,9 +252,10 @@ export async function closeOrderForEndedReservation(
   how: "expired" | "cancelled",
   correlationId: string
 ): Promise<CancellerOutcome> {
-  const link = await activeLinkForReservation(tx, tenantId, reservationId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForReservation(tx, tenantId, reservationId)
+  );
   if (!link) return "not_a_booking_order";
-  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const by =
     how === "expired"
@@ -297,9 +315,10 @@ export async function releaseHoldForClosedOrder(
   orderId: string,
   correlationId: string
 ): Promise<ReleaseOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
-  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const status = await readBookingReservationStatus(
     tx,
@@ -364,9 +383,10 @@ export async function flagPaymentOnDeadReservation(
   orderId: string,
   correlationId: string
 ): Promise<LatePaymentOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
-  await lockOrderForSettlement(tx, tenantId, link.orderId);
 
   const status = await readBookingReservationStatus(
     tx,

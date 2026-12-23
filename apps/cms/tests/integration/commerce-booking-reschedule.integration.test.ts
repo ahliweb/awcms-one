@@ -48,6 +48,7 @@ import {
 } from "../../src/modules/commerce/application/booking-reschedule";
 import { loadBookingOrderPanel } from "../../src/modules/commerce/application/booking-order-panel";
 import { recordBookingNoShow } from "../../src/modules/commerce/application/booking-no-show";
+import { confirmReservationForPaidOrder } from "../../src/modules/commerce/application/booking-order-consumers";
 import { setProductDepositPolicy } from "../../src/modules/commerce/application/booking-deposit-policies";
 import { reconcileBookingOrders } from "../../src/modules/commerce/application/booking-reservation-reads";
 import { fetchReservationLinkByReservationId } from "../../src/modules/commerce/application/booking-reservation-links";
@@ -128,6 +129,8 @@ async function resched(
     tenantId?: string;
     staffId?: string;
     canPlanRefund?: boolean;
+    /** Runs when everything is written and nothing is committed yet. */
+    beforeCommit?: () => Promise<void>;
   } = {}
 ): Promise<RescheduleResult> {
   const tenantId = options.tenantId ?? TENANT_A;
@@ -138,7 +141,7 @@ async function resched(
       reservationId
     );
     if (!link) throw new Error("no link");
-    return rescheduleBookingReservation(
+    const result = await rescheduleBookingReservation(
       tx,
       {
         tenantId,
@@ -160,7 +163,23 @@ async function resched(
         }
       }
     );
+    await options.beforeCommit?.();
+    return result;
   }, tenantId);
+}
+
+/** Resolves once another connection waits for a lock. */
+async function untilSomebodyWaits(): Promise<void> {
+  for (let look = 0; look < 200; look += 1) {
+    const rows = (await getAdminSql()`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND backend_type = 'client backend'
+        AND wait_event_type = 'Lock'
+    `) as { n: number }[];
+    if (rows[0]!.n > 0) return;
+    await Bun.sleep(25);
+  }
+  throw new Error("nobody waited for a lock within 5 s");
 }
 
 function moved(result: RescheduleResult) {
@@ -1090,6 +1109,38 @@ suite("booking reschedule (Issue #382)", () => {
         (l) => l.status === "active"
       );
       expect(live.length).toBe(reschedWon ? 1 : 0);
+    });
+
+    test("a consumer that waited for a reschedule judges the new reservation, not the replaced one", async () => {
+      const f = await newFixture();
+      const view = await bookedAndPaid(f);
+      let consumer: Promise<string> | undefined;
+      moved(
+        await resched(
+          view.reservationId,
+          { stay: { checkInDate: D(20), checkOutDate: D(22) } },
+          {
+            beforeCommit: async () => {
+              consumer = inTenant((tx) =>
+                confirmReservationForPaidOrder(
+                  tx,
+                  TENANT_A,
+                  view.orderId,
+                  crypto.randomUUID()
+                )
+              );
+              await untilSomebodyWaits();
+            }
+          }
+        )
+      );
+
+      expect(await consumer).toBe("already_confirmed");
+      const flagged = (await getAdminSql()`
+        SELECT attention_reason FROM awcms_commerce_booking_reservation_links
+        WHERE order_id = ${view.orderId} AND attention_reason IS NOT NULL
+      `) as { attention_reason: string }[];
+      expect(flagged).toEqual([]);
     });
 
     test("two concurrent requests under one key produce one record", async () => {
