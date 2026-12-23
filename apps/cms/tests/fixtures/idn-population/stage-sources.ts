@@ -4,13 +4,13 @@
  * `checksums.sha256` and the two dumps, with checksums that agree — unless a test
  * asks for them not to.
  *
- * The two fixture dumps beside this file copy the vendored files' SHAPE (header,
+ * The two dumps in `dumps.ts` copy the vendored files' SHAPE (header,
  * DDL, `INSERT … VALUES`, a split statement in the area file, the national row,
  * two float-truncated area codes and one abbreviated name) with made-up figures
  * for four regions: province 62 and regencies 62.01, 62.10 and 62.71.
  */
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -24,6 +24,7 @@ import {
   POPULATION_IMPORTED_BY
 } from "../../../src/modules/idn-admin-regions/domain/population-source";
 import { IDN_ADMIN_REGIONS_SOURCE_REPOSITORY } from "../../../src/modules/idn-admin-regions/domain/source-provenance";
+import { AREA_DUMP, POPULATION_DUMP } from "./dumps";
 
 export const FIXTURE_UPSTREAM_COMMIT =
   "0123456789abcdef0123456789abcdef01234567";
@@ -35,12 +36,6 @@ export const FIXTURE_REGION_ROWS = [
   { code: "62.10", name: "Kabupaten Uji Sepuluh", lineNumber: 3 },
   { code: "62.71", name: "Kota Uji Dua", lineNumber: 4 }
 ];
-
-export async function readFixture(
-  name: "wilayah_penduduk.sql" | "wilayah_luas.sql"
-): Promise<string> {
-  return readFile(path.join(import.meta.dir, name), "utf8");
-}
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -66,9 +61,8 @@ export async function stageSources(
   const rootDir = await mkdtemp(path.join(tmpdir(), "idn-population-test-"));
   const dataDir = path.join(rootDir, POPULATION_DATA_DIR);
   const texts = {
-    population:
-      options.population ?? (await readFixture("wilayah_penduduk.sql")),
-    area: options.area ?? (await readFixture("wilayah_luas.sql"))
+    population: options.population ?? POPULATION_DUMP,
+    area: options.area ?? AREA_DUMP
   };
   const paths = { population: POPULATION_FILE_PATH, area: AREA_FILE_PATH };
 
