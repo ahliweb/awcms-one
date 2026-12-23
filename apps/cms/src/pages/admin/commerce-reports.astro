@@ -666,32 +666,30 @@ function isExpired(run: ExportRunRow): boolean {
         </div>
       </section>
 
-      {/* CSS-only tab switch (no JS, same "checkbox/radio + label" pattern
-            `AdminLayout.astro`'s own sidebar drawer already uses for a
-            no-script interactive control) between the two sections below —
-            a `sr-only` radio pair driving `~` sibling visibility. */}
+      {/* Works without a script: the checked radio button hides the other
+            section below (`admin-screens.css`). */}
       <div
         class="admin-segmented fade-in-up"
         role="radiogroup"
         aria-label={t("Report breakdown")}
       >
-        <input
-          type="radio"
-          name="sales-report-tab"
-          id="sales-tab-product"
-          class="sr-only"
-          checked
-        />
-        <label class="admin-segmented-option" for="sales-tab-product">
+        <label class="admin-segmented-option">
+          <input
+            type="radio"
+            name="sales-report-tab"
+            id="sales-tab-product"
+            class="sr-only"
+            checked
+          />
           {t("Per product")}
         </label>
-        <input
-          type="radio"
-          name="sales-report-tab"
-          id="sales-tab-category"
-          class="sr-only"
-        />
-        <label class="admin-segmented-option" for="sales-tab-category">
+        <label class="admin-segmented-option">
+          <input
+            type="radio"
+            name="sales-report-tab"
+            id="sales-tab-category"
+            class="sr-only"
+          />
           {t("Per category")}
         </label>
       </div>

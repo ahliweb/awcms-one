@@ -66,6 +66,9 @@ async function open(
   expect((await page.reload())?.status()).toBe(200);
 }
 
+const pixelsPastTheRightEdge = (page: Page): Promise<number> =>
+  page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
 async function blockingFindings(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(WCAG_TAGS)
@@ -120,10 +123,21 @@ test.describe("store admin screens", () => {
 
       await open(page, url, "light", PHONE);
       expect.soft(await blockingFindings(page), "light, 360px").toEqual([]);
-      const past = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect.soft(past, "pixels past the right edge at 360px").toBeLessThan(2);
+      expect
+        .soft(await pixelsPastTheRightEdge(page), "past the edge at 360px")
+        .toBeLessThan(2);
+
+      // A list is as wide as the longest name in it, of a product for example.
+      await page.evaluate(() => {
+        for (const list of document.querySelectorAll("select")) {
+          list.add(
+            new Option("Kopi arabika Gayo sangrai sedang 1 kg ".repeat(3))
+          );
+        }
+      });
+      expect
+        .soft(await pixelsPastTheRightEdge(page), "with long names in lists")
+        .toBeLessThan(2);
     });
   }
 
@@ -144,6 +158,32 @@ test.describe("store admin screens", () => {
         checked: !wasOn
       });
     }
+  });
+
+  test("the sales report shows one table at a time, by keyboard", async ({
+    page
+  }) => {
+    await open(page, "/admin/commerce-reports", "light", DESKTOP);
+    const products = page.locator("#sales-by-product");
+    const categories = page.locator("#sales-by-category");
+    await expect(products).toBeVisible();
+    await expect(categories).toBeHidden();
+
+    await page.getByRole("radio", { name: "Per produk" }).focus();
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.getByRole("radio", { name: "Per kategori" })
+    ).toBeFocused();
+    await expect(products).toBeHidden();
+    await expect(categories).toBeVisible();
+    await expect(
+      page.locator(".admin-segmented-option", { hasText: "Per kategori" })
+    ).toHaveCSS("outline-style", "solid");
+
+    await page.getByText("Per produk", { exact: true }).click();
+    await expect(products).toBeVisible();
+    await expect(categories).toBeHidden();
   });
 
   test("commissions can be filtered on a phone", async ({ page }) => {

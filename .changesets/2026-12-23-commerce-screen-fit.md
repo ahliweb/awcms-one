@@ -14,5 +14,6 @@ Found by measuring all 32 store screens in a browser with real rows on 23 Decemb
 - **Affiliates.** The figures count the whole shop. They used to count the rows of the visible page, so the filter "Paid" made the pending commissions read 0. The filter stands above the table, and amounts carry their currency.
 - **Words, in Indonesian.** An order reads "Pesanan" instead of "Urutan" on the counter receipt, the front desk, documents and affiliates. The button that voids a commission reads "Batalkan" instead of "Dibatalkan". The column with the buttons reads "Tindakan" instead of "Terbuka" on segments, campaigns and the inbox.
 - **Loyalty.** Points redeemed, expired or reversed read 0 instead of -0 while there are none.
-- **Small screens.** The product list no longer scrolls sideways at 360 pixels, nor the catalog import at 320. In the forms for segments and campaigns every label stands above its field.
+- **Sales report.** The switch between "Per product" and "Per category" shows one table at a time, and keyboard focus on it is visible. It used to change only its own color, with both tables always on the page.
+- **Small screens.** The product list no longer scrolls sideways at 360 pixels, nor a new quotation with a long product name, nor the catalog import at 320. In the forms for segments and campaigns every label stands above its field.
 - **Filter links** on expenses, documents, registers and stored value are larger and have enough contrast in the dark theme.
