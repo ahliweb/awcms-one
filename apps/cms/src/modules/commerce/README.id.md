@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:0a77f7f528f185e8ee2baf3f44477629c5d9a33140be3029c34f66bfebcfe4d4 -->
+<!-- i18n-source-hash: sha256:a72e929df90f8720d693ff58a918fcf035ed8149fd1f51ea620a43b1bb1568c8 -->
 
 # `commerce`
 
@@ -1287,7 +1287,10 @@ pun, dihitung sebagai `expiryDeferred`, dan run berikutnya yang bertanya
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, digerbangi `commerce.orders.update`,
-`Idempotency-Key` wajib), tidak pernah batch penuh. Job ini terhubung
+`Idempotency-Key` wajib), tidak pernah batch penuh. Fungsi itu menjawab
+hasil pengecekannya (`status`) dan, terpisah darinya, jawaban penyedia
+sendiri (`providerStatus`, `null` bila tidak ada), yang oleh daftar pesanan
+dijadikan satu kalimat (Isu #720). Job ini terhubung
 sebagai `awcms_app`, seperti rute webhook, bukan sebagai `awcms_worker`
 (Isu #683, awcms-one ADR-0067).
 

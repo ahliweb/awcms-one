@@ -19724,6 +19724,15 @@ msgstr "Tidak dapat membatalkan kampanye. Silakan coba lagi."
 msgid "Could not check the payment-gateway status for this order."
 msgstr "Tidak dapat memeriksa status gerbang pembayaran untuk pesanan ini."
 
+msgid "Order {orderCode}: the payment provider reports “{status}”."
+msgstr "Pesanan {orderCode}: penyedia pembayaran melaporkan “{status}”."
+
+msgid "Order {orderCode}: the payment provider does not know this payment."
+msgstr "Pesanan {orderCode}: penyedia pembayaran tidak mengenal pembayaran ini."
+
+msgid "Order {orderCode}: no answer from the payment provider. Check again later."
+msgstr "Pesanan {orderCode}: tidak ada jawaban dari penyedia pembayaran. Cek lagi nanti."
+
 msgid "Could not create the campaign. Please try again."
 msgstr "Tidak dapat membuat kampanye. Silakan coba lagi."
 

@@ -5,8 +5,8 @@
  *
  * The gate holds NEW operations to the policy and exempts the 742 that
  * upstream's contract had on the day the gate landed. It arrived here with the
- * AWCMS v11.0.0 sync, and these 322 are the same case: every one is in the
- * contract released as v0.23.1, and every one still breaks at least one rule.
+ * AWCMS v11.0.0 sync, and these are the same case: every one is in the contract
+ * released as v0.23.1, and every one still breaks at least one rule.
  *
  * **It may only shrink.** A new operation is not added here: it meets the
  * policy, or it gets an entry with a reason in `CONTRACT_POLICY_EXCEPTIONS`.
@@ -266,7 +266,6 @@ export const COMMERCE_CONTRACT_POLICY_BASELINE: readonly string[] = [
   "receiveCommercePaymentWebhook",
   "reconcileCommerceInventory",
   "reconcileCommerceLoyalty",
-  "reconcileCommerceOrderPaymentGateway",
   "reconcileCommerceReturns",
   "reconcileCommerceStoredValue",
   "recordCommerceOrderPayment",

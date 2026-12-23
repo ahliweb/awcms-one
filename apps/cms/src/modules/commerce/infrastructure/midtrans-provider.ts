@@ -324,10 +324,19 @@ export function createMidtransProvider(
         return { status: "unknown_reference", raw: body };
       }
 
+      // An error inside an HTTP 200 reply names no transaction status. Read as
+      // `pending`, it would pass for the provider's word that nothing was paid,
+      // and an expired session would take its order with it.
+      if (!body.transaction_status) {
+        throw new PaymentGatewayProviderCallFailedError(
+          "Midtrans fetchStatus named no transaction status."
+        );
+      }
+
       const moneyBack = readMidtransMoneyBack(body);
       return {
         status: mapMidtransStatus(
-          body.transaction_status ?? "pending",
+          body.transaction_status,
           body.fraud_status ?? null
         ),
         ...(moneyBack ? { moneyBack } : {}),

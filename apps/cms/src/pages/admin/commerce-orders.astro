@@ -155,6 +155,15 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     data-msg-gateway-check-failed={t(
       "Could not check the payment-gateway status for this order."
     )}
+    data-msg-gateway-reported={t(
+      "Order {orderCode}: the payment provider reports “{status}”."
+    )}
+    data-msg-gateway-unknown={t(
+      "Order {orderCode}: the payment provider does not know this payment."
+    )}
+    data-msg-gateway-no-answer={t(
+      "Order {orderCode}: no answer from the payment provider. Check again later."
+    )}
     data-msg-checking={t("Checking…")}
   />
   {!canRead && (
@@ -169,7 +178,15 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
   )}
 
   {canRead && !loadError && (
-    <p id="order-action-error" class="admin-create-error" role="alert" hidden />
+    <>
+      <p
+        id="order-action-error"
+        class="admin-create-error"
+        role="alert"
+        hidden
+      />
+      <p id="order-action-status" class="state-notice" role="status" hidden />
+    </>
   )}
 
   {canRead && !loadError && statusCounts && (
@@ -354,6 +371,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                         type="button"
                         class="module-toggle order-gateway-toggle-btn"
                         data-order-id={order.id}
+                        aria-expanded="false"
                       >
                         {t("View gateway status")}
                       </button>
@@ -385,6 +403,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       <div
                         class="order-gateway-panel"
                         data-order-gateway-panel={order.id}
+                        data-order-code={order.orderCode}
                       >
                         <p class="order-gateway-panel-loading">
                           {t("Loading…")}
@@ -439,6 +458,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     >
       {t("Cek status")}
     </button>
+    <p class="order-gateway-answer" role="status" hidden></p>
   </div>
   <div class="order-gateway-events">
     <h3>{t("Payment events")}</h3>
@@ -450,6 +470,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 <script>
   import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import { storeTime } from "../../lib/ui/commerce-time-client";
+  import { showStatusAndFocus } from "../../lib/ui/commerce-booking-client";
   import {
     messageBox,
     mutateAndReload,
@@ -541,7 +562,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 
   // Issue #113 — read-only gateway session + payment-events panel, plus the
   // "Cek status" scoped reconcile action, on the order list's expandable
-  // row (this module has no separate order DETAIL page, only this list).
+  // row. The order's own page shows the same panel without the action.
   type GatewaySession = {
     provider: string;
     status: string;
@@ -665,38 +686,103 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     }
   }
 
-  onAction(".order-gateway-toggle-btn", async (button) => {
-    const id = button.dataset.orderId;
-    if (!id) return;
-    const row = document.querySelector<HTMLTableRowElement>(
-      `[data-order-gateway-panel-row="${id}"]`
+  const gatewayPanel = (orderId: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-order-gateway-panel="${orderId}"]`
     );
-    if (!row) return;
+
+  async function toggleGatewayPanel(orderId: string): Promise<void> {
+    const panel = gatewayPanel(orderId);
+    const row = panel?.closest("tr");
+    if (!panel || !row) return;
 
     row.hidden = !row.hidden;
-    if (!row.hidden && !loadedOrderIds.has(id)) {
-      loadedOrderIds.add(id);
-      const panel = row.querySelector<HTMLElement>(
-        `[data-order-gateway-panel="${id}"]`
-      );
-      if (panel) await renderGatewayPanel(id, panel);
+    document
+      .querySelector(`.order-gateway-toggle-btn[data-order-id="${orderId}"]`)
+      ?.setAttribute("aria-expanded", String(!row.hidden));
+    if (!row.hidden && !loadedOrderIds.has(orderId)) {
+      loadedOrderIds.add(orderId);
+      await renderGatewayPanel(orderId, panel);
+    }
+  }
+
+  onAction(".order-gateway-toggle-btn", async (button) => {
+    if (button.dataset.orderId) {
+      await toggleGatewayPanel(button.dataset.orderId);
     }
   });
 
+  /**
+   * Issue #720 - what the provider said about one order, across the reload that
+   * shows what changed. Kept in the storage of this tab and not in the address:
+   * a link must not be able to say that an order is paid.
+   */
+  type CheckAnswer = { orderId: string; sentence: string };
+  const CHECK_ANSWER_KEY = "awcms-one:order-check-answer";
+
+  /** `providerStatus` is `null` when no answer came. */
+  function checkSentence(orderId: string, providerStatus: string | null) {
+    const sentence =
+      providerStatus === null
+        ? screenText("msgGatewayNoAnswer")
+        : providerStatus === "unknown_reference"
+          ? screenText("msgGatewayUnknown")
+          : screenText("msgGatewayReported");
+    const status = providerStatus ?? "";
+    return sentence
+      .replace("{orderCode}", gatewayPanel(orderId)?.dataset.orderCode ?? "")
+      .replace("{status}", gatewayLabels.status[status] ?? status);
+  }
+
   onAction(".order-gateway-reconcile-btn", async (button) => {
-    const id = button.dataset.orderId;
-    if (!id) return;
+    const orderId = button.dataset.orderId;
+    if (!orderId) return;
 
     await commerceMutateAndReload(
       button,
       actionError,
-      () =>
-        commerceSend(
+      async () => {
+        const result = await commerceSend<{ providerStatus: string | null }>(
           "POST",
-          `/api/v1/commerce/orders/${id}/payment-gateway/reconcile`
-        ),
+          `/api/v1/commerce/orders/${orderId}/payment-gateway/reconcile`
+        );
+        if (result.data) {
+          const sentence = checkSentence(orderId, result.data.providerStatus);
+          try {
+            sessionStorage.setItem(
+              CHECK_ANSWER_KEY,
+              JSON.stringify({ orderId, sentence } satisfies CheckAnswer)
+            );
+          } catch {
+            /* storage unavailable: the reload still shows what changed */
+          }
+        }
+        return result;
+      },
       screenText("msgGatewayCheckFailed"),
       screenText("msgChecking")
     );
   });
+
+  /** Says the kept answer once: in the panel of its order, opened again. */
+  async function showCheckAnswer(): Promise<void> {
+    let answer: CheckAnswer | null = null;
+    try {
+      answer = JSON.parse(sessionStorage.getItem(CHECK_ANSWER_KEY) ?? "null");
+      sessionStorage.removeItem(CHECK_ANSWER_KEY);
+    } catch {
+      /* storage unavailable: nothing was kept */
+    }
+    if (!answer) return;
+
+    await toggleGatewayPanel(answer.orderId);
+    // A filtered list may no longer hold the order.
+    showStatusAndFocus(
+      gatewayPanel(answer.orderId)?.querySelector<HTMLElement>(
+        ".order-gateway-answer"
+      ) ?? document.getElementById("order-action-status"),
+      answer.sentence
+    );
+  }
+  void showCheckAnswer();
 </script>
