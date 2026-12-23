@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import {
   deleteAccountAddress,
@@ -17,7 +14,11 @@ import {
 } from "../../../../../../../modules/commerce/application/customer-account-resources";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { validateAccountAddressInput } from "../../../../../../../modules/commerce/domain/address-validation";
 
 /**
@@ -65,7 +66,10 @@ async function rateLimited(
     "Too many requests. Try again later.",
     {},
     undefined,
-    { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+    {
+      "retry-after": String(rateLimit.retryAfterSec),
+      ...earlyRefusalHeaders(request)
+    }
   );
 }
 
@@ -80,7 +84,7 @@ export const PATCH: APIRoute = async ({
 
   const addressId = params.id;
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validateAccountAddressInput(bodyRead.value);
 

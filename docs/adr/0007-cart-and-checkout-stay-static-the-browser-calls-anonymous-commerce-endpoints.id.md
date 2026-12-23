@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.md)
 
-<!-- i18n-source-hash: sha256:9ca8f4b81b43439fef05d9da1357e83f07cded8190d25a4220c8d63e9d31f2c0 -->
+<!-- i18n-source-hash: sha256:c379229ea24b3474f255eda80b94fc0d8cbf9a1f78effee9ef41ca31557501a7 -->
 
 # ADR-0007 — Keranjang, checkout, dan pelacakan pesanan tetap statis; browser memanggil endpoint commerce anonim milik CMS langsung
 
@@ -41,3 +41,20 @@ Origin CMS adalah satu-satunya konfigurasi baru: `PUBLIC_AWCMS_ORIGIN`, sengaja 
 - Container storefront tidak pernah melihat pesanan, nomor telepon, atau instruksi pembayaran — semuanya berjalan browser ↔ CMS langsung, `mode: "cors"` / `credentials: "omit"`. Tidak ada apa pun yang terkait pelanggan disimpan di storefront, dan log-nya tidak bisa memuat PII secara konstruksi.
 - Tenant yang di-seed harus punya origin storefront-nya terdaftar di `awcms_tenant_domains` (`mart.borneojek.com` dan `http://localhost:4321` untuk development, per `tools/seed-borneojek-mart.ts`); origin yang tidak terdaftar mendapat penolakan netral, yang merupakan mode kegagalan yang dimaksud.
 - Akun pelanggan (#32) menambahkan endpoint terautentikasi di samping yang anonim ini, di atas rel halaman-statis-plus-panggilan-browser yang sama yang sudah ditetapkan ADR ini — **sebagaimana dibangun**, strategi sesinya adalah token bearer opak di `localStorage` (`customerBearer`), bukan pola BFF handoff yang pernah ditandai ADR ini sebagai titik awal; lihat [ADR-0016](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.id.md) D3 untuk argumennya dan alasan pendekatan berbasis-cookie ditolak justru karena komitmen lintas-origin ADR ini sendiri.
+
+## Amendemen (#695) - 23 Desember 2026: penolakan yang diberikan sebelum toko dicari dapat dibaca halaman yang memanggil
+
+Sebagian besar rute storefront menghitung permintaan dan memeriksa bentuknya sebelum mencari toko, karena pencarian itu memakan satu kueri. Sampai sekarang jawaban pada titik itu membawa `Vary: Origin` tanpa `Access-Control-Allow-Origin`: tanpa toko, tidak ada origin yang diberi izin. Peramban menahannya. Pembeli yang hanya perlu menunggu satu menit membaca bahwa toko tidak bisa dihubungi, dan halaman yang keliru menyusun permintaannya sendiri tidak bisa mengetahui alasan penolakannya.
+
+Keputusan pemilik, 23 Desember 2026: halaman yang memanggil boleh membaca `429` dan `400`, dari situs mana pun. Isinya tanpa data toko, kredensial tidak pernah diizinkan, dan tidak ada kueri tambahan. Dua jawaban lain yang lebih jarang pada titik yang sama mengikuti aturan yang sama, walaupun keputusan itu tidak menyebutnya: `413` untuk body yang terlalu besar, dan `404` netral untuk nomor telepon atau token tautan yang tidak mungkin ada.
+
+- **Yang dibawanya.** Origin pemanggil itu sendiri, `Access-Control-Expose-Headers: retry-after`, dan `Vary: Origin`, tidak pernah `*`. Pemanggil yang origin-nya bukan alamat web (`null`, ekstensi peramban) dan pemanggil dari origin yang sama hanya mendapat `Vary: Origin`, seperti sebelumnya.
+- **Permintaan yang mana.** Setiap `GET`, dan setiap permintaan lain yang baru dikirim peramban sesudah preflight: yang ber-body JSON, yang membawa header `Authorization` atau `Idempotency-Key`, serta `PUT`, `PATCH`, dan `DELETE`. Preflight tetap hanya menyebut origin milik toko, jadi halaman situs lain tidak pernah bisa mengirimnya. Storefront tidak mengirim yang lain. `POST` yang tidak membutuhkan preflight (formulir, teks biasa) tetap mendapat jawaban yang tidak bisa dibaca. Situs mana pun bisa mengirimnya berulang-ulang, lalu menghitung dari penolakannya berapa kali pengunjungnya mencoba memesan atau masuk dalam satu jam terakhir.
+- **Setiap jawaban sesudah pencarian tetap memakai aturan di atas:** origin yang bukan milik toko mana pun di deployment ini mendapat jawaban netral yang tidak bisa dibaca halamannya.
+- **Yang tetap tidak bisa dibaca.** Middleware menolak dua permintaan sebelum rute mana pun berjalan: body yang dinyatakan lebih dari 10 MiB (`413`) dan `Idempotency-Key` yang bukan 1 sampai 255 karakter ASCII yang terlihat (`400`). Storefront tidak mengirim keduanya.
+
+Yang terungkap karenanya: halaman di situs mana pun dapat menghabiskan jatah pengunjungnya untuk sebuah rute `GET`, lalu melihat dari cepatnya penolakan datang berapa permintaan seperti itu yang dibuat alamat tersebut dalam jendela yang sedang berjalan. Jendelanya satu menit, kecuali deployment menetapkan yang lain. Bagi halaman sebuah toko ini bukan hal baru: permintaan yang ditolak adalah yang gagal. Jawabannya tidak menyebut toko, pesanan, atau orang.
+
+Ditolak: mencari toko lebih dulu, karena memakan satu kueri untuk setiap permintaan yang justru harus dihentikan pembatas; hanya mengubah teks storefront untuk koneksi yang gagal, karena teks itu tidak bisa menyebut lama menunggu dan keliru saat koneksinya memang gagal; dan memberi header itu pada setiap penolakan awal, karena situs mana pun lalu bisa menghitung percobaan per jam.
+
+Header-nya berasal dari `earlyRefusalHeaders` dan `refuseLargeBody` di `apps/cms/src/modules/commerce/application/public-commerce-tenant.ts`. Dua uji menjaga aturan ini untuk setiap handler di bawah `storefront/`: `apps/cms/tests/commerce-storefront-early-answers.test.ts` untuk jawaban sebelum pencarian, dan `apps/cms/tests/integration/commerce-storefront-readable-refusals.integration.test.ts` untuk jawaban sesudahnya.

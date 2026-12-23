@@ -36,7 +36,8 @@
  * ## Headers (T19)
  *
  * Every answer carries `Cache-Control: private, no-store` and `Vary: Origin`,
- * and the CORS grant only for a tenant-resolved origin. No
+ * and the CORS grant for a tenant-resolved origin, or for the page that called on
+ * a refusal sent before the tenant is known (`earlyRefusalHeaders`). No
  * `Access-Control-Allow-Credentials` is ever sent: the bearer is a capability
  * script attaches deliberately, never a cookie, so there is no ambient
  * credential for a third-party page to ride (CSRF is not exposed).
@@ -94,7 +95,10 @@ import {
 } from "./customer-push-preferences";
 import type { CustomerAccountRecord } from "./customer-account-store";
 import { requireCustomerSession } from "./customer-session-auth";
-import { withPublicCommerceTenant } from "./public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "./public-commerce-tenant";
 import { parsePositiveIntSetting } from "../../../lib/security/env-thresholds";
 
 const NO_STORE = { "cache-control": "private, no-store" } as const;
@@ -133,7 +137,10 @@ async function ipRateLimited(
   const budget = await checkSharedRateLimit(`${scope}:${clientIp}`, limits);
   return budget.allowed
     ? null
-    : rateLimitedResponse(budget.retryAfterSec, { vary: "Origin" });
+    : rateLimitedResponse(
+        budget.retryAfterSec,
+        earlyRefusalHeaders(ctx.request)
+      );
 }
 
 function rateLimitedResponse(

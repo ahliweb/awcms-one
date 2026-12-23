@@ -126,3 +126,27 @@ test("a cart that is already ordered is not ordered again in other words", async
 
   await expect(page.locator("[data-submit-error-message]")).toContainText("sudah pernah dipesan");
 });
+
+test("a shop that is asked too often says how long to wait", async ({ page }) => {
+  await page.goto("/product/kopi-arabika-kalteng-250g");
+  await page.locator("[data-add-to-cart]").click();
+  await expect(page.locator("[data-cart-feedback]")).toBeVisible();
+  // The headers the CMS sends with this answer: the browser hides `Retry-After` without the second one.
+  await page.route("**/api/v1/commerce/storefront/cart/quote", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 429,
+          headers: {
+            "access-control-allow-origin": new URL(page.url()).origin,
+            "access-control-expose-headers": "retry-after",
+            "retry-after": "42"
+          },
+          json: { success: false, error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } }
+        })
+      : route.fallback()
+  );
+
+  await page.goto("/keranjang");
+
+  await expect(page.getByRole("alert")).toContainText("Terlalu banyak percobaan. Coba lagi dalam 42 detik.");
+});

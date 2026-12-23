@@ -26,6 +26,7 @@
  */
 import { requireAwcmsOrigin } from "./awcms/toko-origin";
 import type { CartQuote } from "./toko-klien";
+import { waitText } from "./wait-text";
 
 export type ValidationErrorDetail = { field: string; message: string };
 
@@ -69,12 +70,15 @@ export class TokoApiError extends Error {
     return details?.quote ?? null;
   }
 
-  /** `Retry-After` seconds for a `429 RATE_LIMITED`, or `null`. */
+  /** `Retry-After` seconds for a `429 RATE_LIMITED`, or `null` when there is no wait to show. */
   get retryAfterSeconds(): number | null {
-    if (this.code !== "RATE_LIMITED") return null;
-    const details = this.details as { retryAfter?: number } | undefined;
-    return typeof details?.retryAfter === "number" ? details.retryAfter : null;
+    return this.code === "RATE_LIMITED" ? waitSeconds(this.details) : null;
   }
+}
+
+function waitSeconds(details: unknown): number | null {
+  const seconds = (details as { retryAfter?: unknown } | null | undefined)?.retryAfter;
+  return typeof seconds === "number" && seconds > 0 ? seconds : null;
 }
 
 /**
@@ -91,10 +95,19 @@ function withRetryAfter(code: string, details: unknown, response: Response): unk
   if (typeof details === "object" && details !== null && "retryAfter" in details) return details;
 
   const header = response.headers?.get("retry-after") ?? null;
-  if (header === null || !/^\d+$/.test(header)) return details;
+  // Seven digits are more than three months; a longer number is no wait to show.
+  if (header === null || !/^\d{1,7}$/.test(header)) return details;
 
   const base = typeof details === "object" && details !== null && !Array.isArray(details) ? details : {};
   return { ...base, retryAfter: Number(header) };
+}
+
+/** The CMS refuses in English and the pages show `message` as it is, so a `429` gets the shopper's sentence here. */
+function tooManyRequestsText(details: unknown): string {
+  const seconds = waitSeconds(details);
+  return seconds === null
+    ? "Terlalu banyak percobaan. Coba lagi sebentar lagi."
+    : `Terlalu banyak percobaan. Coba lagi dalam ${waitText(seconds)}.`;
 }
 
 type Envelope<T> =
@@ -159,11 +172,13 @@ export async function kirimPermintaan<T>(
   }
 
   if (!payload.success) {
+    const { code, message } = payload.error;
+    const details = withRetryAfter(code, payload.error.details, response);
     throw new TokoApiError(
-      payload.error.message,
+      code === "RATE_LIMITED" ? tooManyRequestsText(details) : message,
       response.status,
-      payload.error.code,
-      withRetryAfter(payload.error.code, payload.error.details, response)
+      code,
+      details
     );
   }
 

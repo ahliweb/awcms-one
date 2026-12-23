@@ -16,7 +16,10 @@ import {
   signPrivateMediaLink
 } from "../../../../../../../modules/commerce/application/private-media-download";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { resolvePrivateDownloadTarget } from "../../../../../../../modules/media-library/application/media-private-download";
 import { resolveReadyPrivateMediaConfig } from "../../../../../../../modules/media-library/domain/private-media-readiness";
 
@@ -127,7 +130,7 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

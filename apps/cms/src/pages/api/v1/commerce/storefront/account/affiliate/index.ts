@@ -19,7 +19,10 @@ import {
 } from "../../../../../../../modules/commerce/application/affiliate-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET`/`POST /api/v1/commerce/storefront/account/affiliate` (Issue #92,
@@ -66,7 +69,10 @@ async function rateLimited(
     "Too many requests. Try again later.",
     {},
     undefined,
-    { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+    {
+      "retry-after": String(rateLimit.retryAfterSec),
+      ...earlyRefusalHeaders(request)
+    }
   );
 }
 

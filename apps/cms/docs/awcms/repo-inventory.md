@@ -8,11 +8,11 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 577   |
+| Migrations                          | 578   |
 | `awcms_*` tables                    | 406   |
 | Tables with `FORCE` RLS             | 382   |
 | RLS-free tables (global, by design) | 24    |
-| Test files                          | 1591  |
+| Test files                          | 1593  |
 | Route files                         | 1030  |
 | ADR                                 | 400   |
 
@@ -643,6 +643,7 @@
 | 575 | `sql/1074_awcms_commerce_report_views_read_only.sql`                        |
 | 576 | `sql/1075_awcms_commerce_worker_entitlement_insert.sql`                     |
 | 577 | `sql/1076_awcms_commerce_media_registry_references.sql`                     |
+| 578 | `sql/1077_awcms_commerce_booking_worker_read.sql`                           |
 
 ### Tables & Row-Level Security
 
@@ -1059,9 +1060,9 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 1077       |
+| `(root)`      | 1078       |
 | `e2e`         | 42         |
-| `integration` | 470        |
+| `integration` | 471        |
 | `unit`        | 2          |
 
 ### Routes

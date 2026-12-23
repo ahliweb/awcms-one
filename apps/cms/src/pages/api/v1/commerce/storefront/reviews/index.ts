@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -21,7 +18,11 @@ import {
   storefrontIdempotencyConflictResponse
 } from "../../../../../../modules/commerce/application/storefront-idempotency-http";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import { requireCustomerSession } from "../../../../../../modules/commerce/application/customer-session-auth";
 import { normalizePhoneNumber } from "../../../../../../modules/commerce/domain/phone-normalisation";
 import { validateCreateReviewInput } from "../../../../../../modules/commerce/domain/public-request-validation";
@@ -77,7 +78,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
@@ -86,7 +87,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   if ("response" in idempotency) return idempotency.response;
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validateCreateReviewInput(bodyRead.value);
   if (!validation.valid) {
@@ -96,17 +97,20 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Invalid review request.",
       {},
       validation.errors,
-      {
-        vary: "Origin"
-      }
+      earlyRefusalHeaders(request)
     );
   }
 
   const phoneResult = normalizePhoneNumber(validation.value.phone);
   if (!phoneResult.valid) {
-    return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
-      vary: "Origin"
-    });
+    return fail(
+      404,
+      "NOT_FOUND",
+      "Not found.",
+      {},
+      undefined,
+      earlyRefusalHeaders(request)
+    );
   }
 
   // Issue #91 — an OPTIONAL bearer, same posture `storefront/orders/index.ts`

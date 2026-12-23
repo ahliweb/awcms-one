@@ -16,6 +16,7 @@
  *   page never says "everything is deleted".
  */
 import { TokoApiError } from "./toko-permintaan";
+import { waitText } from "./wait-text";
 
 export const KODE_PENOLAKAN = [
   "ALREADY_ERASED",
@@ -122,7 +123,7 @@ export function pesanGalat(error: unknown): string {
       const tunggu = error.retryAfterSeconds;
       return tunggu === null
         ? "Terlalu banyak permintaan. Coba lagi nanti."
-        : `Terlalu banyak permintaan. Coba lagi dalam ${tunggu} detik.`;
+        : `Terlalu banyak permintaan. Coba lagi dalam ${waitText(tunggu)}.`;
     }
     const penolakan = bacaPenolakan(error);
     if (penolakan.length > 0)

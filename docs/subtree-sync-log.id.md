@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:2bb784ac5a661076fa70fd1a641d57201ead417044a2a4a1849574f5782878c3 -->
+<!-- i18n-source-hash: sha256:3ebc4986767a3653691a7e1c557f90a091fec0948f8efa6b9688397773ca6b54 -->
 
 # Log sinkronisasi subtree
 

@@ -191,7 +191,7 @@ export function buatDetailReservasi(
     const unreachable = !(error instanceof TokoApiError) || error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
     errorMessageEl.textContent = unreachable
       ? "Tidak dapat memuat reservasi. Periksa koneksi Anda, lalu coba lagi."
-      : pesanGalatPembatalan(error.code, error.status, "kuota").message;
+      : pesanGalatPembatalan(error.code, error.status, "kuota", error.retryAfterSeconds).message;
     showOnly("error");
   }
 

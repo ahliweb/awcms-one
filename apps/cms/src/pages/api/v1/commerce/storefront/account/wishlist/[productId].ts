@@ -10,7 +10,10 @@ import { fail } from "../../../../../../../modules/_shared/api-response";
 import { removeAccountWishlistItem } from "../../../../../../../modules/commerce/application/customer-account-resources";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /** `DELETE /api/v1/commerce/storefront/account/wishlist/{productId}` (Issue #91) — bearer, soft-delete, always `204` (idempotent — a product never wishlisted, or already removed, answers the same). */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
@@ -45,7 +48,7 @@ export const DELETE: APIRoute = async ({
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

@@ -5,17 +5,18 @@ import {
   checkSharedRateLimit,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { resolveCustomerOtpChannel } from "../../../../../../../modules/commerce/application/customer-otp-channel-adapters";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { requestSubjectOtp } from "../../../../../../../modules/commerce/application/customer-subject-otp";
 import { commerceIdempotentPreflightHeaders } from "../../../../../../../modules/commerce/domain/commerce-cors";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { NO_STORE_HEADERS } from "../../../../../../../modules/commerce/application/customer-subject-http";
 
 /**
@@ -51,12 +52,15 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Too many requests from this source. Try again later.",
       {},
       undefined,
-      { "retry-after": String(ipLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(ipLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
   const body = (bodyRead.value ?? {}) as Record<string, unknown>;
   const type = body.type;
 

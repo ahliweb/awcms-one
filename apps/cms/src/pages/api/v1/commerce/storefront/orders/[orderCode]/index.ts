@@ -10,7 +10,10 @@ import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { fetchOrderForTracking } from "../../../../../../../modules/commerce/application/order-directory";
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { normalizePhoneNumber } from "../../../../../../../modules/commerce/domain/phone-normalisation";
 
 /**
@@ -31,8 +34,16 @@ const RATE_LIMIT_WINDOW_SEC = parsePositiveIntSetting(
   "COMMERCE_STOREFRONT_RATE_LIMIT_WINDOW_SEC"
 );
 
-const NEUTRAL_NOT_FOUND = () =>
-  fail(404, "NOT_FOUND", "Not found.", {}, undefined, { vary: "Origin" });
+/** No order can match a missing or malformed phone number: answered before the lookup. */
+const NEUTRAL_NOT_FOUND = (request: Request) =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "Not found.",
+    {},
+    undefined,
+    earlyRefusalHeaders(request)
+  );
 
 export const GET: APIRoute = async ({
   params,
@@ -57,7 +68,7 @@ export const GET: APIRoute = async ({
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
@@ -65,10 +76,10 @@ export const GET: APIRoute = async ({
   const orderCode = params.orderCode;
   const rawPhone = url.searchParams.get("phone");
 
-  if (!orderCode || !rawPhone) return NEUTRAL_NOT_FOUND();
+  if (!orderCode || !rawPhone) return NEUTRAL_NOT_FOUND(request);
 
   const phoneResult = normalizePhoneNumber(rawPhone);
-  if (!phoneResult.valid) return NEUTRAL_NOT_FOUND();
+  if (!phoneResult.valid) return NEUTRAL_NOT_FOUND(request);
 
   const sql = getDatabaseClient();
 

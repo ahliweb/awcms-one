@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -27,7 +24,11 @@ import {
   storefrontIdempotencyConflictResponse
 } from "../../../../../../../../modules/commerce/application/storefront-idempotency-http";
 import { commercePreflightResponse } from "../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `POST /api/v1/commerce/storefront/account/conversations/{id}/messages`
@@ -93,7 +94,7 @@ export const POST: APIRoute = async ({
       undefined,
       {
         "retry-after": String(ipLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
@@ -103,7 +104,7 @@ export const POST: APIRoute = async ({
 
   const conversationId = params.id;
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
   const validation = validateConversationMessageInput(bodyRead.value);
 
   const sql = getDatabaseClient();

@@ -20,7 +20,10 @@ import {
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { normalizePhoneNumber } from "../../../../../../../modules/commerce/domain/phone-normalisation";
 
 /**
@@ -68,7 +71,10 @@ export const GET: APIRoute = async ({
       "Too many requests. Try again later.",
       {},
       undefined,
-      { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(rateLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
@@ -79,9 +85,14 @@ export const GET: APIRoute = async ({
   if (!hasAuthorizationHeader) {
     const normalized = rawPhone ? normalizePhoneNumber(rawPhone) : null;
     if (!orderCode || !normalized?.valid) {
-      return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
-        vary: "Origin"
-      });
+      return fail(
+        404,
+        "NOT_FOUND",
+        "Not found.",
+        {},
+        undefined,
+        earlyRefusalHeaders(request)
+      );
     }
     phone = normalized.value;
   }

@@ -1,4 +1,5 @@
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
+import { bodyTooLargeResponse } from "../../../lib/security/request-body-limit";
 import {
   isCrossOriginRequest,
   parseRequestOrigin
@@ -12,6 +13,7 @@ import {
 import { fetchTenantModuleEntry } from "../../module-management/application/tenant-module-lifecycle";
 import {
   commerceCorsHeaders,
+  needsPreflight,
   type CommerceOriginDecision
 } from "../domain/commerce-cors";
 
@@ -136,7 +138,47 @@ export async function withPublicCommerceCors(
   response: Response
 ): Promise<Response> {
   const { decision } = await resolvePublicCommerceOrigin(sql, request);
-  for (const [name, value] of Object.entries(commerceCorsHeaders(decision))) {
+  return withHeaders(response, commerceCorsHeaders(decision));
+}
+
+/**
+ * Headers of an answer that is given before the shop is looked up: too many
+ * requests, a malformed request, a body that is too large (issue #695,
+ * ADR-0007). It holds no shop data, so the page that called may read it, and no
+ * query is spent on it. After the lookup only the `corsHeaders` of
+ * `withPublicCommerceTenant` are right.
+ *
+ * A `POST` that needs no preflight is left out. Any site could send it again and
+ * again and count from the answers how often its visitor has tried to order or
+ * to sign in within the last hour. The storefront sends no such request.
+ */
+export function earlyRefusalHeaders(request: Request): Record<string, string> {
+  const caller = parseRequestOrigin(request.headers.get("origin"));
+  return commerceCorsHeaders(
+    caller &&
+      isCrossOriginRequest(caller, request.url) &&
+      (request.method === "GET" || needsPreflight(request))
+      ? { kind: "granted", origin: caller.origin }
+      : { kind: "same_origin" }
+  );
+}
+
+/** The `413` of a storefront route, with {@link earlyRefusalHeaders}. */
+export function refuseLargeBody(
+  request: Request,
+  limitBytes: number
+): Response {
+  return withHeaders(
+    bodyTooLargeResponse(limitBytes),
+    earlyRefusalHeaders(request)
+  );
+}
+
+function withHeaders(
+  response: Response,
+  headers: Record<string, string>
+): Response {
+  for (const [name, value] of Object.entries(headers)) {
     response.headers.set(name, value);
   }
   return response;

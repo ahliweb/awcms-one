@@ -415,7 +415,7 @@ if (root) {
       return;
     }
     const unreachable = error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
-    const mapped = pesanGalatBooking(error.code, error.status);
+    const mapped = pesanGalatBooking(error.code, error.status, error.retryAfterSeconds);
     // The same stay may be tried again with the same key (the call is idempotent); a refusal needs other dates.
     showError(unreachable ? "Terjadi gangguan. Coba lagi." : mapped.message, {
       changeDates: mapped.next === "pilih-tanggal" || mapped.next === "mulai-ulang",
@@ -625,7 +625,7 @@ if (root) {
             error instanceof TokoApiError && error.code === "GATEWAY_UNAVAILABLE"
               ? "Pembayaran online sedang tidak tersedia. Gunakan instruksi pembayaran."
               : error instanceof TokoApiError && error.code === "RATE_LIMITED"
-                ? pesanGalatBooking("RATE_LIMITED").message
+                ? error.message
                 : "Gagal membuka halaman pembayaran. Coba lagi.";
           return false;
         }
