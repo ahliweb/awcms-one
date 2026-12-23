@@ -252,6 +252,10 @@ if (root) {
         return;
       }
       show("kosong");
+      if (error instanceof TokoApiError && error.code === "RATE_LIMITED") {
+        showError(pesanGalatBooking(error.code, error.status, error.retryAfterSeconds).message);
+        return;
+      }
       const unreachable = !(error instanceof TokoApiError) || error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
       showError(
         unreachable ? "Tidak dapat memuat harga. Periksa koneksi Anda, lalu coba lagi." : "Tanggal yang dipilih tidak dapat dipesan.",

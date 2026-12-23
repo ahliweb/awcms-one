@@ -470,6 +470,29 @@ test.describe("the hold (/booking/pesan)", () => {
     await expect(page.locator("[data-submit-error]")).toContainText("Terlalu banyak percobaan. Tunggu 57 menit, lalu coba lagi.");
   });
 
+  test("a price that was asked for too often says how long to wait, not that the dates are wrong", async ({ page }) => {
+    await signedIn(page, await login());
+    await page.route(/\/storefront\/booking\/quote\?/, (route) =>
+      route.fulfill({
+        status: 429,
+        headers: {
+          "access-control-allow-origin": PREVIEW,
+          "access-control-expose-headers": "retry-after",
+          "retry-after": "42"
+        },
+        json: { success: false, error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } }
+      })
+    );
+
+    await page.goto(`/booking/pesan${stayQuery(17, 19)}`);
+
+    const error = page.locator("[data-submit-error]");
+    await expect(error.locator("[data-submit-error-message]")).toHaveText("Terlalu banyak percobaan. Tunggu 42 detik, lalu coba lagi.");
+    await expect(error.locator("[data-error-change-dates]")).toBeHidden();
+    await scan(page, "a price asked for too often");
+    await noOverflow360(page, "a price asked for too often");
+  });
+
   test("with no stay in the address, or no session, the page says what to do instead of showing a form", async ({ page }) => {
     await page.goto("/booking/pesan");
     await expect(page.locator('[data-view="kosong"]')).toBeVisible();

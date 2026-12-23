@@ -233,6 +233,10 @@ describe("toko-klien: errors", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(TokoApiError);
       expect((error as TokoApiError).code).toBe("NETWORK_ERROR");
+      // The pages show this sentence as it is.
+      expect((error as TokoApiError).message).toBe(
+        "Tidak bisa terhubung ke toko. Periksa koneksi internet Anda, lalu coba lagi."
+      );
     }
   });
 
@@ -244,6 +248,9 @@ describe("toko-klien: errors", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect((error as TokoApiError).code).toBe("INVALID_RESPONSE");
+      expect((error as TokoApiError).message).toBe(
+        "Jawaban toko tidak bisa dibaca. Periksa koneksi internet Anda, lalu coba lagi."
+      );
     }
   });
 

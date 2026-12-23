@@ -147,10 +147,9 @@ export async function kirimPermintaan<T>(
   let response: Response;
   try {
     response = await fetch(url, init);
-  } catch (cause) {
+  } catch {
     throw new TokoApiError(
-      `Could not reach the store (${cause instanceof Error ? cause.message : String(cause)}). ` +
-        `Check your connection and try again.`,
+      "Tidak bisa terhubung ke toko. Periksa koneksi internet Anda, lalu coba lagi.",
       0,
       "NETWORK_ERROR"
     );
@@ -165,7 +164,7 @@ export async function kirimPermintaan<T>(
     payload = (await response.json()) as Envelope<T>;
   } catch {
     throw new TokoApiError(
-      `The store returned an unreadable response (HTTP ${response.status}).`,
+      "Jawaban toko tidak bisa dibaca. Periksa koneksi internet Anda, lalu coba lagi.",
       response.status,
       "INVALID_RESPONSE"
     );
