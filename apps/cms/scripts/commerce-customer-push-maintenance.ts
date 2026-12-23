@@ -22,6 +22,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeCustomerPushForTenant } from "../src/modules/commerce/application/customer-push-maintenance";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -46,7 +51,8 @@ async function main() {
                 sweptAccountBlocked: 0,
                 purgedDevices: 0,
                 purgedMessages: 0,
-                purgedAttempts: 0
+                purgedAttempts: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no row was changed or deleted."
             };
@@ -61,26 +67,34 @@ async function main() {
             purgedAttempts: 0
           };
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:customer-push:maintenance",
+            async (tenantId) => {
+              const tenantResult = await purgeCustomerPushForTenant(
+                sql,
+                tenantId,
+                { now: new Date() }
+              );
 
-            const tenantResult = await purgeCustomerPushForTenant(
-              sql,
-              tenant.id,
-              { now: new Date() }
-            );
-
-            totals.expiredMessages += tenantResult.expiredMessages;
-            totals.sweptSessionEnded += tenantResult.sweptSessionEnded;
-            totals.sweptAccountBlocked += tenantResult.sweptAccountBlocked;
-            totals.purgedDevices += tenantResult.purgedDevices;
-            totals.purgedMessages += tenantResult.purgedMessages;
-            totals.purgedAttempts += tenantResult.purgedAttempts;
-          }
+              totals.expiredMessages += tenantResult.expiredMessages;
+              totals.sweptSessionEnded += tenantResult.sweptSessionEnded;
+              totals.sweptAccountBlocked += tenantResult.sweptAccountBlocked;
+              totals.purgedDevices += tenantResult.purgedDevices;
+              totals.purgedMessages += tenantResult.purgedMessages;
+              totals.purgedAttempts += tenantResult.purgedAttempts;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: "success" as const,
-            itemCounts: { tenantsChecked: tenants.length, ...totals }
+            ...tenantRunOutcome(failedTenants),
+            itemCounts: {
+              tenantsChecked: tenants.length,
+              ...totals,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

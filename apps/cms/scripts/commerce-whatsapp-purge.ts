@@ -22,6 +22,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeWhatsappQueue } from "../src/modules/commerce/application/whatsapp-queue-purge";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -42,7 +47,8 @@ async function main() {
               itemCounts: {
                 tenantsChecked: tenants.length,
                 purgedMessages: 0,
-                purgedAttempts: 0
+                purgedAttempts: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no row was deleted."
             };
@@ -51,23 +57,28 @@ async function main() {
           let totalMessages = 0;
           let totalAttempts = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:whatsapp:purge",
+            async (tenantId) => {
+              const tenantResult = await purgeWhatsappQueue(sql, tenantId, {
+                now: new Date()
+              });
 
-            const tenantResult = await purgeWhatsappQueue(sql, tenant.id, {
-              now: new Date()
-            });
-
-            totalMessages += tenantResult.purgedMessages;
-            totalAttempts += tenantResult.purgedAttempts;
-          }
+              totalMessages += tenantResult.purgedMessages;
+              totalAttempts += tenantResult.purgedAttempts;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: "success" as const,
+            ...tenantRunOutcome(failedTenants),
             itemCounts: {
               tenantsChecked: tenants.length,
               purgedMessages: totalMessages,
-              purgedAttempts: totalAttempts
+              purgedAttempts: totalAttempts,
+              failedTenants: failedTenants.length
             }
           };
         }

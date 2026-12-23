@@ -22,6 +22,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeCustomerAuthForTenant } from "../src/modules/commerce/application/customer-account-store";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -42,7 +47,8 @@ async function main() {
               itemCounts: {
                 tenantsChecked: tenants.length,
                 otpsDeleted: 0,
-                sessionsDeleted: 0
+                sessionsDeleted: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no row was deleted."
             };
@@ -51,25 +57,30 @@ async function main() {
           let totalOtps = 0;
           let totalSessions = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:customer-auth:purge",
+            async (tenantId) => {
+              const tenantResult = await purgeCustomerAuthForTenant(
+                sql,
+                tenantId,
+                new Date()
+              );
 
-            const tenantResult = await purgeCustomerAuthForTenant(
-              sql,
-              tenant.id,
-              new Date()
-            );
-
-            totalOtps += tenantResult.otpsDeleted;
-            totalSessions += tenantResult.sessionsDeleted;
-          }
+              totalOtps += tenantResult.otpsDeleted;
+              totalSessions += tenantResult.sessionsDeleted;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: "success" as const,
+            ...tenantRunOutcome(failedTenants),
             itemCounts: {
               tenantsChecked: tenants.length,
               otpsDeleted: totalOtps,
-              sessionsDeleted: totalSessions
+              sessionsDeleted: totalSessions,
+              failedTenants: failedTenants.length
             }
           };
         }

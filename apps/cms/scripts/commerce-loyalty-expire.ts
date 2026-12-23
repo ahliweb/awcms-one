@@ -27,6 +27,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import { expireDueLoyaltyPointsForTenant } from "../src/modules/commerce/application/loyalty-ledger";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -48,7 +53,8 @@ async function main() {
                 tenantsChecked: tenants.length,
                 accountsProcessed: 0,
                 entriesWritten: 0,
-                partialTenants: 0
+                partialTenants: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no loyalty entry was expired."
             };
@@ -58,33 +64,38 @@ async function main() {
           let entriesWritten = 0;
           let partialTenants = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:loyalty:expire",
+            async (tenantId) => {
+              const tenantResult = await expireDueLoyaltyPointsForTenant(
+                sql,
+                tenantId,
+                new Date(),
+                ctx.correlationId
+              );
 
-            const tenantResult = await expireDueLoyaltyPointsForTenant(
-              sql,
-              tenant.id,
-              new Date(),
-              ctx.correlationId
-            );
-
-            accountsProcessed += tenantResult.accountsProcessed;
-            entriesWritten += tenantResult.entriesWritten;
-            if (tenantResult.partial) partialTenants += 1;
-          }
+              accountsProcessed += tenantResult.accountsProcessed;
+              entriesWritten += tenantResult.entriesWritten;
+              if (tenantResult.partial) partialTenants += 1;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: partialTenants > 0 ? "partial" : "success",
+            ...tenantRunOutcome(
+              failedTenants,
+              partialTenants > 0 &&
+                `${partialTenants} tenant(s) still had expiring accounts remaining after this run's batch bound.`
+            ),
             itemCounts: {
               tenantsChecked: tenants.length,
               accountsProcessed,
               entriesWritten,
-              partialTenants
-            },
-            detail:
-              partialTenants > 0
-                ? `${partialTenants} tenant(s) still had expiring accounts remaining after this run's batch bound.`
-                : undefined
+              partialTenants,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

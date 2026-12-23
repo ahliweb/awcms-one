@@ -18,6 +18,10 @@ import {
   installEmailRecipientRingFromEnv
 } from "../src/modules/email/domain/email-recipient-ring-env";
 import { dispatchCampaignQueue } from "../src/modules/commerce/application/campaign-dispatch";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS
+} from "./lib/commerce-tenant-loop";
 
 // Composition root (ADR-0164): the campaign fan-out renders the
 // `derived.commerce_campaign` e-mail and enqueues the `commerce.campaign`
@@ -31,8 +35,6 @@ installExtensionPointSource(listModules);
 installEmailRecipientRingFromEnv();
 
 const MAX_PASSES_PER_TENANT = 10;
-
-type TenantRow = { id: string };
 
 async function main() {
   // With e-mail on and no usable ring no campaign e-mail can be queued: refuse
@@ -51,10 +53,6 @@ async function main() {
   const correlationId = crypto.randomUUID();
 
   try {
-    const tenants = (await sql`
-      SELECT id FROM awcms_tenants WHERE status = 'active'
-    `) as TenantRow[];
-
     let totalClaimed = 0;
     let totalSent = 0;
     let totalEnqueued = 0;
@@ -62,9 +60,11 @@ async function main() {
     let totalCancelled = 0;
     let totalDeferred = 0;
 
-    for (const tenant of tenants) {
-      for (let pass = 0; pass < MAX_PASSES_PER_TENANT; pass += 1) {
-        const result = await dispatchCampaignQueue(sql, tenant.id, {
+    const { tenants, failedTenants } = await iterateTenantsForJob(
+      sql,
+      "commerce:campaigns:dispatch",
+      async (tenantId) => {
+        const result = await dispatchCampaignQueue(sql, tenantId, {
           correlationId
         });
 
@@ -77,17 +77,19 @@ async function main() {
 
         // A refused segment page (Issue #362) is retried on the NEXT run, not
         // by re-claiming the same campaign nine more times in this one.
-        if (result.claimed === 0 || result.segmentPagesDeferred > 0) {
-          break;
-        }
-      }
-    }
+        return result.segmentPagesDeferred > 0
+          ? NO_FURTHER_PASS
+          : { count: result.claimed };
+      },
+      { maxPasses: MAX_PASSES_PER_TENANT }
+    );
 
     console.log(
       `commerce:campaigns:dispatch complete — correlationId=${correlationId} ` +
         `tenants=${tenants.length} claimed=${totalClaimed} sent=${totalSent} ` +
         `recipientsEnqueued=${totalEnqueued} recipientsSkipped=${totalSkipped} ` +
-        `cancelledMidFlight=${totalCancelled} segmentPagesDeferred=${totalDeferred}`
+        `cancelledMidFlight=${totalCancelled} segmentPagesDeferred=${totalDeferred} ` +
+        `failedTenants=${failedTenants.length}`
     );
   } catch (error) {
     logScriptFailure("commerce:campaigns:dispatch FAILED", error);

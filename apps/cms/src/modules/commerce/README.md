@@ -157,6 +157,10 @@ A write-class machine credential ([ADR-0092](../../../docs/adr/0092-machine-cred
 
 `commerce:customer-auth:purge`, `commerce:shipping-rates:purge`, `commerce:whatsapp:purge` and `commerce:customer-push:maintenance` use `fetchRetentionTenants`: personal data of a suspended or inactive tenant ages past its window like any other. Dispatch, expiry and reconciliation jobs still walk active tenants only.
 
+## A scheduled job goes on after a tenant that fails
+
+Every scheduled job of this module serves all tenants in one run, through `iterateTenantsForJob` (`scripts/lib/commerce-tenant-loop.ts`, on the core's `iterateTenantsInBatches`). When the pass for one tenant throws, the others still get theirs: the log names the tenant with the redacted message, the summary counts it in `failedTenants`, and the process exits with 1. A new job uses the same function. `tests/integration/commerce-scheduled-jobs-failed-tenant.integration.test.ts` starts every job whose descriptor has a cron schedule and fails one of three tenants. The commands an operator starts by hand still stop at the first error.
+
 ## Uniqueness
 
 `(tenant_id, slug)` stays unique per table among LIVE rows; products
