@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:8895c47c6685c71030fc874a696cd1547076e0b0fc39c245485d87670f24d021 -->
+<!-- i18n-source-hash: sha256:2bb784ac5a661076fa70fd1a641d57201ead417044a2a4a1849574f5782878c3 -->
 
 # Log sinkronisasi subtree
 
@@ -28,15 +28,16 @@ Versi satu-butir daftar ini ditulis setelah increment 2 dan sudah basi sejak inc
 
 ## Riwayat per sinkronisasi, terbaru lebih dulu
 
-### Sinkronisasi `e163ba67`, AWCMS v11.0.0 (23 Desember 2026)
+### Sinkronisasi `dbe53752`, AWCMS v11.0.0 (23 Desember 2026)
 
-Sinkronisasi subtree `e163ba67` membawa `c8beaf22` ke `e163ba67`: 517 commit upstream, 427 di antaranya di jalur utama upstream, AWCMS v10.12.0 ke v11.0.0, Bun tetap 1.4.5. Ini merge commit di atas cabang integrasi PR #693. 68 berkas berkonflik.
+Sinkronisasi subtree `dbe53752` membawa `c8beaf22` ke `dbe53752`: 519 commit upstream, 429 di antaranya di jalur utama upstream, AWCMS v10.12.0 ke v11.0.0, Bun tetap 1.4.5. Ia datang dalam dua merge commit di atas cabang integrasi PR #693. Yang pertama, `e163ba67`, meninggalkan 68 berkas berkonflik. Yang kedua membawa dua commit terakhir: batas bawah `domutils`, yang sudah lebih dulu diambil repositori ini di PR #697, dan job purge yang memakai satu percobaan per putaran, bukan kelimanya sekaligus, selama server cache mati.
 
 - **Migrasi.** Upstream membawa 137 berkas. Dua di antaranya adalah `880` dan `881` milik repositori ini, diadopsi byte demi byte sebagai `890` dan `891`; 135 lainnya baru bagi basis data yang sudah ada. Nomor upstream kini mencapai `1001`, jadi nomor tidak lagi menyatakan pemilik sebuah berkas ([ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md), keputusan pemilik 22 Desember 2026). 13 objek basis data diubah oleh kedua silsilah. Basis data baru dan basis data yang diperbarui dibangun lalu dibandingkan: 24.761 fakta katalog dari 19 jenis, tanpa perbedaan.
-- **Daftar divergensi.** Berkas yang berbeda dari upstream turun dari 132 menjadi 103. 35 tidak lagi berbeda: silsilah objek privat issue #268 beserta ujinya, `sendTextRequest` dan bundel yang dibangun darinya, gerbang lisensi, serta uji yang batas waktu atau pengecualian lokalnya kini dibawa upstream sendiri. Enam baru: `apps/cms/scripts/lib/env-rules.ts`, deskriptor modul `email` dan `push_delivery` (sebuah rahasia hanya boleh diberikan kepada job di satu tempat), dan tiga uji media.
+- **Daftar divergensi.** Berkas yang berbeda dari upstream turun dari 134 menjadi 118. 36 tidak lagi berbeda: silsilah objek privat issue #268 beserta ujinya, `sendTextRequest` dan bundel yang dibangun darinya, gerbang lisensi, serta uji yang batas waktu atau pengecualian lokalnya kini dibawa upstream sendiri. 20 baru. Sebagian besar adalah register yang ditambahkan upstream dan butuh baris untuk `commerce`: panggilan keluar, produsen event, job retensi, singleton proses, pertanyaan izin per halaman. Sisanya gerbang kebijakan kontrak, aturan environment, deskriptor modul `email` dan `push_delivery` (sebuah rahasia hanya boleh diberikan kepada job di satu tempat), tiga uji media, dan satu dokumen yang menghitung modul.
 - **Pembersihan media.** `sql/870` milik upstream menghapus baris media, dan kemudian byte-nya, bila tidak ada yang merujuknya. Ia tidak mengenal satu pun dari sepuluh tempat `commerce` menyimpan id media. Tanpa `sql/1076` pembersihan itu akan menghapus bukti pembayaran dan gambar QRIS, dan akan berhenti pada gambar slider.
 - **Berkas privat.** Route struk dan unduhan `commerce` pindah ke bucket privat milik upstream, dan sebuah perintah baru memindahkan berkas yang ada di bucket publik ([ADR-0068](adr/0068-private-files-of-commerce-live-in-the-private-bucket-and-are-refused-until-they-are-moved.id.md)).
 - **Perubahan kode `commerce`.** E-mail kampanye dan dokumen meng-hash penerima dengan ring berkunci milik upstream (`awcms` ADR-0179), dan job kampanye menolak berjalan tanpa ring itu selama e-mail menyala. Menit job `commerce` disebar, karena gerbang upstream membatasi koneksi yang boleh dibuka semua job dalam satu menit.
+- **Event dan retensi.** Upstream mendaftar setiap tempat yang menambahkan event dan meminta kunci pada baris yang diceritakan event itu. Tujuh tempat di `commerce` tidak memilikinya dan kini lebih dulu mengunci produk, pelanggan, atau pesanannya. Konsumen booking membaca tautannya sekali lagi setelah memegang pesanan, karena kuncinya berpindah ke antara dua pembacaan itu. Keempat job retensi `commerce` juga membersihkan tenant yang ditangguhkan dan yang tidak aktif, seperti milik upstream.
 - **Jalur compose.** Sepuluh job baru masuk jadwal dan empat lagi dikirim sebagai komentar. `email:senders:verify` pindah dari role app ke role miliknya sendiri. `ops/run-job-compose.sh` memberi sebuah job hanya rahasia yang diberikan kepadanya, karena dua job token sosial menolak start di samping login job lain.
 - **Toolchain.** Astro 7.5.2, `@astrojs/node` 11.2.1, prettier 3.10.3, TypeScript 7.1.2, Playwright 1.66.1. Root menimpa `@astrojs/compiler-rs` ke 0.5.2 seperti upstream: biner prebuilt yang lebih baru berhenti pada prosesor tanpa AVX.
 - **Dua cacat yang ditemukan sambil jalan.** Uji batas `omes_control` menolak nomor yang dipakai dua kali di `sql/`, padahal itu kini hal biasa. Alat baru yang mencatat pemilik migrasi tidak mendaftar satu pun berkas upstream saat dijalankan di dalam `apps/cms`; kini ia mendaftar seluruh tree dan menolak daftar kosong.

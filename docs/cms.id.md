@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:4119804431826894d89f274e8629e5fceb3af7de7b8179b88e74d493053fe5cd -->
+<!-- i18n-source-hash: sha256:b8e05de559028714a5613b886875d2ca1aeea03c80302086d67305e2fdbee76b -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -55,7 +55,7 @@ Setiap transisi menulis satu baris ke `awcms_commerce_order_events` (append-only
 
 ### `status` flash sale: dua state editorial, dua state turunan-job
 
-`draft`/`scheduled` diset oleh owner; `active`/`ended` **diturunkan dari jendela waktu** dan dipersist oleh job `commerce:flash-sales:tick` (jadwal `*/5 * * * *`), yang memicu `commerce.flash_sale.{started,ended}` tepat sekali per transisi — halaman yang membaca `GET /flash-sales/active` tidak pernah perlu menghitung jendelanya sendiri.
+`draft`/`scheduled` diset oleh owner; `active`/`ended` **diturunkan dari jendela waktu** dan dipersist oleh job `commerce:flash-sales:tick` (tiap lima menit), yang memicu `commerce.flash_sale.{started,ended}` tepat sekali per transisi — halaman yang membaca `GET /flash-sales/active` tidak pernah perlu menghitung jendelanya sendiri.
 
 ## Izin dan otorisasi: 39 kunci di tiga area
 

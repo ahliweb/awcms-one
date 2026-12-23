@@ -53,7 +53,7 @@ Every transition writes a row to `awcms_commerce_order_events` (append-only, `fr
 
 ### Flash-sale `status`: two editorial states, two job-derived states
 
-`draft`/`scheduled` are set by an owner; `active`/`ended` are **derived from the time window** and persisted by the `commerce:flash-sales:tick` job (schedule `*/5 * * * *`), which fires `commerce.flash_sale.{started,ended}` exactly once per transition — a page that reads `GET /flash-sales/active` never has to compute the window itself.
+`draft`/`scheduled` are set by an owner; `active`/`ended` are **derived from the time window** and persisted by the `commerce:flash-sales:tick` job (every five minutes), which fires `commerce.flash_sale.{started,ended}` exactly once per transition — a page that reads `GET /flash-sales/active` never has to compute the window itself.
 
 ## Permissions and authorization: 39 keys across three areas
 

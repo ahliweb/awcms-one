@@ -357,7 +357,7 @@ The heavy legs do not fit the contributor work machine; they belong on the trust
 
 ## 11. Record: the AWCMS v11.0.0 sync (23 December 2026)
 
-Sections 1 to 9 stay as they were written on 2 December 2026. This section says what the sync to upstream `e163ba67` brought and what the cases of section 5 showed.
+Sections 1 to 9 stay as they were written on 2 December 2026. This section says what the sync to upstream `dbe53752` brought and what the cases of section 5 showed.
 
 ### 11.1 What arrived
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](plan-identity-aware-rate-limit-adoption.md)
 
-<!-- i18n-source-hash: sha256:456d725751c93c5e81ea893b40d4e4a7507f3010d2f2d8e396797c4501ff7693 -->
+<!-- i18n-source-hash: sha256:ce5db05d964cd3a5ea34ba363c17fb5ddbda58c1fb2e7aa67c3ccb3422692e5b -->
 
 # Rencana: mengadopsi rate limiting sadar-identitas dari upstream, beserta regresi profilnya (issue #600)
 
@@ -361,7 +361,7 @@ Leg berat tidak muat di mesin kerja kontributor; tempatnya di runner tepercaya, 
 
 ## 11. Catatan: sinkron AWCMS v11.0.0 (23 Desember 2026)
 
-Bagian 1 sampai 9 tetap seperti ditulis pada 2 Desember 2026. Bagian ini mencatat apa yang dibawa sinkron ke upstream `e163ba67` dan apa yang ditunjukkan kasus-kasus bagian 5.
+Bagian 1 sampai 9 tetap seperti ditulis pada 2 Desember 2026. Bagian ini mencatat apa yang dibawa sinkron ke upstream `dbe53752` dan apa yang ditunjukkan kasus-kasus bagian 5.
 
 ### 11.1 Apa yang tiba
 

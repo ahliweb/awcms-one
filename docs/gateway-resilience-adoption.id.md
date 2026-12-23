@@ -1,12 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](gateway-resilience-adoption.md)
 
-<!-- i18n-source-hash: sha256:20c3b76348405983a6120621aecc133a1130405da5dd6af0b758224bfba31145 -->
+<!-- i18n-source-hash: sha256:46d30285ad4dc575de312f9558b4f5f951c36f77940d65edbd56bdace989d676 -->
 
 # Ketahanan gateway: catatan adopsi upstream dan matriks keputusan
 
 Catatan untuk issue [#566](https://github.com/ahliweb/awcms-one/issues/566). Isinya: perubahan ketahanan upstream mana yang dibawa repositori ini, di mana ia bertemu `commerce`, apa yang membuktikannya, dan apakah layak lanjut. Dokumen ini tidak menambah perilaku runtime: kebijakannya adalah [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md) (tanpa failover lintas-penyedia otomatis, kebijakan per operasi, `commerce` memegang status penyedianya sendiri) dan kepemilikan mengikuti [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md): repositori ini adalah template, sehingga uji penerimaan pengguna dan aktivasi produksi tetap berada di repositori konsumen masing-masing.
 
-Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `apps/cms` terakhir disinkronkan ke upstream `c8beaf22a`), dan untuk #1411 pada 23 Desember 2026 di sinkronisasi AWCMS v11.0.0 (upstream `e163ba67`).
+Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `apps/cms` terakhir disinkronkan ke upstream `c8beaf22a`), dan untuk #1411 pada 23 Desember 2026 di sinkronisasi AWCMS v11.0.0 (upstream `dbe53752`).
 
 ## Putusan
 

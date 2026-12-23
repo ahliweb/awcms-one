@@ -4,7 +4,7 @@
 
 Record for issue [#566](https://github.com/ahliweb/awcms-one/issues/566). It states which upstream resilience changes this repository carries, where they meet `commerce`, what proves each one and whether it is a go. It adds no runtime behaviour: the policy is [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md) (no automatic cross-provider failover, policy per operation, `commerce` keeps its own provider state) and ownership follows [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md): this is a template, so user acceptance testing and production activation stay in each consumer repository.
 
-Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` last synced to upstream `c8beaf22a`), and for #1411 on 23 December 2026 in the AWCMS v11.0.0 sync (upstream `e163ba67`).
+Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` last synced to upstream `c8beaf22a`), and for #1411 on 23 December 2026 in the AWCMS v11.0.0 sync (upstream `dbe53752`).
 
 ## Verdict
 
