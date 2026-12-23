@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:aad22eb32ba398bc4b52516b3c2b197302b6b6689ee67bf25745219202169838 -->
+<!-- i18n-source-hash: sha256:f2226482a0817075ee6c399857f86414119511807103856e9429ec12cfc765a8 -->
 
 # `commerce`
 
@@ -182,7 +182,7 @@ VARIANT_SKU_ALREADY_EXISTS`.
 
 ## `Idempotency-Key` diklaim sebelum pekerjaan dimulai
 
-**Alur di balik `Idempotency-Key` dimulai dengan `claimIdempotencyKey` (`application/idempotency-claim.ts`), tidak pernah dengan `findIdempotencyRecord` saja.** Klaim itu mengantre pada kunci lalu membaca jawaban yang tersimpan, sehingga dua permintaan yang sama dan tumpang tindih berjalan bergantian, dan yang kedua memutar ulang jawaban yang pertama. Pencarian biasa membiarkan keduanya mengerjakan hal yang sama. **Rute staf tidak pernah menjawab `IdempotencyRaceLostError`**: jawaban meng-commit transaksi, termasuk pekerjaan pihak yang kalah. `withTenant` yang membatalkan lalu memutar ulang. Checkout etalase berjalan di atas `withTenantOrThrow`, yang melempar ulang galatnya, sehingga rutenya menjalankan permintaan itu sekali lagi. Dua rute hanya mencari kunci, karena bertanya ke penyedia pembayaran selagi transaksinya terbuka. `tests/commerce-idempotency-claim.test.ts` menyebut keduanya beserta alasannya dan gagal bila ada yang ketiga; `tests/integration/commerce-idempotency-race.integration.test.ts` mengirim permintaannya pada saat yang sama.
+**Alur di balik `Idempotency-Key` memanggil `claimIdempotencyKey` (`application/idempotency-claim.ts`) sebelum penulisan pertamanya, tidak pernah `findIdempotencyRecord` saja.** Klaim itu mengantre pada kunci lalu membaca jawaban yang tersimpan, sehingga dua permintaan yang sama dan tumpang tindih berjalan bergantian, dan yang kedua memutar ulang jawaban yang pertama. Pencarian biasa membiarkan keduanya mengerjakan hal yang sama. **Rute staf tidak pernah menjawab `IdempotencyRaceLostError`**: jawaban meng-commit transaksi, termasuk pekerjaan pihak yang kalah. `withTenant` yang membatalkan lalu memutar ulang. Checkout etalase berjalan di atas `withTenantOrThrow`, yang melempar ulang galatnya, sehingga rutenya menjalankan permintaan itu sekali lagi. Dua rute hanya mencari kunci, karena bertanya ke penyedia pembayaran selagi transaksinya terbuka. `tests/commerce-idempotency-claim.test.ts` menyebut keduanya beserta alasannya dan gagal bila ada yang ketiga; `tests/integration/commerce-idempotency-race.integration.test.ts` mengirim permintaannya pada saat yang sama.
 
 ## Gambar dan varian (Issue #23)
 

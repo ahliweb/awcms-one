@@ -32,6 +32,12 @@ const LOOKED_UP_ONLY = {
     "The refund row is the guard: its id is the provider's own idempotency key, and a settled refund is reported, not repeated."
 };
 
+/** They take the storefront's own lock on the key, and look it up after that. */
+const QUEUES_ITSELF = [
+  "src/modules/commerce/application/customer-otp-verify-idempotency.ts",
+  "src/modules/commerce/application/storefront-idempotency.ts"
+];
+
 /** The one place that may handle a lost race: outside the rolled-back transaction, by running the request again. */
 const RACE_HANDLED = "src/pages/api/v1/commerce/storefront/orders/index.ts";
 
@@ -58,6 +64,18 @@ describe("an Idempotency-Key in commerce", () => {
     expect(filesNaming("findIdempotencyRecord")).toEqual(
       [CLAIM, ...Object.keys(LOOKED_UP_ONLY)].sort()
     );
+  });
+
+  test("is claimed in every file that stores an answer under it", () => {
+    const claimed = filesNaming("claimIdempotencyKey");
+    expect(
+      filesNaming("saveIdempotencyRecord").filter(
+        (file) => !claimed.includes(file)
+      )
+    ).toEqual([...QUEUES_ITSELF, ...Object.keys(LOOKED_UP_ONLY)].sort());
+    for (const file of QUEUES_ITSELF) {
+      expect(filesNaming("acquireCustomerAuthLock")).toContain(file);
+    }
   });
 
   test("whose race was lost is not answered from inside the transaction", () => {

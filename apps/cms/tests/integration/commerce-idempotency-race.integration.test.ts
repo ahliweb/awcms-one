@@ -48,18 +48,25 @@ import { POST as deliveries } from "../../src/pages/api/v1/commerce/document-del
 import { POST as documents } from "../../src/pages/api/v1/commerce/documents/index";
 import { POST as expenseCategories } from "../../src/pages/api/v1/commerce/expense-categories/index";
 import { POST as expenses } from "../../src/pages/api/v1/commerce/expenses/index";
+import { POST as expensePost } from "../../src/pages/api/v1/commerce/expenses/[id]/post";
 import { POST as heldSales } from "../../src/pages/api/v1/commerce/held-sales/index";
 import { POST as loyaltyAdjust } from "../../src/pages/api/v1/commerce/loyalty/accounts/[customerId]/adjust";
+import { POST as loyaltyRedeem } from "../../src/pages/api/v1/commerce/loyalty/accounts/[customerId]/redeem";
 import { POST as payments } from "../../src/pages/api/v1/commerce/orders/[id]/payments/index";
 import { POST as reversals } from "../../src/pages/api/v1/commerce/orders/[id]/payments/[paymentId]/reversals";
+import { POST as returns } from "../../src/pages/api/v1/commerce/orders/[id]/returns/index";
 import { POST as posOrders } from "../../src/pages/api/v1/commerce/pos/orders/index";
 import { POST as quotations } from "../../src/pages/api/v1/commerce/quotations/index";
 import { POST as quotationActions } from "../../src/pages/api/v1/commerce/quotations/[id]/actions/[action]";
 import { POST as quotationConvert } from "../../src/pages/api/v1/commerce/quotations/[id]/convert";
 import { POST as quotationVersions } from "../../src/pages/api/v1/commerce/quotations/[id]/versions";
 import { POST as registerSessions } from "../../src/pages/api/v1/commerce/register-sessions/index";
+import { POST as closeSession } from "../../src/pages/api/v1/commerce/register-sessions/[id]/close";
 import { POST as movements } from "../../src/pages/api/v1/commerce/register-sessions/[id]/movements";
 import { POST as registers } from "../../src/pages/api/v1/commerce/registers/index";
+import { POST as cards } from "../../src/pages/api/v1/commerce/stored-value/accounts/index";
+import { POST as cardLoad } from "../../src/pages/api/v1/commerce/stored-value/accounts/[id]/load";
+import { PUT as cardProgram } from "../../src/pages/api/v1/commerce/stored-value/programs/[kind]";
 import { POST as storefrontOrders } from "../../src/pages/api/v1/commerce/storefront/orders/index";
 import { POST as workOrders } from "../../src/pages/api/v1/commerce/work-orders/index";
 import { PATCH as workOrder } from "../../src/pages/api/v1/commerce/work-orders/[id]";
@@ -110,6 +117,8 @@ const FEATURES = {
   documentDelivery: true,
   expenses: true,
   loyalty: true,
+  returns: true,
+  storedValue: true,
   booking: true
 };
 
@@ -209,7 +218,7 @@ type Reply = {
 type Call = {
   route: APIRoute;
   path: string;
-  method?: "POST" | "PATCH";
+  method?: "POST" | "PATCH" | "PUT";
   params?: Record<string, string>;
   body?: unknown;
 };
@@ -283,6 +292,68 @@ const newRegister = () => {
   });
 };
 
+/** An open session whose drawer starts with 100,000.00. */
+const openSession = async () => {
+  await setFeatures({ register: true });
+  const register = await newRegister();
+  return step<{ id: string }>({
+    route: registerSessions,
+    path: commerce("register-sessions"),
+    body: { registerId: register.id, openingFloat: "100000.00" }
+  });
+};
+
+const expenseDraft = async (): Promise<Call> => {
+  const category = await step<{ id: string }>({
+    route: expenseCategories,
+    path: commerce("expense-categories"),
+    body: { code: `EXP${next()}`, name: "Electricity" }
+  });
+  return {
+    route: expenses,
+    path: commerce("expenses"),
+    body: {
+      categoryId: category.id,
+      amount: "75000.00",
+      tenderType: "cash",
+      occurredOn: TODAY,
+      description: "Electricity token"
+    }
+  };
+};
+
+/** Switches the program of `kind` on, without which nothing can be issued. */
+const openProgram = (kind: "gift_card" | "store_credit") =>
+  step({
+    route: cardProgram,
+    method: "PUT",
+    path: commerce(`stored-value/programs/${kind}`),
+    params: { kind },
+    body: { enabled: true, allowRefundToAccount: true }
+  });
+
+const newGiftCard: Call = {
+  route: cards,
+  path: commerce("stored-value/accounts"),
+  body: { kind: "gift_card", amount: "50000.00" }
+};
+
+const newCustomer = async () => {
+  const rows = (await getHandlerAdminSql()`
+    INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
+    VALUES (${world.tenantId}, 'Loyal customer', ${`+62813000${String(next()).padStart(5, "0")}`})
+    RETURNING id
+  `) as { id: string }[];
+  return rows[0]!.id;
+};
+
+const loyaltyPoints = (customerId: string, points: number): Call => ({
+  route: loyaltyAdjust,
+  path: commerce(`loyalty/accounts/${customerId}/adjust`),
+  params: { customerId },
+  body: { points, reason: "Goodwill" }
+});
+
 const newQuotation = () =>
   step<{ id: string }>({
     route: quotations,
@@ -318,22 +389,16 @@ const newPayment = (orderId: string): Call => ({
 const FLOWS: Flow[] = [
   {
     name: "an expense draft",
+    arrange: async () => staff(await expenseDraft())
+  },
+  {
+    name: "posting an expense",
     arrange: async () => {
-      const category = await step<{ id: string }>({
-        route: expenseCategories,
-        path: commerce("expense-categories"),
-        body: { code: `EXP${next()}`, name: "Electricity" }
-      });
+      const { id } = await step<{ id: string }>(await expenseDraft());
       return staff({
-        route: expenses,
-        path: commerce("expenses"),
-        body: {
-          categoryId: category.id,
-          amount: "75000.00",
-          tenderType: "cash",
-          occurredOn: TODAY,
-          description: "Electricity token"
-        }
+        route: expensePost,
+        path: commerce(`expenses/${id}/post`),
+        params: { id }
       });
     }
   },
@@ -352,18 +417,24 @@ const FLOWS: Flow[] = [
   {
     name: "cash put into the drawer",
     arrange: async () => {
-      await setFeatures({ register: true });
-      const register = await newRegister();
-      const session = await step<{ id: string }>({
-        route: registerSessions,
-        path: commerce("register-sessions"),
-        body: { registerId: register.id, openingFloat: "100000.00" }
-      });
+      const { id } = await openSession();
       return staff({
         route: movements,
-        path: commerce(`register-sessions/${session.id}/movements`),
-        params: { id: session.id },
+        path: commerce(`register-sessions/${id}/movements`),
+        params: { id },
         body: { movementType: "cash_in", amount: "50000.00", note: "Change" }
+      });
+    }
+  },
+  {
+    name: "closing a register session",
+    arrange: async () => {
+      const { id } = await openSession();
+      return staff({
+        route: closeSession,
+        path: commerce(`register-sessions/${id}/close`),
+        params: { id },
+        body: { counted: { cash: "100000.00" } }
       });
     }
   },
@@ -515,19 +586,68 @@ const FLOWS: Flow[] = [
     }
   },
   {
-    name: "an adjustment of loyalty points",
+    name: "a return refunded as store credit",
     arrange: async () => {
-      const rows = (await getHandlerAdminSql()`
-        INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
-        VALUES (${world.tenantId}, 'Loyal customer', ${`+62813000${String(next()).padStart(5, "0")}`})
-        RETURNING id
+      await openProgram("store_credit");
+      const sale = await step<{ id: string }>(counterSale("20000.00", false));
+      const items = (await getHandlerAdminSql()`
+        SELECT id FROM awcms_commerce_order_items WHERE order_id = ${sale.id}
       `) as { id: string }[];
-      const customerId = rows[0]!.id;
       return staff({
-        route: loyaltyAdjust,
-        path: commerce(`loyalty/accounts/${customerId}/adjust`),
+        route: returns,
+        path: commerce(`orders/${sale.id}/returns`),
+        params: { id: sale.id },
+        body: {
+          // One of the two sold, so that a second return is not refused anyway.
+          lines: [
+            {
+              orderItemId: items[0]!.id,
+              quantity: 1,
+              reason: "defective",
+              disposition: "restock"
+            }
+          ],
+          refund: { destination: "store_credit" }
+        }
+      });
+    }
+  },
+  {
+    name: "a gift card",
+    arrange: async () => {
+      await openProgram("gift_card");
+      return staff(newGiftCard);
+    }
+  },
+  {
+    name: "value loaded on a gift card",
+    arrange: async () => {
+      await openProgram("gift_card");
+      const {
+        account: { id }
+      } = await step<{ account: { id: string } }>(newGiftCard);
+      return staff({
+        route: cardLoad,
+        path: commerce(`stored-value/accounts/${id}/load`),
+        params: { id },
+        body: { amount: "25000.00" }
+      });
+    }
+  },
+  {
+    name: "an adjustment of loyalty points",
+    arrange: async () => staff(loyaltyPoints(await newCustomer(), 25))
+  },
+  {
+    name: "a redemption of loyalty points",
+    arrange: async () => {
+      const customerId = await newCustomer();
+      await step(loyaltyPoints(customerId, 100));
+      return staff({
+        route: loyaltyRedeem,
+        path: commerce(`loyalty/accounts/${customerId}/redeem`),
         params: { customerId },
-        body: { points: 25, reason: "Goodwill" }
+        body: { points: 25 }
       });
     }
   },
@@ -671,7 +791,8 @@ async function untilStuck(attempts: Promise<Reply>[]): Promise<void> {
   for (;;) {
     const rows = (await getHandlerAdminSql()`
       SELECT count(*)::int AS waiting FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock'
+      WHERE datname = current_database() AND backend_type = 'client backend'
+        AND wait_event_type = 'Lock'
     `) as { waiting: number }[];
     const { waiting } = rows[0]!;
     if (waiting + answered >= attempts.length) return;
