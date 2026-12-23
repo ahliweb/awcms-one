@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:e06b2c46cd636679c98198e66a5f3c16b89e09efeec517b337759d6b5c433eea -->
+<!-- i18n-source-hash: sha256:00b9e369a3b2c8d6d72fd50fda1a433a8e7457053f4d6c81e082d16837e066d6 -->
 
 # Architecture Decision Records
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aksesibilitas.md)
 
-<!-- i18n-source-hash: sha256:916b79ac88789cc5a34da896cbf6876443e96500e2a7778783dfc6ef2c7abfba -->
+<!-- i18n-source-hash: sha256:9b8fbbb85d7b2ce55f2623f297ef8ce39b35cfda9dc6ef16e65a50af4f0cd96c -->
 
 # Aksesibilitas
 
