@@ -417,7 +417,6 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     field,
     lockElement,
     messageBox,
-    mutateAndReload,
     onAction,
     onSubmit
   } from "../../lib/ui/admin-form-client";
@@ -428,7 +427,11 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     showStatusAndFocus
   } from "../../lib/ui/commerce-booking-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
 
   const WARNING_KEY = "awcms-one:booking-link-warning";
   const createError = messageBox("booking-link-create-error");
@@ -470,10 +473,13 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     );
     if (!result.ok) {
       createError.show(
-        pickRefusalMessage(
-          form.dataset.errors,
+        commerceFailureText(
           result.errorCode,
-          form.dataset.failure ?? ""
+          pickRefusalMessage(
+            form.dataset.errors,
+            result.errorCode,
+            form.dataset.failure ?? ""
+          )
         )
       );
       unlock();
@@ -515,7 +521,7 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
 
-    await mutateAndReload(
+    await commerceMutateAndReload(
       button,
       actionError,
       () =>

@@ -6220,6 +6220,14 @@ msgstr "Permintaan yang sama persis sebelumnya tidak mendapat jawaban, jadi mung
 msgid "Send as new"
 msgstr "Kirim sebagai baru"
 
+#. Shown by a commerce admin screen when no answer came, and when the
+#. late question was answered with Cancel (issue #706).
+msgid "The server did not answer, and the change may already be saved. Check the connection and press the button again without changing anything: the same request is carried out only once."
+msgstr "Server tidak menjawab, dan perubahan ini mungkin sudah tersimpan. Periksa koneksi, lalu tekan tombolnya sekali lagi tanpa mengubah isian: permintaan yang sama hanya dijalankan satu kali."
+
+msgid "Nothing was sent. Check first whether the earlier request was carried out."
+msgstr "Tidak ada yang dikirim. Periksa dulu apakah permintaan sebelumnya sudah dijalankan."
+
 #. Per-screen confirm-dialog copy for the ten `window.confirm()` call sites
 #. Issue #242 replaced. Each action has a short question (the dialog title),
 #. a detail sentence (the dialog message, interpolated per-row where the

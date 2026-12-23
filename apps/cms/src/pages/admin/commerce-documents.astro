@@ -1215,7 +1215,10 @@ const cashierLabel = (id: string): string =>
     onAction,
     onSubmit
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
   import { initDeliveryDialog } from "../../lib/ui/commerce-delivery-dialog-client";
 
@@ -1254,7 +1257,7 @@ const cashierLabel = (id: string): string =>
       case "FORBIDDEN":
         return msg("msgDueDenied");
       default:
-        return fallback;
+        return commerceFailureText(result.errorCode, fallback);
     }
   };
 

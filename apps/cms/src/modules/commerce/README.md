@@ -189,6 +189,8 @@ The counter is stricter: it has one key per cart, so a cart that is changed afte
 
 `tests/commerce-admin-request-keys.test.ts` lists the sources that set the header themselves, each with its reason, and fails on another one. `tests/e2e/admin-commerce-lost-answer.e2e.ts` loses the answer in a real browser and counts what was saved.
 
+**When no answer came, the screen does not say that saving failed (Issue #706).** It says that the change may already be saved and that pressing again is safe. `commerceFailureText` picks that sentence, or "Nothing was sent" after Cancel on the question above, or else the screen's own; `commerceMutateAndReload` is `mutateAndReload` with that choice. Both sentences are data attributes of `CommerceConfirmDialog`. A request without a key keeps its own sentence, because a second press is not promised safe for it. `tests/commerce-admin-request-keys.test.ts` checks every handler that sends through the sender. The checkout of the counter and the front desk keep their own sentences; parking and resuming a sale at the counter show the two shared ones.
+
 ## Images and variants (Issue #23)
 
 `awcms_commerce_product_images` (`media_object_id NOT NULL` — the row IS the

@@ -341,7 +341,10 @@ function filterHref(next: { status?: string; unread?: string }): string {
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
 
   const actionError = messageBox("inbox-action-error");
 
@@ -349,7 +352,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
     const id = form.dataset.conversationId;
     if (!id) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       submit,
       actionError,
       () =>

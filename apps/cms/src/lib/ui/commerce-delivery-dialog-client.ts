@@ -14,7 +14,7 @@
  * document number is never parsed as markup.
  */
 import { messageBox, onAction, onSubmit } from "./admin-form-client";
-import { commerceSend } from "./commerce-send-client";
+import { commerceFailureText, commerceSend } from "./commerce-send-client";
 
 type Tone = "success" | "info" | "warning" | "danger" | "neutral";
 
@@ -221,6 +221,7 @@ export function initDeliveryDialog(): void {
       }
     );
     if (submit) submit.disabled = false;
+    let problem = "";
     if (result.ok && result.data) {
       ok.show(
         text("msgQueued").replace("{recipient}", result.data.recipientMasked)
@@ -229,8 +230,14 @@ export function initDeliveryDialog(): void {
       const key = result.errorCode
         ? ERROR_MESSAGES[result.errorCode]
         : undefined;
-      notice.show(text(key ?? "msgFailed") || text("msgFailed"));
+      problem = commerceFailureText(
+        result.errorCode,
+        text(key ?? "msgFailed") || text("msgFailed")
+      );
+      notice.show(problem);
     }
     await loadHistory();
+    // The history can fail on the same lost connection; keep the first sentence.
+    if (problem) notice.show(problem);
   });
 }

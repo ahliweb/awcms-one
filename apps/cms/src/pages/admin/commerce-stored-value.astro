@@ -931,7 +931,10 @@ const actorLabel = (id: string | null): string =>
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../lib/ui/commerce-send-client";
 
   const root = document.getElementById("sv-root");
   const msg = (key: string): string => root?.dataset[key] ?? "";
@@ -966,7 +969,7 @@ const actorLabel = (id: string | null): string =>
       case "IDEMPOTENCY_CONFLICT":
         return msg("msgConflict");
       default:
-        return fallback;
+        return commerceFailureText(code, fallback);
     }
   };
 

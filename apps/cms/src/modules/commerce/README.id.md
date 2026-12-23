@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:90d8273249af192ce5e1806df4104347445cfd20287d60fdf4dd066d9b11b355 -->
+<!-- i18n-source-hash: sha256:7b108ece5f58b0309947eb3a4867eed9639b69909f027004fbfceca76fa4832b -->
 
 # `commerce`
 
@@ -203,6 +203,8 @@ Kasir lebih ketat: satu keranjang punya satu kunci, sehingga keranjang yang diub
 **Lebih dari dua menit setelah permintaan yang tidak terjawab, pengirim bertanya dulu.** Di halaman yang tetap terbuka, kata-kata yang sama bisa berarti tindakan baru: setoran tunai kedua dengan jumlah yang sama. Dengan kunci yang dipertahankan, server menjawab dengan hasil yang pertama, dan layar melaporkan sesuatu sebagai tersimpan padahal tidak. Karena itu pengirim membuka `CommerceConfirmDialog` dengan "Kirim lagi sebagai permintaan baru?". Ya mengirimnya dengan kunci baru; tidak berarti tidak ada yang dikirim dan jawabannya `NOT_SENT`. Halaman yang mengirim tanpa merender dialog itu menggagalkan uji di bawah.
 
 `tests/commerce-admin-request-keys.test.ts` mendaftar sumber yang mengisi header itu sendiri, masing-masing dengan alasannya, dan gagal bila ada yang lain. `tests/e2e/admin-commerce-lost-answer.e2e.ts` menghilangkan jawabannya di browser sungguhan dan menghitung apa yang tersimpan.
+
+**Bila tidak ada jawaban, layar tidak mengatakan penyimpanannya gagal (Issue #706).** Layar mengatakan bahwa perubahannya mungkin sudah tersimpan dan menekan lagi itu aman. `commerceFailureText` memilih kalimat itu, atau "Tidak ada yang dikirim" setelah Batal pada pertanyaan di atas, atau selain itu kalimat milik layar; `commerceMutateAndReload` adalah `mutateAndReload` dengan pilihan tersebut. Kedua kalimat adalah atribut data `CommerceConfirmDialog`. Permintaan tanpa kunci mempertahankan kalimatnya sendiri, karena tekanan kedua tidak dijanjikan aman untuknya. `tests/commerce-admin-request-keys.test.ts` memeriksa setiap penangan yang mengirim lewat pengirim ini. Checkout kasir dan front desk mempertahankan kalimatnya sendiri; menahan dan melanjutkan penjualan di kasir menampilkan kedua kalimat bersama itu.
 
 ## Gambar dan varian (Issue #23)
 

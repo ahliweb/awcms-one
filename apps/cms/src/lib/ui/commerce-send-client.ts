@@ -19,13 +19,23 @@
  * a second cash-in of the same amount. Under the kept key the server would answer
  * with the first one, and the screen would report something as saved that is not.
  * A late press therefore asks the operator whether it is a new request.
+ *
+ * A screen must not say that saving failed when no answer came (issue #706):
+ * {@link commerceFailureText} picks the sentence for that. Only a request sent
+ * from here gets it, because only its key makes a second press safe.
  */
 import { newKey } from "./admin-idempotency-key";
-import { confirmNewRequest } from "./commerce-confirm-dialog-client";
 import {
+  confirmNewRequest,
+  senderWords
+} from "./commerce-confirm-dialog-client";
+import {
+  mutateAndReload,
   sendJsonRequest,
   type JsonMutationMethod,
-  type JsonRequestResult
+  type JsonRequestResult,
+  type MessageBox,
+  type MutationOutcome
 } from "./admin-form-client";
 
 /** The one refusal that the server records under its key; a new press asks again. */
@@ -117,5 +127,41 @@ export function isOutcomeUnknown(result: {
   return (
     !result.ok &&
     (result.errorCode === null || result.errorCode === "NETWORK_ERROR")
+  );
+}
+
+/**
+ * The sentence for a request of this sender that did not succeed: "no answer
+ * came", "nothing was sent" (the operator said no to the late question), or
+ * `refusal`, the screen's own sentence. A page without the confirm dialog, which
+ * carries the two shared sentences, gets `refusal` too.
+ */
+export function commerceFailureText(
+  errorCode: string | null,
+  refusal: string
+): string {
+  if (errorCode === "NOT_SENT") return senderWords()?.sendNotSent || refusal;
+  if (!isOutcomeUnknown({ ok: false, errorCode })) return refusal;
+  return senderWords()?.sendUnanswered || refusal;
+}
+
+/** `mutateAndReload` for a `send` that goes through this sender. */
+export function commerceMutateAndReload(
+  button: HTMLButtonElement | null,
+  box: MessageBox,
+  send: () => Promise<MutationOutcome>,
+  failure: string | ((errorCode: string | null) => string),
+  busyLabel?: string
+): Promise<void> {
+  return mutateAndReload(
+    button,
+    box,
+    send,
+    (code) =>
+      commerceFailureText(
+        code,
+        typeof failure === "string" ? failure : failure(code)
+      ),
+    busyLabel
   );
 }

@@ -1036,7 +1036,10 @@ const ruleText = (program: (typeof programs)[number]) =>
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const programError = messageBox("loyalty-program-error");
@@ -1131,7 +1134,7 @@ const ruleText = (program: (typeof programs)[number]) =>
 
   const redeemError = messageBox("loyalty-redeem-error");
   onSubmit("loyalty-redeem-form", async ({ data, submit }) => {
-    await mutateAndReload(
+    await commerceMutateAndReload(
       submit,
       redeemError,
       () =>
@@ -1152,7 +1155,7 @@ const ruleText = (program: (typeof programs)[number]) =>
 
   const adjustError = messageBox("loyalty-adjust-error");
   onSubmit("loyalty-adjust-form", async ({ data, submit }) => {
-    await mutateAndReload(
+    await commerceMutateAndReload(
       submit,
       adjustError,
       () =>

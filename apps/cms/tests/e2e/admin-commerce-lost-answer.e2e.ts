@@ -5,11 +5,13 @@
  * The first request of a case reaches the server and is saved there. Then its
  * answer is thrown away, as a dropped connection does, and the operator presses
  * the same button again. Every case counts what the database holds afterwards.
+ * The screen says that no answer came, not that saving failed (issue #706).
  *
  * Needs `DATABASE_URL` (the migration owner) to add a product and to count rows;
- * skipped without it. WRITE wave: it turns two commerce features on and restores
- * them afterwards, and it writes orders, quotations and gift cards.
+ * skipped without it. WRITE wave: it turns commerce features on and restores
+ * them afterwards, and it writes orders, quotations, gift cards and expenses.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 const tenantId = process.env.E2E_TENANT_ID;
@@ -23,6 +25,28 @@ const seeded = Boolean(
 const baseUrl = process.env.E2E_BASE_URL ?? "http://localhost:4321";
 const SETTINGS = "/api/v1/tenant/modules/commerce/settings";
 const SALES = "/api/v1/commerce/pos/orders";
+const EXPENSES = "/api/v1/commerce/expenses";
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+/** The two shared sentences and the question, as each language renders them. */
+const WORDS = {
+  en: {
+    unanswered:
+      "The server did not answer, and the change may already be saved. Check the connection and press the button again without changing anything: the same request is carried out only once.",
+    notSent:
+      "Nothing was sent. Check first whether the earlier request was carried out.",
+    question: "Send it again as a new request?",
+    cancel: "Cancel"
+  },
+  id: {
+    unanswered:
+      "Server tidak menjawab, dan perubahan ini mungkin sudah tersimpan. Periksa koneksi, lalu tekan tombolnya sekali lagi tanpa mengubah isian: permintaan yang sama hanya dijalankan satu kali.",
+    notSent:
+      "Tidak ada yang dikirim. Periksa dulu apakah permintaan sebelumnya sudah dijalankan.",
+    question: "Kirim lagi sebagai permintaan baru?",
+    cancel: "Batal"
+  }
+} as const;
 
 const stamp = Date.now().toString(36);
 const productName = `Lost answer coffee ${stamp}`;
@@ -108,6 +132,36 @@ const cards = () =>
       ORDER BY created_at`
   );
 
+async function expectAxeClean(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(WCAG_TAGS)
+    .analyze();
+  expect(
+    violations
+      .filter((v) => v.impact === "critical" || v.impact === "serious")
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" "))}`)
+  ).toEqual([]);
+}
+
+const expenses = (description: string) =>
+  query(
+    (tx) => tx`
+      SELECT id FROM awcms_commerce_expenses
+      WHERE tenant_id = ${tenantId} AND description = ${description}`
+  );
+
+/** Saves an expense draft, whose answer gets lost. */
+async function loseExpenseDraft(
+  page: Page,
+  description: string
+): Promise<void> {
+  await page.goto("/admin/commerce-expenses");
+  await page.locator("#expense-create-amount").fill("12500");
+  await page.locator("#expense-create-description").fill(description);
+  await loseNextAnswer(page, EXPENSES);
+  await page.locator("#expense-create-submit").click();
+}
+
 /** Issues a gift card of `amount`, whose answer gets lost. */
 async function loseGiftCard(page: Page, amount: string): Promise<void> {
   await page.goto("/admin/commerce-stored-value");
@@ -115,9 +169,7 @@ async function loseGiftCard(page: Page, amount: string): Promise<void> {
   await page.locator("#sv-issue-amount").fill(amount);
   await loseNextAnswer(page, ACCOUNTS);
   await page.locator("#sv-issue-submit").click();
-  await expect(page.locator("#sv-issue-error")).toHaveText(
-    "Could not issue the card. Please try again."
-  );
+  await expect(page.locator("#sv-issue-error")).toHaveText(WORDS.en.unanswered);
 }
 
 const receipt = (page: Page) =>
@@ -150,10 +202,18 @@ test.describe("an answer that gets lost", () => {
         register: false,
         documents: true,
         returns: true,
-        storedValue: true
+        storedValue: true,
+        expenses: true
       }
     });
     expect(patched.status).toBe(200);
+    const category = await api(
+      page,
+      "POST",
+      "/api/v1/commerce/expense-categories",
+      { code: `LOST-${stamp}`, name: `Lost answer ${stamp}` }
+    );
+    expect(category.status).toBe(201);
     for (const kind of ["gift_card", "store_credit"]) {
       const program = await api(
         page,
@@ -262,13 +322,41 @@ test.describe("an answer that gets lost", () => {
     await page.locator("#pos-held-select").selectOption(held.json.data!.id);
     await loseNextAnswer(page, "/resume");
     await page.locator("#pos-resume").click();
-    await expect(page.locator("#pos-sale-error")).toBeVisible();
+    await expect(page.locator("#pos-sale-error")).toHaveText(
+      WORDS.en.unanswered
+    );
     await page.locator("#pos-resume").click();
     await expect(page.locator(".pos-qty-input")).toHaveValue("3");
 
     await page.locator("#pos-submit").click();
     await expect(receipt(page)).toBeVisible();
     expect(await sales()).toHaveLength(before.length + 2);
+  });
+
+  test("a sale is parked once, and the screen says that no answer came", async ({
+    page
+  }) => {
+    const parked = () =>
+      query(
+        (tx) => tx`
+          SELECT id FROM awcms_commerce_held_sales
+          WHERE tenant_id = ${tenantId}`
+      );
+    const before = await parked();
+    await page.goto("/admin/commerce-pos");
+    await ringUp(page);
+    await loseNextAnswer(page, "/api/v1/commerce/held-sales");
+
+    await page.locator("#pos-hold").click();
+    await expect(page.locator("#pos-sale-error")).toHaveText(
+      WORDS.en.unanswered
+    );
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.locator("#pos-hold").click()
+    ]);
+
+    expect(await parked()).toHaveLength(before.length + 1);
   });
 
   test("a sale goes through at a plain-http address, where the browser has no crypto.randomUUID", async ({
@@ -333,6 +421,59 @@ test.describe("an answer that gets lost", () => {
     await expect(page.locator("#sv-receipt")).toBeHidden();
   });
 
+  for (const language of ["en", "id"] as const) {
+    const words = WORDS[language];
+
+    test(`an expense draft with a lost answer is saved once, and the screen says that no answer came (${language})`, async ({
+      page,
+      context
+    }) => {
+      await context.addCookies([
+        { name: "awcms_locale", value: language, url: baseUrl }
+      ]);
+      const description = `Lost draft ${language} ${stamp}`;
+      await loseExpenseDraft(page, description);
+
+      await expect(page.locator("#expenses-create-error")).toHaveText(
+        words.unanswered
+      );
+      await expectAxeClean(page);
+      expect(await expenses(description)).toHaveLength(1);
+
+      await Promise.all([
+        page.waitForEvent("load"),
+        page.locator("#expense-create-submit").click()
+      ]);
+      await expect(page.getByRole("cell", { name: description })).toBeVisible();
+      expect(await expenses(description)).toHaveLength(1);
+    });
+
+    test(`a late question answered with Cancel leaves the screen saying that nothing was sent (${language})`, async ({
+      page,
+      context
+    }) => {
+      await context.addCookies([
+        { name: "awcms_locale", value: language, url: baseUrl }
+      ]);
+      const description = `Late draft ${language} ${stamp}`;
+      await loseExpenseDraft(page, description);
+      await expect(page.locator("#expenses-create-error")).toHaveText(
+        words.unanswered
+      );
+      await page.clock.setFixedTime(Date.now() + 10 * 60_000);
+      await page.locator("#expense-create-submit").click();
+      const question = page.getByRole("alertdialog", { name: words.question });
+      await question.getByRole("button", { name: words.cancel }).click();
+      await expect(question).toBeHidden();
+
+      await expect(page.locator("#expenses-create-error")).toHaveText(
+        words.notSent
+      );
+      await expectAxeClean(page);
+      expect(await expenses(description)).toHaveLength(1);
+    });
+  }
+
   test("ten minutes after a lost answer an equal gift card is a second one only if the operator says so", async ({
     page
   }) => {
@@ -346,6 +487,7 @@ test.describe("an answer that gets lost", () => {
     await page.locator("#sv-issue-submit").click();
     await question.getByRole("button", { name: "Cancel" }).click();
     await expect(question).toBeHidden();
+    await expect(page.locator("#sv-issue-error")).toHaveText(WORDS.en.notSent);
     await expect(page.locator("#sv-issue-submit")).toBeFocused();
     expect(await cards()).toHaveLength(before.length + 1);
 
@@ -416,9 +558,7 @@ test.describe("an answer that gets lost", () => {
     await loseNextAnswer(page, "/returns");
     await record();
     const problem = page.locator("#order-return-wizard-error");
-    await expect(problem).toHaveText(
-      "Could not record this. Check the entries and try again."
-    );
+    await expect(problem).toHaveText(WORDS.en.unanswered);
     await wizard.locator("[data-returns-cancel]").click();
     await record();
 
