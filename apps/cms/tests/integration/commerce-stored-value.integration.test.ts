@@ -35,7 +35,10 @@ import {
   test
 } from "bun:test";
 
-import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
+import {
+  DatabaseBusyError,
+  withTenantOrThrow
+} from "../../src/lib/database/tenant-context";
 import { createProduct } from "../../src/modules/commerce/application/product-directory";
 import { createPosOrder } from "../../src/modules/commerce/application/pos-directory";
 import { fetchRegisterCashUpReport } from "../../src/modules/commerce/application/register-cash-up";
@@ -342,6 +345,34 @@ async function issueOk(
     code: outcome.body.code,
     normalized: normalizeStoredValueCode(outcome.body.code)
   };
+}
+
+/**
+ * Moves the expiry of an issued account into the past. The date is fixed once
+ * issued, so the admin connection skips the triggers. No test has to be faster
+ * than a short expiry, or wait for one.
+ */
+async function lapse(accountId: string): Promise<void> {
+  await getAdminSql().begin(async (admin) => {
+    await admin`SET LOCAL session_replication_role = replica`;
+    await admin`
+      UPDATE awcms_commerce_stored_value_accounts
+      SET expires_at = date_trunc('milliseconds', now() - interval '1 second')
+      WHERE id = ${accountId}
+    `;
+  });
+}
+
+/** `503 DATABASE_BUSY` means that nothing has run: ask again, as a client does. */
+async function untilServed<T>(call: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!(error instanceof DatabaseBusyError)) throw error;
+      await Bun.sleep(100);
+    }
+  }
 }
 
 async function balanceOf(tenantId: string, accountId: string): Promise<string> {
@@ -1838,9 +1869,9 @@ suite("closed-loop stored value integration (Issue #288)", () => {
     test("a card past its expiry cannot be spent; using it settles the lapse (the balance is released) and the account is terminally expired", async () => {
       const card = await issueOk(TENANT_A, {
         amount: "10000.00",
-        expiresAt: new Date(Date.now() + 1500)
+        expiresAt: new Date(Date.now() + 3_600_000)
       });
-      await Bun.sleep(1800);
+      await lapse(card.accountId);
       const orderId = await createStorefrontOrder(TENANT_A, productId);
       // Handled the way the route does it: the typed refusal becomes a
       // response, the transaction COMMITS, and the lazy expiry marker the
@@ -1883,10 +1914,10 @@ suite("closed-loop stored value integration (Issue #288)", () => {
     test("the sweep releases every lapsed account once, is idempotent, and leaves live accounts alone; the report shows lapsed-pending before it runs", async () => {
       const lapsing = await issueOk(TENANT_A, {
         amount: "7000.00",
-        expiresAt: new Date(Date.now() + 1200)
+        expiresAt: new Date(Date.now() + 3_600_000)
       });
       const live = await issueOk(TENANT_A, { amount: "9000.00" });
-      await Bun.sleep(1500);
+      await lapse(lapsing.accountId);
 
       const today = resolveSalesReportDay(new Date(), SALES_REPORT_TIME_ZONE);
       const beforeReport = await inTenant(TENANT_A, (tx) =>
@@ -1931,7 +1962,7 @@ suite("closed-loop stored value integration (Issue #288)", () => {
     test("a refund onto an account that expired is refused", async () => {
       const card = await issueOk(TENANT_A, {
         amount: "10000.00",
-        expiresAt: new Date(Date.now() + 2500)
+        expiresAt: new Date(Date.now() + 3_600_000)
       });
       const orderId = await createStorefrontOrder(TENANT_A, productId);
       const paid = await inTenant(TENANT_A, (tx) =>
@@ -1944,7 +1975,7 @@ suite("closed-loop stored value integration (Issue #288)", () => {
         )
       );
       if (paid.kind !== "created") throw new Error("not paid");
-      await Bun.sleep(2800);
+      await lapse(card.accountId);
       const outcome = await inTenant(TENANT_A, (tx) =>
         recordOwnerReversal(
           tx,
@@ -2393,12 +2424,14 @@ suite("closed-loop stored value integration (Issue #288)", () => {
       const card = await issueOk(TENANT_A, { amount: "100.00" });
       const results = await Promise.all(
         Array.from({ length: 20 }, () =>
-          handled(TENANT_A, (tx) =>
-            loadStoredValueAccount(tx, TENANT_A, STAFF_1, card.accountId, {
-              idempotencyKey: crypto.randomUUID(),
-              amount: "50.00",
-              reason: null
-            })
+          untilServed(() =>
+            handled(TENANT_A, (tx) =>
+              loadStoredValueAccount(tx, TENANT_A, STAFF_1, card.accountId, {
+                idempotencyKey: crypto.randomUUID(),
+                amount: "50.00",
+                reason: null
+              })
+            )
           )
         )
       );
