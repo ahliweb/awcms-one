@@ -38,11 +38,11 @@
 --
 -- The mode was the only place where a tenant said "send commerce's WhatsApp
 -- through the upstream channel", sign-in codes included. What replaces it for
--- sign-in is the `whatsappSignIn` commerce feature, OFF by default: a phone
+-- sign-in is the `waSignIn` commerce feature, OFF by default: a phone
 -- number on a customer account was never verified (ADR-0016 D6), so an upgrade
 -- must not open that way in for a tenant that did not choose it, and must not
 -- close it for one that did. Every tenant in `upstream` mode therefore gets
--- `features.whatsappSignIn = true` in its `commerce` settings row; a tenant in
+-- `features.waSignIn = true` in its `commerce` settings row; a tenant in
 -- `legacy` mode is not touched. The row is created when it is missing, and every
 -- other key of `settings` and `features` is kept. A `settings` or `features`
 -- value that is not a JSON object holds no key to keep and becomes one.
@@ -106,7 +106,7 @@ BEGIN
       AND NOT attisdropped
   ) THEN
     INSERT INTO awcms_module_settings AS existing (tenant_id, module_key, settings)
-    SELECT store.tenant_id, 'commerce', '{"features": {"whatsappSignIn": true}}'::jsonb
+    SELECT store.tenant_id, 'commerce', '{"features": {"waSignIn": true}}'::jsonb
     FROM awcms_commerce_store_settings AS store
     WHERE store.whatsapp_mode = 'upstream'
       AND EXISTS (SELECT 1 FROM awcms_modules WHERE module_key = 'commerce')
@@ -118,7 +118,7 @@ BEGIN
           'features',
           CASE WHEN jsonb_typeof(existing.settings -> 'features') = 'object'
             THEN existing.settings -> 'features' ELSE '{}'::jsonb END
-          || '{"whatsappSignIn": true}'::jsonb
+          || '{"waSignIn": true}'::jsonb
         ),
       updated_at = now();
   END IF;

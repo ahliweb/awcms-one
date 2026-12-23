@@ -12,7 +12,7 @@
  *   OTP row's own transaction.
  * - channel unavailable for the tenant - switched off for the deployment, the
  *   `whatsapp_delivery` module disabled for this tenant, or the tenant's own
- *   `whatsappSignIn` feature off - answers
+ *   `waSignIn` feature off - answers
  *   `channel_unavailable`, the outcome the route maps to `409
  *   CHANNEL_UNAVAILABLE`, WITHOUT issuing an OTP row at all.
  *

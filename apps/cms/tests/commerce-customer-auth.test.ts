@@ -229,14 +229,14 @@ describe("verifyCustomerOtp — branching against a mocked store (Issue #89)", (
 
 const WHATSAPP_ON = USABLE_WHATSAPP_ENV as NodeJS.ProcessEnv;
 
-/** `fakeTx` for a tenant that turned the `whatsappSignIn` feature on. */
+/** `fakeTx` for a tenant that turned the `waSignIn` feature on. */
 const signInOnTx = ((strings: TemplateStringsArray) =>
   Promise.resolve(
     strings.join("?").includes("FROM awcms_module_settings")
       ? [
           {
             schema_version: 1,
-            settings: { features: { whatsappSignIn: true } },
+            settings: { features: { waSignIn: true } },
             updated_at: new Date(0)
           }
         ]

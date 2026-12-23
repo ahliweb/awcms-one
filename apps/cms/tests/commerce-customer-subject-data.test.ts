@@ -100,7 +100,7 @@ function parseCommerceColumns(): Map<string, Set<string>> {
 
     // `sql/1072` is the first commerce migration that drops a table (ADR-0065).
     for (const drop of text.matchAll(
-      /^DROP TABLE IF EXISTS (awcms_commerce_\w+);/gm
+      /^\s*DROP TABLE IF EXISTS (awcms_commerce_\w+);/gm
     )) {
       tables.delete(drop[1]!);
     }

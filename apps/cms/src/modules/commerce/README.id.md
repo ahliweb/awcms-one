@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:957f9c0de76a18671ad94be49379a83a6e6913f4e55837c19a5eae259c15461d -->
+<!-- i18n-source-hash: sha256:fc984b90032cae31bd849ba844ad4742af1fea8e4af834b27550d2ea1927d79c -->
 
 # `commerce`
 
@@ -823,7 +823,7 @@ menanyakan ini.
 
 **Masuk lewat WhatsApp adalah pilihan tenant.**
 `isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)
-menambahkan fitur `whatsappSignIn`, yang bawaannya mati karena nomor telepon
+menambahkan fitur `waSignIn`, yang bawaannya mati karena nomor telepon
 sebuah akun tidak pernah diverifikasi (ADR-0016 D6). Request OTP dan
 `whatsappOtpEnabled` pada pengaturan toko publik memakai satu jawaban ini,
 sehingga keduanya tidak bisa berbeda.
@@ -1252,7 +1252,7 @@ TAMBAHAN `features.courier`/`features.gateway` (nama tak berubah, disiplin
 masking yang sama), dan dua boolean tingkat-atas baru bergabung —
 `inboxEnabled`/`campaignsEnabled` (flag mentah; keduanya tak punya toggle
 pengaturan-toko sendiri untuk di-AND-kan) dan `whatsappOtpEnabled` (fitur
-`whatsappSignIn` DAN kanal WhatsApp yang tersedia, lihat "Masuk lewat WhatsApp
+`waSignIn` DAN kanal WhatsApp yang tersedia, lihat "Masuk lewat WhatsApp
 adalah pilihan tenant"; `masuk.astro`/`daftar.astro` milik `apps/storefront`
 sudah membaca kunci persis ini).
 

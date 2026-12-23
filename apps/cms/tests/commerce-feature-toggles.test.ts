@@ -13,6 +13,7 @@ import {
   type CartQuoteProductSnapshot
 } from "../src/modules/commerce/domain/cart-quote";
 import type { StoreSettingsData } from "../src/modules/commerce/domain/store-settings-validation";
+import { validateModuleSettingsPatch } from "../src/modules/module-management/domain/module-settings";
 import { toPublicRecord } from "../src/modules/commerce/application/store-settings-directory";
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,13 @@ import { toPublicRecord } from "../src/modules/commerce/application/store-settin
 // ---------------------------------------------------------------------------
 
 describe("resolveCommerceFeatures", () => {
+  // The screen sends every switch at once, so one refused name blocks them all.
+  test("has no switch whose name the settings route takes for a secret or personal data", () => {
+    expect(
+      validateModuleSettingsPatch({ features: DEFAULT_COMMERCE_FEATURES })
+    ).toMatchObject({ valid: true });
+  });
+
   test("defaults every flag to true when settings are absent, except `register` (Issue #284) and `storedValue` (Issue #288), `loyalty` (Issue #289) and `returns` (Issue #287), which add an obligation / a liability and so default OFF", () => {
     expect(DEFAULT_COMMERCE_FEATURES.register).toBe(false);
     expect(DEFAULT_COMMERCE_FEATURES.loyalty).toBe(false);
@@ -34,7 +42,7 @@ describe("resolveCommerceFeatures", () => {
     expect(DEFAULT_COMMERCE_FEATURES.segments).toBe(false);
     expect(DEFAULT_COMMERCE_FEATURES.campaignSegmentAudience).toBe(false);
     expect(DEFAULT_COMMERCE_FEATURES.customerPush).toBe(false);
-    expect(DEFAULT_COMMERCE_FEATURES.whatsappSignIn).toBe(false);
+    expect(DEFAULT_COMMERCE_FEATURES.waSignIn).toBe(false);
     expect(
       Object.entries(DEFAULT_COMMERCE_FEATURES)
         .filter(
@@ -54,7 +62,7 @@ describe("resolveCommerceFeatures", () => {
             key !== "campaignSegmentAudience" &&
             key !== "booking" &&
             key !== "customerPush" &&
-            key !== "whatsappSignIn"
+            key !== "waSignIn"
         )
         .every(([, value]) => value === true)
     ).toBe(true);
@@ -91,7 +99,7 @@ describe("resolveCommerceFeatures", () => {
       campaignSegmentAudience: false,
       booking: false,
       customerPush: false,
-      whatsappSignIn: false
+      waSignIn: false
     });
   });
 
@@ -118,7 +126,7 @@ describe("resolveCommerceFeatures", () => {
       campaignSegmentAudience: false,
       booking: false,
       customerPush: false,
-      whatsappSignIn: false
+      waSignIn: false
     });
   });
 
@@ -135,17 +143,15 @@ describe("resolveCommerceFeatures", () => {
     ).toBe(true);
   });
 
-  test("whatsappSignIn (Issue #394, ADR-0065) is off for a tenant that never chose it, and only `true` turns it on", () => {
+  test("waSignIn (Issue #394, ADR-0065) is off for a tenant that never chose it, and only `true` turns it on", () => {
     for (const settings of [undefined, {}, { features: { pos: true } }]) {
-      expect(resolveCommerceFeatures(settings).whatsappSignIn).toBe(false);
+      expect(resolveCommerceFeatures(settings).waSignIn).toBe(false);
     }
     expect(
-      resolveCommerceFeatures({ features: { whatsappSignIn: "true" } })
-        .whatsappSignIn
+      resolveCommerceFeatures({ features: { waSignIn: "true" } }).waSignIn
     ).toBe(false);
     expect(
-      resolveCommerceFeatures({ features: { whatsappSignIn: true } })
-        .whatsappSignIn
+      resolveCommerceFeatures({ features: { waSignIn: true } }).waSignIn
     ).toBe(true);
   });
 
@@ -201,7 +207,7 @@ describe("resolveCommerceFeatures", () => {
       campaignSegmentAudience: false,
       booking: false,
       customerPush: false,
-      whatsappSignIn: false
+      waSignIn: false
     });
     // ...and the flags that default off can be turned on.
     expect(

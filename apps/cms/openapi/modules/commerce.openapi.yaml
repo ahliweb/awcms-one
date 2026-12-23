@@ -6562,7 +6562,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
-          description: 'CHANNEL_UNAVAILABLE — `via: "whatsapp"` and WhatsApp sign-in is not available for the tenant: the channel is not available, or the tenant''s `whatsappSignIn` feature is off (`whatsappOtpEnabled` of the public store settings is false; Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself.'
+          description: 'CHANNEL_UNAVAILABLE — `via: "whatsapp"` and WhatsApp sign-in is not available for the tenant: the channel is not available, or the tenant''s `waSignIn` feature is off (`whatsappOtpEnabled` of the public store settings is false; Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself.'
           content:
             application/json:
               schema:
@@ -19966,7 +19966,7 @@ components:
           description: "Issue #118 (contract #106 D10) — the tenant's `commerce` module `features.campaigns` flag, verbatim."
         whatsappOtpEnabled:
           type: boolean
-          description: "Issue #108/#118 — whether sign-in with a WhatsApp code is available for this tenant: the tenant's `commerce` module `features.whatsappSignIn` flag is on (default off), the `whatsapp_delivery` channel is on, its module is enabled for the tenant, and the sender the queue will choose can carry commerce's messages: the tenant's own default number if it has one, otherwise the deployment's provider (`meta` cannot yet, issue #675) (ADR-0065 D4). The same answer `POST /account/otp/request` uses for `409 CHANNEL_UNAVAILABLE`. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
+          description: "Issue #108/#118 — whether sign-in with a WhatsApp code is available for this tenant: the tenant's `commerce` module `features.waSignIn` flag is on (default off), the `whatsapp_delivery` channel is on, its module is enabled for the tenant, and the sender the queue will choose can carry commerce's messages: the tenant's own default number if it has one, otherwise the deployment's provider (`meta` cannot yet, issue #675) (ADR-0065 D4). The same answer `POST /account/otp/request` uses for `409 CHANNEL_UNAVAILABLE`. `apps/storefront`'s `masuk.astro`/`daftar.astro` already read this exact top-level key."
     CommerceCartQuoteLine:
       type: object
       description: Issue 29 — a resolved cart line, request or response shape depending on context.
@@ -22474,7 +22474,7 @@ components:
             - email
             - whatsapp
           default: email
-          description: 'Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account''s linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when WhatsApp sign-in is not available for the tenant (`whatsappOtpEnabled` of the public store settings, which also needs the tenant''s `whatsappSignIn` feature on).'
+          description: 'Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account''s linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when WhatsApp sign-in is not available for the tenant (`whatsappOtpEnabled` of the public store settings, which also needs the tenant''s `waSignIn` feature on).'
     OtpVerify:
       type: object
       description: 'Issue #86/#108 (implemented, contract #86/#106 D2/D5). Body of `POST /account/otp/verify`. Exactly one of `email`/`phone` is required — `phone` proves a `via: "whatsapp"` login OTP and only ever supports `purpose: "login"`.'

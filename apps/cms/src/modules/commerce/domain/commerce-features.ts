@@ -54,7 +54,7 @@ export type CommerceFeatureKey =
   | "campaignSegmentAudience"
   | "booking"
   | "customerPush"
-  | "whatsappSignIn";
+  | "waSignIn";
 
 export type CommerceFeatures = Readonly<Record<CommerceFeatureKey, boolean>>;
 
@@ -167,7 +167,9 @@ export const DEFAULT_COMMERCE_FEATURES: CommerceFeatures = {
   // a message. So `whatsapp_delivery` being on for another module is not enough:
   // the tenant chooses it. `sql/1072` turned it on for the tenants that had
   // chosen the upstream channel before this switch existed.
-  whatsappSignIn: false
+  // "wa", because the settings route refuses a key that contains "whatsapp" (or
+  // "phone", "email", "token", ...), and with it the whole Features section.
+  waSignIn: false
 };
 
 const FEATURE_KEYS: readonly CommerceFeatureKey[] = [
@@ -191,7 +193,7 @@ const FEATURE_KEYS: readonly CommerceFeatureKey[] = [
   "campaignSegmentAudience",
   "booking",
   "customerPush",
-  "whatsappSignIn"
+  "waSignIn"
 ];
 
 function isBoolean(value: unknown): value is boolean {

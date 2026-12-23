@@ -19,7 +19,7 @@ import {
  * channel is on, its keys parse, the module is on, and the sender that the queue
  * will choose can carry commerce's messages (the tenant's own number, or else
  * the deployment's provider). Each of them, alone, must be able to say no. WhatsApp sign-in adds
- * the tenant's `whatsappSignIn` switch; the storefront flag and the `409` answer,
+ * the tenant's `waSignIn` switch; the storefront flag and the `409` answer,
  * which both ask for it, are proven against the database in
  * `integration/commerce-whatsapp-removed-routes.integration.test.ts`.
  */
@@ -291,21 +291,17 @@ describe("WhatsApp sign-in needs the channel and the tenant's own switch", () =>
     isWhatsappOtpChannelAvailableForTenant(tx, TENANT, { ...ENV, ...over });
 
   test("both on: available; the switch off, or never chosen: not", async () => {
-    expect(await signIn(txWith(true, [], { whatsappSignIn: true }).tx)).toBe(
-      true
-    );
-    expect(await signIn(txWith(true, [], { whatsappSignIn: false }).tx)).toBe(
-      false
-    );
+    expect(await signIn(txWith(true, [], { waSignIn: true }).tx)).toBe(true);
+    expect(await signIn(txWith(true, [], { waSignIn: false }).tx)).toBe(false);
     expect(await signIn(txWith(true).tx)).toBe(false);
   });
 
   test("a channel that is off answers first, and no setting is read", async () => {
-    const off = txWith(true, [], { whatsappSignIn: true });
+    const off = txWith(true, [], { waSignIn: true });
     expect(await signIn(off.tx, { WHATSAPP_ENABLED: "false" })).toBe(false);
     expect(off.reads).toEqual([]);
 
-    const disabled = txWith(false, [], { whatsappSignIn: true });
+    const disabled = txWith(false, [], { waSignIn: true });
     expect(await signIn(disabled.tx)).toBe(false);
     expect(disabled.reads).toEqual(["module"]);
   });

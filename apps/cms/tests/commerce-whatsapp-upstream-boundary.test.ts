@@ -220,8 +220,9 @@ describe("the send path imports only the port, whatsapp_delivery and commerce's 
           /^\.\.\/\.\.\/whatsapp-delivery\/(application\/whatsapp-enqueue|domain\/whatsapp-(templates|config|recipient))$/.test(
             specifier
           ) ||
-          // Commerce's own pure files: types and the template wording.
-          /^(\.\/|\.\.\/domain\/)(document-delivery|whatsapp-enqueue-types|whatsapp-templates|whatsapp-upstream-templates)$/.test(
+          // Commerce's own pure files: types, the template wording and the one
+          // check for a production deployment.
+          /^(\.\/|\.\.\/domain\/)(deployment-environment|document-delivery|whatsapp-enqueue-types|whatsapp-templates|whatsapp-upstream-templates)$/.test(
             specifier
           );
 

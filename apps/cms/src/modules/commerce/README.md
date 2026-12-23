@@ -765,7 +765,7 @@ this.
 
 **WhatsApp sign-in is the tenant's choice.**
 `isWhatsappOtpChannelAvailableForTenant` (`application/whatsapp-otp-channel-adapter.ts`)
-adds the feature `whatsappSignIn`, off by default because the phone number of an
+adds the feature `waSignIn`, off by default because the phone number of an
 account is never verified (ADR-0016 D6). The OTP request and `whatsappOtpEnabled`
 in the public store settings use this one answer, so they cannot disagree.
 
@@ -1164,7 +1164,7 @@ ADDITIONAL `features.courier`/`features.gateway` AND-term (unchanged names,
 same masking discipline), and two new top-level booleans join them —
 `inboxEnabled`/`campaignsEnabled` (the raw flag; neither has its own
 store-setting toggle to AND against) and `whatsappOtpEnabled` (the feature
-`whatsappSignIn` AND an available WhatsApp channel, see "WhatsApp sign-in is the
+`waSignIn` AND an available WhatsApp channel, see "WhatsApp sign-in is the
 tenant's choice"; `apps/storefront`'s `masuk.astro`/`daftar.astro` already read
 this exact key).
 

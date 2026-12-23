@@ -356,7 +356,7 @@ export type StoreSettingsPublicRecord = {
    * `campaignsEnabled`, have no separate "owner turned it on" store-setting
    * to AND against (unlike gateway/courier, which layer a feature flag on
    * top of an existing settings toggle), so they are the raw feature flag
-   * verbatim. `whatsappOtpEnabled` is `features.whatsappSignIn` AND a WhatsApp
+   * verbatim. `whatsappOtpEnabled` is `features.waSignIn` AND a WhatsApp
    * channel that is available for this tenant, the same answer the OTP request
    * asks for (`isWhatsappOtpChannelAvailableForTenant`, ADR-0065 D4). The
    * storefront's own `masuk.astro`/`daftar.astro` (`ahliweb/awcms-one`

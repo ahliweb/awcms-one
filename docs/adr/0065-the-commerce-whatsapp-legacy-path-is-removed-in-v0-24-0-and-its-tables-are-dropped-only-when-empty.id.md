@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md)
 
-<!-- i18n-source-hash: sha256:8fed6daed14a3c6588e1ecfd2d6f0441f09210202f729269c6fb2cb57da46964 -->
+<!-- i18n-source-hash: sha256:e6fd3c9a29e16ff39d3591b662e09c16698194ac7f5659f2a9cec052cd65044c -->
 
 # ADR-0065 — Jalur legacy WhatsApp commerce dihapus di v0.24.0, dan kedua tabelnya dihapus oleh migrasi yang menolak berjalan kecuali keduanya kosong
 
@@ -54,7 +54,7 @@ Tetap: keempat template `commerce.*` dan pendaftarannya ke `whatsapp_delivery`; 
 
 Penyedia milik deployment dihitung bila dikenal dan bisa mengirim template commerce. `log` hanya dihitung di luar produksi (`APP_ENV`, yang diatur kedua image produksi), sehingga storefront produksi tidak pernah menawarkan kanal yang hanya menulis satu baris log. Meta belum dihitung sampai issue #675 selesai (D9). Aturan ini membaca deklarasi template, jadi identitas Meta dideklarasikan paling akhir, setelah kode masuk terbukti sampai lewat Meta. Nomor milik tenant tidak dinilai di sini. Apakah nomor itu bisa mengirim pada saat ini adalah jawaban antrean untuk setiap pesan, sedangkan storefront membaca jawaban ini saat build, dan keadaan sesaat akan ikut membeku di sana.
 
-**Masuk lewat WhatsApp juga butuh sakelar milik tenant sendiri**, yaitu fitur commerce `whatsappSignIn`, yang bawaannya mati. Jalur yang dihapus memegang satu-satunya sakelar milik commerce sendiri: `COMMERCE_WHATSAPP_ENABLED` dan mode. Tanpa pengganti, tenant yang menyalakan `whatsapp_delivery` untuk modul lain akan mulai menawarkan masuk lewat WhatsApp hanya karena naik versi. Nomor telepon sebuah akun pelanggan diketik saat pendaftaran dan tidak pernah diverifikasi ([ADR-0016](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) D6), jadi cara masuk ini memercayai siapa pun yang memegang nomornya. Naik versi tidak membukanya bagi tenant yang tidak pernah memilihnya. Migrasi menyalakan sakelar itu untuk setiap tenant yang modenya `upstream` (D6).
+**Masuk lewat WhatsApp juga butuh sakelar milik tenant sendiri**, yaitu fitur commerce `waSignIn`, yang bawaannya mati. Jalur yang dihapus memegang satu-satunya sakelar milik commerce sendiri: `COMMERCE_WHATSAPP_ENABLED` dan mode. Tanpa pengganti, tenant yang menyalakan `whatsapp_delivery` untuk modul lain akan mulai menawarkan masuk lewat WhatsApp hanya karena naik versi. Nomor telepon sebuah akun pelanggan diketik saat pendaftaran dan tidak pernah diverifikasi ([ADR-0016](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) D6), jadi cara masuk ini memercayai siapa pun yang memegang nomornya. Naik versi tidak membukanya bagi tenant yang tidak pernah memilihnya. Migrasi menyalakan sakelar itu untuk setiap tenant yang modenya `upstream` (D6).
 
 Tiga tempat memakai jawaban ini:
 
@@ -75,7 +75,7 @@ Flip memeriksa kanal satu kali, ketika sebuah tenant berpindah, dan hanya member
 
 1. **Penjaga.** Migrasi menghitung setiap baris `awcms_commerce_whatsapp_messages` dan `awcms_commerce_whatsapp_delivery_attempts`, untuk setiap tenant. Bila salah satunya berisi baris, migrasi melempar galat dan membatalkan semuanya. Seluruh berkas adalah satu pernyataan, jadi ini juga berlaku ketika tidak ada transaksi yang membungkusnya, misalnya dengan `psql -f`. Pesannya memberi jumlah baris per status dan menyebut ADR ini. Pesan itu tidak pernah mencetak nomor telepon atau isi pesan.
 2. **Hitungan harus melihat setiap tenant, siapa pun peran yang menjalankannya.** Kedua tabel berada di bawah `FORCE ROW LEVEL SECURITY`. Migrasi mencabut `FORCE` pada kedua tabel di dalam transaksinya sendiri, pola yang dipakai `sql/103` dan `sql/244` untuk pekerjaan lintas tenant, sehingga peran pemilik membaca semua baris. Peran yang bukan pemilik tabel dan tidak melewati row-level security gagal pada pernyataan itu, dan tidak ada yang dihapus. Hitungan nol yang diam-diam di bawah kebijakan tenant adalah kegagalan yang dicegah langkah ini.
-3. **Pilihan tenant dibawa serta.** Untuk setiap tenant yang `whatsapp_mode`-nya `upstream`, migrasi menyalakan fitur `whatsappSignIn` di pengaturan commerce tenant itu dan mempertahankan setiap pengaturan lain. Ini saat terakhir pilihan lama masih bisa dibaca. Tenant yang masih bermode `legacy` mendapat bawaannya, yaitu mati; administrator dapat menyalakannya di pengaturan commerce.
+3. **Pilihan tenant dibawa serta.** Untuk setiap tenant yang `whatsapp_mode`-nya `upstream`, migrasi menyalakan fitur `waSignIn` di pengaturan commerce tenant itu dan mempertahankan setiap pengaturan lain. Ini saat terakhir pilihan lama masih bisa dibaca. Tenant yang masih bermode `legacy` mendapat bawaannya, yaitu mati; administrator dapat menyalakannya di pengaturan commerce.
 4. **Penghapusan.** Tabel percobaan kirim, lalu tabel pesan (indeks, kebijakan dan grant ikut terhapus), lalu `whatsapp_mode` dan `whatsapp_mode_changed_at` dari `awcms_commerce_store_settings`. Setiap pernyataan idempoten, seperti `sql/099` milik upstream, sehingga run kedua tidak mengubah apa pun.
 
 Penjaga ini lebih ketat daripada kondisi 2 dan 3 bila dibaca harfiah. Kondisi 3 terpenuhi ketika jendela retensi sudah lewat, baik job sudah berjalan maupun belum; penjaga juga menolak baris yang sekadar sudah lewat retensi. Itu disengaja. Deployment yang masih menyimpan baris mengetahui sesuatu yang tidak diketahui migrasi ini, dan ia dihentikan, bukan dibersihkan diam-diam. Migrasi ini tidak menghapus baris apa pun dalam keadaan apa pun.
@@ -117,7 +117,7 @@ Bila pekerjaan ini mengambil pilihan yang dibiarkan terbuka oleh keputusan, mene
 **Pilihan yang dibiarkan terbuka oleh keputusan**
 
 - **Fungsi pengirim mempertahankan namanya.** `enqueueUpstreamWhatsappMessage` (`whatsapp-upstream-enqueue.ts`) adalah satu-satunya fungsi pada D3. Yang hilang hanya router di atasnya.
-- **Sakelar masuk adalah fitur commerce biasa.** `whatsappSignIn` disimpan dari bagian Fitur di pengaturan commerce, dengan izin dan kejadian audit yang sudah dimiliki bagian itu. Nilai yang ditulis migrasi (D6) tidak meninggalkan kejadian audit; migrasi itu sendiri menjadi catatannya.
+- **Sakelar masuk adalah fitur commerce biasa.** `waSignIn` disimpan dari bagian Fitur di pengaturan commerce, dengan izin dan kejadian audit yang sudah dimiliki bagian itu. Namanya tidak boleh memuat `whatsapp`: rute pengaturan bersama menolak kunci yang terbaca seperti data pribadi atau rahasia, dan karena bagian itu mengirim semua sakelar sekaligus, tidak satu pun sakelar bisa disimpan. Nilai yang ditulis migrasi (D6) tidak meninggalkan kejadian audit; migrasi itu sendiri menjadi catatannya.
 - **Preflight bertanya ke fungsi milik `whatsapp_delivery` sendiri** apakah kunci hash terbaca dan penyedia terkonfigurasi. Ia tidak mengirim apa pun.
 
 **Yang ditemukan selama pekerjaan**

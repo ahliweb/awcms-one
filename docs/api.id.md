@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:cb09a3cedb31ea6a88db089a1978ff0d4d3e3cc00e3311e129dc2db3374f8126 -->
+<!-- i18n-source-hash: sha256:c5785be9918013383d912b650ad4206c1795a9fe82656da96fc89fe6cc9a1912 -->
 
 # API
 
@@ -383,7 +383,7 @@ Job `commerce:payments:reconcile` (`bun run commerce:payments:reconcile`, tiap 1
 
 ### WhatsApp: satu antrean, tanpa outbox commerce (#394, [ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md))
 
-`CustomerOtpChannel` punya adapter `whatsapp` yang mengantrekan lewat port `whatsapp_delivery` dalam transaksi yang sama dengan baris OTP; commerce tidak punya outbox atau provider sendiri (v0.24.0 menghapusnya, dan `sql/1072` men-drop tabelnya). `via: "whatsapp"` pada `account/otp/request` (lihat baris di atas) hanya pernah mendukung `purpose: "login"` — pendaftaran tetap hanya OTP e-mail — dan mewajibkan `phone`; `account/otp/verify` menerima `phone` sebagai alternatif `email`, menyelesaikan akun lewat telepon baris pelanggannya. Ia menjawab `409 CHANNEL_UNAVAILABLE` kecuali fitur `whatsappSignIn` milik tenant menyala (bawaannya MATI) dan WhatsApp tersedia untuk tenant ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) D4).
+`CustomerOtpChannel` punya adapter `whatsapp` yang mengantrekan lewat port `whatsapp_delivery` dalam transaksi yang sama dengan baris OTP; commerce tidak punya outbox atau provider sendiri (v0.24.0 menghapusnya, dan `sql/1072` men-drop tabelnya). `via: "whatsapp"` pada `account/otp/request` (lihat baris di atas) hanya pernah mendukung `purpose: "login"` — pendaftaran tetap hanya OTP e-mail — dan mewajibkan `phone`; `account/otp/verify` menerima `phone` sebagai alternatif `email`, menyelesaikan akun lewat telepon baris pelanggannya. Ia menjawab `409 CHANNEL_UNAVAILABLE` kecuali fitur `waSignIn` milik tenant menyala (bawaannya MATI) dan WhatsApp tersedia untuk tenant ([ADR-0065](adr/0065-the-commerce-whatsapp-legacy-path-is-removed-in-v0-24-0-and-its-tables-are-dropped-only-when-empty.md) D4).
 
 Tiga operasi usang tersisa sampai v0.25.0 (issue [#676](https://github.com/ahliweb/awcms-one/issues/676)), masing-masing di balik guard yang sama seperti sebelumnya:
 

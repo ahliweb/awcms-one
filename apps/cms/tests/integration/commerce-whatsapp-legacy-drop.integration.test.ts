@@ -11,7 +11,7 @@
  * Every scenario runs the real file, not a copy of it.
  *
  * Before the drops it carries one choice over: a tenant in `upstream` mode keeps
- * WhatsApp sign-in, now the `whatsappSignIn` commerce feature.
+ * WhatsApp sign-in, now the `waSignIn` commerce feature.
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -313,7 +313,7 @@ suite(
       await seedMode(TENANT_B, "upstream");
 
       expect(await runMigration(TENANT_A)).toBeNull();
-      const expected = { features: { whatsappSignIn: true } };
+      const expected = { features: { waSignIn: true } };
       expect(await commerceSettings(TENANT_B)).toEqual(expected);
       expect(await commerceSettings(TENANT_A)).toBeNull();
       expect(await forcedSettingsTables()).toEqual(BOTH_FORCED);
@@ -321,12 +321,12 @@ suite(
       // The tenant changes its mind; a second run must not turn it on again.
       await getAdminSql()`
         UPDATE awcms_module_settings
-        SET settings = '{"features": {"whatsappSignIn": false}}'::jsonb
+        SET settings = '{"features": {"waSignIn": false}}'::jsonb
         WHERE tenant_id = ${TENANT_B}
       `;
       expect(await runMigration(TENANT_A)).toBeNull();
       expect(await commerceSettings(TENANT_B)).toEqual({
-        features: { whatsappSignIn: false }
+        features: { waSignIn: false }
       });
       expect(await forcedSettingsTables()).toEqual(BOTH_FORCED);
     });
@@ -345,7 +345,7 @@ suite(
       expect(await runMigration()).toBeNull();
       expect(await commerceSettings(TENANT_A)).toEqual({
         registerVariance: "5.00",
-        features: { pos: false, loyalty: true, whatsappSignIn: true }
+        features: { pos: false, loyalty: true, waSignIn: true }
       });
       expect(await commerceSettings(TENANT_B)).toEqual(legacy);
     });
@@ -359,11 +359,11 @@ suite(
 
       expect(await runMigration()).toBeNull();
       expect(await commerceSettings(TENANT_A)).toEqual({
-        features: { whatsappSignIn: true }
+        features: { waSignIn: true }
       });
       expect(await commerceSettings(TENANT_B)).toEqual({
         kept: 1,
-        features: { whatsappSignIn: true }
+        features: { waSignIn: true }
       });
     });
 

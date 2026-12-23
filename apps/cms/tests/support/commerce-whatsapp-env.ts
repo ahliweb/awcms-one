@@ -32,11 +32,11 @@ export function setProcessEnv(
 export const installUsableWhatsappEnv = () =>
   setProcessEnv(USABLE_WHATSAPP_ENV);
 
-/** Turns the tenant's `whatsappSignIn` commerce feature on or off (default off). */
+/** Turns the tenant's `waSignIn` commerce feature on or off (default off). */
 export async function setWhatsappSignIn(
   admin: Bun.SQL,
   tenantId: string,
-  whatsappSignIn: boolean
+  waSignIn: boolean
 ): Promise<void> {
   await admin`
     INSERT INTO awcms_modules (module_key, module_name)
@@ -44,7 +44,7 @@ export async function setWhatsappSignIn(
   `;
   await admin`
     INSERT INTO awcms_module_settings (tenant_id, module_key, settings)
-    VALUES (${tenantId}, 'commerce', ${{ features: { whatsappSignIn } }}::jsonb)
+    VALUES (${tenantId}, 'commerce', ${{ features: { waSignIn } }}::jsonb)
     ON CONFLICT (tenant_id, module_key) DO UPDATE SET settings = EXCLUDED.settings
   `;
 }

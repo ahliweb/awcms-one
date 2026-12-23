@@ -70,7 +70,7 @@ export function createWhatsappCustomerOtpChannel(): CustomerOtpChannel {
 /**
  * Whether this tenant's shoppers can sign in with a WhatsApp code: the channel
  * is available (`whatsapp-channel-availability.ts`) AND the tenant turned the
- * `whatsappSignIn` feature on. The OTP request and the storefront's
+ * `waSignIn` feature on. The OTP request and the storefront's
  * `whatsappOtpEnabled` flag both ask this. The channel is asked first: it
  * answers without a query when the environment is off.
  */
@@ -81,7 +81,7 @@ export async function isWhatsappOtpChannelAvailableForTenant(
 ): Promise<boolean> {
   if (!(await isWhatsappChannelAvailable(tx, tenantId, env))) return false;
 
-  return (await fetchCommerceFeatures(tx, tenantId)).whatsappSignIn;
+  return (await fetchCommerceFeatures(tx, tenantId)).waSignIn;
 }
 
 /**

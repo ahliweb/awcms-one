@@ -2,7 +2,7 @@
  * Whether WhatsApp is available for a tenant (issue #394, ADR-0065 D4): the one
  * answer about the channel. The document delivery asks it directly; WhatsApp
  * sign-in (the OTP request and the storefront's `whatsappOtpEnabled` flag) adds
- * the tenant's `whatsappSignIn` switch
+ * the tenant's `waSignIn` switch
  * (`whatsapp-otp-channel-adapter.ts#isWhatsappOtpChannelAvailableForTenant`).
  *
  * Commerce owns no WhatsApp queue, so the facts are those of the

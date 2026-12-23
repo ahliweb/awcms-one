@@ -84,7 +84,7 @@ Never write `awcms_commerce_products.stock` / `…_product_variants.stock` from 
 
 ## WhatsApp has one queue and one way in (Issues #392 to #394, ADR-0065)
 
-Never add a WhatsApp outbox, provider or dispatcher to `commerce`, and never call `WhatsappDeliveryPort` from a new code path: send through `enqueueUpstreamWhatsappMessage` (`application/whatsapp-upstream-enqueue.ts`) with a `commerce.*` template, and treat `enqueued: false` as a normal answer. Ask `isWhatsappChannelAvailable(tx, tenantId)` (`application/whatsapp-channel-availability.ts`), never an environment variable, to decide whether WhatsApp can be offered to a tenant. WhatsApp sign-in asks `isWhatsappOtpChannelAvailableForTenant` instead, which also needs the tenant's `whatsappSignIn` feature. `apps/cms/tests/commerce-whatsapp-upstream-boundary.test.ts` fails on a commerce file that names a WhatsApp table or provider of its own; a new sender is added to its list on purpose.
+Never add a WhatsApp outbox, provider or dispatcher to `commerce`, and never call `WhatsappDeliveryPort` from a new code path: send through `enqueueUpstreamWhatsappMessage` (`application/whatsapp-upstream-enqueue.ts`) with a `commerce.*` template, and treat `enqueued: false` as a normal answer. Ask `isWhatsappChannelAvailable(tx, tenantId)` (`application/whatsapp-channel-availability.ts`), never an environment variable, to decide whether WhatsApp can be offered to a tenant. WhatsApp sign-in asks `isWhatsappOtpChannelAvailableForTenant` instead, which also needs the tenant's `waSignIn` feature. `apps/cms/tests/commerce-whatsapp-upstream-boundary.test.ts` fails on a commerce file that names a WhatsApp table or provider of its own; a new sender is added to its list on purpose.
 
 ## Verification
 

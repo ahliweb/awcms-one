@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:d996a8f41764c206c58906f4d035601ebac29b0c890430610418325224e3a485 -->
+<!-- i18n-source-hash: sha256:94c182e7267ce0bb18a44fc02f7631cfe4813e2beb32f417e6af413f05990964 -->
 
 # Deployment
 
@@ -468,7 +468,7 @@ v0.24.0 menghapus outbox WhatsApp milik commerce, pengirim Fonnte dan Meta Cloud
 
 1. **Preflight.** `commerce:deploy:preflight` di v0.24.0 **gagal** bila `COMMERCE_WHATSAPP_ENABLED` bernilai `"true"` dan commerce tidak akan bisa mengirim sesudah upgrade: `WHATSAPP_ENABLED` bukan `"true"`, atau `WHATSAPP_PROVIDER` adalah `meta`, atau di produksi `log`. (Dengan `meta` atau `log`, bila commerce hanya mengirim lewat nomor milik tenant, hapus `COMMERCE_WHATSAPP_ENABLED` lebih dulu.) Selain itu, variabel terhapus yang masih terisi tidak menggagalkannya: pemeriksaan lolos dan menyebut variabel yang harus dihapus. Ia juga memeriksa kanal upstream: dilewati bila `WHATSAPP_ENABLED` bukan `"true"`, gagal pada provider tidak dikenal, hash key penerima atau kredensial provider yang tidak bisa dipakai, dan pada `log` di produksi kecuali tenant bisa punya nomor sendiri (`CHANNEL_ACCOUNTS_ENABLED=true`).
 2. **Cadangkan sebelum migrasi.** `tools/deploy/deploy-production.sh` melakukannya sendiri. Cadangan itu satu-satunya jalan kembali ke v0.23.x setelah migrasi.
-3. **Migrasi.** `sql/1072` menghitung setiap baris kedua tabel legacy, untuk semua tenant. Bila salah satunya memuat baris, ia memunculkan galat, menyebut jumlah baris per status, dan tidak men-drop apa pun; tetap di v0.23.x dan selesaikan langkah di atas. Dalam kasus apa pun ia tidak menghapus baris. Bila keduanya kosong, ia lebih dulu menyalakan masuk lewat WhatsApp (fitur commerce `whatsappSignIn`) untuk setiap tenant yang modenya `upstream`, lalu men-drop kedua tabel serta kolom `whatsapp_mode` dan `whatsapp_mode_changed_at` pada `awcms_commerce_store_settings`. Jalankan dengan role pemilik tabel, seperti yang dilakukan skrip deploy. Antara migrasi dan start kontainer baru, kode v0.23.x yang masih berjalan tidak bisa mengantrekan WhatsApp, mereset pengaturan toko, atau menjalankan dua job legacy-nya, jadi lakukan upgrade pada jam sepi.
+3. **Migrasi.** `sql/1072` menghitung setiap baris kedua tabel legacy, untuk semua tenant. Bila salah satunya memuat baris, ia memunculkan galat, menyebut jumlah baris per status, dan tidak men-drop apa pun; tetap di v0.23.x dan selesaikan langkah di atas. Dalam kasus apa pun ia tidak menghapus baris. Bila keduanya kosong, ia lebih dulu menyalakan masuk lewat WhatsApp (fitur commerce `waSignIn`) untuk setiap tenant yang modenya `upstream`, lalu men-drop kedua tabel serta kolom `whatsapp_mode` dan `whatsapp_mode_changed_at` pada `awcms_commerce_store_settings`. Jalankan dengan role pemilik tabel, seperti yang dilakukan skrip deploy. Antara migrasi dan start kontainer baru, kode v0.23.x yang masih berjalan tidak bisa mengantrekan WhatsApp, mereset pengaturan toko, atau menjalankan dua job legacy-nya, jadi lakukan upgrade pada jam sepi.
 
 ### Sesudah upgrade
 
