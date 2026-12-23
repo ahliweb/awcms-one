@@ -493,7 +493,10 @@ const errorMessages = JSON.stringify({
     confirmFromTrigger,
     confirmFromTriggerWithNote
   } from "../../lib/ui/commerce-confirm-dialog-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import {
     promptStepUpCode,
     sendWithStepUp
@@ -568,7 +571,7 @@ const errorMessages = JSON.stringify({
     const confirmed = await confirmFromTriggerWithNote(button);
     if (!confirmed) return;
 
-    await mutateAndReload(
+    await commerceMutateAndReload(
       button,
       actionError,
       () =>
@@ -591,7 +594,7 @@ const errorMessages = JSON.stringify({
       if (!id) return;
       if (!(await confirmFromTrigger(button))) return;
 
-      await mutateAndReload(
+      await commerceMutateAndReload(
         button,
         actionError,
         () =>

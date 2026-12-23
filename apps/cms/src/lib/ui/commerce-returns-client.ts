@@ -15,7 +15,7 @@
  */
 import { lockElement, messageBox, onAction } from "./admin-form-client";
 import { confirmFromTrigger } from "./commerce-confirm-dialog-client";
-import { commerceSend } from "./commerce-send-client";
+import { commerceFailureText, commerceSend } from "./commerce-send-client";
 
 export type WizardLine = {
   orderItemId: string;
@@ -284,7 +284,9 @@ export function initReturnsPanel(): void {
           body
         );
         if (!ok) {
-          wizardError.show(errorText(errorCode));
+          wizardError.show(
+            commerceFailureText(errorCode, errorText(errorCode))
+          );
           return;
         }
         if (!data?.storeCredit) {
@@ -327,7 +329,7 @@ export function initReturnsPanel(): void {
         { registerSessionId: drawer?.checked ? drawer.value : null }
       );
       if (!ok) {
-        error.show(errorText(errorCode));
+        error.show(commerceFailureText(errorCode, errorText(errorCode)));
         return;
       }
       window.location.reload();

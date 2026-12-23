@@ -61,6 +61,10 @@
  * asks on every screen that sends through it: is a request that equals an
  * earlier, unanswered one a new request (issue #699)?
  *
+ * Two more, `data-send-*`, are the sentences the same screens show instead of
+ * their own when no answer came, or when the operator said no to that question
+ * and nothing was sent (issue #706).
+ *
  * A DIFFERENT, per-action set of `data-confirm-*` attributes — `-title`,
  * `-message`, `-label`, `-danger` — belongs on the TRIGGER element (the
  * delete/send/cancel/… button), not on this dialog. Every one of this
@@ -168,6 +172,12 @@ const confirmId = `${id}-confirm`;
     "An earlier, identical request got no answer, so it may already have been carried out. Check that first. If you continue, this one is sent as a new request."
   )}
   data-repeat-label={t("Send as new")}
+  data-send-unanswered={t(
+    "The server did not answer, and the change may already be saved. Check the connection and press the button again without changing anything: the same request is carried out only once."
+  )}
+  data-send-not-sent={t(
+    "Nothing was sent. Check first whether the earlier request was carried out."
+  )}
 >
   <form method="dialog" class="commerce-confirm-dialog-body">
     <h2 id={titleId} class="commerce-confirm-dialog-title"></h2>

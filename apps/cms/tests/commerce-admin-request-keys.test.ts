@@ -11,7 +11,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
+// TypeScript 7 has its parser in the native compiler; the synchronous client
+// does not start under Bun, the asynchronous one does.
+import * as ts from "typescript/ast";
+import { API } from "typescript/async";
 
 import { listFilesRecursive } from "../scripts/lib/repo-files";
 import { astroScripts } from "../scripts/lib/single-flight-scan";
@@ -104,5 +108,174 @@ describe("the Idempotency-Key of the commerce admin screens", () => {
         (page) => !reach(page).has("src/components/CommerceConfirmDialog.astro")
       )
     ).toEqual([]);
+  });
+});
+
+// Issue #706: an answer that did not come must not read as "could not save".
+// Checked per handler, not per file: one covered handler would hide the others.
+const SENDERS = new Set(["commerceSend", "commerceRequest"]);
+/** What a handler reaches when it tells "no answer" apart from a refusal. */
+const ANSWER_AWARE = new Set([
+  "commerceFailureText",
+  "commerceMutateAndReload",
+  "isOutcomeUnknown"
+]);
+const WIRING = new Set([
+  "onAction",
+  "onSubmit",
+  "onSubmitAll",
+  "addEventListener"
+]);
+
+/**
+ * Handlers that do not tell "no answer" apart yet. The counter's checkout does;
+ * parking and resuming a sale were outside the scope of issue #706.
+ */
+const KNOWN_SILENT = [
+  'src/pages/admin/commerce-pos.astro: onAction("#pos-hold")',
+  'src/pages/admin/commerce-pos.astro: onAction("#pos-resume")'
+];
+
+const calleeName = ({ expression }: ts.CallExpression): string =>
+  ts.isIdentifier(expression)
+    ? expression.text
+    : ts.isPropertyAccessExpression(expression)
+      ? expression.name.text
+      : "";
+
+function calls(node: ts.Node): ts.CallExpression[] {
+  const found: ts.CallExpression[] = [];
+  const visit = (child: ts.Node): void => {
+    if (ts.isCallExpression(child)) found.push(child);
+    child.forEachChild(visit);
+  };
+  visit(node);
+  return found;
+}
+
+/**
+ * The callback wired to the element or the function declaration around the call,
+ * else the top-level statement.
+ */
+function handlerOf(call: ts.CallExpression): ts.Node {
+  let node: ts.Node = call;
+  while (node.parent && !ts.isSourceFile(node.parent)) {
+    if (ts.isFunctionDeclaration(node)) return node;
+    const { parent } = node;
+    if (
+      (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+      ts.isCallExpression(parent) &&
+      WIRING.has(calleeName(parent)) &&
+      parent.arguments.includes(node)
+    ) {
+      return node;
+    }
+    node = parent;
+  }
+  return node;
+}
+
+/** The top-level functions of one script, by name. */
+function topLevelFunctions(source: ts.SourceFile): Map<string, ts.Node> {
+  const functions = new Map<string, ts.Node>();
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      functions.set(statement.name.text, statement);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const { name, initializer } of statement.declarationList
+        .declarations) {
+        if (
+          ts.isIdentifier(name) &&
+          initializer &&
+          (ts.isArrowFunction(initializer) ||
+            ts.isFunctionExpression(initializer))
+        ) {
+          functions.set(name.text, initializer);
+        }
+      }
+    }
+  }
+  return functions;
+}
+
+function reachesAnswerText(
+  node: ts.Node,
+  functions: Map<string, ts.Node>,
+  seen = new Set<string>()
+): boolean {
+  return calls(node).some((call) => {
+    if (!ts.isIdentifier(call.expression)) return false;
+    const name = call.expression.text;
+    if (ANSWER_AWARE.has(name)) return true;
+    const next = functions.get(name);
+    if (!next || seen.has(name)) return false;
+    seen.add(name);
+    return reachesAnswerText(next, functions, seen);
+  });
+}
+
+function describeHandler(handler: ts.Node, source: ts.SourceFile): string {
+  const wiring = handler.parent;
+  return ts.isCallExpression(wiring)
+    ? `${calleeName(wiring)}(${wiring.arguments[0]!.getText(source)})`
+    : handler.getText(source).split("\n")[0]!;
+}
+
+/** Every handler of one script that sends a keyed request, and the silent ones. */
+function sendingHandlers(
+  file: string,
+  source: ts.SourceFile
+): { all: string[]; silent: string[] } {
+  const functions = topLevelFunctions(source);
+  const handlers = new Set(
+    calls(source)
+      .filter(
+        (call) =>
+          ts.isIdentifier(call.expression) && SENDERS.has(call.expression.text)
+      )
+      .map(handlerOf)
+  );
+  const all: string[] = [];
+  const silent: string[] = [];
+  for (const handler of handlers) {
+    const label = `${file}: ${describeHandler(handler, source)}`;
+    all.push(label);
+    if (!reachesAnswerText(handler, functions)) silent.push(label);
+  }
+  return { all, silent };
+}
+
+async function scanHandlers(): Promise<ReturnType<typeof sendingHandlers>[]> {
+  const api = new API();
+  try {
+    const found = [];
+    for (const { file } of scripts) {
+      if (file === "src/lib/ui/commerce-send-client.ts") continue;
+      const text = readFileSync(path.join(ROOT, file), "utf8");
+      const lease = await api.createSourceFile(
+        path.join(ROOT, `${file}.ts`),
+        file.endsWith(".astro") ? astroScripts(text) : text
+      );
+      found.push(sendingHandlers(file, lease.sourceFile));
+      await lease.dispose();
+    }
+    return found;
+  } finally {
+    await api.close();
+  }
+}
+
+describe("an answer that did not come (Issue #706)", () => {
+  let handlers: Awaited<ReturnType<typeof scanHandlers>> = [];
+  beforeAll(async () => {
+    handlers = await scanHandlers();
+  }, 60_000);
+
+  test("the scan sees every handler, not only every file", () => {
+    expect(handlers.flatMap(({ all }) => all).length).toBeGreaterThan(35);
+  });
+
+  test("every handler that sends a keyed request can say that no answer came", () => {
+    expect(handlers.flatMap(({ silent }) => silent)).toEqual(KNOWN_SILENT);
   });
 });

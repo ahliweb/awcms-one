@@ -476,7 +476,10 @@ const selectedSegmentName =
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("campaigns-action-error");
@@ -571,7 +574,7 @@ const selectedSegmentName =
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       button,
       actionError,
       () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/send`),
@@ -586,7 +589,7 @@ const selectedSegmentName =
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       button,
       actionError,
       () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/cancel`),

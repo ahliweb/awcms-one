@@ -993,7 +993,10 @@ const staffLabel = (id: string | null): string =>
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../lib/ui/commerce-send-client";
   import {
     confirmFromTrigger,
     confirmFromTriggerWithNote
@@ -1058,9 +1061,12 @@ const staffLabel = (id: string | null): string =>
       }
       if (submit) submit.disabled = false;
       createError.show(
-        result.errorCode === null || result.errorCode === "VALIDATION_ERROR"
-          ? msg("msgCreateFailed")
-          : failureMessage(result.errorCode)
+        commerceFailureText(
+          result.errorCode,
+          result.errorCode === null || result.errorCode === "VALIDATION_ERROR"
+            ? msg("msgCreateFailed")
+            : failureMessage(result.errorCode)
+        )
       );
     })();
   });
@@ -1143,7 +1149,13 @@ const staffLabel = (id: string | null): string =>
       return;
     }
     button.disabled = false;
-    actionError.show(failureMessage(result.errorCode));
+    const refusal = failureMessage(result.errorCode);
+    // The receipt attachment has no key, so a second press is not promised safe.
+    actionError.show(
+      action === "receipt-attach"
+        ? refusal
+        : commerceFailureText(result.errorCode, refusal)
+    );
   });
 
   onSubmit("expense-category-form", ({ data, submit }) => {

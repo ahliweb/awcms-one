@@ -405,7 +405,10 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import {
     confirmCommerceActionWithNote,
     readConfirmOptionsWithNote
@@ -633,7 +636,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     const id = button.dataset.orderId;
     if (!id) return;
 
-    await mutateAndReload(
+    await commerceMutateAndReload(
       button,
       actionError,
       () =>

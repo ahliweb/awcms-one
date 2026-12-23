@@ -928,7 +928,10 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     messageBox,
     onSubmit
   } from "../../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../../lib/ui/commerce-send-client";
 
   const panel = document.getElementById("order-payments");
   const orderIdForPayments = panel?.dataset.orderId ?? "";
@@ -947,7 +950,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
       STORED_VALUE_LOOKUP_THROTTLED: m("msgSvThrottled"),
       REGISTER_SESSION_CLOSING: m("msgClosing")
     };
-    return map[code ?? ""] ?? m("msgGeneric");
+    return commerceFailureText(code, map[code ?? ""] ?? m("msgGeneric"));
   }
 
   const paymentError = messageBox("order-payment-error");
