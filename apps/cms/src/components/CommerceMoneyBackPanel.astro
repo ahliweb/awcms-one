@@ -1,0 +1,119 @@
+---
+/**
+ * CommerceMoneyBackPanel - what the payment provider reported as returned for
+ * this order (Issue #712, ADR-0071): the open marks first, then the closed ones
+ * with the reason somebody gave.
+ *
+ * The hosting page loads the marks, asks whether the viewer may close one, and
+ * renders the `ReasonPanel` that the button opens. The endpoint decides again.
+ */
+import { getTranslatorFor } from "../lib/i18n";
+import { formatDateTime } from "../lib/i18n/format";
+import { DEFAULT_LOCALE, type Locale } from "../lib/i18n/locales";
+import {
+  commerceLabel,
+  createCommerceLabels
+} from "../lib/ui/commerce-admin-labels";
+import type { MoneyBackNoticeRecord } from "../modules/commerce/application/money-back-notices";
+import { MONEY_BACK_REVIEW_NOTE_MAX_LENGTH } from "../modules/commerce/domain/money-back-notice";
+import { SALES_REPORT_TIME_ZONE } from "../modules/commerce/domain/sales-report-deltas";
+
+interface Props {
+  locale?: Locale | null | undefined;
+  orderId: string;
+  notices: MoneyBackNoticeRecord[];
+  canReview: boolean;
+}
+
+const { locale, orderId, notices, canReview } = Astro.props;
+const { t } = getTranslatorFor(locale ?? undefined);
+const labels = createCommerceLabels(t);
+
+const moment = (value: string): string =>
+  formatDateTime(locale ?? DEFAULT_LOCALE, value, SALES_REPORT_TIME_ZONE);
+
+const facts = (notice: MoneyBackNoticeRecord): [string, string][] => [
+  [
+    t("Provider"),
+    commerceLabel(labels.paymentGatewaySessionProvider, notice.provider)
+  ],
+  [t("Payment reference"), notice.providerRef],
+  [t("Reported"), moment(notice.reportedAt)],
+  [
+    t("Reported through"),
+    commerceLabel(labels.moneyBackReportedVia, notice.reportedVia)
+  ],
+  [
+    t("Returned so far"),
+    notice.reportedTotal ?? t("The provider named no amount")
+  ],
+  [t("Recorded here"), notice.recordedHere]
+];
+---
+
+<section
+  id="order-money-back"
+  class="admin-order-detail-panel admin-dashboard-panel"
+  aria-labelledby="order-money-back-heading"
+>
+  <h2 class="admin-dashboard-panel-title" id="order-money-back-heading">
+    {t("Money returned at the payment provider")}
+  </h2>
+  {notices.some((notice) => notice.reviewedAt === null) && (
+    <p>
+      {t(
+        "Nothing was changed in this shop. Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+      )}
+    </p>
+  )}
+  {notices.map((notice) => (
+    <article class="admin-order-return" data-notice-id={notice.id}>
+      <h3>
+        {commerceLabel(labels.moneyBackKind, notice.kind)}{" "}
+        <span
+          class="admin-status-pill"
+          data-tone={notice.reviewedAt === null ? "warning" : "neutral"}
+        >
+          <span class="admin-status-pill-dot" aria-hidden="true" />
+          {notice.reviewedAt === null ? t("Needs review") : t("Reviewed")}
+        </span>
+      </h3>
+      <dl class="admin-order-return-totals">
+        {facts(notice).map(([name, value]) => (
+          <>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </>
+        ))}
+        {notice.reviewedAt !== null && (
+          <>
+            <dt>{t("Reviewed on")}</dt>
+            <dd>{moment(notice.reviewedAt)}</dd>
+            <dt>{t("Reason")}</dt>
+            <dd>{notice.reviewNote}</dd>
+          </>
+        )}
+      </dl>
+      {canReview && notice.reviewedAt === null && (
+        <button
+          type="button"
+          class="btn-secondary"
+          data-reason-title={t("Mark this report as reviewed")}
+          data-reason-description={t(
+            "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
+          )}
+          data-reason-action={`/api/v1/commerce/orders/${orderId}/money-back-notices/${notice.id}/review`}
+          data-reason-field="note"
+          data-reason-max-length={String(MONEY_BACK_REVIEW_NOTE_MAX_LENGTH)}
+          data-reason-label={t("Mark as reviewed")}
+          data-reason-busy-label={t("Saving…")}
+          data-reason-failure={t(
+            "No confirmation came back. Reload the page to see whether the report is already marked as reviewed."
+          )}
+        >
+          {t("Mark as reviewed")}
+        </button>
+      )}
+    </article>
+  ))}
+</section>

@@ -3012,7 +3012,7 @@ paths:
       operationId: listCommerceOrders
       tags:
         - Commerce
-      summary: Admin order list (Issue 29). Keyset-paginated, newest first; optional status/paymentStatus filters. Gated on orders.read.
+      summary: "Admin order list (Issue 29). Keyset-paginated, newest first; optional status/paymentStatus filters, and `moneyBack=open` for the orders with a money back mark nobody has reviewed (Issue #712). Gated on orders.read."
       parameters:
         - name: cursor
           in: query
@@ -3029,6 +3029,14 @@ paths:
           required: false
           schema:
             type: string
+        - name: moneyBack
+          in: query
+          required: false
+          description: "Issue #712 — `open` keeps the orders on which the payment provider reported returned money and nobody has reviewed it yet."
+          schema:
+            type: string
+            enum:
+              - open
       responses:
         "200":
           description: One page of orders.
@@ -3047,10 +3055,21 @@ paths:
                       items:
                         type: array
                         items:
-                          $ref: "#/components/schemas/CommerceOrderSummary"
+                          allOf:
+                            - $ref: "#/components/schemas/CommerceOrderSummary"
+                            - type: object
+                              required:
+                                - openMoneyBackNotices
+                              properties:
+                                openMoneyBackNotices:
+                                  type: integer
+                                  minimum: 0
+                                  description: "Issue #712 — how many reports of returned money on this order nobody has reviewed."
                       nextCursor:
                         type: string
                         nullable: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4635,6 +4654,100 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review:
+    post:
+      operationId: reviewCommerceMoneyBackNotice
+      tags:
+        - Commerce
+      summary: "Closes the mark that a report of returned money put on the order (Issue #712, ADR-0071). Gated on orders.update."
+      description: >-
+        A person looked at the report and says why nothing is left to do. The
+        order, its payments, points and commissions are not changed: recording
+        the refund and canceling the order are requests of their own. A machine
+        credential is refused. A mark closes once; a repeat answers
+        `409 ALREADY_REVIEWED`, so there is no `Idempotency-Key`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: noticeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - note
+              properties:
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Why the mark is closed. Trimmed; a NUL character is refused.
+            example:
+              note: Refund recorded as a return.
+      responses:
+        "200":
+          description: The closed mark.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/CommerceMoneyBackNotice"
+              example:
+                success: true
+                data:
+                  id: 0b6f1a52-6f0e-4a53-9c55-1f2d8c3e7a10
+                  provider: midtrans
+                  providerRef: BJ-2026-000123-1
+                  kind: partial_refund
+                  reportedTotal: "20000.00"
+                  recordedHere: "20000.00"
+                  reportedVia: webhook
+                  reportedAt: "2026-12-22T03:00:05.000Z"
+                  reviewedAt: "2026-12-22T04:10:00.000Z"
+                  reviewNote: Refund recorded as a return.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: ALREADY_REVIEWED — somebody closed this mark before.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/orders/{id}/payment-confirmations/{cid}/review:
     patch:
       operationId: reviewCommerceOrderPaymentConfirmation
@@ -21639,7 +21752,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CommerceOrder"
         - type: object
-          description: "Issue 29 — admin detail adds customerId and unmasked customer/address phone; Issue #113 adds the read-only gateway session/payment-events panel; Issue #285 adds the derived `settlement` (and, on the POS receipt only, the `payments` ledger rows — everywhere else the rows are served by `GET /orders/{id}/payments` behind `commerce.payments.read`)."
+          description: "Issue 29 — admin detail adds customerId and unmasked customer/address phone; Issue #113 adds the read-only gateway session/payment-events panel; Issue #285 adds the derived `settlement` (and, on the POS receipt only, the `payments` ledger rows — everywhere else the rows are served by `GET /orders/{id}/payments` behind `commerce.payments.read`); Issue #712 adds `moneyBackNotices`."
           properties:
             id:
               type: string
@@ -21655,6 +21768,11 @@ components:
               description: "Present on the POS 201 receipt only."
               items:
                 $ref: "#/components/schemas/CommercePaymentAllocation"
+            moneyBackNotices:
+              type: array
+              description: "Issue #712 (ADR-0071) — what the payment provider reported about returned money of this order. The open marks first. Present on `GET /orders/{id}` only."
+              items:
+                $ref: "#/components/schemas/CommerceMoneyBackNotice"
             gateway:
               type: object
               description: "Issue #113 — read-only payment-gateway panel. `session` is `null` for an order that was never a gateway order."
@@ -21708,6 +21826,62 @@ components:
                       receivedAt:
                         type: string
                         format: date-time
+    CommerceMoneyBackNotice:
+      type: object
+      description: "Issue #712 (ADR-0071) — a mark on an order: the payment provider reported returned money that this system did not know about. It waits for a person until `reviewedAt` is set. Money is a decimal string (ADR-0003)."
+      required:
+        - id
+        - provider
+        - providerRef
+        - kind
+        - reportedTotal
+        - recordedHere
+        - reportedVia
+        - reportedAt
+        - reviewedAt
+        - reviewNote
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        providerRef:
+          type: string
+          description: The provider's reference of the payment.
+        kind:
+          type: string
+          enum:
+            - refund
+            - partial_refund
+            - chargeback
+            - partial_chargeback
+        reportedTotal:
+          type:
+            - string
+            - "null"
+          description: Everything that went back so far according to the provider. `null` when it named no amount.
+        recordedHere:
+          type: string
+          description: "What this system itself gave back along the same payment, as it is now: booked reversals and a refund the provider still works on. Store credit does not count."
+        reportedVia:
+          type: string
+          enum:
+            - webhook
+            - status_check
+        reportedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        reviewNote:
+          type:
+            - string
+            - "null"
+          description: The reason the staff member gave. Who it was is in the audit log.
     CommerceSettlement:
       type: object
       description: "Issue #285 (ADR-0025) — an order's DERIVED settlement. `paid` = sum of succeeded payment legs, `reversed` = sum of succeeded reversals, `settled` = paid - reversed, `outstanding` = max(0, total - settled), `overpaid` = max(0, settled - total). Money is a `numeric(14,2)` decimal string (ADR-0003). `paymentStatus` is the cached derivation (`awcms_commerce_orders.payment_status`), a separate axis from the order lifecycle `status`."

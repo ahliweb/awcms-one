@@ -26,6 +26,7 @@ import {
   fetchAffiliateFigures,
   isAffiliateProgramEnabled
 } from "./affiliate-directory";
+import { countOrdersWithOpenMoneyBackNotices } from "./money-back-notices";
 import { listOrdersForAdmin, type OrderAdminSummary } from "./order-directory";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 
@@ -43,7 +44,12 @@ export type DashboardTodaySummary = {
 };
 
 export type DashboardActionItem = {
-  kind: "confirmations" | "reviews" | "inbox" | "affiliate_commissions";
+  kind:
+    | "money_back"
+    | "confirmations"
+    | "reviews"
+    | "inbox"
+    | "affiliate_commissions";
   count: number;
   href: string;
 };
@@ -143,6 +149,18 @@ export async function fetchDashboardSummary(
   const revenueDaily = await listSalesDaily(tx, tenantId, last14DayRange(now));
 
   const actionItems: DashboardActionItem[] = [];
+
+  const moneyBackOrders = await countOrdersWithOpenMoneyBackNotices(
+    tx,
+    tenantId
+  );
+  if (moneyBackOrders > 0) {
+    actionItems.push({
+      kind: "money_back",
+      count: moneyBackOrders,
+      href: "/admin/commerce-orders?moneyBack=open"
+    });
+  }
 
   const pendingConfirmations = await countPendingPaymentConfirmations(
     tx,

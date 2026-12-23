@@ -20,20 +20,18 @@
  * Contract #106's D2 asked this issue to decide, and document, whether a
  * gateway-reported refund (Midtrans `refund`/`partial_refund`,
  * `gateway-status-mapping.ts`'s `"refunded"`) auto-transitions the order.
- * The decision is NO: `awcms_commerce_payment_events` still records the
- * refund notification (`outcome: 'applied'` if it is the first time this
- * `event_key` is seen, so the ledger is complete for the owner to read), but
- * `ORDER_STATUSES`/`LEGAL_ORDER_STATUS_TRANSITIONS` below deliberately have
- * NO `refunded` state and NO edge out of `paid` for it — a provider refund
- * notification can arrive from something the shopper or a fraud team
- * triggered directly at the gateway, outside this platform's own knowledge
- * of WHY, and auto-cancelling/refunding fulfilment (restock, affiliate
- * commission void, notifying the customer) on an unattended webhook is a
- * bigger blast radius than leaving the order `paid`/`processing`/`shipped`
- * until an owner reads the payment event and applies the existing manual
- * `admin` `-> cancelled` action themselves, with the context a human refund
- * decision needs. See `docs/cms.md`'s payment-gateway runbook section for
- * the same reasoning aimed at an operator, and
+ * The decision is NO: `ORDER_STATUSES`/`LEGAL_ORDER_STATUS_TRANSITIONS` below
+ * deliberately have NO `refunded` state and NO edge out of `paid` for it — a
+ * provider refund notification can arrive from something the shopper or a
+ * fraud team triggered directly at the gateway, outside this platform's own
+ * knowledge of WHY, and auto-cancelling/refunding fulfilment (restock,
+ * affiliate commission void, notifying the customer) on an unattended webhook
+ * is a bigger blast radius than leaving the order `paid`/`processing`/`shipped`
+ * until a person decides.
+ *
+ * So that a person learns of it, the report opens a mark on the order (Issue
+ * #712, ADR-0071, `application/money-back-notices.ts`). See `docs/cms.md`'s
+ * "Money returned at the payment provider" for the operator's side, and
  * `application/order-directory.ts`'s `markOrderPaidBySystem` header for the
  * webhook/reconcile-side half of this decision.
  */

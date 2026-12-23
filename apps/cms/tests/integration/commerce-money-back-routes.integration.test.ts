@@ -1,0 +1,370 @@
+/**
+ * A refund notice through the REAL webhook route, and the mark it leaves through
+ * the REAL admin routes (Issue #712, ADR-0071). World 2 of `harness.ts`. Proves
+ * what only the wiring can:
+ *
+ *   - the notice of a refund is no repeat of the notice of the payment, although
+ *     the provider gives both the same status code: it is on record as an event
+ *     of its own and the payment session says `refunded`;
+ *   - the mark reaches the order list, the waiting list and the order, and it
+ *     leaves the waiting list when somebody closes it;
+ *   - closing needs the permission, a reason and a mark of that order.
+ */
+import { createHash } from "node:crypto";
+
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test
+} from "bun:test";
+
+import {
+  createCookieJar,
+  ensureHandlerDatabaseReady,
+  getHandlerAdminSql,
+  integrationEnabled,
+  invoke,
+  resetHandlerDatabase,
+  teardownHandlerDatabase
+} from "./harness";
+import { hashSessionToken } from "../../src/lib/auth/session-token";
+import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
+import { createWebhookEndpoint } from "../../src/modules/commerce/application/webhook-endpoint-directory";
+import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
+import { GET as readOrder } from "../../src/pages/api/v1/commerce/orders/[id]";
+import { POST as reviewNotice } from "../../src/pages/api/v1/commerce/orders/[id]/money-back-notices/[noticeId]/review";
+import { GET as listOrders } from "../../src/pages/api/v1/commerce/orders/index";
+import { POST as webhook } from "../../src/pages/api/v1/commerce/webhooks/[provider]/[endpointToken]";
+import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
+
+const OWNER_PASSWORD = "integration-test-owner-password";
+const SERVER_KEY = "test-server-key";
+const GROSS = "50000.00";
+
+type Who = { tenantId: string; token: string };
+type Notice = Record<string, unknown> & {
+  id: string;
+  reviewedAt: string | null;
+};
+type Envelope<T> = {
+  success: boolean;
+  data: T;
+  error?: { code: string; details?: { field: string }[] };
+};
+
+async function bootstrapOwner(): Promise<Who & { tenantUserId: string }> {
+  const loginIdentifier = "owner@example.com";
+  const setup = await invoke<Envelope<{ tenantId: string }>>(setupInitialize, {
+    method: "POST",
+    path: "/api/v1/setup/initialize",
+    headers: { "content-type": "application/json" },
+    body: {
+      tenantName: "Acme",
+      tenantCode: "acme",
+      officeCode: "hq",
+      officeName: "HQ",
+      ownerLoginIdentifier: loginIdentifier,
+      ownerPassword: OWNER_PASSWORD,
+      ownerDisplayName: "Owner"
+    }
+  });
+  expect(setup.status).toBe(200);
+  const tenantId = setup.body.data.tenantId;
+  const login = await invoke<Envelope<{ token: string }>>(authLogin, {
+    method: "POST",
+    path: "/api/v1/auth/login",
+    headers: {
+      "content-type": "application/json",
+      "x-awcms-tenant-id": tenantId
+    },
+    body: { loginIdentifier, password: OWNER_PASSWORD },
+    cookies: createCookieJar()
+  });
+  expect(login.status).toBe(200);
+  const rows = (await getHandlerAdminSql()`
+    SELECT id FROM awcms_tenant_users WHERE tenant_id = ${tenantId}
+  `) as { id: string }[];
+  return { tenantId, token: login.body.data.token, tenantUserId: rows[0]!.id };
+}
+
+/** Signed in, and holding no permission at all. */
+async function seedBareUser(tenantId: string): Promise<Who> {
+  const admin = getHandlerAdminSql();
+  const [profile] = (await admin`
+    INSERT INTO awcms_profiles (tenant_id, profile_type, display_name)
+    VALUES (${tenantId}, 'person', 'Bare') RETURNING id
+  `) as { id: string }[];
+  const [identity] = (await admin`
+    INSERT INTO awcms_identities (tenant_id, profile_id, login_identifier, password_hash)
+    VALUES (${tenantId}, ${profile!.id}, 'bare@example.test', 'x') RETURNING id
+  `) as { id: string }[];
+  await admin`
+    INSERT INTO awcms_tenant_users (tenant_id, identity_id)
+    VALUES (${tenantId}, ${identity!.id})
+  `;
+  const token = `it-token-bare-${Date.now()}`;
+  await admin`
+    INSERT INTO awcms_sessions (tenant_id, identity_id, token_hash, expires_at)
+    VALUES (${tenantId}, ${identity!.id}, ${hashSessionToken(token)}, ${new Date(Date.now() + 3_600_000)})
+  `;
+  return { tenantId, token };
+}
+
+/** An order the provider already reported as paid. */
+async function seedPaidOrder(
+  tenantId: string,
+  code: string
+): Promise<{ id: string; ref: string }> {
+  const admin = getHandlerAdminSql();
+  const ref = `${code}-1`;
+  const [customer] = (await admin`
+    INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
+    VALUES (${tenantId}, 'Budi', ${`+62812${code.replace(/\D/g, "").padStart(8, "0")}`})
+    RETURNING id
+  `) as { id: string }[];
+  const [order] = (await admin`
+    INSERT INTO awcms_commerce_orders
+      (tenant_id, order_code, customer_id, status, payment_method, payment_status,
+       shipping_method, subtotal, total, paid_at)
+    VALUES (${tenantId}, ${code}, ${customer!.id}, 'paid', 'gateway', 'paid',
+      'self_pickup', ${GROSS}, ${GROSS}, now())
+    RETURNING id
+  `) as { id: string }[];
+  await admin`
+    INSERT INTO awcms_commerce_payment_gateway_sessions
+      (tenant_id, order_id, provider, provider_ref, redirect_url, status, expires_at)
+    VALUES (${tenantId}, ${order!.id}, 'midtrans', ${ref},
+      'https://pay.example.test/x', 'paid', now())
+  `;
+  await admin`
+    INSERT INTO awcms_commerce_payment_allocations
+      (tenant_id, order_id, kind, tender_type, amount, status, provider,
+       provider_reference, source, source_key, actor_kind, settled_at)
+    VALUES (${tenantId}, ${order!.id}, 'payment', 'gateway', ${GROSS}, 'succeeded',
+      'midtrans', ${ref}, 'gateway_webhook', ${`gateway:midtrans:${ref}`}, 'system', now())
+  `;
+  await admin`
+    INSERT INTO awcms_commerce_payment_events
+      (tenant_id, provider, event_key, provider_ref, order_id, payload, outcome)
+    VALUES (${tenantId}, 'midtrans', ${`${ref}:200`}, ${ref}, ${order!.id}, '{}', 'applied')
+  `;
+  return { id: order!.id, ref };
+}
+
+async function notify(
+  endpointToken: string,
+  ref: string,
+  fields: Record<string, unknown>
+): Promise<string> {
+  const answer = await invoke<Envelope<{ outcome: string }>>(webhook, {
+    method: "POST",
+    path: `/api/v1/commerce/webhooks/midtrans/${endpointToken}`,
+    params: { provider: "midtrans", endpointToken },
+    headers: { "content-type": "application/json" },
+    body: {
+      order_id: ref,
+      status_code: "200",
+      gross_amount: GROSS,
+      signature_key: createHash("sha512")
+        .update(`${ref}200${GROSS}${SERVER_KEY}`)
+        .digest("hex"),
+      ...fields
+    }
+  });
+  expect(answer.status).toBe(200);
+  return answer.body.data.outcome;
+}
+
+const FULL = { transaction_status: "refund", refund_amount: GROSS };
+
+function headers(who: Who): Record<string, string> {
+  return {
+    "content-type": "application/json",
+    "x-awcms-tenant-id": who.tenantId,
+    authorization: `Bearer ${who.token}`
+  };
+}
+
+const list = (who: Who, query = "") =>
+  invoke<Envelope<{ items: { id: string; openMoneyBackNotices: number }[] }>>(
+    listOrders,
+    {
+      path: `/api/v1/commerce/orders${query}`,
+      headers: headers(who)
+    }
+  );
+
+const detail = (who: Who, orderId: string) =>
+  invoke<Envelope<{ moneyBackNotices: Notice[] }>>(readOrder, {
+    path: `/api/v1/commerce/orders/${orderId}`,
+    params: { id: orderId },
+    headers: headers(who)
+  });
+
+const review = (
+  who: Who,
+  orderId: string,
+  noticeId: string,
+  body: Record<string, unknown> = { note: "Refund recorded as a return." }
+) =>
+  invoke<Envelope<Notice>>(reviewNotice, {
+    method: "POST",
+    path: `/api/v1/commerce/orders/${orderId}/money-back-notices/${noticeId}/review`,
+    params: { id: orderId, noticeId },
+    headers: headers(who),
+    body
+  });
+
+const suite = integrationEnabled ? describe : describe.skip;
+let handlerReady = false;
+
+const GATEWAY_ENV = {
+  COMMERCE_PAYMENT_GATEWAY: "midtrans",
+  COMMERCE_MIDTRANS_SERVER_KEY: SERVER_KEY
+};
+const envBefore = new Map<string, string | undefined>();
+
+suite("money back notices through the routes (Issue #712)", () => {
+  let owner: Awaited<ReturnType<typeof bootstrapOwner>>;
+  let endpointToken: string;
+
+  beforeAll(async () => {
+    for (const [name, value] of Object.entries(GATEWAY_ENV)) {
+      envBefore.set(name, process.env[name]);
+      process.env[name] = value;
+    }
+    handlerReady = await ensureHandlerDatabaseReady();
+  });
+  afterAll(async () => {
+    for (const [name, value] of envBefore) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await teardownHandlerDatabase();
+  });
+  beforeEach(async () => {
+    resetRateLimitForTests();
+    if (!handlerReady) return;
+    await resetHandlerDatabase();
+    owner = await bootstrapOwner();
+    endpointToken = (
+      await createWebhookEndpoint(
+        getHandlerAdminSql(),
+        owner.tenantId,
+        owner.tenantUserId,
+        "midtrans",
+        null
+      )
+    ).token;
+  });
+
+  test("the notice of a refund is an event of its own, and the session says refunded", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+
+    expect(await notify(endpointToken, order.ref, FULL)).toBe("applied");
+    expect(await notify(endpointToken, order.ref, FULL)).toBe("replay");
+
+    const admin = getHandlerAdminSql();
+    // The payload is stored as text inside jsonb, hence the two steps.
+    const events = (await admin`
+      SELECT (payload #>> '{}')::jsonb->>'transaction_status' AS status
+      FROM awcms_commerce_payment_events
+      WHERE order_id = ${order.id} AND event_key <> ${`${order.ref}:200`}
+    `) as { status: string }[];
+    expect(events).toEqual([{ status: "refund" }]);
+    const sessions = (await admin`
+      SELECT status FROM awcms_commerce_payment_gateway_sessions
+      WHERE order_id = ${order.id}
+    `) as { status: string }[];
+    expect(sessions).toEqual([{ status: "refunded" }]);
+  });
+
+  test("the mark is in the list, in the waiting list and on the order, until somebody closes it", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+    const quiet = await seedPaidOrder(owner.tenantId, "MB-0002");
+    await notify(endpointToken, order.ref, FULL);
+
+    const marks = async (query?: string) =>
+      Object.fromEntries(
+        (await list(owner, query)).body.data.items.map((item) => [
+          item.id,
+          item.openMoneyBackNotices
+        ])
+      );
+    expect(await marks()).toEqual({ [order.id]: 1, [quiet.id]: 0 });
+    expect(await marks("?moneyBack=open")).toEqual({ [order.id]: 1 });
+    for (const value of ["closed", ""]) {
+      expect((await list(owner, `?moneyBack=${value}`)).status).toBe(400);
+    }
+
+    const [notice] = (await detail(owner, order.id)).body.data.moneyBackNotices;
+    expect(notice).toEqual({
+      id: expect.any(String),
+      provider: "midtrans",
+      providerRef: order.ref,
+      kind: "refund",
+      reportedTotal: GROSS,
+      recordedHere: "0.00",
+      reportedVia: "webhook",
+      reportedAt: expect.any(String),
+      reviewedAt: null,
+      reviewNote: null
+    });
+    expect((await detail(owner, quiet.id)).body.data.moneyBackNotices).toEqual(
+      []
+    );
+
+    const closed = await review(owner, order.id, notice!.id);
+    expect(closed.status).toBe(200);
+    expect(closed.body.data).toEqual({
+      ...notice!,
+      reviewedAt: expect.any(String),
+      reviewNote: "Refund recorded as a return."
+    });
+    expect((await detail(owner, order.id)).body.data.moneyBackNotices).toEqual([
+      closed.body.data
+    ]);
+    expect(await marks()).toEqual({ [order.id]: 0, [quiet.id]: 0 });
+    expect(await marks("?moneyBack=open")).toEqual({});
+
+    const again = await review(owner, order.id, notice!.id);
+    expect(again.status).toBe(409);
+    expect(again.body.error!.code).toBe("ALREADY_REVIEWED");
+  });
+
+  test("closing needs the permission, a reason and a mark of that order", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+    const other = await seedPaidOrder(owner.tenantId, "MB-0002");
+    await notify(endpointToken, order.ref, FULL);
+    const noticeId = (await detail(owner, order.id)).body.data
+      .moneyBackNotices[0]!.id;
+
+    const bare = await seedBareUser(owner.tenantId);
+    expect((await review(bare, order.id, noticeId)).status).toBe(403);
+
+    const refusedFields = async (body: Record<string, unknown>) => {
+      const refused = await review(owner, order.id, noticeId, body);
+      expect(refused.status).toBe(400);
+      return refused.body.error!.details!.map((error) => error.field);
+    };
+    expect(await refusedFields({ note: "  " })).toEqual(["note"]);
+    expect(await refusedFields({ note: "Done.", status: "canceled" })).toEqual([
+      "status"
+    ]);
+
+    expect((await review(owner, other.id, noticeId)).status).toBe(404);
+    expect((await review(owner, order.id, other.id)).status).toBe(404);
+    expect((await review(owner, order.id, "not-an-id")).status).toBe(404);
+    expect((await review(owner, "not-an-id", noticeId)).status).toBe(404);
+
+    expect(
+      (await detail(owner, order.id)).body.data.moneyBackNotices[0]!.reviewedAt
+    ).toBeNull();
+  });
+});

@@ -31,6 +31,7 @@
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
 import { withTimeout } from "../../../lib/integration/timeout";
 import { mapMidtransStatus } from "../domain/gateway-status-mapping";
+import { readMidtransMoneyBack } from "../domain/midtrans-money-back";
 import { verifyMidtransSignature } from "../domain/midtrans-signature";
 import {
   PaymentGatewayCallNotSentError,
@@ -108,6 +109,26 @@ export class PaymentGatewayProviderCallFailedError extends Error {
 
 function buildAuthorizationHeader(serverKey: string): string {
   return `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`;
+}
+
+/**
+ * Issue #712 — `status_code` alone does not tell two notices apart: Midtrans
+ * answers "200" for the payment, for every refund of it, and again when the
+ * bank confirms a refund. A notice about money that went back therefore names
+ * its kind and the total so far, so that the intake does not take it for a
+ * repeat of the payment and a second refund not for a repeat of the first.
+ *
+ * Every other notice keeps the key it always had. That is on purpose: the
+ * status in the key of a `deny` and of the `expire` that follows it (both
+ * "202") would let the second one expire an order whose next payment session is
+ * already open.
+ */
+function buildEventKey(input: PaymentGatewayWebhookInput): string {
+  const key = `${input.orderId}:${input.statusCode}`;
+  const report = input.moneyBack;
+  if (!report) return key;
+  const total = report.reportedTotal ?? "unknown";
+  return `${key}:${report.kind}:${total}${report.bankConfirmed ? ":confirmed" : ""}`;
 }
 
 export function createMidtransProvider(
@@ -298,11 +319,13 @@ export function createMidtransProvider(
         return { status: "unknown_reference", raw: body };
       }
 
+      const moneyBack = readMidtransMoneyBack(body);
       return {
         status: mapMidtransStatus(
           body.transaction_status ?? "pending",
           body.fraud_status ?? null
         ),
+        ...(moneyBack ? { moneyBack } : {}),
         raw: body
       };
     },
@@ -389,9 +412,10 @@ export function createMidtransProvider(
 
       return {
         ok,
-        eventKey: `${input.orderId}:${input.statusCode}`,
+        eventKey: buildEventKey(input),
         providerRef: input.orderId,
-        status: mapMidtransStatus(input.transactionStatus, input.fraudStatus)
+        status: mapMidtransStatus(input.transactionStatus, input.fraudStatus),
+        ...(input.moneyBack ? { moneyBack: input.moneyBack } : {})
       };
     }
   };

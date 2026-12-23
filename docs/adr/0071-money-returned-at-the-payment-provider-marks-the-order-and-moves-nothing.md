@@ -1,0 +1,96 @@
+🇬🇧 English (source) · 🇮🇩 [Bahasa Indonesia](0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.id.md)
+
+# ADR-0071 — Money returned at the payment provider marks the order for review and moves nothing
+
+- **Status:** Accepted
+- **Date:** 23 December 2026
+- **Decision maker:** ahliweb, the owner. Chosen on 23 December 2026 in the standard choice dialog: "Tandai untuk ditinjau (Disarankan)" (mark for review, recommended). As the option was described, the order appears on the admin screens as needing attention, staff then decide whether to cancel it or to record the refund, and the money records do not change by themselves. The other two options were to book the refund automatically and to leave things as they were.
+- **Related:** issue [#712](https://github.com/ahliweb/awcms-one/issues/712); issue [#113](https://github.com/ahliweb/awcms-one/issues/113) and [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (the webhook, and the rule that a reported refund never changes an order); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.md) (the payment ledger); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md) (returns and refunds); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.md) (the shopper's own data)
+
+## Context
+
+A payment can be returned without this system, for example in the provider's own dashboard. The provider then tells the webhook.
+
+Issue #113 decided that such a report never changes the order: the reason for the refund is not known here, and stock, points and commissions should not move on a message that nobody has read. That decision counted on the report being on record, so that an owner could read it and act.
+
+It was not on record. The webhook recognizes a repeated notice by the order and the status code, and Midtrans sends the code `200` both for the payment and for a refund of it. A refund notice therefore looked like the payment notice arriving again, and it was dropped: no payment event, no change to the payment session, no message. The order stayed `paid`, and staff could learn of the refund only from the provider, or by pressing "Check status" on that one order.
+
+## Decision
+
+### D1 — A report opens a mark and moves nothing
+
+The mark is a row of its own (`awcms_commerce_money_back_notices`): which payment, whether all or a part of it was returned, how much so far, when it was reported, and whether the webhook or a status check told. The order's status, its payments, stock, points, commissions and downloads stay as they are.
+
+### D2 — Only news opens a mark
+
+One refund is reported several times. The provider repeats a notice that got no answer, sends a second one when the bank confirms, and says the same whenever somebody asks. A report is therefore compared with:
+
+- **the marks on record for the same payment.** The provider names the total returned so far. A total that is not larger than a known one is the same refund again, or an older notice arriving late. A larger total is another refund and opens another mark.
+- **what this system returned along that payment.** That is every booked reversal, and a refund the provider is still working on. A refund that was ordered here opens no mark. Store credit does not count: it takes the payment out of the books here, but no money moved at the provider.
+
+A report without an amount opens a mark once. When a later report names the amount, the open mark is completed.
+
+A part that is larger than the payment contradicts itself, so its amount counts as unknown. The status code of a notice is no condition for a mark: the sample refund notices of Midtrans carry `200`, but its documentation states no rule, and a missing mark costs more than one too many.
+
+### D3 — A notice about returned money has an event key of its own
+
+Its key also holds the kind, the total and whether the bank has confirmed. Every other notice keeps the key it always had, so a notice that is repeated across the upgrade is still recognized.
+
+Such a notice never closes a payment that is still open here. It opens the mark and leaves the payment to its own notice or to a status check.
+
+### D4 — A person closes the mark and says why
+
+Closing takes a reason of 1 to 500 characters and the permission `commerce.orders.update`, which also covers canceling an order. It happens once: a closed mark cannot be changed, reopened or closed again, and the database refuses it as well.
+
+Closing says that somebody has looked. It does not cancel, refund or book anything, and it does not ask whether a refund was recorded, because there are good reasons not to record one. The screen shows the amount the provider reported next to the amount recorded here.
+
+### D5 — Staff see it where they already work
+
+- The dashboard counts the orders with an open mark under "Needs attention" and links to them.
+- The order list has a filter for these orders, with their number, and marks each of them in every view.
+- The order itself lists its marks, the open ones first, with the button that closes one.
+
+There is no e-mail and no push message.
+
+### D6 — An open mark never expires
+
+The retention job deletes a closed mark after ten years by default, like the payment notice it came from, and never an open one. A shopper's own data export contains the marks of their orders with the reason. The provider's own free-text reason is not stored, because it may name the shopper.
+
+### D7 — A chargeback opens a mark of its own
+
+The option that the owner chose names refunds. A provider also reports chargebacks, where the bank takes the money back because the shopper disputes the payment. They open a mark too. The bank takes that money on top of any refund the shop made, so neither a refund recorded here nor the mark of a refund covers a chargeback. This part goes beyond the option, and the owner is asked about it before the change is merged.
+
+## What was weighed
+
+1. **Mark the order, and let a person decide (D1).** Recommended.
+2. **Book the refund automatically.**
+3. **Leave it as it was.**
+
+- **Pros and cons:** option 1 costs one decision by a person per refund. Option 2 costs none, but a partial refund does not say which goods came back, and a wrong report changes the money records before anybody reads it. Option 3 leaves the refund unseen.
+- **Security:** Midtrans signs the order, the status code and the amount of the original payment, but neither the transaction status nor the refunded amount. A report whose refund fields are not covered by the signature may ask a person to look. It should not book money.
+- **Performance and scalability:** a refund notice costs a few short reads and writes on one order, under the order lock that the payment path takes anyway. Every other notice costs nothing more. The order list counts the open marks of the orders it shows.
+- **Maintenance and the long term:** the rule is one pure function that both the webhook and the status check use. The mark could also have been a flag on the order, but a flag knows no amount, no second refund and nobody who closed it. The payment events could not carry it: they hold one row per delivery, cannot be changed, and their content is never read.
+- **Compatibility:** one new table, one new route, one new field on the order and one on the order list. Nothing existing changes its meaning.
+- **Operations:** no new setting and no new job.
+- **Accessibility and UI/UX:** the mark says in words what happened, in the list as well as on the order, and never by color alone. **SEO:** not affected.
+
+## Consequences
+
+- **Refund notices that were dropped before the upgrade do not come back by themselves.** "Check status" on the order asks the provider about its newest payment and opens the mark. Compare the provider's refund report with the orders once after the upgrade. An order that was paid in parts also has an older payment, and that one has to be looked up at the provider.
+- **Nothing asks for refunds on a schedule.** `commerce:payments:reconcile` asks about open payment sessions only. If a refund notice never arrives, "Check status" is the way to find the refund.
+- **A mark that came with a notice is a claim until the provider confirms it.** If the provider knows nothing of the refund, somebody else knows the notification address, and the address has to be replaced. The steps are in [`docs/cms.md`](../cms.md).
+- **If the notice of the payment itself was lost, the mark stands on an unpaid order.** Staff record the payment first, or cancel the order.
+- **A reversal booked here for money that went another way hides an equal refund at the provider,** because the two cannot be told apart. In the same way, a report without an amount counts as known once a refund along that payment is on record here.
+- **While a refund ordered here is still in progress, a notice about the same payment counts as this system's own.** If that call then fails, the bank's confirmation or a status check opens the mark.
+- **A second partial refund that names no amount is not seen** when the first one is on record already. The next report that names the total opens the mark.
+- **A payment entered by hand has no provider reference,** so a refund recorded on it does not count as recorded here. The mark then shows less than was booked, and a person has to compare.
+- To record the refund, staff record a return and settle its refund as made outside the system, or record a reversal on the payment. Both exist already, and neither calls the provider.
+
+## Implementation record: issue #712
+
+- `CAP-712-01`: staff learn of money that was returned at the payment provider and decide what to do about the order.
+- `REQ-712-01`: a refund notice is recorded and is not taken for a repeat of the payment notice (`TST-712-01`: `commerce-money-back-webhook-key.test.ts`).
+- `REQ-712-02`: each refund opens one mark, however often and in whatever order it is reported, and a refund booked here opens none (`TST-712-02`: `commerce-money-back-notice.test.ts`, `commerce-money-back-notices.integration.test.ts`).
+- `REQ-712-03`: a report changes no order, payment, point or commission (`TST-712-03`: `commerce-money-back-notices.integration.test.ts`).
+- `REQ-712-04`: a mark is closed once, with a reason, by staff of the same tenant who may change orders (`TST-712-04`: `commerce-money-back-routes.integration.test.ts`).
+- `REQ-712-05`: an open mark is never deleted, and a closed one never changes (`TST-712-05`: `commerce-money-back-notices.integration.test.ts`).

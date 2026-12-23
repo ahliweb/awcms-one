@@ -51,6 +51,11 @@ describe("mapMidtransStatus", () => {
     expect(mapMidtransStatus("partial_refund", null)).toBe("refunded");
   });
 
+  test("chargeback and partial_chargeback -> refunded, so a status check applies them", () => {
+    expect(mapMidtransStatus("chargeback", null)).toBe("refunded");
+    expect(mapMidtransStatus("partial_chargeback", null)).toBe("refunded");
+  });
+
   test("an unrecognized status falls back to pending, never throws", () => {
     expect(mapMidtransStatus("something_new", null)).toBe("pending");
   });

@@ -1,13 +1,13 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "0587a66aa913f6e2dfa22621df5f28fef6e34b40b1b77fac4d285daa6df979a9",
-  "contentSha256": "0fa66d6911d6f4a6745d898cb7415d78055f91f40324de551ee48143a6a8ed04",
+  "contractSha256": "221d164c7fd86642b2dbe3b3d8c490d02d155e15d21c0b483f87fe7b14dac6cc",
+  "contentSha256": "9c9217d3db13c436ac70c26abc68d834cc0e86533dfebbc391f087c5127872ee",
   "summary": {
-    "operations": 1119,
-    "fixtures": 2794,
-    "declared": 80,
-    "generated": 2714,
+    "operations": 1120,
+    "fixtures": 2798,
+    "declared": 82,
+    "generated": 2716,
     "skipped": 23
   },
   "sharedResponses": {
@@ -21884,12 +21884,16 @@
                   "customerName": "example",
                   "customerPhoneMasked": "example",
                   "total": "example",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "createdAt": "2026-01-01T00:00:00Z",
+                  "openMoneyBackNotices": 1
                 }
               ],
               "nextCursor": "example"
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
@@ -22009,6 +22013,20 @@
                   "settledAt": "2026-01-01T00:00:00Z"
                 }
               ],
+              "moneyBackNotices": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "provider": "example",
+                  "providerRef": "example",
+                  "kind": "refund",
+                  "reportedTotal": "example",
+                  "recordedHere": "example",
+                  "reportedVia": "webhook",
+                  "reportedAt": "2026-01-01T00:00:00Z",
+                  "reviewedAt": "2026-01-01T00:00:00Z",
+                  "reviewNote": "example"
+                }
+              ],
               "gateway": {
                 "session": {
                   "id": "00000000-0000-4000-8000-000000000000",
@@ -22045,6 +22063,82 @@
         }
       },
       "operationId": "getCommerceOrder"
+    },
+    "POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "0b6f1a52-6f0e-4a53-9c55-1f2d8c3e7a10",
+              "provider": "midtrans",
+              "providerRef": "BJ-2026-000123-1",
+              "kind": "partial_refund",
+              "reportedTotal": "20000.00",
+              "recordedHere": "20000.00",
+              "reportedVia": "webhook",
+              "reportedAt": "2026-12-22T03:00:05.000Z",
+              "reviewedAt": "2026-12-22T04:10:00.000Z",
+              "reviewNote": "Refund recorded as a return."
+            }
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "reviewCommerceMoneyBackNotice",
+      "request": {
+        "contentType": "application/json",
+        "source": "declared",
+        "value": {
+          "note": "Refund recorded as a return."
+        }
+      }
     },
     "PATCH /api/v1/commerce/orders/{id}/payment-confirmations/{cid}/review": {
       "responses": {
@@ -23486,6 +23580,20 @@
                   "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
                   "createdAt": "2026-01-01T00:00:00Z",
                   "settledAt": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "moneyBackNotices": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "provider": "example",
+                  "providerRef": "example",
+                  "kind": "refund",
+                  "reportedTotal": "example",
+                  "recordedHere": "example",
+                  "reportedVia": "webhook",
+                  "reportedAt": "2026-01-01T00:00:00Z",
+                  "reviewedAt": "2026-01-01T00:00:00Z",
+                  "reviewNote": "example"
                 }
               ],
               "gateway": {

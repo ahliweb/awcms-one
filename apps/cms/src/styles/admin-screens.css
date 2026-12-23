@@ -903,6 +903,11 @@ a.admin-segmented-option {
   margin: 0 0 var(--sp-3);
 }
 
+/* A reason is free text, and a payment reference is one long word. */
+.admin-order-return-totals dd {
+  overflow-wrap: anywhere;
+}
+
 .returns-wizard {
   overflow-y: auto;
   max-width: min(52rem, 100vw);

@@ -2402,15 +2402,30 @@ export type OrderAdminSummary = {
 };
 
 export type OrderAdminListPage = {
-  items: OrderAdminSummary[];
+  items: (OrderAdminSummary & {
+    /** Issue #712 — reports of returned money on this order that nobody has reviewed. */
+    openMoneyBackNotices: number;
+  })[];
   nextCursor: string | null;
 };
+
+/** `EXISTS` and no parameter to switch it off, so the planner can start from the few open marks. */
+const HAS_OPEN_MONEY_BACK_SQL = `AND EXISTS (
+  SELECT 1 FROM awcms_commerce_money_back_notices n
+  WHERE n.tenant_id = o.tenant_id AND n.order_id = o.id
+    AND n.reviewed_at IS NULL
+)`;
 
 export async function listOrdersForAdmin(
   tx: Bun.SQL,
   tenantId: string,
   cursor: KeysetCursor | null,
-  filters: { status?: OrderStatus; paymentStatus?: string } = {}
+  filters: {
+    status?: OrderStatus;
+    paymentStatus?: string;
+    /** Only orders with a money back mark nobody has reviewed. */
+    moneyBackOpen?: boolean;
+  } = {}
 ): Promise<OrderAdminListPage> {
   const cursorCreatedAt = cursor?.createdAt ?? null;
   const cursorId = cursor?.id ?? null;
@@ -2420,6 +2435,11 @@ export async function listOrdersForAdmin(
   const rows = (await tx`
     SELECT o.id, o.order_code, o.status, o.payment_status, o.total, o.created_at,
            c.name AS customer_name, c.phone AS customer_phone,
+           (
+             SELECT count(*)::int FROM awcms_commerce_money_back_notices n
+             WHERE n.tenant_id = o.tenant_id AND n.order_id = o.id
+               AND n.reviewed_at IS NULL
+           ) AS open_money_back_notices,
            ${tx.unsafe(keysetCursorCreatedAtSql("o"))} AS created_at_cursor
     FROM awcms_commerce_orders o
     JOIN awcms_commerce_customers c ON c.id = o.customer_id
@@ -2427,6 +2447,7 @@ export async function listOrdersForAdmin(
       AND o.deleted_at IS NULL
       AND (${statusParam}::text IS NULL OR o.status = ${statusParam})
       AND (${paymentStatusParam}::text IS NULL OR o.payment_status = ${paymentStatusParam})
+      ${tx.unsafe(filters.moneyBackOpen ? HAS_OPEN_MONEY_BACK_SQL : "")}
       AND (
         ${cursorCreatedAt}::timestamptz IS NULL
         OR (o.created_at, o.id) < (${cursorCreatedAt}, ${cursorId})
@@ -2442,6 +2463,7 @@ export async function listOrdersForAdmin(
     created_at: Date;
     customer_name: string;
     customer_phone: string;
+    open_money_back_notices: number;
     created_at_cursor: string;
   }[];
 
@@ -2460,7 +2482,8 @@ export async function listOrdersForAdmin(
       customerName: row.customer_name,
       customerPhoneMasked: maskPhone(row.customer_phone),
       total: normalizeMoney(row.total),
-      createdAt: row.created_at.toISOString()
+      createdAt: row.created_at.toISOString(),
+      openMoneyBackNotices: row.open_money_back_notices
     })),
     nextCursor
   };

@@ -46,7 +46,7 @@ const idEntries = flatten(idLabels);
 
 describe("createCommerceLabels", () => {
   test("returns a non-empty map for every enum (a vacuous pass is not a pass)", () => {
-    expect(Object.keys(idLabels).length).toBe(50);
+    expect(Object.keys(idLabels).length).toBe(52);
     for (const [, values] of Object.entries(idLabels)) {
       expect(Object.keys(values as object).length).toBeGreaterThan(0);
     }
@@ -112,6 +112,13 @@ describe("createCommerceLabels", () => {
     expect(Object.keys(idLabels.paymentGatewaySessionProvider).sort()).toEqual(
       ["midtrans", "log"].sort()
     );
+  });
+
+  test("moneyBackReportedVia tells a claim from an answer (Issue #712)", () => {
+    expect(idLabels.moneyBackReportedVia).toEqual({
+      webhook: "Pemberitahuan dari penyedia",
+      status_check: "Cek status"
+    });
   });
 
   test("webhookEndpointProvider is midtrans-only, a NARROWER union than paymentGatewaySessionProvider", () => {

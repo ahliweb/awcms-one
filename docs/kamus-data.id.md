@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](kamus-data.md)
 
-<!-- i18n-source-hash: sha256:093e519ee8333d323c401dea97f3323062f4494eaffee093e1b0db36c606d14e -->
+<!-- i18n-source-hash: sha256:05cd0f176796daeb2dbc7b7477d446c076eab3b08923114bcaa7729257f7264c -->
 
 # Kamus data
 
@@ -305,6 +305,17 @@ Atribut kustom **bertipe** buatan tenant — desain milik platform ini sendiri (
 | `adjusted_amount`                                                              | `awcms_commerce_affiliate_commissions`                      | Bagian komisi yang dikembalikan oleh refund; komisi efektif = `amount − adjusted_amount`                                                                                                                                                                                                                  |
 | fitur `returns`                                                                | pengaturan modul commerce `features.returns` (default MATI) | Menyalakan seluruh permukaan; saat mati, semua route owner menjawab `409 FEATURE_DISABLED`                                                                                                                                                                                                                |
 | `commerce.returns.*`, `commerce.refunds.*`, `commerce.refunds_offline.approve` | `awcms_permissions` (`sql/996`)                             | Lima kunci; refund juga memerlukan `commerce.payments.revoke`                                                                                                                                                                                                                                             |
+
+### Uang yang dikembalikan di penyedia pembayaran (issue #712, [ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+| Istilah                | Lokasi                                                                      | Arti                                                                                                                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tanda uang kembali     | baris `awcms_commerce_money_back_notices`, `CommerceMoneyBackNotice` di API | Uang yang menurut penyedia pembayaran sudah kembali dan tidak dikembalikan oleh sistem ini sendiri. Terbuka sampai seseorang menutupnya dengan alasan                                                                                         |
+| `kind`                 | tanda itu                                                                   | `refund` dan `chargeback` mencakup seluruh pembayaran, `partial_refund` dan `partial_chargeback` sebagian                                                                                                                                     |
+| `reportedTotal`        | tanda itu                                                                   | Semua yang sudah dikembalikan penyedia lewat pembayaran itu sejauh ini, bukan hanya pengembalian terakhir. `null` = penyedia tidak menyebut jumlah                                                                                            |
+| `recordedHere`         | dihitung setiap kali dibaca                                                 | Yang dikembalikan sistem ini lewat pembayaran yang sama, menurut keadaan sekarang: pembalikan yang sudah dibukukan dan pengembalian yang masih diproses penyedia. Kredit toko tidak dihitung, karena tidak ada uang yang bergerak di penyedia |
+| `reportedVia`          | tanda itu                                                                   | `webhook` (penyedia memberi tahu) atau `status_check` (sistem ini bertanya)                                                                                                                                                                   |
+| `openMoneyBackNotices` | item daftar pesanan                                                         | Berapa tanda terbuka yang dimiliki pesanan itu                                                                                                                                                                                                |
 
 ## Kosakata dokumen commerce (issue #286, [ADR-0029](adr/0029-commerce-documents-are-separate-records-and-numbered-documents-are-immutable-order-snapshots.md))
 

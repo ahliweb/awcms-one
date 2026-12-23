@@ -30,7 +30,7 @@ type Prepared = { idempotencyKey: string };
 
 /**
  * `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` (Issue #113)
- * — the admin order detail screen's "Cek status" action. A SCOPED,
+ * — the "Cek status" action of the admin order list. A SCOPED,
  * single-order reconcile — never the full `commerce:payments:reconcile`
  * batch job — gated on `commerce.orders.update` and requiring
  * `Idempotency-Key` (a high-risk-adjacent mutation: it can move an order to

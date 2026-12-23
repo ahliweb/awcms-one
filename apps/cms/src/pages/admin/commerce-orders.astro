@@ -30,6 +30,7 @@ import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
 import { formatDateTime } from "../../lib/i18n/format";
+import { countOrdersWithOpenMoneyBackNotices } from "../../modules/commerce/application/money-back-notices";
 import {
   countOrdersByStatus,
   listOrdersForAdmin
@@ -52,7 +53,9 @@ const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const url = new URL(Astro.request.url);
-const rawStatus = url.searchParams.get("status") ?? "";
+/** Issue #712 - only orders with returned money that nobody has reviewed. One filter at a time, so it wins over a status. */
+const moneyBackOnly = url.searchParams.get("moneyBack") === "open";
+const rawStatus = moneyBackOnly ? "" : (url.searchParams.get("status") ?? "");
 const activeStatus: OrderStatus | null = (
   ORDER_STATUSES as readonly string[]
 ).includes(rawStatus)
@@ -94,16 +97,21 @@ const screen = await loadAdminScreen({
   },
   load: async ({ tx, can }) => {
     const page = await listOrdersForAdmin(tx, ssr.tenantId, null, {
-      status: activeStatus ?? undefined
+      status: activeStatus ?? undefined,
+      moneyBackOpen: moneyBackOnly
     });
     const statusCounts = await countOrdersByStatus(tx, ssr.tenantId);
+    const moneyBackOrders = await countOrdersWithOpenMoneyBackNotices(
+      tx,
+      ssr.tenantId
+    );
     const canUpdate = await can({
       moduleKey: "commerce",
       activityCode: "orders",
       action: "update"
     });
 
-    return { orders: page.items, statusCounts, canUpdate };
+    return { orders: page.items, statusCounts, moneyBackOrders, canUpdate };
   },
   onError: (error) => {
     logAdminPageError(
@@ -121,6 +129,8 @@ const loadError = screen.state === "error";
 const orders = screen.state === "allowed" ? screen.data.orders : [];
 const statusCounts =
   screen.state === "allowed" ? screen.data.statusCounts : null;
+const moneyBackOrders =
+  screen.state === "allowed" ? screen.data.moneyBackOrders : 0;
 const totalOrders = statusCounts
   ? Object.values(statusCounts as Record<OrderStatus, number>).reduce(
       (sum: number, n: number) => sum + n,
@@ -166,7 +176,9 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     <nav class="admin-segmented fade-in-up" aria-label={t("Filter by status")}>
       <a
         class="admin-segmented-option"
-        aria-current={activeStatus === null ? "page" : "false"}
+        aria-current={
+          activeStatus === null && !moneyBackOnly ? "page" : "false"
+        }
         href="/admin/commerce-orders"
       >
         {t("All")} ({totalOrders})
@@ -181,6 +193,15 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           {commerceLabel(labels.orderStatus, status)} ({statusCounts[status]})
         </a>
       ))}
+      {(moneyBackOnly || moneyBackOrders > 0) && (
+        <a
+          class="admin-segmented-option"
+          aria-current={moneyBackOnly ? "page" : "false"}
+          href="/admin/commerce-orders?moneyBack=open"
+        >
+          {t("Returned money to review")} ({moneyBackOrders})
+        </a>
+      )}
     </nav>
   )}
 
@@ -223,11 +244,19 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                   <span class="empty-state-icon" aria-hidden="true">
                     ◇
                   </span>
-                  <span class="empty-state-title">{t("No orders yet")}</span>
+                  <span class="empty-state-title">
+                    {moneyBackOnly
+                      ? t("Nothing to review")
+                      : t("No orders yet")}
+                  </span>
                   <span class="empty-state-text">
-                    {t(
-                      "Orders placed through the storefront will appear here."
-                    )}
+                    {moneyBackOnly
+                      ? t(
+                          "No order has returned money that waits for a review."
+                        )
+                      : t(
+                          "Orders placed through the storefront will appear here."
+                        )}
                   </span>
                 </div>
               </td>
@@ -299,6 +328,18 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       data-payment-status={order.paymentStatus}
                     >
                       {commerceLabel(labels.paymentStatus, order.paymentStatus)}
+                      {order.openMoneyBackNotices > 0 && (
+                        <>
+                          {" "}
+                          <span class="admin-status-pill" data-tone="warning">
+                            <span
+                              class="admin-status-pill-dot"
+                              aria-hidden="true"
+                            />
+                            {t("Money returned")}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td data-label={t("Total")}>{order.total}</td>
                     <td data-label={t("Placed")}>

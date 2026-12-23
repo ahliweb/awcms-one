@@ -14,6 +14,8 @@
  * against, exactly as `#106`'s contract already documents it.
  */
 
+import type { MoneyBackReport } from "./money-back-notice";
+
 export type PaymentGatewayStatus =
   "pending" | "paid" | "expired" | "failed" | "refunded";
 
@@ -68,7 +70,9 @@ export type PaymentGatewayFetchedStatus =
 
 export type PaymentGatewayStatusResult = {
   status: PaymentGatewayFetchedStatus;
-  /** The provider's own raw response — stored as `raw_status` for operator debugging, never trusted for anything beyond `status` above. */
+  /** Issue #712 — present when the provider says money of this payment went back. */
+  moneyBack?: MoneyBackReport;
+  /** The provider's own raw response — stored as `raw_status` for operator debugging, never trusted for anything beyond the fields above. */
   raw: unknown;
 };
 
@@ -79,13 +83,22 @@ export type PaymentGatewayWebhookInput = {
   transactionStatus: string;
   fraudStatus: string | null;
   signatureKey: string;
+  /** Issue #712 — present when the notice says money of this payment went back. */
+  moneyBack?: MoneyBackReport;
 };
 
 export type PaymentGatewayWebhookResult = {
   ok: boolean;
+  /**
+   * What makes a notice a repeat of an earlier one: the webhook intake drops a
+   * notice whose key it has on record. Two notices that say something different
+   * need two keys, also when the provider gives both the same code.
+   */
   eventKey: string;
   providerRef: string;
   status: PaymentGatewayStatus;
+  /** Issue #712 — present when the notice says money of this payment went back. */
+  moneyBack?: MoneyBackReport;
 };
 
 /**
