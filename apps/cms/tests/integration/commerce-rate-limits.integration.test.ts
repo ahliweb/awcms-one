@@ -482,6 +482,21 @@ suite("commerce rate limits through the route handlers (issue #600)", () => {
     }
   );
 
+  onReadyDatabase(
+    "R1: the addresses of one IPv6 network share one allowance, as in the core",
+    async () => {
+      const productId = await seedShop(TENANT_A, ORIGIN_A);
+      const routes = await routesWithLimit(1);
+      // Addresses of the documentation range (RFC 3849).
+      const quoteFrom = (address: string) =>
+        send(routes.quote, "POST", { address }, cart(productId));
+
+      expect((await quoteFrom("2001:db8:0:1::1")).status).toBe(200);
+      expectRefused(await quoteFrom("2001:db8:0:1::2"));
+      expect((await quoteFrom("2001:db8:0:2::1")).status).toBe(200);
+    }
+  );
+
   inBothShapes(
     "R2: an address that spent its allowance at one shop is refused at the next shop too",
     async () => {

@@ -50,6 +50,7 @@
 import { getDatabaseClient } from "../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../lib/security/rate-limit";
 import { readCappedText } from "../../../lib/security/request-body-limit";
@@ -134,7 +135,10 @@ async function ipRateLimited(
   limits: RateLimitConfig
 ): Promise<Response | null> {
   const clientIp = resolveClientIp(ctx.request, ctx.clientAddress);
-  const budget = await checkSharedRateLimit(`${scope}:${clientIp}`, limits);
+  const budget = await checkSharedRateLimit(
+    `${scope}:${rateLimitKeyForIp(clientIp)}`,
+    limits
+  );
   return budget.allowed
     ? null
     : rateLimitedResponse(

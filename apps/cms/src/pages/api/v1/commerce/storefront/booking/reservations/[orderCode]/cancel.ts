@@ -4,6 +4,7 @@ import { getDatabaseClient } from "../../../../../../../../lib/database/client";
 import { composedBookingPort } from "../../../../../../../../lib/composition/booking-port";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
@@ -106,7 +107,7 @@ export const POST: APIRoute = async ({
 }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:booking:cancel:ip:${clientIp}`,
+    `commerce:booking:cancel:ip:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: RATE_LIMIT_MAX_PER_IP,
       windowMs: RATE_LIMIT_WINDOW_SEC * 1000
