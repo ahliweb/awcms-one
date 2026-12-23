@@ -14,8 +14,7 @@ import type { PrivateReconcileStorage } from "./private-reconcile-storage";
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import type { NewsMediaR2Client } from "../infrastructure/media-r2-client";
-
-const UPLOAD_TIMEOUT_SECONDS = 120;
+import type { MediaObjectWriter } from "../infrastructure/media-r2-writer";
 
 export type RelocationOutcome =
   /** The private bucket has the file and the public one no longer does. */
@@ -38,6 +37,8 @@ export type RelocationResult = {
 export type RelocationStorage = {
   publicClient: NewsMediaR2Client;
   privateStorage: PrivateReconcileStorage;
+  /** Writes to the private bucket; its client only reads, lists and removes. */
+  writePrivate: MediaObjectWriter;
 };
 
 type PrivateFile = {
@@ -72,27 +73,6 @@ async function readRecorded(
   return checksum === file.checksum_sha256 ? object.bytes : "different";
 }
 
-async function upload(
-  client: NewsMediaR2Client,
-  file: PrivateFile,
-  bytes: Uint8Array
-): Promise<void> {
-  const url = client.presignUploadUrl({
-    objectKey: file.object_key,
-    mimeType: file.mime_type,
-    ttlSeconds: UPLOAD_TIMEOUT_SECONDS
-  });
-  const response = await fetch(url, {
-    method: "PUT",
-    headers: { "content-type": file.mime_type },
-    body: bytes as BodyInit,
-    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_SECONDS * 1000)
-  });
-  if (!response.ok) {
-    throw new Error(`The private bucket answered HTTP ${response.status}.`);
-  }
-}
-
 async function remove(
   client: NewsMediaR2Client,
   file: PrivateFile
@@ -103,7 +83,7 @@ async function remove(
 
 async function relocateBytes(
   file: PrivateFile,
-  { publicClient, privateStorage }: RelocationStorage,
+  { publicClient, privateStorage, writePrivate }: RelocationStorage,
   commit: boolean
 ): Promise<RelocationOutcome> {
   if (file.status !== "verified") {
@@ -120,7 +100,11 @@ async function relocateBytes(
   }
 
   if (commit) {
-    await upload(privateStorage.client, file, original);
+    await writePrivate({
+      objectKey: file.object_key,
+      mimeType: file.mime_type,
+      bytes: original
+    });
     const copy = await readRecorded(privateStorage.client, file);
     if (!(copy instanceof Uint8Array)) {
       throw new Error("The copy in the private bucket is not the original.");

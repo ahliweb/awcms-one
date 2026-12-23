@@ -58,7 +58,7 @@ The jobs' role `awcms_worker` may not change the bucket of a record (`sql/870`),
 - Uploading a private file also needs the private bucket. Without it the upload is refused.
 - A link now always saves the file instead of opening it, because upstream signs it as an attachment. The button on the expenses screen says so, and it tells a file that is not available apart from an error that may pass.
 - Going back to an earlier release means copying the moved files back to the public bucket.
-- The local changes to upstream's media library are gone. One file is added in its directory, `private-media-relocation.ts`, because only the module that owns a table may write to it.
+- The local changes to upstream's media library are gone. Two files are added in its directory: `private-media-relocation.ts`, because only the module that owns a table may write to it, and `media-r2-writer.ts`, because the storage client of the library reads, lists and removes but does not write.
 
 ## Implementation record: issue #268
 

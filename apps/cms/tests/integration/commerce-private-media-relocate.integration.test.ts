@@ -26,6 +26,7 @@ import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { resolvePrivateDownloadTarget } from "../../src/modules/media-library/application/media-private-download";
 import { relocatePrivateMediaForTenant } from "../../src/modules/media-library/application/private-media-relocation";
 import { createNewsMediaR2Client } from "../../src/modules/media-library/infrastructure/media-r2-client";
+import { createMediaObjectWriter } from "../../src/modules/media-library/infrastructure/media-r2-writer";
 
 const TENANT = "26800000-0268-4000-8000-0000000000a1";
 const OTHER_TENANT = "26800000-0268-4000-8000-0000000000a2";
@@ -144,21 +145,24 @@ suite("relocating private files (Issue #268)", () => {
   }
 
   function relocate({ commit = true, timeoutMs = 5_000 } = {}) {
-    const client = (bucket: string) =>
-      createNewsMediaR2Client({
-        accountId: "test-account",
-        accessKeyId: `${bucket}-key`,
-        secretAccessKey: `${bucket}-secret`,
-        bucket,
-        endpoint: `http://127.0.0.1:${server.port}`,
-        timeoutMs
-      });
+    const access = (bucket: string) => ({
+      accountId: "test-account",
+      accessKeyId: `${bucket}-key`,
+      secretAccessKey: `${bucket}-secret`,
+      bucket,
+      endpoint: `http://127.0.0.1:${server.port}`,
+      timeoutMs
+    });
     return relocatePrivateMediaForTenant(
       getRuntimeSql(),
       TENANT,
       {
-        publicClient: client(PUBLIC),
-        privateStorage: { client: client(PRIVATE), bucket: PRIVATE }
+        publicClient: createNewsMediaR2Client(access(PUBLIC)),
+        privateStorage: {
+          client: createNewsMediaR2Client(access(PRIVATE)),
+          bucket: PRIVATE
+        },
+        writePrivate: createMediaObjectWriter(access(PRIVATE))
       },
       { commit }
     );

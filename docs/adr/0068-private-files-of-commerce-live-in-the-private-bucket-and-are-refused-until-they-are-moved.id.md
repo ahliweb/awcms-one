@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0068-private-files-of-commerce-live-in-the-private-bucket-and-are-refused-until-they-are-moved.md)
 
-<!-- i18n-source-hash: sha256:62019fe9e7ba350b1aca8c2309831517fc79b188428266f368db433c4d26f6f5 -->
+<!-- i18n-source-hash: sha256:ecae3ead62f11a92a2ae05deefbaf055030aef62748eeca5fae2fddf28983714 -->
 
 # ADR-0068 — Berkas privat `commerce` berada di bucket media privat dan ditolak sampai dipindahkan ke sana
 
@@ -60,7 +60,7 @@ Peran job `awcms_worker` tidak boleh mengubah bucket sebuah catatan (`sql/870`),
 - Mengunggah berkas privat juga memerlukan bucket privat. Tanpanya unggahan ditolak.
 - Tautan kini selalu menyimpan berkas, bukan membukanya, karena hulu menandatanganinya sebagai lampiran. Tombol di layar pengeluaran mengatakannya, dan layar itu membedakan berkas yang tidak tersedia dari galat yang mungkin berlalu.
 - Kembali ke rilis lama berarti menyalin berkas yang sudah dipindahkan kembali ke bucket publik.
-- Perubahan lokal pada pustaka media hulu hilang. Satu berkas ditambahkan di direktorinya, `private-media-relocation.ts`, karena hanya modul pemilik sebuah tabel yang boleh menulis ke sana.
+- Perubahan lokal pada pustaka media hulu hilang. Dua berkas ditambahkan di direktorinya: `private-media-relocation.ts`, karena hanya modul pemilik sebuah tabel yang boleh menulis ke sana, dan `media-r2-writer.ts`, karena klien penyimpanan pustaka itu membaca, mendaftar, dan menghapus, tetapi tidak menulis.
 
 ## Catatan implementasi: issue #268
 
