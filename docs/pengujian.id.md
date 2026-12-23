@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:10f47a88211926514121266610063d74577bdea37714f367b81873b345d55436 -->
+<!-- i18n-source-hash: sha256:28449db2325a3bc43fda0bd43682790b59eaa3db36198b85e74e502f82ef1c77 -->
 
 # Pengujian
 
@@ -164,6 +164,8 @@ Berbeda dari increment 1, ini bukan lagi prosedur manual-saja — [issue #25](ht
 ```bash
 cd apps/cms && DATABASE_URL="" bun run check   # every DB-gated suite skips cleanly
 ```
+
+Suite unit memberi setiap tes lima menit, bukan bawaan bun sebesar 5 detik, yang tidak cukup bagi tes yang membaca semua berkas sumber saat server CI sibuk. Batas itu bagian dari skrip `test`, jadi jalankan satu berkas dengan `bun run test <berkas>` supaya batasnya ikut terpakai.
 
 Lalu, terhadap basis data sekali-pakai (root: `bun run db:up`, atau container buang-pakai Anda sendiri):
 

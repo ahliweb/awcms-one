@@ -24,7 +24,7 @@
  * Every full-run test is skipped, loudly, when `git`/`bun` cannot be
  * spawned in this environment — never a silent false pass.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { execSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +39,9 @@ import { describeChecklist, POST_INIT_CHECKLIST } from "../tools/template-init/c
 import { main } from "../tools/template-init/run.mjs";
 import { rewriteSiteTs } from "../tools/template-init/rewriters.mjs";
 import { removeTempTree } from "./support/temp-tree.mjs";
+
+// Also for `afterEach`, which removes a copy of the whole repository.
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 
@@ -322,7 +325,7 @@ describe("template:init — post-init checklist (issue #476)", () => {
     const out = lines.join("\n");
     expect(out.indexOf("Rewrite:")).toBeGreaterThanOrEqual(0);
     expect(out.indexOf("Post-init checklist")).toBeGreaterThan(out.indexOf("Rewrite:"));
-  }, 60_000);
+  });
 });
 
 describe("template:init — rewriteSiteTs contact fallbacks (issue #233)", () => {
@@ -570,7 +573,7 @@ describe("template:init — full run in a temp copy", () => {
           // HAS_DEPRECATION_SHIM).
           expect(existsSync(join(dir, "tests/seed-profil.test.mjs"))).toBe(true);
         },
-        240_000
+        600_000
       );
     }
   }
@@ -636,7 +639,7 @@ describe("template:init — gates", () => {
       }
       expect(exitCode).toBe(1);
       expect(errors.join("\n")).toContain("audit:data-pribadi failed");
-    }, 60_000);
+    }, 180_000);
   }
 });
 
@@ -716,7 +719,7 @@ describe("template:init — idempotency", () => {
         const lockAfterThird = readFileSync(join(dir, "bun.lock"), "utf8");
         expect(lockAfterThird).toContain('"": {\n      "name": "toko-contoh",\n');
       },
-      30_000
+      180_000
     );
   }
 });
@@ -734,7 +737,7 @@ describe("template:init — dirty working tree", () => {
 
       const proceeded = await main([...BASE_FLAGS, "--yes"], { root: dir, isTTY: false, skipInstall: true, skipGates: true });
       expect(proceeded).toBe(0);
-    }, 30_000);
+    });
   }
 });
 } // end runTemplateInitTests

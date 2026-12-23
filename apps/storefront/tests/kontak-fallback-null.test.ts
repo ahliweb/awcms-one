@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 
 /**
@@ -29,7 +30,6 @@ import { startStub } from "./stub-lifecycle";
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
 const SITE_TS_PATH = join(STOREFRONT_ROOT, "src/config/site.ts");
 const FIXTURE_PATH = join(STOREFRONT_ROOT, "tests/fixtures/awcms/site-profile-composed.json");
-const TIMEOUT_MS = 120_000;
 
 function canSpawnBun(): boolean {
   try {
@@ -118,6 +118,6 @@ describe("kontak/footer: no BjekMart-fallback address/phone block when both the 
         writeFileSync(FIXTURE_PATH, originalFixture);
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

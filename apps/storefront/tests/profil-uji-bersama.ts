@@ -49,8 +49,7 @@ export const GROUP_SITEMAP_PATHS = {
 export const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
 export const DIST_CLIENT = join(STOREFRONT_ROOT, "dist", "client");
 
-/** Generous: a two-core CI runner building the hybrid site under `bun test`'s own load. */
-export const BUILD_TIMEOUT_MS = 90_000;
+export { BUILD_TIMEOUT_MS } from "./stub-deadline";
 
 /**
  * Every secret a stub build is given, by variable name. The canary (issue

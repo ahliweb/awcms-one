@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -36,7 +37,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 const SITE_URL = "http://localhost:4321";
 
 function canSpawnBun(): boolean {
@@ -293,6 +293,6 @@ describe("build smoke: OG/Twitter meta (issue #54) against the stub CMS", () => 
         await stub.stop();
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });
