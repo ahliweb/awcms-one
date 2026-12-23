@@ -310,7 +310,7 @@ const COURIER_OPTIONS = [
     </p>
   )}
   {canRead && loadError && (
-    <p class="state-notice fade-in-up" id="settings-error">
+    <p class="state-notice fade-in-up" id="commerce-settings-load-error">
       {t(
         "Store settings could not be loaded right now. Please try again later."
       )}
@@ -343,7 +343,12 @@ const COURIER_OPTIONS = [
           data-errors={stepUpMessages}
           hidden
         />
-        <p id="store-settings-success" class="state-notice" hidden>
+        <p
+          id="store-settings-success"
+          class="state-notice"
+          role="status"
+          hidden
+        >
           {t("Saved.")}
         </p>
 
@@ -573,7 +578,12 @@ const COURIER_OPTIONS = [
         role="alert"
         hidden
       />
-      <p id="commerce-features-success" class="state-notice" hidden />
+      <p
+        id="commerce-features-success"
+        class="state-notice"
+        role="status"
+        hidden
+      />
 
       {/* "Configured" here means the toggle this settings view already
             exposes (`courier.enabled`/`gateway.enabled`) — this screen has

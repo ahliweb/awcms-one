@@ -860,6 +860,12 @@ a.admin-segmented-option {
   cursor: pointer;
 }
 
+/* `admin.css` moves every checkbox in a form down to the first line of its
+   words. This one lies under the painted switch and has to cover all of it. */
+.admin-create-form .admin-feature-toggle-row .admin-toggle input {
+  margin: 0;
+}
+
 /* The painted track lies over the invisible checkbox. Without this, a click on
    the switch itself reaches the track and changes nothing. */
 .admin-feature-toggle-row .admin-toggle-track {

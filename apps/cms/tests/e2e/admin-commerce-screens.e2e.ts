@@ -127,6 +127,25 @@ test.describe("store admin screens", () => {
     });
   }
 
+  test("a feature switch reacts wherever it is painted", async ({ page }) => {
+    await open(page, "/admin/commerce-settings", "light", DESKTOP);
+    const painted = page.locator(".admin-toggle").first();
+    const { width, height } = (await painted.boundingBox())!;
+
+    for (const position of [
+      { x: width / 2, y: 1 },
+      { x: width / 2, y: height - 1 },
+      { x: 1, y: height / 2 },
+      { x: width - 1, y: height / 2 }
+    ]) {
+      const wasOn = await painted.getByRole("checkbox").isChecked();
+      await painted.click({ position });
+      await expect(painted.getByRole("checkbox")).toBeChecked({
+        checked: !wasOn
+      });
+    }
+  });
+
   test("commissions can be filtered on a phone", async ({ page }) => {
     await open(page, "/admin/commerce-affiliates", "light", PHONE);
     const filter = page.getByRole("navigation", {
