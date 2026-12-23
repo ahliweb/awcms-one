@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:2eb6d1d08120802cde634475e016311c7638cca12780046c17e2106b1acc3b0f -->
+<!-- i18n-source-hash: sha256:05858679cd20efe1a954e4bf03f9110378f830440519456abd4829fc33724c5c -->
 
 # `commerce`
 
@@ -410,8 +410,8 @@ MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
 
 - **Tidak ada pengiriman produk digital.** `downloadLink` (Issue #23)
   masih tak pernah dikembalikan oleh endpoint order atau storefront mana
-  pun — order berbayar untuk produk digital tidak menyerahkan asetnya.
-  Dicatat untuk #31, bukan dijatuhkan diam-diam.
+  pun. Issue #267 dan #268 menambahkan satu berkas privat per produk sebagai
+  gantinya: lihat "Akses ke konten yang dibeli" di bawah.
 - **Tidak ada akun pelanggan, login, atau riwayat order lintas-order.**
   Setiap lookup bersifat single-order, lewat `orderCode` + nomor telepon;
   tak ada daftar "order saya" untuk pembeli yang kembali di peningkatan
@@ -1725,6 +1725,14 @@ Empat tabel (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 - **Layar.** Panel dan wizard "Pengembalian barang dan dana" di detail pesanan (`src/components/CommerceReturnsPanel.astro`, `src/lib/ui/commerce-returns-client.ts`); sakelar "Pengembalian barang, dana, dan penukaran" di layar pengaturan.
 - **Laporan penjualan.** `sales-report-deltas.ts` / `sales-report-projection.ts` menetralkan event pesanan `returned` (dan, untuk pembatalan berikutnya, retur sebelumnya) sehingga ketiga proyeksi tetap sama dengan rebuild.
 - **Ditunda.** Pergerakan stok multi-lokasi, refund pajak/asuransi otomatis, permintaan dari pelanggan, job refund terjadwal, membatalkan retur terbuka, laporan retur — lihat [ADR-0033](../../../../../docs/adr/0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md).
+
+## Akses ke konten yang dibeli - TERIMPLEMENTASI (Issue #267 dan #268; kapan terbuka dan tertutup: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md))
+
+Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
+
+- **Siapa yang memutuskan.** Hanya `application/commerce-entitlement-directory.ts`. Baris di `awcms_commerce_entitlements` menyatakan siapa membeli produk apa pada pesanan mana, dan pesanannya menyatakan apakah itu memberi akses sekarang. Tanyakan ke `verifyEntitlement`. Jangan membaca kolom `status` untuk mengambil keputusan: kolom itu hanya menyatakan apakah administrator mencabut barisnya. `apps/cms/tests/commerce-entitlement-domain.test.ts` gagal bila berkas lain membuat kueri ke tabel itu.
+- **Aturannya.** Akses terbuka selama pesanan lunas. Akses tertutup bila pesanan dibatalkan, dihapus, atau uangnya dikembalikan penuh, atau bila administrator mencabut barisnya. Uang muka tidak membuka apa pun. Pengembalian dana sebagian tidak menutup apa pun, begitu pula retur yang tidak mengembalikan uang: di situ administrator yang memutuskan. Yang menentukan adalah buku besar pembayaran, jadi pengembalian dana yang dilakukan di penyedia pembayaran tidak menutup apa pun sampai staf membatalkan pesanannya atau mencatat pembalikannya.
+- **Dari mana barisnya.** Consumer `commerce.order_paid_entitlement_grantor` menambahkannya saat `order.paid`, dan untuk pesanan dengan uang muka saat `order.settled`. `commerce:entitlements:backfill` menambahkan yang belum ada.
 
 ## Laporan operasional POS — TERIMPLEMENTASI (Issue #296, epik #281 — [ADR-0035](../../../../../docs/adr/0035-pos-operational-reports-are-commerce-projections-over-the-existing-ledgers-on-the-reporting-engine.md))
 

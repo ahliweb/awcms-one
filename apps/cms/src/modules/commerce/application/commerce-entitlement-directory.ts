@@ -3,11 +3,13 @@
  *
  * NOT `identity-access`'s entitlement layer (`domain/entitlement.ts`) — see
  * that file's and `sql/936`'s headers for the disambiguation. This module
- * answers "did this customer buy access to this product", grants a row per
- * (order, product) when an order is paid, lets it be checked in real time
- * (no cache — `verifyEntitlement` is a plain `SELECT` on every call), and
- * lets an admin revoke it (the only revocation path today — see `sql/936`'s
- * header on why there is no refund-triggered auto-revoke yet).
+ * answers "did this customer buy access to this product" and grants a row per
+ * (order, product) when an order is paid in full.
+ *
+ * Access is worked out on every read from the row AND its order (ADR-0069):
+ * a cancellation or a full refund closes it without anything being written
+ * here, so no job or event has to run first. The stored status changes only
+ * when an administrator revokes the row, and that is final.
  */
 import {
   encodeKeysetCursor,
@@ -25,12 +27,82 @@ const AUDIT_RESOURCE_TYPE = "commerce_entitlement";
  * own set. A delivery can arrive after the order has moved on: the dispatcher
  * runs once a minute, and a replayed dead letter can be weeks old.
  */
-export const ENTITLING_ORDER_STATUSES: readonly string[] = [
-  "paid",
-  "processing",
-  "shipped",
-  "completed"
-];
+const LIVE_ORDER_SQL = `(
+  o.status IN ('paid', 'processing', 'shipped', 'completed')
+  AND o.deleted_at IS NULL
+)`;
+
+/**
+ * Whether the order `o` gives access to what was bought in it (ADR-0069): the
+ * money held for it reached the total and has not gone back to nothing since.
+ * A deposit opens nothing, a partial refund closes nothing, and after a full
+ * refund only the full price opens it again.
+ *
+ * The cached payment status settles most orders. A release at the deposit first
+ * stamps it `paid`, and the ledger write that caused the release corrects it
+ * before the transaction ends. It reads the same before the last payment as
+ * after a partial refund, and only then the ledger is read, in the order that
+ * `deriveSettledAt` uses.
+ */
+export const ORDER_GIVES_ACCESS_SQL = `(
+  ${LIVE_ORDER_SQL}
+  AND (
+    o.payment_status = 'paid'
+    OR (
+      o.payment_status IN ('dp_paid', 'partially_paid')
+      AND (
+        SELECT max(n) FILTER (WHERE held >= o.total)
+          > COALESCE(max(n) FILTER (WHERE held <= 0), 0)
+        FROM (
+          SELECT
+            row_number() OVER ledger AS n,
+            sum(CASE a.kind WHEN 'payment' THEN a.amount ELSE -a.amount END)
+              OVER ledger AS held
+          FROM awcms_commerce_payment_allocations a
+          WHERE a.tenant_id = o.tenant_id
+            AND a.order_id = o.id
+            AND a.status = 'succeeded'
+          WINDOW ledger AS (ORDER BY a.settled_at, a.entry_seq)
+        ) AS balance
+      )
+    )
+  )
+)`;
+
+/**
+ * The rows with what they give now. `access.status` is NULL while money is
+ * still owed, which the lists leave out: an order has no row before it is paid
+ * in full, except one that an earlier release gave at the deposit.
+ * `access.revoked_at` is when it closed.
+ */
+const ENTITLEMENT_ACCESS_SQL = `awcms_commerce_entitlements e
+  JOIN awcms_commerce_orders o
+    ON o.tenant_id = e.tenant_id AND o.id = e.source_order_id
+  CROSS JOIN LATERAL (
+    SELECT
+      CASE
+        WHEN e.status = 'revoked'
+          OR NOT ${LIVE_ORDER_SQL}
+          OR o.payment_status = 'refunded' THEN 'revoked'
+        WHEN ${ORDER_GIVES_ACCESS_SQL} THEN 'active'
+      END AS status,
+      LEAST(
+        e.revoked_at,
+        o.cancelled_at,
+        o.deleted_at,
+        CASE WHEN o.payment_status = 'refunded' THEN (
+          SELECT max(a.settled_at)
+          FROM awcms_commerce_payment_allocations a
+          WHERE a.tenant_id = o.tenant_id
+            AND a.order_id = o.id
+            AND a.kind = 'reversal'
+        ) END
+      ) AS revoked_at
+  ) AS access`;
+
+const ENTITLEMENT_ACCESS_COLUMNS_SQL = `e.id, e.owner_customer_id, e.product_id,
+  e.source_order_id, access.status, e.granted_at, access.revoked_at,
+  e.created_at, e.updated_at`;
 
 export const ENTITLEMENT_LIST_DEFAULT_LIMIT = 20;
 export const ENTITLEMENT_LIST_MAX_LIMIT = 50;
@@ -62,8 +134,8 @@ function toCommerceEntitlement(row: EntitlementRow): CommerceEntitlement {
 }
 
 /**
- * Grants one entitlement per DISTINCT product on a paid order — called from
- * the `commerce.order_paid_entitlement_grantor` consumer
+ * Grants one entitlement per DISTINCT product on an order that is paid in full
+ * — called from the `commerce.order_paid_entitlement_grantor` consumer
  * (declared in `commerce/module.ts` `domainEventConsumers`, ADR-0134), itself
  * wrapped in `applyConsumerEffectOnce` by the runtime registry (the
  * per-(consumer, event) idempotency marker). This function ADDITIONALLY
@@ -77,9 +149,10 @@ function toCommerceEntitlement(row: EntitlementRow): CommerceEntitlement {
  * which carries only `{ orderId, orderCode, from, to }`
  * (`order-directory.ts`'s `transitionOrderStatus`) — no customer or line
  * item data. Silently does nothing (returns an empty array) if the order is
- * not found, has been canceled, or has had its whole payment returned by the
- * time the delivery runs. An order that fulfillment has already moved past
- * `paid` still grants (Issue #683).
+ * not found or gives no access by the time the delivery runs
+ * ({@link ORDER_GIVES_ACCESS_SQL}): `order.paid` of a deposit order comes at
+ * the deposit, and `order.settled` says that the rest was paid. An order that
+ * fulfillment has already moved past `paid` still grants (Issue #683).
  *
  * Every row actually inserted (i.e. not skipped by the conflict guard) gets
  * its own `entitlement.granted` audit event — one per product, not one per
@@ -93,24 +166,14 @@ export async function grantEntitlementsForPaidOrder(
   correlationId?: string
 ): Promise<CommerceEntitlement[]> {
   const orderRows = (await tx`
-    SELECT id, customer_id, status, payment_status
-    FROM awcms_commerce_orders
-    WHERE tenant_id = ${tenantId} AND id = ${orderId} AND deleted_at IS NULL
-  `) as {
-    id: string;
-    customer_id: string;
-    status: string;
-    payment_status: string;
-  }[];
+    SELECT o.customer_id
+    FROM awcms_commerce_orders o
+    WHERE o.tenant_id = ${tenantId} AND o.id = ${orderId}
+      AND ${tx.unsafe(ORDER_GIVES_ACCESS_SQL)}
+  `) as { customer_id: string }[];
 
   const order = orderRows[0];
-  if (
-    !order ||
-    !ENTITLING_ORDER_STATUSES.includes(order.status) ||
-    order.payment_status === "refunded"
-  ) {
-    return [];
-  }
+  if (!order) return [];
 
   const itemRows = (await tx`
     SELECT DISTINCT product_id
@@ -158,9 +221,10 @@ export async function grantEntitlementsForPaidOrder(
 
 /**
  * The one query this whole module exists to answer, read live on every call
- * (no cache, no memoisation) so a revoke is reflected on the very next
- * check. Returns the active row itself (not just a boolean) so a caller
- * that needs the grant/order provenance does not need a second query.
+ * (no cache, no memoisation) so a revoke, a cancellation or a refund is
+ * reflected on the very next check. Returns the active row itself (not just a
+ * boolean) so a caller that needs the grant/order provenance does not need a
+ * second query.
  */
 export async function verifyEntitlement(
   tx: Bun.SQL,
@@ -168,15 +232,16 @@ export async function verifyEntitlement(
   ownerCustomerId: string,
   productId: string
 ): Promise<CommerceEntitlement | null> {
+  // `e.status` is part of `access.status`; the partial index needs to see it.
   const rows = (await tx`
-    SELECT id, owner_customer_id, product_id, source_order_id, status,
-      granted_at, revoked_at, created_at, updated_at
-    FROM awcms_commerce_entitlements
-    WHERE tenant_id = ${tenantId}
-      AND owner_customer_id = ${ownerCustomerId}
-      AND product_id = ${productId}
-      AND status = 'active'
-    ORDER BY granted_at DESC
+    SELECT ${tx.unsafe(ENTITLEMENT_ACCESS_COLUMNS_SQL)}
+    FROM ${tx.unsafe(ENTITLEMENT_ACCESS_SQL)}
+    WHERE e.tenant_id = ${tenantId}
+      AND e.owner_customer_id = ${ownerCustomerId}
+      AND e.product_id = ${productId}
+      AND e.status = 'active'
+      AND access.status = 'active'
+    ORDER BY e.granted_at DESC
     LIMIT 1
   `) as EntitlementRow[];
 
@@ -210,17 +275,17 @@ export async function listEntitlementsForCustomer(
   const cursorId = cursor?.id ?? null;
 
   const rows = (await tx`
-    SELECT id, owner_customer_id, product_id, source_order_id, status,
-      granted_at, revoked_at, created_at, updated_at,
-      ${tx.unsafe(keysetCursorCreatedAtSql())} AS created_at_cursor
-    FROM awcms_commerce_entitlements
-    WHERE tenant_id = ${tenantId}
-      AND owner_customer_id = ${ownerCustomerId}
+    SELECT ${tx.unsafe(ENTITLEMENT_ACCESS_COLUMNS_SQL)},
+      ${tx.unsafe(keysetCursorCreatedAtSql("e"))} AS created_at_cursor
+    FROM ${tx.unsafe(ENTITLEMENT_ACCESS_SQL)}
+    WHERE e.tenant_id = ${tenantId}
+      AND e.owner_customer_id = ${ownerCustomerId}
+      AND access.status IS NOT NULL
       AND (
         ${cursorCreatedAt}::timestamptz IS NULL
-        OR (created_at, id) < (${cursorCreatedAt}, ${cursorId})
+        OR (e.created_at, e.id) < (${cursorCreatedAt}, ${cursorId})
       )
-    ORDER BY created_at DESC, id DESC
+    ORDER BY e.created_at DESC, e.id DESC
     LIMIT ${boundedLimit}
   `) as (EntitlementRow & { created_at_cursor: string })[];
 
@@ -256,19 +321,19 @@ export async function listEntitlementsForAdmin(
   const cursorId = cursor?.id ?? null;
 
   const rows = (await tx`
-    SELECT id, owner_customer_id, product_id, source_order_id, status,
-      granted_at, revoked_at, created_at, updated_at,
-      ${tx.unsafe(keysetCursorCreatedAtSql())} AS created_at_cursor
-    FROM awcms_commerce_entitlements
-    WHERE tenant_id = ${tenantId}
-      AND (${filter.ownerCustomerId ?? null}::uuid IS NULL OR owner_customer_id = ${filter.ownerCustomerId ?? null})
-      AND (${filter.productId ?? null}::uuid IS NULL OR product_id = ${filter.productId ?? null})
-      AND (${filter.status ?? null}::text IS NULL OR status = ${filter.status ?? null})
+    SELECT ${tx.unsafe(ENTITLEMENT_ACCESS_COLUMNS_SQL)},
+      ${tx.unsafe(keysetCursorCreatedAtSql("e"))} AS created_at_cursor
+    FROM ${tx.unsafe(ENTITLEMENT_ACCESS_SQL)}
+    WHERE e.tenant_id = ${tenantId}
+      AND (${filter.ownerCustomerId ?? null}::uuid IS NULL OR e.owner_customer_id = ${filter.ownerCustomerId ?? null})
+      AND (${filter.productId ?? null}::uuid IS NULL OR e.product_id = ${filter.productId ?? null})
+      AND access.status IS NOT NULL
+      AND (${filter.status ?? null}::text IS NULL OR access.status = ${filter.status ?? null})
       AND (
         ${cursorCreatedAt}::timestamptz IS NULL
-        OR (created_at, id) < (${cursorCreatedAt}, ${cursorId})
+        OR (e.created_at, e.id) < (${cursorCreatedAt}, ${cursorId})
       )
-    ORDER BY created_at DESC, id DESC
+    ORDER BY e.created_at DESC, e.id DESC
     LIMIT ${boundedLimit}
   `) as (EntitlementRow & { created_at_cursor: string })[];
 
@@ -288,11 +353,10 @@ export type RevokeEntitlementResult =
   | { kind: "already_revoked" };
 
 /**
- * The only revocation path in this PR (`sql/936`'s header — no `refunded`
- * order status/event exists yet to hook an automatic revoke to). A status
- * flip, never a `DELETE` — `verifyEntitlement` stops returning the row on
- * its very next call because it filters on `status = 'active'` directly,
- * not because anything was removed.
+ * An administrator's decision, and the only writer of the stored status. It is
+ * final whatever happens to the order's money afterwards, so it also applies
+ * to a row that its order closes already. A status flip, never a `DELETE`:
+ * `verifyEntitlement` stops returning the row on its very next call.
  */
 export async function revokeEntitlementByAdmin(
   tx: Bun.SQL,

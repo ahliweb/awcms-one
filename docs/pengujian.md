@@ -164,6 +164,8 @@ Unlike increment 1, this is no longer a manual-only procedure — [issue #25](ht
 cd apps/cms && DATABASE_URL="" bun run check   # every DB-gated suite skips cleanly
 ```
 
+The unit suite gives each test five minutes instead of bun's default of 5 s, which is not enough for tests that read every source file when the CI server is busy. The limit is part of the `test` script, so run a single file with `bun run test <file>` to get it too.
+
 Then, against a disposable database (root: `bun run db:up`, or your own throwaway container):
 
 ```bash

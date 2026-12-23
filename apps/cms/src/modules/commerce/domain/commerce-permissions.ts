@@ -197,7 +197,7 @@ export const COMMERCE_ORDER_PERMISSIONS = {
 
 /**
  * Issue #267 (IRMbyDUS entitlement module) — an entitlement is granted only
- * as a side effect of an order reaching `paid` (the
+ * as a side effect of an order being paid in full (the
  * `commerce.order_paid_entitlement_grantor` domain-event consumer), never
  * through a direct admin "create an entitlement" route, same "nothing to
  * enforce it" reasoning `COMMERCE_ORDER_PERMISSIONS`/`COMMERCE_AFFILIATE_

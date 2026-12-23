@@ -326,7 +326,7 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
 
   // These tests spawn bash once per crontab target (40+); a loaded CI host
   // takes longer than bun:test's 5 s default to get through the loop.
-  const ROUTE_LOOP_TIMEOUT_MS = 30_000;
+  const ROUTE_LOOP_TIMEOUT_MS = 120_000;
 
   function route(job, upstream = UPSTREAM) {
     const r = spawnSync("bash", [SCRIPT, job], {

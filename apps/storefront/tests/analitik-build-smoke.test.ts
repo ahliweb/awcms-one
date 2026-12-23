@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 
 function canSpawnBun(): boolean {
   try {
@@ -115,7 +115,7 @@ describe("build smoke: the visitor beacon and the optional GA4 switch (issue #56
         await stub.stop();
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 
   test(
@@ -157,6 +157,6 @@ describe("build smoke: the visitor beacon and the optional GA4 switch (issue #56
         await stub.stop();
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

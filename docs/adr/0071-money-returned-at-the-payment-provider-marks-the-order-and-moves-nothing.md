@@ -5,7 +5,7 @@
 - **Status:** Accepted
 - **Date:** 23 December 2026
 - **Decision maker:** ahliweb, the owner. Chosen on 23 December 2026 in the standard choice dialog: "Tandai untuk ditinjau (Disarankan)" (mark for review, recommended). As the option was described, the order appears on the admin screens as needing attention, staff then decide whether to cancel it or to record the refund, and the money records do not change by themselves. The other two options were to book the refund automatically and to leave things as they were.
-- **Related:** issue [#712](https://github.com/ahliweb/awcms-one/issues/712); issue [#113](https://github.com/ahliweb/awcms-one/issues/113) and [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (the webhook, and the rule that a reported refund never changes an order); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.md) (the payment ledger); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md) (returns and refunds); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.md) (the shopper's own data)
+- **Related:** issue [#712](https://github.com/ahliweb/awcms-one/issues/712); issue [#113](https://github.com/ahliweb/awcms-one/issues/113) and [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.md) (the webhook, and the rule that a reported refund never changes an order); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.md) (the payment ledger); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md) (returns and refunds); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.md) (the shopper's own data); [ADR-0069](0069-access-to-a-purchased-download-follows-the-orders-money.md) (access to a purchased download)
 
 ## Context
 
@@ -84,6 +84,7 @@ The option that the owner chose names refunds. A provider also reports chargebac
 - **While a refund ordered here is still in progress, a notice about the same payment counts as this system's own.** If that call then fails, the bank's confirmation or a status check opens the mark.
 - **A second partial refund that names no amount is not seen** when the first one is on record already. The next report that names the total opens the mark.
 - **A payment entered by hand has no provider reference,** so a refund recorded on it does not count as recorded here. The mark then shows less than was booked, and a person has to compare.
+- **A purchased download stays open until staff act.** Access follows the order and its recorded money (ADR-0069), and a mark changes neither.
 - To record the refund, staff record a return and settle its refund as made outside the system, or record a reversal on the payment. Both exist already, and neither calls the provider.
 
 ## Implementation record: issue #712

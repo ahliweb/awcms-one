@@ -7,6 +7,9 @@
  * this file runs against the migrated `DATABASE_URL` database. The tenant comes
  * from the `Origin` header, as in a browser. World 2 runs as the connection's own
  * role, so the isolation shown here is that of the queries, not of RLS.
+ *
+ * What the route answers after the order stops giving access (ADR-0069) is in
+ * `commerce-protected-media-download-route.integration.test.ts`.
  */
 import {
   afterAll,

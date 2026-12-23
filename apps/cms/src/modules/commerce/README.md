@@ -377,9 +377,8 @@ MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
 ### What Issue #29 does not do
 
 - **No digital-product delivery.** `downloadLink` (Issue #23) is still never
-  returned by any order or storefront endpoint — a paid order for a digital
-  product does not hand back the asset. Recorded for #31, not silently
-  dropped.
+  returned by any order or storefront endpoint. Issues #267 and #268 added a
+  private file per product instead: see "Access to purchased content" below.
 - **No customer account, login, or order history across orders.** Every
   lookup is single-order, by `orderCode` + phone; there is no "my orders"
   list for a returning shopper in this increment.
@@ -1620,6 +1619,14 @@ Four tables (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 - **Screens.** The order detail's "Returns and refunds" panel and wizard (`src/components/CommerceReturnsPanel.astro`, `src/lib/ui/commerce-returns-client.ts`); the "Returns, refunds and exchanges" toggle in the settings screen.
 - **Sales reports.** `sales-report-deltas.ts` / `sales-report-projection.ts` net a `returned` order event (and, for a later cancellation, the earlier returns) so the three projections stay equal to a rebuild.
 - **Deferred.** Multi-location stock movements, automatic tax/insurance refund, customer-initiated requests, a scheduled refund job, voiding an open return, a returns report — see [ADR-0033](../../../../../docs/adr/0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md).
+
+## Access to purchased content - IMPLEMENTED (Issues #267 and #268; when it opens and closes: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.md))
+
+A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
+
+- **Who decides.** Only `application/commerce-entitlement-directory.ts`. The row in `awcms_commerce_entitlements` says who bought which product in which order, and the order says whether that gives access now. Ask `verifyEntitlement`. Never read the `status` column for a decision: it only says whether an administrator revoked the row. `apps/cms/tests/commerce-entitlement-domain.test.ts` fails when another file queries the table.
+- **The rule.** Access is open while the order is paid in full. It is closed when the order is canceled, deleted or refunded in full, or when an administrator revoked the row. A deposit opens nothing. A partial refund closes nothing, and neither does a return that gives no money back: there an administrator decides. What counts is the payment ledger, so a refund made at the payment provider closes nothing until staff cancel the order or book the reversal.
+- **Where the rows come from.** The consumer `commerce.order_paid_entitlement_grantor` adds them at `order.paid`, and for a deposit order at `order.settled`. `commerce:entitlements:backfill` adds what is missing.
 
 ## POS operational reports — IMPLEMENTED (Issue #296, epic #281 — [ADR-0035](../../../../../docs/adr/0035-pos-operational-reports-are-commerce-projections-over-the-existing-ledgers-on-the-reporting-engine.md))
 

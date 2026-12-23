@@ -879,12 +879,14 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
       });
       expect(JSON.stringify(settled[0]!.payload)).not.toContain(PHONE);
       expect(settled[0]!.payload.settledAt).toBe(after.settledAt);
-      // ... and it fans out to the loyalty earner as well as `order.paid`.
+      // ... and it fans out to the consumers that wait for the full price.
       const deliveries = (await getAdminSql()`
         SELECT consumer_name FROM awcms_domain_event_deliveries
         WHERE event_id = ${settled[0]!.id}
+        ORDER BY consumer_name
       `) as { consumer_name: string }[];
       expect(deliveries.map((d) => d.consumer_name)).toEqual([
+        "commerce.order_paid_entitlement_grantor",
         "commerce.order_paid_loyalty_earner"
       ]);
     });

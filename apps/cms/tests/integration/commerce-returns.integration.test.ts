@@ -50,6 +50,10 @@ import {
   listReturns,
   listReturnsForOrder
 } from "../../src/modules/commerce/application/return-records";
+import {
+  grantEntitlementsForPaidOrder,
+  verifyEntitlement
+} from "../../src/modules/commerce/application/commerce-entitlement-directory";
 import { IdempotencyPayloadMismatchError } from "../../src/modules/commerce/application/order-directory";
 import { upsertStoredValueProgram } from "../../src/modules/commerce/application/stored-value-directory";
 import {
@@ -1226,6 +1230,38 @@ suite("commerce returns, refunds and exchanges (Issue #287)", () => {
       expect(replay.kind).toBe("replayed");
       expect(replay.body.storeCredit?.code ?? null).toBeNull();
       expect(await countRows("awcms_commerce_returns", TENANT_A)).toBe(1);
+    });
+
+    test("access to a purchased download ends when the whole price becomes store credit (ADR-0069)", async () => {
+      await enableStoreCredit();
+      const order = await standardOrder(TENANT_A);
+      await inTenant(TENANT_A, (tx) =>
+        grantEntitlementsForPaidOrder(tx, TENANT_A, order.id)
+      );
+      const open = async () =>
+        (await inTenant(TENANT_A, (tx) =>
+          verifyEntitlement(tx, TENANT_A, CUSTOMER, KOPI)
+        )) !== null;
+      expect(await open()).toBe(true);
+
+      const everything = order.items.map(({ id, quantity }) => ({
+        item: id,
+        qty: quantity
+      }));
+      await created(
+        await doReturn(
+          TENANT_A,
+          order.id,
+          returnInput(everything, {
+            refund: {
+              ...ORIGINAL,
+              destination: "store_credit",
+              shippingRefund: "5000.00"
+            }
+          })
+        )
+      );
+      expect(await open()).toBe(false);
     });
 
     test("with the stored-value feature or program off, or a walk-in customer, nothing is written", async () => {

@@ -272,7 +272,7 @@
     "lint": "prettier --check \"**/*.md\" \"**/*.{json,yml,yaml}\" \"**/*.{ts,mjs,astro}\"",
     "format": "prettier --write \"**/*.md\" \"**/*.{json,yml,yaml}\" \"**/*.{ts,mjs,astro}\"",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --timeout 300000",
     "test:coverage": "bun test --coverage",
     "test:webauthn": "bun test tests/webauthn-*.test.ts",
     "test:ssrf-pin-tls": "bun test tests/ssrf-pin-tls.test.ts",

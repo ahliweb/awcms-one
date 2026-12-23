@@ -1,13 +1,13 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md)
 
-<!-- i18n-source-hash: sha256:b515577ca62e1fb22e8c182219f84fb70385326cfb631e38a053aaac909bd7f0 -->
+<!-- i18n-source-hash: sha256:400eabe8669cd1afe2377c5e3a8c45c2daf89ead58859f4d16976c7d3dfd3ec9 -->
 
 # ADR-0071 — Uang yang dikembalikan di penyedia pembayaran menandai pesanan untuk ditinjau dan tidak menggerakkan apa pun
 
 - **Status:** Diterima
 - **Tanggal:** 23 Desember 2026
 - **Pengambil keputusan:** ahliweb, pemilik. Dipilih pada 23 Desember 2026 lewat dialog pilihan baku: "Tandai untuk ditinjau (Disarankan)". Menurut uraian opsinya, pesanan muncul sebagai perlu perhatian di layar admin, lalu staf memutuskan membatalkan pesanan atau mencatat pengembaliannya, dan catatan uang tidak berubah sendiri. Dua opsi lain adalah membukukan pengembaliannya otomatis dan membiarkan keadaan seperti semula.
-- **Terkait:** issue [#712](https://github.com/ahliweb/awcms-one/issues/712); issue [#113](https://github.com/ahliweb/awcms-one/issues/113) dan [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md) (webhook-nya, dan aturan bahwa pengembalian dana yang dilaporkan tidak pernah mengubah pesanan); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.id.md) (buku besar pembayaran); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.id.md) (retur dan pengembalian dana); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.id.md) (data milik pembeli sendiri)
+- **Terkait:** issue [#712](https://github.com/ahliweb/awcms-one/issues/712); issue [#113](https://github.com/ahliweb/awcms-one/issues/113) dan [ADR-0017](0017-external-providers-are-commerce-owned-ports-with-env-credentials-and-token-addressed-webhooks.id.md) (webhook-nya, dan aturan bahwa pengembalian dana yang dilaporkan tidak pernah mengubah pesanan); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.id.md) (buku besar pembayaran); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.id.md) (retur dan pengembalian dana); [ADR-0055](0055-commerce-customers-have-a-commerce-owned-subject-rights-flow-keyed-by-customer-id.id.md) (data milik pembeli sendiri); [ADR-0069](0069-access-to-a-purchased-download-follows-the-orders-money.id.md) (akses ke unduhan yang dibeli)
 
 ## Konteks
 
@@ -86,6 +86,7 @@ Opsi yang dipilih pemilik menyebut pengembalian dana. Penyedia juga melaporkan c
 - **Selama pengembalian yang diperintahkan dari sini masih berjalan, pemberitahuan tentang pembayaran yang sama dihitung sebagai milik sistem ini.** Bila panggilan itu kemudian gagal, konfirmasi dari bank atau cek status membuka tandanya.
 - **Pengembalian sebagian kedua yang tidak menyebut jumlah tidak terlihat** bila yang pertama sudah tercatat. Laporan berikutnya yang menyebut totalnya membuka tandanya.
 - **Pembayaran yang dimasukkan dengan tangan tidak punya rujukan penyedia,** sehingga pengembalian yang dicatat padanya tidak dihitung sebagai tercatat di sini. Tandanya lalu menampilkan jumlah yang lebih kecil daripada yang dibukukan, dan seseorang harus membandingkannya.
+- **Unduhan yang dibeli tetap terbuka sampai staf bertindak.** Akses mengikuti pesanan dan uangnya yang tercatat (ADR-0069), dan sebuah tanda tidak mengubah keduanya.
 - Untuk mencatat pengembaliannya, staf mencatat retur dan menyelesaikan pengembalian dananya di luar sistem, atau mencatat pembalikan pada pembayarannya. Keduanya sudah ada, dan keduanya tidak memanggil penyedia.
 
 ## Catatan implementasi: issue #712

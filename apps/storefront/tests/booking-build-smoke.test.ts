@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 const PAGES = ["booking.html", "booking/pesan.html", "akun/reservasi.html"] as const;
 const PAGE_SOURCES = [
   "src/profil/toko/pages/booking/index.astro",
@@ -187,6 +187,6 @@ describe("build smoke: the toko booking pages (issue #386)", () => {
         expect(readFileSync(join(STOREFRONT_ROOT, source), "utf8")).not.toMatch(/prerender\s*=\s*false/);
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

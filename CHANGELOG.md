@@ -2,6 +2,218 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
+## [0.24.0] — 2026-12-23
+
+### local-ci/check-cms runs upstream's second database suite
+
+`apps/cms` has database-gated test files outside `tests/integration/`, directly under `apps/cms/tests/`. Upstream's CI runs them in a step of their own; `local-ci/check-cms` never did, so every one of them skipped there (issue #682). Two failed as soon as they got a database (issue #681).
+
+- The leg runs them after `tests/integration/`, in a process of their own. The file names come from upstream's own list, which a test already holds to the files on disk.
+- The leg fails when that list is empty, or when one of these tests skips although a database is there.
+
+### The go-live check no longer fails on the commerce tables and report views
+
+`bun run security:readiness` failed on every migrated database (issue #685). Fifteen commerce tables take a privilege away from the web application's role on purpose, such as deleting a ledger entry, but the check did not know that and reported them as unreachable. The six views behind the commerce reports were not on its reviewed list.
+
+- The fifteen tables and the grants on the six views are declared. One table lets the web application change a single column; the check now compares that column with its declaration.
+- Migration `1074` makes the six views read-only for the web application. It never wrote through them.
+- A database that already runs v0.23.x needs only the ordinary `bun run db:migrate`.
+- On the six views the check accepts the two application roles only. If you gave another login access to every table, for a reporting tool for example, the check names it: revoke that login's access to the six views.
+- An integration test runs both checks in `local-ci/check-cms`, where they did not run against a database before.
+
+### Form controls on the commerce admin screens have names
+
+48 fields on ten commerce screens had no accessible name, so a screen reader announced "edit text" or "combo box" without saying which field it was (issue #679).
+
+- The product, image, variant and attribute forms bind each label to its field. Clicking a label now focuses the field.
+- A control in a table row names its column and its row, for example "Sort order: Slider A", in the language of the screen. Four names that were English only are translated too.
+
+### The store's feature switches have names and show "on" without relying on color
+
+The feature switches of `/admin/commerce-settings` (issue #678) were checkboxes without a name, so a screen reader could not tell them apart. The knob of an active switch did not move either, so "on" was visible by color only.
+
+- Each switch is named by its visible text, and clicking the text toggles it.
+- Three switch names that were English only are translated: courier rates, returns, and customer push notifications.
+- The knob moves when a switch is on and stays visible in high-contrast modes. All switches have the same width.
+- The buttons of the save bar wrap at 320 px instead of leaving the card.
+- The client asset budget of `apps/cms` rises to 574,900 B (measured 574,749 B) for these style rules.
+
+### The scheduled jobs' database role can no longer read commerce credential hashes
+
+`awcms_worker`, the role the scheduled jobs use, could read five commerce columns that hold a credential hash (issue #681): a shopper's one-time code and session token, the private link of a delivered document, a gift-card or store-credit code, and the token of the payment webhook address. No job reads them, and `bun run security:readiness` failed on every migrated database because of it.
+
+- Migration `1073` limits the role to the columns its jobs need. What the jobs delete, and everything the web application may do, stays the same.
+- A database that already runs v0.23.x needs only the ordinary `bun run db:migrate`.
+- `security:readiness` now knows the commerce credential columns, nine columns that only look like one, and the lookup policy of the payment webhook.
+- An integration test runs those checks in `local-ci/check-cms`, where they did not run against a database before.
+
+### A paid order gives download access again when the jobs use the worker role
+
+On a deployment whose scheduled jobs log in as `awcms_worker`, a customer who paid never received access to a protected download (issue #683). The job that grants access was not allowed to write the row, so every delivery failed and ended as a dead letter.
+
+- Migration `1075` lets that role add an active entitlement. It cannot change or revoke one.
+- Access is also granted when the order has moved on to processing, shipped or completed before the job reaches it. Such an order was skipped without a message before, on every deployment. An order whose whole payment was returned gets no access.
+- **Action needed once:** a new command, `bun run commerce:entitlements:backfill`, repairs orders paid before the upgrade. It counts them first and adds the missing access with `--commit`; `docs/deployment.md` has the steps under "Scheduled jobs".
+- A new test compares what the commerce worker commands and event consumers need with what the worker role may do. It found two more gaps, and each has its own entry: payment reconciliation, and the booking consumers together with customer segments that use booking data (issue #684).
+
+### A malformed consent version sent with a push withdrawal is refused, not a server error
+
+`PUT /api/v1/commerce/storefront/account/push/preferences` checked the shape of `textVersion` only when a purpose was turned on. A request that only turned purposes off could carry any string: an empty one or one longer than 32 characters broke the column's CHECK when the first explicit "off" row was written, so the shopper got a server error, and any other string was stored and written to the audit event as it came.
+
+- A version sent with a withdrawal must now be well formed (1 to 32 characters of letters, digits, `.`, `_` and `-`). A malformed one is `422 VALIDATION_ERROR` on `textVersion`, and nothing is stored.
+- A stale version is still accepted with a withdrawal, and so is none at all: a page built under an older wording must always be able to turn notifications off.
+- The storefront sends no version with a withdrawal, so no shipped page is affected.
+
+### The storefront builds in one UI language, and a customer push consent records its language
+
+`apps/storefront` was Indonesian only, with its text inline in about a hundred files, so a derived application in another market had to rewrite it in place and then conflicted with every template update. The English consent text that ADR-0048 promised for customer notifications also had nowhere to live. Issue #634 and [ADR-0064](docs/adr/0064-the-storefront-ui-language-is-one-locale-per-build-and-a-push-consent-grant-records-its-language.md) add the mechanism and move one surface.
+
+- **`SITE_LOCALE`** (`id`, the default, or `en`) selects the UI language of a build, the way `SITE_PROFILE` selects its profile. Another value fails the build. `apps/storefront/Dockerfile` and `compose.production.yaml` pass it as a build argument, and `template:init` does not write it.
+- **A typed text catalogue** under `apps/storefront/src/i18n/<locale>/`, imported as `@i18n/catalog`. Only the language of the build is in a page or a script.
+- **One translated surface:** the notification settings page `/akun/notifikasi`, its script, the push flows it calls and the fallback text of the push worker. Every other surface is still Indonesian in every build. On the translated page of an `en` build the shared header, footer and accessibility panel carry `lang="id"`, because they are.
+- **A default build is unchanged**: same routes, same text, same language attributes.
+- **Migration `sql/1071`** adds `consent_text_locale` (`id` or `en`, default `id`) to `awcms_commerce_push_preferences`. Each language has its own current consent version: Indonesian stays `draft-2026-10`, English is `draft-2026-12`. A correction to one language does not end the grants made under the other.
+- **The push API grows by three fields, all additive:** `consentTextVersions` on the capability, an optional `textLocale` on the subscribe and preferences requests, and `consentTextLocale` on a preference, in the audit event and in the shopper's data export. A storefront build made before this change keeps working and is treated as Indonesian.
+- **A notification is written in the language of the grant** (ADR-0064 D9), not in the tenant's default locale. Existing grants are recorded as `id`, so a tenant whose default locale is Indonesian sees no change; a tenant with another default locale now sends Indonesian text to the shoppers who agreed to the Indonesian consent text.
+
+Both consent texts are still drafts. Counsel's review, for each language a deployment builds, stays a production gate of the `customerPush` flag in the derived product's own repository. After a rollback to a release older than this one, the older code treats a grant made under the English text as not given and stops sending to it. Grants renewed during that time need one correcting statement before the next roll-forward; it is in [`docs/deployment.md`](docs/deployment.md), under "Rolling back past migration `1071`".
+
+### A browser leg tests its own site, not the one of another run
+
+The three `local-ci/e2e-*` legs used two fixed ports. When a second run started on the same host, its servers could not start, but the harness only asked whether anything answered at the address. The other run's servers did, so the leg tested a site it had not built, and failed when that run ended.
+
+- The runner gives each leg two free ports.
+- The harness waits until its own stub and its own preview server say that they are listening. When one of them exits first, the leg stops before the tests and shows the reason, for example `EADDRINUSE`.
+- `bun run test:e2e` outside the runner still uses ports 4310 and 4321, or `E2E_STUB_PORT` and `E2E_PREVIEW_PORT`.
+
+The runner's part takes effect after the merge, because the CI host reads `tools/ci/` from the default branch.
+
+### Pressing the button again after a lost answer no longer saves twice
+
+The commerce admin screens drew a new `Idempotency-Key` for every click. When the server had saved the work but its answer got lost, the screen said that saving had failed, and the second press saved it again. A request keeps its key now until it has succeeded, so the second press gets the first result.
+
+- **Saved twice before:** a counter sale, a held sale, an expense draft, a quotation, a work order, a gift card and its loads and adjustments, a loyalty adjustment, a cash movement in the drawer, a part payment on an order, a staff reply in the inbox, a receipt sent to the customer, a request to erase a shopper's data.
+- **The counter** has one key per cart. After a lost answer it asks for a second press and then shows the receipt. A cart that was changed in between is refused with an explanation. A new cart is a new sale, and the message warns about that.
+- **A return** was recorded again when its form was closed after a lost answer and opened once more. It no longer is. When the code of its store credit got lost with the answer, the form says so.
+- **More than two minutes after a lost answer** the same words can mean a new action, such as a second cash-in of the same amount. The screen then asks before it sends anything.
+- **A parked cart** was gone when the answer to "Resume held sale" got lost. The second press brings it back.
+- **A gift card** whose code got lost with the answer is named on the screen. Its code cannot be shown again: disable that card and issue a new one.
+- **The front desk** kept its key after a lost answer, but not when the second press was refused, for example by a busy server. A third press could record the same part payment twice.
+- **On a plain-http address** (a shop's own network without a certificate) the browser offers no `crypto.randomUUID`, and these buttons did nothing. They work there now. "Settled outside" on a refund still does not: it opens a panel of the CMS core that has the same defect.
+- **`POST /api/v1/commerce/customers/{id}/subject-erasure`**, repeated under the key of a refused request, answers `409 ERASURE_REFUSED` again. It answered `202`, as if the request were waiting for approval.
+- The client asset budget of `apps/cms` rises to 575,400 B (measured 575,267 B).
+
+The defects are also in v0.23.1. A reload forgets the key: look at the list before you enter the same work again.
+
+### Bookings, booking campaigns and booking loyalty programs work when the jobs use the worker role
+
+On a deployment whose scheduled jobs log in as `awcms_worker`, every booking consumer failed, because that role may not read a reservation (issue #684). A paid booking stayed unconfirmed until its hold ended, and a campaign or a loyalty program restricted to a booking segment reached nobody.
+
+- Migration `1077` adds one read function with an owner role of its own. It returns the schedule, the state and the order reference of a reservation, and on request its number of nights. It never returns the customer reference or the note, and it leaves out reservations that belong to no order. The worker still cannot read the reservations themselves.
+- The worker may now write exactly the columns that the consumers write, on three commerce tables.
+- `domain-events:dispatch` no longer needs the application login for bookings.
+- A no-show that the job records late, for example after a replay, is judged by the moment it was marked. Before, the hours were counted from the moment of the recording, which could change the amount that is kept.
+- **Before the upgrade:** cancel a campaign that is stuck in `sending` and out of date, because it goes out on the first run afterwards. Run the migration before the new `cms` image serves.
+- `docs/deployment.md` says how to repeat what failed earlier.
+
+### A repeated staff request no longer saves twice
+
+Staff routes that take an `Idempotency-Key` recognized a repeat only when the first request had finished. When the two overlapped, both were saved.
+
+- **Saved twice before:** a counter sale (with its stock), a held sale, an expense draft, a quotation, a work order, a draft cancellation policy, and the e-mail that sends a document to the customer. The second request now waits for the first and gets its answer.
+- **A cash movement in the drawer** was saved once, but the second request ended with a `500`. It gets the first answer now.
+- **A counter sale refused with `409 IDEMPOTENCY_CONFLICT`** could leave an unpaid order and reduced stock behind. A refused sale leaves nothing behind now.
+- **A checkout sent twice at once** (the key belongs to the cart, so two open tabs share it) could get an answer that the storefront cannot read, although the order existed. It gets the order now.
+- **A quotation without `validUntil`** can be repeated under its key. The repeat was refused as a different request, because the default date moved with the clock.
+
+On the staff routes this could happen to an API client that sends a request again when no answer comes in time, and behind a proxy that repeats requests. The admin screens drew a new key for every click, so two clicks were never such a pair. The defect is also in v0.23.1. Two records saved this way look like ordinary ones: same person, same content, seconds apart. Check such pairs by hand.
+
+### Payments whose notification was lost are recorded again when the jobs use the worker role
+
+On a deployment whose scheduled jobs log in as `awcms_worker`, `commerce:payments:reconcile` failed on every run (issue #683). A customer who paid, and whose payment notification never arrived, kept an unpaid order until somebody checked it in the admin.
+
+- The job now logs in as the web application's role, like the route that receives the notifications ([ADR-0067](docs/adr/0067-the-payment-reconciliation-job-runs-as-the-web-role.md)). The worker role gets no new right: it may delete old payments, so it must not record them.
+- `ops/run-job-compose.sh` and `run-job.sh` choose the login. Install the `run-job.sh` of this release; a timer of your own has to give the job the web application's `DATABASE_URL`.
+- The first runs also find old payments, up to about 90 days back. An order that has closed in the meantime stays closed and needs a person, and so does an order that somebody settled by hand: `docs/deployment.md` says how to find them.
+- If the payment provider is down, an expired session that the job could not ask about now waits for the next run. Until now it was closed without a question. For a session that was asked about and got no answer, the log names the order.
+
+### A customer session no longer keeps a client address that can be recovered
+
+When a customer signs in, the session keeps a fingerprint of the client address. It was a plain hash. There are about four billion IPv4 addresses, so whoever could read the table or a backup could find the address behind it by trying them all.
+
+- The fingerprint is now keyed with `AUTH_IP_HASH_SECRET`, as it is for staff sessions. Without that secret nothing is stored.
+- A plain hash from an earlier release is removed when the session is used again. A session that is not used expires within 30 days.
+
+### Require domutils 4.1.0 or later
+
+Issue #696. Six advisories for `domutils@3.2.2`, two of them high, were published on 22 December 2026, and `bun audit --audit-level=low` has failed on `main` and on every pull request since. The package is reached through `apps/cms > astro > svgo > css-select`, whose declared range does not admit the fix. A root `overrides` entry `"domutils": ">=4.1.0"` moves the workspace to 4.1.2.
+
+- `svgo` passes its own adapter to `css-select`, so `domutils` is loaded but not called. `svgo` 4.1.0 writes the same bytes with the old and the new version for the 14 SVG files of this repository and for two files with style selectors.
+- `apps/cms` has the same entry in its own `package.json` and `bun.lock`, from which its production images install. It is the fix that upstream merged as ahliweb/awcms#2243 (`dbe53752a`), taken before the next sync by the owner's decision of 23 December 2026, because the security check reads both lockfiles. The sync brings the same entry, so no lasting difference remains.
+
+### A purchased download opens when the order is paid in full, and closes with a cancellation or a full refund
+
+The private file of a product opened as soon as an order's deposit was paid, and it stayed open after the order was canceled or all of its money was returned. Only an administrator could close it, one entitlement at a time ([ADR-0069](docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.md)).
+
+- Access opens when the whole order is paid.
+- It closes as soon as the order is canceled or its whole payment is recorded as returned. After a full refund, only the full price opens it again. A refund made at the payment provider closes nothing until staff cancel the order or book the reversal.
+- After a partial refund, or a return that gives no money back, the administrator decides as before, with `POST /api/v1/commerce/entitlements/{id}/revoke`.
+- The lists of entitlements say the same: `status` is `revoked` for a canceled or fully refunded order, and `revokedAt` is when access ended.
+- This also holds for existing orders from the upgrade on, without a migration. Customers who have paid only the deposit lose access until the rest is paid. Update `cms` before the jobs, or both together. `docs/deployment.md` says how to find these orders, and what to run if the jobs came first.
+
+### Loyalty: the order being paid counts toward its own segment
+
+A loyalty program can be restricted to a customer segment. The rule counts the orders paid up to the moment an order is paid, but it left out that order itself, because its paid time lost the microseconds on the way ([#708](https://github.com/ahliweb/awcms-one/issues/708)).
+
+- **"At least two paid orders" or "at least 1,000,000 spent"** is now met by the order that reaches it. Until now the next order was the first that earned.
+- **A reward for the first order** needs the rule "number of paid orders equals 1". "Equals 0" matched the first order until now; it no longer matches any order that earns. If you use it, activate a new program version with the corrected rule after the update.
+- **Points missed in the past are not added.** An administrator can add them with a manual adjustment.
+- **Nothing changes** for a program without a segment, or while _Loyalty eligibility by segment_ is off, which is the default.
+
+### A shopper who tried too often reads how long to wait
+
+The storefront API counts most requests and checks their form before it looks up the shop. The answers it gave at that point (`429`, a malformed request, a body that is too large, a phone number that cannot exist) left out the `Access-Control-Allow-Origin` header. The browser withheld them, and a shopper who only had to wait read that the store could not be reached.
+
+- **The page that called can read these answers now.** They hold no shop data, credentials are never allowed, and no query is added. A `POST` that a browser sends without a preflight stays unreadable, so that another site cannot use it to count a visitor's attempts; the storefront sends none. After the lookup nothing changes: only an origin that belongs to a shop of the deployment can read the answer. The decision and its limits are in [ADR-0007](docs/adr/0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.md), amendment for #695.
+- **The storefront says how long to wait** wherever it shows the answer, in Indonesian. From a minute and a half on the wait is in minutes, because the limits on orders and reservations last an hour. Status codes and bodies are unchanged.
+- **"Not found" now means not found.** The order a guest looks up, an order of the account and a conversation said so after every failure, and the reservation form called the dates impossible. A busy store, a store out of reach and a failing store each get their own sentence.
+- **A failed connection is reported in Indonesian.** The cart and the account pages showed "Could not reach the store (Failed to fetch)".
+
+### A screen reader is told that a form was refused
+
+When the shop refused a form, a red banner appeared above it. Thirteen of these banners had no `role="alert"`, so a screen reader said nothing and the shopper could not know why nothing happened.
+
+- **Forms:** sign-in, registration, checkout, address book, reviews, messages, the affiliate program, the account page and the order page of an account.
+- **Lookups:** an order that was not found, a conversation that was not found, and a cart whose prices could not be loaded.
+
+A test reads every page now and fails on an error banner without the role. It was not tried with a real screen reader.
+
+### The storefront says why an order request was refused
+
+When the store refused a cancellation, a payment report or an order after the request had started, the answer left out the `Access-Control-Allow-Origin` header. The browser withheld it, and the shopper read that the store could not be reached, or nothing at all.
+
+- **Readable now:** `ORDER_NOT_CANCELLABLE`, `BOOKING_ORDER_USE_ADAPTER`, `ORDER_NOT_PAYABLE`, `INVENTORY_UNAVAILABLE`, and `IDEMPOTENCY_CONFLICT` on `POST /api/v1/commerce/storefront/orders`. Status codes and bodies are unchanged.
+- **The order page** shows a message when a cancellation fails. It used to show none.
+- **Checkout** says that a cart has already been ordered when the shopper changes the details after a lost answer and sends it again.
+
+### The test payment provider is refused in production
+
+`COMMERCE_PAYMENT_GATEWAY=log` is a test provider: it contacts nobody and reports every payment as paid after one minute. The guide says that it is refused in production, but the check read `NODE_ENV`, which the production images do not set. They set `APP_ENV=production`, and the check now reads that.
+
+- A production deployment that still has `log` set loses the online payment option when it starts this release. Set `midtrans`, or leave the setting empty. `commerce:deploy:preflight` already reported `log` as a failure.
+- If a production deployment ever ran with `log`, look at the orders whose payment session has the provider `log`. No money was received for them through this provider.
+- For the same reason, `COMMERCE_WHATSAPP_PROVIDER=log` no longer counts as a working WhatsApp channel in production, and the storefront stops offering sign-in by WhatsApp there at its next build.
+
+### The WhatsApp legacy path stays for now: removal planned for v0.25.0, no later than v0.26.0 (ADR-0070)
+
+[ADR-0061](docs/adr/0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) promised that commerce's own WhatsApp outbox, the legacy path beside the upstream queue, would be removed no later than v0.24.0. This release still carries it. [ADR-0070](docs/adr/0070-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-26-0.md) (owner decision, 23 December 2026) sets the new dates: the removal is planned for v0.25.0 and lands no later than v0.26.0.
+
+- **Nothing changes for a shop.** `legacy` stays the default until the removal release, also for a new shop.
+- **Why it waits:** the removal is built ([#704](https://github.com/ahliweb/awcms-one/pull/704)), but it may only be merged when the known derived products have stated that their shops no longer use the path, or never did. None has yet.
+- **What a derived product does now:** switch each shop to the upstream queue (runbook in `docs/deployment.md`), and keep the output of `bun run commerce:whatsapp:cutover --tenant <tenant-uuid> --status`. The removal release deletes that command.
+- **In the removal release** the two legacy tables are dropped, by a migration that refuses to run while one of them holds a row. The old API paths keep working as aliases for one more minor release.
+- **A shop that sends through Meta** stays on the last release that carries the path until [#675](https://github.com/ahliweb/awcms-one/issues/675) is done.
+
 ## [0.23.1] — 2026-12-22
 
 ### Hold the local-ci documentation to the leg table
