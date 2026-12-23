@@ -10895,7 +10895,10 @@ msgstr ""
 msgid "Money returned at the payment provider"
 msgstr ""
 
-msgid "Nothing was changed in this shop. Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+msgid "A report changes neither the order nor its recorded payments."
+msgstr ""
+
+msgid "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
 msgstr ""
 
 msgid "Needs review"
@@ -10931,7 +10934,7 @@ msgstr ""
 msgid "Mark as reviewed"
 msgstr ""
 
-msgid "Mark this report as reviewed"
+msgid "Mark as reviewed: {report}"
 msgstr ""
 
 msgid "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."

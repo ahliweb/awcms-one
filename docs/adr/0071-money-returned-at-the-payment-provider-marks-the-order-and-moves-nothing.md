@@ -32,17 +32,19 @@ A report without an amount opens a mark once. When a later report names the amou
 
 A part that is larger than the payment contradicts itself, so its amount counts as unknown. The status code of a notice is no condition for a mark: the sample refund notices of Midtrans carry `200`, but its documentation states no rule, and a missing mark costs more than one too many.
 
+Notices alone keep at most 20 marks open on one payment, refunds and chargebacks counted apart. The provider signs neither the kind nor the returned amount, so whoever knows the notification address and holds one genuine notice could otherwise open a mark for every amount, and a person has to close each of them. The answer to a status check is not held back.
+
 ### D3 — A notice about returned money has an event key of its own
 
 Its key also holds the kind, the total and whether the bank has confirmed. Every other notice keeps the key it always had, so a notice that is repeated across the upgrade is still recognized.
 
-Such a notice never closes a payment that is still open here. It opens the mark and leaves the payment to its own notice or to a status check.
+Such a notice changes no payment session that is not recorded as paid here. It opens the mark, and the scheduled job goes on asking the provider about a payment that is still open.
 
 ### D4 — A person closes the mark and says why
 
 Closing takes a reason of 1 to 500 characters and the permission `commerce.orders.update`, which also covers canceling an order. It happens once: a closed mark cannot be changed, reopened or closed again, and the database refuses it as well.
 
-Closing says that somebody has looked. It does not cancel, refund or book anything, and it does not ask whether a refund was recorded, because there are good reasons not to record one. The screen shows the amount the provider reported next to the amount recorded here.
+Closing says that somebody has looked. It does not cancel, refund or book anything, and it does not ask whether a refund was recorded, because there are good reasons not to record one. The screen shows the amount the provider reported next to the amount recorded here. For a chargeback it shows only the first, because no refund covers it (D7).
 
 ### D5 — Staff see it where they already work
 
@@ -70,7 +72,7 @@ The option that the owner chose names refunds. A provider also reports chargebac
 - **Security:** Midtrans signs the order, the status code and the amount of the original payment, but neither the transaction status nor the refunded amount. A report whose refund fields are not covered by the signature may ask a person to look. It should not book money.
 - **Performance and scalability:** a refund notice costs a few short reads and writes on one order, under the order lock that the payment path takes anyway. Every other notice costs nothing more. The order list counts the open marks of the orders it shows.
 - **Maintenance and the long term:** the rule is one pure function that both the webhook and the status check use. The mark could also have been a flag on the order, but a flag knows no amount, no second refund and nobody who closed it. The payment events could not carry it: they hold one row per delivery, cannot be changed, and their content is never read.
-- **Compatibility:** one new table, one new route, one new field on the order and one on the order list. Nothing existing changes its meaning.
+- **Compatibility:** one new table, one new route, one new field on the order and one on the order list. One existing reading changes: a reported chargeback sets the payment session to `refunded`. Before, it was read as an open payment.
 - **Operations:** no new setting and no new job.
 - **Accessibility and UI/UX:** the mark says in words what happened, in the list as well as on the order, and never by color alone. **SEO:** not affected.
 
@@ -78,11 +80,11 @@ The option that the owner chose names refunds. A provider also reports chargebac
 
 - **Refund notices that were dropped before the upgrade do not come back by themselves.** "Check status" on the order asks the provider about its newest payment and opens the mark. Compare the provider's refund report with the orders once after the upgrade. An order that was paid in parts also has an older payment, and that one has to be looked up at the provider.
 - **Nothing asks for refunds on a schedule.** `commerce:payments:reconcile` asks about open payment sessions only. If a refund notice never arrives, "Check status" is the way to find the refund.
-- **A mark that came with a notice is a claim until the provider confirms it.** If the provider knows nothing of the refund, somebody else knows the notification address, and the address has to be replaced. The steps are in [`docs/cms.md`](../cms.md).
+- **A mark that came with a notice is a claim until the provider confirms it.** If the provider knows nothing of the refund, somebody else knows the notification address, and the address has to be replaced. The steps are in [`docs/cms.md`](../cms.md). Such a notice also sets the payment session of a paid order to `refunded`, and nothing sets it back. Staff see that status, and nothing else depends on it.
 - **If the notice of the payment itself was lost, the mark stands on an unpaid order.** Staff record the payment first, or cancel the order.
 - **A reversal booked here for money that went another way hides an equal refund at the provider,** because the two cannot be told apart. In the same way, a report without an amount counts as known once a refund along that payment is on record here.
 - **While a refund ordered here is still in progress, a notice about the same payment counts as this system's own.** If that call then fails, the bank's confirmation or a status check opens the mark.
-- **A second partial refund that names no amount is not seen** when the first one is on record already. The next report that names the total opens the mark.
+- **A second partial refund that names no amount is not seen** when the first one is on record already. The next report that names the total opens the mark. The same holds for partial chargebacks, and Midtrans does not document which fields those carry.
 - **A payment entered by hand has no provider reference,** so a refund recorded on it does not count as recorded here. The mark then shows less than was booked, and a person has to compare.
 - To record the refund, staff record a return and settle its refund as made outside the system, or record a reversal on the payment. Both exist already, and neither calls the provider.
 
@@ -94,3 +96,4 @@ The option that the owner chose names refunds. A provider also reports chargebac
 - `REQ-712-03`: a report changes no order, payment, point or commission (`TST-712-03`: `commerce-money-back-notices.integration.test.ts`).
 - `REQ-712-04`: a mark is closed once, with a reason, by staff of the same tenant who may change orders (`TST-712-04`: `commerce-money-back-routes.integration.test.ts`).
 - `REQ-712-05`: an open mark is never deleted, and a closed one never changes (`TST-712-05`: `commerce-money-back-notices.integration.test.ts`).
+- `REQ-712-06`: staff find the mark on the dashboard, in the order list and on the order, and close it by keyboard, in English and Indonesian, on a phone as well (`TST-712-06`: `admin-commerce-money-back.e2e.ts`).

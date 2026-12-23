@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:848ce6dd92c3512ee08e4978a16ec61bed7fa5e105032c079b702e8e0b464130 -->
+<!-- i18n-source-hash: sha256:850225c2f37529bcdb83690f8590172dcb80fcf67f573a96bbf8291f05c81c10 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -304,8 +304,8 @@ Bila sebuah pembayaran dikembalikan di dasbor penyedia sendiri, penyedia memberi
 
 - **Apa yang membuka tanda.** Laporan bahwa uang yang kembali lebih banyak daripada yang dikembalikan sistem ini sendiri lewat pembayaran itu. Pengembalian dana yang diperintahkan dari sini tidak membuka tanda, dan pengembalian yang sama yang dilaporkan lagi tidak membuka tanda kedua. Pengembalian sebagian yang lain membuka tanda yang lain.
 - **Apa yang dilakukan dengannya.**
-  1. Pastikan pengembaliannya benar terjadi. "Dilaporkan lewat" menyebut asalnya. Hasil cek status adalah jawaban penyedia sendiri. Pemberitahuan adalah klaim: cari pembayarannya di dasbor penyedia lewat rujukannya. Bila penyedia tidak mengenal pengembalian itu, ada orang lain yang tahu alamat pemberitahuannya: buat endpoint webhook baru, isikan alamatnya di penyedia, dan cabut yang lama (langkah 1 sampai 3 dan 5 dari runbook di atas).
-  2. Bandingkan jumlah yang dilaporkan penyedia dengan jumlah yang tercatat di sini. Keduanya ada pada tanda itu.
+  1. Pastikan pengembaliannya benar terjadi. "Dilaporkan lewat" menyebut asalnya. Hasil cek status adalah jawaban penyedia sendiri. Pemberitahuan adalah klaim: cari pembayarannya di dasbor penyedia lewat rujukannya. Bila penyedia tidak mengenal pengembalian itu, ada orang lain yang tahu alamat pemberitahuannya: buat endpoint webhook baru, isikan alamatnya di penyedia, dan cabut yang lama (langkah 1 sampai 3 dan 5 dari runbook di atas). "Lihat status gateway" tetap menampilkan status dikembalikan sesudah pemberitahuan palsu, dan tidak ada yang bergantung padanya.
+  2. Bandingkan jumlah yang dilaporkan penyedia dengan jumlah yang tercatat di sini. Keduanya ada pada tanda itu. Chargeback hanya menampilkan yang pertama, karena tidak ada pengembalian dana yang menutupnya.
   3. Bila pesanannya di sini masih belum lunas, pemberitahuan pembayarannya sendiri hilang. Catat pembayarannya lebih dulu, atau batalkan pesanannya.
   4. Batalkan pesanan bila tidak lagi harus dipenuhi.
   5. Bila pengembalian itu termasuk pembukuan, catatlah: sebagai retur yang pengembalian dananya diselesaikan di luar sistem, atau sebagai pembalikan pada pembayarannya. Keduanya tidak memanggil penyedia, jadi pembeli tidak dibayar dua kali.
@@ -314,9 +314,11 @@ Bila sebuah pembayaran dikembalikan di dasbor penyedia sendiri, penyedia memberi
 - **Apa yang tidak dilihatnya.**
   - Pemberitahuan yang tidak pernah tiba. "Cek status" pada pesanan (di daftar pesanan, di bawah "Lihat status gateway") bertanya kepada penyedia tentang pembayaran terbaru pesanan itu, lalu membuka tandanya. Untuk pesanan yang dibayar bertahap, cari pembayaran yang lebih lama di dasbor penyedia. Tidak ada job yang menanyakan pesanan lunas secara terjadwal.
   - Pengembalian yang tidak lebih besar daripada yang sudah dibalik di sini lewat pembayaran yang sama, juga bila pembalikan itu untuk uang yang dikirim lewat jalan lain.
+  - Laporan tanpa jumlah, bila pengembalian lewat pembayaran yang sama sudah tercatat di sini atau pembayaran itu sudah punya tanda.
+  - Pemberitahuan berikutnya selama 20 tanda sejenis masih terbuka pada satu pembayaran. Tanda sebanyak itu menunjuk pada pemberitahuan palsu: ganti alamatnya seperti pada langkah 1.
 - **Satu kali, sesudah naik ke versi yang membawa tanda ini.** Versi sebelumnya membuang pemberitahuan ini: Midtrans mengirimnya dengan kode status yang sama dengan pemberitahuan pembayaran, sehingga dianggap ulangannya. Bandingkan laporan pengembalian dana di dasbor penyedia dengan pesanannya, lalu tekan "Cek status" pada setiap pesanan yang disebut di sana.
 - **API.** `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review` menutup tanda (`commerce.orders.update`), `GET /api/v1/commerce/orders?moneyBack=open` menampilkan pesanan yang punya tanda terbuka, dan detail pesanan membawa `moneyBackNotices`.
-- **Uji.** `apps/cms/tests/commerce-money-back-webhook-key.test.ts` (kunci peristiwa), `commerce-money-back-notice.test.ts` (kapan sebuah laporan adalah kabar baru), dan terhadap Postgres nyata `apps/cms/tests/integration/commerce-money-back-notices.integration.test.ts` (ulangan, pemberitahuan yang terlambat dan yang serentak, pengembalian yang dibukukan di sini, cek status, tidak ada hal lain yang bergerak, penjaga tabelnya) dan `commerce-money-back-routes.integration.test.ts` (dari pemberitahuan bertanda tangan sampai tanda ditutup, izin, tenant lain).
+- **Uji.** `apps/cms/tests/commerce-money-back-webhook-key.test.ts` (kunci peristiwa), `commerce-money-back-notice.test.ts` (kapan sebuah laporan adalah kabar baru), dan terhadap Postgres nyata `apps/cms/tests/integration/commerce-money-back-notices.integration.test.ts` (ulangan, pemberitahuan yang terlambat dan yang serentak, pengembalian yang dibukukan di sini, cek status, tidak ada hal lain yang bergerak, penjaga tabelnya) dan `commerce-money-back-routes.integration.test.ts` (dari pemberitahuan bertanda tangan sampai tanda ditutup, izin, tenant lain). Di peramban nyata `apps/cms/tests/e2e/admin-commerce-money-back.e2e.ts` (dasbor, daftar, pesanan, dan penutupan, dengan papan ketik, dalam dua bahasa, pada 360 px).
 
 ### Job reconcile (issue #113)
 

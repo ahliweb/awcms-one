@@ -114,7 +114,10 @@ import type {
   PaymentAllocationStatus,
   PaymentTenderType
 } from "../../modules/commerce/domain/payment-allocation";
-import type { MoneyBackKind } from "../../modules/commerce/domain/money-back-notice";
+import type {
+  MoneyBackKind,
+  MoneyBackReportedVia
+} from "../../modules/commerce/domain/money-back-notice";
 import type { ProductStatus } from "../../modules/commerce/domain/product-status";
 import type { ProductType } from "../../modules/commerce/domain/product-type";
 import type { AttributeAppliesTo } from "../../modules/commerce/domain/attribute-definition";
@@ -149,7 +152,6 @@ import type {
 } from "../../modules/commerce/domain/stored-value";
 import type { PopupFrequency } from "../../modules/commerce/domain/popup-validation";
 import type { PaymentGatewayStatus } from "../../modules/commerce/domain/payment-gateway-provider";
-import type { MoneyBackReportedVia } from "../../modules/commerce/application/money-back-notices";
 import type { ReviewStatus } from "../../modules/commerce/application/review-directory";
 import type { WhatsappMessageStatus } from "../../modules/commerce/application/whatsapp-message-directory";
 import type {
@@ -482,7 +484,7 @@ export function createCommerceLabels(t: Translator["t"]) {
     partial_chargeback: t("Partial chargeback")
   } satisfies Record<MoneyBackKind, string>;
 
-  /** Issue #712 - a notice is a claim, the answer to a status check is not (`application/money-back-notices.ts`). */
+  /** Issue #712 - a notice is a claim, the answer to a status check is not (`domain/money-back-notice.ts`). */
   const moneyBackReportedVia = {
     webhook: t("Notice from the provider"),
     status_check: t("Status check")

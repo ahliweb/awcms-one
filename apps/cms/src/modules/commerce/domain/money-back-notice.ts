@@ -27,6 +27,17 @@ export const MONEY_BACK_KINDS = [
 
 export type MoneyBackKind = (typeof MONEY_BACK_KINDS)[number];
 
+/** `awcms_commerce_money_back_notices.reported_via` (`sql/1078`): a notice is a claim, the answer to a status check is not. */
+export type MoneyBackReportedVia = "webhook" | "status_check";
+
+/**
+ * How many marks of one sort notices may keep open on one payment. The
+ * provider's signature does not cover the returned amount, so whoever holds the
+ * notification address and one genuine notice could open a mark per amount. No
+ * real payment is returned in this many parts before somebody looks.
+ */
+export const MONEY_BACK_OPEN_LIMIT = 20;
+
 export type MoneyBackReport = {
   kind: MoneyBackKind;
   /** Everything that went back so far, as a decimal string. `null` when the provider named no amount; never zero. */
@@ -47,9 +58,13 @@ export type MoneyBackDecision =
   | { action: "open" }
   /** The amount was missing when the mark was opened, and this report names it. */
   | { action: "complete"; noticeId: string }
-  | { action: "none"; reason: "recorded_here" | "already_reported" };
+  | {
+      action: "none";
+      reason: "recorded_here" | "already_reported" | "enough_open";
+    };
 
-function isChargeback(kind: MoneyBackKind): boolean {
+/** The bank takes this money on top of any refund, so no refund recorded here covers it. */
+export function isChargeback(kind: MoneyBackKind): boolean {
   return kind === "chargeback" || kind === "partial_chargeback";
 }
 
@@ -57,13 +72,13 @@ function isChargeback(kind: MoneyBackKind): boolean {
  * `recordedHere` is what this system gave back along the same payment
  * (`application/money-back-notices.ts`), as a decimal string.
  *
- * A chargeback is never "recorded here": the bank takes that money on top of
- * any refund the shop made.
+ * A chargeback is never "recorded here", see {@link isChargeback}.
  */
 export function decideMoneyBackNotice(
   report: MoneyBackReport,
   recordedHere: string,
-  known: readonly KnownMoneyBackNotice[]
+  known: readonly KnownMoneyBackNotice[],
+  via: MoneyBackReportedVia
 ): MoneyBackDecision {
   const total =
     report.reportedTotal === null ? null : toCents(report.reportedTotal);
@@ -101,8 +116,11 @@ export function decideMoneyBackNotice(
       notice.reportedTotal === null &&
       !notice.reviewed
   );
-  return withoutAmount
-    ? { action: "complete", noticeId: withoutAmount.id }
+  if (withoutAmount) return { action: "complete", noticeId: withoutAmount.id };
+
+  const open = sameSort.filter((notice) => !notice.reviewed).length;
+  return via === "webhook" && open >= MONEY_BACK_OPEN_LIMIT
+    ? { action: "none", reason: "enough_open" }
     : { action: "open" };
 }
 

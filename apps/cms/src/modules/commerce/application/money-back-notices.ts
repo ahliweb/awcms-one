@@ -9,15 +9,14 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   decideMoneyBackNotice,
   type MoneyBackKind,
-  type MoneyBackReport
+  type MoneyBackReport,
+  type MoneyBackReportedVia
 } from "../domain/money-back-notice";
 import { normalizeMoney } from "../domain/price-calculation";
 import {
   gatewaySourceKey,
   lockOrderForSettlement
 } from "./payment-allocation-directory";
-
-export type MoneyBackReportedVia = "webhook" | "status_check";
 
 export type RecordMoneyBackInput = {
   orderId: string;
@@ -112,7 +111,8 @@ export async function recordMoneyBackNotice(
       kind: notice.kind,
       reportedTotal: normalizeMoney(notice.reported_total),
       reviewed: notice.reviewed
-    }))
+    })),
+    input.via
   );
   if (decision.action === "none") return;
 
