@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thresholds";
@@ -77,7 +78,7 @@ function refusalOf(error: unknown): Response | null {
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:orders:create:ip:${clientIp}`,
+    `commerce:orders:create:ip:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: RATE_LIMIT_MAX_PER_IP,
       windowMs: RATE_LIMIT_WINDOW_SEC * 1000

@@ -7,6 +7,7 @@ import {
 } from "../../../../../../../modules/commerce/domain/otp-rate-limit-key";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
@@ -64,7 +65,7 @@ const PREFLIGHT_ALLOWED_HEADERS = commerceIdempotentPreflightHeaders([
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:account:otp:request:ip:${clientIp}`,
+    `commerce:account:otp:request:ip:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: RATE_LIMIT_MAX_PER_IP,
       windowMs: RATE_LIMIT_WINDOW_SEC * 1000

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](plan-identity-aware-rate-limit-adoption.md)
 
-<!-- i18n-source-hash: sha256:ce5db05d964cd3a5ea34ba363c17fb5ddbda58c1fb2e7aa67c3ccb3422692e5b -->
+<!-- i18n-source-hash: sha256:807f2608a40e99d657a622445b009d67dd5204320db19913d49efe321108df3a -->
 
 # Rencana: mengadopsi rate limiting sadar-identitas dari upstream, beserta regresi profilnya (issue #600)
 
@@ -374,9 +374,9 @@ Bagian 1 sampai 9 tetap seperti ditulis pada 2 Desember 2026. Bagian ini mencata
 
 `apps/cms/tests/integration/commerce-rate-limits.integration.test.ts` menjalankan handler rute yang sebenarnya terhadap PostgreSQL yang sudah dimigrasi. R1 sampai R3 berjalan dua kali, dihitung di dalam proses dan dihitung di Redis. Redis-nya tiruan kecil di dalam tes, supaya bisa macet dan kembali.
 
-- **R1, satu alamat: sesuai prediksi.** Dua puluh pembeli di balik satu alamat berbagi satu jatah per rute. Permintaan berikutnya ditolak, juga pada daftar pesanan pembeli yang sudah masuk. Entri yang ditambahkan klien ke `X-Forwarded-For` tidak mengubah apa pun, dan alamat kedua tidak terdampak.
+- **R1, satu alamat: sesuai prediksi.** Dua puluh pembeli di balik satu alamat berbagi satu jatah per rute. Permintaan berikutnya ditolak, juga pada daftar pesanan pembeli yang sudah masuk. Entri yang ditambahkan klien ke `X-Forwarded-For` tidak mengubah apa pun, dan alamat kedua tidak terdampak. Klien IPv6 dihitung menurut jaringan `/64`-nya, sama seperti di inti: kuncinya melewati `rateLimitKeyForIp`.
 - **R2, dua toko: jatahnya dipakai bersama.** Alamat yang menghabiskannya di satu toko ditolak di toko berikutnya. Penolakan itu tidak menyebut apa pun tentang toko pertama, dan permintaan yang diterima hanya membaca tokonya sendiri. Apakah jatah itu memang semestinya dipakai bersama masih belum diputuskan. Pencarian kartu hadiah dan saldo toko tetap terpisah per anggota staf (`apps/cms/tests/integration/commerce-stored-value.integration.test.ts`).
-- **R3, waktu tunggu: benar, tetapi browser tidak bisa membacanya.** `Retry-After` berada di dalam jendelanya dan percobaan sesudahnya diterima. Penolakan dari rute storefront tidak membawa header CORS, jadi bagian R3 ini **gagal**. Cacat itu lebih tua dari sinkron ini: [issue #695](https://github.com/ahliweb/awcms-one/issues/695).
+- **R3, waktu tunggu: benar.** `Retry-After` berada di dalam jendelanya dan percobaan sesudahnya diterima. Pada run pertama, penolakan dari rute storefront tidak membawa header CORS sehingga browser tidak bisa membacanya. Cacat itu lebih tua dari sinkron ini; [issue #695](https://github.com/ahliweb/awcms-one/issues/695) memperbaikinya, dan `apps/cms/tests/commerce-storefront-early-answers.test.ts` menjaganya untuk setiap rute storefront.
 - **R4, Redis padam: toko tetap buka.** Saat Redis menolak koneksi, keranjang, pesanan, dan proses masuk tetap selesai. Saat Redis macet, permintaan lolos setelah timeout perintah, dan penghitungan berlanjut ketika Redis menjawab lagi. Kode sekali pakai punya penghitung percobaan sendiri di PostgreSQL, jadi penebakan tetap berakhir. Satu kalimat R4 keliru: `security:readiness` tidak memeriksa Redis; `bun run redis:health` di `apps/cms` yang melaporkan pemadamannya.
 - **R6, dua proses: tes upstream.** `shared-rate-limit-redis`, `rate-limit-effective-instances`, dan `two-process-coherence` lolos terhadap Redis 8.12.2 sungguhan dengan aturan akses dari pipeline upstream. `local-ci/check-cms` tidak punya Redis dan melewati kasus Redis-nya.
 - **R5, R7, dan R8 tidak termasuk catatan ini.** R7 dan R8 berjalan di leg storefront dan template pada setiap pull request. R5 belum punya tes.
