@@ -915,15 +915,15 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
 
 <script>
   // Issue #285 — the payments panel's two mutations. Each posts to the
-  // guarded endpoint with a fresh `Idempotency-Key` per submission (a retry of
-  // the SAME submission would replay it), then reloads so the server-rendered
+  // guarded endpoint through the keyed sender (pressing the button again after
+  // a lost answer replays the first result), then reloads so the server-rendered
   // settlement and ledger are the single source of what is on screen.
   import {
     lockElement,
     messageBox,
-    onSubmit,
-    sendJsonForData
+    onSubmit
   } from "../../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../../lib/ui/commerce-send-client";
 
   const panel = document.getElementById("order-payments");
   const orderIdForPayments = panel?.dataset.orderId ?? "";
@@ -975,7 +975,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     if (!submit) return;
     const unlock = lockElement(submit, m("busyLabel"));
     try {
-      const { ok, errorCode } = await sendJsonForData(
+      const { ok, errorCode } = await commerceSend(
         "POST",
         `/api/v1/commerce/orders/${orderIdForPayments}/payments`,
         {
@@ -986,8 +986,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
             : String(data.get("reference") ?? "").trim() || null,
           note: String(data.get("note") ?? "").trim() || null,
           ...(isStoredValue(tenderType) ? { storedValueCode } : {})
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
+        }
       );
       if (!ok) {
         paymentError.show(errorMessage(errorCode));
@@ -1014,15 +1013,14 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     if (!submit) return;
     const unlock = lockElement(submit, m("busyLabel"));
     try {
-      const { ok, errorCode } = await sendJsonForData(
+      const { ok, errorCode } = await commerceSend(
         "POST",
         `/api/v1/commerce/orders/${orderIdForPayments}/payments/${encodeURIComponent(String(data.get("paymentId") ?? ""))}/reversals`,
         {
           amount: amount === "" ? null : amount,
           note,
           registerSessionId: String(data.get("fromDrawer") ?? "") || null
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
+        }
       );
       if (!ok) {
         reversalError.show(errorMessage(errorCode));

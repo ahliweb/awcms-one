@@ -1024,9 +1024,9 @@ const cashTender =
     field,
     messageBox,
     onAction,
-    onSubmit,
-    sendJson
+    onSubmit
   } from "../../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../../lib/ui/commerce-send-client";
   import { confirmFromTriggerWithNote } from "../../../lib/ui/commerce-confirm-dialog-client";
 
   const root = document.getElementById("session-root");
@@ -1109,20 +1109,15 @@ const cashTender =
     }
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
-        "POST",
-        `${base}/movements`,
-        {
-          movementType,
-          ...(movementType === "transfer" || movementType === "correction"
-            ? { direction: field(data, "direction") }
-            : {}),
-          amount: fromCents(toCents(amount)),
-          reference: reference === "" ? null : reference,
-          note: note === "" ? null : note
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
-      );
+      const result = await commerceSend("POST", `${base}/movements`, {
+        movementType,
+        ...(movementType === "transfer" || movementType === "correction"
+          ? { direction: field(data, "direction") }
+          : {}),
+        amount: fromCents(toCents(amount)),
+        reference: reference === "" ? null : reference,
+        note: note === "" ? null : note
+      });
       if (result.ok) {
         window.location.reload();
         return;
@@ -1144,12 +1139,10 @@ const cashTender =
     const note = field(data, "note");
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
-        "POST",
-        `${base}/handover`,
-        { toTenantUserId, note: note === "" ? null : note },
-        { "Idempotency-Key": crypto.randomUUID() }
-      );
+      const result = await commerceSend("POST", `${base}/handover`, {
+        toTenantUserId,
+        note: note === "" ? null : note
+      });
       if (result.ok) {
         window.location.reload();
         return;
@@ -1228,12 +1221,10 @@ const cashTender =
     }
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
-        "POST",
-        `${base}/close`,
-        { counted, varianceReason: reason === "" ? null : reason },
-        { "Idempotency-Key": crypto.randomUUID() }
-      );
+      const result = await commerceSend("POST", `${base}/close`, {
+        counted,
+        varianceReason: reason === "" ? null : reason
+      });
       if (result.ok) {
         window.location.reload();
         return;
@@ -1256,15 +1247,10 @@ const cashTender =
       return;
     }
     button.disabled = true;
-    const result = await sendJson(
-      "POST",
-      `${base}/close-decision`,
-      {
-        decision,
-        note: confirmed.note.trim() === "" ? null : confirmed.note.trim()
-      },
-      { "Idempotency-Key": crypto.randomUUID() }
-    );
+    const result = await commerceSend("POST", `${base}/close-decision`, {
+      decision,
+      note: confirmed.note.trim() === "" ? null : confirmed.note.trim()
+    });
     if (result.ok) {
       window.location.reload();
       return;
@@ -1284,20 +1270,15 @@ const cashTender =
     }
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
-        "POST",
-        `${base}/corrections`,
-        {
-          reason: field(data, "reason"),
-          adjustments: [
-            {
-              tenderType: field(data, "tenderType"),
-              adjustment: fromCents(toCents(adjustment))
-            }
-          ]
-        },
-        { "Idempotency-Key": crypto.randomUUID() }
-      );
+      const result = await commerceSend("POST", `${base}/corrections`, {
+        reason: field(data, "reason"),
+        adjustments: [
+          {
+            tenderType: field(data, "tenderType"),
+            adjustment: fromCents(toCents(adjustment))
+          }
+        ]
+      });
       if (result.ok) {
         window.location.reload();
         return;

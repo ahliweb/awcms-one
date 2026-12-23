@@ -57,6 +57,10 @@
  *     `data-default-confirm-label` — used whenever a call omits `title` /
  *     relies on the default Cancel label / omits `confirmLabel`.
  *
+ * Three more, `data-repeat-*`, are the question that `commerce-send-client.ts`
+ * asks on every screen that sends through it: is a request that equals an
+ * earlier, unanswered one a new request (issue #699)?
+ *
  * A DIFFERENT, per-action set of `data-confirm-*` attributes — `-title`,
  * `-message`, `-label`, `-danger` — belongs on the TRIGGER element (the
  * delete/send/cancel/… button), not on this dialog. Every one of this
@@ -159,6 +163,11 @@ const confirmId = `${id}-confirm`;
   data-default-title={t("Confirm action")}
   data-default-cancel-label={t("Cancel")}
   data-default-confirm-label={t("Confirm")}
+  data-repeat-title={t("Send it again as a new request?")}
+  data-repeat-message={t(
+    "An earlier, identical request got no answer, so it may already have been carried out. Check that first. If you continue, this one is sent as a new request."
+  )}
+  data-repeat-label={t("Send as new")}
 >
   <form method="dialog" class="commerce-confirm-dialog-body">
     <h2 id={titleId} class="commerce-confirm-dialog-title"></h2>

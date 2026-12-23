@@ -496,7 +496,7 @@ describe("the stored-value screen", () => {
       expect(declared.has(key)).toBe(true);
   });
 
-  test("every mutation it posts goes to a guarded endpoint, with an Idempotency-Key where the endpoint requires one", async () => {
+  test("every mutation it posts goes to a guarded endpoint, through the keyed sender where the endpoint requires a key", async () => {
     const page = await read(PAGE);
     expect(page).toContain("`${BASE}/accounts`");
     for (const suffix of ["/load", "/adjust", "/status"]) {
@@ -505,7 +505,7 @@ describe("the stored-value screen", () => {
     expect(page).toContain("`${BASE}/programs/");
     expect(page).toContain("`${BASE}/expire`");
     expect(page).toContain("`${BASE}/reconcile`");
-    expect(page).toContain('"Idempotency-Key"');
+    expect(page).toContain("commerceSend(");
   });
 
   test("honours the feature flag, reads through the directory, and has no cash-out control", async () => {

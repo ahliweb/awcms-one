@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-ux-flows.md)
 
-<!-- i18n-source-hash: sha256:115ed540e9c0c6200f05e39f4d60011c3ed793ba3a374b06284fe0d70c4f54f6 -->
+<!-- i18n-source-hash: sha256:65ff9252097422eaebe05327ea334ebd633428cbbf76ded50d30fd87343cd67f -->
 
 # Alur UX pemesanan — pemesanan menginap di storefront, uang muka, pembatalan, dan check-in meja depan
 
@@ -437,7 +437,7 @@ Dibangun sebagai tab **Meja resepsionis** pada `/admin/commerce-pos` (`?tab=fron
 
 **State.** Memuat: kartu `aria-busy` dan kontrol yang ditekan menampilkan "Memproses…" serta mengabaikan tekanan kedua. Kosong: formulir dan petunjuk tanpa kedatangan. Galat: pencarian ditolak, pembayaran ditolak dengan sisa tak berubah (kartu dibaca ulang bila penolakan berarti reservasi berubah: "Status reservasi berubah. Data diperbarui."), tanpa sesi kasir terbuka ("Buka sesi kasir sebelum menerima pembayaran atau melakukan check-in tamu." dengan tautan), fitur register mati (pemberitahuan; pencarian tetap jalan, penulisan tidak tersedia). Berhasil: "Sisa pembayaran X diterima. Pesanan lunas." dengan "Kembalian yang diberikan: Y." untuk tunai, "Check-in selesai.", "Check-out selesai.", masing-masing diikuti "Dicatat atas akun Anda pada kasir R." dan, dengan `logging.audit_trail.read`, tautan ke jejak audit yang difilter ke sumber daya tautan reservasi.
 
-**Idempotensi.** Setiap penulisan mengirim `Idempotency-Key` yang terikat pada permintaan persisnya: percobaan ulang setelah koneksi putus mempertahankan kunci (hasil pertama diputar ulang), daftar tender yang berubah atau reservasi atau register lain mendapat kunci baru, dan hasil pasti memulai percobaan berikutnya dari awal.
+**Idempotensi.** Setiap penulisan mengirim `Idempotency-Key` yang terikat pada permintaan persisnya: percobaan ulang setelah koneksi putus mempertahankan kunci (hasil pertama diputar ulang). Daftar tender yang berubah, reservasi atau register lain, atau saldo yang berubah pada kartu mendapat kunci baru. Selain itu hanya keberhasilan yang memulai percobaan berikutnya dari awal: penolakan mempertahankan kunci, karena bisa datang setelah jawaban yang hilang (issue #699). Bila permintaan yang sama dikirim lagi lebih dari dua menit setelah jawaban yang hilang, layar bertanya apakah itu permintaan baru.
 
 **Audit.** Setiap pencarian, pelunasan, check-in, dan check-out diaudit oleh rute dengan pelaku dan sesi kasir (`commerce.booking_pos.*`); spesifikasi e2e menegaskan barisnya membawa kasir yang masuk. Penampil jejak audit bersama dimiliki upstream dan tidak menampilkan kolom pelaku, sehingga pelaku ada pada baris tersimpan dan JSON rincian penampil, bukan pada kolom (risiko sisa; perubahan upstream).
 

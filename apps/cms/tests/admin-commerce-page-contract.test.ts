@@ -656,7 +656,7 @@ describe("payment-allocation ledger permission gates (Issue #285)", () => {
     }
   });
 
-  test("the screens never write raw SQL — every mutation posts to a guarded endpoint with an Idempotency-Key", async () => {
+  test("the screens never write raw SQL — every mutation posts to a guarded endpoint through the keyed sender", async () => {
     for (const path of [ORDER_DETAIL_PAGE, REPORTS_PAGE]) {
       const page = await readFile(path, "utf8");
       expect(page).not.toMatch(
@@ -665,7 +665,7 @@ describe("payment-allocation ledger permission gates (Issue #285)", () => {
     }
     const detail = await readFile(ORDER_DETAIL_PAGE, "utf8");
     expect(detail).toContain("/payments`");
-    expect(detail).toContain('"Idempotency-Key"');
+    expect(detail).toContain("commerceSend(");
   });
 
   test("the reports screen reads the ledger through the directory (never a second projection) behind commerce.payments.read", async () => {
@@ -753,7 +753,7 @@ describe("register screens' permission gates (Issue #284)", () => {
     expect([...claimed].filter((key) => !enforced.has(key))).toEqual([]);
   });
 
-  test("the screens never write raw SQL or innerHTML - every mutation posts to a guarded endpoint with an Idempotency-Key", async () => {
+  test("the screens never write raw SQL or innerHTML - every mutation posts to a guarded endpoint through the keyed sender", async () => {
     for (const path of [REGISTERS_PAGE, REGISTER_SESSION_PAGE]) {
       const page = await readFile(path, "utf8");
       expect(page).not.toMatch(
@@ -764,7 +764,7 @@ describe("register screens' permission gates (Issue #284)", () => {
     }
     const list = await readFile(REGISTERS_PAGE, "utf8");
     expect(list).toContain('"/api/v1/commerce/register-sessions"');
-    expect(list).toContain('"Idempotency-Key"');
+    expect(list).toContain("commerceSend(");
     const detail = await readFile(REGISTER_SESSION_PAGE, "utf8");
     for (const suffix of [
       "/movements",
@@ -775,7 +775,7 @@ describe("register screens' permission gates (Issue #284)", () => {
     ]) {
       expect(detail).toContain("`${base}" + suffix + "`");
     }
-    expect(detail).toContain('"Idempotency-Key"');
+    expect(detail).toContain("commerceSend(");
   });
 
   test("both screens honour the register feature flag and read through the directory", async () => {
@@ -892,14 +892,14 @@ describe("expense screen and routes (Issue #294)", () => {
     expect(page).toContain("listExpenses(");
   });
 
-  test("the screen never writes raw SQL or innerHTML, never uses window.confirm, and every mutation carries an Idempotency-Key", async () => {
+  test("the screen never writes raw SQL or innerHTML, never uses window.confirm, and sends through the keyed sender", async () => {
     const page = await readFile(EXPENSES_PAGE, "utf8");
     expect(page).not.toMatch(
       /\b(INSERT\s+INTO|UPDATE\s+awcms_|DELETE\s+FROM)/i
     );
     expect(page).not.toMatch(/\.innerHTML\s*=/);
     expect(page).not.toContain("window.confirm");
-    expect(page).toContain('"Idempotency-Key"');
+    expect(page).toContain("commerceSend(");
     for (const suffix of [
       "/post",
       "/decision",

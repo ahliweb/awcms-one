@@ -1,8 +1,7 @@
 /**
  * The pure rules of the cashier / front-desk screen (Issue #388). Asserts what
  * the screen may send (never a figure the server owns), what it previews (the
- * tender plan, in cents), why a control is unavailable, and that a retry keeps
- * its Idempotency-Key while a changed request does not.
+ * tender plan, in cents) and why a control is unavailable.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -10,18 +9,15 @@ import {
   actionStates,
   buildBalanceBody,
   buildLookupBody,
-  createAttemptKeys,
   firstTenderProblem,
   formatMoney,
   fromCents,
   isFrontDeskCard,
-  isOutcomeUnknown,
   nightsBetween,
   outstandingFromDetails,
   planBalanceTenders,
   refusalKey,
   refusalReloadsCard,
-  requestSignature,
   statusTone,
   tenderFieldTarget,
   toCents,
@@ -399,36 +395,6 @@ describe("buildBalanceBody - nothing the server owns", () => {
   });
 });
 
-describe("createAttemptKeys - one key per attempt", () => {
-  test("a retry of the same request keeps its key; a changed request gets a new one", () => {
-    let n = 0;
-    const keys = createAttemptKeys(() => `key-${++n}`);
-    const a = requestSignature(["collect", "r1", { tenders: [1] }]);
-    const b = requestSignature(["collect", "r1", { tenders: [2] }]);
-    expect(keys.keyFor(a)).toBe("key-1");
-    expect(keys.keyFor(a)).toBe("key-1");
-    expect(keys.keyFor(b)).toBe("key-2");
-    expect(keys.keyFor(a)).toBe("key-3");
-  });
-
-  test("a settled attempt starts the next one fresh", () => {
-    let n = 0;
-    const keys = createAttemptKeys(() => `key-${++n}`);
-    const sig = requestSignature(["check-in", "r1", "reg"]);
-    expect(keys.keyFor(sig)).toBe("key-1");
-    keys.settle();
-    expect(keys.keyFor(sig)).toBe("key-2");
-  });
-
-  test("the default generator yields distinct uuids", () => {
-    const keys = createAttemptKeys();
-    const first = keys.keyFor("a");
-    keys.settle();
-    expect(first).toMatch(/^[0-9a-f-]{36}$/);
-    expect(keys.keyFor("a")).not.toBe(first);
-  });
-});
-
 describe("server refusals", () => {
   test("every till refusal has its own sentence, the rest are generic", () => {
     expect(refusalKey("REGISTER_SESSION_REQUIRED")).toBe("msgSessionRequired");
@@ -488,25 +454,5 @@ describe("validation refusals land on the right line", () => {
     });
     expect(tenderFieldTarget("registerId")).toBeNull();
     expect(tenderFieldTarget("tenders")).toBeNull();
-  });
-});
-
-describe("isOutcomeUnknown - when a write keeps its Idempotency-Key", () => {
-  test("a dropped connection and a reply without an error envelope are unknown", () => {
-    expect(isOutcomeUnknown({ ok: false, errorCode: "NETWORK_ERROR" })).toBe(
-      true
-    );
-    // A proxy's 502/504 page or a truncated 200 body: not JSON, so no code.
-    expect(isOutcomeUnknown({ ok: false, errorCode: null })).toBe(true);
-  });
-
-  test("a coded refusal and a success are definite outcomes", () => {
-    expect(isOutcomeUnknown({ ok: false, errorCode: "VALIDATION_ERROR" })).toBe(
-      false
-    );
-    expect(
-      isOutcomeUnknown({ ok: false, errorCode: "BALANCE_NOT_SETTLED" })
-    ).toBe(false);
-    expect(isOutcomeUnknown({ ok: true, errorCode: null })).toBe(false);
   });
 });
