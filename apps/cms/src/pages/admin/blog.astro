@@ -128,6 +128,7 @@
  * a `posts.submit` or `posts.review` — neither of those is seeded anywhere.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import ReasonPanel from "../../components/ReasonPanel.astro";
 import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
@@ -472,8 +473,8 @@ const institutionPickerText = {
   <Fragment slot="page-description">
     {t(
       "The post lifecycle: draft, review, scheduled, published, archived. Pages, taxonomy, presentation and homepage composition are separate screens. Scheduled posts are published by"
-    )}
-    <code>{t("blog:publish:scheduled")}</code>
+    )}{" "}
+    <code>{t("blog:publish:scheduled")}</code>{" "}
     {t("\u2014 scheduling sets the time, it does not publish.")}
   </Fragment>
 
@@ -513,7 +514,7 @@ const institutionPickerText = {
         </option>
         {BLOG_CONTENT_STATUSES.map((value) => (
           <option value={value} selected={statusFilter === value}>
-            {value}
+            {blogContentStatusLabel(t, value)}
           </option>
         ))}
       </select>
@@ -530,7 +531,7 @@ const institutionPickerText = {
         class="quick-link"
         href={linkWith({ view: showsBin ? null : "deleted" })}
       >
-        {showsBin ? "← Back to live posts" : "View deleted posts"}
+        {showsBin ? t("← Back to live posts") : t("View deleted posts")}
       </a>
     </form>
   )}
@@ -538,7 +539,7 @@ const institutionPickerText = {
   {canRead && !loadError && (
     <section class="admin-section fade-in-up" aria-labelledby="post-list-title">
       <h2 class="admin-section-title" id="post-list-title">
-        {showsBin ? "Deleted posts" : "Posts"}
+        {showsBin ? t("Deleted posts") : t("Posts")}
         <span class="count-pill">{total}</span>
       </h2>
 
@@ -572,17 +573,19 @@ const institutionPickerText = {
                     </span>
                     <span class="empty-state-title">
                       {showsBin
-                        ? "Nothing in the bin"
+                        ? t("Nothing in the bin")
                         : hasFilters
-                          ? "No posts match these filters"
-                          : "No posts yet"}
+                          ? t("No posts match these filters")
+                          : t("No posts yet")}
                     </span>
                     <span class="empty-state-text">
                       {showsBin
-                        ? "Deleted posts appear here until they are purged."
+                        ? t("Deleted posts appear here until they are purged.")
                         : hasFilters
-                          ? "Clear or widen the filters above to see more posts."
-                          : "Create a draft below to get started."}
+                          ? t(
+                              "Clear or widen the filters above to see more posts."
+                            )
+                          : t("Create a draft below to get started.")}
                     </span>
                   </div>
                 </td>
@@ -740,8 +743,17 @@ const institutionPickerText = {
                             type="button"
                             role="menuitem"
                             class="admin-row-menu-item admin-row-menu-item--danger post-delete-btn"
-                            data-post-id={post.id}
-                            data-post-title={post.title}
+                            data-reason-title={t("Delete {label}?", {
+                              label: `"${post.title}"`
+                            })}
+                            data-reason-description={t(
+                              'It can be restored from "{view}" until it is purged.',
+                              { view: t("View deleted posts") }
+                            )}
+                            data-reason-action={`/api/v1/blog/posts/${post.id}`}
+                            data-reason-method="DELETE"
+                            data-reason-label={t("Delete")}
+                            data-reason-danger
                           >
                             {t("Delete")}
                           </button>
@@ -784,7 +796,7 @@ const institutionPickerText = {
             </a>
           )}
           <span class="cell-muted">
-            {t("Page")} {pageNumber} of {lastPage}
+            {t("Page {page} of {total}", { page: pageNumber, total: lastPage })}
           </span>
           {pageNumber < lastPage && (
             <a
@@ -960,7 +972,7 @@ const institutionPickerText = {
           <select id="edit-visibility" name="visibility">
             {BLOG_CONTENT_VISIBILITIES.map((value) => (
               <option value={value} selected={editingPost.visibility === value}>
-                {value}
+                {blogContentVisibilityLabel(t, value)}
               </option>
             ))}
           </select>
@@ -1200,8 +1212,8 @@ const institutionPickerText = {
         <p class="form-legend">
           {t(
             "Creates a draft. Separate paragraphs with a blank line \u2014 each one becomes a"
-          )}
-          <code>{t("paragraph")}</code>
+          )}{" "}
+          <code>{t("paragraph")}</code>{" "}
           {t("block, the only block type this editor writes.")}
         </p>
         <p
@@ -1253,7 +1265,9 @@ const institutionPickerText = {
           {t("Visibility")}
           <select id="create-visibility" name="visibility">
             {BLOG_CONTENT_VISIBILITIES.map((value) => (
-              <option value={value}>{value}</option>
+              <option value={value}>
+                {blogContentVisibilityLabel(t, value)}
+              </option>
             ))}
           </select>
         </label>
@@ -1402,6 +1416,15 @@ const institutionPickerText = {
       </form>
     </section>
   )}
+
+  <ReasonPanel
+    cancelLabel={t("Cancel")}
+    reasonLabel={t("Reason")}
+    reasonHint={t("Recorded in the audit trail.")}
+    defaultSubmitLabel={t("Confirm")}
+    defaultBusyLabel={t("Deleting…")}
+    defaultFailureMessage={t("Could not delete the post. Please try again.")}
+  />
 </AdminLayout>
 
 <script>
@@ -1409,6 +1432,7 @@ const institutionPickerText = {
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initReasonPanel } from "../../lib/ui/reason-panel-client";
   import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     field,
@@ -1757,31 +1781,6 @@ const institutionPickerText = {
       failure: "Could not submit the post for review. Please try again."
     }
   );
-
-  onAction(".post-delete-btn", async (button) => {
-    const postId = button.dataset.postId;
-    if (!postId) return;
-    const title = button.dataset.postTitle ?? "this post";
-
-    if (
-      !(await confirmAction(
-        `Delete "${title}"? It is soft-deleted — recoverable until it is purged.`
-      ))
-    ) {
-      return;
-    }
-
-    await mutateAndReload(
-      button,
-      actionError,
-      () =>
-        // Soft delete needs no key: the endpoint's `deleted_at IS NULL` guard
-        // makes a repeat a no-op rather than a second deletion.
-        sendJson("DELETE", `/api/v1/blog/posts/${postId}`),
-      "Could not delete the post. Please try again.",
-      "Deleting…"
-    );
-  });
 
   onAction(".revision-restore-btn", async (button) => {
     const postId = button.dataset.postId;
@@ -2156,4 +2155,6 @@ const institutionPickerText = {
   });
 
   initRowActions();
+  // Delete: the API refuses one without a reason (Issue #2244).
+  initReasonPanel();
 </script>

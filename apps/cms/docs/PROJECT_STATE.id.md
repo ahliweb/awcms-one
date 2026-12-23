@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](PROJECT_STATE.md)
 
-<!-- i18n-source-hash: sha256:82e3cf471a10c01d879c8581abd78288d66a681e06fe2f73de72a36d16f88cb8 -->
+<!-- i18n-source-hash: sha256:e11272c83c7da2ce06a482dcf3d23a8b8cf13f6a69b986132c2bcc21b95f742d -->
 
 # AWCMS — Project State & Continuation
 
@@ -139,8 +139,8 @@ Model tata kelola dipakai-langsung/tanpa-repo-turunan (ADR-0034 §2/§3) **tidak
 | Migrasi                            | **579** (`sql/001`–`1078`)                                                                                     | `ls sql/`                                                                               |
 | ADR                                | **0000**–**0199** (`0000` = template; status ADR tertinggi: **Accepted**)                                      | `ls docs/adr/`                                                                          |
 | Layar admin                        | **142** berkas `.astro` di `src/pages/admin/`; **1 dari 41** modul tanpa `navigation:` (`telegram-engagement`) | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
-| Berkas `.astro`                    | **186** (114.020 baris) — soal typecheck lihat §6                                                              | `find src -name '*.astro'`                                                              |
-| Gerbang                            | **84** di rantai `bun run check`                                                                               | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
+| Berkas `.astro`                    | **186** (114.092 baris) — soal typecheck lihat §6                                                              | `find src -name '*.astro'`                                                              |
+| Gerbang                            | **85** di rantai `bun run check`                                                                               | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
 | Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.24.0**                                     | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
 
 <!-- project-state-inventory:selesai -->
@@ -4816,11 +4816,11 @@ pending_verification`.
 
   **Angka yang tersisa, semuanya ber-ledger yang hanya boleh MENYUSUT:**
 
-  | Ledger                                                 | Sekarang           | Artinya                                                                      |
-  | ------------------------------------------------------ | ------------------ | ---------------------------------------------------------------------------- |
-  | `i18n:screens:check`                                   | **0** (dulu 18)    | layar yang masih merender literal template Inggris                           |
-  | `i18n:screens:check`, skrip browser (22 Desember 2026) | **605** (dulu 628) | teks yang ditulis skrip browser, yang tidak bisa menerjemahkan; di 62 berkas |
-  | `MAX_UNTRANSLATED_ID_ENTRIES` (`i18n:catalog:check`)   | **0** (dulu 718)   | msgid dideklarasikan tetapi `msgstr` `id` masih kosong                       |
+  | Ledger                                                 | Sekarang           | Artinya                                                                                                                                                                 |
+  | ------------------------------------------------------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `i18n:screens:check`                                   | **0** (dulu 18)    | layar yang masih merender literal template Inggris; sejak 22 Desember 2026 juga di dalam dan sesudah ekspresi, tempat 143 teks di 28 layar dulu tidak terhitung (#2233) |
+  | `i18n:screens:check`, skrip browser (22 Desember 2026) | **605** (dulu 628) | teks yang ditulis skrip browser, yang tidak bisa menerjemahkan; di 62 berkas                                                                                            |
+  | `MAX_UNTRANSLATED_ID_ENTRIES` (`i18n:catalog:check`)   | **0** (dulu 718)   | msgid dideklarasikan tetapi `msgstr` `id` masih kosong                                                                                                                  |
 
   **Langkah 1 DITUTUP — 718 → 0, dan angkanya menyembunyikan satu cacat. 15 Agustus 2026.**
 

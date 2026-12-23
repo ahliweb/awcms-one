@@ -5,7 +5,7 @@ description: Tulis/jalankan browser E2E test AWCMS dengan Playwright di atas Bun
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:59d43a440d794d711bfc77ca0198b87316e09b6e604d41dd82e1bd92a14cf80a -->
+<!-- i18n-source-hash: sha256:28bb2188258c924d4cdf24dd231f1387aa9c790e422a466d97b012257c989ae7 -->
 
 # AWCMS — Browser E2E Test (Playwright + Bun)
 
@@ -253,13 +253,15 @@ test:e2e` (atau `bunx playwright test`) diam-diam menjalankan proses
 (`bun add -d @axe-core/playwright`) — paragraf di bagian ini yang dulu
 menyatakan sebaliknya sudah dikoreksi setelah harness-nya sungguhan dikirim.
 `tests/e2e/a11y-axe.e2e.ts` menjalankan `AxeBuilder` (tag WCAG 2.0/2.1/2.2 A+AA, termasuk `wcag22aa`)
-terhadap delapan rute admin representatif — `/admin`, `/admin/comments`,
-`/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
-`/admin/omes/jobs`, `/admin/site-profile` — dalam tema terang MAUPUN gelap
+terhadap setiap layar admin statis (`discoverAdminRoutes`, jadi layar baru
+tidak perlu entri; tambahkan baris di `STATES` untuk keadaan yang hanya dicapai
+query string) dalam tema terang MAUPUN gelap
 (lewat mekanisme sungguhan `localStorage["awcms_theme"]` yang dibaca
 `theme-init-script.ts`, bukan override CSS atau emulasi
 `prefers-color-scheme`), pada 360px dan desktop, dan gagal pada pelanggaran
-`critical`/`serious` apa pun. Ia juga membuka `ConfirmDialog` ADR-0125
+`critical`/`serious` apa pun. Ia tidak melihat layar yang butuh id, isi yang
+butuh data tenant, atau keadaan hover, kecuali tombol di `HOVERED_BUTTONS`
+(Issue #2246, #2258). Ia juga membuka `ConfirmDialog` ADR-0125
 (tombol hapus `/admin/offices` — baris head office ter-seed selalu ada) dan
 `ReasonPanel` (tombol nonaktifkan `/admin/modules` — modul non-core aktif
 secara default), memindai masing-masing saat terbuka, lalu MEMBATALKAN —

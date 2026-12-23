@@ -155,7 +155,7 @@ const typeOptions = [
                 return (
                   <tr data-entry-key={entry.entryKey}>
                     <td data-label={t("Link")}>
-                      <code>{entry.path}</code>
+                      <code>{entry.path}</code>{" "}
                       <span class="admin-muted">
                         {resolveSidebarLabel(entry.defaultLabel)}
                       </span>
@@ -272,7 +272,7 @@ const typeOptions = [
           </table>
         </div>
 
-        <p id="sidebar-error" class="admin-error" hidden />
+        <p id="sidebar-error" class="admin-error" role="alert" hidden />
 
         {canConfigure && (
           <div class="admin-form-actions">
@@ -282,7 +282,7 @@ const typeOptions = [
             <button
               type="button"
               id="sidebar-reset"
-              class="admin-secondary"
+              class="btn-secondary"
               data-confirm={t(
                 "Reset the sidebar to the default arrangement? Your saved order and hidden items are discarded."
               )}

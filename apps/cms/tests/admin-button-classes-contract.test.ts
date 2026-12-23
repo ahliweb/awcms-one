@@ -18,7 +18,7 @@ import { readFile } from "node:fs/promises";
 
 /** Classes that give a button its look (admin.css / admin-screens.css). */
 const STYLED_CLASS =
-  /(^|[\s"'`])(btn|btn-primary|btn-secondary|btn-danger|btn-inline|module-toggle|link-button|admin-secondary|admin-row-menu-item|omes-mc-obj|pt-[a-z]+)($|[\s"'`])/;
+  /(^|[\s"'`])(btn|btn-primary|btn-secondary|btn-danger|btn-inline|module-toggle|link-button|admin-row-menu-item|omes-mc-obj|pt-[a-z]+)($|[\s"'`])/;
 
 /** Ancestors that style every descendant button on their own. */
 const STYLING_ANCESTOR = /admin-create-form|pt-toolbar|login-form/;
@@ -129,6 +129,23 @@ describe("Issue #1723: admin buttons carry a button class", () => {
 
     expect(scanned).toBeGreaterThan(50);
     expect(offenders).toEqual([]);
+  });
+
+  test("a card of actions has one main button (Issue #2264)", async () => {
+    for (const [file, title] of [
+      ["src/pages/admin/crm-leads/[id].astro", "crm-lead-actions-title"],
+      [
+        "src/pages/admin/social-publishing/[id].astro",
+        "social-publication-actions-title"
+      ]
+    ] as const) {
+      const source = await readFile(file, "utf8");
+      const start = source.indexOf(`aria-labelledby="${title}"`);
+      expect(start).toBeGreaterThan(0);
+      const card = source.slice(start, source.indexOf("</section>", start));
+
+      expect(card.match(/btn-primary/g), file).toHaveLength(1);
+    }
   });
 
   test("the vocabulary classes the screens rely on are defined", async () => {

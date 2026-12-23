@@ -1609,20 +1609,35 @@
 .admin-create-form button {
   min-height: 44px;
   padding: var(--sp-2) var(--sp-4);
-  background: var(--color-primary-strong);
-  color: var(--color-primary-contrast);
-  border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: var(--fw-semibold);
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
-.admin-create-form button:hover {
-  background: var(--color-primary-hover);
-}
 .admin-create-form button:disabled {
   cursor: not-allowed;
   opacity: 0.75;
+}
+
+/* The fill outranks a class, so it leaves out the shared button classes: each
+   has its own look. "Purge permanently" on /admin/seo was red text on this blue,
+   1.07:1, and "Dry run" lost its text under the pointer (#2246, #2258). */
+.admin-create-form
+  button:where(:not(.btn-primary, .btn-secondary, .btn-danger, .btn-inline)) {
+  background: var(--color-primary-strong);
+  color: var(--color-primary-contrast);
+  border: none;
+}
+.admin-create-form
+  button:where(
+    :not(.btn-primary, .btn-secondary, .btn-danger, .btn-inline)
+  ):hover {
+  background: var(--color-primary-hover);
+}
+
+/* Beside a filled button, a destructive one needs more than red text. */
+.admin-create-form .btn-inline--danger {
+  border-color: var(--color-danger);
 }
 
 .admin-create-error {
@@ -1867,34 +1882,39 @@
   resize: vertical;
 }
 
-/* Checkbox rows read left-to-right; the column stack above would put the box
-   on its own line above its own label. Scoped under `.admin-form` /
-   `.admin-field` because `.admin-form label` (0,1,1) outranks a bare
-   `.admin-checkbox` (0,1,0) and kept the column direction (Issue #1722).
+/* A checkbox or radio button is not a field: it keeps its own size and stands
+   before its words, in every kind of form. The rule looks for the box itself,
+   because a class was forgotten on many screens (Issues #1722, #2269).
    `flex-start` pins the box to the first line of a wrapping description. */
-.admin-checkbox,
-.admin-form .admin-checkbox,
-.admin-field .admin-checkbox {
+:is(.admin-form, .admin-field, .admin-create-form)
+  label:has(> :is([type="checkbox"], [type="radio"])) {
+  display: flex;
   flex-direction: row;
   align-items: flex-start;
   gap: var(--sp-2);
   color: var(--color-text);
 }
 
-.admin-form .admin-checkbox input,
-.admin-field .admin-checkbox input {
+:is(.admin-form, .admin-field, .admin-create-form)
+  :is([type="checkbox"], [type="radio"]) {
   width: auto;
   min-height: 0;
   flex: 0 0 auto;
   margin-top: 0.2em;
 }
 
+/* As tall as a field, so the words line up with the text in the field or button
+   that shares the row. */
+.admin-create-form > label:has(> :is([type="checkbox"], [type="radio"])),
+.pipeline-editor-row label:has(> [type="radio"]) {
+  padding-block: var(--sp-2);
+}
+
 /*
  * Choice list (Issue #1724): a fieldset of checkbox rows that replaces
- * `<select multiple>`. Rows reuse `.admin-checkbox` (scoped above so they sit
- * beside their text inside `.admin-form`). The item area scrolls once the list
- * is long, and every row is still a real checkbox, so the scroll region is
- * keyboard reachable through its own controls.
+ * `<select multiple>`. The item area scrolls once the list is long, and every
+ * row is still a real checkbox, so the scroll region is keyboard reachable
+ * through its own controls.
  */
 .admin-choice-list {
   display: flex;
@@ -2002,11 +2022,17 @@
   color: var(--color-text-muted);
 }
 
+/* A plain link is 4.30:1 on this ground in the dark theme. `:where()` adds no
+   weight, so a button in the box keeps its own colour. */
+:where(.admin-note, .admin-empty) a {
+  color: var(--color-primary-on-soft);
+}
+
 .admin-error,
 .form-error {
   border-left-color: var(--color-danger);
   background: var(--color-surface);
-  color: var(--color-danger-strong);
+  color: var(--color-danger);
 }
 
 /* ---- Buttons ------------------------------------------------------- */
@@ -2062,15 +2088,9 @@
   text-decoration: none;
 }
 
-.btn-primary {
-  background: var(--color-primary-strong);
-  color: var(--color-primary-contrast);
-  box-shadow: var(--shadow-xs);
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
+/* The neutral look comes before the others. A button may carry `btn` beside the
+   class that names its look, and of two equal rules the later one wins: after
+   `.btn-primary`, this one drew "Create lead" and "Upload" white (#2264). */
 .btn,
 .btn-secondary {
   background: var(--color-surface);
@@ -2080,6 +2100,16 @@
 .btn:hover:not(:disabled),
 .btn-secondary:hover:not(:disabled) {
   background: var(--color-surface-2);
+}
+
+.btn-primary {
+  background: var(--color-primary-strong);
+  border-color: transparent;
+  color: var(--color-primary-contrast);
+  box-shadow: var(--shadow-xs);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
 }
 
 /*
@@ -2738,10 +2768,6 @@
   line-height: var(--lh-relaxed);
 }
 
-.admin-secondary {
-  color: var(--color-text-muted);
-}
-
 .admin-sidebar-group,
 .admin-sidebar-subgroup,
 .admin-sidebar-module {
@@ -3145,7 +3171,7 @@
 
 .reason-panel-error {
   margin: var(--sp-2) 0 0;
-  color: var(--color-danger-strong);
+  color: var(--color-danger);
   font-size: var(--fs-sm);
 }
 
@@ -3969,6 +3995,12 @@
 .admin-stat-card-caption {
   font-size: var(--fs-2xs);
   color: var(--color-text-faint);
+}
+
+/* In a `<dl>` the value and the caption are both a `<dd>`, which the browser
+   indents by 40px. */
+.admin-stat-card > dd {
+  margin: 0;
 }
 
 /*

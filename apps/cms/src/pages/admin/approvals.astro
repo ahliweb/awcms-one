@@ -302,7 +302,7 @@ const selectedTask = selectedInstanceId
   <Fragment slot="page-description">
     {t(
       "Tasks awaiting a decision, the history behind them, and the delegations that let someone else decide on your behalf. Overdue tasks are escalated by"
-    )}
+    )}{" "}
     <code>{t("workflow:escalations:dispatch")}</code>
     {t("; escalation notifies, it never decides.")}
   </Fragment>
@@ -427,13 +427,17 @@ const selectedTask = selectedInstanceId
                     </span>
                     <span class="empty-state-title">
                       {hasFilters
-                        ? "No tasks match these filters"
-                        : "Nothing awaiting a decision"}
+                        ? t("No tasks match these filters")
+                        : t("Nothing awaiting a decision")}
                     </span>
                     <span class="empty-state-text">
                       {hasFilters
-                        ? "Clear or widen the filters above to see more tasks."
-                        : "Tasks appear here when a module starts a workflow instance."}
+                        ? t(
+                            "Clear or widen the filters above to see more tasks."
+                          )
+                        : t(
+                            "Tasks appear here when a module starts a workflow instance."
+                          )}
                     </span>
                   </div>
                 </td>
@@ -447,7 +451,7 @@ const selectedTask = selectedInstanceId
                   </td>
                   <td data-label={t("Resource")}>
                     <span class="cell-code">{task.resourceType}</span>
-                    <span class="cell-muted"> · {task.resourceId}</span>
+                    <span class="cell-muted"> · {task.resourceId}</span>{" "}
                     <a
                       class="quick-link"
                       href={linkWith({
@@ -725,8 +729,8 @@ const selectedTask = selectedInstanceId
                   </td>
                   <td data-label={t("Scope")}>
                     <span class="cell-muted">
-                      {row.workflow_key ?? "any workflow"} ·{" "}
-                      {row.resource_type ?? "any resource"}
+                      {row.workflow_key ?? t("any workflow")} ·{" "}
+                      {row.resource_type ?? t("any resource")}
                     </span>
                   </td>
                   <td data-label={t("From")}>

@@ -235,16 +235,17 @@
 .btn-inline:hover {
   color: var(--color-primary-on-soft);
   background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
 }
 
+/* This button has no background of its own, so it is read on whatever it
+   stands on. `--color-danger` passes on a surface only: on the page itself it
+   measures 4.4999:1. */
 .btn-inline.btn-inline--danger {
-  color: var(--color-danger);
+  color: var(--color-danger-on-soft);
 }
 
 .btn-inline.btn-inline--danger:hover {
-  background: var(--color-surface-2);
-  color: var(--color-danger-strong);
+  background: var(--color-danger-soft);
 }
 
 .btn-inline:disabled {
@@ -607,9 +608,6 @@
 }
 
 .term-option {
-  display: flex;
-  gap: var(--space-1, 0.25rem);
-  align-items: center;
   padding: 0.125rem 0;
 }
 
@@ -958,12 +956,6 @@ a.admin-segmented-option {
   font-size: var(--fs-sm);
 }
 
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2, 0.5rem);
-}
-
 /* Structured tax-definition editor (Issue #901) and the procurement document
    line editor (Issue #905, `.line-editor`): the same stacked fieldset rows.
    Fieldsets default to `min-width: min-content`, which would push a 360px
@@ -987,29 +979,12 @@ a.admin-segmented-option {
   max-width: 100%;
 }
 
-/* The follow-up rule editor (Issue #1165): the same stacked fieldsets, plus
-   checkboxes that stay checkbox-sized and a textarea that fits a 360px column. */
+/* The follow-up rule editor (Issue #1165): the same stacked fieldsets, plus a
+   textarea that fits a 360px column. */
 .rule-editor textarea {
   display: block;
   width: 100%;
   max-width: 100%;
-}
-
-.rule-editor .checkbox-label {
-  display: flex;
-}
-
-.rule-editor input[type="checkbox"] {
-  display: inline-block;
-  width: auto;
-}
-
-/* Inside `.admin-create-form` every button is a solid primary one, so the
-   remove buttons take the solid danger pair the form's own error banner uses
-   (`.admin-create-error`) rather than red text on a blue fill. */
-:is(.tax-editor, .line-editor) .btn-inline.btn-inline--danger {
-  background: var(--color-danger-strong);
-  color: var(--color-primary-contrast);
 }
 
 /* The booking admin tables (Issue #385, `docs/booking-ux-flows.md` 11.7): below
@@ -1092,15 +1067,6 @@ a.admin-segmented-option {
 #social-publishing-accounts label,
 #social-publishing-accounts span {
   overflow-wrap: anywhere;
-}
-
-#social-publishing-accounts .checkbox-label {
-  flex-wrap: wrap;
-}
-
-#social-publishing-accounts input[type="checkbox"] {
-  flex: none;
-  width: auto;
 }
 
 /* ==================================================================== */

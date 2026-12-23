@@ -295,9 +295,8 @@ const mfaContradiction =
             <p class="state-notice" id="security-sso-contradiction">
               {t(
                 "SSO is required for this tenant, but SSO sign-in is switched off for this deployment. Nobody outside the break-glass list can sign in until"
-              )}
-              <code>{t("AUTH_SSO_ENABLED")}</code>
-              {t("is turned on.")}
+              )}{" "}
+              <code>{t("AUTH_SSO_ENABLED")}</code> {t("is turned on.")}
             </p>
           )}
 
@@ -366,16 +365,16 @@ const mfaContradiction =
 
             <label for="security-allowed-domains">
               {t("Allowed email domains (comma separated; empty means any)")}
+              <input
+                id="security-allowed-domains"
+                name="allowedEmailDomains"
+                type="text"
+                autocomplete="off"
+                spellcheck={false}
+                value={policy.allowedEmailDomains.join(", ")}
+                disabled={!canUpdatePolicy}
+              />
             </label>
-            <input
-              id="security-allowed-domains"
-              name="allowedEmailDomains"
-              type="text"
-              autocomplete="off"
-              spellcheck={false}
-              value={policy.allowedEmailDomains.join(", ")}
-              disabled={!canUpdatePolicy}
-            />
 
             <p class="form-legend">{t("Break-glass accounts")}</p>
             <p class="admin-card-hint">
@@ -475,8 +474,8 @@ const mfaContradiction =
           <p class="admin-card-hint">
             {t(
               "Read-only here. Adding, editing and removing a provider stays on"
-            )}
-            <code>{t("/api/v1/auth/sso-providers")}</code>
+            )}{" "}
+            <code>{t("/api/v1/auth/sso-providers")}</code>{" "}
             {t(
               "\u2014 those writes carry a client secret, and a form that posts one deserves its own change."
             )}
@@ -520,8 +519,10 @@ const mfaContradiction =
                       </td>
                       <td data-label={t("Secret")}>
                         {provider.secretSource === "env"
-                          ? `Environment (${provider.clientSecretEnvVar})`
-                          : "Encrypted at rest"}
+                          ? t("Environment ({variable})", {
+                              variable: provider.clientSecretEnvVar ?? "—"
+                            })
+                          : t("Encrypted at rest")}
                       </td>
                       <td data-label={t("State")}>
                         <span
@@ -532,7 +533,7 @@ const mfaContradiction =
                             class="admin-status-pill-dot"
                             aria-hidden="true"
                           />
-                          {provider.enabled ? "Enabled" : "Disabled"}
+                          {provider.enabled ? t("Enabled") : t("Disabled")}
                         </span>
                       </td>
                     </tr>
