@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-ux-flows.md)
 
-<!-- i18n-source-hash: sha256:0f8afe8b3c7428fd62553b5018dcafc22d22fc62ec3c8699a64a17fc24682fb6 -->
+<!-- i18n-source-hash: sha256:b86eb1c4e4ed2cfdd67a20909bd6771ad4cd4a93b7265e221cdc3913a80333c9 -->
 
 # Alur UX pemesanan — pemesanan menginap di storefront, uang muka, pembatalan, dan check-in meja depan
 
@@ -76,7 +76,7 @@ Isi: ringkasan menginap (baca-saja, dengan tautan "Ubah tanggal" yang tidak mele
 - **Kendali batas waktu (WCAG 2.2.1)**: pada ambang 1 menit tombol "Perpanjang waktu tahan" muncul sekali, bila server mengizinkan perpanjangan (satu kali, ditentukan server, dibatasi laju oleh C-03); bila tidak, pesan menyatakannya. Tamu yang butuh waktu lebih dapat mematikan, menyesuaikan, atau memperpanjang batas, atau mulai ulang.
 - Saat kedaluwarsa form dinonaktifkan dan diganti state kedaluwarsa ("Waktu penahanan habis. Kamar dilepas. Pilih tanggal lagi.") dengan tombol utama kembali ke Langkah 1 dengan tanggal terisi. Halaman memperlakukan server sebagai otoritas: pengiriman yang tiba setelah kedaluwarsa dijawab `HOLD_EXPIRED` dan ditampilkan sebagai state yang sama, apa pun bacaan timer lokal.
 - `prefers-reduced-motion`: hitung mundur tidak beranimasi sama sekali; bilah progres, bila dipakai, tidak beranimasi di bawah preferensi itu.
-- **Memuat ulang saat tab ini menahan kamar** menampilkan hitung mundurnya lagi. Bila server tidak dapat ditanya saat itu, halaman tetap mengingat kamarnya, menulis "Gangguan ini tidak membatalkan penahanan kamar.", dan tidak menampilkan formulir: pemesanan kedua untuk tanggal yang sama akan ditolak, atau menahan kamar kedua. Setelah sesi berakhir, kamar muncul lagi begitu pembeli masuk.
+- **Memuat ulang saat tab ini menahan kamar** menampilkan hitung mundurnya lagi. Bila server tidak dapat ditanya saat itu, halaman tetap mengingat kamarnya, menulis "Hal ini tidak membatalkan penahanan kamar.", dan tidak menampilkan formulir: pemesanan kedua untuk tanggal yang sama akan ditolak, atau menahan kamar kedua. Setelah sesi berakhir, kamar muncul lagi begitu pembeli masuk. Selama booking dimatikan, halaman menulis "Pemesanan tidak tersedia saat ini."; tab tetap mengingat kamarnya.
 
 **State**
 
@@ -84,7 +84,7 @@ Isi: ringkasan menginap (baca-saja, dengan tautan "Ubah tanggal" yang tidak mele
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Loading | Saat hold dibuat: "Menahan kamar..." dan form disembunyikan (agar tekan ganda tidak membuat hold kedua; panggilan hold tetap idempoten pada kunci klien).         |
 | Empty   | Membuka halaman tanpa hold aktif (muat ulang setelah kedaluwarsa, atau tautan langsung): "Tidak ada pemesanan yang sedang berjalan." dengan tautan ke `/booking`. |
-| Unknown | Server tidak dapat ditanya tentang kamar yang ditahan: alasannya dalam alert yang menerima fokus, tombol "Coba lagi", dan tautan ke `/akun/reservasi`.            |
+| Unknown | Server tidak menampilkan kamar yang ditahan: alasannya dalam alert berfokus dan tautan ke `/akun/reservasi`. Plus "Coba lagi", atau WhatsApp bagi akun diblokir.  |
 | Error   | Tabel galat bagian 2.5. Fokus pindah ke alert; form mempertahankan isian tamu.                                                                                    |
 | Success | Hold aktif: hitung mundur, ringkasan, dan pilihan pembayaran tampil. Mengirim pilihan pembayaran menuju Permukaan B.                                              |
 

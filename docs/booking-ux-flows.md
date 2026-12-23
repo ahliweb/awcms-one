@@ -74,7 +74,7 @@ Content: stay summary (read-only, with a "Ubah tanggal" link that releases nothi
 - **Time-limit control (WCAG 2.2.1)**: at the 1-minute threshold a "Perpanjang waktu tahan" button appears once, if the server allows an extension (a single extension, server-decided, rate limited by C-03); if it does not, the message says so. A guest who needs more time can therefore turn off, adjust or extend the limit, or start again.
 - At expiry the form is disabled and replaced by the expired state ("Waktu penahanan habis. Kamar dilepas. Pilih tanggal lagi.") with a primary button back to Step 1 with the same dates prefilled. The page treats the server as authoritative: a submit that arrives after expiry is answered `HOLD_EXPIRED` and shown as the same state, however the local timer read.
 - `prefers-reduced-motion`: the countdown has no animation in any case; the progress bar, if used, does not animate under that preference.
-- **A reload while this tab holds a room** shows the countdown again. If the server cannot be asked at that moment, the page keeps the room, says "Gangguan ini tidak membatalkan penahanan kamar." and does not show the booking form: a second booking of the same stay would be refused, or would hold a second room. After a session that ended, the room comes back once the shopper has signed in.
+- **A reload while this tab holds a room** shows the countdown again. If the server cannot be asked at that moment, the page keeps the room, says "Hal ini tidak membatalkan penahanan kamar." and does not show the booking form: a second booking of the same stay would be refused, or would hold a second room. After a session that ended, the room comes back once the shopper has signed in. While booking is switched off the page says "Pemesanan tidak tersedia saat ini."; the tab still remembers the room.
 
 **States**
 
@@ -82,7 +82,7 @@ Content: stay summary (read-only, with a "Ubah tanggal" link that releases nothi
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Loading | While the hold is being created: "Menahan kamar..." and the form hidden (so a double press cannot create a second hold; the hold call is idempotent on a client key regardless). |
 | Empty   | Visiting the page with no active hold (reload after expiry, or a direct link): "Tidak ada pemesanan yang sedang berjalan." with a link to `/booking`.                            |
-| Unknown | The server cannot be asked about the held room: the reason in an alert that takes the focus, a "Coba lagi" button and a link to `/akun/reservasi`.                               |
+| Unknown | The server does not show the held room: the reason in an alert that takes the focus, and a link to `/akun/reservasi`. Plus "Coba lagi", or WhatsApp for a blocked account.       |
 | Error   | The error table of section 2.5. Focus moves to the alert; the form keeps what the guest typed.                                                                                   |
 | Success | Hold active: the countdown, the summary and the payment choice are shown. Submitting the payment choice goes to Surface B.                                                       |
 
