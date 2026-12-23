@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:951a6c0faef895f315cf2b1f57201f89c06258320a39f2808724531bb812bf9d -->
+<!-- i18n-source-hash: sha256:b249f823c6ce37c28aaf5fba30650c37782513222338315cc3f905421711a21f -->
 
 # Deployment
 
@@ -599,36 +599,31 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    ```
 
    Jawabannya harus `0`; bila tidak, `sql/892` menghentikan migrasi dan tidak mengubah apa pun. Tidak ada kode di repo ini yang menulis baris seperti itu, jadi bila ada, baris itu dibuat dengan tangan dan Anda yang memperbaikinya.
-6. **Cari baris toko yang menyebut data milik tenant lain.** Sampai rilis ini lima rujukan tidak dibandingkan dengan tenant-nya (issue #722). Sekarang database menolaknya, dan `sql/1081` menghentikan migrasi bila ada baris lama yang memilikinya. Sebagai superuser:
+6. **Cari baris toko yang menyebut data milik tenant lain.** Sampai rilis ini 49 rujukan di tabel toko tidak membandingkan tenant-nya (issue #722). Sekarang database menolak baris seperti itu, dan `sql/1081` menghentikan migrasi bila masih ada baris lama yang memilikinya. Di `psql`, sebagai superuser; baris terakhir menjalankan kueri yang disusun oleh pernyataan di atasnya:
 
    ```sql
-   SELECT 'popup' AS kind, r.id, r.tenant_id, p.tenant_id AS belongs_to
-   FROM awcms_commerce_popups r
-   JOIN awcms_news_media_objects p ON p.id = r.media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'testimonial', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_testimonials r
-   JOIN awcms_news_media_objects p ON p.id = r.avatar_media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'variant', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_product_variants r
-   JOIN awcms_news_media_objects p ON p.id = r.image_media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'size chart', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_products r
-   JOIN awcms_news_media_objects p ON p.id = r.size_chart_media_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'protected file', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_protected_media_links r
-   JOIN awcms_commerce_products p ON p.id = r.product_id
-   WHERE p.tenant_id <> r.tenant_id;
+   SELECT string_agg(format(
+     'SELECT %L AS reference, r.id, r.tenant_id, p.tenant_id AS belongs_to
+      FROM %s r JOIN %s p ON %s WHERE p.tenant_id <> r.tenant_id',
+     child || '.' || columns, child, parent, pairs), ' UNION ALL ')
+   FROM (
+     SELECT c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent,
+       string_agg(a.attname, ', ' ORDER BY k.n) AS columns,
+       string_agg(format('p.%I = r.%I', b.attname, a.attname), ' AND ' ORDER BY k.n) AS pairs
+     FROM pg_constraint c
+     CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS k (child_column, parent_column, n)
+     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.child_column
+     JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = k.parent_column
+     WHERE c.contype = 'f' AND c.conrelid::regclass::text LIKE 'awcms\_commerce\_%'
+       AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = c.conrelid AND t.attname = 'tenant_id')
+       AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = c.confrelid AND t.attname = 'tenant_id')
+     GROUP BY c.oid, c.conrelid, c.confrelid
+     HAVING bool_and(a.attname <> 'tenant_id')
+   ) refs
+   \gexec
    ```
 
-   Tidak ada baris adalah jawaban yang normal. Bila ada, jalankan baris perintah sesuai jenisnya. Pelanggan tidak pernah melihat gambar itu dan tidak pernah menerima berkas itu, jadi tidak ada yang hilang bagi mereka; sesudahnya staf bisa memilih gambar milik toko sendiri.
+   Tidak ada baris adalah jawaban yang normal. Di lima tempat aplikasi pun tidak memeriksanya; bila barisnya ada di sana, jalankan perintah sesuai tabelnya. Pelanggan tidak pernah melihat gambar itu dan tidak pernah menerima berkas itu, jadi tidak ada yang hilang bagi mereka; sesudahnya staf bisa memilih gambar milik toko sendiri.
 
    ```sql
    UPDATE awcms_commerce_popups SET media_object_id = NULL WHERE id = '<id>';
@@ -640,7 +635,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    DELETE FROM awcms_commerce_protected_media_links WHERE id = '<id>';
    ```
 
-   Bila migrasi sudah terhenti di sana, lakukan perbaikan yang sama lalu jalankan lagi.
+   Di tempat lain aplikasi mencari datanya di dalam tenant, jadi baris di sana kemungkinan dibuat dengan tangan: cari tahu data mana yang seharusnya disebut sebelum mengubahnya. Bila migrasi sudah terhenti, pesan galatnya menyebut nama kunci dan kueri yang sama menemukan barisnya. Perbaiki, lalu jalankan lagi.
 7. **Siapkan bucket untuk berkas privat** bila deployment menyimpan struk pengeluaran atau menjual unduhan terlindungi: lihat "Berkas privat" di bawah.
 8. **Periksa integrasi yang menulis data `commerce` dengan kredensial mesin.** Setelah upgrade, kredensial seperti itu hanya boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Selain itu dijawab `403 ACCESS_DENIED`: pesanan, voucher, flash sale, pengaturan, berkas di balik produk berbayar. Selama ini hanya izin dan rentang alamat kredensial itu yang menentukan. Sebagai superuser, daftar kredensial yang bisa menulis:
 

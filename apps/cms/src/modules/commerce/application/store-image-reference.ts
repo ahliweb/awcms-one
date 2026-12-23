@@ -21,8 +21,9 @@ export class StoreImageReferenceInvalidError extends Error {
 }
 
 /**
- * Call it before the write. `current` is the image the row already has: it is
- * not checked again, so a text can still be edited after its image was deleted.
+ * Call it before the write. `current` is the image the row already has (letter
+ * case does not matter): it is not checked again, so a text can still be edited
+ * after its image was deleted.
  *
  * @throws {StoreImageReferenceInvalidError} the store cannot show `next`.
  */
@@ -33,7 +34,8 @@ export async function assertStoreImageReference(
   next: string | null | undefined,
   current: string | null = null
 ): Promise<void> {
-  if (next === undefined || next === null || next === current) return;
+  if (next === undefined || next === null) return;
+  if (next.toLowerCase() === current?.toLowerCase()) return;
 
   if (!(await isMediaReferenceSafeForTenant(tx, tenantId, next))) {
     throw new StoreImageReferenceInvalidError(field);

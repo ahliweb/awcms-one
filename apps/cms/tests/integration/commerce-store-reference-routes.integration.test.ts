@@ -5,10 +5,13 @@
  * Four rows keep an optional image: a popup, a testimonial, a product (its size
  * chart) and a variant. They answer the way the slider and the product gallery
  * do: `400` with the name of the field, and the same answer for a number that
- * does not exist, an image of another tenant, a private file and an image that
- * was never verified. So do the three images of the store settings, which stand
- * in one JSON document without a foreign key. The protected file of a product
- * answers `404` for a product the store does not have.
+ * does not exist, an image of another tenant, a private file, a deleted image
+ * and one that was never verified. So do the three images of the store settings,
+ * which stand in one JSON document without a foreign key. The protected file of
+ * a product answers `404` for a product the store does not have.
+ *
+ * A shopper's payment report takes no image number at all; the test stands in
+ * `commerce-storefront-readable-refusals.integration.test.ts`.
  *
  * That PostgreSQL refuses a reference to another tenant by itself is covered in
  * `commerce-tenant-scoped-keys.integration.test.ts`.
@@ -238,7 +241,11 @@ async function seedProduct(
 
 /** One image per reason why the store cannot show it. */
 async function refusedImages(): Promise<[string, string][]> {
+  const deleted = await seedImage(tenantId);
+  await deleteImage(deleted);
+
   return [
+    ["deleted", deleted],
     ["of another tenant", await seedImage(OTHER_TENANT)],
     ["private", await seedImage(tenantId, { visibility: "private" })],
     ["never verified", await seedImage(tenantId, { status: "uploaded" })],
@@ -370,12 +377,15 @@ suite("references that the store does not have (Issue #722)", () => {
       expect(row.status).toBe(201);
       await deleteImage(own);
 
-      const answer = await place.edit(row.body.data.id, {
-        ...place.text,
-        [place.field]: own
-      });
+      // The same number in capital letters is the same image.
+      for (const same of [own, own.toUpperCase()]) {
+        const answer = await place.edit(row.body.data.id, {
+          ...place.text,
+          [place.field]: same
+        });
 
-      expect(answer.status).toBe(200);
+        expect([same, answer.status]).toEqual([same, 200]);
+      }
       expect(await storedImages(place)).toEqual([own]);
     });
   }
@@ -416,7 +426,12 @@ suite("references that the store does not have (Issue #722)", () => {
       expect((await save("Acme", own)).status).toBe(200);
       await deleteImage(own);
 
-      expect((await save("Acme Two", own)).status).toBe(200);
+      for (const same of [own, own.toUpperCase()]) {
+        expect([same, (await save("Acme Two", same)).status]).toEqual([
+          same,
+          200
+        ]);
+      }
       expect(await storedSettings()).toMatchObject({ storeName: "Acme Two" });
     });
   }

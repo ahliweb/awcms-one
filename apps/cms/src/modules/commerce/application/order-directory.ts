@@ -1569,7 +1569,7 @@ export async function createPaymentConfirmation(
     bankName: string | null;
     accountName: string | null;
     transferredAt: string | null;
-    proofMediaObjectId: string | null;
+    proofMediaObjectId: null;
   },
   correlationId?: string
 ): Promise<PublicOrderRecord | null> {

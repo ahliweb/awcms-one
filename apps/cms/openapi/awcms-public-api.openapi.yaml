@@ -27067,6 +27067,7 @@ paths:
                 proofMediaObjectId:
                   type: string
                   nullable: true
+                  description: Leave it out or send `null`. A proof image cannot be uploaded yet (`payment.proofUpload`), so any other value is `400 VALIDATION_ERROR`.
       responses:
         "201":
           description: Confirmation recorded. `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.

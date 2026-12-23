@@ -9,8 +9,8 @@
 --
 -- The error names the constraint and the reference. This file is rolled back
 -- and the keys of sql/1080 stay NOT VALID: they go on checking new rows. The row
--- refers to a parent of ANOTHER tenant. Only five columns can hold one, because
--- the application did not check them before Issue #722:
+-- refers to a parent of ANOTHER tenant. The application can have written one in
+-- five columns, because it did not check them before Issue #722:
 --
 --   awcms_commerce_popups.media_object_id
 --   awcms_commerce_testimonials.avatar_media_object_id
@@ -18,9 +18,12 @@
 --   awcms_commerce_product_variants.image_media_object_id
 --   awcms_commerce_protected_media_links.product_id
 --
--- docs/deployment.md of ahliweb/awcms-one has the query that finds these rows
--- and what to do with each. Decide per row, then rerun `bun run db:migrate`.
--- Never drop the key to get past it.
+-- In every other column it looks the parent up inside the tenant, so a row there
+-- was probably made by hand.
+--
+-- docs/deployment.md of ahliweb/awcms-one has one query that finds the rows of
+-- every key, and what to do with each. Decide per row, then rerun
+-- `bun run db:migrate`. Never drop the key to get past it.
 --
 -- Run it as the role that runs every migration of this repository (a superuser
 -- or a role with BYPASSRLS): the policies of these tables refuse a scan that

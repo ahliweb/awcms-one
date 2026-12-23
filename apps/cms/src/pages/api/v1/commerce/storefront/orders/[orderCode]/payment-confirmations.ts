@@ -34,10 +34,9 @@ import { validatePaymentConfirmationInput } from "../../../../../../../modules/c
  * `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations`
  * (Issue #29) — anonymous. Accepted WITHOUT a proof image in this
  * increment — `order-directory.ts`'s header explains why the upload-session
- * path answers `503 MEDIA_UNAVAILABLE` unconditionally; `proofMediaObjectId`
- * is validated as an optional string here purely for forward-compatibility
- * with a future increment that wires the upload path up, and is currently
- * never resolvable to a real object.
+ * path answers `503 MEDIA_UNAVAILABLE` unconditionally. A body that names a
+ * `proofMediaObjectId` is refused with `400`: no shopper can have uploaded one,
+ * so it could only be the number of a picture of the shop (Issue #722).
  *
  * Takes an OPTIONAL `Idempotency-Key` (Issue #513, unit C): every submit
  * inserts a confirmation row, so a repeat used to record the same payment

@@ -216,7 +216,8 @@ export type PaymentConfirmationRequestInput = {
   bankName: string | null;
   accountName: string | null;
   transferredAt: string | null;
-  proofMediaObjectId: string | null;
+  /** Always `null` until a shopper can upload a proof image. */
+  proofMediaObjectId: null;
 };
 
 const MONEY_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
@@ -267,10 +268,19 @@ export function validatePaymentConfirmationInput(
       : null;
   const transferredAt =
     typeof record.transferredAt === "string" ? record.transferredAt : null;
-  const proofMediaObjectId =
-    typeof record.proofMediaObjectId === "string"
-      ? record.proofMediaObjectId
-      : null;
+
+  // Issue #722: nobody can upload a proof image yet, so a number here is that of
+  // a picture of the shop. The media clean-up would then keep that picture.
+  if (
+    record.proofMediaObjectId !== undefined &&
+    record.proofMediaObjectId !== null
+  ) {
+    errors.push({
+      field: "proofMediaObjectId",
+      message:
+        "proofMediaObjectId must be null: a proof image cannot be uploaded yet."
+    });
+  }
 
   if (errors.length > 0) return { valid: false, errors };
   return {
@@ -282,7 +292,7 @@ export function validatePaymentConfirmationInput(
       bankName,
       accountName,
       transferredAt,
-      proofMediaObjectId
+      proofMediaObjectId: null
     }
   };
 }
