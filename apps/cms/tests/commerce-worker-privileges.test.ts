@@ -303,7 +303,13 @@ describe("commerce worker entry points", () => {
     const executable = executableByWorker();
 
     expect([...called]).toContain("awcms_commerce_booking_reservation_facts");
-    expect([...called].filter((name) => !executable.has(name))).toEqual([]);
+    // A campaign asks the channel account adapter for its WhatsApp sender. The
+    // social publisher uses the same adapter and reports to it through these two,
+    // as a role of its own; no commerce entry point does.
+    expect([...called].filter((name) => !executable.has(name)).sort()).toEqual([
+      "awcms_social_report_credential_rejected",
+      "awcms_social_report_telegram_channel_check"
+    ]);
   }, 60_000);
 });
 

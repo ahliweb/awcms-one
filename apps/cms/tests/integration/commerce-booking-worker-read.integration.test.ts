@@ -846,6 +846,7 @@ suite("booking consumers and segments as awcms_worker (Issue #684)", () => {
               aggregateType: "commerce.order",
               aggregateId: orderId,
               orderKey: `commerce.order:${orderId}`,
+              eventSequence: "1",
               correlationId: null,
               causationId: null,
               producerModule: "commerce",
