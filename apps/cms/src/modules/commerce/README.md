@@ -1093,6 +1093,12 @@ elapsed, via an injectable clock and a timestamp folded into
 resolved by `infrastructure/payment-gateway-provider-resolver.ts` from
 `COMMERCE_PAYMENT_GATEWAY` (`log` refused outside non-production).
 
+Every request of this client, and of the RajaOngkir and WhatsApp ones, goes
+through `callProvider` in `infrastructure/provider-http.ts` (Issue #719): the
+core's `ssrfSafeFetch` with no redirect followed, an answer of at most 1 MiB
+and one time limit for the whole call. A new provider client does the same;
+`tests/outbound-fetch-gate.test.ts` refuses a plain `fetch`.
+
 **Schema** (`sql/926`): `awcms_commerce_payment_gateway_sessions` (one row
 per hosted-checkout attempt, `UNIQUE (provider, provider_ref)`),
 `awcms_commerce_payment_events` (the D2 replay-protection ledger, `UNIQUE

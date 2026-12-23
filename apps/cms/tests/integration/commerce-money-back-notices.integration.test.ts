@@ -61,6 +61,7 @@ import { createMidtransProvider } from "../../src/modules/commerce/infrastructur
 import { runGenericPurgePass } from "../../src/modules/data-lifecycle/application/archive-purge-job";
 import { updateModuleSettings } from "../../src/modules/module-management/application/module-settings";
 import { FakePaymentGateway } from "../support/fake-payment-gateway";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
 import {
   assertRejected,
   getAdminSql,
@@ -96,7 +97,8 @@ function adapter() {
   return createMidtransProvider({
     serverKey: SERVER_KEY,
     isProduction: false,
-    statusBaseUrl: `http://127.0.0.1:${stub.port}`
+    statusBaseUrl: `http://127.0.0.1:${stub.port}`,
+    env: LOCAL_PROVIDER_ENV
   });
 }
 

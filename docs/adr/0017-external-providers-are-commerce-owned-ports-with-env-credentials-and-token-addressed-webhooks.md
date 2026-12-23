@@ -170,7 +170,7 @@ Every child issue landed and every `ROUTE_PARITY_EXEMPTIONS` entry this contract
 
 | Decision | Status | Landed by |
 | --- | --- | --- |
-| D1 — provider ports inside `commerce`, env credentials | Implemented — `ShippingRateProvider`, `PaymentGatewayProvider`, `WhatsappProvider`, each with a `log` dev/CI adapter, `withTimeout` + `getProviderCircuitBreaker`, called outside any DB transaction | #107, #108, #110 |
+| D1 — provider ports inside `commerce`, env credentials | Implemented — `ShippingRateProvider`, `PaymentGatewayProvider`, `WhatsappProvider`, each with a `log` dev/CI adapter, `withTimeout` + `getProviderCircuitBreaker`, called outside any DB transaction; since #719 through the core's `ssrfSafeFetch` | #107, #108, #110, #719 |
 | D2 — token-addressed public webhooks, replay protection | Implemented — `POST /api/v1/commerce/webhooks/{provider}/{endpointToken}`, `awcms_resolve_commerce_webhook_endpoint` (`SECURITY DEFINER`), `UNIQUE (tenant_id, provider, event_key)` on `awcms_commerce_payment_events`, `commerce:payments:reconcile` backstop | #110, #113 |
 | D3 — Midtrans Snap payment gateway | Implemented — redirect-based checkout, `/pesanan` 5 s polling, `COMMERCE_PAYMENT_GATEWAY=midtrans\|none`. Xendit remains a named follow-up, not built | #110, #112, #113 |
 | D4 — RajaOngkir courier rates, cached | Implemented — `awcms_commerce_shipping_rates`/`_courier_destinations` (`sql/924`), 6 h TTL, weight-bucketed, never called from inside the order transaction. Courier tracking remains a named follow-up, not built | #107, #109 |

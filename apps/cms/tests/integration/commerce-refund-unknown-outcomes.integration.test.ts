@@ -66,6 +66,7 @@ import type {
   CreateReturnRefundInput
 } from "../../src/modules/commerce/domain/returns";
 import { FakePaymentGateway } from "../support/fake-payment-gateway";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -597,7 +598,8 @@ suite(
         isProduction: false,
         snapBaseUrl: `http://127.0.0.1:${server.port}`,
         statusBaseUrl: `http://127.0.0.1:${server.port}`,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
     }
 

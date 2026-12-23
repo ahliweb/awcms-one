@@ -1,12 +1,13 @@
 /**
  * `commerce` courier-rate domain tests (Issue #107, contract #106's D4).
- * Pure — no database, no network. Covers `domain/weight-bucket.ts`,
- * `domain/courier-service-id.ts`, `domain/cart-quote.ts`'s courier
- * integration (`buildShippingOptions`/`quoteCart`), and
+ * No database, and no network beyond this machine. Covers
+ * `domain/weight-bucket.ts`, `domain/courier-service-id.ts`,
+ * `domain/cart-quote.ts`'s courier integration
+ * (`buildShippingOptions`/`quoteCart`), and
  * `infrastructure/rajaongkir-provider.ts`/`log-shipping-rate-provider.ts`
- * against a mocked `fetch`.
+ * against a local server.
  */
-import { describe, expect, test, mock, afterEach } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import {
   computeWeightBucketGrams,
@@ -26,6 +27,7 @@ import {
   ShippingProviderCallFailedError
 } from "../src/modules/commerce/infrastructure/rajaongkir-provider";
 import type { StoreSettingsData } from "../src/modules/commerce/domain/store-settings-validation";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 function baseSettings(courierEnabled: boolean): StoreSettingsData {
   return {
@@ -236,38 +238,54 @@ describe("createLogShippingRateProvider", () => {
 });
 
 // ---------------------------------------------------------------------------
-// infrastructure/rajaongkir-provider.ts — mocked fetch (Komerce API v2 shape)
+// infrastructure/rajaongkir-provider.ts — a local server (Komerce API v2 shape)
 // ---------------------------------------------------------------------------
 
 describe("createRajaOngkirProvider", () => {
-  const originalFetch = globalThis.fetch;
+  let server: ReturnType<typeof Bun.serve>;
+  let answer: Response;
+  let requests = 0;
 
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
+  beforeEach(() => {
+    requests = 0;
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch() {
+        requests += 1;
+        return answer;
+      }
+    });
   });
 
-  test("searchDestination maps the documented response shape", async () => {
-    globalThis.fetch = mock(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: 12345,
-                label: "Sukajadi, Bandung, Jawa Barat",
-                province_name: "Jawa Barat",
-                city_name: "Bandung",
-                district_name: "Sukajadi",
-                subdistrict_name: null,
-                zip_code: "40164"
-              }
-            ]
-          }),
-          { status: 200 }
-        )
-    ) as unknown as typeof fetch;
+  afterEach(() => {
+    server.stop(true);
+  });
 
-    const provider = createRajaOngkirProvider({ apiKey: "test-key" });
+  function localProvider() {
+    return createRajaOngkirProvider({
+      apiKey: "test-key",
+      baseUrl: `http://127.0.0.1:${server.port}`,
+      env: LOCAL_PROVIDER_ENV
+    });
+  }
+
+  test("searchDestination maps the documented response shape", async () => {
+    answer = Response.json({
+      data: [
+        {
+          id: 12345,
+          label: "Sukajadi, Bandung, Jawa Barat",
+          province_name: "Jawa Barat",
+          city_name: "Bandung",
+          district_name: "Sukajadi",
+          subdistrict_name: null,
+          zip_code: "40164"
+        }
+      ]
+    });
+
+    const provider = localProvider();
     const candidates = await provider.searchDestination("Sukajadi Bandung");
 
     expect(candidates).toEqual([
@@ -284,26 +302,20 @@ describe("createRajaOngkirProvider", () => {
   });
 
   test("getRates maps the documented calculate/domestic-cost shape and normalizes cost", async () => {
-    globalThis.fetch = mock(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                name: "JNE",
-                code: "jne",
-                service: "REG",
-                description: "Reguler",
-                cost: 18000,
-                etd: "2-3"
-              }
-            ]
-          }),
-          { status: 200 }
-        )
-    ) as unknown as typeof fetch;
+    answer = Response.json({
+      data: [
+        {
+          name: "JNE",
+          code: "jne",
+          service: "REG",
+          description: "Reguler",
+          cost: 18000,
+          etd: "2-3"
+        }
+      ]
+    });
 
-    const provider = createRajaOngkirProvider({ apiKey: "test-key" });
+    const provider = localProvider();
     const rates = await provider.getRates({
       originId: "1",
       destinationId: "2",
@@ -323,21 +335,18 @@ describe("createRajaOngkirProvider", () => {
   });
 
   test("a non-2xx response fails the call (and trips the breaker, not swallowed)", async () => {
-    globalThis.fetch = mock(
-      async () => new Response("", { status: 500 })
-    ) as unknown as typeof fetch;
+    answer = new Response("", { status: 500 });
 
-    const provider = createRajaOngkirProvider({ apiKey: "test-key" });
+    const provider = localProvider();
     await expect(provider.searchDestination("x")).rejects.toBeInstanceOf(
       ShippingProviderCallFailedError
     );
   });
 
-  test("getRates with no couriers requested short-circuits without calling fetch", async () => {
-    const fetchMock = mock(async () => new Response("{}", { status: 200 }));
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  test("getRates with no couriers requested short-circuits without a request", async () => {
+    answer = Response.json({});
 
-    const provider = createRajaOngkirProvider({ apiKey: "test-key" });
+    const provider = localProvider();
     const rates = await provider.getRates({
       originId: "1",
       destinationId: "2",
@@ -346,6 +355,6 @@ describe("createRajaOngkirProvider", () => {
     });
 
     expect(rates).toEqual([]);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toBe(0);
   });
 });

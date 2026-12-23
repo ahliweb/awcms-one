@@ -53,6 +53,7 @@ export function resolvePaymentGatewayProvider(
     timeoutMs: env.COMMERCE_MIDTRANS_TIMEOUT_MS
       ? Number.parseInt(env.COMMERCE_MIDTRANS_TIMEOUT_MS, 10)
       : undefined,
+    env,
     finishUrl: env.COMMERCE_STOREFRONT_PUBLIC_URL
       ? `${env.COMMERCE_STOREFRONT_PUBLIC_URL.replace(/\/+$/, "")}/pesanan`
       : undefined

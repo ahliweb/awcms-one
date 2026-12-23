@@ -21,6 +21,7 @@ import {
 import { resetProviderCircuitBreakersForTests } from "../src/lib/database/circuit-breaker";
 import { createLogPaymentGatewayProvider } from "../src/modules/commerce/infrastructure/log-payment-gateway-provider";
 import { createMidtransProvider } from "../src/modules/commerce/infrastructure/midtrans-provider";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 let server: ReturnType<typeof Bun.serve>;
 
@@ -50,7 +51,8 @@ function midtrans() {
     isProduction: false,
     snapBaseUrl: `http://127.0.0.1:${server.port}`,
     statusBaseUrl: `http://127.0.0.1:${server.port}`,
-    timeoutMs: 500
+    timeoutMs: 500,
+    env: LOCAL_PROVIDER_ENV
   });
 }
 
