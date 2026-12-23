@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0042-crm-segments-are-immutable-versioned-closed-vocabulary-rules-evaluated-on-demand.md)
 
-<!-- i18n-source-hash: sha256:8aeaed2f6b111266d4928d7287a393544c1e57ea87b51457a400c4e7da7a6151 -->
+<!-- i18n-source-hash: sha256:230e557f3bead1ac0b8d29be5e63ef4f6646b20a201a775c6fde5bd7a76215d6 -->
 
 # ADR-0042 — Segmen CRM adalah aturan berversi yang tak dapat diubah dalam kosakata tertutup, dievaluasi sesuai permintaan dan tidak pernah disimpan sebagai daftar anggota
 
@@ -106,7 +106,7 @@ Issue [#361](https://github.com/ahliweb/awcms-one/issues/361) adalah konsumen pe
 
 **A3 - Satu pelanggan, bukan pemindaian.** Keanggotaan dievaluasi oleh `isCustomerSegmentMember`, templat literal yang sama dan predikat kelayakan yang sama dengan evaluasi penuh, dipersempit ke `c.id = $pelanggan` dan, untuk fakta pesanan, `o.customer_id = $pelanggan` (indeks `awcms_commerce_orders_customer_idx` yang ada). Ia tidak mengambil slot kunci advisory, savepoint, atau batas waktu: aturannya sudah dibatasi (D5) dan pesanan satu pelanggan tidak dapat membuat database kelaparan, sedangkan konsumer earn yang menjawab "sibuk" akan mengulang tanpa guna. Tes integrasi mengikat kedua evaluator: untuk sebelas bentuk aturan dan enam pelanggan, jawaban satu-pelanggan sama dengan keanggotaan dalam daftar penuh.
 
-**A4 - As-of adalah `paid_at` pesanan.** Operan relatif waktu dan batas "dibayar pada atau sebelum" fakta pesanan memakai `paid_at` pesanan, bukan saat konsumer berjalan, sehingga jawaban untuk semua yang ditentukan riwayat pesanan sama pada setiap pengiriman dan sesuai "versi yang berlaku pada `paid_at` memutuskan". Saldo loyalitas dan level harga dibaca apa adanya sekarang (tidak di-time-travel); aturan yang membacanya didokumentasikan demikian.
+**A4 - As-of adalah `paid_at` pesanan.** Operan relatif waktu dan batas "dibayar pada atau sebelum" fakta pesanan memakai `paid_at` pesanan, bukan saat konsumer berjalan, sehingga jawaban untuk semua yang ditentukan riwayat pesanan sama pada setiap pengiriman dan sesuai "versi yang berlaku pada `paid_at` memutuskan". Saldo loyalitas dan level harga dibaca apa adanya sekarang (tidak di-time-travel); aturan yang membacanya didokumentasikan demikian. Pesanan yang sedang dibayar itu dibayar pada saat itu juga, jadi ikut terhitung. Sampai 23 Desember 2026 tidak demikian: saat itu melewati `Date` JavaScript, yang membuang mikrodetik, sehingga batasnya jatuh tepat sebelum pesanan itu. Sekarang ia berupa teks dengan enam digit lengkap ([#708](https://github.com/ahliweb/awcms-one/issues/708)).
 
 **A5 - Pengecualian dan persetujuan (C-28).** Placeholder walk-in, pelanggan terblokir, dan terhapus tidak pernah mendapat poin: penjaga yang sudah ada di jalur earn berjalan lebih dulu, dan predikat evaluator mengecualikan mereka lagi, sehingga aturan `NOT` tidak dapat memberi mereka poin. Keanggotaan bukan persetujuan: mendapat poin bukan pesan, dan tidak ada kode kelayakan yang membaca atau mengubah persetujuan kanal (tes mengunci bahwa berkas itu tidak menyebutnya).
 

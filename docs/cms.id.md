@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:e251b936e50c3b8ed4e229838aa40c3624cc9ec9e789b2d788a23fd5edfd2e6c -->
+<!-- i18n-source-hash: sha256:f3f74036618bede41668f25c711530e16beb415ddd793cbaee56a0b291714833 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -463,7 +463,8 @@ Di balik fitur `booking` (default OFF), dispesifikasikan di [`booking-ux-flows.i
 - **Menyalakannya.** Pengaturan commerce → Fitur → _Kelayakan loyalitas berdasarkan segmen_ (**bawaan MATI**); juga membutuhkan _Segmen pelanggan_ dan _Poin loyalitas_. Bila mati, program yang sudah menyebut segmen membayar semua orang seperti sebelumnya; menyalakannya menerapkan pembatasan mulai pesanan lunas berikutnya, tanpa pengisian ulang dan tanpa penarikan kembali.
 - **Di layar Loyalitas.** Formulir _Buat versi program_ mendapat _Batasi ke satu segmen (opsional)_, hanya tampil bila fitur menyala dan Anda boleh membaca segmen, dan tabel program mendapat kolom _Kelayakan_ ("{segmen} · versi N", atau _Semua orang_). Versi terbaru segmen dikunci saat Anda menyimpan: menyunting segmen kemudian menambah versi segmen baru dan tidak mengubah program yang mencatat versi lama, sehingga earn lampau tetap dapat dijelaskan. Pembatasan hanya dapat diubah selama program masih draf.
 - **Siapa yang tidak pernah mendapat poin.** Pelanggan walk-in, pelanggan terblokir dan terhapus, apa pun aturannya (aturan `NOT` tidak dapat mengembalikan mereka). Keanggotaan dinilai pada waktu bayar pesanan. Persetujuan kanal tidak terkait dan tidak tersentuh.
-- **Tes.** `apps/cms/tests/commerce-loyalty-segment-eligibility.test.ts` dan, terhadap database nyata, `apps/cms/tests/integration/commerce-loyalty-segment-eligibility.integration.test.ts` (17 tes: yang layak mendapat poin, yang tidak layak tidak, versi tercatat, segmen disunting setelah earn, fitur mati, pengecualian, lintas tenant, replay, dan predikat satu-pelanggan sama dengan evaluator penuh untuk sebelas bentuk aturan).
+- **Pesanan mana yang dihitung aturan.** Semua pesanan lunas sampai dan termasuk pesanan yang sedang dibayar. Dengan _Jumlah pesanan lunas_ _minimal_ 2, pesanan kedua pelanggan adalah yang pertama mendapat poin. Untuk memberi hadiah pada pesanan pertama, pakai _Jumlah pesanan lunas_ _sama dengan_ 1; _sama dengan_ 0 tidak cocok dengan pesanan mana pun yang mendapat poin.
+- **Tes.** `apps/cms/tests/commerce-loyalty-segment-eligibility.test.ts` dan, terhadap database nyata, `apps/cms/tests/integration/commerce-loyalty-segment-eligibility.integration.test.ts` (21 tes: yang layak mendapat poin, yang tidak layak tidak, pesanan yang sedang dibayar ikut dihitung, versi tercatat, segmen disunting setelah earn, fitur mati, pengecualian, lintas tenant, replay, dan predikat satu-pelanggan sama dengan evaluator penuh untuk sebelas bentuk aturan).
 
 ## Barcode, label, input pemindai, dan pintasan kasir (issue #292, epic #281, [ADR-0032](adr/0032-barcodes-are-a-derived-identifier-and-the-cashier-keyboard-layer-is-chord-only.md))
 
