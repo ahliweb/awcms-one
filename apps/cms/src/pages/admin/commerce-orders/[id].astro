@@ -919,7 +919,6 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
 </template>
 
 <script>
-  import { screenText } from "../../../lib/ui/commerce-screen-text-client";
   // Issue #285 — the payments panel's two mutations. Each posts to the
   // guarded endpoint with a fresh `Idempotency-Key` per submission (a retry of
   // the SAME submission would replay it), then reloads so the server-rendered
@@ -1063,6 +1062,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   // `commerce-orders.astro`'s inline panel calls, so there is one gateway
   // rendering implementation to keep correct, not two — this page just
   // shows it expanded by default instead of behind a toggle.
+  import { screenText } from "../../../lib/ui/commerce-screen-text-client";
   import { messageBox } from "../../../lib/ui/admin-form-client";
 
   const fetchError = messageBox("order-gateway-fetch-error");

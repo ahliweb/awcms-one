@@ -38,6 +38,14 @@ describe("commerce screen text", () => {
       ...astroScripts(source).matchAll(/screenText\(\s*"(\w+)"\s*\)/g)
     ].map((match) => match[1]!);
 
+    // Each script block is a module of its own: one that calls the helper
+    // without importing it stops with a ReferenceError at that line.
+    for (const [block] of source.matchAll(/<script\b[\s\S]*?<\/script>/g)) {
+      expect(block.includes("commerce-screen-text-client")).toBe(
+        block.includes("screenText(")
+      );
+    }
+
     expect(rendered.length).toBeGreaterThan(0);
     expect(new Set(rendered).size).toBe(rendered.length);
     expect([...new Set(read)].sort()).toEqual([...rendered].sort());
