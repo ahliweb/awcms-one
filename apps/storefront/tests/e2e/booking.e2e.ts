@@ -446,6 +446,30 @@ test.describe("the hold (/booking/pesan)", () => {
     await expect(page.locator("[data-submit-error]")).not.toContainText("HOLD_LIMIT_EXCEEDED");
   });
 
+  test("a reservation refused for the rest of the hour says how long, not 'a moment'", async ({ page }) => {
+    await signedIn(page, await login());
+    // The headers the CMS sends with this answer: the browser hides `Retry-After` without the second one.
+    await page.route("**/api/v1/commerce/storefront/booking/reservations", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 429,
+            headers: {
+              "access-control-allow-origin": PREVIEW,
+              "access-control-expose-headers": "retry-after",
+              "retry-after": "3412"
+            },
+            json: { success: false, error: { code: "RATE_LIMITED", message: "Too many reservation attempts. Try again later." } }
+          })
+        : route.fallback()
+    );
+
+    await page.goto(`/booking/pesan${stayQuery(17, 19)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+
+    await expect(page.locator("[data-submit-error]")).toContainText("Terlalu banyak percobaan. Tunggu 57 menit, lalu coba lagi.");
+  });
+
   test("with no stay in the address, or no session, the page says what to do instead of showing a form", async ({ page }) => {
     await page.goto("/booking/pesan");
     await expect(page.locator('[data-view="kosong"]')).toBeVisible();

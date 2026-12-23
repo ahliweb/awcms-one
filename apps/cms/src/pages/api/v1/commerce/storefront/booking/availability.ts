@@ -11,7 +11,10 @@ import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { answerStorefrontAvailability } from "../../../../../../modules/commerce/application/booking-storefront-reads";
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import { validateAvailabilityQuery } from "../../../../../../modules/commerce/domain/booking-storefront-reads";
 
 /**
@@ -73,7 +76,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin",
+        ...earlyRefusalHeaders(request),
         ...NO_STORE
       }
     );
@@ -87,7 +90,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       "Invalid availability request.",
       {},
       validation.errors,
-      { vary: "Origin", ...NO_STORE }
+      { ...earlyRefusalHeaders(request), ...NO_STORE }
     );
   }
 

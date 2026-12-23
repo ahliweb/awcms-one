@@ -10,7 +10,10 @@ import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { listAccountAffiliateCommissions } from "../../../../../../../modules/commerce/application/affiliate-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   decodeKeysetCursor,
   type KeysetCursor
@@ -58,7 +61,10 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       "Too many requests. Try again later.",
       {},
       undefined,
-      { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(rateLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 

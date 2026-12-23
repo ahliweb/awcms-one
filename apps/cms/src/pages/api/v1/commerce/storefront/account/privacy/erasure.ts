@@ -2,10 +2,7 @@ import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import { checkSharedRateLimit } from "../../../../../../../lib/security/rate-limit";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { storefrontErase } from "../../../../../../../modules/commerce/application/customer-subject-flow";
@@ -22,7 +19,11 @@ import {
   type SubjectRefusalCode
 } from "../../../../../../../modules/commerce/domain/customer-subject-policy";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `POST /api/v1/commerce/storefront/account/privacy/erasure` (Issue #529,
@@ -57,14 +58,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const keyRead = readStorefrontIdempotencyKey(request);
   if ("response" in keyRead) return keyRead.response;
   if (keyRead.key === null) {
-    return subjectKeyRequiredResponse("Idempotency-Key header is required.", {
-      vary: "Origin"
-    });
+    return subjectKeyRequiredResponse(
+      "Idempotency-Key header is required.",
+      earlyRefusalHeaders(request)
+    );
   }
   const idempotencyKey = keyRead.key;
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
   const body = (bodyRead.value ?? {}) as Record<string, unknown>;
 
   const sql = getDatabaseClient();

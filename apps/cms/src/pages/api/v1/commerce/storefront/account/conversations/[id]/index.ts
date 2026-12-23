@@ -11,7 +11,10 @@ import { fetchConversationForAccount } from "../../../../../../../../modules/com
 import { requireCustomerSession } from "../../../../../../../../modules/commerce/application/customer-session-auth";
 import { fetchCommerceFeatures } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { commercePreflightResponse } from "../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET /api/v1/commerce/storefront/account/conversations/{id}` (Issue #111)
@@ -48,7 +51,7 @@ export const GET: APIRoute = async ({ request, clientAddress, params }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

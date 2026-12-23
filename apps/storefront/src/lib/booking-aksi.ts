@@ -10,7 +10,6 @@
  * the page reads the reservation from the server afterwards (C-06).
  */
 import { bacaSesi, hapusSesi } from "./akun-sesi";
-import { pesanGalatBooking } from "./booking-kontrak";
 import { isValidGatewayRedirectUrl } from "./gateway-redirect";
 import { createGatewaySession } from "./toko-klien";
 import { TokoApiError } from "./toko-permintaan";
@@ -46,7 +45,7 @@ export async function mulaiPembayaranGateway(
       return { kind: "gagal", message: "Pembayaran online sedang tidak tersedia. Buka detail pesanan untuk instruksi pembayaran." };
     }
     if (error instanceof TokoApiError && error.code === "RATE_LIMITED") {
-      return { kind: "gagal", message: pesanGalatBooking("RATE_LIMITED").message };
+      return { kind: "gagal", message: error.message };
     }
     return { kind: "gagal", message: "Gagal membuka halaman pembayaran. Coba lagi." };
   }

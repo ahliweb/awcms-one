@@ -26,6 +26,11 @@ import { POST as createOrder } from "../../src/pages/api/v1/commerce/storefront/
 import { POST as cancelOrder } from "../../src/pages/api/v1/commerce/storefront/orders/[orderCode]/cancel";
 import { POST as confirmPayment } from "../../src/pages/api/v1/commerce/storefront/orders/[orderCode]/payment-confirmations";
 import {
+  callStorefront,
+  loadStorefrontHandlers,
+  wellFormed
+} from "../support/commerce-storefront-handlers";
+import {
   ensureHandlerDatabaseReady,
   getHandlerAdminSql,
   integrationEnabled,
@@ -307,6 +312,36 @@ suite("commerce: the storefront can read why an order was refused", () => {
     expect(status).toBe(404);
     expect(body.error?.code).toBe("NOT_FOUND");
     expect(response.headers.has("access-control-allow-origin")).toBe(false);
+  });
+
+  test("whatever a route says after the lookup, the shop's page can read it and a stranger's cannot", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const readableBy = async (origin: string): Promise<string[]> => {
+      const names: string[] = [];
+      for (const handler of handlers) {
+        resetRateLimitForTests();
+        // `commerce-storefront-early-answers.test.ts` proves that such a
+        // request is answered only after the lookup.
+        const { headers } = await callStorefront(handler, {
+          ...wellFormed(handler),
+          origin
+        });
+        const allowed = headers.get("access-control-allow-origin");
+        if (allowed !== null) {
+          expect([handler.name, allowed]).toEqual([handler.name, origin]);
+          names.push(handler.name);
+        }
+      }
+      return names;
+    };
+    const handlers = await loadStorefrontHandlers();
+    // The shopper opens the document itself; no page fetches it.
+    const opened = "GET document-links/[token].ts";
+
+    expect(await readableBy(SHOP)).toEqual(
+      handlers.map(({ name }) => name).filter((name) => name !== opened)
+    );
+    expect(await readableBy(STRANGER)).toEqual([]);
   });
 
   test("another shop of the same deployment is answered about its own order only", async () => {

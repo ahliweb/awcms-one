@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -20,7 +17,11 @@ import {
 } from "../../../../../../../../modules/commerce/domain/gateway-deposit";
 import { createGatewaySession } from "../../../../../../../../modules/commerce/application/payment-gateway-directory";
 import { commercePreflightResponse } from "../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   resolvePaymentGatewayProvider,
   resolvePaymentGatewayProviderKey
@@ -86,15 +87,18 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
       "Too many requests. Try again later.",
       {},
       undefined,
-      { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(rateLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
   const orderCode = params.orderCode;
-  if (!orderCode) return NEUTRAL_NOT_FOUND();
+  if (!orderCode) return NEUTRAL_NOT_FOUND(earlyRefusalHeaders(request));
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   // A JSON body that parses but is not an object (`5`, `"x"`, `true`, `[]`)
   // is a validation error, never a 500 from the `in` checks below.
@@ -105,7 +109,7 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
       "The request body must be a JSON object.",
       {},
       [{ field: "body", message: "The request body must be a JSON object." }],
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
   const body = (bodyRead.value ?? {}) as {
@@ -132,7 +136,7 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
           message: "The amount is computed by the server."
         }
       ],
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
   const purpose = parseGatewaySessionPurpose(body.purpose);
@@ -148,7 +152,7 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
           message: "purpose must be one of full, deposit, balance."
         }
       ],
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
   const hasAuthorizationHeader = request.headers.get("authorization") !== null;
@@ -161,7 +165,7 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
       "phone is required unless a valid Authorization bearer is presented.",
       {},
       [{ field: "phone", message: "phone is required." }],
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
 

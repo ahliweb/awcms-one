@@ -13,7 +13,10 @@ import { requireCommerceFeatureForPublicRoute } from "../../../../../../modules/
 import { fetchCustomerById } from "../../../../../../modules/commerce/application/customer-directory";
 import { requireCustomerSession } from "../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import type { CustomerLevel } from "../../../../../../modules/commerce/domain/cart-quote";
 import { validateQuoteQuery } from "../../../../../../modules/commerce/domain/booking-storefront-reads";
 import { mediaLibraryPortAdapter } from "../../../../../../modules/media-library/application/media-library-port-adapter";
@@ -68,7 +71,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin",
+        ...earlyRefusalHeaders(request),
         ...NO_STORE
       }
     );
@@ -83,7 +86,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       "Invalid quote request.",
       {},
       validation.errors,
-      { vary: "Origin", ...NO_STORE }
+      { ...earlyRefusalHeaders(request), ...NO_STORE }
     );
   }
 

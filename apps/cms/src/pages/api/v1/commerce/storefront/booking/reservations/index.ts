@@ -7,10 +7,7 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -26,7 +23,11 @@ import {
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   validateBookingReservationRequest,
   type BookingRequestActor
@@ -107,7 +108,10 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Too many booking requests from this source. Try again later.",
       {},
       undefined,
-      { "retry-after": String(ipLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(ipLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
@@ -119,12 +123,12 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Idempotency-Key header is required (1 to 255 characters).",
       {},
       undefined,
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
   const validation = validateBookingReservationRequest(bodyRead.value);
   if (!validation.valid) {
     return fail(
@@ -133,7 +137,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Invalid booking request.",
       {},
       validation.errors,
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
   const body = validation.value;
@@ -151,7 +155,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
         "Invalid booking request.",
         {},
         [{ field: "guest", message: "guest is required without a session." }],
-        { vary: "Origin" }
+        earlyRefusalHeaders(request)
       );
     }
     const phone = normalizePhoneNumber(body.guest.phone);
@@ -167,7 +171,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
             message: "guest.phone is not a valid Indonesian phone number."
           }
         ],
-        { vary: "Origin" }
+        earlyRefusalHeaders(request)
       );
     }
     guestPhone = phone.value;
@@ -185,7 +189,10 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
         "Too many booking requests for this phone number. Try again later.",
         {},
         undefined,
-        { "retry-after": String(phoneLimit.retryAfterSec), vary: "Origin" }
+        {
+          "retry-after": String(phoneLimit.retryAfterSec),
+          ...earlyRefusalHeaders(request)
+        }
       );
     }
   }
@@ -341,7 +348,10 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       "Too many requests. Try again later.",
       {},
       undefined,
-      { "retry-after": String(rateLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(rateLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 

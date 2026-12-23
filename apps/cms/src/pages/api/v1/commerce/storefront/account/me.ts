@@ -1,10 +1,7 @@
 import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../lib/database/client";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import {
   fetchCustomerAccountView,
@@ -13,7 +10,10 @@ import {
 } from "../../../../../../modules/commerce/application/customer-auth";
 import { requireCustomerSession } from "../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET`/`PATCH /api/v1/commerce/storefront/account/me` (Issue #89, contract
@@ -63,7 +63,7 @@ export const GET: APIRoute = async ({ request }) => {
 export const PATCH: APIRoute = async ({ request, clientAddress, locals }) => {
   void clientAddress;
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const sql = getDatabaseClient();
 

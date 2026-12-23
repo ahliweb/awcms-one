@@ -10,7 +10,10 @@ import { fail, ok } from "../../../../../../../../modules/_shared/api-response";
 import { setDefaultAccountAddress } from "../../../../../../../../modules/commerce/application/customer-account-resources";
 import { requireCustomerSession } from "../../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /** `POST /api/v1/commerce/storefront/account/addresses/{id}/default` (Issue #91) — bearer. */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
@@ -54,7 +57,7 @@ export const POST: APIRoute = async ({
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

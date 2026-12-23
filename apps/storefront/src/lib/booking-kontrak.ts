@@ -23,6 +23,8 @@
  * shorten a hold (UX 2.2).
  */
 
+import { waitText } from "./wait-text";
+
 // ---------------------------------------------------------------------------
 // Response shapes (apps/cms openapi: CommerceStorefrontBooking*)
 // ---------------------------------------------------------------------------
@@ -311,11 +313,16 @@ export type TindakLanjut = "pilih-tanggal" | "coba-lagi" | "masuk" | "tunggu" | 
 
 export type PesanGalat = { message: string; next: TindakLanjut };
 
+function tooManyAttempts(retryAfterSeconds: number | null): string {
+  const wait = retryAfterSeconds === null ? "sebentar" : waitText(retryAfterSeconds);
+  return `Terlalu banyak percobaan. Tunggu ${wait}, lalu coba lagi.`;
+}
+
 /**
  * Maps a server error `code` (and HTTP status) to the copy of UX 2.5. The page
  * never shows a raw code, a stack, or whether another guest's reference exists.
  */
-export function pesanGalatBooking(code: string, status = 0): PesanGalat {
+export function pesanGalatBooking(code: string, status = 0, retryAfterSeconds: number | null = null): PesanGalat {
   switch (code) {
     case "SLOT_UNAVAILABLE":
     case "STAY_UNAVAILABLE":
@@ -327,7 +334,7 @@ export function pesanGalatBooking(code: string, status = 0): PesanGalat {
       return { message: "Waktu penahanan habis.", next: "mulai-ulang" };
     case "RATE_LIMITED":
     case "HOLD_LIMIT_EXCEEDED":
-      return { message: "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.", next: "tunggu" };
+      return { message: tooManyAttempts(retryAfterSeconds), next: "tunggu" };
     case "UNAUTHENTICATED":
       return { message: "Sesi Anda berakhir. Masuk lagi untuk melanjutkan.", next: "masuk" };
     case "ACCOUNT_BLOCKED":
@@ -848,13 +855,7 @@ export function pesanGalatPembatalan(
       return { message: "Permintaan berubah. Periksa rincian lalu kirim ulang.", next: "tinjau-ulang" };
     case "RATE_LIMITED":
     case "HOLD_LIMIT_EXCEEDED":
-      return {
-        message:
-          retryAfterDetik !== null && retryAfterDetik > 0
-            ? `Terlalu banyak percobaan. Tunggu ${retryAfterDetik} detik, lalu coba lagi.`
-            : "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.",
-        next: "tunggu"
-      };
+      return { message: tooManyAttempts(retryAfterDetik), next: "tunggu" };
     case "ACCOUNT_BLOCKED":
       return { message: "Akun Anda tidak dapat melakukan pembatalan. Hubungi kami untuk bantuan.", next: "hubungi" };
     case "VALIDATION_ERROR":

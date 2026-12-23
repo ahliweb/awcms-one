@@ -75,7 +75,7 @@ if (root) {
     const unreachable = !(error instanceof TokoApiError) || error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
     errorMessageEl.textContent = unreachable
       ? "Tidak dapat memuat reservasi. Periksa koneksi Anda, lalu coba lagi."
-      : pesanGalatBooking(error.code, error.status).message;
+      : pesanGalatBooking(error.code, error.status, error.retryAfterSeconds).message;
     errorEl.hidden = false;
     if (whatsappNumber && unreachable) {
       waLink.href = buildWhatsappUrl(whatsappNumber, buildWhatsappAccountMessage(storeName, context));

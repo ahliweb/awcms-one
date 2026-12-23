@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import {
   ACCOUNT_WISHLIST_LIMIT,
@@ -19,7 +16,11 @@ import {
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET`/`PUT /api/v1/commerce/storefront/account/wishlist` (Issue #91) —
@@ -65,7 +66,7 @@ async function rateLimited(
     undefined,
     {
       "retry-after": String(rateLimit.retryAfterSec),
-      vary: "Origin"
+      ...earlyRefusalHeaders(request)
     }
   );
 }
@@ -114,7 +115,7 @@ export const PUT: APIRoute = async ({ request, clientAddress, locals }) => {
   if (limited) return limited;
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const body = (bodyRead.value ?? {}) as Record<string, unknown>;
   const rawIds = Array.isArray(body.productIds) ? body.productIds : null;

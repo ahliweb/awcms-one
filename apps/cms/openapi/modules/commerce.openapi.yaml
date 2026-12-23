@@ -6801,8 +6801,9 @@ paths:
         installed iOS app, permission state) is detected by the storefront. Devices
         are listed masked (`endpointMasked`); the raw endpoint, the keys and the
         ciphertexts are never returned. Every answer carries `Cache-Control: private,
-        no-store` and `Vary: Origin`; the CORS grant echoes only a tenant-resolved
-        origin and never allows credentials.
+        no-store` and `Vary: Origin`; the CORS grant echoes a tenant-resolved
+        origin, or the caller's own on a refusal sent before the tenant is looked
+        up, and never allows credentials.
       security:
         - customerBearer: []
       responses:

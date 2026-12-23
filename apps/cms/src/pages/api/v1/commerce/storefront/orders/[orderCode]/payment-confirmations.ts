@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -24,6 +21,8 @@ import {
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
 import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
   withPublicCommerceCors,
   withPublicCommerceTenant
 } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
@@ -78,7 +77,7 @@ export const POST: APIRoute = async ({
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
@@ -88,13 +87,18 @@ export const POST: APIRoute = async ({
 
   const orderCode = params.orderCode;
   if (!orderCode) {
-    return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
-      vary: "Origin"
-    });
+    return fail(
+      404,
+      "NOT_FOUND",
+      "Not found.",
+      {},
+      undefined,
+      earlyRefusalHeaders(request)
+    );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validatePaymentConfirmationInput(bodyRead.value);
   if (!validation.valid) {
@@ -104,17 +108,20 @@ export const POST: APIRoute = async ({
       "Invalid payment confirmation.",
       {},
       validation.errors,
-      {
-        vary: "Origin"
-      }
+      earlyRefusalHeaders(request)
     );
   }
 
   const phoneResult = normalizePhoneNumber(validation.value.phone);
   if (!phoneResult.valid) {
-    return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
-      vary: "Origin"
-    });
+    return fail(
+      404,
+      "NOT_FOUND",
+      "Not found.",
+      {},
+      undefined,
+      earlyRefusalHeaders(request)
+    );
   }
 
   const sql = getDatabaseClient();
