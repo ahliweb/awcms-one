@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](responsif.md)
 
-<!-- i18n-source-hash: sha256:c1aac834bdbe9c47d036e229b2c4b44690eb1ac5a8eb3205507b382c688cb275 -->
+<!-- i18n-source-hash: sha256:1caea6534ae7fe443abe9e244e2ceea0475b147444985be680ccb717494b096e -->
 
 # Desain responsif
 
@@ -53,6 +53,7 @@ Utility bar (`Header.astro`) dan kolom "Kanal" baru pada footer (`Footer.astro`)
 - **Penalaran `min(Npx, 100%)` clamp sendiri** dibaca dari komentar/struktur masing-masing stylesheet sendiri — masih benar, dan kini didukung pemeriksaan 360px di atas yang sungguh menjalankannya.
 - **Tabel layar admin** (`apps/cms/src/pages/admin/commerce.astro`) mendeklarasikan kelas `data-table--stack` untuk perilaku responsifnya sendiri — milik `apps/cms`, bukan storefront ini, dan tidak diperiksa lebih lanjut untuk dokumen ini.
 - **Tiga permukaan epic commerce admin v2 (#249) pada 360px**, caveat yang sama seperti di atas — `apps/cms`, bukan storefront ini: tabel webhook-endpoints milik `commerce-settings.astro` (issue #244) kini membawa `data-table--stack` plus pembungkus scroll, mengikuti konvensi tabel admin lain yang sudah ada, sehingga tidak lagi overflow; kolom checkbox seleksi-massal daftar produk (issue #247) stack dalam layout yang sama yang sudah dipakai sisa tabel itu di bawah breakpoint-nya; dan `CommerceSettingsSaveBar.astro` (issue #244) membungkus aksinya ke barisnya sendiri, rata-kanan, sebelum teks status disqueeze di bawah tinggi sentuh yang nyaman.
+- **Setiap layar toko di admin** (`apps/cms/tests/e2e/admin-commerce-screens.e2e.ts`, issue #647): browser nyata membuka semuanya dengan semua fitur dinyalakan, pada 1440px di kedua tema dan pada 360px, lalu sekali lagi dengan nama 114 karakter di setiap daftar pilihan, karena daftar pilihan selebar isinya yang terpanjang. Tidak ada yang boleh melewati tepi kanan, dan axe tidak boleh menemukan temuan kritis atau serius. Tidak ada leg `local-ci/*` yang menjalankan uji browser milik `apps/cms`: jalankan yang ini dengan tangan setelah mengubah layar toko.
 
 ## Dua bug overflow sungguhan yang ditemukan jalankan otomatis pertama (issue #183)
 
