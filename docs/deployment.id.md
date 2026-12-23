@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:a2bca9bf1927f2e9ceac3df008536177bd5553cce0837a7b4a4042d9d3396d9d -->
+<!-- i18n-source-hash: sha256:f7e10368424a8e55cf11096f957fea87ef44b389884a6975b619762498d460d4 -->
 
 # Deployment
 
@@ -76,7 +76,7 @@ Berkas yang jauh lebih besar, dimiliki sepenuhnya oleh `apps/cms` sebagai kode `
 | `COMMERCE_FONNTE_TOKEN` / `COMMERCE_FONNTE_API_BASE_URL`                                                                          | tidak diset / `https://api.fonnte.com`                     | Kredensial/base URL adapter Fonnte                                                                                                                                   |
 | `COMMERCE_META_WA_TOKEN` / `COMMERCE_META_WA_PHONE_NUMBER_ID` / `COMMERCE_META_WA_OTP_TEMPLATE` / `COMMERCE_META_WA_API_BASE_URL` | semua tidak diset / `https://graph.facebook.com/v20.0`     | Adapter Meta WhatsApp Cloud API — `COMMERCE_META_WA_OTP_TEMPLATE` menyebut nama templat yang sudah disetujui operator yang dibutuhkan Meta untuk pesan templat (OTP) |
 
-**Panggilan ke Midtrans, RajaOngkir, Fonnte, dan Meta lewat penjaga permintaan keluar milik inti ([issue #719](https://github.com/ahliweb/awcms-one/issues/719)).** Alamatnya harus `https` dan publik, sehingga variabel `COMMERCE_…_BASE_URL` tidak bisa menunjuk ke layanan di jaringan Anda sendiri: panggilan seperti itu gagal sebelum ada yang dikirim. Layanan pengganti untuk uji perlu didaftarkan host-nya di `AUTH_SSO_ALLOW_INSECURE_HOSTS`, yang ditolak `config:validate` di produksi. Pengalihan tidak diikuti, dan jawaban yang belum lengkap dalam batas waktu panggilannya dihitung gagal. Koneksi dibuka ke alamat IP yang sudah diperiksa penjaga itu, sehingga proxy keluar (`HTTPS_PROXY`) melihat alamat tersebut dan bukan nama host.
+**Panggilan ke Midtrans, RajaOngkir, Fonnte, dan Meta lewat penjaga permintaan keluar milik inti ([issue #719](https://github.com/ahliweb/awcms-one/issues/719)).** Alamatnya harus `https` dan publik, sehingga variabel `COMMERCE_…_BASE_URL` tidak bisa menunjuk ke layanan di jaringan Anda sendiri: panggilan seperti itu gagal sebelum ada yang dikirim. Layanan pengganti untuk uji perlu didaftarkan host-nya di `AUTH_SSO_ALLOW_INSECURE_HOSTS`, yang ditolak `config:validate` di produksi. Pengalihan tidak diikuti, dan jawaban yang belum lengkap dalam batas waktu panggilannya dihitung gagal. Koneksi dibuka ke alamat IP yang sudah diperiksa penjaga itu, sehingga proxy keluar (`HTTPS_PROXY`) melihat alamat tersebut dan bukan nama host. Karena itu proxy yang hanya meloloskan host bernama akan menolak panggilan ini.
 
 Variabel storefront `PUBLIC_*` tidak berubah oleh increment 4 — sesi bearer hidup sepenuhnya di `localStorage` browser sendiri, sehingga tidak ada env var build-time atau runtime baru yang dibutuhkan di sisi `apps/storefront` untuk akun atau afiliasi.
 

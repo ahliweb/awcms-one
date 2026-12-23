@@ -25,8 +25,10 @@
  * ## What counts toward the circuit breaker
  *
  * Only statements about the SERVICE — a network error, a timeout, a
- * non-2xx status, an unparseable/incomplete body — never a legitimate
- * business outcome a caller must still handle itself.
+ * non-2xx status, a body that is not JSON — never a legitimate business
+ * outcome a caller must still handle itself. JSON that lacks what the caller
+ * needs is an error for that caller but does not count: it can belong to one
+ * order, and an open breaker closes the payment page for every shopper.
  */
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
 import { mapMidtransStatus } from "../domain/gateway-status-mapping";
@@ -149,7 +151,7 @@ export function createMidtransProvider(
   const authorization = buildAuthorizationHeader(config.serverKey);
   const breaker = getProviderCircuitBreaker(PROVIDER_KEY);
 
-  async function guardedFetch(
+  async function guardedFetch<Answer>(
     label: string,
     url: string,
     request: ProviderRequest,
@@ -161,7 +163,7 @@ export function createMidtransProvider(
      * that branch at all.
      */
     options: { answeredHttpStatuses?: readonly number[] } = {}
-  ): Promise<Response> {
+  ): Promise<{ httpStatus: number; body: Answer }> {
     const now = new Date();
 
     // awcms-one (the ff876138 sync, upstream #1409/#1416): `canAttempt` was removed from
@@ -183,28 +185,31 @@ export function createMidtransProvider(
         env: config.env
       });
 
-      if (!response.ok) {
-        // Issue #569: a status the provider uses to ANSWER a question is a
-        // healthy round trip, so it records a SUCCESS and the caller reads the
-        // body. Counting Midtrans's 404 as a failure meant five ordinary
-        // first-time status probes opened the breaker and took the gateway
-        // down for every shopper.
-        if (options.answeredHttpStatuses?.includes(response.status)) {
-          breaker.recordSuccess(new Date());
-          return response;
-        }
-        breaker.recordFailure(new Date());
+      // Issue #569: a status the provider uses to ANSWER a question is a
+      // healthy round trip, so it records a SUCCESS and the caller reads the
+      // body. Counting Midtrans's 404 as a failure meant five ordinary
+      // first-time status probes opened the breaker and took the gateway
+      // down for every shopper.
+      if (
+        !response.ok &&
+        !options.answeredHttpStatuses?.includes(response.status)
+      ) {
         throw new PaymentGatewayProviderCallFailedError(
           `Midtrans responded ${response.status} for "${label}".`
         );
       }
 
-      breaker.recordSuccess(new Date());
-      return response;
-    } catch (error) {
-      if (!(error instanceof PaymentGatewayProviderCallFailedError)) {
-        breaker.recordFailure(new Date());
+      const body = (await response.json().catch(() => null)) as Answer | null;
+      if (body === null) {
+        throw new PaymentGatewayProviderCallFailedError(
+          `Midtrans returned an unparseable body for "${label}".`
+        );
       }
+
+      breaker.recordSuccess(new Date());
+      return { httpStatus: response.status, body };
+    } catch (error) {
+      breaker.recordFailure(new Date());
       throw error;
     } finally {
       permit.release();
@@ -230,7 +235,7 @@ export function createMidtransProvider(
       const orderId = midtransOrderId(input.orderCode, input.attempt);
       const grossAmount = Number.parseFloat(input.grossAmount);
 
-      const response = await guardedFetch(
+      const { body } = await guardedFetch<SnapCreateTransactionResponse>(
         "midtrans.createSession",
         `${snapBaseUrl}/snap/v1/transactions`,
         {
@@ -269,15 +274,6 @@ export function createMidtransProvider(
         }
       );
 
-      let body: SnapCreateTransactionResponse;
-      try {
-        body = (await response.json()) as SnapCreateTransactionResponse;
-      } catch {
-        throw new PaymentGatewayProviderCallFailedError(
-          "Midtrans createSession returned an unparseable body."
-        );
-      }
-
       if (!body.token || !body.redirect_url) {
         throw new PaymentGatewayProviderCallFailedError(
           "Midtrans createSession response is missing token/redirect_url."
@@ -294,21 +290,12 @@ export function createMidtransProvider(
     async fetchStatus(
       providerRef: string
     ): Promise<PaymentGatewayStatusResult> {
-      const response = await guardedFetch(
+      const { httpStatus, body } = await guardedFetch<MidtransStatusResponse>(
         "midtrans.fetchStatus",
         `${statusBaseUrl}/v2/${encodeURIComponent(providerRef)}/status`,
         { headers: { authorization, accept: "application/json" } },
         { answeredHttpStatuses: [NOT_FOUND_HTTP_STATUS] }
       );
-
-      let body: MidtransStatusResponse;
-      try {
-        body = (await response.json()) as MidtransStatusResponse;
-      } catch {
-        throw new PaymentGatewayProviderCallFailedError(
-          "Midtrans fetchStatus returned an unparseable body."
-        );
-      }
 
       // Issue #569: "Transaction doesn't exist" is reported in TWO shapes and
       // nothing here can confirm which this provider uses, so BOTH are
@@ -318,7 +305,7 @@ export function createMidtransProvider(
       // never seen read exactly like one it is holding unpaid, which is the
       // confusion `unknown_reference` exists to end.
       if (
-        response.status === NOT_FOUND_HTTP_STATUS ||
+        httpStatus === NOT_FOUND_HTTP_STATUS ||
         body.status_code === NOT_FOUND_STATUS_CODE
       ) {
         return { status: "unknown_reference", raw: body };
@@ -358,7 +345,7 @@ export function createMidtransProvider(
     async refund(
       input: PaymentGatewayRefundInput
     ): Promise<PaymentGatewayRefundResult> {
-      const response = await guardedFetch(
+      const { body } = await guardedFetch<MidtransRefundResponse>(
         "midtrans.refund",
         `${statusBaseUrl}/v2/${encodeURIComponent(input.providerRef)}/refund/online/direct`,
         {
@@ -375,15 +362,6 @@ export function createMidtransProvider(
           })
         }
       );
-
-      let body: MidtransRefundResponse;
-      try {
-        body = (await response.json()) as MidtransRefundResponse;
-      } catch {
-        throw new PaymentGatewayProviderCallFailedError(
-          "Midtrans refund returned an unparseable body."
-        );
-      }
 
       const code = body.status_code ?? "";
       const providerRefundId =
