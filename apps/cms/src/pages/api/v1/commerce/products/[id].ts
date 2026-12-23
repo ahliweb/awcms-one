@@ -17,6 +17,7 @@ import {
   ProductCategoryNotFoundError,
   updateProduct
 } from "../../../../../modules/commerce/application/product-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdateProductInput,
   type UpdateProductInput
@@ -135,15 +136,17 @@ export const PATCH = defineTenantRoute({
     } catch (error) {
       // tx-swallow-ok: ProductCategoryNotFoundError,
       // IllegalProductStatusTransitionError, InvalidSizeChartFieldsError,
+      // StoreImageReferenceInvalidError,
       // DuplicateProductSlugError, DuplicateProductSkuError,
       // BundleDefinitionInvalidError, InventoryLedgerRefusedError are raised
       // by application code before a write, or after the directory rolled its
       // failed statement back to a savepoint, so the transaction is healthy.
       // Every one of these is raised either before the UPDATE runs
       // (`ProductCategoryNotFoundError`, `IllegalProductStatusTransitionError`,
-      // `InvalidSizeChartFieldsError`) or after the directory rolled the failed
-      // UPDATE back to a savepoint (the two duplicate errors) — so the
-      // transaction is still usable in every branch.
+      // `InvalidSizeChartFieldsError`, `StoreImageReferenceInvalidError`) or
+      // after the directory rolled the failed UPDATE back to a savepoint (the
+      // two duplicate errors) — so the transaction is still usable in every
+      // branch.
       if (error instanceof ProductCategoryNotFoundError) {
         return fail(
           400,
@@ -171,6 +174,16 @@ export const PATCH = defineTenantRoute({
           "Product update input is invalid.",
           {},
           error.errors
+        );
+      }
+
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
         );
       }
 

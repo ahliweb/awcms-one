@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:a63e9188c5bbc4bb8a1f5943677d269270103bdb6d90f629a57ae1165cf6bc52 -->
+<!-- i18n-source-hash: sha256:787b260753a43ab2141f9c9a94f1d8a852b00ed3d233175a5bad10c8d23d4b34 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -195,7 +195,7 @@ Gelombang kedua di atas komposisi ulang admin-chrome di atas, mengadopsi primiti
 
 ## Media: gambar produk, slider, testimoni — di-resolve, belum di-upload lewat tooling repo ini sendiri
 
-`dependencies` milik `commerce` mendapat `media_library` di increment ini (issue #23), dan setiap referensi gambar — `images[]` produk, `imageMediaObjectId` varian, `sizeChartMediaId` size chart, `mediaObjectId` slider/testimoni/popup — di-resolve lewat `MediaLibraryPort` menjadi URL publik. **Hanya `mediaObjectId` gambar produk yang diperiksa live** terhadap `MediaLibraryPort.isMediaReferenceSafe` sebelum insert; `imageMediaObjectId` varian dan `sizeChartMediaId` size chart hanya divalidasi berbentuk-UUID, tidak diperiksa keberadaan live/terverifikasi — id yang basi atau asing di situ hanya akan resolve menjadi tanpa URL publik saat render, dan RLS tetap menjaganya terisolasi-tenant (dicatat di README modul ini sendiri sebagai pengurangan cakupan yang diketahui dan disengaja).
+`dependencies` milik `commerce` mendapat `media_library` di increment ini (issue #23), dan setiap referensi gambar — `images[]` produk, `imageMediaObjectId` varian, `sizeChartMediaId` size chart, `mediaObjectId` slider/testimoni/popup — di-resolve lewat `MediaLibraryPort` menjadi URL publik. **Semuanya diperiksa sebelum ditulis**, begitu pula logo, favicon, dan gambar QRIS di pengaturan toko: gambarnya harus aktif, terverifikasi, publik, dan milik tenant yang sama; bila tidak, jawabannya `400` dan menyebut field-nya. Varian, size chart, testimoni, popup, dan pengaturan toko mendapat pemeriksaan ini sejak issue #722. Di sana, gambar yang sudah tersimpan tidak diperiksa ulang, sehingga teksnya tetap bisa diedit setelah gambarnya dihapus; rujukan seperti itu resolve menjadi tanpa URL publik.
 
 Yang **tidak** dibangun increment ini: jalur upload nyata untuk gambar-gambar ini lewat tooling repositori ini sendiri. `tools/seed-borneojek-mart.ts` memakai SVG placeholder kecil yang dibuat sendiri (`tools/seed-assets/`) alih-alih mengunduh foto produk sungguhan, dan upload bukti-pembayaran milik storefront anonim sendiri (`POST .../orders/{code}/payment-proof/upload-sessions`) selalu menjawab `503 MEDIA_UNAVAILABLE` — alur upload-session `media_library` yang sudah ada membutuhkan `actorTenantUserId` terautentikasi, yang tidak dimiliki pemanggil checkout anonim mana pun; merancang seam auth anonim kedua yang paralel, terikat pada `(orderCode, phoneHash)`, dinilai di luar cakupan increment ini (dicatat di PR issue #29 sebagai desain sensitif-keamanan yang sengaja ditangguhkan, bukan diburu-buru). `payment.proofUpload: false` pada model baca store-settings publik memberi tahu storefront untuk menyembunyikan kontrolnya saat kondisi ini berlaku; konfirmasi pembayaran tanpa gambar bukti tetap diterima sepenuhnya.
 

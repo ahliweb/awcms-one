@@ -199,4 +199,41 @@ test.describe("store admin screens", () => {
       "Disetujui"
     );
   });
+
+  // The server refuses two things on these forms: a text that is too long,
+  // which the form does not let through, and an image the store cannot show.
+  for (const { url, form, texts, image, button, refusal } of [
+    {
+      url: "/admin/commerce-popup",
+      form: "popup",
+      texts: { title: 200, body: 1000, linkUrl: 2000, buttonText: 50 },
+      image: "mediaObjectId",
+      button: "Buat popup",
+      refusal:
+        "Tidak dapat membuat popup. Pastikan ID objek media adalah gambar aktif yang sudah terverifikasi."
+    },
+    {
+      url: "/admin/commerce-testimonials",
+      form: "testimonial",
+      texts: { authorName: 200, authorRole: 100, body: 2000 },
+      image: "avatarMediaObjectId",
+      button: "Buat testimoni",
+      refusal:
+        "Tidak dapat membuat testimoni. Pastikan ID objek media avatar adalah gambar aktif yang sudah terverifikasi."
+    }
+  ]) {
+    test(`${url} says that the image was refused`, async ({ page }) => {
+      await open(page, url, "light", DESKTOP);
+      for (const [name, longest] of Object.entries(texts)) {
+        const text = page.locator(`#${form}-${name}`);
+        await expect(text).toHaveAttribute("maxlength", String(longest));
+        await text.fill("Diskon akhir tahun");
+      }
+      await page.locator(`#${form}-${image}`).fill(crypto.randomUUID());
+
+      await page.getByRole("button", { name: button }).click();
+
+      await expect(page.locator(`#${form}-create-error`)).toHaveText(refusal);
+    });
+  }
 });

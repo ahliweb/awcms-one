@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:073bf2e18e37a72c3c021b01fd4af0ef19c7d42f6e5c9be06f5be1a59bc9e14c -->
+<!-- i18n-source-hash: sha256:0590236ee4592c62d89c80beedf9fa7b49cb351efbe1b444f4c685963c111b4e -->
 
 # Deployment
 
@@ -591,7 +591,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    - `APP_URL` yang bukan `https:` saat `CHANNEL_ACCOUNTS_ENABLED=true`;
    - job terjadwal yang mencapai PostgreSQL lewat PgBouncer. `WORKER_DATABASE_URL` harus koneksi langsung, dan dengan `DATABASE_PGBOUNCER=true` begitu juga `APP_DIRECT_DATABASE_URL`, yaitu login `DATABASE_URL` tanpa pooler.
 4. **Keluarkan rahasia media sosial dari berkas env.** CMS menolak start bila menemukan nama yang diawali `SOCIAL_META_APP_SECRET`, atau `SOCIAL_TOKEN_DATABASE_URL`. Tempatnya di berkas host yang dijelaskan pada "Job terjadwal" di bawah.
-5. **Cari satu jenis baris.** Sebagai superuser, karena row-level security bisa menyembunyikan baris:
+5. **Cari berkas privat yang ditandai terpasang.** Sebagai superuser, karena row-level security bisa menyembunyikan baris:
 
    ```sql
    SELECT count(*) FROM awcms_news_media_objects
@@ -599,8 +599,50 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    ```
 
    Jawabannya harus `0`; bila tidak, `sql/892` menghentikan migrasi dan tidak mengubah apa pun. Tidak ada kode di repo ini yang menulis baris seperti itu, jadi bila ada, baris itu dibuat dengan tangan dan Anda yang memperbaikinya.
-6. **Siapkan bucket untuk berkas privat** bila deployment menyimpan struk pengeluaran atau menjual unduhan terlindungi: lihat "Berkas privat" di bawah.
-7. **Periksa integrasi yang menulis data `commerce` dengan kredensial mesin.** Setelah upgrade, kredensial seperti itu hanya boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Selain itu dijawab `403 ACCESS_DENIED`: pesanan, voucher, flash sale, pengaturan, berkas di balik produk berbayar. Selama ini hanya izin dan rentang alamat kredensial itu yang menentukan. Sebagai superuser, daftar kredensial yang bisa menulis:
+6. **Cari baris toko yang menyebut data milik tenant lain.** Sampai rilis ini lima rujukan tidak dibandingkan dengan tenant-nya (issue #722). Sekarang database menolaknya, dan `sql/1081` menghentikan migrasi bila ada baris lama yang memilikinya. Sebagai superuser:
+
+   ```sql
+   SELECT 'popup' AS kind, r.id, r.tenant_id, p.tenant_id AS belongs_to
+   FROM awcms_commerce_popups r
+   JOIN awcms_news_media_objects p ON p.id = r.media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'testimonial', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_testimonials r
+   JOIN awcms_news_media_objects p ON p.id = r.avatar_media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'variant', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_product_variants r
+   JOIN awcms_news_media_objects p ON p.id = r.image_media_object_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'size chart', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_products r
+   JOIN awcms_news_media_objects p ON p.id = r.size_chart_media_id
+   WHERE p.tenant_id <> r.tenant_id
+   UNION ALL
+   SELECT 'protected file', r.id, r.tenant_id, p.tenant_id
+   FROM awcms_commerce_protected_media_links r
+   JOIN awcms_commerce_products p ON p.id = r.product_id
+   WHERE p.tenant_id <> r.tenant_id;
+   ```
+
+   Tidak ada baris adalah jawaban yang normal. Bila ada, jalankan baris perintah sesuai jenisnya. Pelanggan tidak pernah melihat gambar itu dan tidak pernah menerima berkas itu, jadi tidak ada yang hilang bagi mereka; sesudahnya staf bisa memilih gambar milik toko sendiri.
+
+   ```sql
+   UPDATE awcms_commerce_popups SET media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_testimonials SET avatar_media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_product_variants SET image_media_object_id = NULL WHERE id = '<id>';
+   UPDATE awcms_commerce_products
+   SET size_chart_type = 'none', size_chart_media_id = NULL, size_chart_details = NULL
+   WHERE id = '<id>';
+   DELETE FROM awcms_commerce_protected_media_links WHERE id = '<id>';
+   ```
+
+   Bila migrasi sudah terhenti di sana, lakukan perbaikan yang sama lalu jalankan lagi.
+7. **Siapkan bucket untuk berkas privat** bila deployment menyimpan struk pengeluaran atau menjual unduhan terlindungi: lihat "Berkas privat" di bawah.
+8. **Periksa integrasi yang menulis data `commerce` dengan kredensial mesin.** Setelah upgrade, kredensial seperti itu hanya boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Selain itu dijawab `403 ACCESS_DENIED`: pesanan, voucher, flash sale, pengaturan, berkas di balik produk berbayar. Selama ini hanya izin dan rentang alamat kredensial itu yang menentukan. Sebagai superuser, daftar kredensial yang bisa menulis:
 
    ```sql
    SELECT tenant_id, name, allowed_permission_keys
@@ -621,7 +663,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    ```
 
    Upstream mengadopsi dua migrasi repo ini dengan nomor lain (`880` menjadi `890`, `881` menjadi `891`). Tanpa langkah ini `db:migrate` berhenti di `890`, karena yang dibuatnya sudah ada. Perintah ini boleh diulang dan hanya menyentuh buku besar. Database baru tidak membutuhkannya. Bila migrasi berhenti setelah langkah ini, rilis sebelumnya tetap berjalan, tetapi di atas skema yang sudah memuat sebagian migrasi baru, dan tidak ada uji yang mencakupnya. Perbaiki sebabnya dan segera jalankan upgrade lagi, atau pulihkan cadangan. Jangan menjalankan `db:migrate` milik rilis sebelumnya di antaranya, karena ia akan mencoba menerapkan `880`-nya untuk kedua kali.
-2. **Migrasi dulu, baru container baru dijalankan,** pada jam sepi: sebagian indeks dan trigger baru menahan penulisan ke tabelnya selama dibuat.
+2. **Migrasi dulu, baru container baru dijalankan,** pada jam sepi: sebagian indeks, kunci, dan trigger baru menahan penulisan ke tabelnya selama dibuat. Pada toko besar, indeks `sql/1079` bisa dibuat lebih dulu; bagian kepala berkas itu menjelaskan caranya.
 3. **Beri login pada role job yang baru.** Migrasi membuatnya tanpa login:
 
    ```sql

@@ -10,6 +10,7 @@ import {
   PopupAlreadyActiveError,
   updatePopup
 } from "../../../../../modules/commerce/application/popup-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdatePopupInput,
   type UpdatePopupInput
@@ -83,9 +84,19 @@ export const PATCH = defineTenantRoute({
       if (!popup) return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
       return ok(popup);
     } catch (error) {
-      // tx-swallow-ok: PopupAlreadyActiveError is raised by application code
-      // before a write, or after the directory rolled its failed statement
-      // back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: StoreImageReferenceInvalidError and
+      // PopupAlreadyActiveError are raised by application code before a write,
+      // or after the directory rolled its failed statement back to a savepoint,
+      // so the transaction is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Popup update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
       if (error instanceof PopupAlreadyActiveError) {
         return fail(409, "POPUP_ALREADY_ACTIVE", error.message);
       }

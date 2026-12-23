@@ -9,6 +9,7 @@ import {
   DuplicateVariantSkuError,
   updateProductVariant
 } from "../../../../../../../modules/commerce/application/product-variant-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdateProductVariantInput,
   type UpdateProductVariantInput
@@ -76,10 +77,20 @@ export const PATCH = defineTenantRoute({
 
       return ok(variant);
     } catch (error) {
-      // tx-swallow-ok: DuplicateVariantSkuError, InventoryLedgerRefusedError
+      // tx-swallow-ok: StoreImageReferenceInvalidError,
+      // DuplicateVariantSkuError, InventoryLedgerRefusedError
       // are raised by application code before a write, or after the directory
       // rolled its failed statement back to a savepoint, so the transaction
       // is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product variant update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
       if (error instanceof DuplicateVariantSkuError) {
         return fail(409, "VARIANT_SKU_ALREADY_EXISTS", error.message);
       }

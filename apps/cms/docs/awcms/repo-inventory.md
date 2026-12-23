@@ -8,11 +8,11 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 579   |
+| Migrations                          | 583   |
 | `awcms_*` tables                    | 407   |
 | Tables with `FORCE` RLS             | 383   |
 | RLS-free tables (global, by design) | 24    |
-| Test files                          | 1618  |
+| Test files                          | 1620  |
 | Route files                         | 1031  |
 | ADR                                 | 400   |
 
@@ -645,6 +645,10 @@
 | 577 | `sql/1076_awcms_commerce_media_registry_references.sql`                     |
 | 578 | `sql/1077_awcms_commerce_booking_worker_read.sql`                           |
 | 579 | `sql/1078_awcms_commerce_money_back_notices.sql`                            |
+| 580 | `sql/1079_awcms_commerce_tenant_reference_parent_keys.sql`                  |
+| 581 | `sql/1080_awcms_commerce_tenant_reference_keys.sql`                         |
+| 582 | `sql/1081_awcms_commerce_tenant_reference_validate.sql`                     |
+| 583 | `sql/1082_awcms_commerce_tenant_reference_drop_superseded.sql`              |
 
 ### Tables & Row-Level Security
 
@@ -1064,7 +1068,7 @@
 | ------------- | ---------- |
 | `(root)`      | 1094       |
 | `e2e`         | 46         |
-| `integration` | 476        |
+| `integration` | 478        |
 | `unit`        | 2          |
 
 ### Routes

@@ -32,6 +32,8 @@ Grouped by the same three areas [`docs/arsitektur.md`](arsitektur.md) and [ADR-0
 
 Pagination: keyset, newest-first by default (`sort=newest`), page size fixed at 100 server-side. `price_asc`/`price_desc`/`name` sorts return a single bounded page (`nextCursor: null`) rather than a keyset walk — a `cursor` combined with a non-`newest` sort is rejected 400.
 
+The image of a size chart (`sizeChartMediaId`) or a variant (`imageMediaObjectId`) is checked by the same rule as a gallery image: `400 VALIDATION_ERROR` names the field. An image that the row already has is not checked again (issue #722).
+
 ### Catalog attributes, import and export (issue #291, [ADR-0027](adr/0027-catalog-custom-attributes-are-typed-and-allowlisted.md))
 
 | Method                 | Path                                                             | Permission                                         | Notes                                                                                                                                                                                                                                                              |
@@ -59,6 +61,8 @@ No new route and no new permission: a bundle is a product, so `commerce.products
 | Vouchers                       | `/vouchers`, `/{id}`, `POST /vouchers/validate`                                  | `GET /vouchers/public` — exact integer-cent arithmetic, `maxDiscount` cap; redemption itself happens on the order (below)                                                                    |
 | Sliders / testimonials / popup | `/sliders`, `/testimonials`, `/popups` (each CRUD)                               | `/sliders/active`, `/testimonials/active`, `/popups/active` — at most one active popup per tenant (a partial unique index)                                                                   |
 | Store settings                 | `GET`/`PUT`/`DELETE /store-settings` (one versioned `jsonb` document per tenant) | `GET /store-settings/public` — never a bank account number, holder, or QRIS reference                                                                                                        |
+
+The image of a slider, a testimonial or a popup, and the logo, the favicon and the QRIS image of the store settings, are checked by the same rule as a product image: `400 VALIDATION_ERROR` names the field. A `PUT /store-settings` replaces the whole document, so it also sends images that are already saved; those are not checked again.
 
 `DELETE /store-settings` means "reset to defaults", not delete-the-tenant's-settings: it stamps `deleted_at`, the public and owner reads then answer with defaults, and the next `PUT` clears the stamp.
 

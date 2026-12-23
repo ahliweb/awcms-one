@@ -12,6 +12,7 @@ import {
   createTestimonial,
   listTestimonials
 } from "../../../../../modules/commerce/application/testimonial-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateCreateTestimonialInput,
   type CreateTestimonialInput
@@ -66,13 +67,28 @@ export const POST = defineTenantRoute({
   machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
-    const testimonial = await createTestimonial(
-      tx,
-      tenantId,
-      auth.context.tenantUserId,
-      prepared,
-      locals.correlationId
-    );
-    return created(testimonial);
+    try {
+      const testimonial = await createTestimonial(
+        tx,
+        tenantId,
+        auth.context.tenantUserId,
+        prepared,
+        locals.correlationId
+      );
+      return created(testimonial);
+    } catch (error) {
+      // tx-swallow-ok: StoreImageReferenceInvalidError is raised by application
+      // code before a write, so the transaction is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Testimonial creation input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
+      throw error;
+    }
   }
 });

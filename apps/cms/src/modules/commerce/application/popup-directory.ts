@@ -5,6 +5,7 @@ import {
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
 import type { MediaLibraryPort } from "../../_shared/ports/media-library-port";
+import { assertStoreImageReference } from "./store-image-reference";
 import type {
   CreatePopupInput,
   PopupFrequency,
@@ -122,7 +123,10 @@ export async function fetchPopupById(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
-/** @throws {PopupAlreadyActiveError} `input.isActive` is `true` and another live popup already is. */
+/**
+ * @throws {PopupAlreadyActiveError} `input.isActive` is `true` and another live popup already is.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show `input.mediaObjectId`.
+ */
 export async function createPopup(
   tx: Bun.TransactionSQL,
   tenantId: string,
@@ -130,6 +134,13 @@ export async function createPopup(
   input: CreatePopupInput,
   correlationId?: string
 ): Promise<PopupRecord> {
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "mediaObjectId",
+    input.mediaObjectId
+  );
+
   let rows: PopupRow[];
 
   try {
@@ -175,7 +186,10 @@ export async function createPopup(
   return record;
 }
 
-/** @throws {PopupAlreadyActiveError} the update would set `isActive: true` while another live popup already is. */
+/**
+ * @throws {PopupAlreadyActiveError} the update would set `isActive: true` while another live popup already is.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show the new `input.mediaObjectId`.
+ */
 export async function updatePopup(
   tx: Bun.TransactionSQL,
   tenantId: string,
@@ -186,6 +200,14 @@ export async function updatePopup(
 ): Promise<PopupRecord | null> {
   const existing = await fetchPopupById(tx, tenantId, popupId);
   if (!existing) return null;
+
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "mediaObjectId",
+    input.mediaObjectId,
+    existing.mediaObjectId
+  );
 
   let rows: PopupRow[];
 

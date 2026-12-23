@@ -1,6 +1,7 @@
 import { normalizeMoney } from "../domain/price-calculation";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { assertStockWritable } from "./commerce-inventory";
+import { assertStoreImageReference } from "./store-image-reference";
 import type {
   CreateProductVariantInput,
   UpdateProductVariantInput
@@ -152,6 +153,7 @@ export async function listLiveProductVariantsByProductIds(
 
 /**
  * @throws {ProductNotFoundForVariantError} `productId` is not a live product in this tenant.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show `input.imageMediaObjectId`.
  * @throws {DuplicateVariantSkuError} `input.sku` is set and already taken.
  */
 export async function createProductVariant(
@@ -165,6 +167,12 @@ export async function createProductVariant(
   if (!(await productExists(tx, tenantId, productId))) {
     throw new ProductNotFoundForVariantError();
   }
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "imageMediaObjectId",
+    input.imageMediaObjectId
+  );
 
   // Checked BEFORE the INSERT (load-bearing ordering, same rule as every
   // other existence/uniqueness pre-check in this module) — the DB partial
@@ -229,6 +237,10 @@ export async function createProductVariant(
   return record;
 }
 
+/**
+ * @throws {StoreImageReferenceInvalidError} the store cannot show the new `input.imageMediaObjectId`.
+ * @throws {DuplicateVariantSkuError} `input.sku` is new and already taken.
+ */
 export async function updateProductVariant(
   tx: Bun.TransactionSQL,
   tenantId: string,
@@ -246,6 +258,14 @@ export async function updateProductVariant(
   `) as ProductVariantRow[];
   const existing = existingRows[0];
   if (!existing) return null;
+
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "imageMediaObjectId",
+    input.imageMediaObjectId,
+    existing.image_media_object_id
+  );
 
   const nextSku = input.sku === undefined ? existing.sku : input.sku;
   if (nextSku !== null && nextSku !== existing.sku) {

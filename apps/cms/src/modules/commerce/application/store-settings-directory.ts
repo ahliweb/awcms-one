@@ -10,6 +10,7 @@ import {
   DEFAULT_COMMERCE_FEATURES,
   type CommerceFeatures
 } from "../domain/commerce-features";
+import { assertStoreImageReference } from "./store-image-reference";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "store_settings";
@@ -251,6 +252,22 @@ export async function saveStoreSettings(
   correlationId?: string
 ): Promise<StoreSettingsData> {
   const before = await fetchStoreSettings(tx, tenantId);
+
+  for (const [field, next, current] of [
+    ["logoMediaObjectId", input.logoMediaObjectId, before.logoMediaObjectId],
+    [
+      "faviconMediaObjectId",
+      input.faviconMediaObjectId,
+      before.faviconMediaObjectId
+    ],
+    [
+      "payment.manualQris.mediaObjectId",
+      input.payment.manualQris.mediaObjectId,
+      before.payment?.manualQris?.mediaObjectId
+    ]
+  ] as const) {
+    await assertStoreImageReference(tx, tenantId, field, next, current);
+  }
 
   const rows = (await tx`
     INSERT INTO awcms_commerce_store_settings (tenant_id, settings)

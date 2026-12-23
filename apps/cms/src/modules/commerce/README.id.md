@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:a72e929df90f8720d693ff58a918fcf035ed8149fd1f51ea620a43b1bb1568c8 -->
+<!-- i18n-source-hash: sha256:b0ba81b5323d00639019df4a14e71fb88fc847c19de92559d4e34ed5c2df2e1f -->
 
 # `commerce`
 
@@ -64,8 +64,8 @@ legacy. Issue #23 mengirimkan setiap field yang ditunda itu:
   `domain/size-chart.ts`, dipanggil dari validator create (terhadap nilai
   yang sudah di-default) maupun `updateProduct` (terhadap baris yang
   DIGABUNG dengan patch), dan dicerminkan sebagai `CHECK` kasar di
-  `sql/904`. `sizeChartMediaId` hanya divalidasi bentuk UUID-nya, tidak
-  diperiksa keberadaannya — lihat "Apa yang masih TIDAK diperiksa" di bawah.
+  `sql/904`. `sizeChartMediaId` diperiksa sebelum ditulis — lihat "Gambar
+  dan varian" di bawah.
 - **Form intake service**: `serviceForm` (`jsonb`,
   `domain/service-form-validation.ts`) — array deskriptor field
   `{id, type, label, required, options}` untuk form booking sebuah produk
@@ -224,22 +224,28 @@ resource dengan audiensnya sendiri.
 hidup/terverifikasi/tenant-yang-sama sebelum insert —
 `MediaLibraryPort.isMediaReferenceSafe`, kapabilitas yang sama yang
 dikonsumsi `blog_content`, disuntikkan di rute (pola composition-root: rute
-mengimpor `mediaLibraryPortAdapter`, `application/` tak pernah mengimpor
-`media_library` langsung). Response `GET` (list/detail/by-slug)
+mengimpor `mediaLibraryPortAdapter` dan menyerahkannya ke `application/`).
+Response `GET` (list/detail/by-slug)
 me-resolve setiap `mediaObjectId` gambar (dan `imageMediaObjectId` opsional
 milik sebuah varian) menjadi `publicUrl`/`imageUrl` dalam SATU panggilan
 `resolveMediaReferences` yang di-batch per response — tak pernah N+1 —
 lewat `attachProductRelations` milik `product-directory.ts`.
 
+Baris yang BOLEH menyebut gambar diperiksa dengan aturan yang sama sebelum
+ditulis (Issue #722): varian (`imageMediaObjectId`), tabel ukuran
+(`sizeChartMediaId`), testimoni, popup, dan pengaturan toko (logo, favicon,
+gambar QRIS). `assertStoreImageReference`
+(`application/store-image-reference.ts`) melempar galat, dan rute menjawab
+`400 VALIDATION_ERROR` beserta field-nya. Fungsi itu memanggil
+`isMediaReferenceSafeForTenant`, query di balik port tadi, karena ia hanya perlu
+baris registry-nya. Gambar yang sudah tersimpan tidak diperiksa ulang, sehingga
+teksnya tetap bisa diedit setelah gambarnya dihapus. Di belakangnya ada foreign
+key: sejak `sql/1080` kunci itu menyebut `tenant_id`, sehingga database sendiri
+menolak gambar milik tenant lain. Pengaturan toko berupa satu dokumen JSON dan
+tidak punya kunci seperti itu.
+
 ### Apa yang masih TIDAK diperiksa
 
-- **`sizeChartMediaId` (produk) dan `imageMediaObjectId` (varian) hanya
-  divalidasi bentuk UUID-nya** — tidak diperiksa keberadaan
-  hidup/terverifikasi seperti `mediaObjectId` sebuah baris gambar. Id yang
-  basi atau asing cukup me-resolve menjadi tanpa `publicUrl` saat render
-  (RLS tetap menjaga id lintas-tenant tak pernah me-resolve ke media tenant
-  lain); pengurangan cakupan yang disengaja, dicatat untuk #31, bukan celah
-  keamanan — setiap referensi tetap terisolasi per-tenant.
 - **Keyset pagination tetap terbatas pada `sort=newest`.**
   `?sort=price_asc`/`price_desc`/`name` mengembalikan satu halaman terbatas
   (`PRODUCT_LIST_LIMIT` = 100, `nextCursor: null`) alih-alih walk keyset
@@ -1738,7 +1744,7 @@ Empat tabel (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 
 ## Akses ke konten yang dibeli - TERIMPLEMENTASI (Issue #267 dan #268; kapan terbuka dan tertutup: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md))
 
-Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
+Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`; `404` untuk produk yang tidak dimiliki tenant itu). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
 
 - **Siapa yang memutuskan.** Hanya `application/commerce-entitlement-directory.ts`. Baris di `awcms_commerce_entitlements` menyatakan siapa membeli produk apa pada pesanan mana, dan pesanannya menyatakan apakah itu memberi akses sekarang. Tanyakan ke `verifyEntitlement`. Jangan membaca kolom `status` untuk mengambil keputusan: kolom itu hanya menyatakan apakah administrator mencabut barisnya. `apps/cms/tests/commerce-entitlement-domain.test.ts` gagal bila berkas lain membuat kueri ke tabel itu.
 - **Aturannya.** Akses terbuka selama pesanan lunas. Akses tertutup bila pesanan dibatalkan, dihapus, atau uangnya dikembalikan penuh, atau bila administrator mencabut barisnya. Uang muka tidak membuka apa pun. Pengembalian dana sebagian tidak menutup apa pun, begitu pula retur yang tidak mengembalikan uang: di situ administrator yang memutuskan. Yang menentukan adalah buku besar pembayaran, jadi pengembalian dana yang dilakukan di penyedia pembayaran tidak menutup apa pun sampai staf membatalkan pesanannya atau mencatat pembalikannya.

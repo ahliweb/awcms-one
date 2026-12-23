@@ -14287,7 +14287,7 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 
 `mediaObjectId` must resolve, same-tenant, non-deleted, to a `visibility: "private"` object in a downloadable status (`verified`/`attached`). A `public` object is refused — linking one would defeat FR-LIB-002 (the object already has a permanent URL).
 
-Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`). High-risk-adjacent (requires `Idempotency-Key`, though not itself in `HIGH_RISK_ACTIONS`).
+Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`). High-risk-adjacent (requires `Idempotency-Key`, though not itself in `HIGH_RISK_ACTIONS`). A product that this tenant does not have, or that is deleted, is answered `404`.
 
 **Parameters**
 
@@ -14306,6 +14306,7 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 | 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | Idempotency-Key was reused with a different request.                                                           | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
@@ -29711,7 +29712,7 @@ Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof
 | --------------- | -------------------------------------------------- | -------- | -------- | --------------------------------------------------------------------------------------------- |
 | `title`         | string                                             | yes      | no       |                                                                                               |
 | `body`          | string                                             | no       | yes      |                                                                                               |
-| `mediaObjectId` | string (uuid)                                      | no       | yes      |                                                                                               |
+| `mediaObjectId` | string (uuid)                                      | no       | yes      | Must reference a live, verified, public media object of this tenant.                          |
 | `linkUrl`       | string                                             | no       | yes      |                                                                                               |
 | `buttonText`    | string                                             | no       | yes      |                                                                                               |
 | `frequency`     | enum(`once_per_session`, `once_per_day`, `always`) | no       | no       |                                                                                               |
@@ -29739,17 +29740,17 @@ Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof
 
 Every field of CommercePopupCreateInput, all optional.
 
-| Field           | Type                                               | Required | Nullable | Description |
-| --------------- | -------------------------------------------------- | -------- | -------- | ----------- |
-| `title`         | string                                             | no       | no       |             |
-| `body`          | string                                             | no       | yes      |             |
-| `mediaObjectId` | string (uuid)                                      | no       | yes      |             |
-| `linkUrl`       | string                                             | no       | yes      |             |
-| `buttonText`    | string                                             | no       | yes      |             |
-| `frequency`     | enum(`once_per_session`, `once_per_day`, `always`) | no       | no       |             |
-| `isActive`      | boolean                                            | no       | no       |             |
-| `startsAt`      | string (date-time)                                 | no       | yes      |             |
-| `endsAt`        | string (date-time)                                 | no       | yes      |             |
+| Field           | Type                                               | Required | Nullable | Description                                                                      |
+| --------------- | -------------------------------------------------- | -------- | -------- | -------------------------------------------------------------------------------- |
+| `title`         | string                                             | no       | no       |                                                                                  |
+| `body`          | string                                             | no       | yes      |                                                                                  |
+| `mediaObjectId` | string (uuid)                                      | no       | yes      | A new value must reference a live, verified, public media object of this tenant. |
+| `linkUrl`       | string                                             | no       | yes      |                                                                                  |
+| `buttonText`    | string                                             | no       | yes      |                                                                                  |
+| `frequency`     | enum(`once_per_session`, `once_per_day`, `always`) | no       | no       |                                                                                  |
+| `isActive`      | boolean                                            | no       | no       |                                                                                  |
+| `startsAt`      | string (date-time)                                 | no       | yes      |                                                                                  |
+| `endsAt`        | string (date-time)                                 | no       | yes      |                                                                                  |
 
 **Example**
 
@@ -29944,7 +29945,7 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Type: string (uuid)
   - Required: no
   - Nullable: yes
-  - Description: Required when sizeChartType is "image"; must be null otherwise.
+  - Description: Required when sizeChartType is "image"; must be null otherwise. A new value must reference a live, verified, public media object of this tenant.
 - **`sizeChartDetails`**
   - Type: object
   - Required: no
@@ -30152,7 +30153,7 @@ _No properties declared._
 | `name`               | string        | no       | no       |                                                                                    |
 | `value`              | string        | no       | no       |                                                                                    |
 | `colorHex`           | string        | no       | yes      | #RRGGBB.                                                                           |
-| `imageMediaObjectId` | string (uuid) | no       | yes      |                                                                                    |
+| `imageMediaObjectId` | string (uuid) | no       | yes      | A new value must reference a live, verified, public media object of this tenant.   |
 | `sku`                | string        | no       | yes      | Checked for uniqueness against BOTH this tenant's live products and live variants. |
 | `price`              | string        | no       | yes      |                                                                                    |
 | `priceLevel2`        | string        | no       | yes      |                                                                                    |
@@ -30357,10 +30358,12 @@ The OWNER shape — a versioned settings document validated against domain/store
   - Type: string (uuid)
   - Required: no
   - Nullable: yes
+  - Description: A new value must reference a live, verified, public media object of this tenant.
 - **`faviconMediaObjectId`**
   - Type: string (uuid)
   - Required: no
   - Nullable: yes
+  - Description: A new value must reference a live, verified, public media object of this tenant.
 - **`address`**
   - Type: string
   - Required: no
@@ -30403,7 +30406,7 @@ The OWNER shape — a versioned settings document validated against domain/store
   - Type: object
   - Required: no
   - Nullable: no
-  - Description: manualBank {active, accounts[] {bankName, accountNumber, accountHolder}}, manualQris {active, mediaObjectId}, downPayment {active, percent}, tax {active, percent}, insurance {active, ratePercent, minFee}. Gains `gateway: {enabled}` (Issue #106 ADR-0017 D3/D10; the #110 half — schema, provider, session route, webhook-endpoint tokens — implemented; #118 (BjekMart Features flag) still pending) — the store-level ON/OFF switch; `COMMERCE_PAYMENT_GATEWAY` (env, per deployment) must ALSO be a real gateway for the method to actually appear, per D1's env-only-credentials rule.
+  - Description: manualBank {active, accounts[] {bankName, accountNumber, accountHolder}}, manualQris {active, mediaObjectId; a new value must reference a live, verified, public media object of this tenant}, downPayment {active, percent}, tax {active, percent}, insurance {active, ratePercent, minFee}. Gains `gateway: {enabled}` (Issue #106 ADR-0017 D3/D10; the #110 half — schema, provider, session route, webhook-endpoint tokens — implemented; #118 (BjekMart Features flag) still pending) — the store-level ON/OFF switch; `COMMERCE_PAYMENT_GATEWAY` (env, per deployment) must ALSO be a real gateway for the method to actually appear, per D1's env-only-credentials rule.
 - **`promoSection`**
   - Type: object
   - Required: no
@@ -30480,15 +30483,15 @@ The OWNER shape — a versioned settings document validated against domain/store
 
 ### Schema: CommerceTestimonialCreateInput
 
-| Field                 | Type          | Required | Nullable | Description |
-| --------------------- | ------------- | -------- | -------- | ----------- |
-| `authorName`          | string        | yes      | no       |             |
-| `authorRole`          | string        | no       | yes      |             |
-| `body`                | string        | yes      | no       |             |
-| `rating`              | integer       | yes      | no       |             |
-| `avatarMediaObjectId` | string (uuid) | no       | yes      |             |
-| `isActive`            | boolean       | no       | no       |             |
-| `sortOrder`           | integer       | no       | no       |             |
+| Field                 | Type          | Required | Nullable | Description                                                          |
+| --------------------- | ------------- | -------- | -------- | -------------------------------------------------------------------- |
+| `authorName`          | string        | yes      | no       |                                                                      |
+| `authorRole`          | string        | no       | yes      |                                                                      |
+| `body`                | string        | yes      | no       |                                                                      |
+| `rating`              | integer       | yes      | no       |                                                                      |
+| `avatarMediaObjectId` | string (uuid) | no       | yes      | Must reference a live, verified, public media object of this tenant. |
+| `isActive`            | boolean       | no       | no       |                                                                      |
+| `sortOrder`           | integer       | no       | no       |                                                                      |
 
 **Example**
 
@@ -30508,15 +30511,15 @@ The OWNER shape — a versioned settings document validated against domain/store
 
 Every field of CommerceTestimonialCreateInput, all optional.
 
-| Field                 | Type          | Required | Nullable | Description |
-| --------------------- | ------------- | -------- | -------- | ----------- |
-| `authorName`          | string        | no       | no       |             |
-| `authorRole`          | string        | no       | yes      |             |
-| `body`                | string        | no       | no       |             |
-| `rating`              | integer       | no       | no       |             |
-| `avatarMediaObjectId` | string (uuid) | no       | yes      |             |
-| `isActive`            | boolean       | no       | no       |             |
-| `sortOrder`           | integer       | no       | no       |             |
+| Field                 | Type          | Required | Nullable | Description                                                                      |
+| --------------------- | ------------- | -------- | -------- | -------------------------------------------------------------------------------- |
+| `authorName`          | string        | no       | no       |                                                                                  |
+| `authorRole`          | string        | no       | yes      |                                                                                  |
+| `body`                | string        | no       | no       |                                                                                  |
+| `rating`              | integer       | no       | no       |                                                                                  |
+| `avatarMediaObjectId` | string (uuid) | no       | yes      | A new value must reference a live, verified, public media object of this tenant. |
+| `isActive`            | boolean       | no       | no       |                                                                                  |
+| `sortOrder`           | integer       | no       | no       |                                                                                  |
 
 **Example**
 

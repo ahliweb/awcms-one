@@ -80,6 +80,9 @@ const showActions = canUpdate || canDelete;
       "Another popup is already active — deactivate it first."
     )}
     data-msg-create-failed={t("Could not create the popup. Please try again.")}
+    data-msg-create-refused={t(
+      "Could not create the popup. Check the media object id is a live, verified image."
+    )}
     data-msg-save-failed={t("Could not save the popup. Please try again.")}
     data-msg-saving={t("Saving…")}
     data-msg-delete-failed={t("Could not delete the popup. Please try again.")}
@@ -113,11 +116,12 @@ const showActions = canUpdate || canDelete;
         name="title"
         type="text"
         required
+        maxlength="200"
         autocomplete="off"
       />
 
       <label for="popup-body">{t("Body")}</label>
-      <textarea id="popup-body" name="body" rows="3" />
+      <textarea id="popup-body" name="body" rows="3" maxlength="1000" />
 
       <label for="popup-mediaObjectId">{t("Media object id (optional)")}</label>
       <input
@@ -132,11 +136,17 @@ const showActions = canUpdate || canDelete;
         id="popup-linkUrl"
         name="linkUrl"
         type="text"
+        maxlength="2000"
         placeholder="/flash-sale"
       />
 
       <label for="popup-buttonText">{t("Button text")}</label>
-      <input id="popup-buttonText" name="buttonText" type="text" />
+      <input
+        id="popup-buttonText"
+        name="buttonText"
+        type="text"
+        maxlength="50"
+      />
 
       <label for="popup-frequency">{t("Frequency")}</label>
       <select id="popup-frequency" name="frequency">
@@ -314,7 +324,9 @@ const showActions = canUpdate || canDelete;
       (errorCode) =>
         errorCode === "POPUP_ALREADY_ACTIVE"
           ? screenText("msgAlreadyActive")
-          : screenText("msgCreateFailed")
+          : errorCode === "VALIDATION_ERROR"
+            ? screenText("msgCreateRefused")
+            : screenText("msgCreateFailed")
     );
   });
 

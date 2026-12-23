@@ -56,6 +56,7 @@ import {
   listLiveProductVariantsByProductIds,
   type ProductVariantRow
 } from "./product-variant-directory";
+import { assertStoreImageReference } from "./store-image-reference";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "product";
@@ -675,6 +676,12 @@ export async function createProduct(
     const category = await fetchCategoryById(tx, tenantId, input.categoryId);
     if (!category) throw new ProductCategoryNotFoundError();
   }
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "sizeChartMediaId",
+    input.sizeChartMediaId
+  );
 
   // Issue #282 (ADR-0038 D6) - in `ledger` mode a new product starts at zero;
   // opening stock is a ledger movement, not a column.
@@ -800,6 +807,8 @@ export async function createProduct(
  *   legal transition from the product's current status.
  * @throws {InvalidSizeChartFieldsError} the MERGED next state (existing row
  *   patched by `input`) fails `reconcileSizeChart`'s cross-field rule.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show the new
+ *   `sizeChartMediaId`.
  * @throws {DuplicateProductSlugError} `slug` is set and already taken.
  * @throws {DuplicateProductSkuError} `sku` is set and already taken.
  */
@@ -885,6 +894,13 @@ export async function updateProduct(
   if (!sizeChart.valid) {
     throw new InvalidSizeChartFieldsError(sizeChart.errors);
   }
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "sizeChartMediaId",
+    sizeChart.value.sizeChartMediaId,
+    existing.sizeChartMediaId
+  );
 
   // Issue #282 (ADR-0038 D6) - refused in `ledger` mode when it would CHANGE the count.
   await assertStockWritable(tx, tenantId, input.stock, existing.stock);
