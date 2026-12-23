@@ -349,7 +349,9 @@ ratePercent)`, forced on when any line requires it) → tax (a percentage of
 MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
   no media-upload contract for an anonymous, unauthenticated caller exists
   yet in `media_library`) — a manual payment confirmation still works without
-  a photo; only the buyer-uploaded-proof path is deferred, recorded for #31.
+  a photo, and one that names a `proofMediaObjectId` is refused with `400`
+  (Issue #722); only the buyer-uploaded-proof path is deferred, recorded for
+  #31.
 - **Order status is a small state machine** (`domain/order-status.ts`):
   `LEGAL_ORDER_STATUS_TRANSITIONS` plus `actorMayApplyOrderStatus` decide, per
   actor kind (customer vs. admin vs. system), which transition is legal —

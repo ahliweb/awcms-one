@@ -6422,6 +6422,7 @@ paths:
                 proofMediaObjectId:
                   type: string
                   nullable: true
+                  description: Leave it out or send `null`. A proof image cannot be uploaded yet (`payment.proofUpload`), so any other value is `400 VALIDATION_ERROR`.
       responses:
         "429":
           $ref: "#/components/responses/RateLimited"

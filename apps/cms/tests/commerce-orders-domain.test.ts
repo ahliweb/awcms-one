@@ -1127,6 +1127,31 @@ describe("public-request-validation", () => {
     ).toBe(true);
   });
 
+  test("payment confirmation takes no proof image, because nobody can upload one yet", () => {
+    const confirmation = {
+      phone: "0812",
+      method: "manual_qris",
+      amount: "10000.00"
+    };
+
+    for (const proof of [crypto.randomUUID(), "not-an-id", "", 7]) {
+      const result = validatePaymentConfirmationInput({
+        ...confirmation,
+        proofMediaObjectId: proof
+      });
+      const fields = result.valid
+        ? []
+        : result.errors.map(({ field }) => field);
+      expect([proof, fields]).toEqual([proof, ["proofMediaObjectId"]]);
+    }
+    expect(
+      validatePaymentConfirmationInput({
+        ...confirmation,
+        proofMediaObjectId: null
+      }).valid
+    ).toBe(true);
+  });
+
   test("cancel requires phone", () => {
     expect(validateCancelOrderInput({}).valid).toBe(false);
     expect(validateCancelOrderInput({ phone: "0812" }).valid).toBe(true);

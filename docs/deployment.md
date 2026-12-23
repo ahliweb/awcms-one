@@ -592,36 +592,31 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    ```
 
    It must answer `0`, or `sql/892` stops the migration and changes nothing. No code in this repository writes such a row, so a hit was made by hand and is yours to correct.
-6. **Look for store rows that name another tenant's record.** Five references were not compared with the tenant until this release (issue #722). The database now refuses them, and `sql/1081` stops the migration when an old row has one. As a superuser:
+6. **Look for store rows that name another tenant's record.** Until this release 49 references of the store's tables did not compare the tenant (issue #722). The database now refuses such a row, and `sql/1081` stops the migration when an old one exists. In `psql`, as a superuser; the last line runs the query that the statement above it writes:
 
    ```sql
-   SELECT 'popup' AS kind, r.id, r.tenant_id, p.tenant_id AS belongs_to
-   FROM awcms_commerce_popups r
-   JOIN awcms_news_media_objects p ON p.id = r.media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'testimonial', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_testimonials r
-   JOIN awcms_news_media_objects p ON p.id = r.avatar_media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'variant', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_product_variants r
-   JOIN awcms_news_media_objects p ON p.id = r.image_media_object_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'size chart', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_products r
-   JOIN awcms_news_media_objects p ON p.id = r.size_chart_media_id
-   WHERE p.tenant_id <> r.tenant_id
-   UNION ALL
-   SELECT 'protected file', r.id, r.tenant_id, p.tenant_id
-   FROM awcms_commerce_protected_media_links r
-   JOIN awcms_commerce_products p ON p.id = r.product_id
-   WHERE p.tenant_id <> r.tenant_id;
+   SELECT string_agg(format(
+     'SELECT %L AS reference, r.id, r.tenant_id, p.tenant_id AS belongs_to
+      FROM %s r JOIN %s p ON %s WHERE p.tenant_id <> r.tenant_id',
+     child || '.' || columns, child, parent, pairs), ' UNION ALL ')
+   FROM (
+     SELECT c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent,
+       string_agg(a.attname, ', ' ORDER BY k.n) AS columns,
+       string_agg(format('p.%I = r.%I', b.attname, a.attname), ' AND ' ORDER BY k.n) AS pairs
+     FROM pg_constraint c
+     CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS k (child_column, parent_column, n)
+     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.child_column
+     JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = k.parent_column
+     WHERE c.contype = 'f' AND c.conrelid::regclass::text LIKE 'awcms\_commerce\_%'
+       AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = c.conrelid AND t.attname = 'tenant_id')
+       AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = c.confrelid AND t.attname = 'tenant_id')
+     GROUP BY c.oid, c.conrelid, c.confrelid
+     HAVING bool_and(a.attname <> 'tenant_id')
+   ) refs
+   \gexec
    ```
 
-   No row is the normal answer. For a hit, run the line of its kind. Customers never saw such an image or got such a file, so this takes nothing away from them; staff can choose an image of their own afterwards.
+   No row is the normal answer. In five places the application did not check it either; for a hit there, run the line of its table. Customers never saw such an image or got such a file, so this takes nothing away from them; staff can choose an image of their own afterwards.
 
    ```sql
    UPDATE awcms_commerce_popups SET media_object_id = NULL WHERE id = '<id>';
@@ -633,7 +628,7 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    DELETE FROM awcms_commerce_protected_media_links WHERE id = '<id>';
    ```
 
-   If the migration has stopped there, make the same repair and run it again.
+   Everywhere else the application looks the record up inside the tenant, so a hit there was probably made by hand: find out which record it should name before you change it. If the migration has already stopped, its error names the key and the same query finds the rows. Repair them and run it again.
 7. **Prepare the bucket for private files** if the deployment stores expense receipts or sells protected downloads: see "Private files" below.
 8. **Check the integrations that write `commerce` data with a machine credential.** After the upgrade such a credential may only create and change products, variants, attribute values, images and categories. Everything else answers `403 ACCESS_DENIED`: orders, vouchers, flash sales, settings, the file behind a paid product. Until now the credential's permissions and address range decided alone. As a superuser, list the credentials that can write:
 

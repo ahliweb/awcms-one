@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:b0ba81b5323d00639019df4a14e71fb88fc847c19de92559d4e34ed5c2df2e1f -->
+<!-- i18n-source-hash: sha256:a65f583e6b153bc7007db37441c08e08d0faab354a3db4191fbbe3edde4d0bf8 -->
 
 # `commerce`
 
@@ -377,8 +377,9 @@ idempotencyKey)` — sehingga submit yang diulang me-replay response
 MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
   alasannya: belum ada kontrak upload-media untuk pemanggil anonim
   tak-terautentikasi di `media_library`) — konfirmasi pembayaran manual
-  tetap berfungsi tanpa foto; hanya jalur bukti-upload-pembeli yang
-  ditunda, dicatat untuk #31.
+  tetap berfungsi tanpa foto, dan yang menyebut `proofMediaObjectId` ditolak
+  dengan `400` (Issue #722); hanya jalur bukti-upload-pembeli yang ditunda,
+  dicatat untuk #31.
 - **Status order adalah state machine kecil** (`domain/order-status.ts`):
   `LEGAL_ORDER_STATUS_TRANSITIONS` ditambah `actorMayApplyOrderStatus`
   menentukan, per jenis aktor (customer vs. admin vs. system), transisi

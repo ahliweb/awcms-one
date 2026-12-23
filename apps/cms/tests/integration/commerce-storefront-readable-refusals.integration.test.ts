@@ -52,7 +52,7 @@ const PHONE = "+6281300000695";
 
 type Envelope = {
   success: boolean;
-  error?: { code: string; message: string };
+  error?: { code: string; message: string; details?: { field: string }[] };
 };
 type Answer = Awaited<ReturnType<typeof invoke<Envelope>>>;
 
@@ -298,6 +298,42 @@ suite("commerce: the storefront can read why an order was refused", () => {
     expect(response.headers.has("access-control-allow-credentials")).toBe(
       false
     );
+  });
+
+  // Issue #722: the number of any picture of the shop used to be stored here,
+  // and the clean-up of deleted pictures then kept that picture for good.
+  test("a payment report that names a proof image is refused, and nothing is stored", async () => {
+    if (skipUnlessHandlerReady()) return;
+    await seedOrder("RR-PROOF", "pending_payment");
+    const report = (proofMediaObjectId: string | null) =>
+      send(
+        confirmPayment,
+        {
+          phone: PHONE,
+          method: "manual_qris",
+          amount: "10000.00",
+          proofMediaObjectId
+        },
+        { orderCode: "RR-PROOF" }
+      );
+    const stored = () => getHandlerAdminSql()`
+      SELECT proof_media_object_id AS proof
+      FROM awcms_commerce_payment_confirmations WHERE tenant_id = ${TENANT}
+    `;
+
+    for (const proof of [crypto.randomUUID(), "not-an-id"]) {
+      const { status, body } = await report(proof);
+      expect([
+        proof,
+        status,
+        body.error?.code,
+        body.error?.details?.map(({ field }) => field)
+      ]).toEqual([proof, 400, "VALIDATION_ERROR", ["proofMediaObjectId"]]);
+    }
+    expect([...(await stored())]).toEqual([]);
+
+    expect((await report(null)).status).toBe(201);
+    expect([...(await stored())]).toEqual([{ proof: null }]);
   });
 
   test("an origin of no shop is refused as before and may not read the answer", async () => {
