@@ -57,14 +57,16 @@ export function buildRelocationStorage(
   };
 }
 
-async function main(): Promise<void> {
+export async function main(
+  buildStorage: () => RelocationStorage = buildRelocationStorage
+): Promise<void> {
   const sql = getDatabaseClient();
 
   try {
     const { values } = parseArgs({
       options: { commit: { type: "boolean", default: false } }
     });
-    const storage = buildRelocationStorage();
+    const storage = buildStorage();
 
     const correlationId = crypto.randomUUID();
     const total = {
@@ -106,6 +108,9 @@ async function main(): Promise<void> {
   } finally {
     await sql.close({ timeout: 1 });
   }
+  // The time limits end the wait, not the request. One that the storage never
+  // answers would keep this process alive for another six minutes.
+  process.exit();
 }
 
 if (import.meta.main) {

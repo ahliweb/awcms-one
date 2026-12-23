@@ -14,6 +14,8 @@ import {
 } from "bun:test";
 
 import {
+  appRoleUrlForDatabase,
+  EPHEMERAL_DATABASE_NAME,
   getAdminSql,
   getRuntimeSql,
   integrationEnabled,
@@ -330,6 +332,69 @@ suite("relocating private files (Issue #268)", () => {
     expect(report).not.toContain(first.objectKey);
     expect(report).not.toContain(second.objectKey);
   });
+
+  test("the command ends by itself when the storage never answers", async () => {
+    const receipt = await seedFile();
+    intercept = (method) =>
+      method === "PUT" ? new Promise<undefined>(() => {}) : undefined;
+
+    // The real command with a short time limit instead of its two minutes.
+    const command = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `
+        const { buildRelocationStorage, main } = await import("./scripts/commerce-private-media-relocate");
+        const { createNewsMediaR2Client } = await import("./src/modules/media-library/infrastructure/media-r2-client");
+        const { createMediaObjectWriter } = await import("./src/modules/media-library/infrastructure/media-r2-writer");
+        const local = (config) => ({ ...config, endpoint: process.env.TEST_STORAGE_URL, timeoutMs: 500 });
+        await main(() =>
+          buildRelocationStorage(
+            process.env,
+            (config) => createNewsMediaR2Client(local(config)),
+            (config) => createMediaObjectWriter(local(config))
+          )
+        );
+        `,
+        "--",
+        "--commit"
+      ],
+      {
+        env: {
+          ...process.env,
+          DATABASE_URL: appRoleUrlForDatabase(EPHEMERAL_DATABASE_NAME),
+          TEST_STORAGE_URL: `http://127.0.0.1:${server.port}`,
+          NEWS_MEDIA_R2_ENABLED: "true",
+          NEWS_MEDIA_R2_ACCOUNT_ID: "test-account",
+          NEWS_MEDIA_R2_BUCKET: PUBLIC,
+          NEWS_MEDIA_R2_ACCESS_KEY_ID: `${PUBLIC}-key`,
+          NEWS_MEDIA_R2_SECRET_ACCESS_KEY: crypto.randomUUID(),
+          NEWS_MEDIA_R2_PRIVATE_BUCKET: PRIVATE,
+          NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID: `${PRIVATE}-key`,
+          NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY: crypto.randomUUID()
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 45_000
+      }
+    );
+    const [stdout, stderr] = await Promise.all([
+      new Response(command.stdout).text(),
+      new Response(command.stderr).text()
+    ]);
+    await command.exited;
+
+    expect({ stdout, stderr }).toEqual({
+      stdout: expect.stringContaining("failed=1"),
+      stderr: ""
+    });
+    // A command that the test had to stop has a signal instead of an exit code.
+    expect({ code: command.exitCode, signal: command.signalCode }).toEqual({
+      code: 1,
+      signal: null
+    });
+    expect(await whereabouts(receipt)).toEqual(NOT_MOVED);
+  }, 60_000);
 
   test("an upload that never finished is removed and left to the clean-up of the private bucket", async () => {
     const unfinished = await seedFile({ status: "uploaded" });
