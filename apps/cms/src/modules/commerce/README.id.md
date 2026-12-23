@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:1b79d7df618e20b8028277a18c7c6f31bc0a409c4b927d32f80c840009f3678a -->
+<!-- i18n-source-hash: sha256:7b108ece5f58b0309947eb3a4867eed9639b69909f027004fbfceca76fa4832b -->
 
 # `commerce`
 
@@ -204,7 +204,7 @@ Kasir lebih ketat: satu keranjang punya satu kunci, sehingga keranjang yang diub
 
 `tests/commerce-admin-request-keys.test.ts` mendaftar sumber yang mengisi header itu sendiri, masing-masing dengan alasannya, dan gagal bila ada yang lain. `tests/e2e/admin-commerce-lost-answer.e2e.ts` menghilangkan jawabannya di browser sungguhan dan menghitung apa yang tersimpan.
 
-**Bila tidak ada jawaban, layar tidak mengatakan penyimpanannya gagal (Issue #706).** Layar mengatakan bahwa perubahannya mungkin sudah tersimpan dan menekan lagi itu aman. `commerceFailureText` memilih kalimat itu, atau "Tidak ada yang dikirim" setelah Batal pada pertanyaan di atas, atau selain itu kalimat milik layar; `commerceMutateAndReload` adalah `mutateAndReload` dengan pilihan tersebut. Kedua kalimat adalah atribut data `CommerceConfirmDialog`. Permintaan tanpa kunci mempertahankan kalimatnya sendiri, karena tekanan kedua tidak dijanjikan aman untuknya. `tests/commerce-admin-request-keys.test.ts` memeriksa setiap penangan yang mengirim lewat pengirim ini. Kasir dan front desk mempertahankan kalimatnya sendiri.
+**Bila tidak ada jawaban, layar tidak mengatakan penyimpanannya gagal (Issue #706).** Layar mengatakan bahwa perubahannya mungkin sudah tersimpan dan menekan lagi itu aman. `commerceFailureText` memilih kalimat itu, atau "Tidak ada yang dikirim" setelah Batal pada pertanyaan di atas, atau selain itu kalimat milik layar; `commerceMutateAndReload` adalah `mutateAndReload` dengan pilihan tersebut. Kedua kalimat adalah atribut data `CommerceConfirmDialog`. Permintaan tanpa kunci mempertahankan kalimatnya sendiri, karena tekanan kedua tidak dijanjikan aman untuknya. `tests/commerce-admin-request-keys.test.ts` memeriksa setiap penangan yang mengirim lewat pengirim ini. Checkout kasir dan front desk mempertahankan kalimatnya sendiri; menahan dan melanjutkan penjualan di kasir menampilkan kedua kalimat bersama itu.
 
 ## Gambar dan varian (Issue #23)
 

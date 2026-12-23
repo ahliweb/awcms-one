@@ -127,15 +127,6 @@ const WIRING = new Set([
   "addEventListener"
 ]);
 
-/**
- * Handlers that do not tell "no answer" apart yet. The counter's checkout does;
- * parking and resuming a sale were outside the scope of issue #706.
- */
-const KNOWN_SILENT = [
-  'src/pages/admin/commerce-pos.astro: onAction("#pos-hold")',
-  'src/pages/admin/commerce-pos.astro: onAction("#pos-resume")'
-];
-
 const calleeName = ({ expression }: ts.CallExpression): string =>
   ts.isIdentifier(expression)
     ? expression.text
@@ -276,6 +267,6 @@ describe("an answer that did not come (Issue #706)", () => {
   });
 
   test("every handler that sends a keyed request can say that no answer came", () => {
-    expect(handlers.flatMap(({ silent }) => silent)).toEqual(KNOWN_SILENT);
+    expect(handlers.flatMap(({ silent }) => silent)).toEqual([]);
   });
 });

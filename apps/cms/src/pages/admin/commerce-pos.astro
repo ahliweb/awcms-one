@@ -1526,7 +1526,8 @@ const tenderLabel = (method: string): string =>
   import { newKey } from "../../lib/ui/admin-idempotency-key";
   import {
     commerceSend,
-    isOutcomeUnknown
+    isOutcomeUnknown,
+    commerceFailureText
   } from "../../lib/ui/commerce-send-client";
   import { initPosKeyboard } from "../../lib/ui/pos-keyboard-client";
 
@@ -2088,9 +2089,12 @@ const tenderLabel = (method: string): string =>
       );
       if (!ok) {
         saleError.show(
-          errorCode === "HELD_SALE_LIMIT"
-            ? msg("msgHeldLimit")
-            : msg("msgHoldFailed")
+          commerceFailureText(
+            errorCode,
+            errorCode === "HELD_SALE_LIMIT"
+              ? msg("msgHeldLimit")
+              : msg("msgHoldFailed")
+          )
         );
         return;
       }
@@ -2118,13 +2122,15 @@ const tenderLabel = (method: string): string =>
         };
       }>("POST", `/api/v1/commerce/held-sales/${id}/resume`, {});
       if (!ok || !data) {
-        saleError.show(
+        const refusal =
           errorCode === "HELD_SALE_EXPIRED"
             ? msg("msgHeldExpired")
             : errorCode === "HELD_SALE_NOT_HELD"
               ? msg("msgHeldGone")
-              : msg("msgResumeFailed")
-        );
+              : msg("msgResumeFailed");
+        // A success without data has no code either, but its key is spent:
+        // pressing again would not be the same request.
+        saleError.show(ok ? refusal : commerceFailureText(errorCode, refusal));
         return;
       }
       // Re-read each product (price, stock, variants) rather than trusting

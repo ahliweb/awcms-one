@@ -322,13 +322,41 @@ test.describe("an answer that gets lost", () => {
     await page.locator("#pos-held-select").selectOption(held.json.data!.id);
     await loseNextAnswer(page, "/resume");
     await page.locator("#pos-resume").click();
-    await expect(page.locator("#pos-sale-error")).toBeVisible();
+    await expect(page.locator("#pos-sale-error")).toHaveText(
+      WORDS.en.unanswered
+    );
     await page.locator("#pos-resume").click();
     await expect(page.locator(".pos-qty-input")).toHaveValue("3");
 
     await page.locator("#pos-submit").click();
     await expect(receipt(page)).toBeVisible();
     expect(await sales()).toHaveLength(before.length + 2);
+  });
+
+  test("a sale is parked once, and the screen says that no answer came", async ({
+    page
+  }) => {
+    const parked = () =>
+      query(
+        (tx) => tx`
+          SELECT id FROM awcms_commerce_held_sales
+          WHERE tenant_id = ${tenantId}`
+      );
+    const before = await parked();
+    await page.goto("/admin/commerce-pos");
+    await ringUp(page);
+    await loseNextAnswer(page, "/api/v1/commerce/held-sales");
+
+    await page.locator("#pos-hold").click();
+    await expect(page.locator("#pos-sale-error")).toHaveText(
+      WORDS.en.unanswered
+    );
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.locator("#pos-hold").click()
+    ]);
+
+    expect(await parked()).toHaveLength(before.length + 1);
   });
 
   test("a sale goes through at a plain-http address, where the browser has no crypto.randomUUID", async ({
