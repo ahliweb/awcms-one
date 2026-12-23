@@ -16,7 +16,7 @@
  * ## Two states
  *
  * The stored status has one edge, `active -> revoked`, an administrator's
- * decision that nothing takes back: a repurchase creates a NEW row via a NEW
+ * decision that no payment takes back: a repurchase creates a NEW row via a NEW
  * `source_order_id` (see `sql/936`'s header on why it is part of the row's
  * identity). What a reader gets is the stored status and the order together
  * (ADR-0069): a canceled or fully refunded order reads `revoked`, and one that

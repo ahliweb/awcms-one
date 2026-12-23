@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:5a244e5a87b63485f3c98f6102c6cd11dce639c77f0c24d622e4948fd5bb8746 -->
+<!-- i18n-source-hash: sha256:1d8f3eb923c2d1ae43f73e712ffc7c13d0769934b3fa907a427cd2a79cbc40db -->
 
 # Deployment
 
@@ -644,11 +644,13 @@ Dua job milik buku besar loyalitas (issue #289, [ADR-0026](adr/0026-loyalty-poin
 
 Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, pesanan yang belum melunasi sisa setelah uang muka, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
 
-**Akses unduhan mengikuti uang pesanannya** ([ADR-0069](adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md)). Pelanggan bisa mengunduh sebuah produk selama pesanannya untuk produk itu lunas dan tidak dibatalkan maupun dikembalikan penuh. Rilis sebelumnya membuka unduhan saat uang muka dibayar, dan menutupnya hanya bila administrator mencabut hak aksesnya. Karena itu upgrade langsung mengubah akses untuk pesanan yang sudah ada. Tidak ada perintah yang perlu dijalankan.
+**Akses unduhan mengikuti uang pesanannya** ([ADR-0069](adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md)). Pelanggan bisa mengunduh sebuah produk selama pesanannya untuk produk itu lunas dan tidak dibatalkan maupun dikembalikan penuh. Rilis sebelumnya membuka unduhan saat uang muka dibayar, dan menutupnya hanya bila administrator mencabut hak aksesnya. Karena itu upgrade langsung mengubah akses untuk pesanan yang sudah ada, tanpa migrasi.
 
-- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan.
-- Akses berakhir untuk pesanan yang baru dibayar uang mukanya, dan terbuka lagi dengan sendirinya saat sisanya dibayar. `GET /api/v1/commerce/orders?paymentStatus=dp_paid` menampilkannya. Daftar itu juga bisa memuat pesanan yang pernah lunas lalu dananya dikembalikan sebagian; pesanan itu tetap memberi akses.
-- Setelah pengembalian dana sebagian, atau retur yang tidak mengembalikan uang, akses tetap ada. Bila harus berakhir, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Pencabutan itu final untuk pesanan tersebut.
+Perbarui `cms` sebelum image job, atau keduanya bersamaan. Proses yang mencatat pembayaran terakhir sebuah pesanan dengan uang muka juga menentukan consumer mana yang mendengarnya, dan `cms` dari rilis sebelumnya tidak memberi tahu consumer yang menambahkan hak akses. Bila job lebih dulu memakai rilis baru, pesanan dengan uang muka yang dilunasi di antaranya bisa belum mendapat akses: jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas. Tanpa `--commit` perintah itu hanya menghitung.
+
+- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan. Yang menentukan adalah catatan pembayaran di sistem ini. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran hanya disimpan sebagai peristiwa pembayaran: aksesnya tetap ada sampai Anda membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`.
+- Akses berakhir untuk pesanan yang baru dibayar uang mukanya, dan terbuka lagi dengan sendirinya saat sisanya dibayar. `GET /api/v1/commerce/orders?paymentStatus=dp_paid` menampilkannya, dan `paymentStatus=partially_paid` menampilkan pesanan yang sebagian uang mukanya sudah dikembalikan. Kedua daftar juga memuat pesanan yang dibatalkan, serta pesanan yang pernah lunas lalu dananya dikembalikan sebagian; yang terakhir ini tetap memberi akses.
+- Setelah pengembalian dana sebagian, atau retur yang tidak mengembalikan uang, akses tetap ada. Bila harus berakhir, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Pencabutan itu berlaku untuk pesanan tersebut apa pun yang terjadi pada uangnya kemudian. Job retensi menghapus hak akses yang dicabut sepuluh tahun kemudian secara bawaan, dan paling cepat setelah satu tahun.
 
 Tautan yang diterbitkan sebelum akses berakhir tetap berfungsi sampai kedaluwarsa (`NEWS_MEDIA_R2_PRESIGNED_DOWNLOAD_TTL_SECONDS`, lima menit bila tidak Anda atur, paling lama lima belas). Bila pelanggan sudah membayar lunas tetapi belum mendapat akses, jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas.
 

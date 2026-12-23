@@ -5,9 +5,9 @@ import { COMMERCE_ENTITLEMENTS_ACTIVITY_CODE } from "../../../../../../modules/c
 
 /**
  * `POST /api/v1/commerce/entitlements/{id}/revoke` (Issue #267, IRMbyDUS) —
- * an administrator ends one entitlement for good. A cancellation or a full
- * refund closes access without it, but after a refund the full price would
- * open it again (ADR-0069). Sets `status = 'revoked'`/`revoked_at`;
+ * an administrator ends one entitlement, whatever happens to the money of its
+ * order later. A cancellation or a full refund closes access without it, but
+ * after a refund the full price would open it again (ADR-0069). Sets `status = 'revoked'`/`revoked_at`;
  * `verifyEntitlement` reflects it on its very next call, no caching anywhere
  * in between.
  */

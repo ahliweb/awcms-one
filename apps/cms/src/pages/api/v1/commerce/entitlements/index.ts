@@ -11,8 +11,9 @@ import { isCommerceEntitlementStatus } from "../../../../../modules/commerce/dom
 /**
  * `GET /api/v1/commerce/entitlements` (Issue #267, IRMbyDUS) — admin list,
  * optional `ownerCustomerId`/`productId`/`status` filters; `status` is the
- * access in force now, not the stored column (ADR-0069). The lookup an
- * admin uses to find the id `POST .../entitlements/{id}/revoke` needs.
+ * access in force now, not the stored column, and a row whose order still
+ * owes money is left out (ADR-0069). The lookup an admin uses to find the id
+ * `POST .../entitlements/{id}/revoke` needs.
  */
 const READ_GUARD = {
   moduleKey: "commerce",

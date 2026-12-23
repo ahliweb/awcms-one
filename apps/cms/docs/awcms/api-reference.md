@@ -11314,7 +11314,7 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 | 404    | Resource not found.                                                                                             | [`ApiError`](#standard-error-envelope) |
 | 409    | `DOCUMENT_INTEGRITY_FAILURE` or `FEATURE_DISABLED` - the tenant's `documents` feature is off (it defaults OFF). | [`ApiError`](#standard-error-envelope) |
 
-### `GET /api/v1/commerce/entitlements` — Issue #267 (IRMbyDUS). Admin list of commerce entitlement grants, optional ownerCustomerId/productId/status filters. The status is the one in force now, so `revoked` also finds canceled and fully refunded orders (ADR-0069). Gated on entitlements.read.
+### `GET /api/v1/commerce/entitlements` — Issue #267 (IRMbyDUS). Admin list of commerce entitlement grants, optional ownerCustomerId/productId/status filters. The status is the one in force now, so `revoked` also finds canceled and fully refunded orders. An entitlement whose order still owes money is left out (ADR-0069). Gated on entitlements.read.
 
 - **operationId**: `listCommerceEntitlements`
 - **Security**: bearerAuth + tenantHeader
@@ -16456,7 +16456,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 409    | CONVERSATION_CLOSED, or IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request).                                   | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account. | [`ApiError`](#standard-error-envelope) |
 
-### `GET /api/v1/commerce/storefront/account/entitlements` — Issue #267 (IRMbyDUS). "My entitlements" — keyset-paginated, bearer session. ownerCustomerId always comes from the verified session, never from request input.
+### `GET /api/v1/commerce/storefront/account/entitlements` — Issue #267 (IRMbyDUS). "My entitlements" — keyset-paginated, bearer session. ownerCustomerId always comes from the verified session, never from request input. An entitlement whose order still owes money is left out (ADR-0069).
 
 - **operationId**: `listCommerceStorefrontAccountEntitlements`
 - **Security**: customerBearer

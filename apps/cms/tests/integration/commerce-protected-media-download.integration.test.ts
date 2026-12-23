@@ -23,8 +23,11 @@
  * - a link pointing at a PUBLIC (not private) object is refused
  *   (misconfiguration), never silently served;
  * - an entitlement for a DIFFERENT product does not unlock this one's link
- *   (entitlements are not fungible across products);
- * - a canceled order unlocks nothing (ADR-0069).
+ *   (entitlements are not fungible across products).
+ *
+ * What the route itself answers, before and after an order stops giving
+ * access (ADR-0069), is in
+ * `commerce-protected-media-download-route.integration.test.ts`.
  */
 import {
   afterAll,
@@ -315,31 +318,6 @@ suite("Issue #268 — protected media download composition", () => {
     const decision = await resolveDownloadDecision(customerId, productId);
 
     expect(decision).toEqual({ kind: "misconfigured" });
-  });
-
-  test("canceling the order denies the next request (ADR-0069)", async () => {
-    const customerId = await seedCustomer("+62811100008");
-    const productId = await seedProduct("EBOOK-6");
-    const mediaId = await seedMediaObject("canceled", "private");
-
-    await inTenant((tx) =>
-      setProtectedMediaLinkForProduct(tx, TENANT, ACTOR, productId, mediaId)
-    );
-    await seedPaidOrderAndGrant(customerId, productId);
-    expect((await resolveDownloadDecision(customerId, productId)).kind).toBe(
-      "issue"
-    );
-
-    await inTenant(
-      (tx) => tx`
-        UPDATE awcms_commerce_orders
-        SET status = 'cancelled', cancelled_at = now()
-        WHERE tenant_id = ${TENANT} AND customer_id = ${customerId}
-      `
-    );
-    expect(await resolveDownloadDecision(customerId, productId)).toEqual({
-      kind: "entitlement_required"
-    });
   });
 
   test("revoking the entitlement immediately denies the next request (no cache)", async () => {

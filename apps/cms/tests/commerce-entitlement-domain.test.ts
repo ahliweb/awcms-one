@@ -21,17 +21,24 @@ describe("commerce entitlement domain (Issue #267, IRMbyDUS)", () => {
   // the row as it is, through a table name that this scan cannot see.
   test("only the directory and the backfill query the table", async () => {
     const root = new URL("..", import.meta.url).pathname;
-    const files = new Bun.Glob(
-      "{src/modules/commerce,src/pages/api/v1/commerce,scripts}/**/*.ts"
-    );
     const readers: string[] = [];
 
-    for await (const file of files.scan({ cwd: root })) {
-      const source = await Bun.file(root + file).text();
-      if (
-        /\b(FROM|JOIN|INTO|UPDATE)\s+awcms_commerce_entitlements\b/.test(source)
-      ) {
-        readers.push(file);
+    // One scan each: braces that hold a slash match nothing in Bun's glob.
+    for (const directory of [
+      "src/modules/commerce",
+      "src/pages/api/v1/commerce",
+      "scripts"
+    ]) {
+      const files = new Bun.Glob(`${directory}/**/*.ts`);
+      for await (const file of files.scan({ cwd: root })) {
+        const source = await Bun.file(root + file).text();
+        if (
+          /\b(FROM|JOIN|INTO|UPDATE)\s+awcms_commerce_entitlements\b/.test(
+            source
+          )
+        ) {
+          readers.push(file);
+        }
       }
     }
 

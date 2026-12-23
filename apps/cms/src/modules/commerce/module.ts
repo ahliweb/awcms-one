@@ -3444,7 +3444,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode. It reaches only a row that an administrator revoked, ten years after that: revoked_at is the cursor, and it stays NULL on every other row, also on one that only its order closed (ADR-0069)."
+          "The generic engine's only mode. It reaches only a row that an administrator revoked, once the retention period after that has passed: revoked_at is the cursor, and it stays NULL on every other row, also on one that only its order closed (ADR-0069)."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [

@@ -51,6 +51,7 @@ import {
   type EntitlementAdminListFilter
 } from "../../src/modules/commerce/application/commerce-entitlement-directory";
 import { updateOrderStatusByAdmin } from "../../src/modules/commerce/application/order-directory";
+import { recordPaymentAllocation } from "../../src/modules/commerce/application/payment-allocation-directory";
 import {
   recordOwnerPayment,
   recordOwnerReversal
@@ -240,6 +241,28 @@ async function pay(
   return outcome.body.payment.id;
 }
 
+/** A payment that a provider reports is recorded, wanted or not. */
+async function payAgainAtProvider({ orderId }: Purchase): Promise<string> {
+  const outcome = await inTenant(TENANT_A, (tx) =>
+    recordPaymentAllocation(tx, TENANT_A, {
+      orderId,
+      tenderType: "gateway",
+      amount: "10000.00",
+      provider: "midtrans",
+      providerReference: crypto.randomUUID(),
+      source: "gateway_webhook",
+      sourceKey: crypto.randomUUID(),
+      actor: { kind: "system" },
+      enforceNoOverpayment: false,
+      allowedOrderStatuses: null,
+      release: null,
+      releaseNote: ""
+    })
+  );
+  if (outcome.kind !== "recorded") throw new Error(outcome.kind);
+  return outcome.allocation.id;
+}
+
 /** Without an amount, all that is left of the payment. Returns when. */
 async function giveBack(
   { orderId }: Purchase,
@@ -427,17 +450,11 @@ suite(
     });
 
     describe("access follows the money (ADR-0069)", () => {
-      const cancel = ({ orderId }: Purchase) =>
+      const setStatus = ({ orderId }: Purchase, status: "paid" | "cancelled") =>
         inTenant(TENANT_A, (tx) =>
-          updateOrderStatusByAdmin(
-            tx,
-            TENANT_A,
-            ACTOR,
-            orderId,
-            "cancelled",
-            null
-          )
+          updateOrderStatusByAdmin(tx, TENANT_A, ACTOR, orderId, status, null)
         );
+      const cancel = (purchase: Purchase) => setStatus(purchase, "cancelled");
 
       /** The dispatcher in its own role, until nothing is due. */
       async function dispatch(): Promise<void> {
@@ -470,9 +487,10 @@ suite(
         listed: (await mine(purchase)).map(({ status }) => status)
       });
 
-      const OPEN = { open: true, listed: ["active"] };
-      const CLOSED = { open: false, listed: ["revoked"] };
-      const NOT_PAID_IN_FULL = { open: false, listed: [] };
+      type Access = Awaited<ReturnType<typeof access>>;
+      const OPEN: Access = { open: true, listed: ["active"] };
+      const CLOSED: Access = { open: false, listed: ["revoked"] };
+      const NOT_PAID_IN_FULL: Access = { open: false, listed: [] };
 
       test("a deposit opens nothing, the rest of the money does", async () => {
         const order = await firstPurchase("4000.00");
@@ -527,6 +545,34 @@ suite(
         expect((await mine(order))[0]!.revokedAt).toEqual(
           canceled!.cancelled_at as never
         );
+      });
+
+      test("an order paid twice stays open when one payment goes back, and closes with the other", async () => {
+        const order = await firstPurchase();
+        const transfer = await pay(order);
+        await dispatch();
+        const second = await payAgainAtProvider(order);
+        expect(await access(order)).toEqual(OPEN);
+
+        await giveBack(order, transfer);
+        expect(await access(order)).toEqual(OPEN);
+        await giveBack(order, second);
+        expect(await access(order)).toEqual(CLOSED);
+      });
+
+      test("an order that costs nothing opens without a payment, and canceling it closes", async () => {
+        const order = await firstPurchase();
+        await getAdminSql()`
+          UPDATE awcms_commerce_orders
+          SET voucher_discount = subtotal, total = 0
+          WHERE id = ${order.orderId}
+        `;
+
+        await setStatus(order, "paid");
+        await dispatch();
+        expect(await access(order)).toEqual(OPEN);
+        await cancel(order);
+        expect(await access(order)).toEqual(CLOSED);
       });
 
       test("an event delivered late gives access, unless all the money went back or the order was canceled", async () => {

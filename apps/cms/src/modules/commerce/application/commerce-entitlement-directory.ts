@@ -38,9 +38,11 @@ const LIVE_ORDER_SQL = `(
  * A deposit opens nothing, a partial refund closes nothing, and after a full
  * refund only the full price opens it again.
  *
- * The cached payment status settles most orders. It reads the same before the
- * last payment as after a partial refund, and only then the ledger is read, in
- * the order that `deriveSettledAt` uses.
+ * The cached payment status settles most orders. A release at the deposit first
+ * stamps it `paid`, and the ledger write that caused the release corrects it
+ * before the transaction ends. It reads the same before the last payment as
+ * after a partial refund, and only then the ledger is read, in the order that
+ * `deriveSettledAt` uses.
  */
 export const ORDER_GIVES_ACCESS_SQL = `(
   ${LIVE_ORDER_SQL}
