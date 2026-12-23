@@ -2565,8 +2565,21 @@ export const READER_BUDGET_BYTES = 39_000;
  * client modules; the growth is the question before a late press and the
  * confirm dialog on the three screens that had none. Rounded up to the next
  * 100 B plus a 100 B margin for the local/CI build difference.
+ *
+ * **The v11 sync (upstream `c8beaf22` to `bba905ea`, AWCMS v11.0.0) then raises
+ * it to 610,400 B**, MEASURED 610,258 B on the merged build: an APP surface of
+ * 637,788 B less the 27,530 B that seven upstream modules declare on their own
+ * descriptors (ahliweb/awcms#1461). The surface was 575,267 B before, so
+ * +62,521 B. Upstream's own allowance moved over the same range from 406,260 B
+ * to 468,177 B (440,647 B central plus the same 27,530 B), so +61,917 B; the
+ * raises are listed above. The other 604 B hold the store's own changes (the
+ * menu in ten sections and the screens that fit a phone, #647; the refund
+ * marks, #712; the answer of a status check, #720), less the margins inside
+ * upstream's figures. `commerce` declares no allowance of its own: a module may
+ * declare 12,000 B at most, and the store screens weigh far more. Rounded up to
+ * the next 100 B plus a 100 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 575_400;
+export const APP_BUDGET_BYTES = 610_400;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
