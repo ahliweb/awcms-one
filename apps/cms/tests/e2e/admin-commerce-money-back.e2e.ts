@@ -262,6 +262,15 @@ test.describe("money returned at the payment provider", () => {
             .soft(past, `pixels past the right edge: ${label}`)
             .toBeLessThan(2);
         }
+        for (const width of [320, 375, 768, 1024]) {
+          await page.setViewportSize({ width, height: 900 });
+          const past = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth
+          );
+          expect
+            .soft(past, `pixels past the right edge: ${url}, ${width}px`)
+            .toBeLessThan(2);
+        }
       }
 
       // Two reports on one order: the button and the dialog name the one they close.
