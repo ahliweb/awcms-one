@@ -338,6 +338,56 @@ test.describe("the hold (/booking/pesan)", () => {
     await expect(page.locator("[data-hold-order]")).toHaveText(order);
   });
 
+  test("a reload after the store switched booking off says so, and the hold comes back with the feature", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    await stubControl({ featureOff: true });
+    await page.reload();
+    await expect(page.locator('[data-view="tidak-tersedia"]')).toBeVisible();
+    // Trying again cannot succeed while booking is switched off.
+    await expect(page.locator("[data-recheck]")).toBeHidden();
+
+    await stubControl({ featureOff: false });
+    await page.reload();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+  });
+
+  test("a reload with a blocked account points to the store's WhatsApp instead of another try", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+
+    await page.route(/\/storefront\/booking\/reservations(\?|$)/, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 403,
+            headers: { "access-control-allow-origin": PREVIEW },
+            json: { success: false, error: { code: "ACCOUNT_BLOCKED", message: "This account is blocked." } }
+          })
+        : route.fallback()
+    );
+    await page.reload();
+
+    const error = page.locator("[data-submit-error]");
+    await expect(error).toBeFocused();
+    await expect(error).toContainText("Akun Anda tidak dapat melakukan pemesanan. Hubungi kami untuk bantuan.");
+    await expect(error.locator("[data-wa-fallback-link]")).toBeVisible();
+    await expect(page.locator("[data-recheck]")).toBeHidden();
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+    await scan(page, "/booking/pesan blocked account");
+    await noOverflow360(page, "/booking/pesan blocked account");
+  });
+
   test("a hold that runs out on the page ends in the expired state, announced as an alert, with the same dates prefilled to start again", async ({ page }) => {
     await stubControl({ holdSeconds: 3 });
     const sesi = await login();

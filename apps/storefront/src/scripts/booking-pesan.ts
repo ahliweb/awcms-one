@@ -7,7 +7,7 @@
  *
  * `memuat` -> `kosong` (no/invalid stay) | `masuk` (no session) |
  * `tidak-tersedia` (the tenant's booking feature is off) | `form` | `periksa`
- * (a hold of this tab that the server could not be asked about); `form` ->
+ * (the server did not show a hold that this tab remembers); `form` ->
  * `menahan` -> `tahan` | back to `form` with the refusal; `tahan` ->
  * `berhasil` (the server confirmed it) | `habis` (the server expired it).
  *
@@ -87,6 +87,7 @@ if (root) {
   const holdStatus = q("[data-hold-status]");
   const payButton = q<HTMLButtonElement>("[data-pay]");
   const instructionsLink = q<HTMLAnchorElement>("[data-instructions]");
+  const recheckButton = q<HTMLButtonElement>("[data-recheck]");
 
   const whatsappNumber = root.dataset.whatsappNumber ?? "";
   const storeName = root.dataset.storeName ?? "toko";
@@ -247,10 +248,17 @@ if (root) {
       void start();
       return;
     }
+    if (refusal?.status === 404) {
+      show("tidak-tersedia");
+      return;
+    }
     const reason = pesanGalatBooking(refusal?.code ?? "", refusal?.status, refusal?.retryAfterSeconds).message;
+    // Only the store can lift a block, so another try is not offered.
+    const blocked = refusal?.code === "ACCOUNT_BLOCKED";
+    recheckButton.hidden = blocked;
     show("periksa");
     showError(`Kami belum bisa memeriksa kamar yang Anda tahan. ${reason}`, {
-      whatsapp: !refusal || refusal.code === "NETWORK_ERROR" || refusal.code === "INVALID_RESPONSE"
+      whatsapp: blocked || !refusal || refusal.code === "NETWORK_ERROR" || refusal.code === "INVALID_RESPONSE"
     });
   }
 
@@ -668,7 +676,7 @@ if (root) {
     }
   });
 
-  q("[data-recheck]").addEventListener("click", () => void start());
+  recheckButton.addEventListener("click", () => void start());
 
   // --- keep the countdown honest ---------------------------------------------
 
