@@ -7,19 +7,23 @@
  * backing data (e.g. a conversion-rate stat with no funnel projection) is
  * simply not returned rather than invented.
  *
- * "Today" is computed against the database's own `now()`/`current_date` so a
- * tenant's dashboard always agrees with the timestamps its own rows carry,
- * never the admin server process's local clock.
+ * "Today" is the day in the store ({@link SALES_REPORT_TIME_ZONE}), by the
+ * database's clock.
  */
 import { normalizeMoney } from "../domain/price-calculation";
+import {
+  resolveSalesReportDay,
+  SALES_PAID_STATES,
+  SALES_REPORT_TIME_ZONE
+} from "../domain/sales-report-deltas";
 import {
   listSalesDaily,
   type SalesDailyRecord
 } from "./sales-report-directory";
-import { listReviewsForAdmin } from "./review-directory";
-import { listConversationsForAdmin } from "./conversation-directory";
+import { countPendingReviews } from "./review-directory";
+import { countUnreadConversations } from "./conversation-directory";
 import {
-  listAffiliateCommissionsForAdmin,
+  fetchAffiliateFigures,
   isAffiliateProgramEnabled
 } from "./affiliate-directory";
 import { listOrdersForAdmin, type OrderAdminSummary } from "./order-directory";
@@ -29,7 +33,12 @@ import { fetchCommerceFeatures } from "./commerce-feature-gate";
 export const LOW_STOCK_THRESHOLD = 5;
 
 export type DashboardTodaySummary = {
+  /** Placed today, whatever became of them. */
   ordersToday: number;
+  /**
+   * The total of the orders paid today and not canceled since: the orders and
+   * the day that the sales report counts.
+   */
   revenueToday: string;
 };
 
@@ -51,20 +60,25 @@ async function fetchTodaySummary(
   tx: Bun.SQL,
   tenantId: string
 ): Promise<DashboardTodaySummary> {
-  const rows = (await tx`
-    SELECT count(*)::int AS orders_count,
-           coalesce(sum(total), 0) AS revenue
-    FROM awcms_commerce_orders
+  const [row] = (await tx`
+    SELECT count(*) FILTER (WHERE created_at >= midnight)::int AS orders_count,
+           coalesce(
+             sum(total) FILTER (
+               WHERE paid_at >= midnight
+                 AND status = ANY(${tx.array([...SALES_PAID_STATES], "text")}::text[])
+             ),
+             0
+           ) AS revenue
+    FROM awcms_commerce_orders,
+         (SELECT date_trunc('day', now(), ${SALES_REPORT_TIME_ZONE}) AS midnight) AS store
     WHERE tenant_id = ${tenantId}
       AND deleted_at IS NULL
-      AND created_at >= date_trunc('day', now())
-      AND created_at < date_trunc('day', now()) + interval '1 day'
+      AND (created_at >= midnight OR paid_at >= midnight)
   `) as { orders_count: number; revenue: string }[];
 
-  const row = rows[0];
   return {
-    ordersToday: row ? Number(row.orders_count) : 0,
-    revenueToday: normalizeMoney(row ? String(row.revenue) : "0")
+    ordersToday: row!.orders_count,
+    revenueToday: normalizeMoney(row!.revenue)
   };
 }
 
@@ -98,12 +112,10 @@ async function countPendingPaymentConfirmations(
   return rows[0] ? Number(rows[0].pending_count) : 0;
 }
 
-/** Inclusive 14-day `YYYY-MM-DD` range ending today (server clock, UTC — same convention `sales-report-query.ts` validates against). */
+/** Inclusive 14-day `YYYY-MM-DD` range ending today, in the days of the sales report. */
 export function last14DayRange(now: Date): { from: string; to: string } {
-  const to = now.toISOString().slice(0, 10);
-  const fromDate = new Date(now.getTime() - 13 * 24 * 60 * 60 * 1000);
-  const from = fromDate.toISOString().slice(0, 10);
-  return { from, to };
+  const start = new Date(now.getTime() - 13 * 24 * 60 * 60 * 1000);
+  return { from: resolveSalesReportDay(start), to: resolveSalesReportDay(now) };
 }
 
 export type DashboardPermissions = {
@@ -145,16 +157,11 @@ export async function fetchDashboardSummary(
   }
 
   if (perms.canReadReviews) {
-    const pendingReviews = await listReviewsForAdmin(
-      tx,
-      tenantId,
-      null,
-      "pending"
-    );
-    if (pendingReviews.items.length > 0) {
+    const pendingReviews = await countPendingReviews(tx, tenantId);
+    if (pendingReviews > 0) {
       actionItems.push({
         kind: "reviews",
-        count: pendingReviews.items.length,
+        count: pendingReviews,
         href: "/admin/commerce-reviews"
       });
     }
@@ -163,17 +170,11 @@ export async function fetchDashboardSummary(
   const features = await fetchCommerceFeatures(tx, tenantId);
 
   if (perms.canReadInbox && features.inbox) {
-    const unreadThreads = await listConversationsForAdmin(
-      tx,
-      tenantId,
-      { unreadForStore: true },
-      null,
-      50
-    );
-    if (unreadThreads.items.length > 0) {
+    const unreadThreads = await countUnreadConversations(tx, tenantId);
+    if (unreadThreads > 0) {
       actionItems.push({
         kind: "inbox",
-        count: unreadThreads.items.length,
+        count: unreadThreads,
         href: "/admin/commerce-inbox"
       });
     }
@@ -183,16 +184,11 @@ export async function fetchDashboardSummary(
     perms.canReadAffiliates &&
     (await isAffiliateProgramEnabled(tx, tenantId))
   ) {
-    const pendingCommissions = await listAffiliateCommissionsForAdmin(
-      tx,
-      tenantId,
-      null,
-      { status: "pending" }
-    );
-    if (pendingCommissions.items.length > 0) {
+    const { pendingCommissions } = await fetchAffiliateFigures(tx, tenantId);
+    if (pendingCommissions > 0) {
       actionItems.push({
         kind: "affiliate_commissions",
-        count: pendingCommissions.items.length,
+        count: pendingCommissions,
         href: "/admin/commerce-affiliates"
       });
     }

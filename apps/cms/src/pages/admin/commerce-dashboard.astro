@@ -21,13 +21,18 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
-import { formatCurrency, formatNumber } from "../../lib/i18n/format";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatNumber
+} from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels,
   orderStatusTone
 } from "../../lib/ui/commerce-admin-labels";
 import { fetchDashboardSummary } from "../../modules/commerce/application/admin-dashboard";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -259,7 +264,13 @@ const ACTION_ITEM_LABEL: Record<string, string> = {
                       </span>
                     </td>
                     <td data-label={t("Total")}>{money(order.total)}</td>
-                    <td data-label={t("Placed")}>{order.createdAt}</td>
+                    <td data-label={t("Placed")}>
+                      {formatDateTime(
+                        locale,
+                        order.createdAt,
+                        SALES_REPORT_TIME_ZONE
+                      )}
+                    </td>
                   </tr>
                 ))
               )}

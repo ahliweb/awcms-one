@@ -61,6 +61,7 @@ import {
   EXPENSE_TENDER_TYPES,
   type ExpenseStatus
 } from "../../modules/commerce/domain/expense";
+import { resolveSalesReportDay } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -105,8 +106,7 @@ const statusFilter: ExpenseStatus | null = (
 const cursorParam = Astro.url.searchParams.get("cursor");
 const cursor = cursorParam ? decodeKeysetCursor(cursorParam) : null;
 
-const now = new Date();
-const today = now.toISOString().slice(0, 10);
+const today = resolveSalesReportDay(new Date());
 const monthStart = `${today.slice(0, 8)}01`;
 
 const screen = await loadAdminScreen({
@@ -493,6 +493,7 @@ const staffLabel = (id: string | null): string =>
           aria-label={t("Filter expenses by status")}
         >
           <a
+            class="admin-segmented-option"
             href={filterHref(null)}
             aria-current={statusFilter === null ? "page" : undefined}
           >
@@ -500,6 +501,7 @@ const staffLabel = (id: string | null): string =>
           </a>
           {EXPENSE_STATUSES.map((status) => (
             <a
+              class="admin-segmented-option"
               href={filterHref(status)}
               aria-current={statusFilter === status ? "page" : undefined}
             >

@@ -66,7 +66,7 @@ import {
   createCommerceLabels
 } from "../../lib/ui/commerce-admin-labels";
 import { decodeKeysetCursor } from "../../modules/_shared/keyset-pagination";
-import { formatCurrency } from "../../lib/i18n/format";
+import { formatCurrency, formatDateTime } from "../../lib/i18n/format";
 import { fetchRedemptionTerms } from "../../modules/commerce/application/loyalty-redemption";
 import { fetchCommerceFeatures } from "../../modules/commerce/application/commerce-feature-gate";
 import {
@@ -89,9 +89,11 @@ import {
   POS_SHORTCUT_ACTIONS,
   type PosShortcutAction
 } from "../../modules/commerce/domain/pos-shortcuts";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn, tx } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 /**
@@ -992,7 +994,8 @@ const tenderLabel = (method: string): string =>
             {storeName}
           </p>
           <p class="pos-receipt-meta">
-            <span>{t("Order")}</span> <span data-receipt="orderCode" />
+            <span>{tx("commerce", "Order")}</span>{" "}
+            <span data-receipt="orderCode" />
           </p>
           <p class="pos-receipt-meta">
             <span>{t("Date")}</span> <span data-receipt="createdAt" />
@@ -1170,7 +1173,13 @@ const tenderLabel = (method: string): string =>
                         : (order.cashierTenantUserId ?? "—")}
                     </span>
                   </td>
-                  <td data-label={t("Created")}>{order.createdAt}</td>
+                  <td data-label={t("Created")}>
+                    {formatDateTime(
+                      locale,
+                      order.createdAt,
+                      SALES_REPORT_TIME_ZONE
+                    )}
+                  </td>
                 </tr>
               ))
             )}
@@ -1369,7 +1378,7 @@ const tenderLabel = (method: string): string =>
     padding: var(--sp-4);
   }
   .pos-shortcuts-dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--color-overlay);
   }
   .pos-shortcuts-dialog kbd {
     font-family: ui-monospace, "Courier New", monospace;
@@ -1529,6 +1538,7 @@ const tenderLabel = (method: string): string =>
     isOutcomeUnknown,
     commerceFailureText
   } from "../../lib/ui/commerce-send-client";
+  import { storeTime } from "../../lib/ui/commerce-time-client";
   import { initPosKeyboard } from "../../lib/ui/pos-keyboard-client";
 
   type CartLine = {
@@ -2195,7 +2205,7 @@ const tenderLabel = (method: string): string =>
       if (node) node.textContent = text;
     };
     set("orderCode", order.orderCode);
-    set("createdAt", new Date(order.createdAt).toLocaleString());
+    set("createdAt", storeTime(order.createdAt));
     set(
       "customer",
       order.customer.name === msg("walkInName")

@@ -347,6 +347,7 @@ const cashierLabel = (id: string): string =>
           aria-label={t("Filter sessions by status")}
         >
           <a
+            class="admin-segmented-option"
             href={filterHref(null)}
             aria-current={statusFilter === null ? "page" : undefined}
           >
@@ -354,6 +355,7 @@ const cashierLabel = (id: string): string =>
           </a>
           {REGISTER_SESSION_STATUSES.map((status) => (
             <a
+              class="admin-segmented-option"
               href={filterHref(status)}
               aria-current={statusFilter === status ? "page" : undefined}
             >

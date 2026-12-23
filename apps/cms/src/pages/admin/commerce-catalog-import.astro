@@ -214,13 +214,15 @@ const canApply =
         aria-live="polite"
       ></p>
 
-      <label for="catalog-import-file">{t("CSV file")}</label>
-      <input
-        id="catalog-import-file"
-        type="file"
-        accept=".csv,text/csv"
-        aria-describedby="catalog-import-status"
-      />
+      <div class="admin-field">
+        <label for="catalog-import-file">{t("CSV file")}</label>
+        <input
+          id="catalog-import-file"
+          type="file"
+          accept=".csv,text/csv"
+          aria-describedby="catalog-import-status"
+        />
+      </div>
 
       <div class="row-actions">
         <button

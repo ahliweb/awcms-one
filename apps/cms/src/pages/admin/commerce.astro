@@ -1477,6 +1477,11 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 </AdminLayout>
 
 <style>
+  /* A fieldset is as wide as its widest option text unless told otherwise. */
+  .admin-fieldset {
+    min-width: 0;
+  }
+
   /*
    * Issue #247 — the checkbox column is CSS-hidden until
    * `commerce-products-bulk-client.ts` actually runs (adds

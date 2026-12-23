@@ -465,6 +465,7 @@ const actorLabel = (id: string | null): string =>
         <h2 id="sv-accounts-heading">{t("Accounts")}</h2>
         <nav class="admin-segmented" aria-label={t("Filter by kind")}>
           <a
+            class="admin-segmented-option"
             href={listHref(null, statusFilter)}
             aria-current={kindFilter === null ? "page" : undefined}
           >
@@ -472,6 +473,7 @@ const actorLabel = (id: string | null): string =>
           </a>
           {STORED_VALUE_KINDS.map((kind) => (
             <a
+              class="admin-segmented-option"
               href={listHref(kind, statusFilter)}
               aria-current={kindFilter === kind ? "page" : undefined}
             >
@@ -481,6 +483,7 @@ const actorLabel = (id: string | null): string =>
         </nav>
         <nav class="admin-segmented" aria-label={t("Filter by status")}>
           <a
+            class="admin-segmented-option"
             href={listHref(kindFilter, null)}
             aria-current={statusFilter === null ? "page" : undefined}
           >
@@ -488,6 +491,7 @@ const actorLabel = (id: string | null): string =>
           </a>
           {STORED_VALUE_ACCOUNT_STATUSES.map((status) => (
             <a
+              class="admin-segmented-option"
               href={listHref(kindFilter, status)}
               aria-current={statusFilter === status ? "page" : undefined}
             >

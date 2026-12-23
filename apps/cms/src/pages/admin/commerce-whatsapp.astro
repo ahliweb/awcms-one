@@ -14,6 +14,7 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
@@ -22,9 +23,11 @@ import {
   fetchWhatsappMessageEntries,
   type WhatsappMessageStatus
 } from "../../modules/commerce/application/whatsapp-message-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const statusParam = Astro.url.searchParams.get("status") ?? "";
@@ -167,7 +170,11 @@ const statusOptions: WhatsappMessageStatus[] = [
                   <td data-label={t("Attempts")}>{entry.attempts}</td>
                   <td data-label={t("Last error")}>{entry.lastError ?? ""}</td>
                   <td data-label={t("Created")}>
-                    {entry.createdAt.slice(0, 16)}
+                    {formatDateTime(
+                      locale,
+                      entry.createdAt,
+                      SALES_REPORT_TIME_ZONE
+                    )}
                   </td>
                 </tr>
               ))

@@ -28,7 +28,8 @@
  * customer data.
  */
 import { getTranslatorFor } from "../lib/i18n";
-import type { Locale } from "../lib/i18n/locales";
+import { formatDateTime } from "../lib/i18n/format";
+import { DEFAULT_LOCALE, type Locale } from "../lib/i18n/locales";
 import {
   createCommerceLabels,
   commerceLabel,
@@ -43,6 +44,7 @@ import {
   RETURN_DISPOSITIONS,
   RETURN_REASONS
 } from "../modules/commerce/domain/returns";
+import { SALES_REPORT_TIME_ZONE } from "../modules/commerce/domain/sales-report-deltas";
 
 interface Props {
   locale?: Locale | null | undefined;
@@ -171,7 +173,11 @@ const OPEN_LEG = new Set(["pending", "processing", "failed"]);
           </span>
         </h3>
         <p class="cell-muted">
-          {ret.createdAt}
+          {formatDateTime(
+            locale ?? DEFAULT_LOCALE,
+            ret.createdAt,
+            SALES_REPORT_TIME_ZONE
+          )}
           {ret.note && <> &mdash; {ret.note}</>}
         </p>
         <dl class="admin-order-return-totals">
