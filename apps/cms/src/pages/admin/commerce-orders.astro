@@ -472,6 +472,10 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
   import { storeTime } from "../../lib/ui/commerce-time-client";
   import { showStatusAndFocus } from "../../lib/ui/commerce-booking-client";
   import {
+    keepCheckAnswer,
+    takeCheckAnswer
+  } from "../../lib/ui/commerce-order-check-answer";
+  import {
     messageBox,
     mutateAndReload,
     onAction,
@@ -712,14 +716,6 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     }
   });
 
-  /**
-   * Issue #720 - what the provider said about one order, across the reload that
-   * shows what changed. Kept in the storage of this tab and not in the address:
-   * a link must not be able to say that an order is paid.
-   */
-  type CheckAnswer = { orderId: string; sentence: string };
-  const CHECK_ANSWER_KEY = "awcms-one:order-check-answer";
-
   /** `providerStatus` is `null` when no answer came. */
   function checkSentence(orderId: string, providerStatus: string | null) {
     const sentence =
@@ -747,15 +743,10 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           `/api/v1/commerce/orders/${orderId}/payment-gateway/reconcile`
         );
         if (result.data) {
-          const sentence = checkSentence(orderId, result.data.providerStatus);
-          try {
-            sessionStorage.setItem(
-              CHECK_ANSWER_KEY,
-              JSON.stringify({ orderId, sentence } satisfies CheckAnswer)
-            );
-          } catch {
-            /* storage unavailable: the reload still shows what changed */
-          }
+          keepCheckAnswer({
+            orderId,
+            sentence: checkSentence(orderId, result.data.providerStatus)
+          });
         }
         return result;
       },
@@ -766,13 +757,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 
   /** Says the kept answer once: in the panel of its order, opened again. */
   async function showCheckAnswer(): Promise<void> {
-    let answer: CheckAnswer | null = null;
-    try {
-      answer = JSON.parse(sessionStorage.getItem(CHECK_ANSWER_KEY) ?? "null");
-      sessionStorage.removeItem(CHECK_ANSWER_KEY);
-    } catch {
-      /* storage unavailable: nothing was kept */
-    }
+    const answer = takeCheckAnswer();
     if (!answer) return;
 
     await toggleGatewayPanel(answer.orderId);
