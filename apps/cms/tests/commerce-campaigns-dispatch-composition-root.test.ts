@@ -65,5 +65,6 @@ describe("commerce:campaigns:dispatch installs the extension-point source", () =
       email: ["subject", "body"],
       whatsapp: "marketing"
     });
-  });
+    // Starts a process of its own: on a busy host that takes longer than bun's 5 s.
+  }, 60_000);
 });

@@ -75,7 +75,8 @@ describe("derived e-mail categories in the email:dispatch process (Issue #311)",
     }
     // The allow-list semantics are untouched: an unknown category stays unknown.
     expect(resolved["derived.unregistered_probe"]).toBeNull();
-  });
+    // Starts a process of its own: on a busy host that takes longer than bun's 5 s.
+  }, 60_000);
 
   test("renderEmailTemplate in that fresh process substitutes the OTP code", async () => {
     // Generated at runtime: no token-shaped literal in the source.
@@ -96,7 +97,8 @@ describe("derived e-mail categories in the email:dispatch process (Issue #311)",
 
     expect(rendered.subject).toBe(`Code ${code}`);
     expect(rendered.textBody).toBe(`Your code is ${code} (10 min) Toko`);
-  });
+    // Starts a process of its own: on a busy host that takes longer than bun's 5 s.
+  }, 60_000);
 
   test("the dispatcher script installs the source, and nothing under src/ registers a derived category by hand outside email's own registry", () => {
     expect(

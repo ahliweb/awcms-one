@@ -256,7 +256,7 @@ One record per cancellation or no-show: the policy-computed refund, any override
 | `source_key`                    | `text`          | no   | `CHECK length BETWEEN 1 AND 300`; `UNIQUE (tenant_id, source_key)`; for example `booking-cancel:<reservation_id>`; also seeds the refund legs' own source keys so a replay re-derives the same ones                           |
 | `created_at`                    | `timestamptz`   | no   | `DEFAULT now()`                                                                                                                                                                                                               |
 
-**Append-only:** a `BEFORE UPDATE` trigger freezes every column except `return_id` (set once, NULL to a value). `DELETE` is revoked from `awcms_app`; `awcms_worker` keeps `SELECT, DELETE` for the data-lifecycle engine only, as for the other history tables. A zero refund is a normal row (`final_refund = 0`) that creates no refund legs and records why through `policy_source`, `hours_before_start` and `refundable_percent` (A5, "a zero refund … records why").
+**Append-only:** a `BEFORE UPDATE` trigger freezes every column except `return_id` (set once, NULL to a value). `DELETE` is revoked from `awcms_app`; `awcms_worker` keeps `SELECT, DELETE` for the data-lifecycle engine, as for the other history tables, and since `sql/1077` (issue #684) a column-level `INSERT` for the no-show recorder. A zero refund is a normal row (`final_refund = 0`) that creates no refund legs and records why through `policy_source`, `hours_before_start` and `refundable_percent` (A5, "a zero refund … records why").
 **Audit:** an override additionally writes the platform audit entry (who, which decision, computed versus final, reason code). The table is the durable record; the audit log is the tamper-evident one.
 **Never above amount paid, mechanically:** the CHECK is the last line; the application also caps each leg per original payment (ADR-0033), so a decision that is valid here can still be refused if payments were already partly reversed since.
 **RLS:** generic.
@@ -292,7 +292,7 @@ This follows from three accepted decisions: O12 (commerce stays the customer aut
 
 - None of the six tables stores personal data of a customer. `override_reason` is staff-authored free text and `attention_reason` is a closed code; the reason text is limited to 500 characters and validated against the personal-data patterns the commerce module already rejects in order notes. Retention follows the owning order's retention window, and the generic purge engine cannot reach a live row (`cursorColumn: "deleted_at"` or `"created_at"` for the append-only decision table).
 - The upstream rows are linked by identifiers only, so a Booking export and a commerce export cannot be re-joined without both tenants' RLS contexts.
-- `awcms_worker` needs `SELECT, DELETE` on the history tables (decisions, policy versions) for the lifecycle engine and nothing else; no worker needs the override columns.
+- `awcms_worker` needs `SELECT, DELETE` on the history tables (decisions, policy versions) for the lifecycle engine. The consumers' own writes are the column grants of `sql/1077` (issue #684); no worker needs the override columns.
 
 ## 7. Open points: resolved by the adapter ADR
 

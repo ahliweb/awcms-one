@@ -142,7 +142,7 @@ Every table inherits the data model's generic rule (section 4 conventions there)
 
 **The customer is derived, never stored, so there is no per-customer RLS.** The "customer" condition never becomes a `customer_id = ...` predicate on an adapter table, because none carries one. A customer read is tenant RLS on the adapter table, plus the order's existing tenant RLS, plus the handler's equality of the order's customer with the bearer session's customer. A test must prove that two customers of one tenant cannot read each other's links even though RLS alone would allow it (so the handler condition is load-bearing, and the integration test must fail if it is removed).
 
-**Roles and `FORCE`.** Because the policies are `FORCE`d, the table owner is also bound. Cross-tenant maintenance uses no `BYPASSRLS` path in app code. The `awcms_worker` role gets only the `SELECT, DELETE` the lifecycle engine needs on the history tables.
+**Roles and `FORCE`.** Because the policies are `FORCE`d, the table owner is also bound. Cross-tenant maintenance uses no `BYPASSRLS` path in app code. The `awcms_worker` role gets the `SELECT, DELETE` the lifecycle engine needs and, since `sql/1077` (issue #684), the column-level writes of the booking consumers.
 
 ## 8. Separation of duties and permission bundles
 

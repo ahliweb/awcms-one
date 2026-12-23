@@ -973,12 +973,14 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
   });
 
   describe("tenant isolation (RLS)", () => {
+    let world: World;
+
     beforeEach(async () => {
       await resetDatabase();
       await seedTenant(TENANT_A, "tenant-bseg-a");
       await seedTenant(TENANT_B, "tenant-bseg-b");
       await seedTenantUser(TENANT_A, ACTOR);
-      await seedWorld();
+      world = await seedWorld();
     }, 60000);
 
     test("each tenant sees only its own bookings through the same rule", async () => {
@@ -994,29 +996,66 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       ]);
     });
 
-    test("a tenant context that disagrees with the tenant id in the query matches nobody - RLS and the explicit predicate both bind", async () => {
+    // The function of sql/1077 refuses a tenant that is not the session's. Whether
+    // PostgreSQL reaches it depends on the plan: a nested loop over no link never
+    // calls it. So both plans run, and both the refusal and an empty answer are
+    // fine. What counts is that a shopper who IS a member stays unknown.
+    test("a session of one tenant learns nothing about the members of another", async () => {
       const parsed = rules(leaf("stay_count", "gte", 1));
-      const crossed = await inTenant(TENANT_B, (tx) =>
+      const aliceIsMember = (tx: Bun.TransactionSQL) =>
         isCustomerSegmentMember(tx, {
           tenantId: TENANT_A,
           node: parsed.node,
           stats: parsed.stats,
           asOf: NOW.toISOString(),
-          customerId: crypto.randomUUID()
-        })
-      );
-      expect(crossed).toBe(false);
-      const outcome = await inTenant(TENANT_B, (tx) =>
-        listSegmentMembersPage(
+          customerId: world.ids.Alice!
+        });
+      const memberNames = async (tx: Bun.TransactionSQL) => {
+        const outcome = await listSegmentMembersPage(
           tx,
           { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
           parsed,
           null,
           100
-        )
-      );
-      if (outcome.kind !== "ok") throw new Error(outcome.kind);
-      expect(outcome.page.items).toEqual([]);
+        );
+        if (outcome.kind !== "ok") throw new Error(outcome.kind);
+        return outcome.page.items.map((member) => member.name).sort();
+      };
+
+      expect(await inTenant(TENANT_A, aliceIsMember)).toBe(true);
+      expect(await inTenant(TENANT_A, memberNames)).toEqual([
+        "Alice",
+        "Bob",
+        "Frank"
+      ]);
+
+      const askedByTenantB = (
+        nestedLoop: "on" | "off",
+        ask: (tx: Bun.TransactionSQL) => Promise<unknown>
+      ): Promise<unknown> =>
+        (
+          getRuntimeSql().begin(async (tx) => {
+            await tx`
+              SELECT set_config('app.current_tenant_id', ${TENANT_B}, true),
+                     set_config('enable_nestloop', ${nestedLoop}, true)
+            `;
+            return ask(tx);
+          }) as Promise<unknown>
+        ).catch((error: unknown) => {
+          expect(String(error)).toContain(
+            "the tenant argument must match the session tenant context"
+          );
+          return "refused";
+        });
+
+      for (const nestedLoop of ["on", "off"] as const) {
+        expect([false, "refused"]).toContainEqual(
+          await askedByTenantB(nestedLoop, aliceIsMember)
+        );
+        expect([[], "refused"]).toContainEqual(
+          await askedByTenantB(nestedLoop, memberNames)
+        );
+      }
     });
 
     test("the booking tables the scan reads are tenant-scoped for the runtime role", async () => {

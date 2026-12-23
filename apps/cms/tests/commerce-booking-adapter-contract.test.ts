@@ -441,7 +441,7 @@ describe("module wiring and boundary", () => {
     }
   });
 
-  test("the only reads of a Booking table are the offering lookup, the reservation reads, the storefront resource-id read and the segment booking facts, and commerce writes none", async () => {
+  test("the only reads of a Booking table are the offering lookup, the reservation reads and the storefront resource-id read, and commerce writes none", async () => {
     const readers: string[] = [];
     for (const file of await sourceFilesUnder("src/modules/commerce")) {
       const source = await readFile(file, "utf8");
@@ -453,8 +453,7 @@ describe("module wiring and boundary", () => {
     expect(readers.sort()).toEqual([
       "src/modules/commerce/application/booking-offering-links.ts",
       "src/modules/commerce/application/booking-reservation-reads.ts",
-      "src/modules/commerce/application/booking-storefront-reads.ts",
-      "src/modules/commerce/application/segment-booking-sql.ts"
+      "src/modules/commerce/application/booking-storefront-reads.ts"
     ]);
   });
 
@@ -468,15 +467,18 @@ describe("module wiring and boundary", () => {
       // The header names the forbidden columns to explain the rule; only code counts.
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
-    // The only Booking relation named, and only these columns of `r`.
-    expect([...new Set(source.match(/awcms_booking_[a-z_]+/g))]).toEqual([
-      "awcms_booking_reservations"
-    ]);
+    // No Booking table is named: the worker evaluates segments and may not read
+    // reservations (Issue #684). The facts come from the one function, and only
+    // these of them.
+    expect(source).not.toMatch(/awcms_booking_/);
+    expect(
+      source.match(/awcms_commerce_booking_reservation_facts\(/g)
+    ).toHaveLength(1);
     const columns = new Set(
       [...source.matchAll(/\br\.([a-z_]+)/g)].map((match) => match[1])
     );
     expect([...columns].sort()).toEqual(
-      ["id", "starts_at", "status", "tenant_id"].sort()
+      ["reservation_id", "starts_at", "status"].sort()
     );
     for (const personal of [
       "external_customer_ref",

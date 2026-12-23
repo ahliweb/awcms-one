@@ -3337,6 +3337,58 @@ export const WORKER_COLUMN_GRANTS: Record<
       "status"
     ]
   },
+  // sql/1077 (Issue #684): the booking consumers supersede or release a link,
+  // raise its attention flag and add the link of a replacement reservation. NOT
+  // writable on an existing link: its order, order line and reservation. Here and
+  // in the next two entries the grant bounds the columns, not the values: which
+  // status a consumer sets, and what a decision says, is the code's to keep.
+  awcms_commerce_booking_reservation_links: {
+    INSERT: [
+      "tenant_id",
+      "order_id",
+      "order_item_id",
+      "reservation_id",
+      "offering_link_id",
+      "supersedes_link_id",
+      "client_key",
+      "request_hash"
+    ],
+    UPDATE: [
+      "status",
+      "attention_reason",
+      "attention_at",
+      "attention_resolved_at",
+      "updated_at"
+    ]
+  },
+  // The no-show recorder adds a decision. There is no UPDATE: a recorded
+  // decision, and the return it may receive, stay out of the worker's reach.
+  awcms_commerce_booking_refund_decisions: {
+    INSERT: [
+      "tenant_id",
+      "order_id",
+      "reservation_link_id",
+      "trigger_kind",
+      "actor_kind",
+      "actor_tenant_user_id",
+      "policy_id",
+      "policy_source",
+      "hours_before_start",
+      "refundable_percent",
+      "amount_paid",
+      "computed_refund",
+      "final_refund",
+      "retained_amount",
+      "source_key",
+      "client_key",
+      "request_hash"
+    ]
+  },
+  // Canceling the unpaid order of a canceled reservation voids its commission.
+  // NOT writable: the amounts and the approval and payout dates.
+  awcms_commerce_affiliate_commissions: {
+    UPDATE: ["status", "voided_at", "updated_at"]
+  },
   // sql/1058 (Issue #430, ADR-0048 section 3.5): the maintenance job and the
   // dispatcher (#432) settle a customer push device's status and the re-key job
   // moves its credentials. NOT writable: account_id, session_id,
@@ -13433,6 +13485,10 @@ export const DEFINER_OWNER_ROLES: readonly string[] = [
   // lead lifecycle descriptor's dry-run snapshot; column SELECT on
   // (tenant_id, stage_entered_at) only.
   "awcms_crm_leads_lifecycle_counter",
+  // awcms-one, sql/1077 (Issue #684): owns the read of a reservation's schedule,
+  // state and order reference; column SELECT on the reservations, their items
+  // and commerce's reservation links, never a customer column, never a write.
+  "awcms_commerce_booking_reader",
   "awcms_delegated_expiry",
   "awcms_domain_bootstrap",
   // sql/306 (Issue #970): owns the operator-run erasure of one employment's

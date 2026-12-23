@@ -9,16 +9,19 @@
  * scan below therefore starts at a commerce-owned table and reaches the
  * customer through `awcms_commerce_orders.customer_id`:
  *
- *   facts "bookings"   link (active) -> order -> reservation (Booking's row)
+ *   facts "bookings"   link (active) -> order -> reservation (sql/1077)
  *   facts "decisions"  refund decision -> order
  *
  * `booking_count` and `stay_count` need the reservation's STATUS and arrival
  * instant, which only Booking holds (`BookingPort` has no bulk read, upstream
- * addition U1), so the first scan names `awcms_booking_reservations` - in
- * `SELECT` only, three columns (`status`, `starts_at` and the join keys), never
- * `external_customer_ref`, `customer_note` or any other personal column; a test
- * pins that. `no_show_count` and `cancellation_count` read the adapter's own
- * evidence (`awcms_commerce_booking_refund_decisions`) and touch no Booking
+ * addition U1). A campaign and the loyalty earner evaluate segments as
+ * `awcms_worker`, which may not read Booking's reservations, so the first scan
+ * joins the function `awcms_commerce_booking_reservation_facts` (`sql/1077`,
+ * Issue #684), for every role. It never returns `external_customer_ref`,
+ * `customer_note` or another personal column, and the scan takes `status` and
+ * `starts_at` only; a test pins that. The function refuses a tenant that is not
+ * the session's. `no_show_count` and `cancellation_count` read the adapter's
+ * own evidence (`awcms_commerce_booking_refund_decisions`) and touch no Booking
  * table. Nothing is copied or stored: the figures are aggregated per evaluation
  * under the caller's tenant RLS, exactly as the order facts are.
  *
@@ -87,6 +90,21 @@ export function bookingFactsJoin(
   if (!needs.bookings) return tx``;
   const onlyCustomer =
     customerId === null ? tx`` : tx`AND o.customer_id = ${customerId}::uuid`;
+  // Every linked reservation, or the customer's own. An array subquery that
+  // finds nothing is empty, never NULL, so it cannot widen to all of them.
+  const reservationIds =
+    customerId === null
+      ? tx`NULL::uuid[]`
+      : tx`ARRAY(
+          SELECT cl.reservation_id
+          FROM awcms_commerce_booking_reservation_links cl
+          JOIN awcms_commerce_orders co
+            ON co.tenant_id = cl.tenant_id AND co.id = cl.order_id
+          WHERE cl.tenant_id = ${tenantId}
+            AND cl.status = 'active'
+            AND cl.deleted_at IS NULL
+            AND co.customer_id = ${customerId}::uuid
+        )`;
   const bookingStatuses = tx.array([...BOOKING_STATUSES], "text");
   const stayStatuses = tx.array([...STAY_STATUSES], "text");
   const [w0, w1, w2] = windows;
@@ -126,8 +144,9 @@ export function bookingFactsJoin(
       FROM awcms_commerce_booking_reservation_links l
       JOIN awcms_commerce_orders o
         ON o.tenant_id = l.tenant_id AND o.id = l.order_id
-      JOIN awcms_booking_reservations r
-        ON r.tenant_id = l.tenant_id AND r.id = l.reservation_id
+      JOIN awcms_commerce_booking_reservation_facts(
+        ${tenantId}::uuid, ${reservationIds}
+      ) r ON r.reservation_id = l.reservation_id
       WHERE l.tenant_id = ${tenantId}
         AND l.status = 'active'
         AND l.deleted_at IS NULL

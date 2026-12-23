@@ -169,12 +169,15 @@ export type NoShowRecorderOutcome =
  * `awcms.booking.reservation.no_show` -> the decision of a no-show a person
  * marked in Booking's own screen. The link is read with the order lock inside
  * the service; a link already released (the adapter marked it itself) or already
- * decided is a no-op.
+ * decided is a no-op. `markedAt` is the time of the event: a delivery can be
+ * retried or replayed days later, and the policy counts the hours to arrival from
+ * the moment the no-show was marked.
  */
 export async function recordNoShowForReservation(
   tx: Bun.TransactionSQL,
   tenantId: string,
   reservationId: string,
+  markedAt: Date,
   correlationId: string
 ): Promise<NoShowRecorderOutcome> {
   const link = await fetchReservationLinkByReservationId(
@@ -192,7 +195,8 @@ export async function recordNoShowForReservation(
       tenantId,
       actor: { kind: "system", initiatedBy: NO_SHOW_RECORDER },
       correlationId,
-      port: await composedBookingPort()
+      port: await composedBookingPort(),
+      now: markedAt
     },
     {
       link,
