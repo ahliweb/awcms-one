@@ -1002,6 +1002,7 @@ const ruleText = (program: (typeof programs)[number]) =>
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const programError = messageBox("loyalty-program-error");
@@ -1094,25 +1095,19 @@ const ruleText = (program: (typeof programs)[number]) =>
   const customerPanel = document.getElementById("loyalty-customer-panel");
   const customerId = customerPanel?.dataset.customerId ?? "";
 
-  // A fresh Idempotency-Key per SUBMIT (a double click is already stopped by
-  // the locked button); a failed attempt that the operator retries is a new
-  // attempt and gets a new key.
-  const newKey = () => ({ "Idempotency-Key": crypto.randomUUID() });
-
   const redeemError = messageBox("loyalty-redeem-error");
   onSubmit("loyalty-redeem-form", async ({ data, submit }) => {
     await mutateAndReload(
       submit,
       redeemError,
       () =>
-        sendJson(
+        commerceSend(
           "POST",
           `/api/v1/commerce/loyalty/accounts/${customerId}/redeem`,
           {
             points: Number(field(data, "points")),
             reason: blankToNull(field(data, "reason"))
-          },
-          newKey()
+          }
         ),
       (code) =>
         code === "INSUFFICIENT_POINTS"
@@ -1127,14 +1122,13 @@ const ruleText = (program: (typeof programs)[number]) =>
       submit,
       adjustError,
       () =>
-        sendJson(
+        commerceSend(
           "POST",
           `/api/v1/commerce/loyalty/accounts/${customerId}/adjust`,
           {
             points: Number(field(data, "points")),
             reason: field(data, "reason")
-          },
-          newKey()
+          }
         ),
       (code) =>
         code === "WOULD_GO_NEGATIVE"

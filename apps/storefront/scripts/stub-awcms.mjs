@@ -682,7 +682,7 @@ function computeQuote(body) {
 
 /** Every order this process has created, keyed by `orderCode` — reset on restart, see this file's own header. */
 const ORDERS = new Map();
-/** `idempotencyKey -> orderCode`, so a repeated `POST …/orders` answers with the SAME order (the contract's own rule) instead of creating a second one. */
+/** `idempotencyKey -> { orderCode, request }`: a repeated `POST …/orders` answers with the SAME order, the same key with another request is `409 IDEMPOTENCY_CONFLICT` (the contract's own rules). */
 const IDEMPOTENCY_KEYS = new Map();
 let orderSequence = 0;
 
@@ -1934,9 +1934,12 @@ async function handleStorefrontRequest(request, url) {
       return envelopeError(400, "VALIDATION_ERROR", "Missing payment method.", [{ field: "payment.method", message: "Pilih metode pembayaran." }], headers);
     }
 
-    const existingCode = IDEMPOTENCY_KEYS.get(body.idempotencyKey);
-    if (existingCode && ORDERS.has(existingCode)) {
-      return envelope(serializeOrder(ORDERS.get(existingCode)), { status: 200, headers });
+    const existing = IDEMPOTENCY_KEYS.get(body.idempotencyKey);
+    if (existing && ORDERS.has(existing.orderCode)) {
+      if (existing.request !== JSON.stringify(body)) {
+        return envelopeError(409, "IDEMPOTENCY_CONFLICT", "idempotencyKey was already used for a different request payload.", undefined, headers);
+      }
+      return envelope(serializeOrder(ORDERS.get(existing.orderCode)), { status: 200, headers });
     }
 
     // Issue #109 (contract: #106 D4) — `CreateOrderRequest` carries no
@@ -2024,7 +2027,7 @@ async function handleStorefrontRequest(request, url) {
     };
 
     ORDERS.set(orderCode, order);
-    IDEMPOTENCY_KEYS.set(body.idempotencyKey, orderCode);
+    IDEMPOTENCY_KEYS.set(body.idempotencyKey, { orderCode, request: JSON.stringify(body) });
 
     return envelope(serializeOrder(order), { status: 201, headers });
   }

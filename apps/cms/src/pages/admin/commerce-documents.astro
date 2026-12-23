@@ -1149,9 +1149,9 @@ const cashierLabel = (id: string): string =>
     field,
     messageBox,
     onAction,
-    onSubmit,
-    sendJson
+    onSubmit
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
   import { initDeliveryDialog } from "../../lib/ui/commerce-delivery-dialog-client";
 
@@ -1165,7 +1165,6 @@ const cashierLabel = (id: string): string =>
   const documentError = messageBox("documents-d-error");
   const heldError = messageBox("documents-h-error");
 
-  const idempotency = () => ({ "Idempotency-Key": crypto.randomUUID() });
   const code = (result: { errorCode: string | null }, fallback: string) => {
     switch (result.errorCode) {
       case "QUOTATION_EXPIRED":
@@ -1254,29 +1253,29 @@ const cashierLabel = (id: string): string =>
     ).toISOString();
     const notes = field(data, "notes").trim();
     const revising = revisingEl?.value ?? "";
+    const quoted = {
+      ...(revising
+        ? {}
+        : {
+            customer: {
+              name: field(data, "customerName").trim(),
+              phone: field(data, "customerPhone").trim()
+            }
+          }),
+      lines,
+      notes: notes === "" ? null : notes
+    };
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = revising
-        ? await sendJson(
-            "POST",
-            `/api/v1/commerce/quotations/${revising}/versions`,
-            { lines, validUntil, notes: notes === "" ? null : notes },
-            idempotency()
-          )
-        : await sendJson(
-            "POST",
-            "/api/v1/commerce/quotations",
-            {
-              customer: {
-                name: field(data, "customerName").trim(),
-                phone: field(data, "customerPhone").trim()
-              },
-              lines,
-              validUntil,
-              notes: notes === "" ? null : notes
-            },
-            idempotency()
-          );
+      // The date follows the clock, the days are what was typed.
+      const result = await commerceSend(
+        "POST",
+        revising
+          ? `/api/v1/commerce/quotations/${revising}/versions`
+          : "/api/v1/commerce/quotations",
+        { ...quoted, validUntil },
+        { ...quoted, validDays }
+      );
       if (result.ok) {
         window.location.reload();
         return;
@@ -1344,11 +1343,10 @@ const cashierLabel = (id: string): string =>
       if (!confirmed) return;
     }
     button.disabled = true;
-    const result = await sendJson(
+    const result = await commerceSend(
       "POST",
       `/api/v1/commerce/quotations/${id}/actions/${action}`,
-      {},
-      idempotency()
+      {}
     );
     if (result.ok) {
       window.location.reload();
@@ -1365,11 +1363,10 @@ const cashierLabel = (id: string): string =>
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
     button.disabled = true;
-    const result = await sendJson(
+    const result = await commerceSend(
       "POST",
       `/api/v1/commerce/quotations/${id}/convert`,
-      button.dataset.acceptPrice === "true" ? { acceptPriceChange: true } : {},
-      idempotency()
+      button.dataset.acceptPrice === "true" ? { acceptPriceChange: true } : {}
     );
     if (result.ok) {
       window.location.reload();
@@ -1392,7 +1389,7 @@ const cashierLabel = (id: string): string =>
     const quotationId = field(data, "quotationId").trim();
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
+      const result = await commerceSend(
         "POST",
         "/api/v1/commerce/work-orders",
         {
@@ -1400,8 +1397,7 @@ const cashierLabel = (id: string): string =>
           description: description === "" ? null : description,
           priority: field(data, "priority"),
           quotationId: quotationId === "" ? null : quotationId
-        },
-        idempotency()
+        }
       );
       if (result.ok) {
         window.location.reload();
@@ -1426,11 +1422,10 @@ const cashierLabel = (id: string): string =>
       );
     if (!select) return;
     button.disabled = true;
-    const result = await sendJson(
+    const result = await commerceSend(
       "PATCH",
       `/api/v1/commerce/work-orders/${id}`,
-      { status: select.value },
-      idempotency()
+      { status: select.value }
     );
     if (result.ok) {
       window.location.reload();
@@ -1450,12 +1445,10 @@ const cashierLabel = (id: string): string =>
     }
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
-        "POST",
-        "/api/v1/commerce/documents",
-        { orderId, docType: field(data, "docType") },
-        idempotency()
-      );
+      const result = await commerceSend("POST", "/api/v1/commerce/documents", {
+        orderId,
+        docType: field(data, "docType")
+      });
       if (result.ok) {
         window.location.reload();
         return;
@@ -1473,11 +1466,10 @@ const cashierLabel = (id: string): string =>
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
     button.disabled = true;
-    const result = await sendJson(
+    const result = await commerceSend(
       "POST",
       `/api/v1/commerce/held-sales/${id}/discard`,
-      {},
-      idempotency()
+      {}
     );
     if (result.ok) {
       window.location.reload();

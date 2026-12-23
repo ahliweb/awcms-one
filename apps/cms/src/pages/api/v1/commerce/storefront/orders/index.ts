@@ -21,7 +21,10 @@ import {
 } from "../../../../../../modules/commerce/application/order-directory";
 import { mediaLibraryPortAdapter } from "../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  withPublicCommerceCors,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import { requireCustomerSession } from "../../../../../../modules/commerce/application/customer-session-auth";
 import { validateCreateOrderInput } from "../../../../../../modules/commerce/domain/order-request-validation";
 import { normalizePhoneNumber } from "../../../../../../modules/commerce/domain/phone-normalisation";
@@ -56,6 +59,21 @@ const RATE_LIMIT_MAX_PER_PHONE = parsePositiveIntSetting(
   5,
   "COMMERCE_ORDER_CREATE_RATE_LIMIT_MAX_PER_PHONE"
 );
+
+/** The answer to a refusal that rolled the order back; `null` for any other error. */
+function refusalOf(error: unknown): Response | null {
+  if (error instanceof IdempotencyPayloadMismatchError) {
+    return fail(409, "IDEMPOTENCY_CONFLICT", error.message);
+  }
+  if (error instanceof LoyaltyIdempotencyConflictError) {
+    return fail(
+      409,
+      "IDEMPOTENCY_CONFLICT",
+      "idempotencyKey was already used with a different request."
+    );
+  }
+  return inventoryErrorResponse(error);
+}
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
@@ -249,19 +267,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       { status: 201, headers: corsHeaders }
     );
   } catch (error) {
-    if (error instanceof IdempotencyPayloadMismatchError) {
-      return fail(409, "IDEMPOTENCY_CONFLICT", error.message);
-    }
-    if (error instanceof LoyaltyIdempotencyConflictError) {
-      return fail(
-        409,
-        "IDEMPOTENCY_CONFLICT",
-        "idempotencyKey was already used with a different request."
-      );
-    }
-    const inventoryFailure = inventoryErrorResponse(error, { vary: "Origin" });
-    if (inventoryFailure) return inventoryFailure;
-    throw error;
+    const refusal = refusalOf(error);
+    if (!refusal) throw error;
+    return withPublicCommerceCors(sql, request, refusal);
   }
 };
 

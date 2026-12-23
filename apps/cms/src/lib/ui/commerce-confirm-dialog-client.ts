@@ -369,6 +369,23 @@ export function confirmCommerceAction(
 }
 
 /**
+ * Asks whether a request that equals an earlier, unanswered one is a new one
+ * (issue #699). `commerce-send-client.ts` calls it on behalf of every screen, so
+ * the words are the dialog's own. Cancel has the focus: it changes nothing.
+ */
+export function confirmNewRequest(): Promise<boolean> {
+  const words = isDialogSupported()
+    ? document.getElementById(DEFAULT_DIALOG_ID)?.dataset
+    : undefined;
+  return confirmCommerceAction({
+    title: words?.repeatTitle,
+    message: words?.repeatMessage ?? "",
+    confirmLabel: words?.repeatLabel,
+    danger: true
+  });
+}
+
+/**
  * The note variant issue #246 (order-status change) consumes: same dialog,
  * plus an optional note field. Resolves `null` on cancel — never a `{ note }`
  * with a meaningless value — so a caller cannot mistake "the operator

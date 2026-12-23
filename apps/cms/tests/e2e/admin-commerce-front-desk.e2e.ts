@@ -25,6 +25,8 @@
  *   - the tenant's check-in policy is followed: with the default (block) the
  *     check-in is unavailable while a balance is owed, and the reason is visible
  *     (residual R3 of PR #443, a default the owner confirmed on 11 November 2026);
+ *   - a part payment whose answer got lost is recorded once, however often the
+ *     button is pressed, and the same amount later is a payment of its own;
  *   - nothing about the lookup is left in `localStorage` or `sessionStorage`, and
  *     the contact field is empty once the card is shown;
  *   - no raw browser dialog opens.
@@ -64,7 +66,8 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const BLOCKING = new Set(["critical", "serious"]);
 const stamp = Date.now().toString(36);
 const PATH = "/admin/commerce-pos?tab=front-desk";
-const PHONE = "081311112222";
+// Not the booking spec's number: a customer keeps the first name of a phone.
+const PHONE = "081377772222";
 
 type Fixture = {
   ownerTenantUserId: string;
@@ -584,12 +587,105 @@ test.describe("cashier / front-desk tab (keyboard, real data)", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("#fd-shortcuts-dialog[open]")).toHaveCount(0);
 
+    // Behind the question of a late press they do nothing either (issue #699).
+    await page.route(
+      "**/balance-payments",
+      (route) => route.abort("connectionreset"),
+      { times: 1 }
+    );
+    await page
+      .locator("#fd-tenders [data-field='type']")
+      .first()
+      .selectOption("manual_qris");
+    await page
+      .locator("#fd-tenders [data-field='amount']")
+      .first()
+      .fill("10000");
+    await page.locator("#fd-collect").click();
+    await expect(page.locator("#fd-result")).toContainText(
+      "The server could not be reached"
+    );
+    await page.clock.setFixedTime(Date.now() + 10 * 60_000);
+    await page.locator("#fd-collect").click();
+    const question = page.locator("#commerce-confirm-dialog[open]");
+    await expect(question).toBeVisible();
+    await expectAxeClean(page, "front desk, the question of a late press");
+    await page.keyboard.press("Alt+Shift+N");
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+    await expect(page.locator("#fd-card")).toBeVisible();
+
     // Look up another: clears the card and returns to the code field.
     await page.keyboard.press("Alt+Shift+N");
     await expect(page.locator("#fd-card")).toBeHidden();
     expect(await activeId(page)).toBe("fd-code");
     await expect(page.locator("#fd-code")).toHaveValue("");
     expect(rawDialog).toBe(false);
+  });
+
+  // Issue #699: what the server did must not depend on whether its answer arrived.
+  test("a part payment whose answer got lost is recorded once, and the same amount later is another payment", async ({
+    page
+  }) => {
+    const PAYMENTS = "**/balance-payments";
+    const collectTenThousand = async (): Promise<void> => {
+      await page
+        .locator("#fd-tenders [data-field='type']")
+        .first()
+        .selectOption("manual_qris");
+      await page
+        .locator("#fd-tenders [data-field='amount']")
+        .first()
+        .fill("10000");
+      await page.locator("#fd-collect").click();
+    };
+    const loseTheAnswer = () =>
+      page.route(
+        PAYMENTS,
+        async (route) => {
+          expect((await route.fetch()).ok()).toBe(true);
+          await route.abort("connectionreset");
+        },
+        { times: 1 }
+      );
+    await page.goto(PATH);
+    await lookUpFixture(page);
+    const due = page.locator("#fd-due");
+    const result = page.locator("#fd-result");
+
+    // Saved, but the answer is lost; then a busy server refuses the second press.
+    await loseTheAnswer();
+    await collectTenThousand();
+    await expect(result).toContainText("The server could not be reached");
+    await page.route(
+      PAYMENTS,
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { success: false, error: { code: "SERVICE_BUSY" } }
+        }),
+      { times: 1 }
+    );
+    await page.locator("#fd-collect").click();
+    await expect(result).toContainText("Could not complete that");
+    // The third press gets the answer to the first one.
+    await page.locator("#fd-collect").click();
+    await expect(result).toContainText("Balance of IDR 10,000.00 received");
+    await expect(due).toContainText("690,000");
+
+    // The guest pays the same amount once more: a payment of its own.
+    await collectTenThousand();
+    await expect(due).toContainText("680,000");
+
+    // The answer is lost again, and this time the cashier reads the card anew:
+    // it shows that the payment arrived, so the next one is another payment.
+    await loseTheAnswer();
+    await collectTenThousand();
+    await expect(result).toContainText("The server could not be reached");
+    await lookUpFixture(page);
+    await expect(due).toContainText("670,000");
+    await collectTenThousand();
+    await expect(due).toContainText("660,000");
   });
 
   test("collect the balance, check in and check out, by keyboard; nothing is kept in the browser", async ({
@@ -624,20 +720,20 @@ test.describe("cashier / front-desk tab (keyboard, real data)", () => {
     );
     await expect(amount).toHaveAttribute("aria-invalid", "true");
 
-    // Cash: 1,000,000 handed over for 700,000 is 300,000 in change, previewed.
+    // Cash: 1,000,000 handed over for 660,000 is 340,000 in change, previewed.
     await page
       .locator("#fd-tenders [data-field='type']")
       .first()
       .selectOption("cash");
     await amount.fill("1000000");
-    await expect(page.locator("#fd-sum-change")).toContainText("300,000");
+    await expect(page.locator("#fd-sum-change")).toContainText("340,000");
     await expect(page.locator("#fd-sum-remaining")).toContainText("0");
     await page.keyboard.press("Enter");
 
     // The result line takes focus; it names the amount, the change and that the
     // order is paid in full, and the card shows the new balance.
     await expect(page.locator("#fd-result")).toContainText(
-      "Balance of IDR 700,000.00 received"
+      "Balance of IDR 660,000.00 received"
     );
     await expect(page.locator("#fd-result")).toContainText("paid in full");
     await expect(page.locator("#fd-result")).toContainText(

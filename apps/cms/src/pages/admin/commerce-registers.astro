@@ -684,6 +684,7 @@ const cashierLabel = (id: string): string =>
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const root = document.getElementById("registers-root");
@@ -704,11 +705,10 @@ const cashierLabel = (id: string): string =>
     openError.clear();
     return (async () => {
       if (submit) submit.disabled = true;
-      const result = await sendJson(
+      const result = await commerceSend(
         "POST",
         "/api/v1/commerce/register-sessions",
-        { registerId: field(data, "registerId"), openingFloat },
-        { "Idempotency-Key": crypto.randomUUID() }
+        { registerId: field(data, "registerId"), openingFloat }
       );
       if (result.ok) {
         window.location.reload();

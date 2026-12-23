@@ -30,7 +30,10 @@ import {
   requireSubjectIdempotencyKey
 } from "../../../../../../modules/commerce/application/customer-subject-http";
 import { COMMERCE_CUSTOMER_SUBJECT_REQUESTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/customer-subject-permissions";
-import { normaliseSubjectReason } from "../../../../../../modules/commerce/domain/customer-subject-policy";
+import {
+  normaliseSubjectReason,
+  type SubjectRefusalCode
+} from "../../../../../../modules/commerce/domain/customer-subject-policy";
 import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireStepUp } from "../../../../../../modules/identity-access/application/mfa-session-assurance";
 
@@ -101,6 +104,12 @@ export const POST = defineTenantRoute<Prepared>({
         return erasureRefusedResponse(outcome.codes);
       case "replayed":
       case "pending":
+        // A refusal is recorded under its key, so a repeat is told it again.
+        if (outcome.request.refusalCode) {
+          return erasureRefusedResponse([
+            outcome.request.refusalCode as SubjectRefusalCode
+          ]);
+        }
         return jsonResponse(
           {
             success: true,

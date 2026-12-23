@@ -9,7 +9,6 @@ import {
   buildDepositPolicyBody,
   isUuidText,
   markFieldInvalid,
-  newIdempotencyKey,
   pickRefusalMessage,
   showStatusAndFocus
 } from "../src/lib/ui/commerce-booking-client";
@@ -79,12 +78,6 @@ describe("pickRefusalMessage", () => {
     expect(pickRefusalMessage(undefined, "X", "generic")).toBe("generic");
     expect(pickRefusalMessage("{not json", "X", "generic")).toBe("generic");
   });
-});
-
-test("an idempotency key is a fresh uuid per attempt", () => {
-  const a = newIdempotencyKey();
-  expect(isUuidText(a)).toBe(true);
-  expect(newIdempotencyKey()).not.toBe(a);
 });
 
 // Issue #448: the focus helpers, against a minimal stand-in for the DOM (the

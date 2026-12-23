@@ -23,7 +23,10 @@ import {
 } from "../../../../../../../modules/commerce/application/storefront-idempotency-http";
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  withPublicCommerceCors,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { normalizePhoneNumber } from "../../../../../../../modules/commerce/domain/phone-normalisation";
 import { validatePaymentConfirmationInput } from "../../../../../../../modules/commerce/domain/public-request-validation";
 
@@ -158,12 +161,12 @@ export const POST: APIRoute = async ({
       { status: 201, headers: corsHeaders }
     );
   } catch (error) {
-    if (error instanceof OrderNotPayableError) {
-      return fail(409, "ORDER_NOT_PAYABLE", error.message, {}, undefined, {
-        vary: "Origin"
-      });
-    }
-    throw error;
+    if (!(error instanceof OrderNotPayableError)) throw error;
+    return withPublicCommerceCors(
+      sql,
+      request,
+      fail(409, "ORDER_NOT_PAYABLE", error.message)
+    );
   }
 };
 

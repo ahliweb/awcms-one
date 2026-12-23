@@ -419,18 +419,16 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     messageBox,
     mutateAndReload,
     onAction,
-    onSubmit,
-    sendJson,
-    sendJsonForData
+    onSubmit
   } from "../../lib/ui/admin-form-client";
   import {
     isUuidText,
     markFieldInvalid,
-    newIdempotencyKey,
     pickRefusalMessage,
     showStatusAndFocus
   } from "../../lib/ui/commerce-booking-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { commerceSend } from "../../lib/ui/commerce-send-client";
 
   const WARNING_KEY = "awcms-one:booking-link-warning";
   const createError = messageBox("booking-link-create-error");
@@ -456,7 +454,7 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
     const unlock = submit
       ? lockElement(submit, submit.dataset.busy ?? "…")
       : () => {};
-    const result = await sendJsonForData<{ warnings?: string[] }>(
+    const result = await commerceSend<{ warnings?: string[] }>(
       "POST",
       "/api/v1/commerce/booking/offering-links",
       {
@@ -468,8 +466,7 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
         resourceIds: field(data, "resourceIds")
           .split(/[\s,;]+/)
           .filter(Boolean)
-      },
-      { "Idempotency-Key": newIdempotencyKey() }
+      }
     );
     if (!result.ok) {
       createError.show(
@@ -522,12 +519,9 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
       button,
       actionError,
       () =>
-        sendJson(
-          "PATCH",
-          `/api/v1/commerce/booking/offering-links/${id}`,
-          { status: "unlinked" },
-          { "Idempotency-Key": newIdempotencyKey() }
-        ),
+        commerceSend("PATCH", `/api/v1/commerce/booking/offering-links/${id}`, {
+          status: "unlinked"
+        }),
       button.dataset.failure ?? "",
       button.dataset.busy
     );

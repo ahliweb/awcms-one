@@ -124,6 +124,24 @@ export async function resolvePublicCommerceOrigin(
     : { decision: { kind: "refused" }, tenant: null };
 }
 
+/**
+ * Lets the calling page read a refusal that a route builds in the `catch`
+ * around `withPublicCommerceTenant` (issue #695). The handler threw, so its
+ * transaction rolled back and the outcome, `corsHeaders` included, was never
+ * returned; the shop is looked up once more for this one answer.
+ */
+export async function withPublicCommerceCors(
+  sql: Bun.SQL,
+  request: Request,
+  response: Response
+): Promise<Response> {
+  const { decision } = await resolvePublicCommerceOrigin(sql, request);
+  for (const [name, value] of Object.entries(commerceCorsHeaders(decision))) {
+    response.headers.set(name, value);
+  }
+  return response;
+}
+
 export type PublicCommerceOutcome<T> = {
   /** `null` for every non-resolving/disabled/refused case — the caller answers with its own neutral body. */
   result: T | null;

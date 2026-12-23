@@ -39,23 +39,21 @@ import {
 } from "../../modules/commerce/domain/pos-shortcuts";
 import { ScanBurstDetector } from "../../modules/commerce/domain/pos-scan";
 import { onAction, onSubmit, sendJsonRequest } from "./admin-form-client";
+import { commerceRequest, isOutcomeUnknown } from "./commerce-send-client";
 import {
   actionStates,
   buildBalanceBody,
   buildLookupBody,
-  createAttemptKeys,
   firstTenderProblem,
   formatMoney,
   fromCents,
   isFrontDeskCard,
-  isOutcomeUnknown,
   isStoredValueTender,
   nightsBetween,
   outstandingFromDetails,
   planBalanceTenders,
   refusalKey,
   refusalReloadsCard,
-  requestSignature,
   statusTone,
   tenderFieldTarget,
   toCents,
@@ -184,9 +182,6 @@ export function initFrontDesk(root: HTMLElement): void {
   let identity: LookupBody | null = null;
   let busy = false;
   const rows: TenderRow[] = [];
-  const checkInKeys = createAttemptKeys();
-  const checkOutKeys = createAttemptKeys();
-  const collectKeys = createAttemptKeys();
 
   const registerId = (): string => registerEl?.value ?? "";
   const hasSession = (): boolean => registerMode && registerId() !== "";
@@ -557,9 +552,6 @@ export function initFrontDesk(root: HTMLElement): void {
     cardEl.hidden = true;
     rows.length = 0;
     tendersEl.textContent = "";
-    checkInKeys.settle();
-    checkOutKeys.settle();
-    collectKeys.settle();
     announce(msg("msgCleared"));
     codeInput.focus();
   }
@@ -581,7 +573,6 @@ export function initFrontDesk(root: HTMLElement): void {
   async function writeStay(verb: "check-in" | "check-out"): Promise<void> {
     if (!card || busy) return;
     const button = verb === "check-in" ? checkInButton : checkOutButton;
-    const keys = verb === "check-in" ? checkInKeys : checkOutKeys;
     const states = actionStates(card, { ...caps, hasSession: hasSession() });
     const state = verb === "check-in" ? states.checkIn : states.checkOut;
     if (!state.enabled) {
@@ -590,26 +581,17 @@ export function initFrontDesk(root: HTMLElement): void {
       return;
     }
     const reservation = card;
-    const register = registerId();
-    const key = keys.keyFor(
-      requestSignature([verb, reservation.reservationId, register])
-    );
     const unlock = busyOn(button);
     try {
-      const result = await sendJsonRequest(
+      const result = await commerceRequest(
         "POST",
         `${BASE}/reservations/${encodeURIComponent(reservation.reservationId)}/${verb}`,
-        { registerId: register },
-        { "Idempotency-Key": key }
+        { registerId: registerId() }
       );
       if (isOutcomeUnknown(result)) {
-        // The outcome is unknown (no connection, or no error envelope behind a
-        // proxy error page): the SAME key is kept, so a second press replays the
-        // first outcome instead of writing twice.
         showResult(msg("msgNetwork"), "danger");
         return;
       }
-      keys.settle();
       if (!result.ok) {
         await refuse(result.errorCode, result.payload?.error?.details);
         return;
@@ -705,26 +687,20 @@ export function initFrontDesk(root: HTMLElement): void {
     }
 
     const reservation = card;
-    const register = registerId();
-    const body = buildBalanceBody(register, lines);
-    // Bound to the exact tenders: editing a line is a different request, a retry
-    // after a dropped connection is the same one.
-    const key = collectKeys.keyFor(
-      requestSignature([reservation.reservationId, body])
-    );
+    const body = buildBalanceBody(registerId(), lines);
     const unlock = busyOn(collectButton);
     try {
-      const result = await sendJsonRequest(
+      const result = await commerceRequest(
         "POST",
         `${BASE}/reservations/${encodeURIComponent(reservation.reservationId)}/balance-payments`,
         body,
-        { "Idempotency-Key": key }
+        // The same part payment on a balance that has moved is another payment.
+        [body, reservation.settlement.balanceDue]
       );
       if (isOutcomeUnknown(result)) {
         showResult(msg("msgNetwork"), "danger");
         return;
       }
-      collectKeys.settle();
       if (!result.ok) {
         const details = result.payload?.error?.details;
         if (result.errorCode === "VALIDATION_ERROR") {
@@ -789,9 +765,6 @@ export function initFrontDesk(root: HTMLElement): void {
   // A control that cannot be used is `aria-disabled`, not `disabled`: a press
   // still reaches `writeStay` / `collect`, which answer with the reason.
   registerEl?.addEventListener("change", () => {
-    checkInKeys.settle();
-    checkOutKeys.settle();
-    collectKeys.settle();
     refreshControls();
   });
 
@@ -812,7 +785,7 @@ export function initFrontDesk(root: HTMLElement): void {
   document.addEventListener(
     "keydown",
     (event) => {
-      if (dialog?.open) {
+      if (document.querySelector("dialog[open]")) {
         detector.reset();
         return;
       }
@@ -864,7 +837,8 @@ export function initFrontDesk(root: HTMLElement): void {
   };
 
   document.addEventListener("keydown", (event) => {
-    if (event.repeat || event.isComposing || dialog?.open) return;
+    if (event.repeat || event.isComposing) return;
+    if (document.querySelector("dialog[open]")) return;
     const action = actionForCombo(map, comboFromEvent(event));
     const handler = action ? handlers[action] : undefined;
     if (!handler) return;

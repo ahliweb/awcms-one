@@ -5,21 +5,16 @@
  * `work_order`), `data-delivery-target-id`, `data-delivery-number` and, for a
  * quotation, an optional `data-delivery-version`; clicking it opens the dialog,
  * loads that source's delivery history and (when the viewer may send) submits
- * `POST /api/v1/commerce/document-deliveries` with a fresh `Idempotency-Key` -
- * one per submit, so a double-click that races is one request and a deliberate
- * second press is an explicit re-send.
+ * `POST /api/v1/commerce/document-deliveries` through `commerceSend`: a press
+ * after a lost answer is the same request, a press after a success re-sends.
  *
  * Every string comes from the dialog's own `data-*` attributes (rendered
  * server-side by `t()`); this file holds no user-visible literal. History rows
  * are built with `textContent` only - a masked recipient, a provider error or a
  * document number is never parsed as markup.
  */
-import {
-  messageBox,
-  onAction,
-  onSubmit,
-  sendJsonForData
-} from "./admin-form-client";
+import { messageBox, onAction, onSubmit } from "./admin-form-client";
+import { commerceSend } from "./commerce-send-client";
 
 type Tone = "success" | "info" | "warning" | "danger" | "neutral";
 
@@ -212,7 +207,7 @@ export function initDeliveryDialog(): void {
     const recipient = String(data.get("recipient") ?? "").trim();
     const channel = String(data.get("channel") ?? "email");
     if (submit) submit.disabled = true;
-    const result = await sendJsonForData<{ recipientMasked: string }>(
+    const result = await commerceSend<{ recipientMasked: string }>(
       "POST",
       "/api/v1/commerce/document-deliveries",
       {
@@ -223,8 +218,7 @@ export function initDeliveryDialog(): void {
         locale: String(data.get("locale") ?? "id"),
         ...(recipient !== "" ? { recipient } : {}),
         ...(data.get("includeLink") ? { includeLink: true } : {})
-      },
-      { "Idempotency-Key": crypto.randomUUID() }
+      }
     );
     if (submit) submit.disabled = false;
     if (result.ok && result.data) {

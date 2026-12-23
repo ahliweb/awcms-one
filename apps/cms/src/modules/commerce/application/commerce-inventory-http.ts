@@ -28,32 +28,15 @@ import {
 export const INVENTORY_UNAVAILABLE_CODE = "INVENTORY_UNAVAILABLE";
 
 /** `409 STOCK_MANAGED_BY_INVENTORY` / `409 INVENTORY_UNAVAILABLE`, or `null` for any other error. */
-export function inventoryErrorResponse(
-  error: unknown,
-  headers?: Record<string, string>
-): Response | null {
+export function inventoryErrorResponse(error: unknown): Response | null {
   if (error instanceof StockManagedByInventoryError) {
-    return fail(
-      409,
-      STOCK_MANAGED_BY_INVENTORY_CODE,
-      error.message,
-      {},
-      undefined,
-      headers
-    );
+    return fail(409, STOCK_MANAGED_BY_INVENTORY_CODE, error.message);
   }
 
   if (error instanceof InventoryLedgerRefusedError) {
     // Only the kind and a sentence: never the balance, the location or an item id
     // on a surface an anonymous shopper can reach.
-    return fail(
-      409,
-      INVENTORY_UNAVAILABLE_CODE,
-      describeRefusal(error.kind),
-      {},
-      undefined,
-      headers
-    );
+    return fail(409, INVENTORY_UNAVAILABLE_CODE, describeRefusal(error.kind));
   }
 
   return null;

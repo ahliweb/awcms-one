@@ -295,7 +295,9 @@ describe("commerce worker entry points", () => {
     }).toEqual({ notGranted: [], noLongerFound: [] });
     // Nothing that `needs` followed ended at a name it could not find.
     expect([...scan.unresolved]).toEqual([]);
-  });
+    // Follows every import of every entry point: on a busy host that takes longer
+    // than bun's 5 s.
+  }, 60_000);
 
   test("every SQL function they call may be executed by awcms_worker", () => {
     const called = new Set(
@@ -305,7 +307,7 @@ describe("commerce worker entry points", () => {
 
     expect([...called]).toContain("awcms_commerce_booking_reservation_facts");
     expect([...called].filter((name) => !executable.has(name))).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("calledFunctions", () => {
