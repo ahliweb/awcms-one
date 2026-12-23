@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:aad22eb32ba398bc4b52516b3c2b197302b6b6689ee67bf25745219202169838 -->
+<!-- i18n-source-hash: sha256:5987dfac0e2d0313b954e568ccbddc9b70a58826604a571d2ba957459a158eab -->
 
 # `commerce`
 
@@ -300,7 +300,10 @@ tak pernah header pemanggil, 404 netral untuk tenant yang tak bisa
 di-resolve atau modul yang nonaktif, `Vary: Origin`, origin digemakan
 kembali apa adanya dan tak pernah `*`, tanpa kredensial. Setiap POST
 di-rate-limit per IP dan membaca body-nya lewat `readJsonBody`, tak pernah
-`request.json()` mentah.
+`request.json()` mentah. Jawaban yang disusun rute di dalam `catch` di sekitar
+`withPublicCommerceTenant` lewat `withPublicCommerceCors`: handler melempar
+galat, jadi `corsHeaders` tidak pernah dikembalikan, dan tanpanya peramban
+menahan penolakan itu dari halaman.
 
 - **`POST /storefront/cart/quote`** menghitung ulang harga cart dari state
   produk/varian/flash-sale/voucher sisi tenant — tak pernah mempercayai
