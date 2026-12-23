@@ -1,0 +1,18 @@
+---
+bump: patch
+type: fix
+impact: public
+---
+
+# Store admin screens show the shop's time, count the whole shop and fit a phone
+
+Found by measuring all 32 store screens in a browser with real rows on 23 December 2026 (issue #647, step 4).
+
+- **Times.** Orders, returns, reviews, campaigns, segments, the inbox, the counter and its receipt, WhatsApp, affiliates, the dashboard, export runs and webhook endpoints showed raw timestamps, or the time of the server or the browser. They show the shop's time now, in the language of the screen.
+- **Dashboard.** Today begins at midnight in the shop. It used to begin at 07:00, because the database counts in UTC. "Revenue today" adds up the orders that were paid today and not canceled since, as the sales report does. It used to add up every order placed today, also unpaid and canceled ones. The numbers under "Needs attention" count the whole shop and no longer stop at 100 reviews, 50 threads or 100 commissions.
+- **Expenses.** Today's date in the form is the shop's. Between midnight and 07:00 the form used to propose yesterday and refuse today.
+- **Affiliates.** The figures count the whole shop. They used to count the rows of the visible page, so the filter "Paid" made the pending commissions read 0. The filter stands above the table, and amounts carry their currency.
+- **Words, in Indonesian.** An order reads "Pesanan" instead of "Urutan" on the counter receipt, the front desk, documents and affiliates. The button that voids a commission reads "Batalkan" instead of "Dibatalkan". The column with the buttons reads "Tindakan" instead of "Terbuka" on segments, campaigns and the inbox.
+- **Loyalty.** Points redeemed, expired or reversed read 0 instead of -0 while there are none.
+- **Small screens.** The product list no longer scrolls sideways at 360 pixels, nor the catalog import at 320. In the forms for segments and campaigns every label stands above its field.
+- **Filter links** on expenses, documents, registers and stored value are larger and have enough contrast in the dark theme.

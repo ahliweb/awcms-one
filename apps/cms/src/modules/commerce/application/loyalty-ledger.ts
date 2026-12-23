@@ -1484,10 +1484,10 @@ export async function fetchLoyaltySummary(
   }
 
   const earned = sums.earn ?? 0;
-  const redeemed = -(sums.redeem ?? 0);
-  const expired = -(sums.expire ?? 0);
+  const redeemed = 0 - (sums.redeem ?? 0);
+  const expired = 0 - (sums.expire ?? 0);
   const adjustmentsNet = sums.adjustment ?? 0;
-  const reversed = -(sums.reversal ?? 0);
+  const reversed = 0 - (sums.reversal ?? 0);
   const restored = sums.restore ?? 0;
 
   const totals = (await tx`

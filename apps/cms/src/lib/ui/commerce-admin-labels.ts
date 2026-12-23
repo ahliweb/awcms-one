@@ -377,12 +377,9 @@ export function createCommerceLabels(t: Translator["t"]) {
   } satisfies Record<AffiliateStatus, string>;
 
   /**
-   * `commerce-affiliates.astro`'s own commission-status filter `<select>`
-   * already spells these four values "Pending"/"Approved"/"Paid"/"Void" —
-   * reused verbatim rather than the (more narrative) "Menunggu" the
-   * storefront's own `akun-afiliasi.ts` uses for the same field, since this
-   * map exists specifically to replace that screen's remaining raw renders
-   * with what its OWN filter already calls them.
+   * The filter tabs and the status column of `commerce-affiliates.astro`. The
+   * storefront's own `akun-afiliasi.ts` words the same field for the
+   * affiliate, so the two need not agree.
    */
   const commissionStatus = {
     pending: t("Pending"),

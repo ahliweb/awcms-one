@@ -35,6 +35,7 @@ import {
   approveAffiliateCommission,
   enrolAffiliate,
   fetchAccountAffiliate,
+  fetchAffiliateFigures,
   listAffiliateCommissionsForAdmin,
   listAffiliatesForAdmin,
   patchAffiliate,
@@ -571,6 +572,71 @@ suite("commerce affiliates integration (Issue #92)", () => {
         voidAffiliateCommission(tx, TENANT_A, ACTOR, commission2!.id)
       )
     ).rejects.toBeInstanceOf(InvalidCommissionTransitionError);
+  }, 30000);
+
+  test("the figures count the shop's active affiliates and pending commissions, and only those", async () => {
+    await inTenant(TENANT_A, (tx) =>
+      saveAffiliateCommissionRate(tx, TENANT_A, "10.00")
+    );
+    const enrol = (name: string, phone: string) =>
+      inTenant(TENANT_A, async (tx) => {
+        const customer = await findOrCreateCustomerByPhone(
+          tx,
+          TENANT_A,
+          name,
+          phone,
+          null
+        );
+        return enrolAffiliate(tx, TENANT_A, customer.id);
+      });
+    const affiliate = await enrol("Affiliate Person", "+6281200000099");
+    const suspended = await enrol("Former Affiliate", "+6281200000098");
+    await inTenant(TENANT_A, async (tx) => {
+      const { items } = await listAffiliatesForAdmin(tx, TENANT_A, null);
+      const { id } = items.find((item) => item.code === suspended.code)!;
+      await patchAffiliate(tx, TENANT_A, ACTOR, id, { status: "suspended" });
+    });
+    const productId = await seedActiveProduct(TENANT_A);
+    const commissionOf = async (phone: string) => {
+      const created = await inTenant(TENANT_A, (tx) =>
+        createOrderFromCart(
+          tx,
+          TENANT_A,
+          mediaLibraryPortAdapter,
+          orderInput(productId, {
+            idempotencyKey: crypto.randomUUID(),
+            affiliateCode: affiliate.code,
+            customer: { name: "Shopper", phone, email: null }
+          }),
+          NOW
+        )
+      );
+      if (created.kind !== "created") throw new Error("setup failed");
+      const orderId = await orderIdByCode(TENANT_A, created.order.orderCode);
+      await completeOrder(TENANT_A, orderId);
+      return (await commissionForOrder(TENANT_A, orderId))!.id;
+    };
+    await commissionOf("0812-0000-0004");
+    await commissionOf("0812-0000-0005");
+    const approved = await commissionOf("0812-0000-0006");
+    await inTenant(TENANT_A, (tx) =>
+      approveAffiliateCommission(tx, TENANT_A, ACTOR, approved)
+    );
+
+    expect(
+      await inTenant(TENANT_A, (tx) => fetchAffiliateFigures(tx, TENANT_A))
+    ).toEqual({
+      activeAffiliates: 1,
+      pendingCommissions: 2,
+      pendingCommissionTotal: "10000.00"
+    });
+    expect(
+      await inTenant(TENANT_B, (tx) => fetchAffiliateFigures(tx, TENANT_B))
+    ).toEqual({
+      activeAffiliates: 0,
+      pendingCommissions: 0,
+      pendingCommissionTotal: "0.00"
+    });
   }, 30000);
 
   test("RLS: tenant B cannot see tenant A's affiliates or commissions", async () => {

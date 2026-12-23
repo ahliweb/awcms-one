@@ -15,6 +15,7 @@
  */
 import { messageBox, onAction, onSubmit } from "./admin-form-client";
 import { commerceFailureText, commerceSend } from "./commerce-send-client";
+import { storeTime } from "./commerce-time-client";
 
 type Tone = "success" | "info" | "warning" | "danger" | "neutral";
 
@@ -79,11 +80,6 @@ export function initDeliveryDialog(): void {
   const table = document.getElementById("delivery-history");
   const body = document.getElementById("delivery-history-body");
   const empty = document.getElementById("delivery-history-empty");
-  const dateFormat = new Intl.DateTimeFormat(
-    document.documentElement.lang || undefined,
-    { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }
-  );
-  const formatDate = (iso: string): string => dateFormat.format(new Date(iso));
 
   let target: Target | null = null;
 
@@ -121,7 +117,7 @@ export function initDeliveryDialog(): void {
     }
     if (entry.hasLink && entry.linkExpiresAt) {
       parts.push(
-        text("textLink").replace("{date}", formatDate(entry.linkExpiresAt))
+        text("textLink").replace("{date}", storeTime(entry.linkExpiresAt))
       );
     }
     if (entry.outbox.lastError) parts.push(entry.outbox.lastError);
@@ -136,7 +132,7 @@ export function initDeliveryDialog(): void {
     for (const entry of items) {
       const row = document.createElement("tr");
       row.append(
-        cell(text("labelWhen"), formatDate(entry.createdAt)),
+        cell(text("labelWhen"), storeTime(entry.createdAt)),
         cell(
           text("labelChannel"),
           text(`channel${entry.channel === "email" ? "Email" : "Whatsapp"}`)

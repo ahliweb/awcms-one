@@ -140,6 +140,9 @@ export const CENTRAL_WRITE_WAVE: readonly string[] = [
   // lost: counter sales, a quotation and a gift card are written through the app,
   // and two commerce features are switched on (and restored).
   "admin-commerce-lost-answer.e2e.ts",
+  // Issue #647 - measures every store screen with every commerce feature
+  // switched on (and restored). It writes nothing else.
+  "admin-commerce-screens.e2e.ts",
   // Nothing here mutates — every request it sends is refused by construction —
   // but it sends non-GET requests, and classifying by what a spec ATTEMPTS
   // rather than by what it happens to achieve is the rule that stays true when

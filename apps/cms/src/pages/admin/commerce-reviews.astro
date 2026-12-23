@@ -6,14 +6,17 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
 } from "../../lib/ui/commerce-admin-labels";
 import { listReviewsForAdmin } from "../../modules/commerce/application/review-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const screen = await loadAdminScreen({
@@ -147,7 +150,13 @@ const showActions = canUpdate || canDelete;
                     {commerceLabel(labels.reviewStatus, review.status)}
                   </span>
                 </td>
-                <td data-label={t("Submitted")}>{review.createdAt}</td>
+                <td data-label={t("Submitted")}>
+                  {formatDateTime(
+                    locale,
+                    review.createdAt,
+                    SALES_REPORT_TIME_ZONE
+                  )}
+                </td>
                 {showActions && (
                   <td data-label={t("Actions")} class="stacked-block">
                     <div class="row-actions">

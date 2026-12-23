@@ -48,6 +48,7 @@ import "../../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../../lib/logging/error-log";
 import { getTranslatorFor } from "../../../lib/i18n";
+import { formatDateTime } from "../../../lib/i18n/format";
 import {
   loadBookingOrderPanel,
   type BookingOrderPanel
@@ -76,9 +77,11 @@ import {
   commerceLabel,
   orderStatusTone
 } from "../../../lib/ui/commerce-admin-labels";
+import { SALES_REPORT_TIME_ZONE } from "../../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const orderId = Astro.params.id ?? "";
@@ -566,7 +569,13 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                   payments.settlement.settledAt && (
                     <li>
                       <span>{t("Fully settled on")}</span>
-                      <span>{payments.settlement.settledAt}</span>
+                      <span>
+                        {formatDateTime(
+                          locale,
+                          payments.settlement.settledAt,
+                          SALES_REPORT_TIME_ZONE
+                        )}
+                      </span>
                     </li>
                   )}
               </ul>
@@ -632,7 +641,13 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                               leg.status
                             )}
                           </td>
-                          <td data-label={t("Recorded")}>{leg.createdAt}</td>
+                          <td data-label={t("Recorded")}>
+                            {formatDateTime(
+                              locale,
+                              leg.createdAt,
+                              SALES_REPORT_TIME_ZONE
+                            )}
+                          </td>
                           <td data-label={t("Note")}>{leg.note ?? "—"}</td>
                         </tr>
                       ))}
@@ -875,7 +890,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                     {commerceLabel(labels.orderStatus, entry.status)}
                   </div>
                   <div class="admin-timeline-meta">
-                    {entry.at}
+                    {formatDateTime(locale, entry.at, SALES_REPORT_TIME_ZONE)}
                     {entry.note && <> &mdash; {entry.note}</>}
                   </div>
                 </li>
@@ -1064,6 +1079,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   // rendering implementation to keep correct, not two — this page just
   // shows it expanded by default instead of behind a toggle.
   import { screenText } from "../../../lib/ui/commerce-screen-text-client";
+  import { storeTime } from "../../../lib/ui/commerce-time-client";
   import { messageBox } from "../../../lib/ui/admin-form-client";
 
   const fetchError = messageBox("order-gateway-fetch-error");
@@ -1146,7 +1162,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
           status.textContent =
             gatewayLabels.status[session.status] ?? session.status;
         }
-        if (expires) expires.textContent = session.expiresAt;
+        if (expires) expires.textContent = storeTime(session.expiresAt);
       }
     }
 
@@ -1173,7 +1189,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
           gatewayLabels.provider[event.provider] ?? event.provider;
         const outcomeLabel =
           gatewayLabels.outcome[event.outcome] ?? event.outcome;
-        item.textContent = `${event.receivedAt} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
+        item.textContent = `${storeTime(event.receivedAt)} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
         eventsList?.appendChild(item);
       }
     }

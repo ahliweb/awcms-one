@@ -5503,6 +5503,17 @@ msgstr "Dibatalkan"
 msgid "Affiliate"
 msgstr "Afiliasi"
 
+msgid "Commissions"
+msgstr "Komisi"
+
+msgctxt "commerce"
+msgid "Order"
+msgstr "Pesanan"
+
+msgctxt "action"
+msgid "Void"
+msgstr "Batalkan"
+
 msgid "Amount"
 msgstr "Jumlah"
 

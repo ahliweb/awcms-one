@@ -1728,6 +1728,16 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
 
   // -------------------------------------------------------------------------
   describe("reporting summary", () => {
+    test("an empty ledger adds up to 0 and not to -0, which a screen would print", async () => {
+      const { period } = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+
+      for (const figure of [period.redeemed, period.expired, period.reversed]) {
+        expect(Object.is(figure, 0)).toBe(true);
+      }
+    });
+
     test("earned/redeemed/expired/adjusted/reversed add up with no double counting", async () => {
       await activeProgram(TENANT_A, { expiryDays: 30 });
       const alice = await seedCustomer(TENANT_A, "+6281200009001");

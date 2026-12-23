@@ -35,7 +35,11 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
-import { formatCurrency, formatNumber } from "../../lib/i18n/format";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatNumber
+} from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels,
@@ -426,11 +430,6 @@ function formatAge(ageSeconds: number | null): string {
 
 function isExpired(run: ExportRunRow): boolean {
   return run.expiresAt !== null && run.expiresAt.getTime() <= Date.now();
-}
-
-function formatTimestamp(value: Date | string | null): string {
-  if (value === null) return "—";
-  return typeof value === "string" ? value : value.toISOString();
 }
 ---
 
@@ -1122,7 +1121,11 @@ function formatTimestamp(value: Date | string | null): string {
                       <td data-label={t("Rows")}>{count(run.rowCount)}</td>
                       <td data-label={t("Generated")}>
                         <span class="cell-muted">
-                          {formatTimestamp(run.createdAt)}
+                          {formatDateTime(
+                            locale,
+                            run.createdAt,
+                            SALES_REPORT_TIME_ZONE
+                          )}
                         </span>
                       </td>
                       <td data-label={t("Artifact")}>

@@ -299,32 +299,40 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
       {on.canCreate && (
         <form
           id="segment-create-form"
-          class="admin-panel fade-in-up"
+          class="admin-panel admin-form fade-in-up"
           aria-labelledby="segment-create-heading"
         >
-          <h2 id="segment-create-heading">{t("New segment")}</h2>
-          <label for="segment-create-name">{t("Name")}</label>
-          <input
-            type="text"
-            id="segment-create-name"
-            name="name"
-            maxlength={120}
-            required
-          />
-          <label for="segment-create-description">{t("Description")}</label>
-          <input
-            type="text"
-            id="segment-create-description"
-            name="description"
-            maxlength={500}
-          />
-          <label for="segment-create-mode">
-            {t("A customer is included when")}
-          </label>
-          <select id="segment-create-mode" name="mode">
-            <option value="and">{t("all the conditions are true")}</option>
-            <option value="or">{t("any of the conditions is true")}</option>
-          </select>
+          <h2 class="form-legend" id="segment-create-heading">
+            {t("New segment")}
+          </h2>
+          <div class="admin-field">
+            <label for="segment-create-name">{t("Name")}</label>
+            <input
+              type="text"
+              id="segment-create-name"
+              name="name"
+              maxlength={120}
+              required
+            />
+          </div>
+          <div class="admin-field">
+            <label for="segment-create-description">{t("Description")}</label>
+            <input
+              type="text"
+              id="segment-create-description"
+              name="description"
+              maxlength={500}
+            />
+          </div>
+          <div class="admin-field">
+            <label for="segment-create-mode">
+              {t("A customer is included when")}
+            </label>
+            <select id="segment-create-mode" name="mode">
+              <option value="and">{t("all the conditions are true")}</option>
+              <option value="or">{t("any of the conditions is true")}</option>
+            </select>
+          </div>
 
           <fieldset>
             <legend>{t("Conditions")}</legend>
@@ -334,7 +342,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
               )}
             </p>
             {CONDITION_ROWS.map((index) => (
-              <div class="row-actions segment-condition" data-condition-row>
+              <div class="segment-condition" data-condition-row>
                 <label class="visually-hidden" for={`segment-field-${index}`}>
                   {t("Condition field")}
                 </label>
@@ -380,8 +388,10 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
 
           <details>
             <summary>{t("Advanced: write the rules as JSON")}</summary>
-            <label for="segment-create-json">{t("Rules (JSON)")}</label>
-            <textarea id="segment-create-json" name="rulesJson" rows={8} />
+            <div class="admin-field">
+              <label for="segment-create-json">{t("Rules (JSON)")}</label>
+              <textarea id="segment-create-json" name="rulesJson" rows={8} />
+            </div>
           </details>
 
           <div class="row-actions">
@@ -432,7 +442,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
                 <th scope="col">{t("Status")}</th>
                 <th scope="col">{t("Version")}</th>
                 <th scope="col">{t("Updated")}</th>
-                <th scope="col">{t("Open")}</th>
+                <th scope="col">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -470,7 +480,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
                     </td>
                     <td data-label={t("Version")}>{segment.latestVersion}</td>
                     <td data-label={t("Updated")}>{when(segment.updatedAt)}</td>
-                    <td data-label={t("Open")}>
+                    <td data-label={t("Actions")}>
                       <a href={`/admin/commerce-segments?id=${segment.id}`}>
                         {t("View")}
                       </a>
@@ -610,26 +620,30 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
           </div>
 
           {on.canUpdate && selected.status === "active" && (
-            <form id="segment-edit-form" class="admin-create-form">
+            <form id="segment-edit-form" class="admin-form">
               <h3>{t("Edit")}</h3>
-              <label for="segment-edit-name">{t("Name")}</label>
-              <input
-                type="text"
-                id="segment-edit-name"
-                name="name"
-                maxlength={120}
-                value={selected.name}
-                required
-              />
-              <label for="segment-edit-json">
-                {t("Rules (JSON) - saving changed rules adds a new version")}
-              </label>
-              <textarea
-                id="segment-edit-json"
-                name="rulesJson"
-                rows={10}
-                required
-              >{JSON.stringify(latest.rules, null, 2)}</textarea>
+              <div class="admin-field">
+                <label for="segment-edit-name">{t("Name")}</label>
+                <input
+                  type="text"
+                  id="segment-edit-name"
+                  name="name"
+                  maxlength={120}
+                  value={selected.name}
+                  required
+                />
+              </div>
+              <div class="admin-field">
+                <label for="segment-edit-json">
+                  {t("Rules (JSON) - saving changed rules adds a new version")}
+                </label>
+                <textarea
+                  id="segment-edit-json"
+                  name="rulesJson"
+                  rows={10}
+                  required
+                >{JSON.stringify(latest.rules, null, 2)}</textarea>
+              </div>
               <div class="row-actions">
                 <button
                   type="submit"
@@ -666,6 +680,26 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
   <CommerceConfirmDialog locale={Astro.locals.locale} />
 </AdminLayout>
 
+<style>
+  /* One rule: field and operator, then value and window. */
+  .segment-condition {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+  @media (min-width: 640px) {
+    .segment-condition {
+      grid-template-columns:
+        minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr)
+        minmax(0, 2fr);
+    }
+  }
+  summary {
+    padding-block: var(--sp-1);
+    cursor: pointer;
+  }
+</style>
+
 <script>
   import {
     field,
@@ -676,6 +710,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { storeTime } from "../../lib/ui/commerce-time-client";
 
   const root = document.getElementById("segments-root");
   const msg = (key: string): string => root?.dataset[key] ?? "";
@@ -822,7 +857,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
     const text = preview.count.suppressed
       ? msg("msgFewerThan5")
       : msg("msgCount").replace("{count}", String(preview.count.count ?? 0));
-    return `${text} (${msg("msgAsOf")} ${new Date(preview.asOf).toLocaleString()})`;
+    return `${text} (${msg("msgAsOf")} ${storeTime(preview.asOf)})`;
   }
 
   onSubmit("segment-create-form", async ({ form, data, submit }) => {

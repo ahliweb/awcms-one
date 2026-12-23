@@ -5527,6 +5527,17 @@ msgstr ""
 msgid "Affiliate"
 msgstr ""
 
+msgid "Commissions"
+msgstr ""
+
+msgctxt "commerce"
+msgid "Order"
+msgstr ""
+
+msgctxt "action"
+msgid "Void"
+msgstr ""
+
 msgid "Amount"
 msgstr ""
 

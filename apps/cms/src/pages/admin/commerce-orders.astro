@@ -29,6 +29,7 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   countOrdersByStatus,
   listOrdersForAdmin
@@ -43,9 +44,11 @@ import {
   commerceLabel,
   orderStatusTone
 } from "../../lib/ui/commerce-admin-labels";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const url = new URL(Astro.request.url);
@@ -298,7 +301,13 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       {commerceLabel(labels.paymentStatus, order.paymentStatus)}
                     </td>
                     <td data-label={t("Total")}>{order.total}</td>
-                    <td data-label={t("Placed")}>{order.createdAt}</td>
+                    <td data-label={t("Placed")}>
+                      {formatDateTime(
+                        locale,
+                        order.createdAt,
+                        SALES_REPORT_TIME_ZONE
+                      )}
+                    </td>
                     <td data-label={t("Payment gateway")} class="stacked-block">
                       <button
                         type="button"
@@ -399,6 +408,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 
 <script>
   import { screenText } from "../../lib/ui/commerce-screen-text-client";
+  import { storeTime } from "../../lib/ui/commerce-time-client";
   import {
     messageBox,
     mutateAndReload,
@@ -582,7 +592,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           status.textContent =
             gatewayLabels.status[session.status] ?? session.status;
         }
-        if (expires) expires.textContent = session.expiresAt;
+        if (expires) expires.textContent = storeTime(session.expiresAt);
       }
       if (reconcileBtn && canUpdate) {
         reconcileBtn.hidden = false;
@@ -608,7 +618,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           gatewayLabels.provider[event.provider] ?? event.provider;
         const outcomeLabel =
           gatewayLabels.outcome[event.outcome] ?? event.outcome;
-        item.textContent = `${event.receivedAt} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
+        item.textContent = `${storeTime(event.receivedAt)} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
         eventsList?.appendChild(item);
       }
     }

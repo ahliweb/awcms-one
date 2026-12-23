@@ -1,0 +1,143 @@
+/**
+ * Every static store screen in a real browser (issue #647, step 4): no critical
+ * or serious axe finding in either theme or at phone width, and no sideways
+ * scroll. The shared sweeps (`a11y-axe`, `responsive-360`) scan no store screen,
+ * or see only the notice of a feature that is switched off.
+ *
+ * WRITE wave: it turns every commerce feature on and restores them afterwards.
+ * It writes no other row, so tables with rows are not covered here.
+ */
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+import { THEME_STORAGE_KEY } from "../../src/lib/security/theme-init-script";
+import { ADMIN_PAGES_ROOT, discoverAdminRoutes } from "./support/admin-routes";
+
+const seeded = Boolean(
+  process.env.E2E_TENANT_ID &&
+  process.env.E2E_LOGIN_IDENTIFIER &&
+  process.env.E2E_PASSWORD
+);
+const baseUrl = process.env.E2E_BASE_URL ?? "http://localhost:4321";
+const SETTINGS = "/api/v1/tenant/modules/commerce/settings";
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const PHONE = { width: 360, height: 780 };
+const DESKTOP = { width: 1440, height: 900 };
+
+const screens = discoverAdminRoutes(ADMIN_PAGES_ROOT)
+  .filter((route) => !route.dynamic && route.url.startsWith("/admin/commerce"))
+  .map((route) => route.url);
+
+let featuresBefore: Record<string, boolean> | null = null;
+
+/** Reads the feature switches, or writes them when `features` is given. */
+const switches = (
+  page: Page,
+  features?: Record<string, boolean>
+): Promise<{ status: number; features: Record<string, boolean> }> =>
+  page.evaluate(
+    async ({ url, body }) => {
+      const answer = await fetch(url, {
+        method: body ? "PATCH" : "GET",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": crypto.randomUUID()
+        },
+        body
+      });
+      const { data } = await answer.json();
+      return { status: answer.status, features: data?.effective?.features };
+    },
+    { url: SETTINGS, body: features && JSON.stringify({ features }) }
+  );
+
+async function open(
+  page: Page,
+  url: string,
+  theme: "light" | "dark",
+  size: typeof PHONE
+): Promise<void> {
+  await page.setViewportSize(size);
+  await page.goto(url);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [THEME_STORAGE_KEY, theme]
+  );
+  expect((await page.reload())?.status()).toBe(200);
+}
+
+async function blockingFindings(page: Page): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(WCAG_TAGS)
+    .analyze();
+  return violations
+    .filter((v) => v.impact === "critical" || v.impact === "serious")
+    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`));
+}
+
+test.describe("store admin screens", () => {
+  test.skip(!seeded, "requires a seeded tenant - CI e2e-smoke provides it");
+  // The entrance and color transitions would be measured halfway otherwise.
+  test.use({ reducedMotion: "reduce" });
+
+  test.beforeEach(async ({ context }) => {
+    await context.addCookies([
+      { name: "awcms_locale", value: "id", url: baseUrl }
+    ]);
+  });
+
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage({ baseURL: baseUrl });
+    await page.goto("/admin");
+    featuresBefore = (await switches(page)).features;
+    const all = Object.keys(featuresBefore).map((key) => [key, true]);
+    expect((await switches(page, Object.fromEntries(all))).status).toBe(200);
+    await page.close();
+  });
+
+  test.afterAll(async ({ browser }) => {
+    if (!featuresBefore) return;
+    const page = await browser.newPage({ baseURL: baseUrl });
+    await page.goto("/admin");
+    await switches(page, featuresBefore);
+    await page.close();
+  });
+
+  test("the route walk found the screens", () => {
+    expect(screens.length).toBeGreaterThan(25);
+  });
+
+  for (const url of screens) {
+    test(`${url} has no blocking finding and fits a phone`, async ({
+      page
+    }) => {
+      for (const theme of ["light", "dark"] as const) {
+        await open(page, url, theme, DESKTOP);
+        expect
+          .soft(await blockingFindings(page), `${theme}, 1440px`)
+          .toEqual([]);
+      }
+
+      await open(page, url, "light", PHONE);
+      expect.soft(await blockingFindings(page), "light, 360px").toEqual([]);
+      const past = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect.soft(past, "pixels past the right edge at 360px").toBeLessThan(2);
+    });
+  }
+
+  test("commissions can be filtered on a phone", async ({ page }) => {
+    await open(page, "/admin/commerce-affiliates", "light", PHONE);
+    const filter = page.getByRole("navigation", {
+      name: "Filter berdasarkan status"
+    });
+
+    await filter.getByRole("link", { name: "Disetujui", exact: true }).click();
+
+    await expect(page).toHaveURL(/commissionStatus=approved/);
+    await expect(filter.locator('[aria-current="page"]')).toHaveText(
+      "Disetujui"
+    );
+  });
+});

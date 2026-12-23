@@ -10,11 +10,9 @@
  * The fix: `data-label={t("…")}` on every cell of every commerce admin
  * table, reusing the exact msgid the matching `<th>` in the same table
  * already calls `t()` with, so the stacked label always equals the column
- * header. Two cells (`commerce.astro`'s checkbox-select column, whose header
- * has no visible text, and `commerce-affiliates.astro`'s commission-table
- * first column, whose header is a status filter `<select>` rather than a
- * plain label) needed a msgid that does not already sit on a `<th>` in the
- * same table — see the two `describe` blocks below for what each one uses.
+ * header. One cell (`commerce.astro`'s checkbox-select column, whose header
+ * has no visible text) needed a msgid that does not already sit on a `<th>` in
+ * the same table — see its `describe` block below for what it uses.
  *
  * Pure — reads source files only, no database, no network.
  *
@@ -99,7 +97,7 @@ describe("commerce-affiliates.astro — the two tables' msgids match what each c
     expect(source).not.toContain('data-label={t("Rate")}');
   });
 
-  test('the commission table\'s first column is data-label={t("Affiliate")} — its <th> is a status filter, not a plain header, so this cell needed its own new msgid', async () => {
+  test('the commission table\'s first column is "Affiliate" in the header and in the cell', async () => {
     const source = await readFile(
       "src/pages/admin/commerce-affiliates.astro",
       "utf8"
