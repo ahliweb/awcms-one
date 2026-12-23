@@ -21,6 +21,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import { expireOrdersForTenant } from "../src/modules/commerce/application/order-directory";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -41,7 +46,8 @@ async function main() {
               itemCounts: {
                 tenantsChecked: tenants.length,
                 expired: 0,
-                partialTenants: 0
+                partialTenants: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no order was expired."
             };
@@ -50,31 +56,36 @@ async function main() {
           let totalExpired = 0;
           let partialTenants = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:orders:expire",
+            async (tenantId) => {
+              const tenantResult = await expireOrdersForTenant(
+                sql,
+                tenantId,
+                new Date(),
+                ctx.correlationId
+              );
 
-            const tenantResult = await expireOrdersForTenant(
-              sql,
-              tenant.id,
-              new Date(),
-              ctx.correlationId
-            );
-
-            totalExpired += tenantResult.expiredCount;
-            if (tenantResult.partial) partialTenants += 1;
-          }
+              totalExpired += tenantResult.expiredCount;
+              if (tenantResult.partial) partialTenants += 1;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: partialTenants > 0 ? "partial" : "success",
+            ...tenantRunOutcome(
+              failedTenants,
+              partialTenants > 0 &&
+                `${partialTenants} tenant(s) still had an expiry backlog remaining after this run's batch bound.`
+            ),
             itemCounts: {
               tenantsChecked: tenants.length,
               expired: totalExpired,
-              partialTenants
-            },
-            detail:
-              partialTenants > 0
-                ? `${partialTenants} tenant(s) still had an expiry backlog remaining after this run's batch bound.`
-                : undefined
+              partialTenants,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

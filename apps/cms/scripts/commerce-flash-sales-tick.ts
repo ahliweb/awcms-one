@@ -23,6 +23,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import { tickFlashSalesForTenant } from "../src/modules/commerce/application/flash-sale-directory";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -44,7 +49,8 @@ async function main() {
                 tenantsChecked: tenants.length,
                 started: 0,
                 ended: 0,
-                partialTenants: 0
+                partialTenants: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no flash sale status was changed."
             };
@@ -54,38 +60,43 @@ async function main() {
           let totalEnded = 0;
           let partialTenants = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:flash-sales:tick",
+            async (tenantId) => {
+              const tenantResult = await tickFlashSalesForTenant(
+                sql,
+                tenantId,
+                new Date(),
+                ctx.correlationId
+              );
 
-            const tenantResult = await tickFlashSalesForTenant(
-              sql,
-              tenant.id,
-              new Date(),
-              ctx.correlationId
-            );
+              totalStarted += tenantResult.startedCount;
+              totalEnded += tenantResult.endedCount;
 
-            totalStarted += tenantResult.startedCount;
-            totalEnded += tenantResult.endedCount;
-
-            if (tenantResult.partial) {
-              // This tenant had a full batch this run; its remaining rows
-              // are picked up on the next scheduled tick (idempotent).
-              partialTenants += 1;
-            }
-          }
+              if (tenantResult.partial) {
+                // This tenant had a full batch this run; its remaining rows
+                // are picked up on the next scheduled tick (idempotent).
+                partialTenants += 1;
+              }
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: partialTenants > 0 ? "partial" : "success",
+            ...tenantRunOutcome(
+              failedTenants,
+              partialTenants > 0 &&
+                `${partialTenants} tenant(s) still had a flash-sale backlog remaining after this run's batch bound.`
+            ),
             itemCounts: {
               tenantsChecked: tenants.length,
               started: totalStarted,
               ended: totalEnded,
-              partialTenants
-            },
-            detail:
-              partialTenants > 0
-                ? `${partialTenants} tenant(s) still had a flash-sale backlog remaining after this run's batch bound.`
-                : undefined
+              partialTenants,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

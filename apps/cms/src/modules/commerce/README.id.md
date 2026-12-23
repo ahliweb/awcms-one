@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:1fdf6bc1a2168ac1121a52b1da4abdc15f0eab65674385c9e462b4ffef03e966 -->
+<!-- i18n-source-hash: sha256:80e1e15f4f48759a5eb1ec5c650bff65c2d952180b716f0d99e656d99bc4bfb1 -->
 
 # `commerce`
 
@@ -170,6 +170,10 @@ Kredensial mesin kelas tulis ([ADR-0092](../../../docs/adr/0092-machine-credenti
 ## Job purge menelusuri setiap tenant
 
 `commerce:customer-auth:purge`, `commerce:shipping-rates:purge`, `commerce:whatsapp:purge`, dan `commerce:customer-push:maintenance` memakai `fetchRetentionTenants`: data pribadi tenant yang ditangguhkan atau tidak aktif juga melewati jendela retensinya. Job pengiriman, kedaluwarsa, dan rekonsiliasi tetap hanya menelusuri tenant aktif.
+
+## Job terjadwal melanjutkan setelah satu tenant gagal
+
+Setiap job terjadwal modul ini melayani semua tenant dalam satu run, lewat `iterateTenantsForJob` (`scripts/lib/commerce-tenant-loop.ts`, di atas `iterateTenantsInBatches` milik inti). Bila giliran satu tenant melempar galat, tenant lain tetap mendapat gilirannya: log menyebut tenant itu beserta pesan yang sudah disamarkan, ringkasan menghitungnya di `failedTenants`, dan proses keluar dengan 1. Job baru memakai fungsi yang sama. `tests/integration/commerce-scheduled-jobs-failed-tenant.integration.test.ts` menjalankan setiap job yang deskriptornya berjadwal cron dan menggagalkan satu dari tiga tenant. Perintah yang dijalankan operator dengan tangan tetap berhenti pada galat pertama.
 
 ## Keunikan
 

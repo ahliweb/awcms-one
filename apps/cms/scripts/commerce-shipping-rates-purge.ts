@@ -20,6 +20,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeExpiredShippingRatesForTenant } from "../src/modules/commerce/application/shipping-rate-directory";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -37,26 +42,38 @@ async function main() {
           if (ctx.dryRun) {
             return {
               status: "success" as const,
-              itemCounts: { tenantsChecked: tenants.length, purged: 0 },
+              itemCounts: {
+                tenantsChecked: tenants.length,
+                purged: 0,
+                failedTenants: 0
+              },
               detail: "dry-run: no row was purged."
             };
           }
 
           let totalPurged = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
-
-            totalPurged += await purgeExpiredShippingRatesForTenant(
-              sql,
-              tenant.id,
-              new Date()
-            );
-          }
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:shipping-rates:purge",
+            async (tenantId) => {
+              totalPurged += await purgeExpiredShippingRatesForTenant(
+                sql,
+                tenantId,
+                new Date()
+              );
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: "success" as const,
-            itemCounts: { tenantsChecked: tenants.length, purged: totalPurged }
+            ...tenantRunOutcome(failedTenants),
+            itemCounts: {
+              tenantsChecked: tenants.length,
+              purged: totalPurged,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },
