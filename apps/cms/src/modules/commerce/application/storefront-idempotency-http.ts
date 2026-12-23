@@ -3,6 +3,7 @@ import {
   parseStorefrontIdempotencyKey,
   STOREFRONT_IDEMPOTENCY_KEY_INVALID
 } from "../domain/storefront-idempotency";
+import { earlyRefusalHeaders } from "./public-commerce-tenant";
 
 /**
  * HTTP edge of the optional `Idempotency-Key` contract (Issue #513, unit C),
@@ -30,7 +31,7 @@ export function readStorefrontIdempotencyKey(
         STOREFRONT_IDEMPOTENCY_KEY_INVALID.message,
         {},
         undefined,
-        { vary: "Origin" }
+        earlyRefusalHeaders(request)
       )
     };
   }

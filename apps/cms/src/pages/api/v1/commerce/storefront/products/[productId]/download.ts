@@ -11,7 +11,10 @@ import { verifyEntitlement } from "../../../../../../../modules/commerce/applica
 import { fetchProtectedMediaLinkForProduct } from "../../../../../../../modules/commerce/application/protected-media-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   fetchNewsMediaObjectById,
   isMediaObjectDownloadable
@@ -120,7 +123,7 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

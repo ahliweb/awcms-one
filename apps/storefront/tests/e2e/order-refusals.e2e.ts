@@ -8,6 +8,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { isGroupActive } from "../../src/config/profil";
+import { PREVIEW_PORT, STUB_PORT } from "./ports";
 
 test.skip(!isGroupActive("toko"), "Order pages are only built for the toko profile group.");
 
@@ -28,6 +29,50 @@ async function reviewOrder(page: Page): Promise<void> {
   await page.getByLabel(/QRIS/).check();
   await page.locator('[data-step-next="payment"]').click();
   await expect(page.locator('[data-step="review"]')).toBeVisible();
+}
+
+/** On a narrow phone the page, with its message showing, breaks no accessibility rule and does not scroll sideways. */
+async function readsWellOnAPhone(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+/**
+ * Answers `method` requests to `url` as a store that was asked too often. These are the headers the CMS sends: the
+ * browser hides `Retry-After` without the second one.
+ */
+async function refuseTooOften(page: Page, method: string, url: string | RegExp): Promise<void> {
+  await page.route(url, (route) =>
+    route.request().method() === method
+      ? route.fulfill({
+          status: 429,
+          headers: {
+            "access-control-allow-origin": new URL(page.url()).origin,
+            "access-control-expose-headers": "retry-after",
+            "retry-after": "42"
+          },
+          json: { success: false, error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } }
+        })
+      : route.fallback()
+  );
+}
+
+/** Signs in with a code from the stub and stores the session as the site does. */
+async function signIn(page: Page): Promise<void> {
+  const ask = async (step: string, body: Record<string, string>) => {
+    const response = await fetch(`http://localhost:${STUB_PORT}/api/v1/commerce/storefront/account/otp/${step}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: `http://localhost:${PREVIEW_PORT}` },
+      body: JSON.stringify({ email: "budi@example.test", purpose: "login", ...body })
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { data: unknown };
+  };
+  await ask("request", {});
+  const { data } = await ask("verify", { code: "123456" });
+  await page.addInitScript((session) => window.localStorage.setItem("awcms-one:akun:v1", session), JSON.stringify(data));
 }
 
 /** Hands the first POST to `url` to `respond`; every other request goes on to the store. */
@@ -78,10 +123,7 @@ test("a refused cancellation says why", async ({ page }) => {
   await expect(page.locator("[data-cancel-error]")).toContainText("tidak dapat dibatalkan lagi");
   // A screen reader hears it, and on a narrow phone it neither breaks a rule nor the layout.
   await expect(page.locator('[aria-live="polite"] [data-cancel-error]')).toBeVisible();
-  await page.setViewportSize({ width: 360, height: 740 });
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await readsWellOnAPhone(page);
 });
 
 test("a cancellation that got no answer says that too, and can be repeated", async ({ page }) => {
@@ -126,3 +168,70 @@ test("a cart that is already ordered is not ordered again in other words", async
 
   await expect(page.locator("[data-submit-error-message]")).toContainText("sudah pernah dipesan");
 });
+
+test("a shop that is asked too often says how long to wait", async ({ page }) => {
+  await page.goto("/product/kopi-arabika-kalteng-250g");
+  await page.locator("[data-add-to-cart]").click();
+  await expect(page.locator("[data-cart-feedback]")).toBeVisible();
+  await refuseTooOften(page, "POST", "**/api/v1/commerce/storefront/cart/quote");
+
+  await page.goto("/keranjang");
+
+  await expect(page.getByRole("alert")).toContainText("Terlalu banyak percobaan. Coba lagi dalam 42 detik.");
+  await readsWellOnAPhone(page);
+});
+
+const LOOKUPS = [
+  {
+    what: "the order a guest looks up",
+    account: false,
+    request: /\/storefront\/orders\/[^/]+$/,
+    message: "[data-order-error]",
+    notFound: "Pesanan tidak ditemukan. Periksa kembali kode dan nomor WhatsApp Anda.",
+    ask: async (page: Page) => {
+      await page.goto("/pesanan?kode=BJM-20261223-000000");
+      await page.locator("#pesanan-phone").fill(PHONE);
+      await page.locator("[data-phone-form] button[type=submit]").click();
+    }
+  },
+  {
+    what: "an order of the account",
+    account: true,
+    request: /\/storefront\/account\/orders\/[^/]+$/,
+    message: "[data-order-error]",
+    notFound: "Pesanan tidak ditemukan, atau bukan milik akun Anda.",
+    ask: (page: Page) => page.goto("/akun/pesanan?kode=BJM-20261223-000000")
+  },
+  {
+    what: "a conversation of the account",
+    account: true,
+    request: /\/storefront\/account\/conversations\/[^/]+$/,
+    message: "[data-conversation-error]",
+    notFound: "Percakapan tidak ditemukan, atau bukan milik akun Anda.",
+    ask: (page: Page) => page.goto("/akun/pesan?id=00000000-0000-4000-8000-000000000000")
+  }
+];
+
+for (const { what, account, request, message, notFound, ask } of LOOKUPS) {
+  test(`${what}: a store that is busy or out of reach does not read as "not found"`, async ({ page }) => {
+    if (account) await signIn(page);
+    const text = page.locator(message);
+
+    await refuseTooOften(page, "GET", request);
+    await ask(page);
+    await expect(text).toBeVisible();
+    await expect(text).toHaveText("Terlalu banyak percobaan. Coba lagi dalam 42 detik.");
+    await readsWellOnAPhone(page);
+    await page.unroute(request);
+
+    await page.route(request, (route) => route.abort("failed"));
+    await ask(page);
+    await expect(text).toBeVisible();
+    await expect(text).toHaveText("Tidak bisa terhubung ke toko. Periksa koneksi internet Anda, lalu coba lagi.");
+    await page.unroute(request);
+
+    await ask(page);
+    await expect(text).toBeVisible();
+    await expect(text).toHaveText(notFound);
+  });
+}

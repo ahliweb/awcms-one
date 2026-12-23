@@ -77,10 +77,11 @@ if (root) {
   function showError(error: unknown, retry: (() => void) | null): void {
     const code = error instanceof TokoApiError ? error.code : "NETWORK_ERROR";
     const status = error instanceof TokoApiError ? error.status : 0;
+    const wait = error instanceof TokoApiError ? error.retryAfterSeconds : null;
     const unreachable = code === "NETWORK_ERROR" || code === "INVALID_RESPONSE";
     errorMessageEl.textContent = unreachable
       ? "Tidak dapat memuat harga. Periksa koneksi Anda, lalu coba lagi."
-      : pesanGalatBooking(code, status).message;
+      : pesanGalatBooking(code, status, wait).message;
     errorEl.hidden = false;
     retryButton.hidden = retry === null;
     retryButton.onclick = retry ? () => retry() : null;

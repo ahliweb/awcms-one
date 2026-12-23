@@ -313,7 +313,14 @@ di-rate-limit per IP dan membaca body-nya lewat `readJsonBody`, tak pernah
 `request.json()` mentah. Jawaban yang disusun rute di dalam `catch` di sekitar
 `withPublicCommerceTenant` lewat `withPublicCommerceCors`: handler melempar
 galat, jadi `corsHeaders` tidak pernah dikembalikan, dan tanpanya peramban
-menahan penolakan itu dari halaman.
+menahan penolakan itu dari halaman. Jawaban yang diberikan sebelum toko dicari
+(`429`, `400`, `413`, `404` untuk nomor telepon atau token tautan yang tidak
+mungkin ada) memakai `earlyRefusalHeaders` atau berasal dari `refuseLargeBody`:
+isinya tanpa data toko, jadi halaman yang memanggil boleh membacanya.
+Pengecualiannya `POST` yang tidak membutuhkan preflight, karena situs mana pun
+bisa mengirimnya
+([ADR-0007](../../../../../docs/adr/0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.id.md),
+amendemen untuk #695). Sesudah pencarian hanya `corsHeaders` yang benar.
 
 - **`POST /storefront/cart/quote`** menghitung ulang harga cart dari state
   produk/varian/flash-sale/voucher sisi tenant — tak pernah mempercayai

@@ -19,7 +19,10 @@ import { fetchRedemptionTerms } from "../../../../../../../modules/commerce/appl
 import { readPageParams } from "../../../../../../../modules/commerce/application/loyalty-route-support";
 import type { RedemptionRate } from "../../../../../../../modules/commerce/domain/loyalty-redemption";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET /api/v1/commerce/storefront/account/loyalty` (Issue #289) — the
@@ -79,7 +82,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

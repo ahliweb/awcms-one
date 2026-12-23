@@ -50,6 +50,28 @@ export function commerceCorsHeaders(
   return { vary: "Origin" };
 }
 
+/** Body types that a browser sends to another origin without a preflight (Fetch: "CORS-safelisted"). */
+const TYPES_WITHOUT_PREFLIGHT = [
+  "application/x-www-form-urlencoded",
+  "multipart/form-data",
+  "text/plain"
+];
+
+/**
+ * True when a browser sends this request to another origin only after a
+ * preflight (issue #695). This family grants the preflight to the origin of a
+ * shop alone, so the page of any other site never gets to send such a request.
+ */
+export function needsPreflight({ method, headers }: Request): boolean {
+  const type = headers.get("content-type")?.split(";")[0]!.trim().toLowerCase();
+  return (
+    !["GET", "HEAD", "POST"].includes(method) ||
+    headers.has("authorization") ||
+    headers.has("idempotency-key") ||
+    (type !== undefined && !TYPES_WITHOUT_PREFLIGHT.includes(type))
+  );
+}
+
 /**
  * `allowedHeaders` defaults to the family's original single header —
  * `content-type` is all any `/storefront/*` route needed until Issue #89.

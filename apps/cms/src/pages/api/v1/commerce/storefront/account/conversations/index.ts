@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse,
@@ -30,7 +27,11 @@ import {
   storefrontIdempotencyConflictResponse
 } from "../../../../../../../modules/commerce/application/storefront-idempotency-http";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET`/`POST /api/v1/commerce/storefront/account/conversations` (Issue
@@ -107,7 +108,7 @@ async function rateLimited(
     undefined,
     {
       "retry-after": String(rateLimit.retryAfterSec),
-      vary: "Origin"
+      ...earlyRefusalHeaders(request)
     }
   );
 }
@@ -123,7 +124,14 @@ export const GET: APIRoute = async ({ request, clientAddress, url }) => {
   const cursorParam = url.searchParams.get("cursor");
   const cursor = cursorParam ? decodeKeysetCursor(cursorParam) : null;
   if (cursorParam && !cursor) {
-    return fail(400, "VALIDATION_ERROR", "cursor is malformed.");
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      "cursor is malformed.",
+      {},
+      undefined,
+      earlyRefusalHeaders(request)
+    );
   }
 
   const sql = getDatabaseClient();
@@ -168,7 +176,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   if ("response" in idempotency) return idempotency.response;
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validateOpenConversationInput(bodyRead.value);
 

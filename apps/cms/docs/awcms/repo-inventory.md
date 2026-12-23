@@ -903,7 +903,7 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 816        |
+| `(root)`      | 817        |
 | `e2e`         | 36         |
 | `integration` | 307        |
 | `unit`        | 2          |

@@ -11,7 +11,10 @@ import { fetchOrderForAccount } from "../../../../../../../modules/commerce/appl
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { mediaLibraryPortAdapter } from "../../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET /api/v1/commerce/storefront/account/orders/{orderCode}` (Issue #91)
@@ -48,7 +51,7 @@ export const GET: APIRoute = async ({ request, clientAddress, params }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

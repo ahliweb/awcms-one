@@ -10,7 +10,10 @@ import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { verifyEntitlement } from "../../../../../../../modules/commerce/application/commerce-entitlement-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET /api/v1/commerce/storefront/account/entitlements/check?productId=`
@@ -57,7 +60,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
