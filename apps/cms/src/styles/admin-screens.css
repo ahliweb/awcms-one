@@ -847,11 +847,16 @@ label.admin-segmented-option:has(:focus-visible) {
   display: none;
 }
 
-/* A fieldset does not get narrower than its content unless it is told to: one
-   long product name in a list pushed /admin/commerce-documents past a phone's
-   edge. */
+/* A fieldset, a list and a label around a list do not get narrower than their
+   content unless they are told to: one long product or sale name in a list
+   pushed a store screen past a phone's edge. */
 .admin-main fieldset {
   min-width: 0;
+}
+
+.admin-main select,
+.admin-main label:has(> select) {
+  max-width: 100%;
 }
 
 /* ---- Marketing tab strip (flash-sales / vouchers / sliders / popup /
