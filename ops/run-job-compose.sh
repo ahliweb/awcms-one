@@ -308,6 +308,8 @@ fi
   refuse "env file $ENV_FILE is missing or unreadable, so the secrets in the container are unknown (AWCMS_JOB_ENV_FILE names another file)"
 ENV_NAMES=$(env_file_names) || refuse "env file $ENV_FILE line $ENV_NAMES is not NAME=value, or its quoted value has no end"
 HIDDEN=$(hidden_secrets <<<"$ENV_NAMES") || refuse "cannot work out which secrets to hide"
+# For the log: to the job, a name that is hidden looks like one that is not set.
+UNSEEN=$(comm -12 <(sort <<<"$ENV_NAMES") <(printf '%s\n' "$HIDDEN") | tr '\n' ' ')
 
 ENV_ARGS=()
 while IFS= read -r name; do
@@ -326,4 +328,5 @@ esac
 ENV_ARGS+=(-e "AWCMS_JOB_POOL_MAX=$JOB_POOL_MAX")
 
 log "$JOB -> compose service $SERVICE"
+[ -z "$UNSEEN" ] || log "not shown to this job: ${UNSEEN% }"
 exec docker compose -f "$COMPOSE_FILE" --profile "$SERVICE" run --rm "${ENV_ARGS[@]}" "$SERVICE" bun run "$JOB" "$@"

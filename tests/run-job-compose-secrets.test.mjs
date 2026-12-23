@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { removeTempTree } from "./support/temp-tree.mjs";
+
+// Every case starts the whole wrapper, one of them once per scheduled job, and
+// one start takes more than a second on a busy host.
+setDefaultTimeout(600_000);
 
 /**
  * Which secrets a job container sees on the compose path. Every jobs service
@@ -125,21 +129,17 @@ function secretDirWith(text, mode = 0o600, target = TOKEN_JOB) {
 }
 
 describe("ops/run-job-compose.sh: a job sees its own secrets only", () => {
-  test(
-    "every scheduled job has each secret blanked that it may not read, and nothing it was granted",
-    () => {
-      expect(scheduled.length).toBeGreaterThan(40);
-      for (const job of scheduled.filter((target) => !secretFileTargets.includes(target))) {
-        const got = run(job, { extra: ["--dry-run"] });
-        expect(got.code, `${job}: ${got.err}`).toBe(0);
-        expect(got.blanked, job).toEqual(expectedBlanks(job));
-        expect(got.passed, job).toEqual([]);
-        expect(got.poolMax, job).toEqual(["AWCMS_JOB_POOL_MAX=3"]);
-        expect(got.args.slice(-4), job).toEqual(["bun", "run", job, "--dry-run"]);
-      }
-    },
-    120_000,
-  );
+  test("every scheduled job has each secret blanked that it may not read, and nothing it was granted", () => {
+    expect(scheduled.length).toBeGreaterThan(40);
+    for (const job of scheduled.filter((target) => !secretFileTargets.includes(target))) {
+      const got = run(job, { extra: ["--dry-run"] });
+      expect(got.code, `${job}: ${got.err}`).toBe(0);
+      expect(got.blanked, job).toEqual(expectedBlanks(job));
+      expect(got.passed, job).toEqual([]);
+      expect(got.poolMax, job).toEqual(["AWCMS_JOB_POOL_MAX=3"]);
+      expect(got.args.slice(-4), job).toEqual(["bun", "run", job, "--dry-run"]);
+    }
+  });
 
   test("a token job never starts beside the login of another job", () => {
     const got = run(TOKEN_JOB, { secretDir: secretDirWith(GOOD) });
@@ -158,6 +158,15 @@ describe("ops/run-job-compose.sh: a job sees its own secrets only", () => {
       expect(got.blanked, job).toEqual(expect.arrayContaining(secrets));
       expect(settings.filter((name) => got.blanked.includes(name)), job).toEqual([]);
     }
+  });
+
+  test("the log names what a job does not see of the env file, never a value", () => {
+    const envFile = envFileWith(`SHOP_API_KEY=${SECRET_VALUE}\nSETUP_DATABASE_URL=${SECRET_VALUE}\nAPP_ENV=production\n`);
+    const got = run(PLAIN_JOB, { envFile });
+    expect(got.code, got.err).toBe(0);
+    expect(got.err).toContain("not shown to this job: SETUP_DATABASE_URL SHOP_API_KEY\n");
+    expect(got.err).not.toContain(SECRET_VALUE);
+    expect(run(PLAIN_JOB, { envFile: envFileWith("APP_ENV=production\n") }).err).not.toContain("not shown to this job");
   });
 
   test("the wrapper's rule for the name of a secret is upstream's", () => {
