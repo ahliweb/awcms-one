@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-commerce-adapter-data-model.md)
 
-<!-- i18n-source-hash: sha256:077aa46226f657f1026a84fd5a631f2b104f461085548a7abd14d7cb4c270645 -->
+<!-- i18n-source-hash: sha256:fc052d2f59ca6651d884464106cfe6fc02461fc21c64567ea4bddfe790f131e5 -->
 
 # Adapter booking-commerce — usulan ERD dan kamus data
 
@@ -258,7 +258,7 @@ Satu catatan per pembatalan atau no-show: refund terhitung kebijakan, penimpaan 
 | `source_key`                    | `text`          | tidak | `CHECK length BETWEEN 1 AND 300`; `UNIQUE (tenant_id, source_key)`; misalnya `booking-cancel:<reservation_id>`; juga menjadi benih kunci sumber leg refund agar pemutaran ulang menurunkan kunci yang sama                                              |
 | `created_at`                    | `timestamptz`   | tidak | `DEFAULT now()`                                                                                                                                                                                                                                         |
 
-**Append-only:** trigger `BEFORE UPDATE` membekukan setiap kolom kecuali `return_id` (diisi sekali, NULL menjadi nilai). `DELETE` dicabut dari `awcms_app`; `awcms_worker` menyimpan `SELECT, DELETE` hanya untuk mesin siklus data, seperti tabel riwayat lain. Refund nol adalah baris normal (`final_refund = 0`) yang tidak membuat leg refund dan mencatat alasannya lewat `policy_source`, `hours_before_start`, dan `refundable_percent` (A5, "refund nol … mencatat alasannya").
+**Append-only:** trigger `BEFORE UPDATE` membekukan setiap kolom kecuali `return_id` (diisi sekali, NULL menjadi nilai). `DELETE` dicabut dari `awcms_app`; `awcms_worker` menyimpan `SELECT, DELETE` untuk mesin siklus data, seperti tabel riwayat lain, dan sejak `sql/1077` (isu #684) `INSERT` tingkat kolom untuk pencatat tamu tidak hadir. Refund nol adalah baris normal (`final_refund = 0`) yang tidak membuat leg refund dan mencatat alasannya lewat `policy_source`, `hours_before_start`, dan `refundable_percent` (A5, "refund nol … mencatat alasannya").
 **Audit:** penimpaan juga menulis entri audit platform (siapa, keputusan mana, terhitung versus akhir, kode alasan). Tabel adalah catatan tahan lama; log audit yang tahan-rekayasa.
 **Tidak pernah di atas jumlah dibayar, secara mekanis:** CHECK adalah garis terakhir; aplikasi juga membatasi tiap leg per pembayaran asal (ADR-0033), sehingga keputusan yang sah di sini masih dapat ditolak bila pembayaran sudah sebagian dibalik sejak itu.
 **RLS:** generik.
@@ -294,7 +294,7 @@ Ini mengikuti tiga keputusan yang diterima: O12 (commerce tetap otoritas pelangg
 
 - Tidak satu pun dari enam tabel menyimpan data pribadi pelanggan. `override_reason` adalah teks bebas buatan staf dan `attention_reason` adalah kode tertutup; teks alasan dibatasi 500 karakter dan divalidasi terhadap pola data pribadi yang sudah ditolak modul commerce pada catatan pesanan. Retensi mengikuti jendela retensi pesanan pemiliknya, dan mesin purge generik tidak dapat menjangkau baris hidup (`cursorColumn: "deleted_at"` atau `"created_at"` untuk tabel keputusan append-only).
 - Baris upstream ditautkan hanya lewat pengenal, sehingga ekspor Booking dan ekspor commerce tidak dapat digabung ulang tanpa konteks RLS kedua tenant.
-- `awcms_worker` membutuhkan `SELECT, DELETE` pada tabel riwayat (keputusan, versi kebijakan) untuk mesin siklus data dan tidak lebih; tidak ada worker yang membutuhkan kolom penimpaan.
+- `awcms_worker` membutuhkan `SELECT, DELETE` pada tabel riwayat (keputusan, versi kebijakan) untuk mesin siklus data. Penulisan oleh consumer adalah hak kolom dari `sql/1077` (isu #684); tidak ada worker yang membutuhkan kolom penimpaan.
 
 ## 7. Titik terbuka: diselesaikan oleh ADR adapter
 
