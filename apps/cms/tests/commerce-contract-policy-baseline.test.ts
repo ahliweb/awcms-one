@@ -71,10 +71,10 @@ describe("the baseline of this repository's own operations", () => {
       (id) => `${id} ${operations.get(id)?.at}`
     );
 
-    expect(lines.length).toBe(322);
+    expect(lines.length).toBe(321);
     expect(
       new Bun.CryptoHasher("sha256").update(lines.join("\n")).digest("hex")
-    ).toBe("d57f63a405b361bd75e4fe111c2b20f9f1d5192c6ac0749ee7e57065cba7d55c");
+    ).toBe("7ee39972270c031be1400ba83b6b5c3c73532990a26804a1075981f022351cde");
   });
 
   test("names operations of this repository only, sorted and once each", () => {

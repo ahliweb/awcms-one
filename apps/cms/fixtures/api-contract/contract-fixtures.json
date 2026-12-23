@@ -1,13 +1,13 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "9ab3f023d8c3b116aa4a631a7a9a844149a26761fbfda7ecc941fccf34c858e8",
-  "contentSha256": "d567310bb16683f285c008d499f786a8f97a6e93083881cc40355505fcac3821",
+  "contractSha256": "03ed485d92e5ab7fa34aabe5c2e011c80f10427a7cfff9e46a20fb6d34f9f89d",
+  "contentSha256": "95b4044a6b83cc583ba5f1ffbb37102a740c1e11b6aae1253cce9248b58649da",
   "summary": {
     "operations": 1120,
     "fixtures": 2798,
-    "declared": 82,
-    "generated": 2716,
+    "declared": 83,
+    "generated": 2715,
     "skipped": 23
   },
   "sharedResponses": {
@@ -22181,11 +22181,12 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "status": "example"
+              "status": "expired",
+              "providerStatus": "unknown_reference"
             }
           }
         },

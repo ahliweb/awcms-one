@@ -8,7 +8,8 @@
  *     of its own and the payment session says `refunded`;
  *   - the mark reaches the order list, the waiting list and the order, and it
  *     leaves the waiting list when somebody closes it;
- *   - closing needs the permission, a reason and a mark of that order.
+ *   - closing needs the permission, a reason and a mark of that order;
+ *   - "check status" answers the provider's own word, or that none came.
  */
 import { createHash } from "node:crypto";
 
@@ -36,9 +37,11 @@ import { createWebhookEndpoint } from "../../src/modules/commerce/application/we
 import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
 import { GET as readOrder } from "../../src/pages/api/v1/commerce/orders/[id]";
 import { POST as reviewNotice } from "../../src/pages/api/v1/commerce/orders/[id]/money-back-notices/[noticeId]/review";
+import { POST as checkPayment } from "../../src/pages/api/v1/commerce/orders/[id]/payment-gateway/reconcile";
 import { GET as listOrders } from "../../src/pages/api/v1/commerce/orders/index";
 import { POST as webhook } from "../../src/pages/api/v1/commerce/webhooks/[provider]/[endpointToken]";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
 
 const OWNER_PASSWORD = "integration-test-owner-password";
 const SERVER_KEY = "test-server-key";
@@ -218,10 +221,24 @@ const review = (
     body
   });
 
+/** The admin's "check status". */
+const check = (who: Who, orderId: string, key: string) =>
+  invoke<Envelope<Record<string, unknown>>>(checkPayment, {
+    method: "POST",
+    path: `/api/v1/commerce/orders/${orderId}/payment-gateway/reconcile`,
+    params: { id: orderId },
+    headers: { ...headers(who), "idempotency-key": key }
+  });
+
 const suite = integrationEnabled ? describe : describe.skip;
 let handlerReady = false;
 
+/** What the provider answers when it is asked; `null` is an outage. */
+let providerAnswer: Record<string, unknown> | null = null;
+let provider: ReturnType<typeof Bun.serve>;
+
 const GATEWAY_ENV = {
+  ...LOCAL_PROVIDER_ENV,
   COMMERCE_PAYMENT_GATEWAY: "midtrans",
   COMMERCE_MIDTRANS_SERVER_KEY: SERVER_KEY
 };
@@ -232,7 +249,18 @@ suite("money back notices through the routes (Issue #712)", () => {
   let endpointToken: string;
 
   beforeAll(async () => {
-    for (const [name, value] of Object.entries(GATEWAY_ENV)) {
+    provider = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () =>
+        providerAnswer
+          ? Response.json(providerAnswer)
+          : new Response(null, { status: 500 })
+    });
+    for (const [name, value] of Object.entries({
+      ...GATEWAY_ENV,
+      COMMERCE_MIDTRANS_STATUS_BASE_URL: `http://127.0.0.1:${provider.port}`
+    })) {
       envBefore.set(name, process.env[name]);
       process.env[name] = value;
     }
@@ -243,6 +271,7 @@ suite("money back notices through the routes (Issue #712)", () => {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
+    provider.stop(true);
     await teardownHandlerDatabase();
   });
   beforeEach(async () => {
@@ -366,5 +395,40 @@ suite("money back notices through the routes (Issue #712)", () => {
     expect(
       (await detail(owner, order.id)).body.data.moneyBackNotices[0]!.reviewedAt
     ).toBeNull();
+  });
+
+  test("check status answers what the provider said, and says so when it said nothing", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+    providerAnswer = {
+      ...FULL,
+      order_id: order.ref,
+      status_code: "200",
+      gross_amount: GROSS
+    };
+
+    const asked = await check(owner, order.id, "attempt-0123456789abcdef");
+    expect(asked.status).toBe(200);
+    expect(asked.body.data).toEqual({
+      status: "refunded",
+      providerStatus: "refunded"
+    });
+    expect(
+      (await detail(owner, order.id)).body.data.moneyBackNotices
+    ).toHaveLength(1);
+
+    providerAnswer = null;
+    const repeated = await check(owner, order.id, "attempt-0123456789abcdef");
+    expect(repeated.body.data).toEqual(asked.body.data);
+    const unanswered = await check(
+      owner,
+      order.id,
+      "attempt-0123456789abcdef-B"
+    );
+    expect(unanswered.status).toBe(200);
+    expect(unanswered.body.data).toEqual({
+      status: "refunded",
+      providerStatus: null
+    });
   });
 });

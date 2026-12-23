@@ -1200,7 +1200,10 @@ ADR-0067). `application/payment-reconcile.ts` also exposes
 `reconcileOneOrderPaymentSession` — the admin "Cek status" action's own
 SCOPED single-order variant (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, gated `commerce.orders.update`, `Idempotency-Key`
-required), never the full batch. The job connects as `awcms_app`, as the
+required), never the full batch. It answers what the check came to
+(`status`) and, apart from it, the provider's own answer
+(`providerStatus`, `null` when none came), which the order list puts into
+one sentence (Issue #720). The job connects as `awcms_app`, as the
 webhook route does, and not as `awcms_worker` (Issue #683, awcms-one
 ADR-0067).
 

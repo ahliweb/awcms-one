@@ -19019,7 +19019,7 @@ paths:
       operationId: reconcileCommerceOrderPaymentGateway
       tags:
         - Commerce
-      summary: 'Issue #113 (contract #106''s D2). The order detail admin screen''s "Cek status" action — a SCOPED, single-order reconcile (never the full `commerce:payments:reconcile` batch). Gated on `commerce.orders.update`; `Idempotency-Key` required.'
+      summary: 'Issue #113 (contract #106''s D2). The "Check status" button of the admin order list — a SCOPED, single-order reconcile (never the full `commerce:payments:reconcile` batch). Gated on `commerce.orders.update`; `Idempotency-Key` required.'
       description: Calls `provider.fetchStatus` for this order's most recent payment-gateway session, outside any open database transaction, and applies the same `markOrderPaidBySystem`/`expireOrderBySystem` transition path the webhook route and the reconcile job use.
       parameters:
         - name: id
@@ -19036,6 +19036,9 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -19043,9 +19046,39 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - status
+                      - providerStatus
                     properties:
                       status:
                         type: string
+                        enum:
+                          - created
+                          - pending
+                          - paid
+                          - failed
+                          - expired
+                          - refunded
+                          - unknown_reference
+                        description: "What the check came to: the provider's answer, `expired` once the payment page's time is over and no payment is confirmed, or the session's own status when nothing was learned."
+                      providerStatus:
+                        type:
+                          - string
+                          - "null"
+                        enum:
+                          - pending
+                          - paid
+                          - failed
+                          - expired
+                          - refunded
+                          - unknown_reference
+                          - null
+                        description: "The provider's own answer (Issue #720). `unknown_reference`: the provider does not know this payment. `null`: no answer came, or nobody was asked because the circuit breaker is open."
+              example:
+                success: true
+                data:
+                  status: expired
+                  providerStatus: unknown_reference
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

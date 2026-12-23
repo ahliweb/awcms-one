@@ -320,6 +320,31 @@ function reconcile(
   );
 }
 
+/** The admin's "check status" on one order. */
+function checkStatus(
+  orderId: string,
+  gateway: FakePaymentGateway,
+  tenantId = TENANT_A
+) {
+  return reconcileOneOrderPaymentSession(
+    getRuntimeSql(),
+    tenantId,
+    orderId,
+    gateway,
+    PROVIDER_KEY
+  );
+}
+
+/** The time of the payment page is over. */
+async function endSessionTime(sessionId: string): Promise<void> {
+  await inTenant(
+    TENANT_A,
+    (tx) =>
+      tx`UPDATE awcms_commerce_payment_gateway_sessions
+         SET expires_at = now() - interval '1 minute' WHERE id = ${sessionId}`
+  );
+}
+
 async function legs(orderId: string, tenantId = TENANT_A) {
   return (await inTenant(
     tenantId,
@@ -1033,7 +1058,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(failed).toEqual({ outcome: "checked", status: "pending" });
+      expect(failed).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: null
+      });
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
       const ok = await reconcileOneOrderPaymentSession(
         getRuntimeSql(),
@@ -1042,7 +1071,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(ok.status).toBe("paid");
+      expect(ok).toEqual({
+        outcome: "checked",
+        status: "paid",
+        providerStatus: "paid"
+      });
       expect(succeededCredits(await legs(orderId))).toHaveLength(1);
     });
 
@@ -1119,7 +1152,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(checked).toEqual({ outcome: "checked", status: "paid" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "paid",
+        providerStatus: "paid"
+      });
       expect(gateway.calls.fetchStatus).toContain(session.providerRef);
       expect(succeededCredits(await legs(orderId))).toHaveLength(1);
       expect((await orderRow(orderId)).status).toBe("paid");
@@ -1146,7 +1183,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       );
       // The session IS expired, so that is what the operator is told; the
       // order is what the unknown outcome protects.
-      expect(checked).toEqual({ outcome: "checked", status: "expired" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "expired",
+        providerStatus: null
+      });
       expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
       expect((await orderRow(orderId)).status).toBe("pending_payment");
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
@@ -1196,10 +1237,53 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(checked).toEqual({ outcome: "checked", status: "pending" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: null
+      });
       expect((await sessionsOf(orderId))[0]!.status).toBe("pending");
       expect((await orderRow(orderId)).status).toBe("pending_payment");
     });
+
+    test("R8 the admin path keeps the provider's own word apart from what the store does with it", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+
+      expect(await checkStatus(orderId, gateway)).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: "pending"
+      });
+
+      await endSessionTime(session.id);
+      expect(await checkStatus(orderId, gateway)).toEqual({
+        outcome: "checked",
+        status: "expired",
+        providerStatus: "pending"
+      });
+    });
+
+    for (const fault of ["http500", "not_sent"] as const) {
+      test(`R9 a paid order stays paid in the answer when the provider gives none (${fault})`, async () => {
+        const gateway = new FakePaymentGateway();
+        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+        const session = await createdSession(orderCode, gateway);
+        gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+        await checkStatus(orderId, gateway);
+        await endSessionTime(session.id);
+        gateway.script("fetchStatus", fault);
+
+        expect(await checkStatus(orderId, gateway)).toEqual({
+          outcome: "checked",
+          status: "paid",
+          providerStatus: null
+        });
+        expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+    }
   });
 
   // =========================================================================

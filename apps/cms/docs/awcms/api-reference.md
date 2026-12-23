@@ -13418,7 +13418,7 @@ A person looked at the report and says why nothing is left to do. The order, its
 | 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
-### `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` — Issue #113 (contract #106's D2). The order detail admin screen's "Cek status" action — a SCOPED, single-order reconcile (never the full `commerce:payments:reconcile` batch). Gated on `commerce.orders.update`; `Idempotency-Key` required.
+### `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` — Issue #113 (contract #106's D2). The "Check status" button of the admin order list — a SCOPED, single-order reconcile (never the full `commerce:payments:reconcile` batch). Gated on `commerce.orders.update`; `Idempotency-Key` required.
 
 - **operationId**: `reconcileCommerceOrderPaymentGateway`
 - **Security**: bearerAuth + tenantHeader

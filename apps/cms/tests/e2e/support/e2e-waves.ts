@@ -139,6 +139,9 @@ export const CENTRAL_WRITE_WAVE: readonly string[] = [
   // Issue #712 - writes orders with reports of returned money, and closes the
   // reports through the order screen.
   "admin-commerce-money-back.e2e.ts",
+  // Issue #720 - writes orders with an open payment page. The answers of the
+  // payment provider are given by the spec.
+  "admin-commerce-check-status.e2e.ts",
   // Issue #699 - presses a button again after the answer to the first press got
   // lost: counter sales, a quotation and a gift card are written through the app,
   // and two commerce features are switched on (and restored).

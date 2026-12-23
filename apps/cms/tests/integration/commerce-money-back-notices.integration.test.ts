@@ -605,7 +605,8 @@ suite("money that went back at the provider (Issue #712)", () => {
         `;
         expect(await checkStatus(order, FULL)).toEqual({
           outcome: "checked",
-          status: "refunded"
+          status: "refunded",
+          providerStatus: "refunded"
         });
         expect(await notices(order.id)).toEqual([
           {
@@ -630,7 +631,8 @@ suite("money that went back at the provider (Issue #712)", () => {
       expect((await deliver(reported.ref, chargeback)).kind).toBe("applied");
       expect(await checkStatus(asked, chargeback)).toEqual({
         outcome: "checked",
-        status: "refunded"
+        status: "refunded",
+        providerStatus: "refunded"
       });
 
       const mark = { kind: "chargeback", reported_total: GROSS, open: true };

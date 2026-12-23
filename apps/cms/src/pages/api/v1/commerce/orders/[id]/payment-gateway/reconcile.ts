@@ -123,7 +123,10 @@ export const POST = defineTenantRoute<Prepared>({
       );
     }
 
-    const successResponse = ok({ status: result.status ?? "pending" });
+    const successResponse = ok({
+      status: result.status,
+      providerStatus: result.providerStatus
+    });
     const successBody = await successResponse.clone().json();
     await saveIdempotencyRecord(
       tx,

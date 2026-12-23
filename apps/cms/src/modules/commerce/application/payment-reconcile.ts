@@ -66,6 +66,7 @@ import {
 } from "../domain/payment-expiry-decision";
 import {
   PaymentGatewayCallNotSentError,
+  type PaymentGatewayFetchedStatus,
   type PaymentGatewayProvider,
   type PaymentGatewayStatus,
   type PaymentGatewayStatusResult
@@ -238,30 +239,30 @@ async function expireSession(
   raw: unknown,
   alsoExpireOrder: boolean,
   correlationId?: string
-): Promise<{ expiredOrder: boolean }> {
+): Promise<{ expiredSession: boolean; expiredOrder: boolean }> {
   return withTenantOrThrow(
     sql,
     tenantId,
     async (tx) => {
-      await updateGatewaySessionStatus(
+      const { applied: expiredSession } = await updateGatewaySessionStatus(
         tx,
         tenantId,
         session.id,
         "expired",
         raw
       );
-      if (!alsoExpireOrder) return { expiredOrder: false };
+      if (!alsoExpireOrder) return { expiredSession, expiredOrder: false };
 
       const orderRows = (await tx`
         SELECT status FROM awcms_commerce_orders
         WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
       `) as { status: string }[];
       if (orderRows[0]?.status !== "pending_payment") {
-        return { expiredOrder: false };
+        return { expiredSession, expiredOrder: false };
       }
 
       await expireOrderBySystem(tx, tenantId, session.orderId, correlationId);
-      return { expiredOrder: true };
+      return { expiredSession, expiredOrder: true };
     },
     { workClass: "background_sync" }
   );
@@ -437,6 +438,17 @@ export async function reconcilePendingSessionsForTenant(
   return result;
 }
 
+/** What the admin "Cek status" action found out about one order. */
+export type OrderPaymentCheck =
+  | { outcome: "no_session" }
+  | {
+      outcome: "checked";
+      /** Where the check left the payment session, or the provider's word when it gave one that moves nothing. */
+      status: string;
+      /** The provider's own word; `null` when no answer came or nobody was asked (Issue #720). */
+      providerStatus: PaymentGatewayFetchedStatus | null;
+    };
+
 /** The admin "Cek status" action's own scoped, single-order reconcile (Issue #113) — never the full tenant batch. */
 export async function reconcileOneOrderPaymentSession(
   sql: Bun.SQL,
@@ -445,13 +457,13 @@ export async function reconcileOneOrderPaymentSession(
   provider: PaymentGatewayProvider,
   providerKey: string,
   correlationId?: string
-): Promise<{ outcome: "no_session" | "checked"; status?: string }> {
+): Promise<OrderPaymentCheck> {
   const session = await withTenantOrThrow(
     sql,
     tenantId,
     async (tx) => {
       const rows = (await tx`
-        SELECT id, order_id, provider, provider_ref, expires_at
+        SELECT id, order_id, provider, provider_ref, status, expires_at
         FROM awcms_commerce_payment_gateway_sessions
         WHERE tenant_id = ${tenantId} AND order_id = ${orderId}
         ORDER BY created_at DESC
@@ -461,6 +473,7 @@ export async function reconcileOneOrderPaymentSession(
         order_id: string;
         provider: string;
         provider_ref: string;
+        status: string;
         expires_at: Date;
       }[];
       const row = rows[0];
@@ -470,6 +483,7 @@ export async function reconcileOneOrderPaymentSession(
             orderId: row.order_id,
             provider: row.provider,
             providerRef: row.provider_ref,
+            status: row.status,
             expiresAt: row.expires_at
           }
         : null;
@@ -490,10 +504,11 @@ export async function reconcileOneOrderPaymentSession(
       session.providerRef
     );
     const decision = decideExpiry(probe);
+    const providerStatus = probe.kind === "answered" ? probe.status : null;
 
-    // Nobody was asked, so there is nothing to show and nothing to write.
+    // Nobody was asked, so there is nothing to write.
     if (decision.kind === "defer") {
-      return { outcome: "checked", status: "pending" };
+      return { outcome: "checked", status: session.status, providerStatus };
     }
 
     if (decision.kind === "apply") {
@@ -505,10 +520,10 @@ export async function reconcileOneOrderPaymentSession(
         { ...answer, status: decision.status },
         correlationId
       );
-      return { outcome: "checked", status: decision.status };
+      return { outcome: "checked", status: decision.status, providerStatus };
     }
 
-    await expireSession(
+    const { expiredSession } = await expireSession(
       sql,
       tenantId,
       session,
@@ -516,17 +531,21 @@ export async function reconcileOneOrderPaymentSession(
       decision.kind === "expire_session_and_order",
       correlationId
     );
-    // The answer the operator is shown is still `expired` when the probe was
-    // unknown: the session IS expired. What the unknown case does not do is
-    // expire the order, which the screen reads separately.
-    return { outcome: "checked", status: "expired" };
+    // The session is expired also when the probe was unknown. What the unknown
+    // case does not do is expire the order. A session that was paid before stays
+    // paid (Issue #568), so the answer must not call it expired.
+    return {
+      outcome: "checked",
+      status: expiredSession ? "expired" : session.status,
+      providerStatus
+    };
   }
 
   let fetched: PaymentGatewayStatusResult;
   try {
     fetched = await provider.fetchStatus(session.providerRef);
   } catch {
-    return { outcome: "checked", status: "pending" };
+    return { outcome: "checked", status: session.status, providerStatus: null };
   }
 
   const { status } = fetched;
@@ -536,7 +555,7 @@ export async function reconcileOneOrderPaymentSession(
     // real discrepancy worth seeing on the screen, but it is not an order
     // outcome, and the session is still inside its own validity window - step
     // 1 will ask again when it is not.
-    return { outcome: "checked", status };
+    return { outcome: "checked", status, providerStatus: status };
   }
 
   if (status !== "pending") {
@@ -550,5 +569,5 @@ export async function reconcileOneOrderPaymentSession(
     );
   }
 
-  return { outcome: "checked", status };
+  return { outcome: "checked", status, providerStatus: status };
 }
