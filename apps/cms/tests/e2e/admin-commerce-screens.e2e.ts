@@ -206,6 +206,36 @@ test.describe("store admin screens", () => {
     );
   });
 
+  test("the keyboard shortcuts of the till fit a phone", async ({ page }) => {
+    const narrow = { width: 320, height: 780 };
+    await open(page, "/admin/commerce-pos", "light", narrow);
+    await page.locator("#pos-shortcuts-open").click();
+    const dialog = page.locator("#pos-shortcuts-dialog");
+    await expect(dialog).toBeVisible();
+
+    const { sideways, unnamed } = await dialog.evaluate((box) => {
+      const names = [...box.querySelectorAll("th")].map((th) =>
+        th.textContent!.trim()
+      );
+      return {
+        sideways: box.scrollWidth - box.clientWidth,
+        // Without the header row, each cell says which column it is.
+        unnamed: [...box.querySelectorAll("tbody tr")].filter((row) =>
+          [...row.children]
+            .slice(0, 2)
+            .some(
+              (cell, column) =>
+                getComputedStyle(cell, "::before").content !==
+                `"${names[column]}"`
+            )
+        ).length
+      };
+    });
+    expect.soft(sideways).toBeLessThanOrEqual(0);
+    expect.soft(unnamed).toBe(0);
+    expect(await blockingFindings(page)).toEqual([]);
+  });
+
   // The server refuses two things on these forms: a text that is too long,
   // which the form does not let through, and an image the store cannot show.
   for (const { url, form, texts, image, button, refusal } of [
