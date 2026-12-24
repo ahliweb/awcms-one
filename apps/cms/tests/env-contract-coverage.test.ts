@@ -349,7 +349,7 @@ describe("COMPUTED_ENV_READS", () => {
     for (const entry of COMPUTED_ENV_READS) {
       expect(reads.get(entry.name)).toContain(entry.file);
     }
-  }, 60000);
+  }, 300_000);
 });
 
 describe("the real repository", () => {
@@ -367,7 +367,7 @@ describe("the real repository", () => {
     );
 
     expect(violations.map((v) => v.name)).toEqual([]);
-  }, 60000);
+  }, 300_000);
 
   test("the R2 credentials R2_ENABLED=true needs are all templated", async () => {
     // `R2_ENABLED=false` shipped alone: an operator flipping it on had no

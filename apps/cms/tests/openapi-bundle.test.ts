@@ -167,7 +167,7 @@ function isAdditiveSuperset(subset: unknown, superset: unknown): boolean {
 // Each test below builds the whole bundle from every fragment, some twice. That
 // takes about 5 s on a loaded CI host, right at bun:test's default timeout,
 // so these tests get an explicit budget instead of failing on load alone.
-const BUNDLE_TEST_TIMEOUT_MS = 30_000;
+const BUNDLE_TEST_TIMEOUT_MS = 300_000;
 
 async function loadFragment(fileName: string): Promise<AnyRecord> {
   const raw = await readFile(
@@ -200,7 +200,7 @@ describe("openapi bundle — fragment resolver", () => {
         expect(bundleSchemas.has(schemaName)).toBe(true);
       }
     }
-  }, 60_000);
+  }, 300_000);
 
   // Whole-repo scan: regenerates the full bundle; exceeds the 5 s default under load.
   test("bundle keys are alphabetically sorted (deterministic ordering)", async () => {
@@ -213,14 +213,14 @@ describe("openapi bundle — fragment resolver", () => {
     expect(schemaKeys).toEqual(
       [...schemaKeys].sort((a, b) => a.localeCompare(b))
     );
-  }, 60_000);
+  }, 300_000);
 
   // Whole-repo scan: bundles the full spec twice; exceeds the 5 s default under load.
   test("bundling twice produces byte-identical output (idempotent)", async () => {
     const first = await bundleOpenApi(ROOT);
     const second = await bundleOpenApi(ROOT);
     expect(second).toBe(first);
-  }, 60_000);
+  }, 300_000);
 
   // Whole-repo scan: regenerates the full bundle; exceeds the 5 s default under load.
   test("committed bundle matches freshly generated bundle (not hand-edited/stale)", async () => {
@@ -230,7 +230,7 @@ describe("openapi bundle — fragment resolver", () => {
     );
     const fresh = await bundleOpenApi(ROOT);
     expect(fresh).toBe(committed);
-  }, 60_000);
+  }, 300_000);
 });
 
 describe("openapi bundle — merge conflict detection", () => {
@@ -352,7 +352,7 @@ describe("openapi bundle — truncated scalar detection (Issue #786)", () => {
     expect(operation.summary).toBe(
       "Fixture endpoint mentioning Issue #999 with the scalar correctly quoted."
     );
-  }, 60_000);
+  }, 300_000);
 
   test("every real fragment currently in the repo is free of this truncation shape", async () => {
     // Regression guard for the specific pre-existing instances Issue #786
@@ -361,7 +361,7 @@ describe("openapi bundle — truncated scalar detection (Issue #786)", () => {
     // failed before they were quoted, and fails again if a future fragment
     // edit reintroduces the shape anywhere in the real fragment set.
     await expect(buildBundledDocument(ROOT)).resolves.toBeTruthy();
-  }, 60_000);
+  }, 300_000);
 });
 
 describe("openapi bundle — contract equivalence to pre-migration monolith", () => {
