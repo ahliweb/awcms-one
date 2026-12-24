@@ -529,6 +529,15 @@ describe("a scan that did not finish is not a pass (issue #748)", () => {
     assert.deepEqual(report([UNREADABLE[0], UNREADABLE[0]]).unreadable, ["tools/seed-cms.ts"], "a file is named once");
   });
 
+  test("a warning of a kind that is not known counts as unfinished work, and says its kind", () => {
+    const { unfinished, unreadable } = report([
+      { code: 2, level: "warn", type: "Out of memory", rule_id: "r", path: "a.ts" },
+      { code: 2, level: "warn", path: "b.ts" }
+    ]);
+    assert.deepEqual(unfinished, ["Out of memory: r @ a.ts", "unknown error: every rule @ b.ts"]);
+    assert.deepEqual(unreadable, []);
+  });
+
   test("scanProblem accepts a complete scan and names what is wrong with any other", () => {
     assert.equal(scanProblem(report([])), undefined);
 
