@@ -26,6 +26,8 @@ export type AddressInput = {
   notes: string | null;
 };
 
+const MAX_NOTES_LENGTH = 1000;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -150,7 +152,7 @@ export function validateAddressInput(
       fieldName(path, "longitude"),
       errors
     ),
-    notes: optionalText(record.notes, 1000)
+    notes: optionalText(record.notes, MAX_NOTES_LENGTH)
   };
 
   if (errors.length > 0) return { valid: false, errors };
@@ -189,8 +191,14 @@ export function validateAccountAddressInput(
 
   const postalCode = requiredText(record.postalCode, "postalCode", 10, errors);
 
-  // Only the type: the value itself is read, and cut to length, above.
-  validateOptionalText(record.notes, "notes", errors);
+  // The shared part drops a note of another type and cuts a longer one.
+  const notes = validateOptionalText(record.notes, "notes", errors);
+  if (notes && notes.length > MAX_NOTES_LENGTH) {
+    errors.push({
+      field: "notes",
+      message: `notes must be at most ${MAX_NOTES_LENGTH} characters.`
+    });
+  }
 
   if (errors.length > 0) return { valid: false, errors };
 

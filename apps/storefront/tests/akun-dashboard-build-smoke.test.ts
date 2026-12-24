@@ -36,6 +36,18 @@ function assertNoInlineScriptOrStyle(html: string): void {
   expect(html).not.toMatch(/\sstyle="/i);
 }
 
+function attributeOf(html: string, selector: string, name: string): string | null {
+  let value: string | null = null;
+  new HTMLRewriter()
+    .on(selector, {
+      element(element) {
+        value = element.getAttribute(name);
+      }
+    })
+    .transform(html);
+  return value;
+}
+
 describe("build smoke: astro build against the stub CMS (issue #90's own pages)", () => {
   if (!canSpawnBun()) {
     test.skip("SKIPPED — this environment cannot spawn `bun` (Bun.spawnSync failed)", () => {});
@@ -84,6 +96,10 @@ describe("build smoke: astro build against the stub CMS (issue #90's own pages)"
           assertNoInlineScriptOrStyle(html);
           expect(html).toMatch(/<h1[^>]*>[^<]+<\/h1>/);
         }
+
+        // The CMS refuses a longer note, and the form has no place for that message.
+        const addressHtml = readFileSync(join(distClient, "akun/alamat.html"), "utf8");
+        expect(attributeOf(addressHtml, "#alamat-notes", "maxlength")).toBe("1000");
 
         const checkoutHtml = readFileSync(join(distClient, "checkout.html"), "utf8");
         expect(checkoutHtml).toMatch(/data-alamat-tersimpan-wrap[^>]*\bhidden\b/);
