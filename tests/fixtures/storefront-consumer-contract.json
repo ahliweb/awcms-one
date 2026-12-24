@@ -2451,6 +2451,7 @@
       "post": {
         "operationId": "analyticsCollect",
         "security": [],
+        "x-awcms-session-free": "The reader beacon. Rate-limited per IP in the handler; a session would defeat its purpose.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CorrelationId"
@@ -3005,6 +3006,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3014,6 +3019,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3022,8 +3031,10 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -3213,6 +3224,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3222,6 +3237,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3230,8 +3249,10 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -7488,6 +7509,7 @@
       "post": {
         "operationId": "newsletterConfirm",
         "security": [],
+        "x-awcms-session-free": "Carries the confirmation token from that email.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7532,6 +7554,7 @@
       "post": {
         "operationId": "newsletterSubscribe",
         "security": [],
+        "x-awcms-session-free": "A reader subscribes; confirmation is by email.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7582,6 +7605,7 @@
       "post": {
         "operationId": "newsletterUnsubscribe",
         "security": [],
+        "x-awcms-session-free": "Must work from an email link, for someone who may never have had an account.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8759,7 +8783,9 @@
           "key",
           "label",
           "valueType",
-          "value"
+          "value",
+          "labels",
+          "valueLabel"
         ],
         "properties": {
           "key": {
@@ -8792,8 +8818,10 @@
             ]
           },
           "valueLabel": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -9096,8 +9124,10 @@
             ]
           },
           "discountPercent": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "components": {
             "type": "array",
@@ -9129,20 +9159,26 @@
             "format": "uuid"
           },
           "variantId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "sku": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
           },
           "variantName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "quantity": {
             "type": "integer"
@@ -9472,15 +9508,25 @@
       },
       "CommerceCategory": {
         "type": "object",
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "slug",
+          "icon",
+          "productCount"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "name": {
             "type": "string"
@@ -9489,8 +9535,10 @@
             "type": "string"
           },
           "icon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "productCount": {
             "type": "integer"
@@ -10427,15 +10475,65 @@
       },
       "CommerceProduct": {
         "type": "object",
+        "required": [
+          "id",
+          "categoryId",
+          "type",
+          "sku",
+          "name",
+          "slug",
+          "description",
+          "digitalNote",
+          "price",
+          "discountPercent",
+          "stock",
+          "status",
+          "label",
+          "labelColor",
+          "priceLevel2",
+          "priceLevel3",
+          "priceLevel4",
+          "minPurchase",
+          "weightGrams",
+          "manualRating",
+          "manualSoldCount",
+          "withInsurance",
+          "insuranceRequired",
+          "insuranceFee",
+          "promoBannerShow",
+          "promoBannerTitle",
+          "promoBannerSubtitle",
+          "promoBannerBadge",
+          "promoBannerIcon",
+          "promoBannerColor",
+          "sizeChartType",
+          "sizeChartMediaId",
+          "sizeChartDetails",
+          "serviceForm",
+          "subscriptionPeriod",
+          "allowDp",
+          "allowFreeShipping",
+          "variantAttributes",
+          "isFeatured",
+          "isRecommended",
+          "finalPrice",
+          "averageRating",
+          "soldCount",
+          "kind",
+          "bundlePricing",
+          "bundleDiscountPercent"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "categoryId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "type": {
             "type": "string",
@@ -10461,12 +10559,16 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "digitalNote": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "price": {
             "type": "string"
@@ -10487,24 +10589,34 @@
             ]
           },
           "label": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "labelColor": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel2": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel3": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel4": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "minPurchase": {
             "type": "integer"
@@ -10513,8 +10625,10 @@
             "type": "integer"
           },
           "manualRating": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "manualSoldCount": {
             "type": "integer"
@@ -10526,31 +10640,43 @@
             "type": "boolean"
           },
           "insuranceFee": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerShow": {
             "type": "boolean"
           },
           "promoBannerTitle": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerSubtitle": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerBadge": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerIcon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerColor": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sizeChartType": {
             "type": "string",
@@ -10561,33 +10687,53 @@
             ]
           },
           "sizeChartMediaId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "sizeChartImageUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sizeChartDetails": {
-            "type": "object",
-            "nullable": true
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "serviceForm": {
-            "type": "array",
-            "nullable": true,
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/CommerceServiceFormField"
             }
           },
           "subscriptionPeriod": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "day",
               "week",
               "month",
-              "year"
+              "year",
+              null
             ]
           },
           "allowDp": {
@@ -10597,8 +10743,10 @@
             "type": "boolean"
           },
           "variantAttributes": {
-            "type": "array",
-            "nullable": true,
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/CommerceVariantAttributeGroup"
             }
@@ -10613,8 +10761,10 @@
             "type": "string"
           },
           "averageRating": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "soldCount": {
             "type": "integer"
@@ -10634,8 +10784,10 @@
             ]
           },
           "bundleDiscountPercent": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "bundle": {
             "oneOf": [
@@ -10669,6 +10821,13 @@
       },
       "CommerceProductImage": {
         "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "mediaObjectId",
+          "altText",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10683,12 +10842,16 @@
             "format": "uuid"
           },
           "publicUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "altText": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sortOrder": {
             "type": "integer"
@@ -10697,6 +10860,22 @@
       },
       "CommerceProductVariant": {
         "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "name",
+          "value",
+          "colorHex",
+          "imageMediaObjectId",
+          "sku",
+          "price",
+          "priceLevel2",
+          "priceLevel3",
+          "priceLevel4",
+          "stock",
+          "weightGrams",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10713,37 +10892,53 @@
             "type": "string"
           },
           "colorHex": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "imageMediaObjectId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "imageUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sku": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "price": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel2": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel3": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel4": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "stock": {
             "type": "integer"
@@ -10791,11 +10986,13 @@
             "type": "boolean"
           },
           "options": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
-            },
-            "nullable": true
+            }
           }
         }
       },
@@ -11566,8 +11763,10 @@
                   "type": "string"
                 },
                 "description": {
-                  "type": "string",
-                  "nullable": true
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }
@@ -11836,6 +12035,22 @@
             "type": "string",
             "nullable": true,
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
+          },
+          "challengeId": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "challengeAnswer": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "challengeToken": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "turnstileToken": {
+            "type": "string",
+            "maxLength": 4096
           }
         }
       },
@@ -12006,6 +12221,21 @@
             "type": "string"
           },
           "videoId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "thumbnailMediaObjectId": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "sourceLabel": {
             "type": "string"
           }
         }
