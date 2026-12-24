@@ -14794,6 +14794,7 @@ paths:
           application/json:
             schema:
               type: object
+              minProperties: 1
               properties:
                 name:
                   type: string
@@ -21484,6 +21485,7 @@ paths:
           application/json:
             schema:
               type: object
+              minProperties: 1
               properties:
                 altText:
                   type:
@@ -69839,7 +69841,9 @@ components:
             - percent
             - fixed
         percent:
-          type: string
+          oneOf:
+            - type: string
+            - type: number
           description: "Required when kind is `percent`: a decimal greater than 0 and at most 100, at most 2 places (a JSON number is also accepted)."
         fixedAmount:
           type: string
@@ -70026,9 +70030,11 @@ components:
           default: fixed
           description: "`fixed` = the bundle product's own price; `derived` = sum of the components' list prices x quantity, less `bundleDiscountPercent`, rounded half-up to the cent. Bundles only."
         bundleDiscountPercent:
-          type:
-            - string
-            - "null"
+          oneOf:
+            - type:
+                - string
+                - "null"
+            - type: number
           description: A percentage from 0 to 100 with at most two decimals (a number or a decimal string is accepted; returned as a `numeric(5,2)` string). `derived` pricing only.
         bundleComponents:
           type: array

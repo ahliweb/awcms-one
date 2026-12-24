@@ -85,6 +85,24 @@ function normalizeOptionalText(value: unknown): string | null {
 }
 
 /**
+ * A text without a length limit that may be `null`/absent - `description`,
+ * `digitalNote`. A value of another type is refused: read as "no text", it
+ * would empty the stored one.
+ */
+function validateOptionalText(
+  value: unknown,
+  field: string,
+  errors: ValidationError[]
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value !== null && typeof value !== "string") {
+    errors.push({ field, message: `${field} must be a string or null.` });
+    return undefined;
+  }
+  return normalizeOptionalText(value);
+}
+
+/**
  * A `numeric(14,2)` field that may be `null`/absent — `priceLevel2/3/4`,
  * `costPrice`, `insuranceFee`. Returns `undefined` when nothing was supplied
  * (caller decides what "absent" means), `null` when explicitly cleared, or
@@ -655,6 +673,11 @@ export function validateCreateProductInput(
     });
   }
 
+  const description =
+    validateOptionalText(record.description, "description", errors) ?? null;
+  const digitalNote =
+    validateOptionalText(record.digitalNote, "digitalNote", errors) ?? null;
+
   const parity = validateParityFields(record, errors);
 
   // Cross-field size-chart consistency (`domain/size-chart.ts`'s
@@ -684,8 +707,8 @@ export function validateCreateProductInput(
       sku: (record.sku as string).trim(),
       name: (record.name as string).trim(),
       slug: record.slug as string,
-      description: normalizeOptionalText(record.description),
-      digitalNote: normalizeOptionalText(record.digitalNote),
+      description,
+      digitalNote,
       price: record.price as string,
       discountPercent,
       stock,
@@ -889,13 +912,19 @@ export function validateUpdateProductInput(
     }
   }
 
-  if (record.description !== undefined) {
-    value.description = normalizeOptionalText(record.description);
-  }
+  const description = validateOptionalText(
+    record.description,
+    "description",
+    errors
+  );
+  if (description !== undefined) value.description = description;
 
-  if (record.digitalNote !== undefined) {
-    value.digitalNote = normalizeOptionalText(record.digitalNote);
-  }
+  const digitalNote = validateOptionalText(
+    record.digitalNote,
+    "digitalNote",
+    errors
+  );
+  if (digitalNote !== undefined) value.digitalNote = digitalNote;
 
   if (record.label !== undefined) {
     if (

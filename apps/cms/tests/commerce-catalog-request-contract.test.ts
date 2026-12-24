@@ -13,6 +13,16 @@ import {
   validateCreateAttributeDefinition,
   validateUpdateAttributeDefinition
 } from "../src/modules/commerce/domain/attribute-definition";
+import { validateAssignBarcodeInput } from "../src/modules/commerce/domain/barcode";
+import { validateSetDepositPolicyInput } from "../src/modules/commerce/domain/booking-adapter";
+import {
+  validateCreateCategoryInput,
+  validateUpdateCategoryInput
+} from "../src/modules/commerce/domain/category-validation";
+import {
+  validateCreateProductImageInput,
+  validateUpdateProductImageInput
+} from "../src/modules/commerce/domain/product-image-validation";
 import {
   validateCreateProductInput,
   validateUpdateProductInput
@@ -35,7 +45,7 @@ type Operation = {
   validate: (body: unknown) => { valid: boolean };
   /** Bodies that work. Together they name every field the contract offers. */
   accepted: Record<string, unknown>[];
-  /** Bodies that never work: a required field is missing, nothing changes, or a field is fixed. */
+  /** Bodies that never work: a required field is missing, nothing changes, a field is fixed, or a value is no text. */
   refused: Record<string, unknown>[];
 };
 
@@ -122,6 +132,12 @@ const BUNDLE = {
   bundleComponents: [{ sku: "TEH-001", quantity: 2 }]
 };
 
+// The one percentage that may be a JSON number as well as a text.
+const BUNDLE_BY_NUMBER = { ...BUNDLE, bundleDiscountPercent: 5 };
+
+// Texts that may be empty. A value of another type is no way to empty them.
+const NO_TEXTS = [{ description: 5 }, { digitalNote: 5 }];
+
 const without = (
   body: Record<string, unknown>,
   field: string
@@ -145,9 +161,12 @@ const OPERATIONS: Operation[] = [
     method: "patch",
     route: `${BASE}/attributes/{id}`,
     validate: (body) => validateUpdateAttributeDefinition(body, "text"),
-    accepted: Object.entries(ATTRIBUTE_CHANGES).map(([name, value]) => ({
-      [name]: value
-    })),
+    accepted: [
+      {},
+      ...Object.entries(ATTRIBUTE_CHANGES).map(([name, value]) => ({
+        [name]: value
+      }))
+    ],
     refused: [{ key: "roast" }, { label: "Sangrai", valueType: "text" }]
   },
   {
@@ -179,9 +198,13 @@ const OPERATIONS: Operation[] = [
       PRODUCT,
       { ...PRODUCT, ...PRODUCT_OPTIONS },
       { ...PRODUCT, ...BUNDLE },
+      { ...PRODUCT, ...BUNDLE_BY_NUMBER },
       ...SIZE_TABLES.map((table) => ({ ...PRODUCT, ...table }))
     ],
-    refused: Object.keys(PRODUCT).map((field) => without(PRODUCT, field))
+    refused: [
+      ...Object.keys(PRODUCT).map((field) => without(PRODUCT, field)),
+      ...NO_TEXTS.map((text) => ({ ...PRODUCT, ...text }))
+    ]
   },
   {
     method: "patch",
@@ -190,9 +213,66 @@ const OPERATIONS: Operation[] = [
     accepted: [
       { ...PRODUCT, ...PRODUCT_OPTIONS, status: "active" },
       BUNDLE,
+      BUNDLE_BY_NUMBER,
       ...SIZE_TABLES
     ],
+    refused: [{}, ...NO_TEXTS]
+  },
+  {
+    method: "post",
+    route: `${BASE}/categories`,
+    validate: validateCreateCategoryInput,
+    accepted: [
+      { name: "Kopi", slug: "kopi" },
+      { name: "Kopi", slug: "kopi", parentId: ID, icon: "coffee" }
+    ],
+    refused: [{ name: "Kopi" }, { slug: "kopi" }]
+  },
+  {
+    method: "patch",
+    route: `${BASE}/categories/{id}`,
+    validate: validateUpdateCategoryInput,
+    accepted: [{ name: "Kopi" }, { slug: "kopi" }, { icon: null }],
     refused: [{}]
+  },
+  {
+    method: "post",
+    route: `${BASE}/products/{id}/images`,
+    validate: validateCreateProductImageInput,
+    accepted: [
+      { mediaObjectId: ID },
+      { mediaObjectId: ID, altText: "Kemasan depan", sortOrder: 2 }
+    ],
+    refused: [{ altText: "Kemasan depan" }]
+  },
+  {
+    method: "patch",
+    route: `${BASE}/products/{id}/images/{imageId}`,
+    validate: validateUpdateProductImageInput,
+    accepted: [{ altText: null }, { sortOrder: 2 }],
+    refused: [{}]
+  },
+  {
+    method: "put",
+    route: `${BASE}/products/{id}/deposit-policy`,
+    validate: validateSetDepositPolicyInput,
+    accepted: [
+      { kind: "full" },
+      { kind: "percent", percent: "30" },
+      { kind: "percent", percent: 30 },
+      { kind: "fixed", fixedAmount: "50000.00" }
+    ],
+    refused: [{ percent: "30" }, { kind: "fixed", amount: "50000.00" }]
+  },
+  {
+    method: "put",
+    route: `${BASE}/barcodes`,
+    validate: validateAssignBarcodeInput,
+    accepted: [
+      { productId: ID, barcode: "KOPI-001" },
+      { productId: ID, variantId: ID, barcode: null }
+    ],
+    refused: [{ productId: ID }, { barcode: "KOPI-001" }]
   }
 ];
 

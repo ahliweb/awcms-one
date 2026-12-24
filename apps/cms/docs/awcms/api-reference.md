@@ -29893,7 +29893,7 @@ _No properties declared._
 | Field         | Type                             | Required | Nullable | Description                                                                                                                   |
 | ------------- | -------------------------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `kind`        | enum(`full`, `percent`, `fixed`) | yes      | no       |                                                                                                                               |
-| `percent`     | string                           | no       | no       | Required when kind is `percent`: a decimal greater than 0 and at most 100, at most 2 places (a JSON number is also accepted). |
+| `percent`     | string \\\| number               | no       | no       | Required when kind is `percent`: a decimal greater than 0 and at most 100, at most 2 places (a JSON number is also accepted). |
 | `fixedAmount` | string                           | no       | no       | Required when kind is `fixed`: a numeric(14,2) string greater than zero, PER UNIT of quantity (never a JSON number).          |
 
 **Example**
@@ -30043,7 +30043,7 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Nullable: no
   - Description: `fixed` = the bundle product's own price; `derived` = sum of the components' list prices x quantity, less `bundleDiscountPercent`, rounded half-up to the cent. Bundles only.
 - **`bundleDiscountPercent`**
-  - Type: unknown
+  - Type: unknown \\\| number
   - Required: no
   - Nullable: no
   - Description: A percentage from 0 to 100 with at most two decimals (a number or a decimal string is accepted; returned as a `numeric(5,2)` string). `derived` pricing only.
