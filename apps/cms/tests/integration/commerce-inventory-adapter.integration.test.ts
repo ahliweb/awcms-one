@@ -149,11 +149,17 @@ const BASE_PRODUCT: CreateProductInput = {
   isRecommended: false
 };
 
+/**
+ * Some tests here start more calls at once than the pool serves at a time (8). A
+ * call waits as long as it takes: how fast this server is, is not the subject.
+ */
 function inTenant<T>(
   tenantId: string,
   fn: (tx: Bun.TransactionSQL) => Promise<T>
 ): Promise<T> {
-  return withTenantOrThrow(getRuntimeSql(), tenantId, fn);
+  return withTenantOrThrow(getRuntimeSql(), tenantId, fn, {
+    queueTimeoutMs: 60_000
+  });
 }
 
 async function seedTenant(id: string, code: string): Promise<void> {

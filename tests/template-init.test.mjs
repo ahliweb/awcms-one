@@ -40,9 +40,12 @@ import { main } from "../tools/template-init/run.mjs";
 import { rewriteSiteTs } from "../tools/template-init/rewriters.mjs";
 import { removeTempTree } from "./support/temp-tree.mjs";
 
-// Also for `afterEach`, which removes a copy of the whole repository. One copy with its first commit
-// needed more than a minute on the busy CI server (24 December 2026).
-setDefaultTimeout(300_000);
+// Also for `afterEach`, which removes a copy of the whole repository. Measured on the busy CI server
+// (24 December 2026): one copy with its first commit took more than a minute, a run that stops at the
+// third gate three minutes, and the run with every gate more than ten.
+const COPY_TIMEOUT_MS = 600_000;
+const FULL_GATES_TIMEOUT_MS = 1_800_000;
+setDefaultTimeout(COPY_TIMEOUT_MS);
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 
@@ -574,7 +577,7 @@ describe("template:init — full run in a temp copy", () => {
           // HAS_DEPRECATION_SHIM).
           expect(existsSync(join(dir, "tests/seed-profil.test.mjs"))).toBe(true);
         },
-        600_000
+        runGates ? FULL_GATES_TIMEOUT_MS : COPY_TIMEOUT_MS
       );
     }
   }
@@ -640,7 +643,7 @@ describe("template:init — gates", () => {
       }
       expect(exitCode).toBe(1);
       expect(errors.join("\n")).toContain("audit:data-pribadi failed");
-    }, 180_000);
+    });
   }
 });
 
@@ -719,8 +722,7 @@ describe("template:init — idempotency", () => {
         // the idempotency guarantee this rewrite must not break.
         const lockAfterThird = readFileSync(join(dir, "bun.lock"), "utf8");
         expect(lockAfterThird).toContain('"": {\n      "name": "toko-contoh",\n');
-      },
-      180_000
+      }
     );
   }
 });
