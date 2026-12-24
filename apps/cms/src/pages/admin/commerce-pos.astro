@@ -51,13 +51,14 @@
  * arithmetic in `bigint` cents exactly like `domain/pos-order-validation.ts`
  * (ADR-0003), and the server's own `change` is what the receipt prints.
  *
- * The receipt is printable — `@media print` below hides everything but
- * `#pos-receipt` (a plain 58 mm-ish receipt shape: no images, tabular
- * figures, `page-break-inside: avoid`).
+ * The receipt is printable: `commerce-print.css` leaves nothing but
+ * `#pos-receipt` on the paper, in a plain shape of at most 58 mm (no images,
+ * tabular figures).
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
 import "../../styles/admin-screens.css";
+import "../../styles/commerce-print.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
@@ -989,7 +990,7 @@ const tenderLabel = (method: string): string =>
             {t("Start another sale")}
           </button>
         </div>
-        <div class="pos-receipt" id="pos-receipt">
+        <div class="pos-receipt" id="pos-receipt" data-print-alone>
           <p class="pos-receipt-store" id="pos-receipt-store">
             {storeName}
           </p>
@@ -1447,12 +1448,16 @@ const tenderLabel = (method: string): string =>
     align-items: center;
     justify-content: space-between;
   }
+  /* The script adds the rows of the receipt. A scoped rule reaches only what
+     stands in the template, so the rules for those rows are `:global`. */
   .pos-receipt {
     max-width: 22rem;
     margin: var(--sp-3) auto 0;
     padding: var(--sp-3);
     border: 1px dashed var(--color-border-strong);
     font-variant-numeric: tabular-nums;
+    /* A long word breaks. It would push the amounts off the paper. */
+    overflow-wrap: anywhere;
   }
   .pos-receipt-store {
     margin: 0 0 var(--sp-2);
@@ -1466,32 +1471,36 @@ const tenderLabel = (method: string): string =>
     margin: 0;
     font-size: var(--fs-sm);
   }
+  .pos-receipt-meta > :first-child {
+    flex: none;
+  }
   .pos-receipt-lines {
     width: 100%;
     margin: var(--sp-2) 0;
     border-collapse: collapse;
     font-size: var(--fs-sm);
   }
-  .pos-receipt-lines th,
-  .pos-receipt-lines td {
+  .pos-receipt-lines :global(:is(th, td)) {
     padding: 2px 0;
     text-align: left;
     border-bottom: 1px dotted var(--color-border-soft);
   }
-  .pos-receipt-lines th:not(:first-child),
-  .pos-receipt-lines td:not(:first-child) {
+  .pos-receipt-lines :global(:is(th, td):not(:first-child)) {
+    padding-left: var(--sp-2);
     text-align: right;
+    white-space: nowrap;
   }
   .pos-receipt-totals {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px var(--sp-3);
     margin: 0;
     font-size: var(--fs-sm);
   }
-  .pos-receipt-totals dd {
+  .pos-receipt-totals :global(dd) {
     margin: 0;
     text-align: right;
+    white-space: nowrap;
   }
   .pos-receipt-footer {
     margin: var(--sp-2) 0 0;
@@ -1499,27 +1508,29 @@ const tenderLabel = (method: string): string =>
     font-size: var(--fs-sm);
   }
 
+  /* `commerce-print.css` prints the receipt alone. It gives way to margins and
+     to a printer that does not reach the edge of the paper, and the name of a
+     product has a line of its own. */
   @media print {
-    :global(body) :global(*) {
-      visibility: hidden;
-    }
-    #pos-receipt,
-    #pos-receipt * {
-      visibility: visible;
-    }
-    #pos-receipt {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 58mm;
-      max-width: none;
+    .pos-receipt {
+      max-width: 58mm;
       margin: 0;
       padding: 2mm;
       border: 0;
-      page-break-inside: avoid;
       break-inside: avoid;
       font-family: ui-monospace, "Courier New", monospace;
       font-size: 10pt;
+    }
+    .pos-receipt-lines :global(tr) {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .pos-receipt-lines :global(:is(th, td):first-child) {
+      flex: 0 0 100%;
+      border: 0;
+    }
+    .pos-receipt-lines :global(:is(th, td):last-child) {
+      flex: 1;
     }
   }
 </style>

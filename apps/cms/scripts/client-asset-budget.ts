@@ -2578,8 +2578,14 @@ export const READER_BUDGET_BYTES = 39_000;
  * upstream's figures. `commerce` declares no allowance of its own: a module may
  * declare 12,000 B at most, and the store screens weigh far more. Rounded up to
  * the next 100 B plus a 100 B margin for the local/CI build difference.
+ *
+ * **Issues #758 and #759 then raise it to 610,800 B**, MEASURED 610,603 B
+ * (+345 B): the style sheet that prints a receipt or a sheet of labels alone, a
+ * line of its own for each product name on a printed receipt, and the label
+ * size, which a script sets now. Rounded up to the next 100 B plus a 100 B
+ * margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 610_400;
+export const APP_BUDGET_BYTES = 610_800;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.

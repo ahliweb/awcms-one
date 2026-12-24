@@ -15,22 +15,23 @@
  *    each, the inline result announced through an `aria-live` region.
  * 3. Select rows, choose a layout (columns, copies, label size, which of
  *    name / price / SKU to print) and PREVIEW the sheet - a second plain GET
- *    that renders the labels server-side, so the sheet is produced with no
- *    script at all and "Print" is just `window.print()` over `@media print`
- *    CSS that hides everything but the sheet.
+ *    that renders the labels server-side. The script only sets the size that
+ *    was asked for, and "Print" is just `window.print()`: `commerce-print.css`
+ *    leaves nothing but the sheet on the paper.
  *
  * ## Why the labels are safe to render
  *
  * The bars are an SVG made only of numbers (`domain/barcode.ts`'s
  * `renderBarcodeSvg`); every piece of tenant text (name, SKU, code, price) is an
  * ordinary Astro expression, escaped by the framework - never `set:html`. The
- * layout numbers reach the `style` attribute only after being clamped to
+ * layout numbers reach the style of the sheet only after being clamped to
  * integers by `parseLabelSheetOptions`. A code is rendered ONLY if it
  * re-validates as a barcode, so a hand-edited database row cannot smuggle
  * anything onto a label.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import "../../styles/admin-screens.css";
+import "../../styles/commerce-print.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
@@ -165,7 +166,6 @@ if (previewing && data) {
     }
   }
 }
-const sheetStyle = `--label-cols:${options.columns};--label-w:${options.widthMm}mm;--label-h:${options.heightMm}mm;`;
 
 function pageHref(next: number): string {
   const link = new URLSearchParams();
@@ -474,7 +474,14 @@ function pageHref(next: number): string {
           </button>
         </>
       )}
-      <div class="label-sheet" id="label-sheet" style={sheetStyle}>
+      <div
+        class="label-sheet"
+        id="label-sheet"
+        data-print-alone
+        data-cols={options.columns}
+        data-w={`${options.widthMm}mm`}
+        data-h={`${options.heightMm}mm`}
+      >
         {labelsToPrint.map((label) => (
           <div class="label-cell">
             {options.showName && <div class="label-name">{label.name}</div>}
@@ -553,6 +560,13 @@ function pageHref(next: number): string {
     }
   });
 
+  // The content security policy allows no `style` attribute, so the size that
+  // the form asked for is set here.
+  const sheet = document.getElementById("label-sheet");
+  for (const name of ["cols", "w", "h"]) {
+    sheet?.style.setProperty(`--label-${name}`, sheet.dataset[name] ?? "");
+  }
+
   document.getElementById("labels-print")?.addEventListener("click", () => {
     window.print();
   });
@@ -628,18 +642,9 @@ function pageHref(next: number): string {
     align-items: center;
     font-style: italic;
   }
+  /* `commerce-print.css` prints the sheet alone. */
   @media print {
-    :global(body) :global(*) {
-      visibility: hidden;
-    }
-    #label-sheet,
-    #label-sheet * {
-      visibility: visible;
-    }
-    #label-sheet {
-      position: absolute;
-      top: 0;
-      left: 0;
+    .label-sheet {
       margin: 0;
       overflow: visible;
     }
