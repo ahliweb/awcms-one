@@ -157,6 +157,14 @@ export async function lockInventoryModeExclusive(
   await lockMode(tx, tenantId, true);
 }
 
+/** Takes the shared mode lock, for a change that locks a product before it knows whether the stock changes. */
+export async function lockInventoryModeShared(
+  tx: Bun.SQL,
+  tenantId: string
+): Promise<void> {
+  await lockMode(tx, tenantId, false);
+}
+
 type ConfigRow = {
   inventory_mode: string;
   inventory_location_id: string | null;

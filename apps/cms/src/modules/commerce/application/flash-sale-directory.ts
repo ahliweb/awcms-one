@@ -29,6 +29,7 @@ import type {
   UpdateFlashSaleProductInput
 } from "../domain/flash-sale-validation";
 import { listLiveProductImagesByProductIds } from "./product-image-directory";
+import { lockRecordForChange } from "./record-lock";
 
 const PRODUCER_MODULE = "commerce";
 /** Bounded per tenant per tick — a tenant's own flash-sale calendar is small (see `module.ts`'s `dataLifecycle` partition rationale), so this is generous headroom, not a real limit. */
@@ -207,6 +208,12 @@ export async function updateFlashSale(
   input: UpdateFlashSaleInput,
   correlationId?: string
 ): Promise<FlashSaleRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_flash_sales",
+    tenantId,
+    flashSaleId
+  );
   const existing = await fetchFlashSaleById(tx, tenantId, flashSaleId);
   if (!existing) return null;
 
@@ -469,6 +476,12 @@ export async function updateFlashSaleProduct(
   input: UpdateFlashSaleProductInput,
   correlationId?: string
 ): Promise<FlashSaleProductRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_flash_sale_products",
+    tenantId,
+    flashSaleProductId
+  );
   const existingRows = (await tx`
     SELECT id, flash_sale_id, product_id, variant_id, sale_price, quota, sold, sort_order
     FROM awcms_commerce_flash_sale_products

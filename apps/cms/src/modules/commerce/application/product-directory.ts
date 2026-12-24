@@ -1,6 +1,9 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { assertAllowDpWritable } from "./booking-deposit-policies";
-import { assertStockWritable } from "./commerce-inventory";
+import {
+  assertStockWritable,
+  lockInventoryModeShared
+} from "./commerce-inventory";
 import {
   applyBundleDefinition,
   attachBundles,
@@ -57,6 +60,7 @@ import {
   type ProductVariantRow
 } from "./product-variant-directory";
 import { assertStoreImageReference } from "./store-image-reference";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "product";
@@ -820,6 +824,9 @@ export async function updateProduct(
   input: UpdateProductInput,
   correlationId?: string
 ): Promise<ProductRecord | null> {
+  // An inventory job locks the stock mode first and the products after it.
+  if (input.stock !== undefined) await lockInventoryModeShared(tx, tenantId);
+  await lockRecordForChange(tx, "awcms_commerce_products", tenantId, productId);
   // The ADMIN fetch (includes `costPrice`) so the `COALESCE`-by-hand pattern
   // below can preserve it on a patch that never mentions it — `costPrice` is
   // absent from the public `ProductRecord`, but the UPDATE still has to
