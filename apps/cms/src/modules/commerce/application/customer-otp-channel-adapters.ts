@@ -40,7 +40,7 @@ export { CUSTOMER_OTP_TEMPLATE_KEY, CUSTOMER_OTP_TEMPLATE_VARIABLES };
  * The default template, byte-for-byte what `sql/919` seeded for the tenants
  * that existed when it ran. A tenant created LATER has no row, and
  * `enqueueDirectAddressEmail` answers `enqueued: false` for a missing
- * template — which the OTP request would swallow into its neutral 202 and
+ * template — which the OTP request would swallow into its neutral 200 and
  * the shopper would simply never receive a code. So the adapter seeds this
  * row itself on first miss (`ON CONFLICT DO NOTHING`, inside the same
  * transaction, nil-uuid actor exactly like the migration) and retries once.

@@ -131,7 +131,7 @@
  * Issue #88 adds `/account/*` to that same state machine, per the #86
  * contract:
  *
- *   - `POST …/account/otp/request` — always `202 {sent:true,
+ *   - `POST …/account/otp/request` — always `200 {sent:true,
  *     expiresInSeconds:600}` (anti-enumeration); remembers `purpose` and, for
  *     `purpose:"register"`, the `{name, phone}` given at request time,
  *     keyed by the normalized e-mail — applied at verify, never re-asked.
@@ -1092,7 +1092,7 @@ function handleAccountRequest(request, path, body, headers) {
         expiresAt: new Date(Date.now() + OTP_TTL_SECONDS * 1000).toISOString(),
         consumed: false
       });
-      return envelope({ sent: true, expiresInSeconds: OTP_TTL_SECONDS }, { status: 202, headers });
+      return envelope({ sent: true, expiresInSeconds: OTP_TTL_SECONDS }, { headers });
     }
 
     const emailNormalized = normalizeEmail(body?.email);
@@ -1105,9 +1105,9 @@ function handleAccountRequest(request, path, body, headers) {
       consumed: false
     });
 
-    // Always 202, regardless of whether the e-mail is known — #86's own
+    // Always 200, regardless of whether the e-mail is known — #86's own
     // anti-enumeration rule, kept true even in this stub.
-    return envelope({ sent: true, expiresInSeconds: OTP_TTL_SECONDS }, { status: 202, headers });
+    return envelope({ sent: true, expiresInSeconds: OTP_TTL_SECONDS }, { headers });
   }
 
   if (path === "/otp/verify" && request.method === "POST") {

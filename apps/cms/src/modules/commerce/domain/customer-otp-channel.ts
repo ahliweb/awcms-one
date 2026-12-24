@@ -36,7 +36,7 @@ export type CustomerOtpChannelRequest = {
 };
 
 export type CustomerOtpChannelResult = {
-  /** `false` when the tenant has no active template for the derived category, or the address is suppressed (the `email` adapter only) — the caller still answers `202` either way (ADR-0016's anti-enumeration rule); this is for the audit trail, not the HTTP response. */
+  /** `false` when the tenant has no active template for the derived category, or the address is suppressed (the `email` adapter only) — the caller still answers `200` either way (ADR-0016's anti-enumeration rule); this is for the audit trail, not the HTTP response. */
   sent: boolean;
 };
 

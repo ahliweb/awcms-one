@@ -1,6 +1,9 @@
 /**
- * Optional free text in a request body, shared by the validators that must tell
- * "no text" from a value of the wrong type.
+ * Trims a caller-supplied optional text field and normalises an
+ * empty/whitespace-only string to `null` — an empty string and "not set" are
+ * the same intent, and storing `""` would just mean a second way to be
+ * absent. `undefined` (field omitted) is left alone by the CALLER, not this
+ * helper: create defaults it, update leaves it out of the patch.
  */
 export function normalizeOptionalText(value: unknown): string | null {
   if (typeof value !== "string") return null;

@@ -73,13 +73,6 @@ function isNonEmptyTrimmedString(value: unknown): value is string {
 }
 
 /**
- * Trims a caller-supplied optional text field and normalises an
- * empty/whitespace-only string to `null` — an empty string and "not set" are
- * the same intent, and storing `""` would just mean a second way to be
- * absent. `undefined` (field omitted) is left alone by the CALLER, not this
- * helper: create defaults it, update leaves it out of the patch.
- */
-/**
  * A `numeric(14,2)` field that may be `null`/absent — `priceLevel2/3/4`,
  * `costPrice`, `insuranceFee`. Returns `undefined` when nothing was supplied
  * (caller decides what "absent" means), `null` when explicitly cleared, or

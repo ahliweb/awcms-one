@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](arsitektur.md)
 
-<!-- i18n-source-hash: sha256:6ac3904f16302db1ee83a0e7a20bdf84aecfd7be75aa9df39b8af16c20c66b96 -->
+<!-- i18n-source-hash: sha256:a823adc4e4260cff7f7b60dbf4c397d611b1814ee681cd2ee81dc5631e9fb5a4 -->
 
 # Arsitektur
 
@@ -64,7 +64,7 @@ sequenceDiagram
   participant Outbox as outbox e-mail
   Browser->>CMS: POST account/otp/request {email, purpose}
   CMS->>Outbox: antre derived.commerce_customer_otp (transaksi yang sama)
-  CMS-->>Browser: 202 {sent:true, expiresInSeconds:600}
+  CMS-->>Browser: 200 {sent:true, expiresInSeconds:600}
   Outbox--)Browser: e-mail berisi kode 6 digit (atau baris log saat EMAIL_ENABLED=false)
   Browser->>CMS: POST account/otp/verify {email, code, purpose}
   CMS-->>Browser: 200 {token, expiresAt, account}
