@@ -399,6 +399,12 @@ const EMAIL_PATTERN = /[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
 // check on a placeholder), never used to PARSE a real number.
 const PHONE_PATTERN = /(?:\+?62|0)[\s-]?8[\s-]?(?:[0-9][\s-]?){7,11}/g;
 
+// A digest: at least 40 hexadecimal characters (a commit id, a SHA-256 value)
+// that stand alone and hold a letter. Its digits are no phone number, although
+// about one SHA-256 value in a hundred holds a run the pattern above accepts -
+// the fingerprint line of `apps/cms/ops/awcms-jobs.env-global` once did.
+const DIGEST_PATTERN = /(?<![0-9a-z])(?=[0-9]*[a-f])[0-9a-f]{40,}(?![0-9a-z])/gi;
+
 /**
  * @param {string} jsonText
  * @returns {{ emails: string[]; phones: string[] }} every match NOT covered
@@ -413,7 +419,8 @@ export function scanForPii(jsonText) {
   }
 
   const phones = [];
-  for (const match of jsonText.matchAll(PHONE_PATTERN)) {
+  // "#" is no separator of PHONE_PATTERN, so the digits on both sides of a digest never join.
+  for (const match of jsonText.replace(DIGEST_PATTERN, "#").matchAll(PHONE_PATTERN)) {
     const digits = match[0].replace(/\D/g, "");
     // Placeholder shapes this issue's contract names: 62800000000 (with a
     // 62 or 0 prefix) — every digit after the leading 8 is a zero.

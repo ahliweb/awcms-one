@@ -40,8 +40,9 @@ import { main } from "../tools/template-init/run.mjs";
 import { rewriteSiteTs } from "../tools/template-init/rewriters.mjs";
 import { removeTempTree } from "./support/temp-tree.mjs";
 
-// Also for `afterEach`, which removes a copy of the whole repository.
-setDefaultTimeout(60_000);
+// Also for `afterEach`, which removes a copy of the whole repository. One copy with its first commit
+// needed more than a minute on the busy CI server (24 December 2026).
+setDefaultTimeout(300_000);
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 

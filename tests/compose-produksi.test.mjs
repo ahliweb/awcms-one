@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,10 @@ import { fileURLToPath } from "node:url";
  * `awcms_setup`/`postgres`), postgres publishes no host port, and the
  * storefront build never takes `AWCMS_API_TOKEN` as a build ARG.
  */
+
+// The routing cases start bash several times each; two of them took 4.7 s and
+// more than 5 s on the busy CI server (24 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const COMPOSE_PATH = join(REPO_ROOT, "compose.production.yaml");
@@ -324,9 +328,9 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   const SCRIPT = join(REPO_ROOT, "ops", "run-job-compose.sh");
   const UPSTREAM = join(REPO_ROOT, "apps", "cms", "ops", "run-job.sh");
 
-  // These tests spawn bash once per crontab target (40+); a loaded CI host
-  // takes longer than bun:test's 5 s default to get through the loop.
-  const ROUTE_LOOP_TIMEOUT_MS = 120_000;
+  // Two tests spawn bash once per crontab target (40+); on the busy CI server
+  // one loop took 40 s (24 December 2026).
+  const ROUTE_LOOP_TIMEOUT_MS = 600_000;
 
   function route(job, upstream = UPSTREAM) {
     const r = spawnSync("bash", [SCRIPT, job], {
