@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](skema-basis-data.md)
 
-<!-- i18n-source-hash: sha256:8d61844f5128e0d55f374d0ca0427130529c8ef6f7a957786839bc35c23ccdb9 -->
+<!-- i18n-source-hash: sha256:d55f5df7082b8763040cf70ccc5a542b618384b79bf33b62ff11551e48205c62 -->
 
 # Skema basis data
 
@@ -468,6 +468,8 @@ Atribut kustom bertipe ([ADR-0027](adr/0027-catalog-custom-attributes-are-typed-
 Satu baris per impor CSV katalog yang **diterapkan** (dry-run tidak menulis apa pun; apply semua-atau-tidak-sama-sekali yang gagal tidak meninggalkan baris): `file_sha256` (`CHECK ~ '^[0-9a-f]{64}$'`), `idempotency_key_hash` (SHA-256 dari `Idempotency-Key`, bukan kuncinya), `row_count`/`created_count`/`updated_count`/`unchanged_count` (`CHECK` bahwa ketiganya berjumlah `row_count`), `actor_tenant_user_id`, `created_at`. **Indeks:** unik `(tenant_id, idempotency_key_hash)` — penjaga struktural kedua terhadap penerapan satu kunci dua kali — `(tenant_id)`, `(tenant_id, created_at)` (kursor purge).
 
 Migrasi `961` menyemai `commerce.attributes.{read,manage}` dan `commerce.products.{export,import}`; `962` memberi `awcms_worker` `SELECT, DELETE` pada definisi dan nilai untuk mesin purge, dan `964` hal yang sama pada tabel batch.
+
+`sql/1083` (isu #727) menambah fungsi `awcms_commerce_analyze_catalog()` untuk `awcms_app`: ia menyegarkan statistik PostgreSQL tentang produk dan nilai atributnya selama impor besar, dan mengembalikan nama tabel yang dilewati karena sedang dianalisis atau di-vacuum transaksi lain. Peran pemiliknya, `awcms_commerce_catalog_analyzer`, hanya memegang `MAINTAIN` pada kedua tabel itu (ADR-0027, catatan implementasi).
 
 ## Adaptor pajak: tiga kolom, tanpa tabel baru (`sql/948`, isu #293, [ADR-0039](adr/0039-commerce-tax-is-computed-by-the-tax-module-behind-a-per-tenant-mode.md))
 

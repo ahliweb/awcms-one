@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:3c0f569364a16fe189872499eaed350c3a19c9a036fcb5cbbf024751ca007712 -->
+<!-- i18n-source-hash: sha256:321fb67bea2510173dfddeca78c46e784dd29bb73ca5b9de850290cfc29d393d -->
 
 # `commerce`
 
@@ -1722,6 +1722,7 @@ Atribut kustom **bertipe** yang didefinisikan tenant pada produk dan varian, dif
 - **Setiap pembacaan, filter, dan pemeriksaan keunikan mengulang `deleted_at IS NULL`** pada tabel nilai; menghapus nilai adalah soft delete.
 - **Impor tidak pernah memecah validasi.** Ia memanggil `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` dan `createProduct`/`updateProduct`; jalur tulis privat yang lebih cepat akan melewati audit, event, mesin status, dan keunikan. Dry-run dan apply berbagi `planCatalogImport`.
 - **Impor tidak menerima referensi media dan tidak melakukan I/O selain database.** Kolom tak dikenal menolak file.
+- **Impor menulis per tahap** (`writePlannedRows`): tambah produk baru, `awcms_commerce_analyze_catalog()` (`sql/1083`, mulai 100 baris), selesaikan produk baru, kunci produk lama menurut id naik, baca ulang nilai tersimpannya, lalu ubah. Jangan gabungkan tahap itu lagi menjadi satu putaran per baris: tanpa statistik baru setiap pencarian berikutnya bisa membaca seluruh katalog (isu #727), dan tanpa langkah kunci dua impor bisa saling mengunci. Bandingkan dengan nilai tersimpan hanya sesudah kunci: nilai yang dibaca sebelumnya bisa sudah usang, dan audit serta event lalu menyebut perubahan yang tidak dibuat siapa pun.
 
 ### Izin
 

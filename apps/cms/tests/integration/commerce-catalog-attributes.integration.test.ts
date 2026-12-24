@@ -10,7 +10,8 @@
  * operator, SQL-injection payloads in keys/values/operators (the schema must
  * survive and no row may leak), free-text search across searchable attributes,
  * RLS + composite-FK tenant isolation, CSV export escaping, import dry-run/apply
- * parity, all-or-nothing, idempotent re-apply, and a large (row-ceiling) import.
+ * parity, all-or-nothing and idempotent re-apply. How much an import reads, up
+ * to the row ceiling, is `commerce-catalog-import-bulk.integration.test.ts`.
  */
 import {
   afterAll,
@@ -1164,6 +1165,42 @@ suite("commerce typed attributes + catalog import/export (Issue #291)", () => {
         error: 0
       });
     });
+
+    test.each([
+      ["without any other column", ["sku", "ONE", "TWO"]],
+      ["with every other cell blank", ["sku,name,price", "ONE,,", "TWO,,"]]
+    ])(
+      "a file can set attributes only, %s",
+      async (_what, [header, one, two]) => {
+        await seedExportable();
+        for (const sku of ["ONE", "TWO"]) {
+          const product = await makeProduct(TENANT_A, {
+            sku,
+            slug: sku.toLowerCase(),
+            name: `Product ${sku}`
+          });
+          await setAttributes(TENANT_A, product.id, { weight: "2" });
+        }
+
+        const csv = [
+          `${header},attr:weight,attr:color`,
+          `${one},2,red`,
+          `${two},2,`
+        ].join("\n");
+        const outcome = await inTenant(TENANT_A, (tx) =>
+          applyCatalogImport(tx, TENANT_A, ACTOR, csv, "key-attributes")
+        );
+        expect(outcome.kind).toBe("applied");
+        expect(
+          "report" in outcome &&
+            outcome.report.rows.map((row) => [row.sku, row.action, row.errors])
+        ).toEqual([
+          ["ONE", "update", []],
+          ["TWO", "unchanged", []]
+        ]);
+        expect(await valueCount(TENANT_A)).toBe(3);
+      }
+    );
 
     test("all-or-nothing: one bad row blocks the whole file, with per-row diagnostics and no writes", async () => {
       await seedExportable();
