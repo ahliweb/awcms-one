@@ -10,6 +10,7 @@ import {
   fetchFlashSaleById,
   updateFlashSale
 } from "../../../../../modules/commerce/application/flash-sale-directory";
+import { ChangeRefusedError } from "../../../../../modules/commerce/domain/record-change";
 import {
   validateUpdateFlashSaleInput,
   type UpdateFlashSaleInput
@@ -88,9 +89,18 @@ export const PATCH = defineTenantRoute({
         return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
       return ok(flashSale);
     } catch (error) {
-      // tx-swallow-ok: DuplicateFlashSaleSlugError is raised by application
-      // code before a write, or after the directory rolled its failed
-      // statement back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: ChangeRefusedError and DuplicateFlashSaleSlugError are
+      // raised by application code before a write, or after the directory rolled
+      // its failed statement back to a savepoint, so the transaction is healthy.
+      if (error instanceof ChangeRefusedError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Flash sale update input is invalid.",
+          {},
+          error.problems
+        );
+      }
       if (error instanceof DuplicateFlashSaleSlugError) {
         return fail(409, "FLASH_SALE_SLUG_ALREADY_EXISTS", error.message);
       }

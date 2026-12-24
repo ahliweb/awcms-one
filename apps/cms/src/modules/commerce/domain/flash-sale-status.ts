@@ -47,6 +47,20 @@ export function isFlashSaleEditableStatus(
 }
 
 /**
+ * What the status field of a sale offers. The clock decides whether a published
+ * sale runs, so a person can take a running or ended sale only back to `draft`.
+ * Its own status stands first: without it the field would show a status that
+ * the sale does not have, and saving the row would write that one.
+ */
+export function flashSaleStatusChoices(
+  current: FlashSaleStatus
+): readonly FlashSaleStatus[] {
+  return isFlashSaleEditableStatus(current)
+    ? FLASH_SALE_EDITABLE_STATUSES
+    : [current, "draft"];
+}
+
+/**
  * The status a flash sale ACTUALLY has right now, independent of what the
  * `status` column last recorded. `draft` short-circuits — an unpublished
  * sale is never "active" no matter what the clock says; otherwise the

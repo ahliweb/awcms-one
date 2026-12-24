@@ -138,6 +138,31 @@ export function reconcileVoucherFields(
   };
 }
 
+/**
+ * The type, value and cap that a changed voucher will have. They depend on each
+ * other, so a change of one is checked together with the stored others. A
+ * change that touches none of them keeps them as they are, so that a voucher
+ * that already breaks the rule can still be switched off.
+ */
+export function voucherFieldsAfterChange(
+  stored: VoucherFields,
+  input: Partial<VoucherFields>
+): ReturnType<typeof reconcileVoucherFields> {
+  const fields: VoucherFields = {
+    type: input.type ?? stored.type,
+    value: input.value ?? stored.value,
+    maxDiscount:
+      input.maxDiscount === undefined ? stored.maxDiscount : input.maxDiscount
+  };
+  const touched =
+    input.type !== undefined ||
+    input.value !== undefined ||
+    input.maxDiscount !== undefined;
+  return touched
+    ? reconcileVoucherFields(fields)
+    : { valid: true, value: fields };
+}
+
 export type CreateVoucherInput = {
   code: string;
   name: string;
