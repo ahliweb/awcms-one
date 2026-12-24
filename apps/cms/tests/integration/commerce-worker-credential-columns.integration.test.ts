@@ -218,7 +218,7 @@ suite("awcms_worker and the commerce credential columns (sql/1073)", () => {
       "UPDATE awcms_tax_snapshots SET reason = 'changed'",
       // `created_at` decides when the retention purge may delete a row.
       "INSERT INTO awcms_tax_snapshots (tenant_id, created_at) VALUES (gen_random_uuid(), now())",
-      "INSERT INTO awcms_email_templates (tenant_id, html_body_template) VALUES (gen_random_uuid(), '<p>x</p>')",
+      "INSERT INTO awcms_email_templates (tenant_id, html_body_template) VALUES (gen_random_uuid(), '{}')",
       "INSERT INTO awcms_email_templates (tenant_id, is_active) VALUES (gen_random_uuid(), true)"
     ];
     const answers: string[] = [];
