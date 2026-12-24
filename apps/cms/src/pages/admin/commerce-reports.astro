@@ -17,8 +17,8 @@
  *     does, never a bespoke download route: the artifact is written by the
  *     same generator, checksummed, and served by the same download endpoint
  *     that re-checks RBAC/ABAC and refuses an expired file;
- *   - the most recent export runs of the three projections with their
- *     download links (`reporting.exports.read`).
+ *   - the ten most recent export runs of the reports on this screen, with
+ *     their download links (`reporting.exports.read`).
  *
  * The date range is a plain GET form (works without JavaScript, ships no
  * bundle for the filter itself) validated by the same
@@ -1034,7 +1034,9 @@ function isExpired(run: ExportRunRow): boolean {
               id="sales-export-runs-table"
             >
               <caption>
-                {t("Export runs of the three sales projections.")}
+                {t(
+                  "The ten most recent exports of the reports on this screen."
+                )}
               </caption>
               <thead>
                 <tr>
