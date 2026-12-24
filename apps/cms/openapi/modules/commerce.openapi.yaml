@@ -830,7 +830,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CommerceAttributeDefinitionInput"
+              $ref: "#/components/schemas/CommerceAttributeDefinitionUpdateInput"
       responses:
         "200":
           description: The updated definition.
@@ -2127,7 +2127,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CommerceProductVariantInput"
+              $ref: "#/components/schemas/CommerceProductVariantCreateInput"
       responses:
         "201":
           description: Product variant created.
@@ -19897,6 +19897,18 @@ components:
           minimum: 0
         sortOrder:
           type: integer
+    CommerceProductVariantCreateInput:
+      allOf:
+        - $ref: "#/components/schemas/CommerceProductVariantInput"
+        - type: object
+          required:
+            - name
+            - value
+          properties:
+            name:
+              type: string
+            value:
+              type: string
     CommerceServiceFormField:
       type: object
       required:
@@ -20005,8 +20017,13 @@ components:
           format: uuid
           description: Required when sizeChartType is "image"; must be null otherwise. A new value must reference a live, verified, public media object of this tenant.
         sizeChartDetails:
-          type: [object, "null"]
-          description: Required when sizeChartType is "table"; must be null otherwise. Arbitrary JSON (object/array), capped at 20000 serialized characters.
+          description: Required when sizeChartType is "table"; must be null otherwise. A JSON object or an array of rows, capped at 20000 serialized characters.
+          anyOf:
+            - type: object
+              additionalProperties: true
+            - type: array
+              items: {}
+            - type: "null"
         serviceForm:
           type: [array, "null"]
           items:
@@ -20622,6 +20639,35 @@ components:
         sortOrder:
           type: integer
           default: 0
+    CommerceAttributeDefinitionUpdateInput:
+      type: object
+      description: Only the fields that change. `key` and `valueType` are fixed when the attribute is created; a body that names one of them is refused with 400.
+      properties:
+        label:
+          type: string
+          maxLength: 100
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        constraints:
+          $ref: "#/components/schemas/CommerceAttributeConstraints"
+        appliesTo:
+          type: string
+          enum:
+            - product
+            - variant
+            - both
+        isSearchable:
+          type: boolean
+        isFilterable:
+          type: boolean
+        visibleAdmin:
+          type: boolean
+        visiblePublic:
+          type: boolean
+        sortOrder:
+          type: integer
     CommerceAttributeAssignments:
       type: object
       required:

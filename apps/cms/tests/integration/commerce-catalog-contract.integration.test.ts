@@ -2,7 +2,7 @@
  * Provider-side response conformance of the store's catalog operations (issue
  * #724): the REAL handlers of `/api/v1/commerce/{categories, products,
  * attributes, barcodes}` answer, and each answer (status and body) is checked
- * against the generated OpenAPI bundle.
+ * against the generated OpenAPI bundle. So is each JSON body that they accept.
  *
  * The data is seeded through the handlers themselves, except media objects,
  * whose upload needs outside storage: those are inserted as `verified` rows, the
@@ -29,6 +29,7 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
+import { requestProblem } from "../support/commerce-request-conformance";
 import { assertResponseConforms } from "../support/contract-conformance";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
 import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
@@ -165,7 +166,7 @@ async function raw(
   };
 }
 
-/** Calls one operation and records whether its answer matches the contract. */
+/** Calls one operation and records where its body or its answer leaves the contract. */
 async function call(
   id: OperationId,
   handler: APIRoute | undefined,
@@ -214,6 +215,10 @@ async function call(
     );
   }
   answered.add(id);
+  if (options.body !== undefined) {
+    const problem = requestProblem(method, route, options.body);
+    if (problem) mismatches.push(problem);
+  }
   try {
     assertResponseConforms(method, route, { status, body });
   } catch (error) {

@@ -1,8 +1,8 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "01b3419f3c781673a5f6d777d3b66113d7b5e1fc7fbeb1bcd8511dea1c73a2ae",
-  "contentSha256": "586cad6a691c429c55470dcb2dc7a92ec59f9a00f262830bc293a06b547ee4a6",
+  "contractSha256": "0b547f0eabce4e577cb07b5ea825eafb607b97cc2e27f1065a0c454cd0f876e3",
+  "contentSha256": "48d70d4bd881f739d6f1628fe0e0b86a2e797f8104e7f674144ca928a9bed341",
   "summary": {
     "operations": 1120,
     "fixtures": 2798,
@@ -14847,10 +14847,8 @@
         "contentType": "application/json",
         "source": "generated",
         "value": {
-          "key": "example",
           "label": "example",
           "labels": {},
-          "valueType": "text",
           "constraints": {
             "minLength": 1,
             "maxLength": 1,

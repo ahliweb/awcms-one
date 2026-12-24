@@ -10693,7 +10693,7 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 - **operationId**: `updateCommerceAttributeDefinition`
 - **Security**: bearerAuth + tenantHeader
 
-**Request body** (required): [`CommerceAttributeDefinitionInput`](#schema-commerceattributedefinitioninput)
+**Request body** (required): [`CommerceAttributeDefinitionUpdateInput`](#schema-commerceattributedefinitionupdateinput)
 
 **Responses**
 
@@ -14378,7 +14378,7 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 | ---- | ---- | -------- | ------------- | ----------- |
 | `id` | path | yes      | string (uuid) |             |
 
-**Request body** (required): [`CommerceProductVariantInput`](#schema-commerceproductvariantinput)
+**Request body** (required): [`CommerceProductVariantCreateInput`](#schema-commerceproductvariantcreateinput)
 
 **Responses**
 
@@ -29006,6 +29006,50 @@ Closed per-type schema — any other key is a 400. text: minLength, maxLength (<
 }
 ```
 
+### Schema: CommerceAttributeDefinitionUpdateInput
+
+Only the fields that change. `key` and `valueType` are fixed when the attribute is created; a body that names one of them is refused with 400.
+
+| Field           | Type                                                                   | Required | Nullable | Description |
+| --------------- | ---------------------------------------------------------------------- | -------- | -------- | ----------- |
+| `label`         | string                                                                 | no       | no       |             |
+| `labels`        | object                                                                 | no       | no       |             |
+| `constraints`   | [`CommerceAttributeConstraints`](#schema-commerceattributeconstraints) | no       | no       |             |
+| `appliesTo`     | enum(`product`, `variant`, `both`)                                     | no       | no       |             |
+| `isSearchable`  | boolean                                                                | no       | no       |             |
+| `isFilterable`  | boolean                                                                | no       | no       |             |
+| `visibleAdmin`  | boolean                                                                | no       | no       |             |
+| `visiblePublic` | boolean                                                                | no       | no       |             |
+| `sortOrder`     | integer                                                                | no       | no       |             |
+
+**Example**
+
+```json
+{
+  "label": "string",
+  "labels": "(operation-specific payload)",
+  "constraints": {
+    "minLength": 0,
+    "maxLength": 0,
+    "min": "string",
+    "max": "string",
+    "scale": 1,
+    "options": [
+      {
+        "value": "string",
+        "label": "string"
+      }
+    ]
+  },
+  "appliesTo": "product",
+  "isSearchable": false,
+  "isFilterable": false,
+  "visibleAdmin": false,
+  "visiblePublic": false,
+  "sortOrder": 0
+}
+```
+
 ### Schema: CommerceAttributeValueType
 
 Enum values: `text`, `integer`, `decimal`, `boolean`, `date`, `enum`.
@@ -29950,7 +29994,7 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Type: unknown
   - Required: no
   - Nullable: no
-  - Description: Required when sizeChartType is "table"; must be null otherwise. Arbitrary JSON (object/array), capped at 20000 serialized characters.
+  - Description: Required when sizeChartType is "table"; must be null otherwise. A JSON object or an array of rows, capped at 20000 serialized characters.
 - **`serviceForm`**
   - Type: unknown
   - Required: no
@@ -30143,6 +30187,29 @@ _No properties declared._
   "status": "draft",
   "label": "string",
   "labelColor": "string"
+}
+```
+
+### Schema: CommerceProductVariantCreateInput
+
+_No properties declared._
+
+**Example**
+
+```json
+{
+  "name": "string",
+  "value": "string",
+  "colorHex": "string",
+  "imageMediaObjectId": "00000000-0000-0000-0000-000000000000",
+  "sku": "string",
+  "price": "string",
+  "priceLevel2": "string",
+  "priceLevel3": "string",
+  "priceLevel4": "string",
+  "stock": 0,
+  "weightGrams": 0,
+  "sortOrder": 0
 }
 ```
 
