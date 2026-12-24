@@ -35,6 +35,7 @@
  */
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -584,18 +585,36 @@ suite(
   () => {
     /** For a call that waits for an answer; a loaded CI host must not cut it off. */
     const ANSWER_TIMEOUT_MS = 10_000;
-    /** Only for the case that wants the call to run out of time. */
-    const SHORT_TIMEOUT_MS = 100;
+    /**
+     * Only for the case that wants the call to run out of time. The request has
+     * to arrive before the client gives up, also on a busy server.
+     */
+    const SHORT_TIMEOUT_MS = 3_000;
 
     type Behaviour =
       | { kind: "business"; statusCode: string }
       | { kind: "http"; status: number }
-      | { kind: "slow"; delayMs: number };
+      | { kind: "slow" };
 
     let server: ReturnType<typeof Bun.serve>;
     let behaviour: Behaviour = { kind: "business", statusCode: "200" };
     /** What the stub "refunded", by refund_key; a repeated key answers 406 (Midtrans docs). */
     let refunded = new Map<string, number>();
+
+    /** Holds the late answer back until the test releases it. */
+    function hold() {
+      let release!: () => void;
+      let markAnswered!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+      });
+      return { released, release, answered, markAnswered };
+    }
+
+    let held = hold();
 
     function adapter(timeoutMs = ANSWER_TIMEOUT_MS) {
       return createMidtransProvider({
@@ -629,7 +648,8 @@ suite(
           }
           if (mode.kind === "slow") {
             refunded.set(key, body.amount ?? 0);
-            await new Promise((r) => setTimeout(r, mode.delayMs));
+            await held.released;
+            held.markAnswered();
             return Response.json({ status_code: "200", refund_key: key });
           }
           if (mode.statusCode === "200" || mode.statusCode === "201") {
@@ -658,6 +678,10 @@ suite(
       await seedTenant(TENANT_A, "ru-a", STAFF_A);
       await seedCatalog(TENANT_A, "1");
     }, 60000);
+
+    afterEach(() => {
+      held.release();
+    });
 
     test("H4 200 settles once; 201 stays processing and books nothing", async () => {
       const a = await gatewayRefundLeg();
@@ -712,7 +736,8 @@ suite(
     });
 
     test("H7 a timeout that does not abort the remote call: the provider refunds AFTER the caller gave up, the retry meets 406, and the leg waits for an operator instead of refunding again", async () => {
-      behaviour = { kind: "slow", delayMs: 400 };
+      behaviour = { kind: "slow" };
+      held = hold();
       const leg = await gatewayRefundLeg();
 
       expect(
@@ -722,7 +747,8 @@ suite(
         failureCode: "PROVIDER_ERROR"
       });
       expect(refunded.size).toBe(1); // timeout != no provider side effect
-      await new Promise((r) => setTimeout(r, 450));
+      held.release();
+      await held.answered;
 
       expect(await exec(leg.ret.id, leg.refund.id, adapter())).toMatchObject({
         kind: "failed",

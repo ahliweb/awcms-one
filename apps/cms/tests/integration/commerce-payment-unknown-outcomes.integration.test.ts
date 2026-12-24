@@ -1309,12 +1309,15 @@ suite(
   () => {
     /** For a call that waits for an answer; a loaded CI host must not cut it off. */
     const ANSWER_TIMEOUT_MS = 10_000;
-    /** Only for the case that wants the call to run out of time. */
-    const SHORT_TIMEOUT_MS = 100;
+    /**
+     * Only for the case that wants the call to run out of time. The request has
+     * to arrive before the client gives up, also on a busy server.
+     */
+    const SHORT_TIMEOUT_MS = 3_000;
 
     type Behaviour =
       | { kind: "ok" }
-      | { kind: "slow_accept"; delayMs: number }
+      | { kind: "slow_accept" }
       | { kind: "status"; status: number }
       | { kind: "malformed" };
 
@@ -1324,6 +1327,21 @@ suite(
     /** How the status API answers: it has never seen the reference, it is down, or the money arrived. */
     let statusApi: "unknown" | "down" | "settled" = "unknown";
     let asked: string[] = [];
+
+    /** Holds the late answer back until the test releases it. */
+    function hold() {
+      let release!: () => void;
+      let markAnswered!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+      });
+      return { released, release, answered, markAnswered };
+    }
+
+    let held = hold();
 
     function adapter(timeoutMs = ANSWER_TIMEOUT_MS) {
       return createMidtransProvider({
@@ -1378,7 +1396,8 @@ suite(
           if (mode.kind === "slow_accept") {
             // The provider ACCEPTS (records the session) and answers late.
             accepted.push(orderId);
-            await new Promise((r) => setTimeout(r, mode.delayMs));
+            await held.released;
+            held.markAnswered();
             return Response.json({
               token: "tok",
               redirect_url: "https://pay.example.test/x"
@@ -1417,10 +1436,12 @@ suite(
 
     afterEach(() => {
       behaviour = { kind: "ok" };
+      held.release();
     });
 
     test("H1 a timeout does not abort the remote call: the provider accepted AFTER the caller gave up, and the caller stored nothing", async () => {
-      behaviour = { kind: "slow_accept", delayMs: 400 };
+      behaviour = { kind: "slow_accept" };
+      held = hold();
       const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
 
       const outcome = await create(orderCode, adapter(SHORT_TIMEOUT_MS));
@@ -1429,7 +1450,8 @@ suite(
       expect(accepted).toEqual([`${orderCode}-1`]);
       expect(await sessionsOf(orderId)).toEqual([]);
       expect(await legs(orderId)).toEqual([]);
-      await new Promise((r) => setTimeout(r, 450));
+      held.release();
+      await held.answered;
       expect(accepted).toEqual([`${orderCode}-1`]);
     });
 
