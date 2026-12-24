@@ -110,9 +110,11 @@ describe("migrations of two lineages in one directory (ADR-0066)", () => {
     expect(
       LINEAGE.addedByLastSync.filter((name) => !upstream.has(name))
     ).toEqual([]);
-    // A record that lost most of its rows would make the checks above vacuous.
+    // A record that lost most of its rows would make the checks above vacuous,
+    // and one without a new file gives `migration-order` no second order.
     expect(LINEAGE.upstreamFiles.length).toBeGreaterThan(400);
     expect(LINEAGE.localFiles.length).toBeGreaterThan(140);
+    expect(LINEAGE.addedByLastSync.length).toBeGreaterThan(0);
   });
 });
 
@@ -137,6 +139,20 @@ describe("buildLineage", () => {
       addedByLastSync: ["1000_awcms_b.sql"],
       localFiles: ["901_awcms_commerce_x.sql"]
     });
+  });
+
+  test("a sync without a migration keeps the record and changes its commit", () => {
+    const last = buildLineage(input);
+
+    expect(
+      buildLineage({
+        ...input,
+        upstreamCommit: "b".repeat(40),
+        previousUpstream: input.upstream,
+        onDisk: [...input.onDisk, "1001_awcms_commerce_later.sql"],
+        last
+      })
+    ).toEqual({ ...last, upstreamCommit: "b".repeat(40) });
   });
 
   test("refuses an upstream tree without migrations", () => {

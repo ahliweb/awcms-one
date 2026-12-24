@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:dc9f744b304412cfb942c8d4f1787e8062e0491b6f607841b1f8f6ce2225aa07 -->
+<!-- i18n-source-hash: sha256:654adbe4b95623b3b41dc890df617589c66fee47efbaeec3673159c4ee2c152d -->
 
 # Log sinkronisasi subtree
 
@@ -37,6 +37,7 @@ Sinkronisasi subtree `056f5ecd` membawa `bba905ea` ke `056f5ecd`: dua puluh comm
 - **Jadwal.** Setiap penyimpanan iklan atau bagian beranda dulu menggeser jadwalnya sejauh selisih zona waktu pembacanya (ahliweb/awcms#2278). Jadwal yang sudah telanjur bergeser tidak dikembalikan.
 - **Job terjadwal.** Job yang mengambil kunci ditolak PgBouncer di alamat mana pun, bukan hanya di port 6432 atau host bernama `pgbouncer*`.
 - **Overrides.** Tiga batas keamanan upstream menahan versi yang lebih baru, dan kini menyebut versi yang tidak aman saja. `package.json` root punya kesalahan yang sama pada dua paket (issue #757).
+- **Catatan migrasi.** Sinkronisasi ini tidak membawa migrasi, jadi catatannya mempertahankan 135 berkas dari sinkronisasi v11.0.0 dan hanya mendapat commit yang baru. Daftar kosong akan membuat uji urutan (ADR-0066 D3) tidak punya apa pun untuk dibandingkan.
 - **Anggaran aset.** `APP_BUDGET_BYTES` kini 611.900 B, DIUKUR 611.792 B pada build hasil merge (611.207 B sebelumnya). Konstanta upstream sendiri naik dari 440.647 ke 440.990 B. Kenaikan di antara `c8beaf22` dan sinkronisasi ini ada di docblock konstanta itu.
 
 ### Sinkronisasi `bba905ea` (24 Desember 2026)

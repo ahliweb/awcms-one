@@ -12,6 +12,10 @@
  * It reads the two upstream trees from git and the directory on disk, and writes
  * `tests/support/migration-lineage.json`. The unit test `migration-lineage` and the
  * integration test `migration-order` read that file.
+ *
+ * A sync without a migration changes no order. The record then keeps what it says
+ * and only gets the new commit, so that `migration-order` still has two orders to
+ * compare.
  */
 import { readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -27,7 +31,10 @@ export type MigrationLineage = {
   upstreamCommit: string;
   /** Every migration of upstream at that commit. */
   upstreamFiles: string[];
-  /** Those that an already-migrated database had not applied before that sync. */
+  /**
+   * Those that an already-migrated database had not applied before the last sync
+   * that brought a migration.
+   */
   addedByLastSync: string[];
   /** Every local migration that existed before that sync. */
   localFiles: string[];
@@ -40,6 +47,8 @@ export function buildLineage(input: {
   onDisk: readonly string[];
   /** Upstream names of files that were local before: an existing database has applied them. */
   adopted: readonly string[];
+  /** The record of the sync before this one. */
+  last?: MigrationLineage;
 }): MigrationLineage {
   if (input.previousUpstream.length === 0 || input.upstream.length === 0) {
     throw new Error("upstream has no migration at one of the two commits");
@@ -55,12 +64,16 @@ export function buildLineage(input: {
     );
   }
 
+  const added = input.upstream.filter((name) => !known.has(name));
+
+  if (added.length === 0 && input.last) {
+    return { ...input.last, upstreamCommit: input.upstreamCommit };
+  }
+
   return {
     upstreamCommit: input.upstreamCommit,
     upstreamFiles: [...input.upstream].sort(compareMigrationNames),
-    addedByLastSync: input.upstream
-      .filter((name) => !known.has(name))
-      .sort(compareMigrationNames),
+    addedByLastSync: added.sort(compareMigrationNames),
     localFiles: input.onDisk
       .filter((name) => !upstream.has(name))
       .sort(compareMigrationNames)
@@ -107,11 +120,12 @@ if (import.meta.main) {
     onDisk: (await readdir(path.join(ROOT, "sql"))).filter((name) =>
       name.endsWith(".sql")
     ),
-    adopted: ADOPTED_MIGRATIONS.map(({ to }) => to)
+    adopted: ADOPTED_MIGRATIONS.map(({ to }) => to),
+    last: await Bun.file(RECORD_PATH).json()
   });
 
   await writeFile(RECORD_PATH, `${JSON.stringify(lineage, null, 2)}\n`);
   console.log(
-    `migration-lineage-record: ${lineage.upstreamFiles.length} upstream (${lineage.addedByLastSync.length} new in this sync), ${lineage.localFiles.length} local`
+    `migration-lineage-record: ${lineage.upstreamFiles.length} upstream (${lineage.addedByLastSync.length} new in the last sync that brought any), ${lineage.localFiles.length} local`
   );
 }
