@@ -3,9 +3,12 @@
  * valid, deterministic PNGs of the requested size, brand-derived, with the
  * transparency rules iOS and the manifest `maskable` purpose need.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { inflateSync } from "node:zlib";
 import { encodePng, iconInitial, renderIconPixels, renderIconPng } from "../src/lib/pwa-ikon";
+
+// Drawing the largest icon took 1.2 s on the busy CI server (24 December 2026), and Bun ends a test after five.
+setDefaultTimeout(60_000);
 
 const SPEC = { background: "#10b981", foreground: "#000000", initial: "B" } as const;
 

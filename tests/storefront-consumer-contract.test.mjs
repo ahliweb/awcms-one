@@ -12,7 +12,7 @@
  * red is an assumption (the mutations are made in memory or in a temp tree).
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { describe, test } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,6 +48,9 @@ import {
   scanBrowserCallSources,
   scanBuildReadSources
 } from "../tools/lib/storefront-consumer-contract.mjs";
+
+// The whole gate took 3.7 s on the busy CI server (24 December 2026), and Bun ends a test after five.
+setDefaultTimeout(60_000);
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const bundle = Bun.YAML.parse(readFileSync(join(ROOT, BUNDLE_PATH), "utf8"));
