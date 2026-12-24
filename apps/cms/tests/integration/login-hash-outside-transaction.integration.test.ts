@@ -59,6 +59,12 @@ const LOGIN_IDENTIFIER = "owner@example.com";
 const EMAIL = LOGIN_IDENTIFIER.trim().toLowerCase();
 
 let ready = false;
+// How long the stubbed verify of the parallel logins takes. Their two short
+// transactions cost the same whatever this is, so a slow verify is what
+// separates holding a slot through it from not holding one. With 150 ms a busy
+// server hid the difference: 2,776 slot-ms measured where 1,200 were allowed.
+const PARALLEL_VERIFY_MS = 1_500;
+
 const suite = integrationEnabled ? describe : describe.skip;
 
 async function bootstrapTenant(): Promise<string> {
@@ -334,7 +340,7 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
     (Bun.password as { verify: typeof Bun.password.verify }).verify = async (
       ...args
     ) => {
-      await Bun.sleep(150);
+      await Bun.sleep(PARALLEL_VERIFY_MS);
       return originalVerify(...args);
     };
 
@@ -372,14 +378,14 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
         originalVerify;
     }
 
-    // Before #1962 each of the 16 held a slot for its whole 150 ms verify:
-    // at least 16 x 150 = 2400 slot-ms, with the class saturated for about
-    // 300 ms. Now a login holds a slot only for its two short transactions.
+    // Before #1962 each of the 16 held a slot for its whole verify: at least
+    // 16 x 1,500 = 24,000 slot-ms, with the class saturated for two verifies or
+    // more. Now a login holds a slot only for its two short transactions.
     console.info(
       `interactive class during 16 parallel logins: peak=${peak} slotMs=${Math.round(slotMs)} saturatedMs=${Math.round(saturatedMs)}`
     );
-    expect(slotMs).toBeLessThan(16 * 150 * 0.5);
-    expect(saturatedMs).toBeLessThan(150);
+    expect(slotMs).toBeLessThan(16 * PARALLEL_VERIFY_MS * 0.5);
+    expect(saturatedMs).toBeLessThan(PARALLEL_VERIFY_MS);
   });
 
   test("a credential replaced between the read and the write refuses the old password and counts it", async () => {
