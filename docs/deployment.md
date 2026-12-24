@@ -582,7 +582,7 @@ This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it 
    - `AUTH_SESSION_TTL_MIN` above `10080` (seven days);
    - `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS` or `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS` above `90`, unless `VISITOR_ANALYTICS_SESSION_ANONYMIZE_AFTER_DAYS` is raised too;
    - an `APP_URL` that is not `https:` while `CHANNEL_ACCOUNTS_ENABLED=true`;
-   - a scheduled job that reaches PostgreSQL through PgBouncer. `WORKER_DATABASE_URL` must be a direct connection, and with `DATABASE_PGBOUNCER=true` so must `APP_DIRECT_DATABASE_URL`, the login of `DATABASE_URL` without the pooler.
+   - a scheduled job that reaches PostgreSQL through PgBouncer. `WORKER_DATABASE_URL` must be a direct connection, and with `DATABASE_PGBOUNCER=true` so must `APP_DIRECT_DATABASE_URL`, the login of `DATABASE_URL` without the pooler. A PgBouncer is recognized by port `6432` or a host called `pgbouncer*`. At any other address the job itself refuses to run, if it is one that takes a lock.
 4. **Take the social media secrets out of the env file.** The CMS refuses to start when it finds a name that begins with `SOCIAL_META_APP_SECRET`, or `SOCIAL_TOKEN_DATABASE_URL`. They belong in the host files described under "Scheduled jobs" below.
 5. **Look for private files that are marked as attached.** As a superuser, because row-level security can hide rows:
 
@@ -692,8 +692,12 @@ Expense receipts and protected downloads move to a bucket of their own. Until no
    - `GET channel-accounts/connections` and `GET channel-accounts/accounts/{id}/assignments` answer in pages (`items`, `nextCursor`);
    - the `POST` endpoints of `hr-commission/accruals` no longer return the amount, the employee or the references: read them with `GET hr-commission/accruals/{id}`;
    - `media/objects/{id}/download-url` is a `POST`;
-   - `GET logs/audit` and `GET domain-events/events` refuse a search text (`q`) without a start date (`from`).
-6. **Look into the CMS container without a shell.** `docker exec <container> sh` and `printenv` no longer exist. Upstream's guide shows how to start a second container beside it.
+   - `GET logs/audit` and `GET domain-events/events` refuse a search text (`q`) without a start date (`from`);
+   - a request that fails on the server answers `500`, or `503` while the database refuses new work, where it used to answer `404`;
+   - a date or time that does not exist, such as `2027-02-30`, answers `400`;
+   - `access/policies`, `seo/redirects/import`, `identity/business-scope/assignments`, `identity/business-scope/exceptions` and `data-lifecycle/legal-holds` answer `400` to a field of the wrong type or one they do not know. A client that reads an access policy with `GET` and sends it back with `PUT` must leave out `id`, `isDslManaged`, `createdAt` and `updatedAt`.
+6. **Check the schedules of ads and homepage sections once.** Until this release every save moved the start and the end by the offset of the reader's time zone, from Jakarta seven hours earlier each time. Schedules that were moved are not corrected.
+7. **Look into the CMS container without a shell.** `docker exec <container> sh` and `printenv` no longer exist. Upstream's guide shows how to start a second container beside it.
 
 **Rolling back.** The image can go back to the previous release only as long as `db:migrate` has not run. After it, going back means restoring the backup made before the migration, which loses every write since then. Private files that were moved must then be copied back from the private bucket to the media bucket, under the same key. The restored database lists them: the rows of `awcms_news_media_objects` with `visibility = 'private'`, as far as the media bucket lacks their file. No test covers the older release on the new schema.
 

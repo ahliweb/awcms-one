@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:9f18b8bc033e33be2924f54ead5480cc66537c69dea1bdcb46f186a2a9761bd9 -->
+<!-- i18n-source-hash: sha256:7dd6951bb9e272c764d6d629bea675152c2ef335a2102e67e6f06133b150a753 -->
 
 # Log sinkronisasi subtree
 
@@ -27,6 +27,17 @@ Versi satu-butir daftar ini ditulis setelah increment 2 dan sudah basi sejak inc
 **`880`–`899` adalah pita repo ini untuk divergensi lokal non-commerce pada modul milik upstream.** Migrasi yang mengubah modul upstream (seperti kolom visibilitas `media_library`) tidak bisa berada di rentang milik upstream tanpa akhirnya bertabrakan, dan bukan pula di `901`–`9999` milik commerce; ia memakai nomor bebas berikutnya di `880`–`899` (tetap nama 3 digit non-commerce, sehingga `db-migrate.ts` dan `commerce-migrations-range.test.ts` menerimanya, dan urutannya setelah semua berkas upstream dan sebelum migrasi commerce yang mungkin bergantung padanya). Masing-masing adalah kandidat untuk upstream (ADR-0024 D3 milik `awcms`); bila upstream mengadopsinya, berkas lokal dihapus dengan penggantian nama di ledger pada sinkronisasi itu. Nomor bebas berikutnya: `884` (`882` dan `883` adalah tabel penduduk dan luas: dibuat untuk BPS oleh ADR-0051, dipindahkan ke Kepmendagri oleh ADR-0053). Penomoran upstream sendiri mencapai `432` pada sinkronisasi `c8beaf22` (`416`, `418`, `420` dan `432`; `415` pada `ff876138`; `324` pada `45a139fa` (`322`-`324`: perutean pengirim WhatsApp; `316`-`321` pada `ab313273`: antrean intake komisi dan registry channel accounts)); ia masih di bawah pita ini.
 
 ## Riwayat per sinkronisasi, terbaru lebih dulu
+
+### Sinkronisasi `056f5ecd` (25 Desember 2026)
+
+Sinkronisasi subtree `056f5ecd` membawa `bba905ea` ke `056f5ecd`: dua puluh commit upstream, AWCMS tetap v11.0.0, tanpa migrasi, dan tanpa perubahan `bun.lock` root. Bentuknya satu merge commit di atas cabang yang membawa v11.0.0 (PR #739). Lima berkas berkonflik: empat berkas hasil generate dan anggaran aset. Ke-140 berkas yang berbeda dari upstream sama dengan sebelumnya.
+
+- **Pemeriksaan baru atas kode toko.** Empat uji baru upstream menemukan sesuatu di `commerce`. Formulir flash sale menampilkan waktunya dalam UTC dan membacanya kembali sebagai waktu setempat; issue #749 sudah memperbaikinya, dan formulir itu kini memakai `showStoredDateTimes()` milik upstream. Kontrak mendaftar `limit` untuk `GET /api/v1/commerce/entitlements` yang tidak pernah dibaca route-nya. Sebanyak 14 route laporan menyerahkan alamatnya ke fungsi bantu dengan cara yang tidak bisa diikuti uji itu, jadi kini diserahkan dengan menyebut namanya. Dan dua tombol refund yang masih terbuka di panel retur saling menempel; kini keduanya berada dalam baris `row-actions`.
+- **Kegagalan.** Permintaan yang gagal di server dijawab `500 INTERNAL_ERROR`, atau `503` selama basis data menolak pekerjaan baru. Dulu jawabannya `404` untuk alamat yang tidak dikenal, juga di route toko (ahliweb/awcms#2283).
+- **Jadwal.** Setiap penyimpanan iklan atau bagian beranda dulu menggeser jadwalnya sejauh selisih zona waktu pembacanya (ahliweb/awcms#2278). Jadwal yang sudah telanjur bergeser tidak dikembalikan.
+- **Job terjadwal.** Job yang mengambil kunci ditolak PgBouncer di alamat mana pun, bukan hanya di port 6432 atau host bernama `pgbouncer*`.
+- **Overrides.** Tiga batas keamanan upstream menahan versi yang lebih baru, dan kini menyebut versi yang tidak aman saja. `package.json` root punya kesalahan yang sama pada dua paket (issue #757).
+- **Anggaran aset.** `APP_BUDGET_BYTES` kini 611.900 B, DIUKUR 611.792 B pada build hasil merge (611.207 B sebelumnya). Konstanta upstream sendiri naik dari 440.647 ke 440.990 B. Kenaikan di antara `c8beaf22` dan sinkronisasi ini ada di docblock konstanta itu.
 
 ### Sinkronisasi `bba905ea` (24 Desember 2026)
 

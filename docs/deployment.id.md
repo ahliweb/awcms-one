@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:e91e77b1c41bb9aadd90c869adb590f44ac82c1254bcd09ce9a524e10212d299 -->
+<!-- i18n-source-hash: sha256:11aa48c6c8dd1ec9a550127e1f9f75751f9d16cbcf8995291aaf8d9f53dea07d -->
 
 # Deployment
 
@@ -589,7 +589,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    - `AUTH_SESSION_TTL_MIN` di atas `10080` (tujuh hari);
    - `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS` atau `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS` di atas `90`, kecuali `VISITOR_ANALYTICS_SESSION_ANONYMIZE_AFTER_DAYS` ikut dinaikkan;
    - `APP_URL` yang bukan `https:` saat `CHANNEL_ACCOUNTS_ENABLED=true`;
-   - job terjadwal yang mencapai PostgreSQL lewat PgBouncer. `WORKER_DATABASE_URL` harus koneksi langsung, dan dengan `DATABASE_PGBOUNCER=true` begitu juga `APP_DIRECT_DATABASE_URL`, yaitu login `DATABASE_URL` tanpa pooler.
+   - job terjadwal yang mencapai PostgreSQL lewat PgBouncer. `WORKER_DATABASE_URL` harus koneksi langsung, dan dengan `DATABASE_PGBOUNCER=true` begitu juga `APP_DIRECT_DATABASE_URL`, yaitu login `DATABASE_URL` tanpa pooler. PgBouncer dikenali dari port `6432` atau host bernama `pgbouncer*`. Di alamat lain, job itu sendiri yang menolak berjalan, bila ia termasuk job yang mengambil kunci.
 4. **Keluarkan rahasia media sosial dari berkas env.** CMS menolak start bila menemukan nama yang diawali `SOCIAL_META_APP_SECRET`, atau `SOCIAL_TOKEN_DATABASE_URL`. Tempatnya di berkas host yang dijelaskan pada "Job terjadwal" di bawah.
 5. **Cari berkas privat yang ditandai terpasang.** Sebagai superuser, karena row-level security bisa menyembunyikan baris:
 
@@ -699,8 +699,12 @@ Struk pengeluaran dan unduhan terlindungi pindah ke bucket tersendiri. Sampai se
    - `GET channel-accounts/connections` dan `GET channel-accounts/accounts/{id}/assignments` menjawab per halaman (`items`, `nextCursor`);
    - endpoint `POST` dari `hr-commission/accruals` tidak lagi mengembalikan jumlah, karyawan, atau rujukannya: baca lewat `GET hr-commission/accruals/{id}`;
    - `media/objects/{id}/download-url` adalah `POST`;
-   - `GET logs/audit` dan `GET domain-events/events` menolak teks pencarian (`q`) tanpa tanggal awal (`from`).
-6. **Periksa container CMS tanpa shell.** `docker exec <container> sh` dan `printenv` tidak ada lagi. Panduan upstream menunjukkan cara menjalankan container kedua di sampingnya.
+   - `GET logs/audit` dan `GET domain-events/events` menolak teks pencarian (`q`) tanpa tanggal awal (`from`);
+   - permintaan yang gagal di server dijawab `500`, atau `503` selama basis data menolak pekerjaan baru, padahal dulu dijawab `404`;
+   - tanggal atau waktu yang tidak ada, misalnya `2027-02-30`, dijawab `400`;
+   - `access/policies`, `seo/redirects/import`, `identity/business-scope/assignments`, `identity/business-scope/exceptions`, dan `data-lifecycle/legal-holds` menjawab `400` untuk isian yang tipenya salah atau tidak dikenalnya. Klien yang membaca kebijakan akses lewat `GET` lalu mengirimkannya kembali lewat `PUT` harus membuang `id`, `isDslManaged`, `createdAt`, dan `updatedAt`.
+6. **Periksa sekali jadwal iklan dan bagian beranda.** Sampai rilis ini, setiap penyimpanan menggeser waktu mulai dan selesainya sejauh selisih zona waktu pembacanya, dari Jakarta tujuh jam lebih awal setiap kali. Jadwal yang sudah bergeser tidak dikembalikan.
+7. **Periksa container CMS tanpa shell.** `docker exec <container> sh` dan `printenv` tidak ada lagi. Panduan upstream menunjukkan cara menjalankan container kedua di sampingnya.
 
 **Rollback.** Image bisa kembali ke rilis sebelumnya hanya selama `db:migrate` belum berjalan. Sesudahnya, kembali berarti memulihkan cadangan yang dibuat sebelum migrasi, dan semua penulisan sejak saat itu hilang. Berkas privat yang sudah dipindahkan lalu harus disalin kembali dari bucket privat ke bucket media, dengan kunci yang sama. Database yang dipulihkan memuat daftarnya: baris `awcms_news_media_objects` dengan `visibility = 'private'`, sejauh berkasnya tidak ada di bucket media. Tidak ada uji yang mencakup rilis lama di atas skema baru.
 
