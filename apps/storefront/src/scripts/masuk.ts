@@ -263,6 +263,13 @@ if (root) {
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+
+    // Enter in the first step: the browser sends the form although its submit button is still hidden (issue #754).
+    if (form.querySelector<HTMLElement>('[data-step="code"]')?.hidden) {
+      kirimKodeButton?.click();
+      return;
+    }
+
     hideSubmitError();
     clearFieldErrors();
 

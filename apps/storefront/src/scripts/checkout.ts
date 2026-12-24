@@ -590,6 +590,14 @@ if (root) {
       event.preventDefault();
       if (guard.keadaan() !== "idle") return;
 
+      // Enter in an earlier step: the browser sends the form although its submit button is still hidden. The order is
+      // placed only from the summary (issue #754).
+      const onward = formEl.querySelector<HTMLButtonElement>("[data-step]:not([hidden]) [data-step-next]");
+      if (onward) {
+        onward.click();
+        return;
+      }
+
       if (!selectedShipping) {
         const error = formEl.querySelector<HTMLElement>('[data-error-for="shipping"]');
         if (error) error.textContent = "Pilih metode pengiriman terlebih dahulu.";

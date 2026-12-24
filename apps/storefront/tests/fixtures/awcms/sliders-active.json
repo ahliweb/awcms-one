@@ -10,7 +10,7 @@
       "height": 600
     },
     "linkUrl": "/flash-sale",
-    "buttonText": "Lihat",
+    "buttonText": null,
     "sortOrder": 1
   },
   {
@@ -19,12 +19,26 @@
     "subtitle": "Langsung dari petani",
     "image": {
       "url": "https://cms.example.test/media/slider-2.jpg",
-      "alt": "Banner kopi lokal Kalimantan Tengah",
+      "alt": null,
       "width": 1600,
       "height": 600
     },
     "linkUrl": "/kategori/kebutuhan-pokok",
     "buttonText": "Belanja Sekarang",
     "sortOrder": 2
+  },
+  {
+    "id": "f5000000-0000-4000-8000-000000000003",
+    "title": "Toko Libur 1 Januari",
+    "subtitle": null,
+    "image": {
+      "url": null,
+      "alt": null,
+      "width": null,
+      "height": null
+    },
+    "linkUrl": null,
+    "buttonText": null,
+    "sortOrder": 3
   }
 ]

@@ -28,6 +28,15 @@ repeat(auto-fill, minmax(min(220px, 100%), 1fr));
 
 The `min(Npx, 100%)` clamp is deliberate throughout: a bare fixed track could force horizontal scroll the moment `box-sizing` rounding or a border adds a sub-pixel of width; wrapping it in `min(...,100%)` caps the track at whatever width the grid actually has, so it can never force overflow, while behaving identically to the fixed value above that point. `.container`'s `max-width: 1200px` bounds every page on large screens.
 
+## Pictures: one base rule, and a check with pictures that load (issue #753)
+
+The `width` and `height` attributes of a picture only reserve its place while it loads. `global.css` therefore says `img { max-width: 100%; height: auto; }` for every picture. Without it the `height` attribute wins over the `aspect-ratio` that a class such as `.card-image` names, and a picture without a class is as wide as its file. Until this rule existed, a picture from the media library was as tall as its file.
+
+- A class that needs a fixed box (`.toko-line-image`, `.gallery-thumbs img`) names its own `width` and `height`, which win over the base rule.
+- A picture inside a button or link that is only as wide as its content (`.ad-slot-image`) needs a width in pixels. A percentage of such a parent is 0 until the picture has loaded, and the page would jump.
+
+`apps/storefront/tests/e2e/picture-sizes.e2e.ts` opens the key pages at 360px and 1280px, answers every picture from the media library with one that loads, and fails when a visible picture has no place or another shape than its styles name. The fixtures of the other browser tests name pictures that cannot load, so those tests could not see it.
+
 ## Tap targets
 
 Every interactive control added for cart/checkout/wishlist (buttons, quantity steppers, the mobile nav toggle) carries `min-width: 44px` — verified in `global.css`, `katalog.css` (three separate declarations), matching the same 44px minimum recommended by WCAG 2.5.5 and Apple/Google's own platform guidance, applied consistently rather than only on the pages that happen to need it most.

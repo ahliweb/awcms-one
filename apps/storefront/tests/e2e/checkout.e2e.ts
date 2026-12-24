@@ -26,6 +26,14 @@ test.skip(!isGroupActive("toko"), "Checkout/cart routes are only built for the t
 let orderCode: string | undefined;
 
 test("add to cart → cart quote renders totals → checkout submits → tracking shows the order", async ({ page }) => {
+  // The stub's QRIS picture has an address that cannot be loaded. This one is as tall as a printed QRIS poster.
+  await page.route("https://cms.example.test/media/qris-stub.png", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800"><rect width="1200" height="1800" fill="#444"/></svg>'
+    })
+  );
+
   await page.goto("/product/kopi-arabika-kalteng-250g");
   await page.locator("[data-add-to-cart]").click();
   await expect(page.locator("[data-cart-feedback]")).toBeVisible();
@@ -75,6 +83,14 @@ test("add to cart → cart quote renders totals → checkout submits → trackin
   await expect(page.locator("[data-order-status]")).toContainText("Menunggu pembayaran");
   await expect(page.locator("[data-order-code]")).toContainText(orderCode!);
   await expect(page.locator("[data-payment-section]")).toBeVisible();
+
+  // The whole code, on a phone too, and large enough to scan from another phone (issue #753).
+  await page.setViewportSize({ width: 360, height: 800 });
+  const code = page.getByAltText("Kode QRIS");
+  await expect(code).toBeVisible();
+  const { width, height } = (await code.boundingBox())!;
+  expect(width).toBeGreaterThanOrEqual(240);
+  expect(height / width).toBeCloseTo(1.5, 1);
 });
 
 test("picking a district prices real courier options, and choosing one carries its etd/price into the order (issue #109)", async ({

@@ -98,7 +98,7 @@ const SIDENAV_ACTIVE = "pesan";
         <div data-list-view hidden>
           <div class="akun-card">
             <h2>Pesan baru</h2>
-            <form data-pesan-baru-form novalidate>
+            <form method="dialog" data-pesan-baru-form novalidate>
               <div class="toko-field">
                 <label for="pesan-baru-subject" class="field-label">Subjek</label>
                 <input type="text" id="pesan-baru-subject" name="subject" required maxlength="200" />
@@ -138,7 +138,7 @@ const SIDENAV_ACTIVE = "pesan";
             <ul class="toko-lines" data-message-list aria-live="polite"></ul>
 
             <div class="toko-section" data-reply-section hidden>
-              <form data-reply-form novalidate>
+              <form method="dialog" data-reply-form novalidate>
                 <div class="toko-field">
                   <label for="pesan-balasan-body" class="field-label">Balasan</label>
                   <textarea id="pesan-balasan-body" name="body" required maxlength="4000" rows="3"></textarea>

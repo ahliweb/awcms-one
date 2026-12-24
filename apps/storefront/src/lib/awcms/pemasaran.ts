@@ -27,7 +27,7 @@ import { buildsWithoutCms } from "./tanpa-cms";
 
 export type StoreFaq = { question: string; answer: string };
 export type CustomerLevel = { level: number; name: string };
-export type StoreLogo = { url: string; alt: string; width: number; height: number };
+export type StoreLogo = { url: string; alt: string; width: number | null; height: number | null };
 export type StoreFavicon = { url: string };
 export type PromoSectionItem = {
   badge: string | null;
@@ -184,7 +184,8 @@ export type Slider = {
   id: string;
   title: string;
   subtitle: string | null;
-  image: { url: string; alt: string; width: number; height: number };
+  /** The address is `null` when the picture is no longer in the media library, the text when staff wrote none. */
+  image: { url: string | null; alt: string | null; width: number | null; height: number | null };
   linkUrl: string | null;
   buttonText: string | null;
   sortOrder: number;
@@ -204,7 +205,7 @@ export type FlashSaleProductEntry = {
   quota: number;
   sold: number;
   sortOrder: number;
-  product: { id: string; slug: string; name: string; image: { url: string; alt: string } | null };
+  product: { id: string; slug: string; name: string; image: { url: string; alt: string | null } | null };
 };
 
 export type FlashSale = {
@@ -263,7 +264,7 @@ export type Testimonial = {
   authorRole: string | null;
   body: string;
   rating: number;
-  avatar: { url: string; alt: string } | null;
+  avatar: { url: string; alt: string | null } | null;
   sortOrder: number;
 };
 
@@ -276,8 +277,8 @@ export type PopupFrequency = "once_per_session" | "once_per_day" | "always";
 export type Popup = {
   id: string;
   title: string;
-  body: string;
-  image: { url: string; alt: string } | null;
+  body: string | null;
+  image: { url: string; alt: string | null } | null;
   linkUrl: string | null;
   buttonText: string | null;
   frequency: PopupFrequency;

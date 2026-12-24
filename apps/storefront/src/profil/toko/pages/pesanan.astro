@@ -55,7 +55,7 @@ const whatsappNumber = storeSettings.whatsapp ?? identity.whatsappNumber ?? "";
       kehilangan tautan tersebut.
     </p>
 
-    <form class="toko-section" data-phone-form hidden>
+    <form method="dialog" class="toko-section" data-phone-form hidden>
       <div class="toko-field">
         <label for="pesanan-phone">Nomor WhatsApp yang digunakan saat memesan</label>
         <input type="tel" id="pesanan-phone" name="phone" required autocomplete="tel" class="is-mono" />
@@ -93,7 +93,7 @@ const whatsappNumber = storeSettings.whatsapp ?? identity.whatsappNumber ?? "";
 
       <div class="toko-section" data-confirm-payment-section hidden>
         <h2>Konfirmasi Pembayaran</h2>
-        <form data-confirm-payment-form>
+        <form method="dialog" data-confirm-payment-form>
           <div class="toko-field">
             <label for="confirm-method">Metode</label>
             <select id="confirm-method" name="method">
