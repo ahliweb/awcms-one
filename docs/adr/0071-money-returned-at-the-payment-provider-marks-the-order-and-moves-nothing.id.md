@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md)
 
-<!-- i18n-source-hash: sha256:877d8c6f094cb56f09e896d5d68c84c63b2fd20fa933c83b2b732e4aa5d2b6fa -->
+<!-- i18n-source-hash: sha256:08e93989fca9a8d000b0032bd579f9c4983d331f65e8cb9bcb374874424d4ba2 -->
 
 # ADR-0071 — Uang yang dikembalikan di penyedia pembayaran menandai pesanan untuk ditinjau dan tidak menggerakkan apa pun
 
@@ -38,7 +38,7 @@ Pemberitahuan saja membuka paling banyak 20 tanda sekaligus pada satu pembayaran
 
 ### D3 — Pemberitahuan tentang uang yang kembali punya kunci peristiwa sendiri
 
-Kuncinya juga memuat jenis, total, dan apakah bank sudah mengonfirmasi. Semua pemberitahuan lain tetap memakai kunci lamanya, sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Pembatalan hanya punya kunci semacam itu bila menyangkut pembayaran yang tercatat (D8).
+Kuncinya juga memuat jenis, total, dan apakah bank sudah mengonfirmasi. Semua pemberitahuan lain tetap memakai kunci lamanya, sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Pembatalan punya kunci semacam itu bila menyangkut pembayaran yang tercatat, dan bila percobaan yang berakhir sebelumnya sudah memakai kunci biasanya (D8).
 
 Dalam contoh Midtrans, percobaan yang berakhir berkode 202 dan yang masih terbuka berkode 201. Namun satu contoh, yaitu pembayaran DANA atau ShopeePay yang masih terbuka, berkode 200, kode milik pembayaran yang berhasil. Karena itu pemberitahuan tentang percobaan yang belum dibayar tetapi berkode 200 dihitung dengan kode 201 atau 202. Kalau tidak, pemberitahuan itu menghabiskan kunci milik pembayaran, dan pembayarannya dibuang sebagai ulangan.
 
@@ -81,6 +81,8 @@ Tandanya menyebut jumlah pembayarannya. Ia dibandingkan dengan tanda sebelumnya 
 
 Kedua pemberitahuan bisa tiba dalam urutan mana pun. Bila pembatalannya tiba lebih dulu, pembayarannya tetap dicatat ketika pemberitahuannya sendiri tiba, lalu ditandai. Di sini hanya dua nomor yang diketahui dan sama yang dihitung, karena tanpa itu percobaan yang ditolak sebelum percobaan yang berhasil akan tampak sama. Pesanan yang sudah kedaluwarsa karena pembatalan yang tiba lebih dulu tetap kedaluwarsa. Dua pemberitahuan yang tiba pada saat yang sama diproses bergantian, karena webhook mengunci sesi pembayarannya ketika membacanya.
 
+Setiap percobaan yang berakhir pada satu halaman pembayaran punya kunci biasa yang sama. Karena itu, sesudah percobaan yang ditolak, pembatalan yang tiba lebih dulu tampak seperti ulangan. Ia lalu tidak mengubah apa pun, tetapi disimpan dengan kunci yang memuat nomor transaksinya. Ketika pembayarannya tiba, nomornya dibandingkan dengan pemberitahuan yang tercatat maupun dengan jawaban terakhir yang disimpan sesinya.
+
 ## Yang dipertimbangkan
 
 1. **Tandai pesanannya, dan biarkan seseorang memutuskan (D1).** Disarankan.
@@ -89,8 +91,8 @@ Kedua pemberitahuan bisa tiba dalam urutan mana pun. Bila pembatalannya tiba leb
 
 - **Kelebihan dan kekurangan:** opsi 1 meminta satu keputusan orang untuk setiap pengembalian. Opsi 2 tidak meminta apa pun, tetapi pengembalian sebagian tidak menyebut barang mana yang kembali, dan laporan yang keliru mengubah catatan uang sebelum dibaca siapa pun. Opsi 3 membiarkan pengembalian itu tidak terlihat.
 - **Keamanan:** Midtrans menandatangani pesanan, kode status, dan jumlah pembayaran semula, tetapi tidak menandatangani status transaksi, nomor transaksi, maupun jumlah yang dikembalikan. Laporan yang kata-katanya tidak dicakup tanda tangan boleh meminta seseorang melihat, tetapi tidak seharusnya membukukan uang.
-- **Performa dan skalabilitas:** satu pemberitahuan pengembalian dana memerlukan beberapa pembacaan dan penulisan pendek pada satu pesanan, di bawah kunci pesanan yang memang sudah diambil jalur pembayaran. Pemberitahuan lain bekerja seperti sebelumnya. Hanya kunci sesi pembayarannya diambil lebih awal, yaitu ketika sesi itu dibaca. Daftar pesanan menghitung tanda terbuka dari pesanan yang ditampilkannya.
-- **Pemeliharaan dan jangka panjang:** aturannya satu fungsi murni yang dipakai webhook dan cek status. Tandanya bisa saja berupa penanda di pesanan, tetapi penanda tidak mengenal jumlah, pengembalian kedua, maupun siapa yang menutupnya. Peristiwa pembayaran tidak bisa memuatnya: isinya satu baris per kiriman, tidak bisa diubah, dan tidak pernah dibaca. Nomor pembayaran yang tercatat (D8) tidak punya kolom sendiri: jawaban yang disimpan sesinya sudah memuatnya, juga untuk pembayaran yang tercatat sebelum upgrade.
+- **Performa dan skalabilitas:** satu pemberitahuan pengembalian dana memerlukan beberapa pembacaan dan penulisan pendek pada satu pesanan, di bawah kunci pesanan yang memang sudah diambil jalur pembayaran. Pemberitahuan lain bekerja seperti sebelumnya, kecuali bahwa sesi pembayarannya dikunci ketika dibaca, dan bahwa sebuah pembayaran dibandingkan dengan pemberitahuan sebelumnya pada pesanannya. Daftar pesanan menghitung tanda terbuka dari pesanan yang ditampilkannya.
+- **Pemeliharaan dan jangka panjang:** aturannya satu fungsi murni yang dipakai webhook dan cek status. Tandanya bisa saja berupa penanda di pesanan, tetapi penanda tidak mengenal jumlah, pengembalian kedua, maupun siapa yang menutupnya. Peristiwa pembayaran tidak bisa memuatnya: isinya satu baris per pemberitahuan, dan barisnya tidak bisa diubah. Nomor pembayaran yang tercatat (D8) tidak punya kolom sendiri: jawaban yang disimpan sesinya sudah memuatnya, juga untuk pembayaran yang tercatat sebelum upgrade.
 - **Kompatibilitas:** satu tabel baru, satu rute baru, satu bidang baru pada pesanan dan satu pada daftar pesanan. Dua pembacaan lama berubah, dan keduanya kini membuat sesi pembayarannya menjadi `refunded`: chargeback yang dilaporkan, yang dulu dibaca sebagai pembayaran yang masih terbuka, dan pembatalan pembayaran yang tercatat, yang dulu ditolak sebagai langkah mundur dan hanya ada di peristiwa pembayaran dan log audit.
 - **Operasional:** tidak ada pengaturan baru dan tidak ada job baru.
 - **Aksesibilitas dan UI/UX:** tandanya menyebutkan dengan kata apa yang terjadi, di daftar maupun di pesanannya, dan tidak pernah hanya dengan warna. **SEO:** tidak terpengaruh.
@@ -98,6 +100,7 @@ Kedua pemberitahuan bisa tiba dalam urutan mana pun. Bila pembatalannya tiba leb
 ## Konsekuensi
 
 - **Laporan dari sebelum upgrade tidak membuka tanda dengan sendirinya.** Pemberitahuan pengembalian dana dibuang, dan pembatalan pembayaran yang tercatat hanya ada di peristiwa pembayaran dan log audit. "Cek status" pada pesanan bertanya kepada penyedia tentang pembayaran terbarunya dan membuka tandanya. Bandingkan daftar pengembalian dana, chargeback, dan pembayaran yang dibatalkan dari penyedia dengan pesanannya satu kali sesudah upgrade. Pesanan yang dibayar bertahap juga punya pembayaran yang lebih lama, dan yang itu harus dicari di penyedia.
+- **Pemberitahuan tentang pembayaran DANA atau ShopeePay yang masih terbuka, yang tercatat sebelum upgrade, tetap memegang kunci pembayaran itu (D3).** Pemberitahuan pembayarannya sendiri lalu sekali lagi dibuang sebagai ulangan, dan job terjadwal mencatat pembayarannya ketika bertanya kepada penyedia.
 - **Tidak ada yang menanyakan pembayaran yang sudah tercatat secara terjadwal.** `commerce:payments:reconcile` hanya bertanya tentang sesi pembayaran yang masih terbuka. Bila pemberitahuan tentang uang yang kembali tidak pernah tiba, "Cek status" adalah cara mengetahuinya.
 - **Tanda yang datang bersama pemberitahuan adalah klaim sampai penyedia memastikannya.** Bila penyedia tidak mengenalnya, ada orang lain yang tahu alamat pemberitahuannya, dan alamat itu harus diganti. Langkahnya ada di [`docs/cms.md`](../cms.id.md). Pemberitahuan semacam itu juga membuat sesi pembayaran pesanan yang lunas menjadi `refunded`, dan tidak ada yang mengembalikannya. Staf melihat status itu, dan tidak ada hal lain yang bergantung padanya.
 - **Bila pemberitahuan pembayarannya sendiri hilang, tandanya berada pada pesanan yang belum lunas.** Staf mencatat pembayarannya lebih dulu, atau membatalkan pesanannya.
@@ -119,3 +122,4 @@ Kedua pemberitahuan bisa tiba dalam urutan mana pun. Bila pembatalannya tiba leb
 - `REQ-712-05`: tanda yang terbuka tidak pernah dihapus, dan yang tertutup tidak pernah berubah (`TST-712-05`: `commerce-money-back-notices.integration.test.ts`).
 - `REQ-712-06`: staf menemukan tandanya di dasbor, di daftar pesanan, dan pada pesanannya, lalu menutupnya dengan papan ketik, dalam bahasa Inggris dan Indonesia, juga di ponsel (`TST-712-06`: `admin-commerce-money-back.e2e.ts`).
 - `REQ-712-07`: pembayaran yang dibatalkan atau ditolak penyedia sesudah tercatat membuka satu tanda, dalam urutan mana pun kedua pemberitahuan tiba, dan akhir dari percobaan lain tidak membuka tanda (`TST-712-07`: `commerce-money-back-notice.test.ts`, `commerce-money-back-webhook-key.test.ts`, `commerce-money-back-notices.integration.test.ts`).
+- `REQ-712-08`: pembatalan yang tiba sebelum pembayarannya tidak hilang bila percobaan sebelumnya pada halaman pembayaran yang sama ditolak (`TST-712-08`: `commerce-money-back-notices.integration.test.ts`).

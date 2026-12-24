@@ -26,7 +26,10 @@
  *    `awcms_commerce_payment_events` is the replay guard contract #106
  *    specifies: zero rows affected means this exact `(tenant, provider,
  *    event_key)` was already processed, and this function returns `{kind:
- *    "replay"}` having done nothing else. This route NEVER calls the
+ *    "replay"}` having applied nothing. Every attempt that ended on one payment
+ *    page has the same key, so the news that another transaction was canceled
+ *    looks like a repeat too: it is kept under a key of its own, for the payment
+ *    whose notice may still be on its way (Issue #712). This route NEVER calls the
  *    provider itself (`fetchStatus`/any outbound call) — every status this
  *    function acts on was already produced by the route's own
  *    `verifyWebhook` call in step 2.
@@ -87,7 +90,10 @@ import type {
   PaymentGatewayStatus,
   PaymentGatewayWebhookResult
 } from "../domain/payment-gateway-provider";
-import { storableProviderAnswer } from "../domain/provider-answer";
+import {
+  readStoredAnswer,
+  storableProviderAnswer
+} from "../domain/provider-answer";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 
 export type ResolvedWebhookEndpoint = {
@@ -301,6 +307,35 @@ function readAgainstRecord(
   };
 }
 
+/**
+ * Issue #712: what the provider said earlier about a transaction it canceled, in
+ * its last answer about the session or in a notice on record. The session keeps
+ * one answer only, and that may be the one about an attempt before it.
+ */
+async function findEarlierCancellation(
+  tx: Bun.SQL,
+  tenantId: string,
+  session: LockedGatewaySession,
+  transactionId: string | null
+): Promise<{ answer: unknown; report: MoneyBackReport } | null> {
+  const events = (await tx`
+    SELECT payload FROM awcms_commerce_payment_events
+    WHERE tenant_id = ${tenantId} AND order_id = ${session.orderId}
+      AND provider = ${session.provider} AND provider_ref = ${session.providerRef}
+  `) as { payload: unknown }[];
+
+  for (const answer of [
+    session.lastAnswer,
+    ...events.map((event) => readStoredAnswer(event.payload))
+  ]) {
+    const cancellation = readMidtransCancellation(answer);
+    if (cancellation && overtookPayment(cancellation, transactionId)) {
+      return { answer, report: cancellation.report };
+    }
+  }
+  return null;
+}
+
 /** Every session-row status a webhook status maps to 1:1 — the gateway session's own vocabulary matches `PaymentGatewayStatus` exactly (`sql/926`'s own CHECK constraint). */
 function toSessionStatus(status: PaymentGatewayStatus): string {
   return status;
@@ -345,27 +380,50 @@ export async function applyVerifiedWebhookEvent(
         )
       : null;
 
-    const outcome = mismatch
-      ? "amount_mismatch"
-      : input.status === "pending"
-        ? "ignored"
-        : "applied";
+    /** `false` when a notice with this key is on record already. */
+    const keepNotice = async (
+      eventKey: string,
+      outcome: "applied" | "ignored"
+    ): Promise<boolean> => {
+      const inserted = (await tx`
+        INSERT INTO awcms_commerce_payment_events (
+          tenant_id, provider, event_key, provider_ref, order_id, payload, outcome
+        )
+        VALUES (
+          ${tenantId}, ${input.provider}, ${eventKey}, ${input.providerRef},
+          ${session?.orderId ?? null}, ${storableProviderAnswer(input.payload ?? {})}::jsonb,
+          ${mismatch ? "amount_mismatch" : outcome}
+        )
+        ON CONFLICT (tenant_id, provider, event_key) DO NOTHING
+        RETURNING id
+      `) as { id: string }[];
+      return inserted.length > 0;
+    };
 
-    const inserted = (await tx`
-      INSERT INTO awcms_commerce_payment_events (
-        tenant_id, provider, event_key, provider_ref, order_id, payload, outcome
-      )
-      VALUES (
-        ${tenantId}, ${input.provider}, ${input.eventKey}, ${input.providerRef},
-        ${session?.orderId ?? null}, ${storableProviderAnswer(input.payload ?? {})}::jsonb, ${outcome}
-      )
-      ON CONFLICT (tenant_id, provider, event_key) DO NOTHING
-      RETURNING id
-    `) as { id: string }[];
-
-    if (inserted.length === 0) {
+    if (
+      !(await keepNotice(
+        input.eventKey,
+        input.status === "pending" ? "ignored" : "applied"
+      ))
+    ) {
       // Redelivery of an event this tenant/provider/event_key already saw —
-      // no side effect, 200 to the provider either way (route's own job).
+      // nothing is applied, 200 to the provider either way (route's own job).
+      const { cancellation } = input;
+      if (
+        session &&
+        cancellation?.transactionId &&
+        !(await findEarlierCancellation(
+          tx,
+          tenantId,
+          session,
+          cancellation.transactionId
+        ))
+      ) {
+        await keepNotice(
+          `${cancellation.eventKey}:${cancellation.transactionId}`,
+          "ignored"
+        );
+      }
       return { kind: "replay" };
     }
 
@@ -499,17 +557,19 @@ export async function applyVerifiedWebhookEvent(
       // Issue #712: the cancellation of this very payment was here first. The
       // payment is booked all the same, because its notice is signed and the
       // word "cancel" is not, and then marked like one that was canceled later.
-      const canceled = readMidtransCancellation(session.lastAnswer);
-      if (
-        canceled &&
-        overtookPayment(canceled, readMidtransTransactionId(input.payload))
-      ) {
+      const canceled = await findEarlierCancellation(
+        tx,
+        tenantId,
+        session,
+        readMidtransTransactionId(input.payload)
+      );
+      if (canceled) {
         await updateGatewaySessionStatus(
           tx,
           tenantId,
           session.id,
           "refunded",
-          session.lastAnswer
+          canceled.answer
         );
         await markMoneyBack(canceled.report);
       }

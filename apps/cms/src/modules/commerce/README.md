@@ -1163,9 +1163,11 @@ mismatch OR no provider configured all answer the SAME neutral `404`,
 padded to a floor latency (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.
 verifyWebhook(...)` (bad signature → `401`) → `applyVerifiedWebhookEvent`,
 ONE `withTenantOrThrow` transaction: `INSERT … ON CONFLICT (tenant_id,
-provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`, no
-side effect) → status-mapped apply. This route NEVER calls the provider's
-`fetchStatus` — that stays the reconcile job's own exclusive concern.
+provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`,
+nothing applied; the cancellation of a further transaction is still kept,
+under a key with its number, ADR-0071 D8) → status-mapped apply. This route
+NEVER calls the provider's `fetchStatus` — that stays the reconcile job's own
+exclusive concern.
 
 **Amount guard** (`domain/payment-amount-guard.ts`, `sql/934`): the
 provider-reported `gross_amount` must equal the order's `total` in integer

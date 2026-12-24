@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:3c0f569364a16fe189872499eaed350c3a19c9a036fcb5cbbf024751ca007712 -->
+<!-- i18n-source-hash: sha256:c9ec25343be37fc4dc63e08ba4199b8d8daac781623bdd6ce274d49d63de626e -->
 
 # `commerce`
 
@@ -1244,10 +1244,11 @@ segmen path `{provider}` tidak cocok ATAU tidak ada provider dikonfigurasi
 (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.verifyWebhook(...)` (signature
 salah → `401`) → `applyVerifiedWebhookEvent`, SATU transaksi
 `withTenantOrThrow`: `INSERT … ON CONFLICT (tenant_id, provider,
-event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tanpa efek
-samping) → penerapan sesuai pemetaan status. Rute ini TIDAK PERNAH
-memanggil `fetchStatus` milik provider — itu tetap urusan eksklusif job
-reconcile.
+event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tidak ada yang
+diterapkan; pembatalan transaksi berikutnya tetap disimpan dengan kunci yang
+memuat nomornya, ADR-0071 D8) → penerapan sesuai pemetaan status. Rute ini
+TIDAK PERNAH memanggil `fetchStatus` milik provider — itu tetap urusan
+eksklusif job reconcile.
 
 **Penjaga nominal** (`domain/payment-amount-guard.ts`, `sql/934`):
 `gross_amount` yang dilaporkan provider harus sama dengan `total` pesanan
