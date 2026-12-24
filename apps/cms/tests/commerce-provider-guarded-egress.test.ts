@@ -218,26 +218,35 @@ describe.each(CALLS)("$name", ({ goodAnswer, start }) => {
     ]
   ] as const) {
     test(`${title} ends the call at its limit and closes the connection`, async () => {
-      let close!: () => void;
-      const closed = new Promise<string>((resolve) => {
-        close = () => resolve("closed");
-      });
+      let arrived = 0;
+      let closed = 0;
       const baseUrl = serve((request) => {
-        request.signal.addEventListener("abort", close);
+        arrived += 1;
+        request.signal.addEventListener("abort", () => (closed += 1));
         return answer();
       });
 
-      const outcome = await outcomeOf(
-        start({ baseUrl, timeoutMs: SHORT_LIMIT_MS, env: LOCAL_PROVIDER_ENV })
-      );
+      // On a busy machine the limit can run out before the request has reached
+      // the service, and then no connection was opened that could be closed.
+      // Such a call says nothing here, so the next one gets twice the time.
+      for (
+        let timeoutMs = SHORT_LIMIT_MS;
+        arrived === 0 && timeoutMs < PATIENCE_MS / 2;
+        timeoutMs *= 2
+      ) {
+        resetProviderCircuitBreakersForTests();
+        expect(
+          await outcomeOf(
+            start({ baseUrl, timeoutMs, env: LOCAL_PROVIDER_ENV })
+          )
+        ).toEqual({ error: expect.any(String) });
+      }
 
-      expect(outcome).toEqual({ error: expect.any(String) });
-      expect(
-        await Promise.race([
-          closed,
-          Bun.sleep(PATIENCE_MS).then(() => "still open")
-        ])
-      ).toBe("closed");
+      const end = Date.now() + PATIENCE_MS;
+      while (closed < arrived && Date.now() < end) await Bun.sleep(5);
+
+      expect(arrived).toBeGreaterThan(0);
+      expect(closed).toBe(arrived);
     });
   }
 
