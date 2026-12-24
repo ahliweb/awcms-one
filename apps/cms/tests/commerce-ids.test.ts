@@ -1,18 +1,19 @@
 /**
- * A route of the store checks the form of every id in its address before the id reaches the database (Issue #755).
+ * The store checks the form of every id in a request before the id reaches the database (Issue #755).
  *
  * PostgreSQL ends the request with an error for a value that is no UUID. What the routes answer instead is proven against a database in
- * `tests/integration/commerce-path-ids.integration.test.ts`; this test reads the source, so that it also covers the operations that
- * another refusal hides there, and names a new route that forgot the check.
+ * `tests/integration/commerce-malformed-ids.integration.test.ts`, for every id that the contract declares; the first part here names a
+ * field that it forgot to declare. The second part reads the source of the routes, so that it also covers the addresses that another
+ * refusal hides there, and names a new route that forgot the check.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 
 import {
-  listPathIdOperations,
+  listStoreOperations,
   routeFilePath,
-  type PathIdOperation
-} from "./support/commerce-path-ids";
+  type StoreOperation
+} from "./support/commerce-ids";
 
 /** The functions of the store that tell whether a value has the form of an id. */
 const CHECKS =
@@ -43,7 +44,7 @@ function nameFromDestructuring(
 
 export function uncheckedIds(
   source: string,
-  operation: Pick<PathIdOperation, "method" | "ids">
+  operation: Pick<StoreOperation, "method" | "ids">
 ): string[] {
   const handler = handlerSource(source, operation.method);
   return operation.ids.filter((id) => {
@@ -63,7 +64,31 @@ const CHECKED_IN_THE_MODULE: Record<string, string> = {
     "removeAccountWishlistItem"
 };
 
-const operations = listPathIdOperations();
+/** Named like an id, but no id of a record, each with what it is. */
+const NO_RECORD_ID: Record<string, string> = {
+  "GET /api/v1/commerce/booking/cancellation-policies ?productId":
+    "a product or the word `default`",
+  "POST /api/v1/commerce/products serviceForm[].id":
+    "the shop's own name for a field of its form",
+  "PATCH /api/v1/commerce/products/{id} serviceForm[].id":
+    "the shop's own name for a field of its form",
+  "POST /api/v1/commerce/storefront/cart/quote shipping.serviceId":
+    "a courier's name for its service",
+  "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations proofMediaObjectId":
+    "refused whatever it is: a proof image cannot be uploaded yet",
+  "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions/{sessionId}/finalize {sessionId}":
+    "never read: a proof image cannot be uploaded yet"
+};
+
+const all = listStoreOperations();
+const operations = all.filter(({ ids }) => ids.length > 0);
+
+test("a parameter or field of the store that is named like an id is declared as one", () => {
+  const undeclared = all.flatMap(({ name, undeclaredIds }) =>
+    undeclaredIds.map((place) => `${name} ${place}`)
+  );
+  expect(undeclared.sort()).toEqual(Object.keys(NO_RECORD_ID).sort());
+});
 
 describe("an id in the address of a store route", () => {
   test("is checked for its form in every operation", () => {

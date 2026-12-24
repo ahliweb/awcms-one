@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:ae9de0f6da3fb0a57eeddf11ee769111c4d36f00fdc2593e3ad982dd2888bfc4 -->
+<!-- i18n-source-hash: sha256:bd1b4a9bc432b4e71dcc074e17f10a57ff04344edffe784c5089cedef13e988b -->
 
 # API
 
@@ -645,7 +645,7 @@ Sejak issue #432 tabel ini juga memuat `commerce.conversation`: `awcms.commerce.
 
 `categoryId`/`parentId` yang tak dikenal, sudah soft-delete, atau milik tenant lain ditolak dengan 400 yang **sama** di setiap kasus — lihat [`docs/skema-basis-data.md`](skema-basis-data.id.md) untuk alasan mengapa membedakan ketiga penyebab itu akan menjadi existence oracle lintas-tenant. API storefront menerapkan prinsip identik pada 404: `GET orders/{code}?phone=` tidak pernah mengungkapkan apakah kodenya ada sama sekali.
 
-Id di alamat rute toko yang bukan UUID dijawab dengan `404` dan kalimat untuk id yang tak dikenal, tidak pernah sebagai galat server (issue #755). Tiga kelompok menjawab lain: program loyalti, akun loyalti, dan unduhan produk menyebut nilai itu dalam `400`, dan penghapusan entri wishlist menjawab `204` untuk setiap id.
+Id di alamat rute toko yang bukan UUID dijawab dengan `404` dan kalimat untuk id yang tak dikenal, tidak pernah sebagai galat server (issue #755). Tiga kelompok menjawab lain: program loyalti, akun loyalti, dan unduhan produk menyebut nilai itu dalam `400`, dan penghapusan entri wishlist menjawab `204` untuk setiap id. Id seperti itu di query atau di body ditolak dengan `400 VALIDATION_ERROR` dan nama kolomnya; hanya penggabungan wishlist yang melewatkannya, seperti produk yang sudah tidak ada.
 
 ## Apa yang dipanggil storefront di luar commerce
 

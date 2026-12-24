@@ -33,6 +33,7 @@ import {
 import { readLoyaltyRedemptionInput } from "./loyalty-redemption";
 import { fromCents, toCents } from "./price-calculation";
 import { isUuid } from "./register";
+import { optionalId, requiredId } from "./request-ids";
 
 // One class for "the tenders do not cover the total" across the legacy
 // single-tender arithmetic below and the multi-tender planner
@@ -140,25 +141,6 @@ function optionalText(value: unknown, max: number): string | null {
   return trimmed.slice(0, max);
 }
 
-function requiredText(
-  value: unknown,
-  field: string,
-  max: number,
-  errors: ValidationError[]
-): string {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    errors.push({ field, message: `${field} is required.` });
-    return "";
-  }
-  if (value.trim().length > max) {
-    errors.push({
-      field,
-      message: `${field} must be at most ${max} characters.`
-    });
-  }
-  return value.trim().slice(0, max);
-}
-
 function validateCustomer(
   value: unknown,
   errors: ValidationError[]
@@ -224,24 +206,16 @@ function validateLines(
       return { productId: "", variantId: null, quantity: 0 };
     }
 
-    const productId = requiredText(
+    const productId = requiredId(
       entry.productId,
       `${prefix}.productId`,
-      64,
       errors
     );
-
-    let variantId: string | null = null;
-    if (entry.variantId !== undefined && entry.variantId !== null) {
-      if (typeof entry.variantId !== "string" || entry.variantId.length === 0) {
-        errors.push({
-          field: `${prefix}.variantId`,
-          message: `${prefix}.variantId must be a non-empty string, or null.`
-        });
-      } else {
-        variantId = entry.variantId.slice(0, 64);
-      }
-    }
+    const variantId = optionalId(
+      entry.variantId,
+      `${prefix}.variantId`,
+      errors
+    );
 
     let quantity = 0;
     if (

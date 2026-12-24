@@ -1,8 +1,8 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "b99c5be1447d85b03ed52ba7c9cc558197b6589c5fc9f3f834759af4c11389b5",
-  "contentSha256": "bf91cff4add5f0108bb2c47e14a3517c051062c2d2446da09067b84536304aa3",
+  "contractSha256": "647af2f4947ec0ae5d19f36be12292b8d7d99dbb6c981e4efb55251724700144",
+  "contentSha256": "15be4c2c29ca257486af819acfc265718a617816380a1c413d6a576f5f0518f8",
   "summary": {
     "operations": 1120,
     "fixtures": 2799,
@@ -23695,8 +23695,8 @@
           "registerId": "00000000-0000-4000-8000-000000000000",
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1
             }
           ],
@@ -33139,8 +33139,8 @@
         "value": {
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1,
               "serviceFormValues": {}
             }
@@ -33393,8 +33393,8 @@
           "address": {},
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1,
               "serviceFormValues": {}
             }
@@ -33991,7 +33991,7 @@
         "value": {
           "orderCode": "example",
           "phone": "example",
-          "productId": "example",
+          "productId": "00000000-0000-4000-8000-000000000000",
           "rating": 1,
           "body": "example"
         }

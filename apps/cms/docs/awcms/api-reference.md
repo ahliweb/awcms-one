@@ -29308,19 +29308,19 @@ Name the component either by `productId` (+ optional `variantId`) or by `sku` - 
 
 Issue 29 — a resolved cart line, request or response shape depending on context.
 
-| Field               | Type    | Required | Nullable | Description |
-| ------------------- | ------- | -------- | -------- | ----------- |
-| `productId`         | string  | no       | no       |             |
-| `variantId`         | string  | no       | yes      |             |
-| `quantity`          | integer | no       | no       |             |
-| `serviceFormValues` | object  | no       | yes      |             |
+| Field               | Type          | Required | Nullable | Description |
+| ------------------- | ------------- | -------- | -------- | ----------- |
+| `productId`         | string (uuid) | no       | no       |             |
+| `variantId`         | string (uuid) | no       | yes      |             |
+| `quantity`          | integer       | no       | no       |             |
+| `serviceFormValues` | object        | no       | yes      |             |
 
 **Example**
 
 ```json
 {
-  "productId": "string",
-  "variantId": "string",
+  "productId": "00000000-0000-0000-0000-000000000000",
+  "variantId": "00000000-0000-0000-0000-000000000000",
   "quantity": 0,
   "serviceFormValues": "(operation-specific payload)"
 }
@@ -29356,8 +29356,8 @@ Issue 29 — a resolved cart line, request or response shape depending on contex
 {
   "lines": [
     {
-      "productId": "string",
-      "variantId": "string",
+      "productId": "00000000-0000-0000-0000-000000000000",
+      "variantId": "00000000-0000-0000-0000-000000000000",
       "quantity": 0,
       "serviceFormValues": "(operation-specific payload)"
     }
@@ -29436,8 +29436,8 @@ Issue 29 — a resolved cart line, request or response shape depending on contex
   "address": "(operation-specific payload)",
   "lines": [
     {
-      "productId": "string",
-      "variantId": "string",
+      "productId": "00000000-0000-0000-0000-000000000000",
+      "variantId": "00000000-0000-0000-0000-000000000000",
       "quantity": 0,
       "serviceFormValues": "(operation-specific payload)"
     }
