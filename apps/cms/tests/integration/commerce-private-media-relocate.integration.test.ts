@@ -313,24 +313,34 @@ suite("relocating private files (Issue #268)", () => {
     const first = await seedFile();
     const second = await seedFile();
     let answered = false;
+    // The first answer is held until the test is done, so that call always
+    // times out. The limit is wide for the other file, whose calls are answered.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     intercept = async (method, bucket) => {
       if (method === "HEAD" && bucket === PUBLIC && !answered) {
         answered = true;
-        await Bun.sleep(3_000);
+        await held;
       }
       return undefined;
     };
 
-    const results = await relocate({ timeoutMs: 1_000 });
+    try {
+      const results = await relocate({ timeoutMs: 5_000 });
 
-    expect(results.map((file) => file.outcome).sort()).toEqual([
-      "failed",
-      "moved"
-    ]);
-    const report = JSON.stringify(results);
-    expect(report).toContain("Timed out");
-    expect(report).not.toContain(first.objectKey);
-    expect(report).not.toContain(second.objectKey);
+      expect(results.map((file) => file.outcome).sort()).toEqual([
+        "failed",
+        "moved"
+      ]);
+      const report = JSON.stringify(results);
+      expect(report).toContain("Timed out");
+      expect(report).not.toContain(first.objectKey);
+      expect(report).not.toContain(second.objectKey);
+    } finally {
+      release();
+    }
   });
 
   test("the command ends by itself when the storage never answers", async () => {

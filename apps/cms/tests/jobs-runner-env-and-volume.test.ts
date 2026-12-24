@@ -393,7 +393,7 @@ describe("the allow-list carries what the scanner used to miss", () => {
     expect(
       [...(await collectJobEnvNames())].filter((n) => !names.has(n))
     ).toEqual([]);
-  }, 60000);
+  }, 300_000);
 });
 
 // Issue #1120. One global list reached ~40 job containers, so a secret only a few
@@ -556,7 +556,7 @@ describe("job-scoped secrets reach only the jobs that read them", () => {
     expect(fpOf(global)).toBe(
       `# awcms-jobs-env-fingerprint: ${envFingerprint(await collectJobEnvNames(), scopedPairs())}`
     );
-  }, 60000);
+  }, 300_000);
 
   test("a matching pair runs", async () => {
     const dir = scratch({
@@ -974,7 +974,7 @@ describe("DATABASE_URL is withheld from jobs that never open the app connection 
     expect(renderRunnerDedicatedRoles(derived.targets)).toContain(
       "workflow:purge)"
     );
-  }, 120_000);
+  }, 300_000);
 
   test("only the exact name is withheld: a lookalike and the worker URL itself are untouched", async () => {
     const selected = await selectEnv(

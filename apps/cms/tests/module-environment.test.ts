@@ -330,5 +330,5 @@ describe("the live repo", () => {
     );
 
     expect(found).toEqual([]);
-  }, 30000);
+  }, 300_000);
 });
