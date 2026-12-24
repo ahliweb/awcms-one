@@ -13,6 +13,7 @@ import type {
   UpdateTestimonialInput
 } from "../domain/testimonial-validation";
 import { assertStoreImageReference } from "./store-image-reference";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "testimonial";
@@ -166,6 +167,12 @@ export async function updateTestimonial(
   input: UpdateTestimonialInput,
   correlationId?: string
 ): Promise<TestimonialRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_testimonials",
+    tenantId,
+    testimonialId
+  );
   const existing = await fetchTestimonialById(tx, tenantId, testimonialId);
   if (!existing) return null;
 

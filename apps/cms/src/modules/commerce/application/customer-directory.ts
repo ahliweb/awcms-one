@@ -18,6 +18,7 @@ import {
 } from "../../_shared/keyset-pagination";
 import { maskPhone } from "../domain/phone-normalisation";
 import { revokeCustomerPushDevicesOfCustomer } from "./customer-push-devices";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "customer";
@@ -190,6 +191,12 @@ export async function updateCustomer(
   input: UpdateCustomerInput,
   correlationId?: string
 ): Promise<CustomerAdminRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_customers",
+    tenantId,
+    customerId
+  );
   const existing = await fetchCustomerById(tx, tenantId, customerId);
   if (!existing) return null;
 

@@ -12,6 +12,7 @@ import type {
   UpdatePopupInput
 } from "../domain/popup-validation";
 import { assertWindowOrder, instantAfterChange } from "../domain/record-change";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "popup";
@@ -199,6 +200,7 @@ export async function updatePopup(
   input: UpdatePopupInput,
   correlationId?: string
 ): Promise<PopupRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_popups", tenantId, popupId);
   const existing = await fetchPopupById(tx, tenantId, popupId);
   if (!existing) return null;
 

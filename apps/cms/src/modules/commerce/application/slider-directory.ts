@@ -13,6 +13,7 @@ import type {
   UpdateSliderInput
 } from "../domain/slider-validation";
 import { assertWindowOrder, instantAfterChange } from "../domain/record-change";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "slider";
@@ -180,6 +181,7 @@ export async function updateSlider(
   mediaPort: MediaLibraryPort,
   correlationId?: string
 ): Promise<SliderRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_sliders", tenantId, sliderId);
   const existing = await fetchSliderById(tx, tenantId, sliderId);
   if (!existing) return null;
 

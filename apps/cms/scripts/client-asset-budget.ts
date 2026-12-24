@@ -2579,15 +2579,15 @@ export const READER_BUDGET_BYTES = 39_000;
  * declare 12,000 B at most, and the store screens weigh far more. Rounded up to
  * the next 100 B plus a 100 B margin for the local/CI build difference.
  *
- * **Issue #749 then raises it to 611,400 B**, MEASURED 611,207 B (an APP surface
- * of 638,737 B less the same 27,530 B; 637,788 B before, so +949 B). The edit
+ * **Issue #749 then raises it to 611,900 B**, MEASURED 611,732 B (an APP surface
+ * of 639,262 B less the same 27,530 B; 637,788 B before, so +1,474 B). The edit
  * forms of the flash sale, voucher and product screens send only the fields that
  * were changed and show stored times in the browser's time zone. The two rules
- * live once in `lib/ui/commerce-row-edit.ts` (723 B), which the three screens
+ * live once in `lib/ui/commerce-row-edit.ts` (1,018 B), which the three screens
  * share; the rest is their use of it. Rounded up to the next 100 B plus a 100 B
  * margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 611_400;
+export const APP_BUDGET_BYTES = 611_900;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.

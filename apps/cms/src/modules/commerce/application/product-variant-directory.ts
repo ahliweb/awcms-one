@@ -1,11 +1,15 @@
 import { normalizeMoney } from "../domain/price-calculation";
 import { recordAuditEvent } from "../../logging/application/audit-log";
-import { assertStockWritable } from "./commerce-inventory";
+import {
+  assertStockWritable,
+  lockInventoryModeShared
+} from "./commerce-inventory";
 import { assertStoreImageReference } from "./store-image-reference";
 import type {
   CreateProductVariantInput,
   UpdateProductVariantInput
 } from "../domain/product-variant-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "product_variant";
@@ -250,6 +254,14 @@ export async function updateProductVariant(
   input: UpdateProductVariantInput,
   correlationId?: string
 ): Promise<ProductVariantRecord | null> {
+  // An inventory job locks the stock mode first and the products after it.
+  if (input.stock !== undefined) await lockInventoryModeShared(tx, tenantId);
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_product_variants",
+    tenantId,
+    variantId
+  );
   const existingRows = (await tx`
     SELECT ${tx.unsafe(VARIANT_COLUMNS)}
     FROM awcms_commerce_product_variants

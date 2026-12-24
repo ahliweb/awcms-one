@@ -262,6 +262,7 @@ const showActions = canUpdate || canDelete;
                       class="voucher-value-input"
                       type="text"
                       inputmode="decimal"
+                      autocomplete="off"
                       value={voucher.value}
                       aria-label={`${t("Value")}: ${voucher.code}`}
                       data-voucher-value={voucher.id}

@@ -937,7 +937,7 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
     );
   });
 
-  test("a voucher worth more than the goods leaves nothing to tax", () => {
+  test("a voucher worth more than the goods leaves nothing to tax and no down payment", () => {
     const plain = defaultSettings();
     const result = quoteCart(
       {
@@ -955,8 +955,13 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
       baseContext({
         storeSettings: {
           ...plain,
-          payment: { ...plain.payment, tax: { active: true, percent: 11 } }
+          payment: {
+            ...plain.payment,
+            tax: { active: true, percent: 11 },
+            downPayment: { active: true, percent: 50 }
+          }
         },
+        products: new Map([["product-1", product({ allowDp: true })]]),
         voucher: {
           code: "POTONG25K",
           lookup: {
@@ -978,6 +983,11 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
 
     expect(result.tax.amount).toBe("0.00");
     expect(result.total).toBe("0.00");
+    expect(result.downPayment).toEqual({
+      available: true,
+      percent: 50,
+      amount: "0.00"
+    });
   });
 
   test("down payment is a percent of total and requires every line to allow it", () => {

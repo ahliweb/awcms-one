@@ -17,6 +17,7 @@ import {
   type VoucherStatus,
   type VoucherType
 } from "../domain/voucher-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "voucher";
@@ -202,6 +203,7 @@ export async function updateVoucher(
   input: UpdateVoucherInput,
   correlationId?: string
 ): Promise<VoucherRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_vouchers", tenantId, voucherId);
   const existing = await fetchVoucherById(tx, tenantId, voucherId);
   if (!existing) return null;
 
