@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:a65f583e6b153bc7007db37441c08e08d0faab354a3db4191fbbe3edde4d0bf8 -->
+<!-- i18n-source-hash: sha256:253cc98ae3645cd5bb185e26b7ad551a573c7fa20640519790fb0b0b06e4210f -->
 
 # `commerce`
 
@@ -1316,22 +1316,30 @@ dan isolasi RLS lintas-tenant milik token webhook-endpoint.
 
 ## Uang yang dikembalikan di penyedia pembayaran — tanda untuk ditinjau (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
 
-Pengembalian dana yang dibuat di dasbor penyedia sendiri sampai ke rute
-webhook atau aksi "Cek status" sebagai laporan. Laporan itu tidak
-menggerakkan apa pun; ia membuka satu baris di
-`awcms_commerce_money_back_notices` (`sql/1078`), dan staf yang memutuskan.
+Pengembalian dana yang dibuat di dasbor penyedia sendiri, chargeback, dan
+pembayaran yang dibatalkan sesudah tercatat di sini sampai ke rute webhook
+atau aksi "Cek status" sebagai laporan. Laporan itu tidak menggerakkan apa
+pun; ia membuka satu baris di `awcms_commerce_money_back_notices`
+(`sql/1078`), dan staf yang memutuskan.
 
 - `domain/midtrans-money-back.ts` membaca laporan dari body Midtrans,
   `domain/money-back-notice.ts` memutuskan apakah itu kabar baru (murni:
   dibandingkan dengan tanda yang sudah tercatat dan dengan yang dikembalikan
   sistem ini sendiri), dan `application/money-back-notices.ts` adalah
   satu-satunya penulis tabelnya.
+- `domain/payment-cancellation.ts` memutuskan apakah transaksi yang
+  dibatalkan atau ditolak adalah pembayaran yang tercatat: sesinya tercatat
+  lunas, dan nomor transaksi dari penyedia adalah nomor dalam jawaban terakhir
+  yang disimpan sesinya (`raw_status`, dibaca lewat
+  `domain/provider-answer.ts`). Pembatalan lain adalah akhir sebuah percobaan.
 - Pemanggil yang mengubah baris sesi melakukannya sebelum menulis tandanya.
   Webhook membiarkan baris itu selama pembayarannya belum tercatat di sini.
   Tanda mengambil kunci pesanan, yaitu kunci kedua di jalur pembayaran.
 - `buildEventKey` di `infrastructure/midtrans-provider.ts` memberi
   pemberitahuan ini kunci sendiri. Pemberitahuan lain tetap memakai kunci lama,
-  sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali.
+  sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Sebuah
+  pembatalan membawa kedua kunci, dan webhook hanya memakai kuncinya sendiri
+  untuk pembayaran yang tercatat.
 - Tanda ditutup satu kali, dengan alasan, oleh
   `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
   (`commerce.orders.update`).

@@ -3,12 +3,19 @@
  * put a mark on an order? Pure rules, no database:
  *
  *   - `domain/midtrans-money-back.ts`: what a Midtrans body says about it;
+ *   - `domain/payment-cancellation.ts`: whether a canceled transaction is the
+ *     payment that is on record here;
+ *   - `domain/provider-answer.ts`: which transaction that payment was;
  *   - `domain/money-back-notice.ts`: whether that is news, and what a review of
  *     the mark has to carry.
  */
 import { describe, expect, test } from "bun:test";
 
-import { readMidtransMoneyBack } from "../src/modules/commerce/domain/midtrans-money-back";
+import {
+  readMidtransCancellation,
+  readMidtransMoneyBack,
+  readMidtransTransactionId
+} from "../src/modules/commerce/domain/midtrans-money-back";
 import {
   decideMoneyBackNotice,
   MONEY_BACK_OPEN_LIMIT,
@@ -18,6 +25,12 @@ import {
   type MoneyBackReport,
   type MoneyBackReportedVia
 } from "../src/modules/commerce/domain/money-back-notice";
+import {
+  cancelsRecordedPayment,
+  overtookPayment,
+  type PaymentCancellation
+} from "../src/modules/commerce/domain/payment-cancellation";
+import { readStoredAnswer } from "../src/modules/commerce/domain/provider-answer";
 
 function body(fields: Record<string, unknown>): Record<string, unknown> {
   return { order_id: "BJK-1", gross_amount: "30000.00", ...fields };
@@ -160,6 +173,135 @@ describe("what a Midtrans body says about money that went back", () => {
   });
 });
 
+describe("what a Midtrans body says about a transaction that was canceled", () => {
+  test("a canceled and a denied one name their number and the whole payment", () => {
+    for (const status of ["cancel", "deny"]) {
+      expect(
+        readMidtransCancellation(
+          body({ transaction_status: status, transaction_id: "t-1" })
+        )
+      ).toEqual(canceled("t-1"));
+    }
+  });
+
+  test("nothing else is one, a payment page that expired included", () => {
+    for (const status of [
+      "capture",
+      "settlement",
+      "pending",
+      "expire",
+      "failure",
+      "refund",
+      "partial_refund",
+      "chargeback",
+      "partial_chargeback",
+      undefined
+    ]) {
+      expect(
+        readMidtransCancellation(
+          body({ transaction_status: status, transaction_id: "t-1" })
+        )
+      ).toBeNull();
+    }
+    expect(readMidtransCancellation(null)).toBeNull();
+    expect(readMidtransCancellation("cancel")).toBeNull();
+  });
+
+  test("a number or an amount that is missing is unknown", () => {
+    for (const id of [undefined, null, "", 17, {}]) {
+      expect(
+        readMidtransTransactionId(body({ transaction_id: id }))
+      ).toBeNull();
+      expect(
+        readMidtransCancellation(
+          body({ transaction_status: "cancel", transaction_id: id })
+        )
+      ).toEqual(canceled(null));
+    }
+    expect(readMidtransTransactionId(null)).toBeNull();
+    expect(
+      readMidtransCancellation(
+        body({ transaction_status: "cancel", gross_amount: undefined })
+      )?.report.reportedTotal
+    ).toBeNull();
+  });
+});
+
+describe("the provider's answer that a session row keeps", () => {
+  test("reads the same from a JSON document and from the text of one", () => {
+    const answer = body({ transaction_id: "t-1" });
+    for (const stored of [answer, JSON.stringify(answer)]) {
+      expect(readStoredAnswer(stored)).toEqual(answer);
+    }
+  });
+
+  test("names no transaction when it is no JSON, or nothing was kept", () => {
+    for (const stored of ["Internal error", "", null]) {
+      expect(readMidtransTransactionId(readStoredAnswer(stored))).toBeNull();
+    }
+  });
+});
+
+describe("whether the canceled transaction is the payment on record", () => {
+  test("it is when both have the same number", () => {
+    for (const status of ["paid", "refunded"]) {
+      expect(
+        cancelsRecordedPayment(canceled("t-1"), {
+          status,
+          transactionId: "t-1"
+        })
+      ).toBe(true);
+    }
+  });
+
+  test("another attempt under the same reference is not", () => {
+    expect(
+      cancelsRecordedPayment(canceled("t-1"), {
+        status: "paid",
+        transactionId: "t-2"
+      })
+    ).toBe(false);
+  });
+
+  test("a number missing on either side counts as the same: a mark too many costs a look", () => {
+    expect(
+      cancelsRecordedPayment(canceled(null), {
+        status: "paid",
+        transactionId: "t-1"
+      })
+    ).toBe(true);
+    expect(
+      cancelsRecordedPayment(canceled("t-1"), {
+        status: "paid",
+        transactionId: null
+      })
+    ).toBe(true);
+  });
+
+  test("nothing went back when no payment is on record", () => {
+    for (const status of ["created", "pending", "expired", "failed"]) {
+      expect(
+        cancelsRecordedPayment(canceled("t-1"), {
+          status,
+          transactionId: "t-1"
+        })
+      ).toBe(false);
+    }
+  });
+
+  test("a cancellation that arrived before the payment counts only with an equal number", () => {
+    expect(overtookPayment(canceled("t-1"), "t-1")).toBe(true);
+    // A card that was denied before another one paid is an ordinary sale.
+    expect(overtookPayment(canceled("t-1"), "t-2")).toBe(false);
+    expect(overtookPayment(canceled(null), null)).toBe(false);
+    expect(overtookPayment(canceled("t-1"), null)).toBe(false);
+  });
+});
+
+function canceled(transactionId: string | null): PaymentCancellation {
+  return { transactionId, report: report("cancellation", "30000.00") };
+}
+
 function report(
   kind: MoneyBackReport["kind"],
   reportedTotal: string | null
@@ -274,6 +416,20 @@ describe("whether a report is news for the order", () => {
       decide(report("refund", "30000.00"), "0.00", [
         known("chargeback", "30000.00", false)
       ])
+    ).toEqual(OPEN);
+  });
+
+  test("a cancellation is one of the refunds: recorded or reported before, it needs nobody", () => {
+    const cancellation = report("cancellation", "30000.00");
+    expect(decide(cancellation, "0.00", [])).toEqual(OPEN);
+    expect(decide(cancellation, "30000.00", [])).toEqual(RECORDED_HERE);
+    for (const kind of ["cancellation", "refund"] as const) {
+      expect(
+        decide(cancellation, "0.00", [known(kind, "30000.00", true)])
+      ).toEqual(ALREADY_REPORTED);
+    }
+    expect(
+      decide(cancellation, "0.00", [known("chargeback", "30000.00", true)])
     ).toEqual(OPEN);
   });
 

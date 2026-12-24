@@ -158,6 +158,9 @@ export const POST: APIRoute = async ({ params, request, clientAddress }) => {
     status: verifyResult.status,
     grossAmount: webhookInput.grossAmount,
     ...(verifyResult.moneyBack ? { moneyBack: verifyResult.moneyBack } : {}),
+    ...(verifyResult.cancellation
+      ? { cancellation: verifyResult.cancellation }
+      : {}),
     payload: bodyRead.value
   });
 

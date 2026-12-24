@@ -14,6 +14,8 @@
  *     events are the same rows before and after, and a payment that is still
  *     open here stays open;
  *   - a refund made in this system is no news;
+ *   - a canceled transaction is money back only if it is the payment on record,
+ *     in whichever order the two notices arrive;
  *   - a mark is closed once, by a person, with a reason, and stays on record.
  */
 import { createHash } from "node:crypto";
@@ -299,11 +301,54 @@ async function deliver(
     status: verified.status,
     grossAmount: input.grossAmount,
     ...(verified.moneyBack ? { moneyBack: verified.moneyBack } : {}),
+    ...(verified.cancellation ? { cancellation: verified.cancellation } : {}),
     payload: body
   });
 }
 
 const FULL = { transaction_status: "refund", refund_amount: GROSS };
+const CAPTURE = { transaction_status: "capture", fraud_status: "accept" };
+const CANCEL = { transaction_status: "cancel", status_code: "202" };
+const DENY = { transaction_status: "deny", status_code: "202" };
+const PAID = { order: "paid", session: "paid" };
+
+/** An order that the provider's own notice about transaction `t-1` paid. */
+async function seedOrderPaidByNotice(): Promise<GatewayOrder> {
+  const order = await seedOrder(TENANT_A, "pending");
+  await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+  expect(await statusOf(order.id)).toEqual(PAID);
+  return order;
+}
+
+/** Runs the notices while somebody else holds the payment session, so that they overlap. */
+async function deliverTogether(
+  order: GatewayOrder,
+  ...bodies: Record<string, unknown>[]
+): Promise<void> {
+  let answers: Promise<unknown> = Promise.resolve();
+  await inTenant(TENANT_A, async (tx) => {
+    await tx`
+      SELECT 1 FROM awcms_commerce_payment_gateway_sessions
+      WHERE order_id = ${order.id} FOR UPDATE
+    `;
+    answers = Promise.all(bodies.map((fields) => deliver(order.ref, fields)));
+    for (let look = 0; ; look += 1) {
+      const [row] = (await getAdminSql()`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND backend_type = 'client backend'
+          AND wait_event_type = 'Lock'
+      `) as { waiting: number }[];
+      if (row!.waiting === bodies.length) return;
+      if (look === 1_000) {
+        throw new Error(
+          `only ${row!.waiting} notice(s) waited for the session`
+        );
+      }
+      await Bun.sleep(20);
+    }
+  });
+  await answers;
+}
 
 function providerAnswers(
   order: GatewayOrder,
@@ -739,6 +784,138 @@ suite("money that went back at the provider (Issue #712)", () => {
         "amount_mismatch"
       ]);
       expect(await notices(order.id)).toHaveLength(1);
+    });
+  });
+
+  describe("a payment canceled at the provider after it was recorded here", () => {
+    const mark = (reportedVia: string): StoredNotice => ({
+      kind: "cancellation",
+      reported_total: GROSS,
+      reported_via: reportedVia,
+      open: true
+    });
+
+    test("opens one mark and moves nothing else", async () => {
+      for (const canceled of [CANCEL, DENY]) {
+        const order = await seedOrderPaidByNotice();
+        const before = await moneyAndOrderRows(order.id);
+        const notice = { ...canceled, transaction_id: "t-1" };
+
+        expect(await deliver(order.ref, notice)).toEqual({
+          kind: "applied",
+          orderAffected: false
+        });
+        expect(await deliver(order.ref, notice)).toEqual({ kind: "replay" });
+
+        expect(await notices(order.id)).toEqual([mark("webhook")]);
+        expect(await statusOf(order.id)).toEqual({
+          order: "paid",
+          session: "refunded"
+        });
+        expect(await moneyAndOrderRows(order.id)).toBe(before);
+      }
+    });
+
+    test("is no repeat of an attempt that was denied before the payment", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
+      await deliver(order.ref, { ...DENY, transaction_id: "t-0" });
+      await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+      expect(await statusOf(order.id)).toEqual(PAID);
+      expect(await notices(order.id)).toEqual([]);
+
+      await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
+      expect(await notices(order.id)).toEqual([mark("webhook")]);
+    });
+
+    test("is not what late news about another attempt says", async () => {
+      for (const canceled of [CANCEL, DENY]) {
+        const order = await seedOrderPaidByNotice();
+        await deliver(order.ref, { ...canceled, transaction_id: "t-0" });
+        expect(await notices(order.id)).toEqual([]);
+        expect(await statusOf(order.id)).toEqual(PAID);
+      }
+    });
+
+    test("is assumed when the provider left out the number", async () => {
+      const order = await seedOrderPaidByNotice();
+      await deliver(order.ref, CANCEL);
+      expect(await notices(order.id)).toEqual([mark("webhook")]);
+    });
+
+    test("is compared with the number of the payment in both forms the row may hold", async () => {
+      const answer = { transaction_id: "t-1" };
+      for (const stored of [answer, JSON.stringify(answer)]) {
+        const order = await seedPaidOrder();
+        await getAdminSql()`
+          UPDATE awcms_commerce_payment_gateway_sessions
+          SET raw_status = ${stored}::jsonb WHERE order_id = ${order.id}
+        `;
+        await deliver(order.ref, { ...DENY, transaction_id: "t-0" });
+        expect(await notices(order.id)).toEqual([]);
+        await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
+        expect(await notices(order.id)).toEqual([mark("webhook")]);
+      }
+    });
+
+    test("ends a payment that is not recorded here as it always did, without a mark", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
+      expect(
+        await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" })
+      ).toEqual({ kind: "applied", orderAffected: true });
+      expect(await statusOf(order.id)).toEqual({
+        order: "expired",
+        session: "expired"
+      });
+      expect(await notices(order.id)).toEqual([]);
+    });
+
+    test("is also found when its notice overtook the one of the payment", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
+      await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
+      await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+      expect(await notices(order.id)).toEqual([mark("webhook")]);
+      expect(await statusOf(order.id)).toEqual({
+        order: "expired",
+        session: "refunded"
+      });
+    });
+
+    test("is found when both notices arrive at the same moment", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
+      await deliverTogether(
+        order,
+        { ...CAPTURE, transaction_id: "t-1" },
+        { ...CANCEL, transaction_id: "t-1" }
+      );
+      expect(await notices(order.id)).toEqual([mark("webhook")]);
+    });
+
+    test("is found by a status check alone, while the payment page is open and after it closed", async () => {
+      for (const pageClosesAt of [PAID_AT, IN_AN_HOUR]) {
+        const order = await seedOrderPaidByNotice();
+        const before = await moneyAndOrderRows(order.id);
+        await getAdminSql()`
+          UPDATE awcms_commerce_payment_gateway_sessions
+          SET expires_at = ${pageClosesAt} WHERE order_id = ${order.id}
+        `;
+        await checkStatus(order, { ...DENY, transaction_id: "t-0" });
+        expect(await notices(order.id)).toEqual([]);
+        expect(await statusOf(order.id)).toEqual(PAID);
+
+        expect(
+          await checkStatus(order, { ...CANCEL, transaction_id: "t-1" })
+        ).toEqual({
+          outcome: "checked",
+          status: "refunded",
+          providerStatus: "refunded"
+        });
+        expect(await notices(order.id)).toEqual([mark("status_check")]);
+        expect(await statusOf(order.id)).toEqual({
+          order: "paid",
+          session: "refunded"
+        });
+        expect(await moneyAndOrderRows(order.id)).toBe(before);
+      }
     });
   });
 

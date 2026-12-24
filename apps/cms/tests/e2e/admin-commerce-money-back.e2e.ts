@@ -47,6 +47,8 @@ const WORDS = {
     open: "Needs review",
     full: "Full refund",
     partial: "Partial refund",
+    canceled: "Payment canceled",
+    amount: "Amount",
     noAmount: "The provider named no amount",
     recorded: "Recorded here",
     unchanged: "A report changes neither the order nor its recorded payments.",
@@ -64,6 +66,8 @@ const WORDS = {
     open: "Perlu ditinjau",
     full: "Pengembalian dana penuh",
     partial: "Pengembalian dana sebagian",
+    canceled: "Pembayaran dibatalkan",
+    amount: "Jumlah",
     noAmount: "Penyedia tidak menyebut jumlahnya",
     recorded: "Tercatat di sini",
     unchanged: "Laporan tidak mengubah pesanan maupun catatan pembayarannya.",
@@ -91,7 +95,7 @@ async function query<T>(run: (tx: Bun.SQL) => Promise<unknown>): Promise<T[]> {
 }
 
 type Report = {
-  kind: "refund" | "partial_refund" | "chargeback";
+  kind: "refund" | "partial_refund" | "chargeback" | "cancellation";
   total: string | null;
 };
 type SeededOrder = { id: string; code: string };
@@ -330,6 +334,29 @@ test.describe("money returned at the payment provider", () => {
     await expect(panelOf(page, "en")).toContainText("150000.00");
     await expect(panelOf(page, "en")).not.toContainText(WORDS.en.recorded);
   });
+
+  for (const language of ["en", "id"] as const) {
+    test(`a canceled payment shows its own amount and what was recorded here (${language})`, async ({
+      page,
+      context
+    }) => {
+      const words = WORDS[language];
+      const order = await orderWithReports([
+        { kind: "cancellation", total: "150000.00" }
+      ]);
+      await speak(context, language);
+      await page.goto(`/admin/commerce-orders/${order.id}`);
+
+      const panel = panelOf(page, language);
+      await expect(
+        panel.getByRole("heading", { name: words.canceled })
+      ).toBeVisible();
+      const valueOf = (name: string) =>
+        panel.locator("dt").getByText(name, { exact: true }).locator("+ dd");
+      await expect(valueOf(words.amount)).toHaveText("150000.00");
+      await expect(valueOf(words.recorded)).toHaveText("0.00");
+    });
+  }
 
   test("staff without the permission to change orders see the mark, not the button", async ({
     browser

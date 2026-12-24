@@ -162,6 +162,7 @@ async function notify(
   ref: string,
   fields: Record<string, unknown>
 ): Promise<string> {
+  const statusCode = String(fields.status_code ?? "200");
   const answer = await invoke<Envelope<{ outcome: string }>>(webhook, {
     method: "POST",
     path: `/api/v1/commerce/webhooks/midtrans/${endpointToken}`,
@@ -169,10 +170,10 @@ async function notify(
     headers: { "content-type": "application/json" },
     body: {
       order_id: ref,
-      status_code: "200",
+      status_code: statusCode,
       gross_amount: GROSS,
       signature_key: createHash("sha512")
-        .update(`${ref}200${GROSS}${SERVER_KEY}`)
+        .update(`${ref}${statusCode}${GROSS}${SERVER_KEY}`)
         .digest("hex"),
       ...fields
     }
@@ -363,6 +364,27 @@ suite("money back notices through the routes (Issue #712)", () => {
     const again = await review(owner, order.id, notice!.id);
     expect(again.status).toBe(409);
     expect(again.body.error!.code).toBe("ALREADY_REVIEWED");
+  });
+
+  test("a payment canceled after it was recorded leaves a mark with both amounts", async () => {
+    if (!handlerReady) return;
+    const order = await seedPaidOrder(owner.tenantId, "MB-0001");
+
+    const outcome = await notify(endpointToken, order.ref, {
+      transaction_status: "cancel",
+      status_code: "202",
+      transaction_id: "t-1"
+    });
+
+    expect(outcome).toBe("applied");
+    const { moneyBackNotices } = (await detail(owner, order.id)).body.data;
+    expect(moneyBackNotices).toHaveLength(1);
+    expect(moneyBackNotices[0]).toMatchObject({
+      kind: "cancellation",
+      reportedTotal: GROSS,
+      recordedHere: "0.00",
+      reviewedAt: null
+    });
   });
 
   test("closing needs the permission, a reason and a mark of that order", async () => {

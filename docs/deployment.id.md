@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:b249f823c6ce37c28aaf5fba30650c37782513222338315cc3f905421711a21f -->
+<!-- i18n-source-hash: sha256:bddf51ad04561e9a3317863f6cbf82b3c631376f8afc0673766869a58eea8d74 -->
 
 # Deployment
 
@@ -796,7 +796,7 @@ Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalan
 
 Perbarui `cms` sebelum image job, atau keduanya bersamaan. Proses yang mencatat pembayaran terakhir sebuah pesanan dengan uang muka juga menentukan consumer mana yang mendengarnya, dan `cms` dari rilis sebelumnya tidak memberi tahu consumer yang menambahkan hak akses. Bila job lebih dulu memakai rilis baru, pesanan dengan uang muka yang dilunasi di antaranya bisa belum mendapat akses: jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas. Tanpa `--commit` perintah itu hanya menghitung.
 
-- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan. Yang menentukan adalah catatan pembayaran di sistem ini. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran hanya disimpan sebagai peristiwa pembayaran: aksesnya tetap ada sampai Anda membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`.
+- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan. Yang menentukan adalah catatan pembayaran di sistem ini. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran, atau pembayaran yang dibatalkan di sana, hanya memberi tanda pada pesanannya ([ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.id.md)): aksesnya tetap ada sampai Anda membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`.
 - Akses berakhir untuk pesanan yang baru dibayar uang mukanya, dan terbuka lagi dengan sendirinya saat sisanya dibayar. `GET /api/v1/commerce/orders?paymentStatus=dp_paid` menampilkannya, dan `paymentStatus=partially_paid` menampilkan pesanan yang sebagian uang mukanya sudah dikembalikan. Kedua daftar juga memuat pesanan yang dibatalkan, serta pesanan yang pernah lunas lalu dananya dikembalikan sebagian; yang terakhir ini tetap memberi akses.
 - Setelah pengembalian dana sebagian, atau retur yang tidak mengembalikan uang, akses tetap ada. Bila harus berakhir, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Pencabutan itu berlaku untuk pesanan tersebut apa pun yang terjadi pada uangnya kemudian. Job retensi menghapus hak akses yang dicabut sepuluh tahun kemudian secara bawaan, dan paling cepat setelah satu tahun.
 

@@ -15,6 +15,7 @@
  */
 
 import type { MoneyBackReport } from "./money-back-notice";
+import type { PaymentCancellation } from "./payment-cancellation";
 
 export type PaymentGatewayStatus =
   "pending" | "paid" | "expired" | "failed" | "refunded";
@@ -72,7 +73,9 @@ export type PaymentGatewayStatusResult = {
   status: PaymentGatewayFetchedStatus;
   /** Issue #712 — present when the provider says money of this payment went back. */
   moneyBack?: MoneyBackReport;
-  /** The provider's own raw response — stored as `raw_status` for operator debugging, never trusted for anything beyond the fields above. */
+  /** Issue #712 — present when the provider canceled or denied the transaction. */
+  cancellation?: PaymentCancellation;
+  /** The provider's own raw response — stored as `raw_status` for operator debugging. Of the stored copy only the number and the cancellation of the transaction are ever read back (Issue #712). */
   raw: unknown;
 };
 
@@ -85,6 +88,8 @@ export type PaymentGatewayWebhookInput = {
   signatureKey: string;
   /** Issue #712 — present when the notice says money of this payment went back. */
   moneyBack?: MoneyBackReport;
+  /** Issue #712 — present when the notice says the transaction was canceled or denied. */
+  cancellation?: PaymentCancellation;
 };
 
 export type PaymentGatewayWebhookResult = {
@@ -99,6 +104,13 @@ export type PaymentGatewayWebhookResult = {
   status: PaymentGatewayStatus;
   /** Issue #712 — present when the notice says money of this payment went back. */
   moneyBack?: MoneyBackReport;
+  /**
+   * Issue #712 — present when the notice says the transaction was canceled or
+   * denied. The intake alone knows whether that transaction is the payment on
+   * record here. If it is, this `eventKey` takes the place of the one above,
+   * which an earlier attempt may have used up.
+   */
+  cancellation?: PaymentCancellation & { eventKey: string };
 };
 
 /**

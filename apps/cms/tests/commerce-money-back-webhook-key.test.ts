@@ -35,7 +35,7 @@ function notice(fields: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-async function eventKeyOf(fields: Record<string, unknown>): Promise<string> {
+async function verify(fields: Record<string, unknown>) {
   const provider = createMidtransProvider({
     serverKey: SERVER_KEY,
     isProduction: false
@@ -43,8 +43,11 @@ async function eventKeyOf(fields: Record<string, unknown>): Promise<string> {
   const input = parseMidtransWebhookBody(notice(fields));
   const result = await provider.verifyWebhook(input!);
   expect(result.ok).toBe(true);
-  return result.eventKey;
+  return result;
 }
+
+const eventKeyOf = async (fields: Record<string, unknown>): Promise<string> =>
+  (await verify(fields)).eventKey;
 
 const SETTLED = { transaction_status: "settlement" };
 const FIRST_REFUND = {
@@ -96,6 +99,34 @@ describe("the event key of a Midtrans notice (Issue #712)", () => {
       refunds: [FIRST_REFUND]
     };
     expect(await eventKeyOf(fields)).toBe(await eventKeyOf(fields));
+  });
+
+  test("a cancellation keeps the key it always had, and carries another one for a payment that is on record", async () => {
+    // An earlier attempt of the same payment page may have used up the first.
+    for (const status of ["cancel", "deny"]) {
+      const result = await verify({
+        transaction_status: status,
+        status_code: "202",
+        transaction_id: "t-1"
+      });
+      expect(result.eventKey).toBe(`${ORDER_ID}:202`);
+      expect(result.moneyBack).toBeUndefined();
+      expect(result.cancellation).toEqual({
+        transactionId: "t-1",
+        report: {
+          kind: "cancellation",
+          reportedTotal: GROSS,
+          bankConfirmed: false
+        },
+        eventKey: `${ORDER_ID}:202:cancellation:${GROSS}`
+      });
+    }
+    const expired = await verify({
+      transaction_status: "expire",
+      status_code: "202"
+    });
+    expect(expired.eventKey).toBe(`${ORDER_ID}:202`);
+    expect(expired.cancellation).toBeUndefined();
   });
 
   test("the notice that the bank has confirmed a refund is one of its own", async () => {

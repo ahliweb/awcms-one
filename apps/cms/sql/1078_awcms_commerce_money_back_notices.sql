@@ -3,11 +3,12 @@
 --
 -- ## Why this table exists
 --
--- A refund made in the provider's own dashboard, or a chargeback, moves money
--- without this system. The provider reports it, and the report moves nothing
--- here: the order, its payments, its points and its commissions stay as they
--- are, and a person decides (owner decision of 23 December 2026). This table is
--- the "a person has to look" of that decision, and afterwards the record of who
+-- A refund made in the provider's own dashboard, a chargeback, or a payment that
+-- was canceled after it was recorded here, moves money without this system. The
+-- provider reports it, and the report moves nothing here: the order, its
+-- payments, its points and its commissions stay as they are, and a person
+-- decides (owner decisions of 23 and 24 December 2026). This table is the "a
+-- person has to look" of those decisions, and afterwards the record of who
 -- looked, when and why the mark was closed.
 --
 -- `awcms_commerce_payment_events` cannot hold it: a row there is one delivery
@@ -20,7 +21,8 @@
 -- One row per thing a person has to know, decided by
 -- `src/modules/commerce/domain/money-back-notice.ts`:
 --   - `kind`: a `refund` or `chargeback` covers the whole payment, the
---     `partial_` kinds a part of it.
+--     `partial_` kinds a part of it. A `cancellation` is a payment the provider
+--     canceled or denied after it was recorded here.
 --   - `reported_total`: everything that went back so far according to the
 --     provider, so a second partial refund is a row of its own with a larger
 --     total. NULL when the provider named no amount.
@@ -59,7 +61,7 @@ CREATE TABLE IF NOT EXISTS awcms_commerce_money_back_notices (
   CONSTRAINT awcms_commerce_money_back_notices_provider_check
     CHECK (provider IN ('midtrans', 'log')),
   CONSTRAINT awcms_commerce_money_back_notices_kind_check
-    CHECK (kind IN ('refund', 'partial_refund', 'chargeback', 'partial_chargeback')),
+    CHECK (kind IN ('refund', 'partial_refund', 'chargeback', 'partial_chargeback', 'cancellation')),
   CONSTRAINT awcms_commerce_money_back_notices_total_check
     CHECK (reported_total IS NULL OR reported_total > 0),
   CONSTRAINT awcms_commerce_money_back_notices_via_check

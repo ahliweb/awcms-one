@@ -1229,20 +1229,27 @@ of a webhook-endpoint token.
 
 ## Money returned at the payment provider — marks for review (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
 
-A refund made in the provider's own dashboard reaches the webhook route or
-the "Check status" action as a report. The report moves nothing; it opens a
-row in `awcms_commerce_money_back_notices` (`sql/1078`), and staff decide.
+A refund made in the provider's own dashboard, a chargeback, and a payment
+that was canceled after it was recorded here reach the webhook route or the
+"Check status" action as a report. The report moves nothing; it opens a row in
+`awcms_commerce_money_back_notices` (`sql/1078`), and staff decide.
 
 - `domain/midtrans-money-back.ts` reads the report out of a Midtrans body,
   `domain/money-back-notice.ts` decides whether it is news (pure: compared
   with the marks on record and with what this system returned itself), and
   `application/money-back-notices.ts` is the only writer of the table.
+- `domain/payment-cancellation.ts` decides whether a canceled or denied
+  transaction is the payment on record: the session is recorded as paid, and
+  the provider's transaction number is the one in the last answer that the
+  session keeps (`raw_status`, read through `domain/provider-answer.ts`).
+  Every other cancellation is the end of an attempt.
 - A caller that changes the session row does so before it writes the mark. The
   webhook leaves the row alone while the payment is not on record here. The mark
   takes the order lock, which is the second lock of the payment path.
 - `buildEventKey` in `infrastructure/midtrans-provider.ts` gives these notices
   a key of their own. Every other notice keeps the old key, so a notice that is
-  repeated across the upgrade is still recognized.
+  repeated across the upgrade is still recognized. A cancellation carries both
+  keys, and the webhook takes its own one only for the payment on record.
 - A mark is closed once, with a reason, by
   `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
   (`commerce.orders.update`).

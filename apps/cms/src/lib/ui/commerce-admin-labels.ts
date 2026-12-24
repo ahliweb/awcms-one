@@ -495,7 +495,8 @@ export function createCommerceLabels(t: Translator["t"]) {
     refund: t("Full refund"),
     partial_refund: t("Partial refund"),
     chargeback: t("Chargeback"),
-    partial_chargeback: t("Partial chargeback")
+    partial_chargeback: t("Partial chargeback"),
+    cancellation: t("Payment canceled")
   } satisfies Record<MoneyBackKind, string>;
 
   /** Issue #712 - a notice is a claim, the answer to a status check is not (`domain/money-back-notice.ts`). */

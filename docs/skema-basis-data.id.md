@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](skema-basis-data.md)
 
-<!-- i18n-source-hash: sha256:dcb840dd947a13d2cdc67003eac17ce8278c2d7ad7151aa0de00e5397e52c3de -->
+<!-- i18n-source-hash: sha256:8d61844f5128e0d55f374d0ca0427130529c8ef6f7a957786839bc35c23ccdb9 -->
 
 # Skema basis data
 
@@ -194,9 +194,9 @@ Ketiga tabel baru: RLS `ENABLE`+`FORCE`, kebijakan isolasi-tenant, indeks FK (te
 
 ## Uang yang dikembalikan di penyedia pembayaran: `awcms_commerce_money_back_notices` (`sql/1078`, issue #712, [ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
 
-Satu baris untuk setiap pengembalian dana yang dilaporkan penyedia pembayaran dan tidak dibuat oleh sistem ini sendiri. Sebuah baris tidak menggerakkan uang maupun status pesanan; ia menunggu seseorang.
+Satu baris untuk setiap pengembalian dana, chargeback, atau pembatalan pembayaran yang tercatat, yang dilaporkan penyedia pembayaran dan tidak dibuat oleh sistem ini sendiri. Sebuah baris tidak menggerakkan uang maupun status pesanan; ia menunggu seseorang.
 
-- **Yang dilaporkan.** `order_id NOT NULL` (FK komposit `(tenant_id, order_id)`), `provider` (`CHECK IN ('midtrans','log')`), `provider_ref`, `kind` (`CHECK IN ('refund','partial_refund','chargeback','partial_chargeback')`), `reported_total numeric(14,2)` (semua yang sudah kembali sejauh ini; `NULL` bila penyedia tidak menyebut jumlah, tidak pernah nol), `reported_via` (`webhook | status_check`), `reported_at`.
+- **Yang dilaporkan.** `order_id NOT NULL` (FK komposit `(tenant_id, order_id)`), `provider` (`CHECK IN ('midtrans','log')`), `provider_ref`, `kind` (`CHECK IN ('refund','partial_refund','chargeback','partial_chargeback','cancellation')`), `reported_total numeric(14,2)` (semua yang sudah kembali sejauh ini; `NULL` bila penyedia tidak menyebut jumlah, tidak pernah nol), `reported_via` (`webhook | status_check`), `reported_at`.
 - **Yang diputuskan orang.** `reviewed_at`, `reviewed_by_tenant_user_id` (cap tanpa foreign key, karena catatannya hidup lebih lama daripada akunnya) dan `review_note` (1 sampai 500 karakter). Sebuah CHECK mengizinkan ketiganya atau tidak satu pun.
 - **Satu laporan, satu baris.** `UNIQUE NULLS NOT DISTINCT (tenant_id, provider, provider_ref, kind, reported_total)`.
 - **Yang boleh berubah.** Trigger `awcms_commerce_money_back_notices_guard` mengizinkan dua penulisan pada baris yang terbuka: jumlah yang tadinya belum ada, dan hasil tinjauan. Baris yang sudah ditinjau bersifat final. Baris yang terbuka tidak pernah dihapus, juga tidak oleh job retensi.
