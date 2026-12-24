@@ -11,6 +11,8 @@
 
 type TextField = Pick<HTMLInputElement, "value" | "defaultValue">;
 
+type CheckField = Pick<HTMLInputElement, "checked" | "defaultChecked">;
+
 type ChoiceField = Pick<HTMLSelectElement, "value" | "selectedIndex"> & {
   readonly options: ArrayLike<Pick<HTMLOptionElement, "defaultSelected">>;
 };
@@ -60,6 +62,23 @@ export function changedText(field: TextField | null): string | undefined {
   return field.value.trim();
 }
 
+/** The number to send, or `undefined`. An emptied field counts as `empty`. */
+export function changedNumber(
+  field: TextField | null,
+  empty = 0
+): number | undefined {
+  if (!field || field.value === field.defaultValue) return undefined;
+
+  return field.value === "" ? empty : Number(field.value);
+}
+
+/** The state of a check box to send, or `undefined`. */
+export function changedCheck(field: CheckField | null): boolean | undefined {
+  if (!field || field.checked === field.defaultChecked) return undefined;
+
+  return field.checked;
+}
+
 /** The choice to send, or `undefined`. A list without a stored choice shows its first entry; that is no change. */
 export function changedChoice(field: ChoiceField | null): string | undefined {
   if (!field) return undefined;
@@ -69,6 +88,18 @@ export function changedChoice(field: ChoiceField | null): string | undefined {
   );
 
   return field.selectedIndex === Math.max(stored, 0) ? undefined : field.value;
+}
+
+/** The keys of an edited JSON object whose value is another one than the stored object has. */
+export function changedKeys(
+  stored: Record<string, unknown> | null,
+  edited: Record<string, unknown>
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(edited).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(stored?.[key])
+    )
+  );
 }
 
 /** The changed fields of a row, or `null` when the person changed nothing. */

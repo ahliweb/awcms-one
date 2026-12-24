@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:1eed8374d51bc701d9166a6a78d0f023f313baa93ee92377cdf4befbaebb9451 -->
+<!-- i18n-source-hash: sha256:c8c822144e4942e85aa061f95776149feb99b7e96526d0ed3a0ff61deb1a3feb -->
 
 # `commerce`
 
@@ -297,12 +297,22 @@ ketiganya membiarkannya apa adanya. Flash sale berakhir yang jendelanya
 terbuka lagi, atau masih akan datang, kembali ke `scheduled`, status awal
 yang dipakai job tick untuk memulainya.
 
-**Baris edit hanya mengirim yang diubah orangnya** (Issue #749,
-`src/lib/ui/commerce-row-edit.ts`), karena sebuah isian tidak selalu bisa
-memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya detik, dan
-daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu flash sale
-ditampilkan menurut jam peramban, sama seperti cara peramban membaca isian itu
-kembali.
+**Formulir edit hanya mengirim yang diubah orangnya** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`). Orang lain, atau sebuah pesanan, bisa
+sudah mengubah isian lainnya sejak halaman dimuat, dan sebuah isian tidak
+selalu bisa memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya
+detik, dan daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu
+flash sale ditampilkan menurut jam peramban, sama seperti cara peramban
+membaca isian itu kembali.
+
+**Perubahan mengunci barisnya sebelum membacanya**
+(`application/record-lock.ts`). Fungsi pembaruan membaca baris yang
+tersimpan, melengkapi yang tidak dikirim permintaan, lalu menulis semuanya.
+Tanpa kunci itu, perubahan yang belakangan dari dua perubahan pada saat yang
+sama akan mengembalikan nilai yang baru saja diganti oleh yang lain. Fungsi
+`update…` baru yang bekerja seperti ini memanggil `lockRecordForChange` lebih
+dulu; yang juga menulis stok mengambil kunci mode stok sebelumnya
+(`lockInventoryModeShared`), sesuai urutan job inventori.
 
 **Pengaturan toko adalah satu dokumen `jsonb` berversi per tenant**
 (`domain/store-settings-validation.ts`, kunci tak dikenal ditolak, `PUT`

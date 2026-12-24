@@ -274,12 +274,22 @@ a change that touches none of the three leaves them as they are. An ended
 flash sale whose window is open again, or still to come, goes back to
 `scheduled`, the state from which the tick job starts it.
 
-**An edit row sends only what the person changed** (Issue #749,
-`src/lib/ui/commerce-row-edit.ts`), because a field cannot always hold the
-whole stored value: a date-and-time field has no seconds, and a list of
-choices may end before the stored one. The stored times of a flash sale are
-shown on the clock of the browser, which is also how the browser reads the
-field back.
+**An edit form sends only what the person changed** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`). Somebody else, or an order, may have
+changed the other fields since the page was loaded, and a field cannot always
+hold the whole stored value: a date-and-time field has no seconds, and a list
+of choices may end before the stored one. The stored times of a flash sale
+are shown on the clock of the browser, which is also how the browser reads
+the field back.
+
+**A change locks its record before it reads it**
+(`application/record-lock.ts`). The update functions read the stored record,
+fill in what the request leaves out and write all of it, so without the lock
+the later of two changes at the same moment would bring back what the other
+one had replaced. A new `update…` function that works this way calls
+`lockRecordForChange` first; one that also writes a stock takes the lock of
+the stock mode before it (`lockInventoryModeShared`), in the order of the
+inventory jobs.
 
 **Store settings are one versioned `jsonb` document per tenant**
 (`domain/store-settings-validation.ts`, unknown keys rejected, `PUT` is a

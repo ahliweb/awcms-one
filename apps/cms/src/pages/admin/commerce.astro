@@ -375,6 +375,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       "Advanced fields must be valid JSON (an object)."
     )}
     data-msg-save-failed={t("Could not save the product. Please try again.")}
+    data-msg-nothing-changed={t("Nothing to change.")}
     data-msg-image-add-failed={t(
       "Could not add the image. Make sure a media object is selected."
     )}
@@ -955,6 +956,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 
                         <form
                           class="admin-create-form product-edit-form"
+                          autocomplete="off"
                           data-product-id={product.id}
                         >
                           <p
@@ -1165,9 +1167,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                           <textarea
                             id={`product-${product.id}-description`}
                             name="description"
-                          >
-                              {product.description ?? ""}
-                            </textarea>
+                          >{product.description ?? ""}</textarea>
                           <label>
                             <input
                               type="checkbox"
@@ -1193,9 +1193,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             id={`product-${product.id}-advancedFields`}
                             name="advancedFields"
                             rows="6"
-                          >
-                              {advancedFieldsJson(product)}
-                            </textarea>
+                          >{advancedFieldsJson(product)}</textarea>
                           <button type="submit">{t("Save")}</button>
                         </form>
 
@@ -1546,7 +1544,14 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   import { initCommerceProductsBulk } from "../../lib/ui/commerce-products-bulk-client";
   import { collectAttributeValues } from "../../lib/ui/commerce-attributes-client";
   import { parseBundleLines } from "../../lib/ui/commerce-bundle-form";
-  import { changedChoice } from "../../lib/ui/commerce-row-edit";
+  import {
+    changedCheck,
+    changedChoice,
+    changedFields,
+    changedKeys,
+    changedNumber,
+    changedText
+  } from "../../lib/ui/commerce-row-edit";
 
   /**
    * Issue #290 - the bundle part of the create/edit body: only `kind` for a
@@ -1667,43 +1672,60 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
     const id = form.dataset.productId;
     if (!id) return;
     const rowError = messageBox(`product-edit-error-${id}`);
+    const input = (name: string) =>
+      form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    const choice = (name: string) =>
+      form.querySelector<HTMLSelectElement>(`[name="${name}"]`);
+    /** An emptied field clears the stored value. */
+    const orNull = (value: string | undefined) => (value === "" ? null : value);
 
     const advanced = parseAdvancedFields(field(data, "advancedFields"));
     if (advanced === null) {
       rowError.show(screenText("msgAdvancedInvalid"));
       return;
     }
-    const bundle = bundleBody(form, data);
+    // The server checks a bundle as a whole, so its fields travel together.
+    const bundleChange = changedFields({
+      kind: changedCheck(input("kind")),
+      pricing: changedChoice(choice("bundlePricing")),
+      discount: changedText(input("bundleDiscountPercent")),
+      components: changedText(input("bundleComponents"))
+    });
+    const bundle = bundleChange ? bundleBody(form, data) : {};
     if (typeof bundle === "string") {
       rowError.show(bundle);
       return;
     }
-    const categoryId = changedChoice(
-      form.querySelector<HTMLSelectElement>('select[name="categoryId"]')
-    );
+    const change = changedFields({
+      name: changedText(input("name")),
+      slug: changedText(input("slug")),
+      categoryId: orNull(changedChoice(choice("categoryId"))),
+      type: changedChoice(choice("type")),
+      price: changedText(input("price")),
+      discountPercent: changedNumber(input("discountPercent")),
+      stock: changedNumber(input("stock")),
+      status: changedChoice(choice("status")),
+      minPurchase: changedNumber(input("minPurchase"), 1),
+      weightGrams: changedNumber(input("weightGrams")),
+      description: orNull(changedText(input("description"))),
+      isFeatured: changedCheck(input("isFeatured")),
+      isRecommended: changedCheck(input("isRecommended")),
+      taxCategoryCode: orNull(changedText(input("taxCategoryCode"))),
+      ...changedKeys(
+        parseAdvancedFields(input("advancedFields")?.defaultValue ?? ""),
+        advanced
+      ),
+      ...bundle
+    });
+    if (!change) {
+      rowError.show(screenText("msgNothingChanged"));
+      return;
+    }
 
     await mutateAndReload(
       submit,
       rowError,
-      () =>
-        sendJson("PATCH", `/api/v1/commerce/products/${id}`, {
-          name: field(data, "name"),
-          slug: field(data, "slug"),
-          categoryId: categoryId === undefined ? undefined : categoryId || null,
-          type: field(data, "type"),
-          price: field(data, "price"),
-          discountPercent: Number(field(data, "discountPercent") || "0"),
-          stock: Number(field(data, "stock") || "0"),
-          status: field(data, "status"),
-          minPurchase: Number(field(data, "minPurchase") || "1"),
-          weightGrams: Number(field(data, "weightGrams") || "0"),
-          description: field(data, "description") || null,
-          isFeatured: data.get("isFeatured") !== null,
-          isRecommended: data.get("isRecommended") !== null,
-          taxCategoryCode: field(data, "taxCategoryCode") || null,
-          ...advanced,
-          ...bundle
-        }),
+      () => sendJson("PATCH", `/api/v1/commerce/products/${id}`, change),
       screenText("msgSaveFailed")
     );
   });
