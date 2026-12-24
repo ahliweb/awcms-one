@@ -1002,7 +1002,7 @@ paths:
       tags:
         - Identity & Access
       summary: Replace a dynamic ABAC (DSL) policy (high-risk; audit-logged; only valid DSL is stored).
-      description: Validates the condition DSL fail-closed before any write. Gated on `identity_access.abac_policies.configure`. 404 when the policy does not exist; 409 on a policyCode collision.
+      description: Validates the condition DSL fail-closed before any write. A policy from GET cannot be sent back as it is, because its `id`, `isDslManaged`, `createdAt` and `updatedAt` are refused. Gated on `identity_access.abac_policies.configure`. 404 when the policy does not exist; 409 on a policyCode collision.
       requestBody:
         required: true
         content:
@@ -4982,7 +4982,7 @@ paths:
         - Blog Content
       operationId: blogListPages
       summary: List this tenant's non-deleted blog pages
-      description: Gated by blog_content.pages.read. Optional ?status= filter, ?limit= bounded.
+      description: Gated by blog_content.pages.read. Optional ?status= and ?pageType= filters, ?limit= bounded.
       parameters:
         - name: status
           in: query
@@ -4994,6 +4994,15 @@ paths:
               - scheduled
               - published
               - archived
+        - name: pageType
+          in: query
+          schema:
+            type: string
+            enum:
+              - standard
+              - landing
+              - legal
+              - system
         - name: limit
           in: query
           schema:
@@ -6240,8 +6249,14 @@ paths:
         - Blog Content
       operationId: blogListPostRevisions
       summary: List a post's revision history
-      description: Gated by blog_content.revisions.read. Newest first.
+      description: Gated by blog_content.revisions.read. Newest first. ?limit= bounded.
       parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
         - $ref: "#/components/parameters/CorrelationId"
       responses:
         "200":
@@ -6496,7 +6511,7 @@ paths:
           required: true
           schema:
             type: string
-        - name: resourceType
+        - name: type
           in: query
           schema:
             type: string
@@ -34787,24 +34802,10 @@ paths:
         - name: q
           in: query
           required: false
-          description: "Case-insensitive substring search over `consumerName`, `eventType` and `status` (never error text or payload). At most 100 characters; `%`, `_` and `\\` match themselves, not as wildcards. Longer text, or text containing a NUL byte, is a 400. A `q` REQUIRES `from`: the text match cannot use an index, so it reads every row in its time range, and a request that does not state where the range starts is a 400."
+          description: Case-insensitive substring search over `consumerName`, `eventType` and `status` (never error text or payload). At most 100 characters; `%`, `_` and `\` match themselves, not as wildcards. Longer text, or text containing a NUL byte, is a 400.
           schema:
             type: string
             maxLength: 100
-        - name: from
-          in: query
-          required: false
-          description: "Inclusive lower bound on `recordedAt`: an ISO 8601 date, or a date-time with a time zone. Required when `q` is given; otherwise an optional filter. A value that is not a date, or is after `to`, is a 400."
-          schema:
-            type: string
-            format: date-time
-        - name: to
-          in: query
-          required: false
-          description: Inclusive upper bound on `recordedAt`, in the same format as `from`. Optional.
-          schema:
-            type: string
-            format: date-time
         - name: cursor
           in: query
           required: false
@@ -34978,10 +34979,24 @@ paths:
         - name: q
           in: query
           required: false
-          description: Case-insensitive substring search over `eventType`, `aggregateType`, `aggregateId` and `producerModule` (never the payload). At most 100 characters; `%`, `_` and `\` match themselves, not as wildcards. Longer text, or text containing a NUL byte, is a 400.
+          description: "Case-insensitive substring search over `eventType`, `aggregateType`, `aggregateId` and `producerModule` (never the payload). At most 100 characters; `%`, `_` and `\\` match themselves, not as wildcards. Longer text, or text containing a NUL byte, is a 400. A `q` REQUIRES `from`: the text match cannot use an index, so it reads every row in its time range, and a request that does not state where the range starts is a 400."
           schema:
             type: string
             maxLength: 100
+        - name: from
+          in: query
+          required: false
+          description: "Inclusive lower bound on `recordedAt`: an ISO 8601 date, or a date-time with a time zone. Required when `q` is given; otherwise an optional filter. A value that is not a date, or is after `to`, is a 400."
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound on `recordedAt`, in the same format as `from`. Optional.
+          schema:
+            type: string
+            format: date-time
         - name: cursor
           in: query
           required: false
@@ -40406,6 +40421,7 @@ paths:
                 - tenantUserId
                 - scopeType
                 - scopeId
+              additionalProperties: false
               properties:
                 tenantUserId:
                   type: string
@@ -40423,12 +40439,14 @@ paths:
                 effectiveFrom:
                   type: string
                   format: date-time
+                  nullable: true
                 effectiveTo:
                   type: string
                   format: date-time
                   nullable: true
                 isTemporary:
                   type: boolean
+                  nullable: true
                 reason:
                   type: string
                   nullable: true
@@ -40654,6 +40672,7 @@ paths:
                 - subjectTenantUserId
                 - justification
                 - effectiveTo
+              additionalProperties: false
               properties:
                 ruleKey:
                   type: string
@@ -40674,6 +40693,7 @@ paths:
                 effectiveFrom:
                   type: string
                   format: date-time
+                  nullable: true
                 effectiveTo:
                   type: string
                   format: date-time
@@ -52338,9 +52358,11 @@ paths:
               type: object
               required:
                 - redirects
+              additionalProperties: false
               properties:
                 dryRun:
                   type: boolean
+                  nullable: true
                   default: false
                 redirects:
                   type: array
@@ -60782,6 +60804,7 @@ components:
         - policyCode
         - effect
         - conditions
+      additionalProperties: false
       properties:
         policyCode:
           type: string
@@ -60817,6 +60840,7 @@ components:
           $ref: "#/components/schemas/AbacDslPolicyConditions"
         isActive:
           type: boolean
+          nullable: true
           description: On create only — author enabled immediately. Defaults to false (author, then enable).
     AbacPolicy:
       type: object

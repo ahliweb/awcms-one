@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](14_ui_ux_design_system.md)
 
-<!-- i18n-source-hash: sha256:b612e74a3ea0ac084f1677ef8b02dcace095a83b57fc58f4b556bb9535a9d765 -->
+<!-- i18n-source-hash: sha256:fd5a07d6443fcca517d52cd19d1238462e6056192abe93cdc61d8609f80123b6 -->
 
 # Bagian 14 — UI/UX Design System dan Spesifikasi Layar
 
@@ -250,9 +250,9 @@ fill gelap save bar memakai ulang
 `--color-sidebar-bg`/`--color-sidebar-surface` alih-alih warna baru, karena
 perannya sama seperti topbar/sidebar: "chrome gelap di atas kanvas terang".
 
-### Komponen layar System: AdminFormCard, RowActions, petunjuk bidang (Isu #1725, #1726, #1728, #1796)
+### Komponen layar System: AdminFormCard, RowActions, AdminTime, petunjuk bidang (Isu #1725, #1726, #1728, #1796, #2261)
 
-Tiga bagian bersama menjaga layar System (`/admin/*`) tetap seragam. Pakai sebelum menulis markup sendiri.
+Empat bagian bersama menjaga layar System (`/admin/*`) tetap seragam. Pakai sebelum menulis markup sendiri.
 
 **`AdminFormCard`** (`src/components/AdminFormCard.astro`) menampilkan form buat/ubah sebagai kartu berjudul.
 
@@ -271,6 +271,16 @@ Tiga bagian bersama menjaga layar System (`/admin/*`) tetap seragam. Pakai sebel
 - **Pakai** untuk baris dengan beberapa tombol polos setara. **Jangan pakai** untuk baris yang aksinya membuka form ubah tersembunyi: itu butuh rancangan sendiri. Butir menu boleh membuka dialog, termasuk panel alasan (`/admin/blog`): klien memindahkan fokus ke tombol More sebelum handler butir berjalan, jadi menutup dialog mengembalikan fokus ke sana. Sapuan Isu #1796 mencatat layar mana yang diubah dan mana yang dikecualikan, beserta alasannya.
 
 `tests/admin-row-actions-contract.test.ts` memuat daftar layar yang sudah diubah; tambahkan layarmu ke sana.
+
+**Tombol yang bersebelahan** berdiri di dalam `<div class="admin-form-actions">` di formulir atau panel, dan di dalam `<div class="row-actions">` di sel tabel yang tidak memakai `RowActions`. Keduanya memberi jarak 8 px, juga saat barisnya melipat. Tanpa kelas seperti itu tombolnya menempel, karena build membuang ganti baris di antaranya (Issue #2268). `tests/astro-template-spacing.test.ts` gagal bila ada pasangan tanpa kelas itu. Di ponsel, setiap tombol di sel tabel kecuali `btn-inline` selebar selnya. Sel yang memuat tombol seperti itu di samping tombol lain juga diberi kelas `stacked-block`, sehingga keduanya tersusun ke bawah, di bawah nama kolomnya.
+
+**`AdminTime`** (`src/components/AdminTime.astro`) menampilkan waktu tersimpan. `<AdminTime value={row.createdAt} />` menulis "23 Des 2026, 03.41 UTC" dalam bahasa pembaca, dengan zona di dalam teksnya dan nilai persisnya di `<time datetime>`.
+
+- `none`: kata terjemahan yang tampil bila waktunya tidak ada. Bawaannya tanda pisah.
+- `seconds`: untuk daftar kejadian, yang beberapa di antaranya bisa jatuh dalam satu menit.
+- Di dalam kalimat terjemahan, pakai `formatUtcDateTime()` dari `src/lib/i18n`. Skrip halaman yang menggambar ulang sebuah daftar memakai `utcDateTime()` dari `src/lib/ui/admin-form-client.ts`, yang menulis kata yang sama dengan `seconds`.
+- Jangan pernah menampilkan nilai tersimpannya (`2026-12-23T03:41:44.498Z`), baik langsung maupun lewat fungsi milik halaman. `tests/astro-template-times.test.ts` gagal bila sebuah templat atau skrip halaman melakukannya.
+- Kontrol `datetime-local` menampilkan jam setempat pembaca, dan hanya peramban yang tahu zona waktunya. Untuk waktu tersimpan, taruh nilainya di `data-instant`, jangan di `value`, lalu panggil `showStoredDateTimes()` di skrip halaman. `localDateTimeToInstant()` membaca kontrolnya. `tests/admin-schedule-fields.test.ts` gagal bila sebuah templat mengisi kontrol itu sendiri.
 
 ### Pola halaman data (ADR-0149)
 
@@ -405,8 +415,9 @@ sebagai komponen bersama; kesesuaian setiap layar dengan templatnya adalah
 
 Sebuah layar selesai bila keempat belas butir ini benar.
 
-1. **Satu primer.** Paling banyak satu `.btn-primary` per kartu atau dialog,
-   paling kanan.
+1. **Satu primer.** Paling banyak satu `.btn-primary` per kartu atau dialog.
+   Tombol utama berdiri paling awal (paling kiri) di antara tombol sebuah
+   formulir, dan paling akhir (paling kanan) di dialog dan di bilah simpan.
 2. **Tidak ada tombol bawaan browser.** Setiap `<button>` membawa kelas tombol
    (`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`,
    `.btn-small`, atau tombol ikon). Label berupa kata kerja plus objek.
@@ -480,7 +491,7 @@ temuan di layar sebelum memperbaikinya.
 
 - [ ] Templat disebut (T1-T6) dan kerangkanya cocok.
 - [ ] Tidak ada `<h1>` sendiri; judul lewat `AdminLayout`.
-- [ ] Paling banyak satu `.btn-primary` per kartu atau dialog.
+- [ ] Paling banyak satu `.btn-primary` per kartu atau dialog, paling awal di formulir dan paling akhir di dialog.
 - [ ] Setiap `<button>` berkelas tombol (`grep` `<button` tanpa `class`).
 - [ ] Setiap formulir berada dalam kartu formulir dengan bilah aksi kaki.
 - [ ] Tidak ada `<select multiple>` (`grep -rn "select[^>]*multiple" src/pages/admin`).
@@ -568,11 +579,13 @@ Aturan pola (sudah diimplementasikan — ikuti, jangan regresi):
 
 **Responsif**: di bawah `--bp-md` (768px), sidebar berubah jadi off-canvas drawer — **CSS-only**, digerakkan checkbox yang tersembunyi secara visual tetapi tetap bisa difokus keyboard (`#admin-nav-toggle`) yang `<label>`-nya adalah hamburger topbar; `<label>` kedua adalah scrim yang menutupnya saat disentuh. Tak ada yang bisa diblokir CSP, dan tak ada yang gagal bila sebuah bundle tidak termuat. Drawer tertutup memakai `visibility: hidden`, dan itulah yang mengeluarkan tautannya dari urutan tab — `transform` saja akan meninggalkannya tetap bisa difokus di balik halaman.
 
-**Lebar yang diverifikasi (Issue #884; 320px sejak Issue #2222)**: `tests/e2e/responsive-360.e2e.ts` memuat setiap layar `/admin/*` statis pada **320×256** (desktop 1280×1024 pada zoom browser 400%; 320 piksel CSS adalah lebar yang disebut WCAG 2.2 SC 1.4.10), **360px** (lebar ponsel tersempit), **640×360** (desktop 1280×720 pada zoom browser 200% — WCAG 2.1 SC 1.4.10 mengukur reflow dalam piksel CSS, dan Playwright tak punya API zoom sungguhan, jadi viewport CSS yang setara dipakai sebagai gantinya), **768px** (tablet potret), dan **1024px** (tempat kontrol topbar saling tumpang), lalu menegaskan dokumen tak pernah bisa digulir menyamping di semuanya.
+**Lebar yang diverifikasi (Issue #884; 320px sejak Issue #2222)**: `tests/e2e/responsive-360.e2e.ts` memuat setiap layar `/admin/*` statis pada **320×256** (desktop 1280×1024 pada zoom browser 400%; 320 piksel CSS adalah lebar yang disebut WCAG 2.2 SC 1.4.10), **360px** (lebar ponsel tersempit), **640×360** (desktop 1280×720 pada zoom browser 200% — WCAG 2.1 SC 1.4.10 mengukur reflow dalam piksel CSS, dan Playwright tak punya API zoom sungguhan, jadi viewport CSS yang setara dipakai sebagai gantinya), **768px** (tablet potret), dan **1024px** (tempat kontrol topbar saling tumpang), lalu menegaskan dokumen tak pernah bisa digulir menyamping di semuanya. Layar ber-id juga dimuat pada 320px, dalam bahasa Indonesia dan Inggris (Issue #2272).
 
 **Topbar pada lebar ponsel (Issue #2222)**: barisnya setinggi 58px tetap dan tidak bisa membungkus, jadi isinya keluar dengan urutan tertentu. Dari 1024px ke bawah: peluncur command palette dan badge tenant. Di bawah 768px: wordmark, kata pada indikator sync, kata pada tombol tema, teks opsi pada pilihan bahasa, dan garis tipis sebelum akun. Di bawah 360px: baris peran akun. Inisial lalu menjadi seluruh tautannya, dan nama aksesibelnya tetap memuat peran. Antara 360px dan 768px, daftar peran yang tidak muat berakhir dengan elipsis, dan tidak ada kontrol lain di baris itu yang menyempit untuk memberinya tempat. Tidak bisa digulir menyamping bukan bukti barisnya muat: kelompok ber-`min-width: 0` menyusut sementara anak-anaknya tetap selebar semula dan bergeser menimpa kontrol berikutnya. Karena itu `tests/e2e/admin-topbar-narrow.e2e.ts` mengukur baris itu kontrol demi kontrol pada sepuluh lebar. Kontrol yang ditambahkan ke baris itu memakan lebarnya ditambah jarak 8px, dan spec itu menyebut kontrol mana yang tidak lagi muat.
 
 **Teks yang tidak muat di layar 320px (Issue #2222)**: tiga aturan, masing-masing ditambahkan untuk layar yang diukur sapuan. Paragraf petunjuk atau pengantar (`.admin-card-hint`, `.admin-field-hint`) memenggal kata yang tidak muat di satu baris (`overflow-wrap: anywhere`), karena prosa itu bisa menyebut identifier seperti tipe event. Di bawah 360px label tombol boleh turun ke baris kedua; dari 360px ke atas tombol tetap satu baris seperti sebelumnya. Kepala kartu dasbor (`.card-header`) menurunkan badge-nya ke bawah judul bila keduanya tidak muat di satu baris. Jenis wadah teks yang baru tidak mendapat satu pun dari ketiganya, dan sapuan menyebutnya: `content of <p.some-class>` di pesan gagalnya berarti kotaknya ada di dalam layar tetapi teksnya tidak.
+
+**Tabel dan daftar rincian di ponsel (Issue #2280, #2284, #2272)**: sebuah tabel berada di dalam kotak gulir (`.data-table-scroll`) dan memakai `data-table--stack`, sehingga di bawah 768px setiap barisnya menjadi kartu yang sejajar dengan isi halaman lainnya. Kartunya sudah berbingkai, jadi kotaknya melepas bingkainya sendiri. Yang keluar dari kartu akan terpotong dan tidak bisa digulir. Karena itu bagian sel yang tidak muat di samping labelnya turun ke baris berikutnya, label status boleh dua baris, dan sebuah kata hanya dipenggal bila lebih panjang daripada lebar kartunya. Sel yang memuat tombol, isian, atau daftar memakai `stacked-block`, yang selalu menaruh labelnya di atas. Di daftar rincian (`.admin-detail-list`), label mendapat kurang dari separuh lebar, atau selebar kata terpanjangnya bila itu lebih besar. Kelas itu hanya untuk `<dl>`: butir daftar lain akan berdiri bersebelahan. Sapuan mengukur setiap kartu terhadap kotaknya dan mencari label yang tidak tampil serta kata yang terpenggal (`tests/e2e/support/e2e-cards.ts`), dan `tests/admin-scroll-region-a11y-contract.test.ts` gagal pada tabel yang tidak menjadi kartu dan tidak pula bisa digulir, serta pada daftar lain yang memakai kelas daftar rincian. Sapuan hanya melihat tabel yang punya baris, jadi layar yang tabelnya kosong di CI perlu diberi baris contoh.
 
 Ongkos memilih CSS dinyatakan terus terang: drawer ini **tidak punya `Esc`-untuk-menutup dan tidak punya focus trap**, karena keduanya butuh script. Itu dapat diterima untuk drawer navigasi yang semua tautannya tetap terjangkau dan scrim-nya target sentuh besar; ia tidak akan dapat diterima untuk modal penerima input — itulah sebabnya command palette memakai `<dialog>` sungguhan. Skip-link (`.skip-link`) dan `aria-current="page"` pada link aktif konsisten di kedua breakpoint. Di `--bp-md` ke atas sidebar bersifat statis, dan toggle yang sama mengambil makna pelipatan-desktop pada ≥1024px.
 
@@ -723,7 +736,7 @@ i18n memakai **dua lapisan terpisah** sesuai sumber teksnya:
 - **Cookie, bukan localStorage**: berbeda dari toggle tema (CSS murni, bisa "diperbaiki" di klien sebelum paint), locale mengubah teks yang sudah di-render SSR — server harus tahu locale **sebelum** merender, dan hanya cookie yang ikut terkirim bersama request.
 - **Language switcher** (`LanguageSwitcher.astro`) menampilkan **ikon bendera** per bahasa + nama asli bahasa itu sendiri, bukan diterjemahkan ke locale aktif (mis. 🇬🇧 English, 🇮🇩 Bahasa Indonesia); memilih men-set cookie lalu reload penuh (bukan swap instan seperti tema).
 - **Pesan error, dan celah yang masih terbuka.** Tidak ada `src/lib/i18n/error-messages.ts` dan tidak ada peta `{code: pesan}` yang di-inject — revisi terdahulu dokumen ini menjelaskan keduanya seolah ada. Yang sebenarnya dilakukan layar adalah memetakan `errorCode` ke teks **per layar**, inline (`blog-ads.astro`, `blog-homepage.astro`), yang berarti kode yang sama bisa berbunyi berbeda di dua layar dan kode baru mudah terlewat. Katalognya memang modul server, jadi kode klien betul-betul tidak bisa mencapainya; pola yang berjalan hari ini adalah pola yang dipakai `AdminLayout` untuk script-nya sendiri — kirim string yang sudah diterjemahkan sebagai atribut `data-*`. Peta terpusat layak dibangun; jangan menuliskannya seolah sudah dibangun.
-- **Format lokal**: angka/mata uang (IDR + pemisah ribuan sesuai locale) dan tanggal (`Asia/Jakarta`, `Intl.DateTimeFormat`/`NumberFormat`) sadar-locale — `src/lib/i18n/format.ts`.
+- **Format lokal**: angka/mata uang (IDR + pemisah ribuan sesuai locale) dan tanggal (`Intl.DateTimeFormat`/`NumberFormat`) sadar-locale — `src/lib/i18n/format.ts`. Pemanggil selalu menyebut zona waktunya; waktu tersimpan di layar admin lewat `AdminTime` (§Komponen layar System).
 
 ### Kompilasi, cakupan, dan dua gerbangnya
 
@@ -745,7 +758,7 @@ Katalognya **dirawat tangan dan diverifikasi mesin** — kebalikan dari pipeline
 
    Langsung di dalam sebuah komponen, misalnya `<Fragment slot="page-description">`, spasi sesudah ekspresi dibuang walau sebaris, dan Prettier melipat `{" "}` yang pendek kembali menjadi spasi seperti itu. Di sana, taruh spasinya di dalam ekspresi: `{t("Per-tenant overrides for") + " "}`.
 
-   `tests/astro-template-spacing.test.ts` gagal bila ada tempat yang terlewat. Yang dibacanya: teks, tautan, kode, dan `<span>` polos di dalam sel. Jarak di sekitar lencana, ikon, atau tombol adalah urusan stylesheet, jadi tempat itu tidak diperiksanya.
+   `tests/astro-template-spacing.test.ts` gagal bila ada tempat yang terlewat. Yang dibacanya: teks, tautan, kode, dan `<span>` polos di dalam sel. Jarak di sekitar lencana atau ikon adalah urusan stylesheet, jadi tempat itu tidak diperiksanya. Dua tombol yang bersebelahan diperiksa: keduanya butuh kelas yang memberi jarak, bukan sebuah spasi.
 
 **Dua gerbang, sengaja dipisah** ([ADR-0095](../adr/0095-the-interface-speaks-the-readers-language.id.md)):
 

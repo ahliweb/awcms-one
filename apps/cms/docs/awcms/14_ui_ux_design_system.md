@@ -244,9 +244,9 @@ dark fill reuses `--color-sidebar-bg`/`--color-sidebar-surface` rather than a
 new colour, since it is the same "dark chrome on a light canvas" role as the
 topbar/sidebar.
 
-### System-screen components: AdminFormCard, RowActions, field hints (Issues #1725, #1726, #1728, #1796)
+### System-screen components: AdminFormCard, RowActions, AdminTime, field hints (Issues #1725, #1726, #1728, #1796, #2261)
 
-Three shared pieces keep the System screens (`/admin/*`) from drifting. Use them before writing bespoke markup.
+Four shared pieces keep the System screens (`/admin/*`) from drifting. Use them before writing bespoke markup.
 
 **`AdminFormCard`** (`src/components/AdminFormCard.astro`) renders a create/edit form as a titled card.
 
@@ -265,6 +265,16 @@ Three shared pieces keep the System screens (`/admin/*`) from drifting. Use them
 - **Use it** for rows that have several equal plain buttons. **Do not use it** for a row whose actions open a hidden edit form: that needs its own design. An item may open a dialog, the reason panel included (`/admin/blog`): the client moves focus to the More button before the item's handler runs, so closing the dialog returns there. The sweep of Issue #1796 records which screens were converted and which were left out, and why.
 
 `tests/admin-row-actions-contract.test.ts` lists the converted screens; add yours to it.
+
+**Buttons beside each other** stand in `<div class="admin-form-actions">` in a form or panel, and in `<div class="row-actions">` in a table cell without `RowActions`. Both keep 8 px between them, also when the row wraps. Without such a class the buttons touch, because the build drops the line break between them (Issue #2268). `tests/astro-template-spacing.test.ts` fails on a pair without one. On a phone every button in a table cell except `btn-inline` is as wide as the cell. A cell that holds such a button beside another one gets the class `stacked-block` as well, so that they stand below each other, under the name of the column.
+
+**`AdminTime`** (`src/components/AdminTime.astro`) shows a stored time. `<AdminTime value={row.createdAt} />` writes "23 Dec 2026, 03:41 UTC" in the reader's language, with the zone in the text and the exact value in `<time datetime>`.
+
+- `none`: the translated words to show when there is no time. The default is a dash.
+- `seconds`: for a list of events, where several can fall in one minute.
+- Inside a translated sentence, use `formatUtcDateTime()` from `src/lib/i18n`. A page script that redraws a list uses `utcDateTime()` from `src/lib/ui/admin-form-client.ts`, which writes the same words as `seconds`.
+- Never print the stored value (`2026-12-23T03:41:44.498Z`), neither directly nor through a helper of the page. `tests/astro-template-times.test.ts` fails when a template or a page script does.
+- A `datetime-local` control shows the reader's own time, and only the browser knows their timezone. For a stored time, put the value in `data-instant`, never in `value`, and call `showStoredDateTimes()` in the page script. `localDateTimeToInstant()` reads the control. `tests/admin-schedule-fields.test.ts` fails when a template fills such a control itself.
 
 ### Data-page pattern (ADR-0149)
 
@@ -396,7 +406,9 @@ its template as the rule issues below land.
 
 A screen is finished when all fourteen are true.
 
-1. **One primary.** At most one `.btn-primary` per card or dialog, rightmost.
+1. **One primary.** At most one `.btn-primary` per card or dialog. The main
+   button comes first (leftmost) among the buttons of a form, and last
+   (rightmost) in a dialog and in the save bar.
 2. **No browser-default buttons.** Every `<button>` carries a button class
    (`.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`,
    `.btn-small`, or an icon button). The label is a verb plus an object.
@@ -468,7 +480,7 @@ on screen before fixing it.
 
 - [ ] Template named (T1-T6) and the frame matches.
 - [ ] No own `<h1>`; the title goes through `AdminLayout`.
-- [ ] At most one `.btn-primary` per card or dialog.
+- [ ] At most one `.btn-primary` per card or dialog, first in a form and last in a dialog.
 - [ ] Every `<button>` has a button class (`grep` for `<button` without `class`).
 - [ ] Every form sits in a form card with a foot action bar.
 - [ ] No `<select multiple>` (`grep -rn "select[^>]*multiple" src/pages/admin`).
@@ -556,11 +568,13 @@ Pattern rules (already implemented — follow them, do not regress):
 
 **Responsive**: below `--bp-md` (768px), the sidebar turns into an off-canvas drawer — **CSS-only**, driven by a visually hidden but keyboard-focusable checkbox (`#admin-nav-toggle`) whose `<label>` is the topbar hamburger; a second `<label>` is the scrim that closes it on tap. Nothing to be blocked by CSP, and nothing to fail if a bundle does not load. The closed drawer is `visibility: hidden`, which is what takes its links out of the tab order — `transform` alone would leave them focusable behind the page.
 
-**Verified widths (Issue #884; 320px since Issue #2222)**: `tests/e2e/responsive-360.e2e.ts` loads every static `/admin/*` screen at **320×256** (a 1280×1024 desktop at 400% browser zoom; 320 CSS px is the width WCAG 2.2 SC 1.4.10 names), **360px** (narrowest phone), **640×360** (a 1280×720 desktop at 200% browser zoom — WCAG 2.1 SC 1.4.10 measures reflow in CSS px, and Playwright has no real zoom API, so the equivalent CSS viewport stands in), **768px** (tablet portrait) and **1024px** (where the topbar controls overlap), and asserts the document never scrolls sideways at any of them.
+**Verified widths (Issue #884; 320px since Issue #2222)**: `tests/e2e/responsive-360.e2e.ts` loads every static `/admin/*` screen at **320×256** (a 1280×1024 desktop at 400% browser zoom; 320 CSS px is the width WCAG 2.2 SC 1.4.10 names), **360px** (narrowest phone), **640×360** (a 1280×720 desktop at 200% browser zoom — WCAG 2.1 SC 1.4.10 measures reflow in CSS px, and Playwright has no real zoom API, so the equivalent CSS viewport stands in), **768px** (tablet portrait) and **1024px** (where the topbar controls overlap), and asserts the document never scrolls sideways at any of them. It loads the screens with an id at 320px too, in Indonesian and in English (Issue #2272).
 
 **The topbar at phone widths (Issue #2222)**: the row is a fixed 58px line that cannot wrap, so things leave it in a set order. From 1024px down, the command-palette launcher and the tenant badge. Below 768px, the wordmark, the sync wording, the theme toggle's word, the language select's option text and the hairline before the account. Below 360px, the account's role line: the initials are then the whole link, and its accessible name still carries the roles. Between 360px and 768px a role list that does not fit ends in an ellipsis, and nothing else in the row gets narrower to make room for it. No sideways scroll is not proof that the row fits: a group with `min-width: 0` shrinks while its children keep their width and slide over the next control. `tests/e2e/admin-topbar-narrow.e2e.ts` therefore measures the row control by control at ten widths. A control added to the row costs its width plus an 8px gap, and that spec says which control no longer fits.
 
 **Text that does not fit a 320px screen (Issue #2222)**: three rules, each added for a screen the sweep measured. A hint or intro paragraph (`.admin-card-hint`, `.admin-field-hint`) breaks a word that does not fit a line of its own (`overflow-wrap: anywhere`), because that prose can name an identifier such as an event type. Below 360px a button's label may wrap onto a second line; from 360px up a button is one line, as before. A dashboard card header (`.card-header`) lets its badge go under the title when the two do not fit one line. A new kind of text container gets none of them, and the sweep names it: `content of <p.some-class>` in its failure message means the box is inside the screen and its text is not.
+
+**Tables and detail lists on a phone (Issues #2280, #2284, #2272)**: a table stands in a scroll box (`.data-table-scroll`) and carries `data-table--stack`, so that below 768px each row is a card that lines up with the rest of the page. The card has a frame, so the box loses its own. What sticks out of a card is cut off, and nobody can scroll to it. The parts of a cell therefore go to the next line when they do not fit beside the label, a status label wraps, and a word breaks only when it is longer than the card is wide. A cell that holds buttons, a field or a list takes `stacked-block`, which always puts the label on top. In a detail list (`.admin-detail-list`) the labels get less than half of the width, or what their longest word needs if that is more. Only a `<dl>` takes that class: the items of any other list would stand beside each other. The sweep measures every card against its box and looks for missing labels and broken words (`tests/e2e/support/e2e-cards.ts`), and `tests/admin-scroll-region-a11y-contract.test.ts` fails on a table that neither stacks nor scrolls and on another list with the class of a detail list. The sweep only sees a table that has a row, so a screen whose table is empty in CI needs a seeded one.
 
 The cost of choosing CSS is stated plainly: there is **no `Esc`-to-close and no focus trap** on this drawer, because both require script. That is acceptable for a nav drawer whose links are all still reachable and whose scrim is a large tap target; it would not be acceptable for a modal that takes input, which is why the command palette is a real `<dialog>` instead. The skip link (`.skip-link`) and `aria-current="page"` on the active link are consistent at both breakpoints. At `--bp-md` and above, the sidebar is static, and the same toggle takes on its desktop-collapse meaning at ≥1024px.
 
@@ -711,7 +725,7 @@ i18n uses **two separate layers** according to the source of the text:
 - **Cookie, not localStorage**: unlike the theme toggle (pure CSS, which can be "fixed up" on the client before paint), the locale changes text that has already been SSR-rendered — the server must know the locale **before** rendering, and only a cookie is sent along with the request.
 - **The language switcher** (`LanguageSwitcher.astro`) shows a **flag icon** per language + that language's own native name, not translated into the active locale (e.g. 🇬🇧 English, 🇮🇩 Bahasa Indonesia); choosing one sets the cookie and then does a full reload (not an instant swap like the theme).
 - **Error messages, and the seam that is still open.** There is no `src/lib/i18n/error-messages.ts` and no injected `{code: message}` map — an earlier revision of this document described both as if they existed. What screens actually do is map `errorCode` to text **per screen**, inline (`blog-ads.astro`, `blog-homepage.astro`), which means the same code can read differently on two screens and a new code is easy to leave unhandled. The catalogue itself is a server module, so client code genuinely cannot reach it; the pattern that works today is the one `AdminLayout` uses for its own script — pass the translated string down as a `data-*` attribute. A central map is worth building; do not describe it as built.
-- **Local formatting**: numbers/currency (IDR + locale-appropriate thousands separators) and dates (`Asia/Jakarta`, `Intl.DateTimeFormat`/`NumberFormat`) are locale-aware — `src/lib/i18n/format.ts`.
+- **Local formatting**: numbers/currency (IDR + locale-appropriate thousands separators) and dates (`Intl.DateTimeFormat`/`NumberFormat`) are locale-aware — `src/lib/i18n/format.ts`. The caller always names the time zone; a stored time on an admin screen goes through `AdminTime` (§System-screen components).
 
 ### Compilation, coverage, and the two gates
 
@@ -733,7 +747,7 @@ The catalogues are **hand-maintained and machine-verified** — the reverse of t
 
    Directly inside a component, such as `<Fragment slot="page-description">`, the space after an expression is dropped even on one line, and Prettier folds a short `{" "}` back into such a space. There, put it in the expression: `{t("Per-tenant overrides for") + " "}`.
 
-   `tests/astro-template-spacing.test.ts` fails on a place that was missed. It reads texts, links, code and the plain `<span>`s of a cell. The distance around a badge, an icon or a button is the job of the stylesheet, so it does not look there.
+   `tests/astro-template-spacing.test.ts` fails on a place that was missed. It reads texts, links, code and the plain `<span>`s of a cell. The distance around a badge or an icon is the job of the stylesheet, so it does not look there. Two buttons beside each other it does check: they need a class that sets a distance, not a space.
 
 **Two gates, deliberately separate** ([ADR-0095](../adr/0095-the-interface-speaks-the-readers-language.md)):
 
