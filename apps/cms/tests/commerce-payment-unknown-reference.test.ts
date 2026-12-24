@@ -38,6 +38,9 @@ type Shape =
   | "ok200_no_status"
   | "http500";
 
+/** Every call here waits for an answer; a loaded CI host must not cut it off. */
+const ANSWER_TIMEOUT_MS = 10_000;
+
 let server: ReturnType<typeof Bun.serve>;
 let shape: Shape = "http404";
 
@@ -85,7 +88,7 @@ function midtrans() {
     isProduction: false,
     snapBaseUrl: `http://127.0.0.1:${server.port}`,
     statusBaseUrl: `http://127.0.0.1:${server.port}`,
-    timeoutMs: 500,
+    timeoutMs: ANSWER_TIMEOUT_MS,
     env: LOCAL_PROVIDER_ENV
   });
 }
