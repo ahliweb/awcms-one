@@ -45,6 +45,7 @@ import {
 } from "../../../../../../../modules/commerce/domain/payment-allocation";
 import { COMMERCE_PAYMENTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
 import { FeatureDisabledError } from "../../../../../../../modules/commerce/domain/commerce-features";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 import { storedValueTenderErrorResponse } from "../../../../../../../modules/commerce/application/stored-value-http";
 
 const READ_GUARD = {
@@ -64,7 +65,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     const summary = await fetchOrderPaymentSummary(tx, tenantId, orderId);
     if (!summary) return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
@@ -113,7 +116,9 @@ export const POST = defineTenantRoute<RecordPaymentInput>({
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     try {
       const outcome = await recordOwnerPayment(

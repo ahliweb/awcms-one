@@ -68,6 +68,7 @@ import {
   type OrderPaymentSummary
 } from "../../../modules/commerce/application/payment-allocation-directory";
 import { toCents } from "../../../modules/commerce/domain/price-calculation";
+import { isUuid } from "../../../modules/commerce/domain/register";
 import { findOpenSessionForCashier } from "../../../modules/commerce/application/register-session-directory";
 import {
   listReturnableLines,
@@ -240,7 +241,7 @@ const screen = await loadAdminScreen({
     // `storedValue` feature is on (the payments route refuses them otherwise).
     const storedValueEnabled = (await fetchCommerceFeatures(tx, ssr.tenantId))
       .storedValue;
-    if (!orderId || !canReadOrder) {
+    if (!isUuid(orderId) || !canReadOrder) {
       return {
         order: null,
         canReadOrder,

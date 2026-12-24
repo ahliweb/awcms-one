@@ -21,6 +21,7 @@ import {
   withPublicCommerceTenant
 } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { validateAccountAddressInput } from "../../../../../../../modules/commerce/domain/address-validation";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 /**
  * `PATCH`/`DELETE /api/v1/commerce/storefront/account/addresses/{id}`
@@ -102,7 +103,7 @@ export const PATCH: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       if (!validation.valid) {
         return { kind: "validation_error", errors: validation.errors };
@@ -147,7 +148,7 @@ export const DELETE: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       const deleted = await deleteAccountAddress(
         tx,

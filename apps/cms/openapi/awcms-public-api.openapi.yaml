@@ -21730,6 +21730,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The id in the address is no UUID. A well-formed id that no product has is answered `200`, like a link that is already gone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "409":
           description: Idempotency-Key was reused with a different request.
           content:

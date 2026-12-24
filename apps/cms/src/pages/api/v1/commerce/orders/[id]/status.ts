@@ -14,6 +14,7 @@ import {
   ORDER_STATUSES,
   type OrderStatus
 } from "../../../../../../modules/commerce/domain/order-status";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { BookingOrderUseAdapterError } from "../../../../../../modules/commerce/application/booking-order-guards";
 import { inventoryErrorResponse } from "../../../../../../modules/commerce/application/commerce-inventory-http";
 
@@ -56,7 +57,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     try {
       const updated = await updateOrderStatusByAdmin(

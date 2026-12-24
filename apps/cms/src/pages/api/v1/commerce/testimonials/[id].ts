@@ -15,6 +15,7 @@ import {
   type UpdateTestimonialInput
 } from "../../../../../modules/commerce/domain/testimonial-validation";
 import { COMMERCE_TESTIMONIALS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -37,8 +38,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const testimonialId = params.id;
-    if (!testimonialId)
-      return fail(400, "VALIDATION_ERROR", "Testimonial id is required.");
+    if (!isUuid(testimonialId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Testimonial not found.");
+    }
 
     const testimonial = await fetchTestimonialById(tx, tenantId, testimonialId);
     if (!testimonial)
@@ -71,8 +73,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const testimonialId = params.id;
-    if (!testimonialId)
-      return fail(400, "VALIDATION_ERROR", "Testimonial id is required.");
+    if (!isUuid(testimonialId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Testimonial not found.");
+    }
 
     try {
       const testimonial = await updateTestimonial(
@@ -109,8 +112,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const testimonialId = params.id;
-    if (!testimonialId)
-      return fail(400, "VALIDATION_ERROR", "Testimonial id is required.");
+    if (!isUuid(testimonialId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Testimonial not found.");
+    }
 
     const deleted = await deleteTestimonial(
       tx,

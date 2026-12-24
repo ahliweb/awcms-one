@@ -11,6 +11,7 @@ import {
 } from "../../../../../modules/commerce/application/payment-gateway-directory";
 import { mediaLibraryPortAdapter } from "../../../../../modules/media-library/application/media-library-port-adapter";
 import { COMMERCE_ORDERS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 /** `GET /api/v1/commerce/orders/{id}` — admin detail (Issue #29). */
 const READ_GUARD = {
@@ -24,7 +25,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     const detail = await fetchOrderDetailForAdmin(
       tx,

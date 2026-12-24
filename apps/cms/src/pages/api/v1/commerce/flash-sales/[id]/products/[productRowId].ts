@@ -13,6 +13,7 @@ import {
   type UpdateFlashSaleProductInput
 } from "../../../../../../../modules/commerce/domain/flash-sale-validation";
 import { COMMERCE_FLASH_SALES_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 /** Named `productRowId` (not `productId`) — this is `awcms_commerce_flash_sale_products.id`, the JOIN row's own id, never `awcms_commerce_products.id`. */
 const UPDATE_GUARD = {
@@ -47,12 +48,8 @@ export const PATCH = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const flashSaleId = params.id;
     const productRowId = params.productRowId;
-    if (!flashSaleId || !productRowId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Flash sale id and product row id are required."
-      );
+    if (!isUuid(flashSaleId) || !isUuid(productRowId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale product not found.");
     }
 
     const product = await updateFlashSaleProduct(
@@ -78,12 +75,8 @@ export const DELETE = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const flashSaleId = params.id;
     const productRowId = params.productRowId;
-    if (!flashSaleId || !productRowId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Flash sale id and product row id are required."
-      );
+    if (!isUuid(flashSaleId) || !isUuid(productRowId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale product not found.");
     }
 
     const deleted = await deleteFlashSaleProduct(

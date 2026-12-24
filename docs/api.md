@@ -643,6 +643,8 @@ Since issue #432 the table also has `commerce.conversation`: `awcms.commerce.con
 
 A `categoryId`/`parentId` that is unknown, soft-deleted, or belongs to another tenant is rejected with the **same** 400 in every case — see [`docs/skema-basis-data.md`](skema-basis-data.md) for why telling those three causes apart would be a cross-tenant existence oracle. The storefront API applies the identical principle at 404: `GET orders/{code}?phone=` never reveals whether the code exists at all.
 
+An id in the address of a store route that is no UUID is answered with `404` and the sentence for an unknown id, never as a server error (issue #755). Three groups answer otherwise: the loyalty programs, the loyalty accounts and the product download name the value in a `400`, and removing a wishlist entry answers `204` for every id.
+
 ## What the storefront calls outside commerce
 
 Everything here is `apps/cms`'s own, owned by modules the subtree carries; this repo consumes them and documents which, so a reader looking for "where does the storefront get X" does not have to grep.

@@ -16,6 +16,7 @@ import {
   earlyRefusalHeaders,
   withPublicCommerceTenant
 } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 /**
  * `GET /api/v1/commerce/storefront/account/conversations/{id}` (Issue #111)
@@ -82,7 +83,7 @@ export const GET: APIRoute = async ({ request, clientAddress, params }) => {
       );
       if (!authOutcome.ok) return "unauthenticated";
       if (authOutcome.account.status === "blocked") return "blocked";
-      if (!conversationId) return "not_found";
+      if (!isUuid(conversationId)) return "not_found";
 
       const thread = await fetchConversationForAccount(
         tx,

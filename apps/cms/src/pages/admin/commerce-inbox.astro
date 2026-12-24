@@ -25,6 +25,7 @@ import {
   listConversationsForAdmin
 } from "../../modules/commerce/application/conversation-directory";
 import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
+import { isUuid } from "../../modules/commerce/domain/register";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -33,7 +34,8 @@ const labels = createCommerceLabels(t);
 
 const statusParam = Astro.url.searchParams.get("status");
 const unreadParam = Astro.url.searchParams.get("unread");
-const selectedId = Astro.url.searchParams.get("id");
+const idParam = Astro.url.searchParams.get("id");
+const selectedId = isUuid(idParam) ? idParam : null;
 
 const statusFilter =
   statusParam === "open" || statusParam === "closed" ? statusParam : undefined;

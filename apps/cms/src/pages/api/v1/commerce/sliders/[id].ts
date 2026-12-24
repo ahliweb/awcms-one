@@ -17,6 +17,7 @@ import {
   type UpdateSliderInput
 } from "../../../../../modules/commerce/domain/slider-validation";
 import { COMMERCE_SLIDERS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -39,8 +40,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     const slider = await fetchSliderById(tx, tenantId, sliderId);
     if (!slider) return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
@@ -72,8 +74,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     try {
       const slider = await updateSlider(
@@ -119,8 +122,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     const deleted = await deleteSlider(
       tx,

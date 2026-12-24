@@ -16,6 +16,7 @@ import { requireCustomerSession } from "../../../../../../../../modules/commerce
 import { fetchCommerceFeatures } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { validateConversationMessageInput } from "../../../../../../../../modules/commerce/domain/conversation-validation";
 import { commerceIdempotentPreflightHeaders } from "../../../../../../../../modules/commerce/domain/commerce-cors";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 import {
   postCustomerMessageIdempotent,
   type PostMessageIdempotentOutcome
@@ -124,7 +125,7 @@ export const POST: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!conversationId) return { kind: "not_found" };
+      if (!isUuid(conversationId)) return { kind: "not_found" };
       if (!validation.valid) {
         return { kind: "validation_error", errors: validation.errors };
       }

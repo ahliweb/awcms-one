@@ -16,6 +16,7 @@ import {
   type UpdateVoucherInput
 } from "../../../../../modules/commerce/domain/voucher-validation";
 import { COMMERCE_VOUCHERS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -38,8 +39,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const voucherId = params.id;
-    if (!voucherId)
-      return fail(400, "VALIDATION_ERROR", "Voucher id is required.");
+    if (!isUuid(voucherId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Voucher not found.");
+    }
 
     const voucher = await fetchVoucherById(tx, tenantId, voucherId);
     if (!voucher) return fail(404, "RESOURCE_NOT_FOUND", "Voucher not found.");
@@ -71,8 +73,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const voucherId = params.id;
-    if (!voucherId)
-      return fail(400, "VALIDATION_ERROR", "Voucher id is required.");
+    if (!isUuid(voucherId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Voucher not found.");
+    }
 
     try {
       const voucher = await updateVoucher(
@@ -112,8 +115,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const voucherId = params.id;
-    if (!voucherId)
-      return fail(400, "VALIDATION_ERROR", "Voucher id is required.");
+    if (!isUuid(voucherId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Voucher not found.");
+    }
 
     const deleted = await deleteVoucher(
       tx,

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:b96c07be886f6c95d8e8f472d38286f8fa9ab2737fa7c8a611244c481126aa14 -->
+<!-- i18n-source-hash: sha256:ae9de0f6da3fb0a57eeddf11ee769111c4d36f00fdc2593e3ad982dd2888bfc4 -->
 
 # API
 
@@ -644,6 +644,8 @@ Sejak issue #432 tabel ini juga memuat `commerce.conversation`: `awcms.commerce.
 | `503`  | `MEDIA_UNAVAILABLE`                                                                                                                                                                                                                                                                                                                                                 | Rute upload-session bukti-pembayaran, selalu, di increment ini                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 `categoryId`/`parentId` yang tak dikenal, sudah soft-delete, atau milik tenant lain ditolak dengan 400 yang **sama** di setiap kasus — lihat [`docs/skema-basis-data.md`](skema-basis-data.id.md) untuk alasan mengapa membedakan ketiga penyebab itu akan menjadi existence oracle lintas-tenant. API storefront menerapkan prinsip identik pada 404: `GET orders/{code}?phone=` tidak pernah mengungkapkan apakah kodenya ada sama sekali.
+
+Id di alamat rute toko yang bukan UUID dijawab dengan `404` dan kalimat untuk id yang tak dikenal, tidak pernah sebagai galat server (issue #755). Tiga kelompok menjawab lain: program loyalti, akun loyalti, dan unduhan produk menyebut nilai itu dalam `400`, dan penghapusan entri wishlist menjawab `204` untuk setiap id.
 
 ## Apa yang dipanggil storefront di luar commerce
 

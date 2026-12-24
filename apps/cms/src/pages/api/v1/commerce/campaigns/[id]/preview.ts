@@ -5,6 +5,7 @@ import {
   fetchCampaign
 } from "../../../../../../modules/commerce/application/campaign-directory";
 import { COMMERCE_CAMPAIGNS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 import {
   countCampaignSegmentAudience,
@@ -49,7 +50,9 @@ export const POST = defineTenantRoute({
     if (gate) return gate;
 
     const campaignId = params.id;
-    if (!campaignId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(campaignId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Campaign not found.");
+    }
 
     const campaign = await fetchCampaign(tx, tenantId, campaignId);
     if (!campaign)

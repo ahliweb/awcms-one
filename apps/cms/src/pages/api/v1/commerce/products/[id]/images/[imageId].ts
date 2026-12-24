@@ -13,6 +13,7 @@ import {
   type UpdateProductImageInput
 } from "../../../../../../../modules/commerce/domain/product-image-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 const UPDATE_GUARD = {
   moduleKey: "commerce",
@@ -48,12 +49,8 @@ export const PATCH = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
     const imageId = params.imageId;
-    if (!productId || !imageId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and image id are required."
-      );
+    if (!isUuid(productId) || !isUuid(imageId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product image not found.");
     }
 
     const image = await updateProductImage(
@@ -81,12 +78,8 @@ export const DELETE = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;
     const imageId = params.imageId;
-    if (!productId || !imageId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and image id are required."
-      );
+    if (!isUuid(productId) || !isUuid(imageId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product image not found.");
     }
 
     const deleted = await deleteProductImage(

@@ -47,6 +47,7 @@ import {
   listCategories
 } from "../../modules/commerce/application/category-directory";
 import { PRODUCT_TYPES } from "../../modules/commerce/domain/product-type";
+import { isUuid } from "../../modules/commerce/domain/register";
 import {
   isProductStatus,
   PRODUCT_STATUSES,
@@ -129,7 +130,8 @@ const attributeOperatorLabels = {
 } satisfies Record<(typeof ATTRIBUTE_FILTER_OPERATORS)[number], string>;
 
 const url = new URL(Astro.request.url);
-const filterCategoryId = url.searchParams.get("categoryId") ?? "";
+const categoryIdParam = url.searchParams.get("categoryId");
+const filterCategoryId = isUuid(categoryIdParam) ? categoryIdParam : "";
 const filterStatus = url.searchParams.get("status") ?? "";
 const filterQuery = url.searchParams.get("q") ?? "";
 const filterFeatured = url.searchParams.get("featured") === "true";
