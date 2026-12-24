@@ -937,6 +937,49 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
     );
   });
 
+  test("a voucher worth more than the goods leaves nothing to tax", () => {
+    const plain = defaultSettings();
+    const result = quoteCart(
+      {
+        lines: [
+          {
+            productId: "product-1",
+            variantId: null,
+            quantity: 1,
+            serviceFormValues: null
+          }
+        ],
+        shipping: null,
+        insurance: false
+      },
+      baseContext({
+        storeSettings: {
+          ...plain,
+          payment: { ...plain.payment, tax: { active: true, percent: 11 } }
+        },
+        voucher: {
+          code: "POTONG25K",
+          lookup: {
+            found: true,
+            row: {
+              type: "nominal",
+              value: "25000.00",
+              minOrder: "0.00",
+              maxDiscount: null,
+              quota: 0,
+              usedCount: 0,
+              startsAt: new Date("2026-01-01T00:00:00.000Z"),
+              endsAt: new Date("2026-12-31T00:00:00.000Z")
+            }
+          }
+        }
+      })
+    );
+
+    expect(result.tax.amount).toBe("0.00");
+    expect(result.total).toBe("0.00");
+  });
+
   test("down payment is a percent of total and requires every line to allow it", () => {
     const settings = defaultSettings({
       payment: {
