@@ -11860,6 +11860,7 @@ Body `{ "decision": "approve" | "reject" }`. Approving runs the erasure in this 
 | Status | Description                 | Schema                                 |
 | ------ | --------------------------- | -------------------------------------- |
 | 200    | One page of customers.      | object                                 |
+| 400    | Validation error.           | [`ApiError`](#standard-error-envelope) |
 | 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
 
@@ -33104,27 +33105,27 @@ Issue #289 — the create body of a loyalty program version. Points are integers
   - Nullable: no
   - Description: Eligible spend below this earns nothing. Defaults to "0.00".
 - **`maxPointsPerOrder`**
-  - Type: integer
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`expiryDays`**
-  - Type: integer
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Points earned under this version lapse this many days after the order was paid; null = never.
 - **`notes`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`eligibilitySegmentId`**
-  - Type: string (uuid)
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Issue #361 (ADR-0042 amendment). Restrict the version to a CRM segment: only the segment's members earn under it. `null` or absent = every customer earns. Setting it needs the tenant's `loyaltySegments` AND `segments` features and `commerce.segments.read` (`409 FEATURE_DISABLED`, `403`); an unknown, foreign or retired segment is `422 SEGMENT_NOT_FOUND`.
 - **`eligibilitySegmentVersion`**
-  - Type: integer
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Issue #361. The segment version to pin; omitted with an id = the segment's latest version at save time. Needs `eligibilitySegmentId`.
 
 **Example**

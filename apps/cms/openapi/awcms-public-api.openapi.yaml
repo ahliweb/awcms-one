@@ -15731,8 +15731,24 @@ paths:
           description: One page of customers.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 11111111-1111-4111-8111-111111111111
+                      name: Contoh Pelanggan
+                      phone: +62812XXXX7890
+                      phoneMasked: +62812•••7890
+                      email: pelanggan@example.com
+                      level: 2
+                      status: active
+                      createdAt: 2026-12-01T03:00:00.000Z
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -15740,14 +15756,20 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceCustomer"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -15770,8 +15792,22 @@ paths:
           description: The customer.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  name: Contoh Pelanggan
+                  phone: +62812XXXX7890
+                  phoneMasked: +62812•••7890
+                  email: pelanggan@example.com
+                  level: 2
+                  status: active
+                  createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -15818,8 +15854,22 @@ paths:
           description: Customer updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  name: Contoh Pelanggan
+                  phone: +62812XXXX7890
+                  phoneMasked: +62812•••7890
+                  email: pelanggan@example.com
+                  level: 2
+                  status: active
+                  createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -15860,15 +15910,40 @@ paths:
               type: object
               properties:
                 reason:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   maxLength: 500
       responses:
         "202":
           description: "The pending request (or the same request, `replayed: true`)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  replayed: false
+                  request:
+                    id: 88888888-8888-4888-8888-888888888888
+                    customerId: 11111111-1111-4111-8111-111111111111
+                    accountId: null
+                    requestType: erasure
+                    channel: admin
+                    status: pending_approval
+                    refusalCode: null
+                    reason: Permintaan pelanggan
+                    requestedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                    decidedByTenantUserId: null
+                    decidedAt: null
+                    completedAt: null
+                    rowsAffected: null
+                    retainedSummary: null
+                    createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -15876,6 +15951,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - replayed
+                      - request
                     properties:
                       replayed:
                         type: boolean
@@ -15921,8 +15999,30 @@ paths:
           description: The request id and the bundle.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  requestId: 88888888-8888-4888-8888-888888888888
+                  bundle:
+                    version: 1
+                    generatedAt: 2026-12-01T03:00:00.000Z
+                    customerId: 11111111-1111-4111-8111-111111111111
+                    sections:
+                      customer:
+                        - id: 11111111-1111-4111-8111-111111111111
+                          name: Contoh Pelanggan
+                    push: null
+                    truncated: []
+                    unanswered:
+                      - table: awcms_email_messages
+                        reason: Tidak dapat dicocokkan ke pelanggan.
+                    retention:
+                      notice: Catatan transaksi disimpan sesuai kewajiban pembukuan.
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -15930,6 +16030,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - requestId
+                      - bundle
                     properties:
                       requestId:
                         type: string
@@ -18362,8 +18465,29 @@ paths:
           description: One page of loyalty accounts.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 22222222-2222-4222-8222-222222222222
+                      customerId: 11111111-1111-4111-8111-111111111111
+                      balance: 40
+                      version: 3
+                      createdAt: 2026-12-01T03:00:00.000Z
+                      updatedAt: 2026-12-01T03:00:00.000Z
+                      customerName: Contoh Pelanggan
+                      customerPhoneMasked: +62812•••7890
+                  nextCursor: null
+                  customer:
+                    id: 11111111-1111-4111-8111-111111111111
+                    name: Contoh Pelanggan
+                    phoneMasked: +62812•••7890
+                    balance: 40
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18371,14 +18495,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/LoyaltyAccount"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
                       customer:
                         description: Present only for a `phone` lookup; `null` when no customer matches.
                         oneOf:
@@ -18414,8 +18542,20 @@ paths:
           description: The customer's loyalty position.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  customerId: 11111111-1111-4111-8111-111111111111
+                  customerName: Contoh Pelanggan
+                  customerPhoneMasked: +62812•••7890
+                  accountId: 22222222-2222-4222-8222-222222222222
+                  balance: 40
+                  version: 3
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18423,6 +18563,13 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - customerId
+                      - customerName
+                      - customerPhoneMasked
+                      - accountId
+                      - balance
+                      - version
                     properties:
                       customerId:
                         type: string
@@ -18432,9 +18579,10 @@ paths:
                       customerPhoneMasked:
                         type: string
                       accountId:
-                        type: string
+                        type:
+                          - string
+                          - "null"
                         format: uuid
-                        nullable: true
                       balance:
                         type: integer
                         format: int64
@@ -18483,16 +18631,41 @@ paths:
                 points:
                   type: integer
                   description: Signed, non-zero, within ±1,000,000,000,000.
+                  minimum: -1000000000000
+                  maximum: 1000000000000
                 reason:
                   type: string
                   maxLength: 500
+                  minLength: 1
       responses:
         "201":
           description: Adjustment recorded (or replayed).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  entry:
+                    id: 33333333-3333-4333-8333-333333333333
+                    accountId: 22222222-2222-4222-8222-222222222222
+                    accountSeq: 3
+                    kind: adjustment
+                    points: -10
+                    balanceAfter: 40
+                    programId: null
+                    sourceType: manual
+                    sourceId: null
+                    reversesEntryId: null
+                    expiresAt: null
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    reason: Koreksi poin
+                    createdAt: 2026-12-01T03:00:00.000Z
+                  balance: 40
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18500,6 +18673,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - entry
+                      - balance
                     properties:
                       entry:
                         $ref: "#/components/schemas/LoyaltyLedgerEntry"
@@ -18551,8 +18727,30 @@ paths:
           description: One page of ledger entries.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 33333333-3333-4333-8333-333333333333
+                      accountId: 22222222-2222-4222-8222-222222222222
+                      accountSeq: 3
+                      kind: adjustment
+                      points: -10
+                      balanceAfter: 40
+                      programId: null
+                      sourceType: manual
+                      sourceId: null
+                      reversesEntryId: null
+                      expiresAt: null
+                      actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                      reason: Koreksi poin
+                      createdAt: 2026-12-01T03:00:00.000Z
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18560,14 +18758,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/LoyaltyLedgerEntry"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -18610,17 +18812,41 @@ paths:
                   type: integer
                   minimum: 1
                   description: A positive count of points to spend (the ledger row stores it negated).
+                  maximum: 1000000000000
                 reason:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   maxLength: 500
       responses:
         "201":
           description: Points redeemed (or replayed).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  entry:
+                    id: 33333333-3333-4333-8333-333333333333
+                    accountId: 22222222-2222-4222-8222-222222222222
+                    accountSeq: 3
+                    kind: redeem
+                    points: -10
+                    balanceAfter: 40
+                    programId: null
+                    sourceType: redemption
+                    sourceId: null
+                    reversesEntryId: null
+                    expiresAt: null
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    reason: Tukar di kasir
+                    createdAt: 2026-12-01T03:00:00.000Z
+                  balance: 40
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18628,6 +18854,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - entry
+                      - balance
                     properties:
                       entry:
                         $ref: "#/components/schemas/LoyaltyLedgerEntry"
@@ -18661,8 +18890,32 @@ paths:
           description: The tenant's program versions.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 44444444-4444-4444-8444-444444444444
+                      version: 1
+                      name: Poin Kopi
+                      status: active
+                      effectiveFrom: 2026-12-01T03:00:00.000Z
+                      effectiveTo: null
+                      earnUnitAmount: "10000.00"
+                      earnPointsPerUnit: 1
+                      earnRounding: floor
+                      minOrderAmount: "50000.00"
+                      maxPointsPerOrder: 100
+                      expiryDays: 365
+                      notes: Berlaku di semua toko
+                      eligibilitySegmentId: null
+                      eligibilitySegmentVersion: null
+                      createdAt: 2026-12-01T03:00:00.000Z
+                      updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18670,6 +18923,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
                     properties:
                       items:
                         type: array
@@ -18701,8 +18956,31 @@ paths:
           description: Draft version created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 44444444-4444-4444-8444-444444444444
+                  version: 1
+                  name: Poin Kopi
+                  status: draft
+                  effectiveFrom: null
+                  effectiveTo: null
+                  earnUnitAmount: "10000.00"
+                  earnPointsPerUnit: 1
+                  earnRounding: floor
+                  minOrderAmount: "50000.00"
+                  maxPointsPerOrder: 100
+                  expiryDays: 365
+                  notes: Berlaku di semua toko
+                  eligibilitySegmentId: null
+                  eligibilitySegmentVersion: null
+                  createdAt: 2026-12-01T03:00:00.000Z
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18748,8 +19026,31 @@ paths:
           description: The program version.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 44444444-4444-4444-8444-444444444444
+                  version: 1
+                  name: Poin Kopi
+                  status: active
+                  effectiveFrom: 2026-12-01T03:00:00.000Z
+                  effectiveTo: null
+                  earnUnitAmount: "10000.00"
+                  earnPointsPerUnit: 1
+                  earnRounding: floor
+                  minOrderAmount: "50000.00"
+                  maxPointsPerOrder: 100
+                  expiryDays: 365
+                  notes: Berlaku di semua toko
+                  eligibilitySegmentId: null
+                  eligibilitySegmentVersion: null
+                  createdAt: 2026-12-01T03:00:00.000Z
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18790,40 +19091,79 @@ paths:
             schema:
               type: object
               description: Any non-empty subset of the create fields.
+              minProperties: 1
               properties:
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 200
                 earnUnitAmount:
                   type: string
                 earnPointsPerUnit:
                   type: integer
+                  minimum: 1
+                  maximum: 1000000
                 minOrderAmount:
                   type: string
                 maxPointsPerOrder:
-                  type: integer
-                  nullable: true
+                  type:
+                    - integer
+                    - "null"
+                  minimum: 1
+                  maximum: 1000000000000
                 expiryDays:
-                  type: integer
-                  nullable: true
+                  type:
+                    - integer
+                    - "null"
+                  minimum: 1
+                  maximum: 3650
                 notes:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
+                  maxLength: 1000
                 eligibilitySegmentId:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   format: uuid
-                  nullable: true
                   description: "Issue #361. Restrict to a segment, or `null` to clear the restriction. Same rules as on create (`LoyaltyProgramInput`)."
                 eligibilitySegmentVersion:
-                  type: integer
-                  nullable: true
+                  type:
+                    - integer
+                    - "null"
                   minimum: 1
+                  maximum: 1000000
       responses:
         "200":
           description: The updated draft.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 44444444-4444-4444-8444-444444444444
+                  version: 1
+                  name: Poin Kopi
+                  status: draft
+                  effectiveFrom: null
+                  effectiveTo: null
+                  earnUnitAmount: "10000.00"
+                  earnPointsPerUnit: 1
+                  earnRounding: floor
+                  minOrderAmount: "50000.00"
+                  maxPointsPerOrder: 100
+                  expiryDays: 365
+                  notes: Berlaku di semua toko
+                  eligibilitySegmentId: null
+                  eligibilitySegmentVersion: null
+                  createdAt: 2026-12-01T03:00:00.000Z
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18871,8 +19211,33 @@ paths:
           description: Version activated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  program:
+                    id: 44444444-4444-4444-8444-444444444444
+                    version: 1
+                    name: Poin Kopi
+                    status: active
+                    effectiveFrom: 2026-12-01T03:00:00.000Z
+                    effectiveTo: null
+                    earnUnitAmount: "10000.00"
+                    earnPointsPerUnit: 1
+                    earnRounding: floor
+                    minOrderAmount: "50000.00"
+                    maxPointsPerOrder: 100
+                    expiryDays: 365
+                    notes: Berlaku di semua toko
+                    eligibilitySegmentId: null
+                    eligibilitySegmentVersion: null
+                    createdAt: 2026-12-01T03:00:00.000Z
+                    updatedAt: 2026-12-01T03:00:00.000Z
+                  closedVersion: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18880,12 +19245,16 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - program
+                      - closedVersion
                     properties:
                       program:
                         $ref: "#/components/schemas/LoyaltyProgram"
                       closedVersion:
-                        type: integer
-                        nullable: true
+                        type:
+                          - integer
+                          - "null"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -18920,8 +19289,31 @@ paths:
           description: Version retired.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 44444444-4444-4444-8444-444444444444
+                  version: 1
+                  name: Poin Kopi
+                  status: retired
+                  effectiveFrom: 2026-12-01T03:00:00.000Z
+                  effectiveTo: 2027-12-01T03:00:00.000Z
+                  earnUnitAmount: "10000.00"
+                  earnPointsPerUnit: 1
+                  earnRounding: floor
+                  minOrderAmount: "50000.00"
+                  maxPointsPerOrder: 100
+                  expiryDays: 365
+                  notes: Berlaku di semua toko
+                  eligibilitySegmentId: null
+                  eligibilitySegmentVersion: null
+                  createdAt: 2026-12-01T03:00:00.000Z
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -18966,8 +19358,25 @@ paths:
           description: The reconcile report.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  accountsChecked: 12
+                  drifted:
+                    - accountId: 22222222-2222-4222-8222-222222222222
+                      customerId: 11111111-1111-4111-8111-111111111111
+                      projectedBalance: 47
+                      ledgerBalance: 40
+                      projectedVersion: 3
+                      ledgerVersion: 3
+                  ledgerBreaks: []
+                  unrepairable: []
+                  repaired: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -19001,8 +19410,18 @@ paths:
           description: The settings, or `null`.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  settings:
+                    rupiahPerPoint: 100
+                    maxGoodsPercent: 50
+                    updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -19010,9 +19429,13 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - settings
                     properties:
                       settings:
-                        $ref: "#/components/schemas/LoyaltyRedemptionSettings"
+                        oneOf:
+                          - $ref: "#/components/schemas/LoyaltyRedemptionSettings"
+                          - type: "null"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -19037,24 +19460,36 @@ paths:
               type: object
               required:
                 - rupiahPerPoint
+              additionalProperties: false
               properties:
                 rupiahPerPoint:
                   type: integer
                   minimum: 1
                   maximum: 1000000
                 maxGoodsPercent:
-                  type: integer
+                  type:
+                    - integer
+                    - "null"
                   minimum: 1
                   maximum: 100
-                  nullable: true
                   description: Omitted or `null` for no cap.
       responses:
         "200":
           description: The saved settings.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  settings:
+                    rupiahPerPoint: 100
+                    maxGoodsPercent: 50
+                    updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -19062,6 +19497,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - settings
                     properties:
                       settings:
                         $ref: "#/components/schemas/LoyaltyRedemptionSettings"
@@ -19089,8 +19526,15 @@ paths:
           description: Whether a value was removed.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  removed: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -19098,6 +19542,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - removed
                     properties:
                       removed:
                         type: boolean
@@ -19137,8 +19583,28 @@ paths:
           description: The loyalty summary.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: null
+                  to: null
+                  period:
+                    entries: 3
+                    earned: 50
+                    redeemed: 10
+                    expired: 0
+                    adjustmentsNet: 0
+                    reversed: 0
+                    restored: 0
+                    net: 40
+                  outstanding: 40
+                  accounts: 1
+                  accountsWithNegativeBalance: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25211,8 +25677,30 @@ paths:
           description: A page of accounts.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 66666666-6666-4666-8666-666666666666
+                      programId: 55555555-5555-4555-8555-555555555555
+                      kind: gift_card
+                      status: active
+                      balance: "100000.00"
+                      version: 1
+                      maskedCode: •••••••-•••••••-•••AAAA
+                      codeLast4: AAAA
+                      customerId: null
+                      expiresAt: 2027-12-01T03:00:00.000Z
+                      issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                      lastActivityAt: 2026-12-01T03:00:00.000Z
+                      createdAt: 2026-12-01T03:00:00.000Z
+                      updatedAt: 2026-12-01T03:00:00.000Z
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25220,14 +25708,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceStoredValueAccount"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
         "400":
           description: "`VALIDATION_ERROR`."
           content:
@@ -25271,25 +25763,63 @@ paths:
                   type: string
                   description: "`numeric(14,2)` string, > 0, never a JSON number."
                 customerId:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   format: uuid
-                  nullable: true
                   description: Optional ownership reference. Informational — the code is a bearer instrument and redemption does not require the customer.
                 expiresAt:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   format: date-time
-                  nullable: true
                 reason:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   maxLength: 500
       responses:
         "201":
           description: The new account and its plaintext code (shown once), or the stored replay without the code.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  account:
+                    id: 66666666-6666-4666-8666-666666666666
+                    programId: 55555555-5555-4555-8555-555555555555
+                    kind: gift_card
+                    status: active
+                    balance: "100000.00"
+                    version: 1
+                    maskedCode: •••••••-•••••••-•••AAAA
+                    codeLast4: AAAA
+                    customerId: null
+                    expiresAt: 2027-12-01T03:00:00.000Z
+                    issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                    lastActivityAt: 2026-12-01T03:00:00.000Z
+                    createdAt: 2026-12-01T03:00:00.000Z
+                    updatedAt: 2026-12-01T03:00:00.000Z
+                  entry:
+                    id: 77777777-7777-4777-8777-777777777777
+                    accountId: 66666666-6666-4666-8666-666666666666
+                    kind: issue
+                    amount: "100000.00"
+                    accountSeq: 1
+                    balanceAfter: "100000.00"
+                    allocationId: null
+                    reason: null
+                    actorKind: tenant_user
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    createdAt: 2026-12-01T03:00:00.000Z
+                  code: AAAAAAA-AAAAAAA-AAAAAAA
+                  codeRevealed: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25336,8 +25866,28 @@ paths:
           description: The account.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 66666666-6666-4666-8666-666666666666
+                  programId: 55555555-5555-4555-8555-555555555555
+                  kind: gift_card
+                  status: active
+                  balance: "100000.00"
+                  version: 1
+                  maskedCode: •••••••-•••••••-•••AAAA
+                  codeLast4: AAAA
+                  customerId: null
+                  expiresAt: 2027-12-01T03:00:00.000Z
+                  issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                  lastActivityAt: 2026-12-01T03:00:00.000Z
+                  createdAt: 2026-12-01T03:00:00.000Z
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25394,8 +25944,41 @@ paths:
           description: The new entry and the account (or the stored replay).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  account:
+                    id: 66666666-6666-4666-8666-666666666666
+                    programId: 55555555-5555-4555-8555-555555555555
+                    kind: gift_card
+                    status: active
+                    balance: "95000.00"
+                    version: 2
+                    maskedCode: •••••••-•••••••-•••AAAA
+                    codeLast4: AAAA
+                    customerId: null
+                    expiresAt: 2027-12-01T03:00:00.000Z
+                    issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                    lastActivityAt: 2026-12-01T03:00:00.000Z
+                    createdAt: 2026-12-01T03:00:00.000Z
+                    updatedAt: 2026-12-01T03:00:00.000Z
+                  entry:
+                    id: 77777777-7777-4777-8777-777777777777
+                    accountId: 66666666-6666-4666-8666-666666666666
+                    kind: adjust
+                    amount: "-5000.00"
+                    accountSeq: 2
+                    balanceAfter: "95000.00"
+                    allocationId: null
+                    reason: Koreksi saldo
+                    actorKind: tenant_user
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25448,8 +26031,27 @@ paths:
           description: A page of ledger entries.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 77777777-7777-4777-8777-777777777777
+                      accountId: 66666666-6666-4666-8666-666666666666
+                      kind: issue
+                      amount: "100000.00"
+                      accountSeq: 1
+                      balanceAfter: "100000.00"
+                      allocationId: null
+                      reason: null
+                      actorKind: tenant_user
+                      actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                      createdAt: 2026-12-01T03:00:00.000Z
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25457,14 +26059,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceStoredValueEntry"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
         "400":
           description: "`VALIDATION_ERROR`."
           content:
@@ -25511,16 +26117,50 @@ paths:
                   type: string
                   description: "`numeric(14,2)` string, > 0."
                 reason:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   maxLength: 500
       responses:
         "201":
           description: The new entry and the account (or the stored replay).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  account:
+                    id: 66666666-6666-4666-8666-666666666666
+                    programId: 55555555-5555-4555-8555-555555555555
+                    kind: gift_card
+                    status: active
+                    balance: "150000.00"
+                    version: 2
+                    maskedCode: •••••••-•••••••-•••AAAA
+                    codeLast4: AAAA
+                    customerId: null
+                    expiresAt: 2027-12-01T03:00:00.000Z
+                    issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                    lastActivityAt: 2026-12-01T03:00:00.000Z
+                    createdAt: 2026-12-01T03:00:00.000Z
+                    updatedAt: 2026-12-01T03:00:00.000Z
+                  entry:
+                    id: 77777777-7777-4777-8777-777777777777
+                    accountId: 66666666-6666-4666-8666-666666666666
+                    kind: load
+                    amount: "50000.00"
+                    accountSeq: 2
+                    balanceAfter: "150000.00"
+                    allocationId: null
+                    reason: Isi ulang
+                    actorKind: tenant_user
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25578,16 +26218,50 @@ paths:
                     - disable
                     - enable
                 reason:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   maxLength: 500
       responses:
         "201":
           description: The new entry and the account (or the stored replay).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  account:
+                    id: 66666666-6666-4666-8666-666666666666
+                    programId: 55555555-5555-4555-8555-555555555555
+                    kind: gift_card
+                    status: disabled
+                    balance: "100000.00"
+                    version: 2
+                    maskedCode: •••••••-•••••••-•••AAAA
+                    codeLast4: AAAA
+                    customerId: null
+                    expiresAt: 2027-12-01T03:00:00.000Z
+                    issuedByTenantUserId: 99999999-9999-4999-8999-999999999999
+                    lastActivityAt: 2026-12-01T03:00:00.000Z
+                    createdAt: 2026-12-01T03:00:00.000Z
+                    updatedAt: 2026-12-01T03:00:00.000Z
+                  entry:
+                    id: 77777777-7777-4777-8777-777777777777
+                    accountId: 66666666-6666-4666-8666-666666666666
+                    kind: disable
+                    amount: "0.00"
+                    accountSeq: 2
+                    balanceAfter: "100000.00"
+                    allocationId: null
+                    reason: Kartu hilang
+                    actorKind: tenant_user
+                    actorTenantUserId: 99999999-9999-4999-8999-999999999999
+                    createdAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25627,8 +26301,17 @@ paths:
           description: What the run released.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expired: 1
+                  released: "25000.00"
+                  more: false
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25636,6 +26319,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - expired
+                      - released
+                      - more
                     properties:
                       expired:
                         type: integer
@@ -25668,8 +26355,23 @@ paths:
           description: Both programs.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 55555555-5555-4555-8555-555555555555
+                      kind: gift_card
+                      configured: true
+                      enabled: true
+                      expiryDays: 365
+                      allowRefundToAccount: true
+                      maxBalance: "1000000.00"
+                      updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25677,6 +26379,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
                     properties:
                       items:
                         type: array
@@ -25721,24 +26425,40 @@ paths:
                 enabled:
                   type: boolean
                 expiryDays:
-                  type: integer
-                  nullable: true
+                  type:
+                    - integer
+                    - "null"
                   minimum: 1
                   maximum: 3650
                   description: Default lifetime of a new account in days; `null` = never expires.
                 allowRefundToAccount:
                   type: boolean
                 maxBalance:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   description: "`numeric(14,2)` string, > 0; `null` = no ceiling. Does not apply to a refund."
       responses:
         "200":
           description: The saved program.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  kind: gift_card
+                  configured: true
+                  enabled: true
+                  expiryDays: 365
+                  allowRefundToAccount: true
+                  maxBalance: "1000000.00"
+                  updatedAt: 2026-12-01T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -25788,8 +26508,18 @@ paths:
           description: The findings.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  accountsChecked: 12
+                  truncated: false
+                  repaired: 0
+                  findings: []
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -67636,6 +68366,15 @@ components:
     CommerceCustomer:
       type: object
       description: Issue 29 — admin customer record.
+      required:
+        - id
+        - name
+        - phone
+        - phoneMasked
+        - email
+        - level
+        - status
+        - createdAt
       properties:
         id:
           type: string
@@ -67647,8 +68386,9 @@ components:
         phoneMasked:
           type: string
         email:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         level:
           type: integer
         status:
@@ -67662,6 +68402,10 @@ components:
     CommerceCustomerErasureSummary:
       type: object
       description: "Issue #529 (ADR-0055 D2). What an erasure did: counts only, and the table families kept for bookkeeping."
+      required:
+        - deleted
+        - anonymised
+        - retained
       properties:
         deleted:
           type: object
@@ -67671,6 +68415,10 @@ components:
           additionalProperties: true
         retained:
           type: object
+          required:
+            - sections
+            - orders
+            - notice
           properties:
             sections:
               type: array
@@ -68021,6 +68769,7 @@ components:
         - truncated
         - unanswered
         - retention
+        - push
       properties:
         version:
           type: integer
@@ -68038,8 +68787,9 @@ components:
               type: object
               additionalProperties: true
         push:
-          type: object
-          nullable: true
+          type:
+            - object
+            - "null"
           additionalProperties: true
         truncated:
           type: array
@@ -68072,9 +68822,18 @@ components:
       required:
         - id
         - customerId
+        - accountId
         - requestType
         - channel
         - status
+        - refusalCode
+        - reason
+        - requestedByTenantUserId
+        - decidedByTenantUserId
+        - decidedAt
+        - completedAt
+        - rowsAffected
+        - retainedSummary
         - createdAt
       properties:
         id:
@@ -68084,9 +68843,10 @@ components:
           type: string
           format: uuid
         accountId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         requestType:
           type: string
           enum:
@@ -68106,30 +68866,37 @@ components:
             - rejected
             - completed
         refusalCode:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         reason:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         requestedByTenantUserId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         decidedByTenantUserId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         decidedAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         completedAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         rowsAffected:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
         retainedSummary:
           oneOf:
             - $ref: "#/components/schemas/CommerceCustomerErasureSummary"
@@ -72213,6 +72980,21 @@ components:
     CommerceStoredValueAccount:
       type: object
       description: "Issue #288 (ADR-0030) — one gift card / store credit. The code is NEVER returned (only masked); `balance`, `version` and `status` are the projection of the ledger."
+      required:
+        - id
+        - programId
+        - kind
+        - status
+        - balance
+        - version
+        - maskedCode
+        - codeLast4
+        - customerId
+        - expiresAt
+        - issuedByTenantUserId
+        - lastActivityAt
+        - createdAt
+        - updatedAt
       properties:
         id:
           type: string
@@ -72245,21 +73027,25 @@ components:
           minLength: 4
           maxLength: 4
         customerId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         expiresAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         issuedByTenantUserId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         lastActivityAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -72269,6 +73055,18 @@ components:
     CommerceStoredValueEntry:
       type: object
       description: "Issue #288 (ADR-0030) — one append-only liability entry."
+      required:
+        - id
+        - accountId
+        - kind
+        - amount
+        - accountSeq
+        - balanceAfter
+        - allocationId
+        - reason
+        - actorKind
+        - actorTenantUserId
+        - createdAt
       properties:
         id:
           type: string
@@ -72295,42 +73093,54 @@ components:
         balanceAfter:
           type: string
         allocationId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: The payment-allocation row a `redeem` / `refund` mirrors.
         reason:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         actorKind:
           type: string
           enum:
             - tenant_user
             - system
         actorTenantUserId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         createdAt:
           type: string
           format: date-time
     CommerceStoredValueIssued:
       type: object
       description: "Issue #288 — the 201 body of an issue."
+      required:
+        - account
+        - entry
+        - code
+        - codeRevealed
       properties:
         account:
           $ref: "#/components/schemas/CommerceStoredValueAccount"
         entry:
           $ref: "#/components/schemas/CommerceStoredValueEntry"
         code:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: The plaintext code, `XXXXXXX-XXXXXXX-XXXXXXX`, present ONLY in the response to the request that created the account; `null` on a replay. Never stored.
         codeRevealed:
           type: boolean
     CommerceStoredValueMutation:
       type: object
       description: "Issue #288 — the 201 body of a load / adjust / status change."
+      required:
+        - account
+        - entry
       properties:
         account:
           $ref: "#/components/schemas/CommerceStoredValueAccount"
@@ -72339,11 +73149,21 @@ components:
     CommerceStoredValueProgram:
       type: object
       description: "Issue #288 (ADR-0030) — per-tenant configuration of one kind of closed-loop stored value."
+      required:
+        - id
+        - kind
+        - configured
+        - enabled
+        - expiryDays
+        - allowRefundToAccount
+        - maxBalance
+        - updatedAt
       properties:
         id:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: "`null` until the tenant first saves the program."
         kind:
           type: string
@@ -72355,20 +73175,28 @@ components:
         enabled:
           type: boolean
         expiryDays:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
         allowRefundToAccount:
           type: boolean
         maxBalance:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         updatedAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
     CommerceStoredValueReconcile:
       type: object
       description: "Issue #288 — the result of a consistency check."
+      required:
+        - accountsChecked
+        - truncated
+        - repaired
+        - findings
       properties:
         accountsChecked:
           type: integer
@@ -72380,6 +73208,12 @@ components:
           type: array
           items:
             type: object
+            required:
+              - accountId
+              - type
+              - detail
+              - repairable
+              - repaired
             properties:
               accountId:
                 type: string
@@ -80346,6 +81180,15 @@ components:
     LoyaltyAccount:
       type: object
       description: "Issue #289 — a customer's loyalty account. `balance` is a PROJECTION of the ledger (the sum of every row's points), kept in the same transaction as each ledger insert; it can be negative only after a reversal clawed back points that were already spent."
+      required:
+        - id
+        - customerId
+        - balance
+        - version
+        - customerName
+        - customerPhoneMasked
+        - createdAt
+        - updatedAt
       properties:
         id:
           type: string
@@ -80371,6 +81214,11 @@ components:
           format: date-time
     LoyaltyCustomerLookup:
       type: object
+      required:
+        - id
+        - name
+        - phoneMasked
+        - balance
       properties:
         id:
           type: string
@@ -80386,6 +81234,21 @@ components:
     LoyaltyLedgerEntry:
       type: object
       description: "Issue #289 — one row of the append-only points ledger. `points` is a signed INTEGER: earn > 0, redeem < 0, expire <= 0 (0 marks a lot already fully spent), adjustment and reversal non-zero, restore > 0 (Issue #363: points given back when the order they paid for is cancelled or refunded; `reversesEntryId` names the `redeem` row it compensates and `expiresAt` the soonest expiry that redemption had consumed). `balanceAfter` is the account's running balance after this row."
+      required:
+        - id
+        - accountId
+        - accountSeq
+        - kind
+        - points
+        - balanceAfter
+        - programId
+        - sourceType
+        - sourceId
+        - reversesEntryId
+        - expiresAt
+        - actorTenantUserId
+        - reason
+        - createdAt
       properties:
         id:
           type: string
@@ -80412,9 +81275,10 @@ components:
           type: integer
           format: int64
         programId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         sourceType:
           type: string
           enum:
@@ -80424,30 +81288,53 @@ components:
             - manual
             - refund
         sourceId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         reversesEntryId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         expiresAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         actorTenantUserId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         reason:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         createdAt:
           type: string
           format: date-time
     LoyaltyProgram:
       type: object
       description: "Issue #289 — one versioned, effective-dated earn rule. Eligible spend is the order's subtotal minus voucher discount (never shipping, insurance or tax); the points are `floor(spend / earnUnitAmount) * earnPointsPerUnit`, capped by `maxPointsPerOrder`. Rounding is always floor, recorded as `earnRounding`."
+      required:
+        - id
+        - version
+        - name
+        - status
+        - effectiveFrom
+        - effectiveTo
+        - earnUnitAmount
+        - earnPointsPerUnit
+        - earnRounding
+        - minOrderAmount
+        - maxPointsPerOrder
+        - expiryDays
+        - notes
+        - eligibilitySegmentId
+        - eligibilitySegmentVersion
+        - createdAt
+        - updatedAt
       properties:
         id:
           type: string
@@ -80463,13 +81350,15 @@ components:
             - active
             - retired
         effectiveFrom:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         effectiveTo:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         earnUnitAmount:
           type: string
         earnPointsPerUnit:
@@ -80481,22 +81370,27 @@ components:
         minOrderAmount:
           type: string
         maxPointsPerOrder:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
         expiryDays:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
         notes:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         eligibilitySegmentId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: "Issue #361. The CRM segment this version is restricted to, recorded with the pinned `eligibilitySegmentVersion` so a past earn is explainable; `null` = every customer earns. Immutable once the version leaves draft (database trigger, `sql/1005`)."
         eligibilitySegmentVersion:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
         createdAt:
           type: string
           format: date-time
@@ -80514,6 +81408,7 @@ components:
         name:
           type: string
           maxLength: 200
+          minLength: 1
         earnUnitAmount:
           type: string
           description: Spend that earns one step of points. Greater than zero.
@@ -80525,31 +81420,44 @@ components:
           type: string
           description: Eligible spend below this earns nothing. Defaults to "0.00".
         maxPointsPerOrder:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
           minimum: 1
+          maximum: 1000000000000
         expiryDays:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
           minimum: 1
           maximum: 3650
           description: Points earned under this version lapse this many days after the order was paid; null = never.
         notes:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           maxLength: 1000
         eligibilitySegmentId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: "Issue #361 (ADR-0042 amendment). Restrict the version to a CRM segment: only the segment's members earn under it. `null` or absent = every customer earns. Setting it needs the tenant's `loyaltySegments` AND `segments` features and `commerce.segments.read` (`409 FEATURE_DISABLED`, `403`); an unknown, foreign or retired segment is `422 SEGMENT_NOT_FOUND`."
         eligibilitySegmentVersion:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
           minimum: 1
           description: "Issue #361. The segment version to pin; omitted with an id = the segment's latest version at save time. Needs `eligibilitySegmentId`."
+          maximum: 1000000
     LoyaltyReconcileReport:
       type: object
+      required:
+        - accountsChecked
+        - drifted
+        - ledgerBreaks
+        - unrepairable
+        - repaired
       properties:
         accountsChecked:
           type: integer
@@ -80557,6 +81465,13 @@ components:
           type: array
           items:
             type: object
+            required:
+              - accountId
+              - customerId
+              - projectedBalance
+              - ledgerBalance
+              - projectedVersion
+              - ledgerVersion
             properties:
               accountId:
                 type: string
@@ -80580,6 +81495,9 @@ components:
           type: array
           items:
             type: object
+            required:
+              - accountId
+              - badRows
             properties:
               accountId:
                 type: string
@@ -80591,6 +81509,9 @@ components:
           description: "Drifted accounts whose surviving ledger is not a complete history (it does not start at account_seq 1, has gaps, or is empty while the balance is not) because a retention purge aged early rows out. Reported, never repaired: SUM(ledger) is not their balance. A subset of drifted."
           items:
             type: object
+            required:
+              - accountId
+              - reason
             properties:
               accountId:
                 type: string
@@ -80603,15 +81524,19 @@ components:
           type: integer
     LoyaltyRedemptionSettings:
       type: object
-      nullable: true
       description: "Issue #363 (ADR-0043). What a loyalty point is worth when spent on an order. `null` when the tenant never set one (there is no default)."
+      required:
+        - rupiahPerPoint
+        - maxGoodsPercent
+        - updatedAt
       properties:
         rupiahPerPoint:
           type: integer
           description: Whole rupiah one point is worth.
         maxGoodsPercent:
-          type: integer
-          nullable: true
+          type:
+            - integer
+            - "null"
           description: Cap on the share of the goods subtotal (subtotal less voucher discount) payable in points; `null` for no cap.
         updatedAt:
           type: string
@@ -80619,17 +81544,35 @@ components:
     LoyaltySummary:
       type: object
       description: "Issue #289 — ledger-summed figures. `net` = earned − redeemed − expired + adjustmentsNet − reversed + restored. `outstanding` is the all-time sum of the ledger (not the projection), so it stays right if a projection has drifted."
+      required:
+        - from
+        - to
+        - period
+        - outstanding
+        - accounts
+        - accountsWithNegativeBalance
       properties:
         from:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         to:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          nullable: true
         period:
           type: object
+          required:
+            - entries
+            - earned
+            - redeemed
+            - expired
+            - adjustmentsNet
+            - reversed
+            - restored
+            - net
           properties:
             entries:
               type: integer
