@@ -19881,6 +19881,9 @@ msgstr "Tidak dapat menyimpan pengaturan toko. Pastikan gambar logo, favicon, da
 msgid "Could not save the campaign. Please try again."
 msgstr "Tidak dapat menyimpan kampanye. Silakan coba lagi."
 
+msgid "Could not save the flash sale. Check the slug is unique and the window is valid."
+msgstr "Tidak dapat menyimpan flash sale. Pastikan slug belum dipakai dan rentang waktunya valid."
+
 msgid "Could not save the flash sale. Please try again."
 msgstr "Tidak dapat menyimpan flash sale. Silakan coba lagi."
 
@@ -19898,6 +19901,9 @@ msgstr "Tidak dapat menyimpan slider. Silakan coba lagi."
 
 msgid "Could not save the testimonial. Please try again."
 msgstr "Tidak dapat menyimpan testimoni. Silakan coba lagi."
+
+msgid "Could not save the voucher. Check the value: a percentage goes up to 100."
+msgstr "Tidak dapat menyimpan voucher. Periksa nilainya: persentase paling tinggi 100."
 
 msgid "Could not save the voucher. Please try again."
 msgstr "Tidak dapat menyimpan voucher. Silakan coba lagi."

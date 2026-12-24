@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:77d2a3669508a5f7bedab2e4600503ea1c7955b11dbef5688d04eec93ed320b8 -->
+<!-- i18n-source-hash: sha256:1eed8374d51bc701d9166a6a78d0f023f313baa93ee92377cdf4befbaebb9451 -->
 
 # `commerce`
 
@@ -287,6 +287,23 @@ dipercaya dari kolom: editor menyetel
 disiratkan `now()`, memancarkan `commerce.flash_sale.{started,ended}` pada
 transisi dan tidak pernah dua kali.
 
+**Perubahan diperiksa bersama kolom yang tersimpan** (Issue #750,
+`domain/record-change.ts`). `PATCH` boleh mengirim satu ujung jendela waktu
+saja, atau salah satu dari jenis, nilai, dan batas sebuah voucher; hasilnya
+harus tetap memenuhi aturan pembuatan. Bila tidak, jawabannya
+`400 VALIDATION_ERROR` dan tidak ada yang disimpan. Voucher yang sudah
+melanggarnya tetap bisa dinonaktifkan, karena perubahan yang tidak menyentuh
+ketiganya membiarkannya apa adanya. Flash sale berakhir yang jendelanya
+terbuka lagi, atau masih akan datang, kembali ke `scheduled`, status awal
+yang dipakai job tick untuk memulainya.
+
+**Baris edit hanya mengirim yang diubah orangnya** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`), karena sebuah isian tidak selalu bisa
+memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya detik, dan
+daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu flash sale
+ditampilkan menurut jam peramban, sama seperti cara peramban membaca isian itu
+kembali.
+
 **Pengaturan toko adalah satu dokumen `jsonb` berversi per tenant**
 (`domain/store-settings-validation.ts`, kunci tak dikenal ditolak, `PUT`
 adalah penggantian penuh). `DELETE` berarti "reset ke bawaan": ia mencap
@@ -352,7 +369,7 @@ amendemen untuk #695). Sesudah pencarian hanya `corsHeaders` yang benar.
   `freeShipping` milik voucher atau ambang gratis-ongkir toko, hanya saat
   setiap lini mengizinkan gratis ongkir) → asuransi (`max(minFee, subtotal ×
 ratePercent)`, dipaksa aktif saat ada lini yang mewajibkannya) → pajak
-  (persentase dari `subtotal − discount` pada mode `flat`; angka modul `tax` pada mode `engine`, ADR-0039) → total. `previousUnitPrice`
+  (persentase dari `subtotal − discount`, tidak pernah kurang dari nol, pada mode `flat`; angka modul `tax` pada mode `engine`, ADR-0039) → total. `previousUnitPrice`
   selalu `null` dan line-diff `"price_changed"` tak pernah dipancarkan —
   tak ada harga yang diharapkan dari klien untuk dibandingkan dalam kontrak
   ini, celah yang didokumentasikan, bukan kelalaian (header
