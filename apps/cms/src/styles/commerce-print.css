@@ -1,0 +1,29 @@
+/*
+ * Prints one element of a store screen alone: the receipt of the till and the
+ * sheet of labels (issues #758 and #759). The element has `data-print-alone`
+ * and stands directly in the section that is `hidden` until there is something
+ * to print. While that section is hidden, the screen prints like any other.
+ *
+ * The rest of the page leaves the layout. With `visibility: hidden` it would
+ * keep its place: blank paper around the element, and a page that the browser
+ * shrinks, because the hidden part is wider than the paper.
+ *
+ * This is no scoped style on purpose. A scoped rule does not reach the rows
+ * that a script adds or a ready-made SVG.
+ */
+@media print {
+  body:has(:not([hidden]) > [data-print-alone]) {
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  body:has(:not([hidden]) > [data-print-alone])
+    *:not(:has([data-print-alone]), [data-print-alone], [data-print-alone] *) {
+    display: none !important;
+  }
+  /* What holds the element gives up its columns, its padding and its place. */
+  body:has(:not([hidden]) > [data-print-alone]) :has([data-print-alone]) {
+    all: unset;
+    display: block;
+  }
+}

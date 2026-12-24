@@ -1259,7 +1259,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                   <img
                                     src={image.publicUrl}
                                     alt={image.altText ?? ""}
-                                    style="max-height:48px;vertical-align:middle;margin-right:8px;"
+                                    class="product-image-thumb"
                                   />
                                 ) : (
                                   <span>{t("(unresolved image)")}</span>
@@ -1524,6 +1524,13 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 
   #commerce-products-table.bulk-select-ready .bulk-select-col {
     display: table-cell;
+  }
+
+  .product-image-thumb {
+    display: inline-block;
+    max-height: 48px;
+    margin-right: var(--sp-2);
+    vertical-align: middle;
   }
 
   .bulk-select-col input[type="checkbox"] {

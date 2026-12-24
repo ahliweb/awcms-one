@@ -152,6 +152,11 @@ export const CENTRAL_WRITE_WAVE: readonly string[] = [
   // Saves a flash sale, a product and a voucher, for which it adds the rows (and a
   // hundred categories) itself.
   "admin-commerce-saved-rows.e2e.ts",
+  // Issues #758 and #759 - prints the receipt of a counter sale and a sheet of
+  // labels: it switches the till and the barcodes on (and restores them), adds
+  // two products and sells one of them. The second spec validates an import.
+  "admin-commerce-print.e2e.ts",
+  "admin-commerce-import-report.e2e.ts",
   // Issue #647 - measures every store screen with every commerce feature
   // switched on (and restored). It writes nothing else.
   "admin-commerce-screens.e2e.ts",

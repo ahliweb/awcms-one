@@ -293,11 +293,12 @@ const canApply =
 </AdminLayout>
 
 <style>
-  /* Row details are `column: message` lines; keep their line breaks. */
-  #catalog-import-report td[data-label]:last-child {
+  /* A script adds the rows, and a scoped rule reaches only what stands in the
+     template. Row details are `column: message` lines; keep their line breaks. */
+  #catalog-import-report :global(td[data-label]:last-child) {
     white-space: pre-line;
   }
-  #catalog-import-report tr[data-action="error"] {
+  #catalog-import-report :global(tr[data-action="error"]) {
     background: color-mix(
       in srgb,
       var(--color-danger, #c0392b) 8%,

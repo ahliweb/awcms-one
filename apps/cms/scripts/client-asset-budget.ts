@@ -2604,8 +2604,14 @@ export const READER_BUDGET_BYTES = 39_000;
  * larger. `lib/ui/commerce-row-edit.ts` is 235 B smaller, because the flash-sale
  * form uses that shared function now. Rounded up to the next 100 B plus a 100 B
  * margin for the local/CI build difference.
+ *
+ * **Issues #758 and #759 then raise it to 612,300 B**, MEASURED 612,137 B
+ * (+345 B): the style sheet that prints a receipt or a sheet of labels alone, a
+ * line of its own for each product name on a printed receipt, and the label
+ * size, which a script sets now. Rounded up to the next 100 B plus a 100 B
+ * margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 611_900;
+export const APP_BUDGET_BYTES = 612_300;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
