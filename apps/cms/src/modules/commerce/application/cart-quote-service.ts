@@ -38,6 +38,7 @@ import {
 } from "../domain/cart-quote";
 import { normalizeMoney } from "../domain/price-calculation";
 import type { ProductStatus } from "../domain/product-status";
+import { canonicalVoucherCode } from "../domain/voucher-validation";
 import type { ServiceFormField } from "../domain/service-form-validation";
 import { resolveShippingRateProvider } from "../infrastructure/shipping-rate-provider-resolver";
 import { isPaymentGatewayProviderConfigured } from "../infrastructure/payment-gateway-provider-resolver";
@@ -238,11 +239,10 @@ async function fetchVoucherRow(
   tenantId: string,
   code: string
 ): Promise<CartQuoteVoucherRowLookup> {
-  const normalizedCode = code.trim().toUpperCase();
   const rows = (await tx`
     SELECT type, value, min_order, max_discount, quota, used_count, starts_at, ends_at
     FROM awcms_commerce_vouchers
-    WHERE tenant_id = ${tenantId} AND code = ${normalizedCode}
+    WHERE tenant_id = ${tenantId} AND code = ${code}
       AND deleted_at IS NULL AND status = 'active'
   `) as {
     type: string;
@@ -519,13 +519,7 @@ export async function buildCartQuote(
       serviceForm: row.service_form,
       imageUrl: resolved?.publicUrl ?? null,
       imageAlt: resolved?.altText ?? null,
-      ...(components
-        ? {
-            bundle: {
-              components: components.map(({ stock: _stock, ...rest }) => rest)
-            }
-          }
-        : {})
+      ...(components ? { bundle: { components } } : {})
     });
   }
 
@@ -554,10 +548,13 @@ export async function buildCartQuote(
     });
   }
 
-  const voucher = input.voucherCode
+  const voucherCode = input.voucherCode
+    ? canonicalVoucherCode(input.voucherCode)
+    : null;
+  const voucher = voucherCode
     ? {
-        code: input.voucherCode,
-        lookup: await fetchVoucherRow(tx, tenantId, input.voucherCode)
+        code: voucherCode,
+        lookup: await fetchVoucherRow(tx, tenantId, voucherCode)
       }
     : null;
 

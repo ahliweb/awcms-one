@@ -840,8 +840,7 @@ export type PendingGatewaySessionForReconcile = {
  * tenant `tenantId`. A session past it belongs to `listExpiredGatewaySessions`,
  * and one that step 1 had to defer must not be asked about twice in one run or
  * take a place from a session that is still open (Issue #683). `FOR UPDATE
- * SKIP LOCKED` the same way `listExpirableOrderIds` bounds the expiry job's
- * own scan, so two overlapping reconcile ticks (or the job racing an
+ * SKIP LOCKED`, so two overlapping reconcile ticks (or the job racing an
  * inbound webhook that is about to mark the same session `paid`) never
  * double-process a row.
  */

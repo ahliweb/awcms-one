@@ -9,11 +9,12 @@ import {
   evaluateVoucher,
   type VoucherEvaluationReason
 } from "../domain/voucher-arithmetic";
-import type {
-  CreateVoucherInput,
-  UpdateVoucherInput,
-  VoucherStatus,
-  VoucherType
+import {
+  canonicalVoucherCode,
+  type CreateVoucherInput,
+  type UpdateVoucherInput,
+  type VoucherStatus,
+  type VoucherType
 } from "../domain/voucher-validation";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -337,13 +338,11 @@ export async function validateVoucherCode(
   shippingCost: string,
   now: Date
 ): Promise<VoucherValidationOutcome> {
-  const normalizedCode = code.trim().toUpperCase();
-
   const rows = (await tx`
     SELECT ${tx.unsafe(VOUCHER_COLUMNS)}
     FROM awcms_commerce_vouchers
     WHERE tenant_id = ${tenantId}
-      AND code = ${normalizedCode}
+      AND code = ${canonicalVoucherCode(code)}
       AND deleted_at IS NULL
       AND status = 'active'
   `) as VoucherRow[];

@@ -3893,7 +3893,7 @@
       "path": "scripts/commerce-orders-expire.ts",
       "workClass": "background_sync",
       "source": "registry",
-      "rationale": "Scheduled pending-order expiry sweep (commerce:orders:expire, Issue #29), every 1-5 minutes — same recurring-but-not-latency-sensitive profile as commerce:flash-sales:tick; expireOrdersForTenant passes workClass: \"background_sync\" explicitly."
+      "rationale": "Scheduled pending-order expiry sweep (commerce:orders:expire, Issue #29), every 1-5 minutes — same recurring-but-not-latency-sensitive profile as commerce:flash-sales:tick; expireOrdersForTenant passes workClass: \"background_sync\" explicitly on every per-order transaction."
     },
     {
       "path": "scripts/commerce-shipping-rates-purge.ts",

@@ -59,6 +59,20 @@ function toAdminRecord(row: CustomerRow): CustomerAdminRecord {
   };
 }
 
+/** A LIVE customer by their normalised phone; `null` when there is none. */
+export async function fetchCustomerByPhone(
+  tx: Bun.SQL,
+  tenantId: string,
+  phone: string
+): Promise<CustomerAdminRecord | null> {
+  const rows = (await tx`
+    SELECT id, name, phone, email, level, status, created_at
+    FROM awcms_commerce_customers
+    WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
+  `) as CustomerRow[];
+  return rows[0] ? toAdminRecord(rows[0]) : null;
+}
+
 /**
  * Finds a LIVE customer by their normalised phone in this tenant, creating
  * one when none exists — the "guest checkout" identity model this increment
@@ -75,13 +89,8 @@ export async function findOrCreateCustomerByPhone(
   email: string | null,
   correlationId?: string
 ): Promise<CustomerAdminRecord> {
-  const existingRows = (await tx`
-    SELECT id, name, phone, email, level, status, created_at
-    FROM awcms_commerce_customers
-    WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
-  `) as CustomerRow[];
-
-  if (existingRows[0]) return toAdminRecord(existingRows[0]);
+  const existing = await fetchCustomerByPhone(tx, tenantId, phone);
+  if (existing) return existing;
 
   let rows: CustomerRow[];
   try {
@@ -100,12 +109,8 @@ export async function findOrCreateCustomerByPhone(
     ) {
       // Lost a create race against a concurrent double-submit — the row now
       // exists, read it back rather than failing the order.
-      const retryRows = (await tx`
-        SELECT id, name, phone, email, level, status, created_at
-        FROM awcms_commerce_customers
-        WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
-      `) as CustomerRow[];
-      if (retryRows[0]) return toAdminRecord(retryRows[0]);
+      const winner = await fetchCustomerByPhone(tx, tenantId, phone);
+      if (winner) return winner;
     }
     throw error;
   }

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0038-commerce-stock-is-a-write-through-cache-of-the-inventory-ledger.md)
 
-<!-- i18n-source-hash: sha256:267963d5969b1389a911854067e897eb1da3050757cea7b7d1783e232dd7c7fe -->
+<!-- i18n-source-hash: sha256:af66de92d7ddf65e7aa06405a002a443496656a0a75f5c0ef33fe60fc1ca7953 -->
 
 # ADR-0038 — Stok commerce adalah cache write-through dari ledger inventori: mode per tenant, cut-over atomik, dan satu rekonsiliasi
 
@@ -21,7 +21,7 @@ Pertanyaan yang harus dijawab sebelum kode apa pun: _sisi mana yang otoritatif_,
 
 ### D1 — Mode per tenant, disimpan di kolom, beserta lokasi penjualan
 
-`awcms_commerce_store_settings` mendapat `inventory_mode` (`counter`, bawaan, atau `ledger`), `inventory_location_id` dan `inventory_mode_changed_at` (`sql/947`). `counter` adalah perilaku hari ini persis sama. `ledger` mewajibkan lokasi, ditegakkan oleh `CHECK` dan **foreign key komposit** `(tenant_id, inventory_location_id)` → `awcms_inventory_locations (tenant_id, id)`, sehingga lokasi tenant lain tidak dapat disebut meski dengan id palsu.
+`awcms_commerce_store_settings` mendapat `inventory_mode` (`counter`, bawaan, atau `ledger`), `inventory_location_id` dan `inventory_mode_changed_at` (`sql/947`). `counter` adalah perilaku hari ini persis sama (perebutan unit terakhir yang disebut di atas berakhir kemudian, lewat [ADR-0072](0072-an-order-locks-every-limited-count-before-it-writes.id.md)). `ledger` mewajibkan lokasi, ditegakkan oleh `CHECK` dan **foreign key komposit** `(tenant_id, inventory_location_id)` → `awcms_inventory_locations (tenant_id, id)`, sehingga lokasi tenant lain tidak dapat disebut meski dengan id palsu.
 
 Keduanya **kolom, bukan bagian dari jsonb pengaturan**, dan pembaca mengabaikan `deleted_at` pada baris itu. Blob pengaturan diganti utuh oleh `PUT` dan di-"reset" oleh `DELETE`; reset yang mengembalikan tenant ber-ledger ke penghitung akan membuat setiap penjualan berikutnya menulis cache sementara ledger diam. Baris yang sama juga menjadi sasaran purge retensi generik begitu diberi `deleted_at`, sehingga pada mode `ledger` reset **mengganti blob dengan nilai bawaan dan tidak pernah memberi cap pada baris** (dan cut-over menulis ulang pengaturan nyata, dalam keadaan hidup, bila menemukan baris bercap atau tidak ada). Kolom itulah saklarnya: tidak ada saklar fitur kedua yang ditambahkan ke katalog fitur commerce.
 
