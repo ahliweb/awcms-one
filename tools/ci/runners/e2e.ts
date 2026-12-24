@@ -9,7 +9,7 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
-import { freePorts } from "../lib/net.ts";
+import { freePorts, inOwnNetwork } from "../lib/net.ts";
 import type { LegContext, LegOutcome } from "../lib/types.ts";
 import type { Profile } from "./check.ts";
 
@@ -67,7 +67,7 @@ export async function runE2eLeg(context: string, profile: Profile, ctx: LegConte
     };
   }
 
-  const test = await run(["bun", "run", "test:e2e"], {
+  const test = await run(await inOwnNetwork(["bun", "run", "test:e2e"]), {
     cwd: storefrontDir,
     env: await e2eEnvironment(profile),
     logFile: join(evidenceDir, "playwright-test.log"),
