@@ -12684,9 +12684,8 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 | 200    | The sale's product rows.    | object                                 |
 | 401    | Missing or invalid session. | [`ApiError`](#standard-error-envelope) |
 | 403    | Access denied by RBAC/ABAC. | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.         | [`ApiError`](#standard-error-envelope) |
 
-### `POST /api/v1/commerce/flash-sales/{id}/products` — Add a product (or one variant of it) to a flash sale (Issue 26). Gated on flash_sales.update; only while the sale is draft or scheduled.
+### `POST /api/v1/commerce/flash-sales/{id}/products` — Add a product (or one variant of it) to a flash sale (Issue 26). Gated on flash_sales.update.
 
 - **operationId**: `createCommerceFlashSaleProduct`
 - **Security**: bearerAuth + tenantHeader
@@ -12701,15 +12700,15 @@ Only POSTED expenses count as spent; REVERSED ones are reported beside them (nev
 
 **Responses**
 
-| Status | Description                                                                                                                                           | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Flash-sale product row created.                                                                                                                       | object                                 |
-| 400    | Validation error.                                                                                                                                     | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                                                           | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                                                                           | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
-| 409    | The (product, variant) pair is already in this sale (FLASH_SALE_PRODUCT_ALREADY_EXISTS), or the sale is no longer editable (FLASH_SALE_NOT_EDITABLE). | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                        | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Flash-sale product row created.                                                                                | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | The (product, variant) pair is already in this sale (FLASH_SALE_PRODUCT_ALREADY_EXISTS).                       | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/flash-sales/{id}/products/{productRowId}` — Change a flash-sale product row's sale price, quota or order (Issue 26). Gated on flash_sales.update.
 
@@ -29637,9 +29636,9 @@ Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON(
 | Field       | Type          | Required | Nullable | Description                                                             |
 | ----------- | ------------- | -------- | -------- | ----------------------------------------------------------------------- |
 | `productId` | string (uuid) | yes      | no       |                                                                         |
-| `variantId` | string (uuid) | no       | yes      |                                                                         |
+| `variantId` | unknown       | no       | no       |                                                                         |
 | `salePrice` | string        | yes      | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
-| `quota`     | integer       | no       | no       |                                                                         |
+| `quota`     | integer       | yes      | no       |                                                                         |
 | `sortOrder` | integer       | no       | no       |                                                                         |
 
 **Example**
@@ -29674,7 +29673,7 @@ Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON(
 
 ### Schema: CommerceFlashSaleUpdateInput
 
-Every field optional; only draft/scheduled sales are editable.
+At least one field. status can only be set to draft or scheduled.
 
 | Field      | Type                       | Required | Nullable | Description |
 | ---------- | -------------------------- | -------- | -------- | ----------- |
@@ -29755,14 +29754,14 @@ Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof
 | Field           | Type                                               | Required | Nullable | Description                                                                                   |
 | --------------- | -------------------------------------------------- | -------- | -------- | --------------------------------------------------------------------------------------------- |
 | `title`         | string                                             | yes      | no       |                                                                                               |
-| `body`          | string                                             | no       | yes      |                                                                                               |
-| `mediaObjectId` | string (uuid)                                      | no       | yes      | Must reference a live, verified, public media object of this tenant.                          |
-| `linkUrl`       | string                                             | no       | yes      |                                                                                               |
-| `buttonText`    | string                                             | no       | yes      |                                                                                               |
+| `body`          | unknown                                            | no       | no       |                                                                                               |
+| `mediaObjectId` | unknown                                            | no       | no       | Must reference a live, verified, public media object of this tenant.                          |
+| `linkUrl`       | unknown                                            | no       | no       |                                                                                               |
+| `buttonText`    | unknown                                            | no       | no       |                                                                                               |
 | `frequency`     | enum(`once_per_session`, `once_per_day`, `always`) | no       | no       |                                                                                               |
 | `isActive`      | boolean                                            | no       | no       | At most one popup may be active per tenant (partial unique index) — a second one answers 409. |
-| `startsAt`      | string (date-time)                                 | no       | yes      |                                                                                               |
-| `endsAt`        | string (date-time)                                 | no       | yes      |                                                                                               |
+| `startsAt`      | unknown                                            | no       | no       |                                                                                               |
+| `endsAt`        | unknown                                            | no       | no       |                                                                                               |
 
 **Example**
 
@@ -29787,14 +29786,14 @@ Every field of CommercePopupCreateInput, all optional.
 | Field           | Type                                               | Required | Nullable | Description                                                                      |
 | --------------- | -------------------------------------------------- | -------- | -------- | -------------------------------------------------------------------------------- |
 | `title`         | string                                             | no       | no       |                                                                                  |
-| `body`          | string                                             | no       | yes      |                                                                                  |
-| `mediaObjectId` | string (uuid)                                      | no       | yes      | A new value must reference a live, verified, public media object of this tenant. |
-| `linkUrl`       | string                                             | no       | yes      |                                                                                  |
-| `buttonText`    | string                                             | no       | yes      |                                                                                  |
+| `body`          | unknown                                            | no       | no       |                                                                                  |
+| `mediaObjectId` | unknown                                            | no       | no       | A new value must reference a live, verified, public media object of this tenant. |
+| `linkUrl`       | unknown                                            | no       | no       |                                                                                  |
+| `buttonText`    | unknown                                            | no       | no       |                                                                                  |
 | `frequency`     | enum(`once_per_session`, `once_per_day`, `always`) | no       | no       |                                                                                  |
 | `isActive`      | boolean                                            | no       | no       |                                                                                  |
-| `startsAt`      | string (date-time)                                 | no       | yes      |                                                                                  |
-| `endsAt`        | string (date-time)                                 | no       | yes      |                                                                                  |
+| `startsAt`      | unknown                                            | no       | no       |                                                                                  |
+| `endsAt`        | unknown                                            | no       | no       |                                                                                  |
 
 **Example**
 
@@ -30345,17 +30344,17 @@ At least one of `name`, `description`, `rules` besides `baseVersion`.
 
 ### Schema: CommerceSliderCreateInput
 
-| Field           | Type               | Required | Nullable | Description                                                |
-| --------------- | ------------------ | -------- | -------- | ---------------------------------------------------------- |
-| `title`         | string             | yes      | no       |                                                            |
-| `subtitle`      | string             | no       | yes      |                                                            |
-| `mediaObjectId` | string (uuid)      | yes      | no       | Must reference a live, verified, same-tenant media object. |
-| `linkUrl`       | string             | no       | yes      |                                                            |
-| `buttonText`    | string             | no       | yes      |                                                            |
-| `sortOrder`     | integer            | no       | no       |                                                            |
-| `isActive`      | boolean            | no       | no       |                                                            |
-| `startsAt`      | string (date-time) | no       | yes      |                                                            |
-| `endsAt`        | string (date-time) | no       | yes      |                                                            |
+| Field           | Type          | Required | Nullable | Description                                                |
+| --------------- | ------------- | -------- | -------- | ---------------------------------------------------------- |
+| `title`         | string        | yes      | no       |                                                            |
+| `subtitle`      | unknown       | no       | no       |                                                            |
+| `mediaObjectId` | string (uuid) | yes      | no       | Must reference a live, verified, same-tenant media object. |
+| `linkUrl`       | unknown       | no       | no       |                                                            |
+| `buttonText`    | unknown       | no       | no       |                                                            |
+| `sortOrder`     | integer       | no       | no       |                                                            |
+| `isActive`      | boolean       | no       | no       |                                                            |
+| `startsAt`      | unknown       | no       | no       |                                                            |
+| `endsAt`        | unknown       | no       | no       |                                                            |
 
 **Example**
 
@@ -30377,17 +30376,17 @@ At least one of `name`, `description`, `rules` besides `baseVersion`.
 
 Every field of CommerceSliderCreateInput, all optional.
 
-| Field           | Type               | Required | Nullable | Description |
-| --------------- | ------------------ | -------- | -------- | ----------- |
-| `title`         | string             | no       | no       |             |
-| `subtitle`      | string             | no       | yes      |             |
-| `mediaObjectId` | string (uuid)      | no       | no       |             |
-| `linkUrl`       | string             | no       | yes      |             |
-| `buttonText`    | string             | no       | yes      |             |
-| `sortOrder`     | integer            | no       | no       |             |
-| `isActive`      | boolean            | no       | no       |             |
-| `startsAt`      | string (date-time) | no       | yes      |             |
-| `endsAt`        | string (date-time) | no       | yes      |             |
+| Field           | Type          | Required | Nullable | Description |
+| --------------- | ------------- | -------- | -------- | ----------- |
+| `title`         | string        | no       | no       |             |
+| `subtitle`      | unknown       | no       | no       |             |
+| `mediaObjectId` | string (uuid) | no       | no       |             |
+| `linkUrl`       | unknown       | no       | no       |             |
+| `buttonText`    | unknown       | no       | no       |             |
+| `sortOrder`     | integer       | no       | no       |             |
+| `isActive`      | boolean       | no       | no       |             |
+| `startsAt`      | unknown       | no       | no       |             |
+| `endsAt`        | unknown       | no       | no       |             |
 
 **Example**
 
@@ -30550,15 +30549,15 @@ The OWNER shape — a versioned settings document validated against domain/store
 
 ### Schema: CommerceTestimonialCreateInput
 
-| Field                 | Type          | Required | Nullable | Description                                                          |
-| --------------------- | ------------- | -------- | -------- | -------------------------------------------------------------------- |
-| `authorName`          | string        | yes      | no       |                                                                      |
-| `authorRole`          | string        | no       | yes      |                                                                      |
-| `body`                | string        | yes      | no       |                                                                      |
-| `rating`              | integer       | yes      | no       |                                                                      |
-| `avatarMediaObjectId` | string (uuid) | no       | yes      | Must reference a live, verified, public media object of this tenant. |
-| `isActive`            | boolean       | no       | no       |                                                                      |
-| `sortOrder`           | integer       | no       | no       |                                                                      |
+| Field                 | Type    | Required | Nullable | Description                                                          |
+| --------------------- | ------- | -------- | -------- | -------------------------------------------------------------------- |
+| `authorName`          | string  | yes      | no       |                                                                      |
+| `authorRole`          | unknown | no       | no       |                                                                      |
+| `body`                | string  | yes      | no       |                                                                      |
+| `rating`              | integer | no       | no       |                                                                      |
+| `avatarMediaObjectId` | unknown | no       | no       | Must reference a live, verified, public media object of this tenant. |
+| `isActive`            | boolean | no       | no       |                                                                      |
+| `sortOrder`           | integer | no       | no       |                                                                      |
 
 **Example**
 
@@ -30578,15 +30577,15 @@ The OWNER shape — a versioned settings document validated against domain/store
 
 Every field of CommerceTestimonialCreateInput, all optional.
 
-| Field                 | Type          | Required | Nullable | Description                                                                      |
-| --------------------- | ------------- | -------- | -------- | -------------------------------------------------------------------------------- |
-| `authorName`          | string        | no       | no       |                                                                                  |
-| `authorRole`          | string        | no       | yes      |                                                                                  |
-| `body`                | string        | no       | no       |                                                                                  |
-| `rating`              | integer       | no       | no       |                                                                                  |
-| `avatarMediaObjectId` | string (uuid) | no       | yes      | A new value must reference a live, verified, public media object of this tenant. |
-| `isActive`            | boolean       | no       | no       |                                                                                  |
-| `sortOrder`           | integer       | no       | no       |                                                                                  |
+| Field                 | Type    | Required | Nullable | Description                                                                      |
+| --------------------- | ------- | -------- | -------- | -------------------------------------------------------------------------------- |
+| `authorName`          | string  | no       | no       |                                                                                  |
+| `authorRole`          | unknown | no       | no       |                                                                                  |
+| `body`                | string  | no       | no       |                                                                                  |
+| `rating`              | integer | no       | no       |                                                                                  |
+| `avatarMediaObjectId` | unknown | no       | no       | A new value must reference a live, verified, public media object of this tenant. |
+| `isActive`            | boolean | no       | no       |                                                                                  |
+| `sortOrder`           | integer | no       | no       |                                                                                  |
 
 **Example**
 
@@ -30629,11 +30628,11 @@ Every field of CommerceTestimonialCreateInput, all optional.
 | ------------- | ---------------------------------------------- | -------- | -------- | ----------------------------------------------------------------------- |
 | `code`        | string                                         | yes      | no       |                                                                         |
 | `name`        | string                                         | yes      | no       |                                                                         |
-| `description` | string                                         | no       | yes      |                                                                         |
+| `description` | unknown                                        | no       | no       |                                                                         |
 | `type`        | enum(`percentage`, `nominal`, `free_shipping`) | yes      | no       |                                                                         |
 | `value`       | string                                         | yes      | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
 | `minOrder`    | string                                         | no       | no       |                                                                         |
-| `maxDiscount` | string                                         | no       | yes      |                                                                         |
+| `maxDiscount` | unknown                                        | no       | no       |                                                                         |
 | `quota`       | integer                                        | no       | no       |                                                                         |
 | `isPublic`    | boolean                                        | no       | no       |                                                                         |
 | `startsAt`    | string (date-time)                             | yes      | no       |                                                                         |
@@ -30659,25 +30658,29 @@ Every field of CommerceTestimonialCreateInput, all optional.
 
 ### Schema: CommerceVoucherUpdateInput
 
-Every field optional; status may move between active and inactive.
+At least one field. status may move between active and inactive.
 
-| Field         | Type                       | Required | Nullable | Description                                                             |
-| ------------- | -------------------------- | -------- | -------- | ----------------------------------------------------------------------- |
-| `name`        | string                     | no       | no       |                                                                         |
-| `description` | string                     | no       | yes      |                                                                         |
-| `value`       | string                     | no       | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
-| `minOrder`    | string                     | no       | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
-| `maxDiscount` | string                     | no       | yes      |                                                                         |
-| `quota`       | integer                    | no       | no       |                                                                         |
-| `isPublic`    | boolean                    | no       | no       |                                                                         |
-| `status`      | enum(`active`, `inactive`) | no       | no       |                                                                         |
-| `startsAt`    | string (date-time)         | no       | no       |                                                                         |
-| `endsAt`      | string (date-time)         | no       | no       |                                                                         |
+| Field         | Type                                           | Required | Nullable | Description                                                             |
+| ------------- | ---------------------------------------------- | -------- | -------- | ----------------------------------------------------------------------- |
+| `code`        | string                                         | no       | no       |                                                                         |
+| `type`        | enum(`percentage`, `nominal`, `free_shipping`) | no       | no       |                                                                         |
+| `name`        | string                                         | no       | no       |                                                                         |
+| `description` | unknown                                        | no       | no       |                                                                         |
+| `value`       | string                                         | no       | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
+| `minOrder`    | string                                         | no       | no       | numeric(14,2) as a string (ADR-0003 in awcms-one); never a JSON number. |
+| `maxDiscount` | unknown                                        | no       | no       |                                                                         |
+| `quota`       | integer                                        | no       | no       |                                                                         |
+| `isPublic`    | boolean                                        | no       | no       |                                                                         |
+| `status`      | enum(`active`, `inactive`)                     | no       | no       |                                                                         |
+| `startsAt`    | string (date-time)                             | no       | no       |                                                                         |
+| `endsAt`      | string (date-time)                             | no       | no       |                                                                         |
 
 **Example**
 
 ```json
 {
+  "code": "string",
+  "type": "percentage",
   "name": "string",
   "description": "string",
   "value": "string",

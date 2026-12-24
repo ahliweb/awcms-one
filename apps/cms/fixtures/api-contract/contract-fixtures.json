@@ -1,13 +1,13 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "f41077a71fe8b74e36cd6bbd5946920dd2c5a971c8aff60a1344cb0badbde607",
-  "contentSha256": "77df65c4adfca87df5d9d8aaf6beaffc2517552265b376612214c3fe7b8233cb",
+  "contractSha256": "be99e93b517032c7106ef9f0eea77defa87f92d9e5417fccfa0440656b8cad9a",
+  "contentSha256": "8280a7e5f8cb8022052f5df9569cadd3c814b589dda2610e336a8115e653af73",
   "summary": {
     "operations": 1120,
     "fixtures": 2798,
-    "declared": 118,
-    "generated": 2680,
+    "declared": 153,
+    "generated": 2645,
     "skipped": 23
   },
   "sharedResponses": {
@@ -19926,21 +19926,21 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "name": "example",
-                  "slug": "example",
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z",
-                  "status": "draft"
+                  "id": "66666666-6666-4666-8666-666666666666",
+                  "name": "Sale Akhir Pekan",
+                  "slug": "sale-akhir-pekan",
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z",
+                  "status": "scheduled"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -19960,16 +19960,16 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20018,33 +20018,33 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "slug": "example",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z",
-                "status": "scheduled",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "name": "Sale Akhir Pekan",
+                "slug": "sale-akhir-pekan",
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z",
+                "status": "active",
                 "products": [
                   {
-                    "productId": "00000000-0000-4000-8000-000000000000",
-                    "variantId": "00000000-0000-4000-8000-000000000000",
-                    "salePrice": "example",
-                    "originalPrice": "example",
-                    "quota": 1,
-                    "sold": 1,
-                    "sortOrder": 1,
+                    "productId": "88888888-8888-4888-8888-888888888888",
+                    "variantId": null,
+                    "salePrice": "99000.00",
+                    "originalPrice": "125000.00",
+                    "quota": 10,
+                    "sold": 2,
+                    "sortOrder": 0,
                     "product": {
-                      "id": "00000000-0000-4000-8000-000000000000",
-                      "slug": "example",
-                      "name": "example",
+                      "id": "88888888-8888-4888-8888-888888888888",
+                      "slug": "kopi-robusta",
+                      "name": "Kopi Robusta 250g",
                       "image": {
-                        "url": "example",
-                        "alt": "example"
+                        "url": "https://media.example.com/promo.jpg",
+                        "alt": "Kemasan kopi"
                       }
                     }
                   }
@@ -20066,16 +20066,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20095,16 +20095,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20156,11 +20156,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "66666666-6666-4666-8666-666666666666",
               "status": "deleted"
             }
           }
@@ -20184,21 +20184,23 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": [
-              {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "flashSaleId": "00000000-0000-4000-8000-000000000000",
-                "productId": "00000000-0000-4000-8000-000000000000",
-                "variantId": "00000000-0000-4000-8000-000000000000",
-                "salePrice": "example",
-                "quota": 1,
-                "sold": 1,
-                "sortOrder": 1
-              }
-            ]
+            "data": {
+              "items": [
+                {
+                  "id": "77777777-7777-4777-8777-777777777777",
+                  "flashSaleId": "66666666-6666-4666-8666-666666666666",
+                  "productId": "88888888-8888-4888-8888-888888888888",
+                  "variantId": null,
+                  "salePrice": "99000.00",
+                  "quota": 10,
+                  "sold": 2,
+                  "sortOrder": 0
+                }
+              ]
+            }
           }
         },
         "401": {
@@ -20206,9 +20208,6 @@
         },
         "403": {
           "$ref": "#/sharedResponses/Forbidden"
-        },
-        "404": {
-          "$ref": "#/sharedResponses/NotFound"
         }
       },
       "operationId": "listCommerceFlashSaleProducts"
@@ -20217,18 +20216,18 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "flashSaleId": "00000000-0000-4000-8000-000000000000",
-              "productId": "00000000-0000-4000-8000-000000000000",
-              "variantId": "00000000-0000-4000-8000-000000000000",
-              "salePrice": "example",
-              "quota": 1,
-              "sold": 1,
-              "sortOrder": 1
+              "id": "77777777-7777-4777-8777-777777777777",
+              "flashSaleId": "66666666-6666-4666-8666-666666666666",
+              "productId": "88888888-8888-4888-8888-888888888888",
+              "variantId": null,
+              "salePrice": "99000.00",
+              "quota": 10,
+              "sold": 2,
+              "sortOrder": 0
             }
           }
         },
@@ -20280,18 +20279,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "flashSaleId": "00000000-0000-4000-8000-000000000000",
-              "productId": "00000000-0000-4000-8000-000000000000",
-              "variantId": "00000000-0000-4000-8000-000000000000",
-              "salePrice": "example",
-              "quota": 1,
-              "sold": 1,
-              "sortOrder": 1
+              "id": "77777777-7777-4777-8777-777777777777",
+              "flashSaleId": "66666666-6666-4666-8666-666666666666",
+              "productId": "88888888-8888-4888-8888-888888888888",
+              "variantId": null,
+              "salePrice": "99000.00",
+              "quota": 10,
+              "sold": 2,
+              "sortOrder": 0
             }
           }
         },
@@ -20326,11 +20325,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "77777777-7777-4777-8777-777777777777",
               "status": "deleted"
             }
           }
@@ -22812,25 +22811,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "title": "example",
-                  "body": "example",
-                  "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-                  "linkUrl": "example",
-                  "buttonText": "example",
-                  "frequency": "once_per_session",
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "title": "Selamat datang",
+                  "body": "Gratis ongkir minggu ini.",
+                  "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+                  "linkUrl": "https://example.com/ongkir",
+                  "buttonText": "Lihat",
+                  "frequency": "once_per_day",
                   "isActive": true,
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -22850,20 +22849,20 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22916,22 +22915,22 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
               "image": {
-                "url": "example",
-                "alt": "example"
+                "url": "https://media.example.com/promo.jpg",
+                "alt": "Gratis ongkir"
               },
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22948,20 +22947,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22981,20 +22980,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -23050,11 +23049,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "22222222-2222-4222-8222-222222222222",
               "status": "deleted"
             }
           }
@@ -28577,25 +28576,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "title": "example",
-                  "subtitle": "example",
-                  "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-                  "linkUrl": "example",
-                  "buttonText": "example",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "title": "Promo Akhir Tahun",
+                  "subtitle": "Diskon sampai 30%",
+                  "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+                  "linkUrl": "https://example.com/promo",
+                  "buttonText": "Belanja",
                   "sortOrder": 1,
                   "isActive": true,
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -28615,20 +28614,20 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28666,22 +28665,22 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "title": "example",
-                "subtitle": "example",
+                "id": "11111111-1111-4111-8111-111111111111",
+                "title": "Promo Akhir Tahun",
+                "subtitle": "Diskon sampai 30%",
                 "image": {
-                  "url": "example",
-                  "alt": "example",
-                  "width": 1,
-                  "height": 1
+                  "url": "https://media.example.com/promo.jpg",
+                  "alt": "Spanduk promo",
+                  "width": 1200,
+                  "height": 600
                 },
-                "linkUrl": "example",
-                "buttonText": "example",
+                "linkUrl": "https://example.com/promo",
+                "buttonText": "Belanja",
                 "sortOrder": 1
               }
             ]
@@ -28700,20 +28699,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28733,20 +28732,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28787,11 +28786,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "11111111-1111-4111-8111-111111111111",
               "status": "deleted"
             }
           }
@@ -33986,23 +33985,23 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "authorName": "example",
-                  "authorRole": "example",
-                  "body": "example",
-                  "rating": 1,
-                  "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "authorName": "Pelanggan Contoh",
+                  "authorRole": "Barista",
+                  "body": "Kopinya segar dan pengiriman cepat.",
+                  "rating": 5,
+                  "avatarMediaObjectId": null,
                   "isActive": true,
-                  "sortOrder": 1
+                  "sortOrder": 0
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -34022,18 +34021,18 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34069,21 +34068,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "authorName": "example",
-                "authorRole": "example",
-                "body": "example",
-                "rating": 1,
-                "avatar": {
-                  "url": "example",
-                  "alt": "example"
-                },
-                "sortOrder": 1
+                "id": "33333333-3333-4333-8333-333333333333",
+                "authorName": "Pelanggan Contoh",
+                "authorRole": "Barista",
+                "body": "Kopinya segar dan pengiriman cepat.",
+                "rating": 5,
+                "avatar": null,
+                "sortOrder": 0
               }
             ]
           }
@@ -34101,18 +34097,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34132,18 +34128,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34182,11 +34178,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
               "status": "deleted"
             }
           }
@@ -34210,29 +34206,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "code": "example",
-                  "name": "example",
-                  "description": "example",
+                  "id": "55555555-5555-4555-8555-555555555555",
+                  "code": "HEMAT10",
+                  "name": "Hemat 10%",
+                  "description": "Untuk semua produk.",
                   "type": "percentage",
-                  "value": "example",
-                  "minOrder": "example",
-                  "maxDiscount": "example",
-                  "quota": 1,
-                  "usedCount": 1,
+                  "value": "10.00",
+                  "minOrder": "50000.00",
+                  "maxDiscount": "15000.00",
+                  "quota": 100,
+                  "usedCount": 3,
                   "isPublic": true,
                   "status": "active",
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -34252,24 +34248,24 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34324,25 +34320,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "name": "example",
-                "description": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "code": "HEMAT10",
+                "name": "Hemat 10%",
+                "description": "Untuk semua produk.",
                 "type": "percentage",
-                "value": "example",
-                "minOrder": "example",
-                "maxDiscount": "example",
-                "quota": 1,
-                "usedCount": 1,
+                "value": "10.00",
+                "minOrder": "50000.00",
+                "maxDiscount": "15000.00",
+                "quota": 100,
+                "usedCount": 3,
                 "isPublic": true,
                 "status": "active",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z"
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z"
               }
             ]
           }
@@ -34360,30 +34356,30 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "valid": true,
               "voucher": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "name": "example",
-                "description": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "code": "HEMAT10",
+                "name": "Hemat 10%",
+                "description": "Untuk semua produk.",
                 "type": "percentage",
-                "value": "example",
-                "minOrder": "example",
-                "maxDiscount": "example",
-                "quota": 1,
-                "usedCount": 1,
+                "value": "10.00",
+                "minOrder": "50000.00",
+                "maxDiscount": "15000.00",
+                "quota": 100,
+                "usedCount": 3,
                 "isPublic": true,
                 "status": "active",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z"
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z"
               },
-              "discount": "example",
-              "freeShipping": true,
-              "reason": "not_found"
+              "discount": "15000.00",
+              "freeShipping": false,
+              "reason": null
             }
           }
         },
@@ -34415,24 +34411,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34452,24 +34448,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34509,6 +34505,8 @@
         "contentType": "application/json",
         "source": "generated",
         "value": {
+          "code": "example",
+          "type": "percentage",
           "name": "example",
           "description": "example",
           "value": "example",
@@ -34526,11 +34524,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "55555555-5555-4555-8555-555555555555",
               "status": "deleted"
             }
           }
