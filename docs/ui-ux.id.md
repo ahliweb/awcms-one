@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-ux.md)
 
-<!-- i18n-source-hash: sha256:f0bf061da6de6942ae0ae5edb55072b36e871d17a122302e75fd6bfbc846e00f -->
+<!-- i18n-source-hash: sha256:9049547f620b38919a365fdd883950bed29ffcf03155c5ed0429895b1905bde4 -->
 
 # UI / UX
 
@@ -220,7 +220,7 @@ Tidak ada teks dalam sistem desain ini yang dirender di bawah `--text-xs` (12px)
 
 #### Beranda (`apps/storefront/src/profil/toko/Beranda.astro`)
 
-Slider CMS (`getActiveSliders()`) kini merender setiap slide di permukaan `.band-inverse` sebagai kartu hero: badge `.pill--success` "Slider dikelola CMS", judul/subjudul slide itu sendiri, dan dua tautan sungguhan — CTA utama ke `linkUrl` slide (jatuh ke `/produk` bila slide tidak punya satu pun) dan CTA sekunder outline ke katalog. `<a class="slider-slide">` tunggal yang dulu membungkus seluruh slide kini menjadi `<div>` dengan dua tautan sungguhan yang bisa difokus terpisah, karena satu slide bukan lagi satu target sentuh raksasa — sesuai komposisi dua-CTA milik mockup sendiri. Strip flash sale kini menjadi pita lembut amber (`--status-warning-bg`/`-fg`); kartu unggulan/rekomendasi adalah hasil desain ulang `ProductCard.astro` sendiri (bagian berikutnya).
+Slider CMS (`getActiveSliders()`) kini merender setiap slide di permukaan `.band-inverse` sebagai kartu hero: judul/subjudul slide itu sendiri dan dua tautan sungguhan — CTA utama ke `linkUrl` slide dan CTA sekunder outline ke katalog. CTA utama memakai kata-kata yang diisi staf (`buttonText`); bila kosong tulisannya "Lihat promo", ditambah judul slide untuk pembaca layar, dan slide tanpa tautan hanya punya CTA katalog (isu #752; versi pertama mencetak badge "Slider dikelola CMS", catatan dari mockup, dan selalu "Lihat produk ini"). Slide yang gambarnya sudah tidak ada di pustaka media tetap menampilkan kata-katanya. Gambar tanpa teks alternatif diberi teks kosong pada slide dan pop-up promo, karena judulnya ada di sebelahnya, dan nama produk pada kartu flash sale. `<a class="slider-slide">` tunggal yang dulu membungkus seluruh slide kini menjadi `<div>` dengan dua tautan sungguhan yang bisa difokus terpisah, karena satu slide bukan lagi satu target sentuh raksasa — sesuai komposisi dua-CTA milik mockup sendiri. Strip flash sale kini menjadi pita lembut amber (`--status-warning-bg`/`-fg`); kartu unggulan/rekomendasi adalah hasil desain ulang `ProductCard.astro` sendiri (bagian berikutnya).
 
 #### Kartu produk (`apps/storefront/src/components/katalog/ProductCard.astro`)
 

@@ -21,7 +21,7 @@
           "name": "Mie Gacoan",
           "image": {
             "url": "https://cms.example.test/media/mie-gacoan-1.webp",
-            "alt": "Semangkuk Mie Gacoan Original"
+            "alt": null
           }
         }
       }

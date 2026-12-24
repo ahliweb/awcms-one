@@ -69,13 +69,24 @@ function starText(rating: number): string {
         <div class="slider-track">
           {sliders.map((slide) => (
             <div class="slider-slide">
-              <img src={slide.image.url} alt={slide.image.alt} width={slide.image.width} height={slide.image.height} loading="lazy" />
+              {slide.image.url && (
+                <img
+                  src={slide.image.url}
+                  alt={slide.image.alt ?? ""}
+                  width={slide.image.width}
+                  height={slide.image.height}
+                  loading="lazy"
+                />
+              )}
               <div class="slider-caption">
-                <span class="pill pill--success">Slider dikelola CMS</span>
                 <strong>{slide.title}</strong>
                 {slide.subtitle && <span class="slider-subtitle">{slide.subtitle}</span>}
                 <span class="slider-cta-row">
-                  <a class="btn btn--primary btn--sm" href={slide.linkUrl ?? ROUTES.products}>Lihat produk ini</a>
+                  {slide.linkUrl && (
+                    <a class="btn btn--primary btn--sm" href={slide.linkUrl}>
+                      {slide.buttonText ?? <>Lihat promo<span class="visually-hidden">: {slide.title}</span></>}
+                    </a>
+                  )}
                   <a class="btn btn--secondary btn--sm" href={ROUTES.products}>Lihat katalog</a>
                 </span>
               </div>
@@ -122,7 +133,7 @@ function starText(rating: number): string {
                     {entry.product.image ? (
                       <img
                         src={entry.product.image.url}
-                        alt={entry.product.image.alt}
+                        alt={entry.product.image.alt ?? entry.product.name}
                         loading="lazy"
                         width="280"
                         height="280"
@@ -261,9 +272,9 @@ function starText(rating: number): string {
     <dialog data-promo-popup data-popup-id={popup.id} data-frequency={popup.frequency}>
       <div class="promo-popup-body">
         <button type="button" class="promo-popup-close" data-popup-close aria-label="Tutup">&times;</button>
-        {popup.image && <img src={popup.image.url} alt={popup.image.alt} loading="lazy" />}
+        {popup.image && <img src={popup.image.url} alt={popup.image.alt ?? ""} loading="lazy" />}
         <h2>{popup.title}</h2>
-        <p>{popup.body}</p>
+        {popup.body && <p>{popup.body}</p>}
         {popup.linkUrl && popup.buttonText && (
           <a class="button-primary" href={popup.linkUrl}>{popup.buttonText}</a>
         )}
