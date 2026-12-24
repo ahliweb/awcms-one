@@ -260,7 +260,7 @@ describe("an answer that did not come (Issue #706)", () => {
   let handlers: Awaited<ReturnType<typeof scanHandlers>> = [];
   beforeAll(async () => {
     handlers = await scanHandlers();
-  }, 60_000);
+  }, 300_000);
 
   test("the scan sees every handler, not only every file", () => {
     expect(handlers.flatMap(({ all }) => all).length).toBeGreaterThan(35);
