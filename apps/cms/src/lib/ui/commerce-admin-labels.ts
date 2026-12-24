@@ -106,6 +106,23 @@
  * drift instead.
  */
 import type { Translator } from "../i18n";
+import { BOOKING_REVENUE_PROJECTION_KEY } from "../../modules/commerce/domain/booking-revenue";
+import {
+  POS_CASH_UP_VARIANCE_PROJECTION_KEY,
+  POS_EXPENSE_DAILY_PROJECTION_KEY,
+  POS_LOYALTY_DAILY_PROJECTION_KEY,
+  POS_RETURNS_DAILY_PROJECTION_KEY,
+  POS_STORED_VALUE_DAILY_PROJECTION_KEY,
+  POS_TENDER_DAILY_PROJECTION_KEY,
+  type OperationalReportProjectionKey
+} from "../../modules/commerce/domain/operational-report-keys";
+import { RETENTION_PROJECTION_KEY } from "../../modules/commerce/domain/retention";
+import {
+  SALES_BY_CATEGORY_PROJECTION_KEY,
+  SALES_BY_PRODUCT_PROJECTION_KEY,
+  SALES_DAILY_PROJECTION_KEY,
+  type SalesReportProjectionKey
+} from "../../modules/commerce/domain/sales-report-keys";
 
 import type { OrderStatus } from "../../modules/commerce/domain/order-status";
 import type { PaymentStatus } from "../../modules/commerce/domain/commerce-order-types";
@@ -688,6 +705,27 @@ export function createCommerceLabels(t: Translator["t"]) {
     retired: t("Retired")
   } satisfies Record<LoyaltyProgramStatus, string>;
 
+  /** Issue #647 — the name of every report projection `commerce` declares. `/admin/commerce-reports` lists exactly these keys, so a listed report always has a name. */
+  const reportProjection = {
+    [SALES_DAILY_PROJECTION_KEY]: t("Sales by day"),
+    [SALES_BY_PRODUCT_PROJECTION_KEY]: t("Sales by product"),
+    [SALES_BY_CATEGORY_PROJECTION_KEY]: t("Sales by category"),
+    [POS_TENDER_DAILY_PROJECTION_KEY]: t("Tender mix by register"),
+    [POS_CASH_UP_VARIANCE_PROJECTION_KEY]: t("Cash-up variance"),
+    [POS_EXPENSE_DAILY_PROJECTION_KEY]: t("Expenses by category"),
+    [POS_LOYALTY_DAILY_PROJECTION_KEY]: t("Loyalty points"),
+    [POS_STORED_VALUE_DAILY_PROJECTION_KEY]: t("Stored-value liability"),
+    [POS_RETURNS_DAILY_PROJECTION_KEY]: t("Returns and refunds"),
+    [RETENTION_PROJECTION_KEY]: t("Customer retention"),
+    [BOOKING_REVENUE_PROJECTION_KEY]: t("Booking revenue")
+  } satisfies Record<
+    | SalesReportProjectionKey
+    | OperationalReportProjectionKey
+    | typeof RETENTION_PROJECTION_KEY
+    | typeof BOOKING_REVENUE_PROJECTION_KEY,
+    string
+  >;
+
   return {
     orderStatus,
     paymentStatus,
@@ -740,7 +778,8 @@ export function createCommerceLabels(t: Translator["t"]) {
     loyaltyProgramStatus,
     storedValueKind,
     storedValueAccountStatus,
-    storedValueEntryKind
+    storedValueEntryKind,
+    reportProjection
   };
 }
 

@@ -17,8 +17,8 @@
  *     does, never a bespoke download route: the artifact is written by the
  *     same generator, checksummed, and served by the same download endpoint
  *     that re-checks RBAC/ABAC and refuses an expired file;
- *   - the most recent export runs of the three projections with their
- *     download links (`reporting.exports.read`).
+ *   - the ten most recent export runs of the reports on this screen, with
+ *     their download links (`reporting.exports.read`).
  *
  * The date range is a plain GET form (works without JavaScript, ships no
  * bundle for the filter itself) validated by the same
@@ -58,8 +58,7 @@ import {
 import {
   SALES_BY_CATEGORY_PROJECTION_KEY,
   SALES_BY_PRODUCT_PROJECTION_KEY,
-  SALES_DAILY_PROJECTION_KEY,
-  SALES_REPORT_PROJECTION_KEYS
+  SALES_DAILY_PROJECTION_KEY
 } from "../../modules/commerce/domain/sales-report-keys";
 import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 import {
@@ -73,18 +72,7 @@ import {
 import { fetchBookingPipeline } from "../../modules/commerce/application/booking-pipeline";
 import { fetchBookingCashRefundReport } from "../../modules/commerce/application/booking-cash-view";
 import { fetchBookingRevenueReport } from "../../modules/commerce/application/booking-revenue-report";
-import { BOOKING_REVENUE_PROJECTION_KEY } from "../../modules/commerce/domain/booking-revenue";
 import { fetchRetentionReport } from "../../modules/commerce/application/retention-report-directory";
-import { RETENTION_PROJECTION_KEY } from "../../modules/commerce/domain/retention";
-import {
-  OPERATIONAL_REPORT_PROJECTION_KEYS,
-  POS_CASH_UP_VARIANCE_PROJECTION_KEY,
-  POS_EXPENSE_DAILY_PROJECTION_KEY,
-  POS_LOYALTY_DAILY_PROJECTION_KEY,
-  POS_RETURNS_DAILY_PROJECTION_KEY,
-  POS_STORED_VALUE_DAILY_PROJECTION_KEY,
-  POS_TENDER_DAILY_PROJECTION_KEY
-} from "../../modules/commerce/domain/operational-report-keys";
 import {
   listOutstandingBalances,
   listTenderMix,
@@ -122,12 +110,9 @@ const PRODUCT_LIMIT = 50;
 // The sales projections and the POS operational ones share this screen's
 // freshness and export-run panels; each projection is still listed only when
 // its own `requiredPermission` is held (projection-directory filters on it).
-const REPORT_PROJECTION_KEYS: readonly string[] = [
-  ...SALES_REPORT_PROJECTION_KEYS,
-  ...OPERATIONAL_REPORT_PROJECTION_KEYS,
-  RETENTION_PROJECTION_KEY,
-  BOOKING_REVENUE_PROJECTION_KEY
-];
+const REPORT_PROJECTION_KEYS: readonly string[] = Object.keys(
+  labels.reportProjection
+);
 const OUTSTANDING_LIMIT = 50;
 
 const screen = await loadAdminScreen({
@@ -405,19 +390,6 @@ const totals = daily.reduce(
   { ordersPaid: 0, gross: 0, discount: 0, shipping: 0, net: 0 }
 );
 
-const PROJECTION_LABELS: Record<string, string> = {
-  [SALES_DAILY_PROJECTION_KEY]: t("Sales by day"),
-  [SALES_BY_PRODUCT_PROJECTION_KEY]: t("Sales by product"),
-  [SALES_BY_CATEGORY_PROJECTION_KEY]: t("Sales by category"),
-  [POS_TENDER_DAILY_PROJECTION_KEY]: t("Tender mix by register"),
-  [POS_CASH_UP_VARIANCE_PROJECTION_KEY]: t("Cash-up variance"),
-  [POS_EXPENSE_DAILY_PROJECTION_KEY]: t("Expenses by category"),
-  [POS_LOYALTY_DAILY_PROJECTION_KEY]: t("Loyalty points"),
-  [POS_STORED_VALUE_DAILY_PROJECTION_KEY]: t("Stored-value liability"),
-  [POS_RETURNS_DAILY_PROJECTION_KEY]: t("Returns and refunds"),
-  [BOOKING_REVENUE_PROJECTION_KEY]: t("Booking revenue")
-};
-
 function formatAge(ageSeconds: number | null): string {
   if (ageSeconds === null) return t("never updated");
   if (ageSeconds < 90) return t("{n}s ago", { n: Math.round(ageSeconds) });
@@ -537,7 +509,7 @@ function isExpired(run: ExportRunRow): boolean {
             {projections.map((projection) => (
               <article class="admin-panel" data-projection-key={projection.key}>
                 <h3>
-                  {PROJECTION_LABELS[projection.key] ?? projection.key}
+                  {commerceLabel(labels.reportProjection, projection.key)}
                   <span
                     class="admin-status-pill"
                     data-tone={
@@ -1062,7 +1034,9 @@ function isExpired(run: ExportRunRow): boolean {
               id="sales-export-runs-table"
             >
               <caption>
-                {t("Export runs of the three sales projections.")}
+                {t(
+                  "The ten most recent exports of the reports on this screen."
+                )}
               </caption>
               <thead>
                 <tr>
@@ -1095,8 +1069,10 @@ function isExpired(run: ExportRunRow): boolean {
                   exportRuns.map((run) => (
                     <tr data-export-run={run.id}>
                       <td data-label={t("Report")}>
-                        {PROJECTION_LABELS[run.projectionKey] ??
-                          run.projectionKey}
+                        {commerceLabel(
+                          labels.reportProjection,
+                          run.projectionKey
+                        )}
                       </td>
                       <td data-label={t("Format")}>
                         <span class="cell-code">{run.format}</span>

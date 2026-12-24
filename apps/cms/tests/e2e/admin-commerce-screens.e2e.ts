@@ -119,6 +119,12 @@ test.describe("store admin screens", () => {
         expect
           .soft(await blockingFindings(page), `${theme}, 1440px`)
           .toEqual([]);
+        expect
+          .soft(
+            await pixelsPastTheRightEdge(page),
+            `past the edge, ${theme}, 1440px`
+          )
+          .toBeLessThan(2);
       }
 
       await open(page, url, "light", PHONE);

@@ -5951,8 +5951,8 @@ msgstr "Setiap ekspor berisi proyeksi lengkap (semua hari, bukan hanya rentang y
 msgid "Schedule recurring exports"
 msgstr "Jadwalkan ekspor berkala"
 
-msgid "Export runs of the three sales projections."
-msgstr "Riwayat ekspor ketiga proyeksi penjualan."
+msgid "The ten most recent exports of the reports on this screen."
+msgstr "Sepuluh ekspor terbaru dari laporan di layar ini."
 
 msgid "Report"
 msgstr "Laporan"
