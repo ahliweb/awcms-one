@@ -279,47 +279,49 @@ const OPEN_LEG = new Set(["pending", "processing", "failed"]);
                         <span class="cell-muted"> {leg.failureCode}</span>
                       )}
                     </td>
-                    <td data-label={t("Actions")}>
-                      {OPEN_LEG.has(leg.status) && canExecute && (
-                        <button
-                          type="button"
-                          class="btn-inline"
-                          data-refund-execute
-                          data-return-id={ret.id}
-                          data-refund-id={leg.id}
-                          data-confirm-title={t(
-                            "Send this refund to the payment provider?"
-                          )}
-                          data-confirm-message={t(
-                            "The provider is asked to return {amount} to the customer. Asking again is safe: the provider will not refund twice.",
-                            { amount: leg.amount }
-                          )}
-                          data-confirm-label={t("Send refund")}
-                        >
-                          {t("Send to provider")}
-                        </button>
-                      )}
-                      {OPEN_LEG.has(leg.status) && canOffline && (
-                        <button
-                          type="button"
-                          class="btn-inline btn-inline--danger"
-                          data-reason-title={t(
-                            "Refund made outside the system"
-                          )}
-                          data-reason-description={t(
-                            "Use this only when the money has already gone back to the customer by other means. Your reason is stored with the refund and audited."
-                          )}
-                          data-reason-action={`/api/v1/commerce/returns/${ret.id}/refunds/${leg.id}/offline`}
-                          data-reason-field="reason"
-                          data-reason-min-length="5"
-                          data-reason-max-length="500"
-                          data-reason-label={t("Record as refunded")}
-                          data-reason-danger
-                          data-reason-idempotent
-                        >
-                          {t("Settled outside")}
-                        </button>
-                      )}
+                    <td data-label={t("Actions")} class="stacked-block">
+                      <div class="row-actions">
+                        {OPEN_LEG.has(leg.status) && canExecute && (
+                          <button
+                            type="button"
+                            class="btn-inline"
+                            data-refund-execute
+                            data-return-id={ret.id}
+                            data-refund-id={leg.id}
+                            data-confirm-title={t(
+                              "Send this refund to the payment provider?"
+                            )}
+                            data-confirm-message={t(
+                              "The provider is asked to return {amount} to the customer. Asking again is safe: the provider will not refund twice.",
+                              { amount: leg.amount }
+                            )}
+                            data-confirm-label={t("Send refund")}
+                          >
+                            {t("Send to provider")}
+                          </button>
+                        )}
+                        {OPEN_LEG.has(leg.status) && canOffline && (
+                          <button
+                            type="button"
+                            class="btn-inline btn-inline--danger"
+                            data-reason-title={t(
+                              "Refund made outside the system"
+                            )}
+                            data-reason-description={t(
+                              "Use this only when the money has already gone back to the customer by other means. Your reason is stored with the refund and audited."
+                            )}
+                            data-reason-action={`/api/v1/commerce/returns/${ret.id}/refunds/${leg.id}/offline`}
+                            data-reason-field="reason"
+                            data-reason-min-length="5"
+                            data-reason-max-length="500"
+                            data-reason-label={t("Record as refunded")}
+                            data-reason-danger
+                            data-reason-idempotent
+                          >
+                            {t("Settled outside")}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

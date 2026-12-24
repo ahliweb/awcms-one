@@ -12138,7 +12138,6 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 | Name              | In    | Required | Type                      | Description |
 | ----------------- | ----- | -------- | ------------------------- | ----------- |
 | `cursor`          | query | no       | string                    |             |
-| `limit`           | query | no       | integer                   |             |
 | `ownerCustomerId` | query | no       | string (uuid)             |             |
 | `productId`       | query | no       | string (uuid)             |             |
 | `status`          | query | no       | enum(`active`, `revoked`) |             |

@@ -17,7 +17,7 @@ import type { SalesReportRange } from "../../../../../modules/commerce/domain/sa
  */
 export const GET = defineTenantRoute<SalesReportRange>({
   workClass: "reporting",
-  prepare: prepareOperationalRange,
+  prepare: ({ url }) => prepareOperationalRange(url),
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_REPORT_LOYALTY_ACTIVITY_CODE,

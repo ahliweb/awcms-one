@@ -448,20 +448,18 @@ const moment = (instant: string) =>
     mutateAndReload,
     onAction,
     onSubmit,
-    sendJson
+    sendJson,
+    showStoredDateTimes
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
   import {
     changedChoice,
     changedFields,
     changedInstant,
-    changedText,
-    showStoredInstants
+    changedText
   } from "../../lib/ui/commerce-row-edit";
 
-  showStoredInstants(
-    document.querySelectorAll<HTMLInputElement>("input[data-instant]")
-  );
+  showStoredDateTimes();
 
   const createError = messageBox("flash-sale-create-error");
 

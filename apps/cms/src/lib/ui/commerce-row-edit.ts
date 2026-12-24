@@ -15,35 +15,6 @@ type ChoiceField = Pick<HTMLSelectElement, "value" | "selectedIndex"> & {
   readonly options: ArrayLike<Pick<HTMLOptionElement, "defaultSelected">>;
 };
 
-type InstantField = {
-  readonly dataset: { readonly instant?: string };
-  defaultValue: string;
-};
-
-/**
- * A moment as the text of a `datetime-local` field: on the clock of the
- * person's own time zone, which is also how the browser reads the field back.
- */
-export function localDateTimeValue(instant: string): string {
-  const moment = new Date(instant);
-
-  if (Number.isNaN(moment.getTime())) return "";
-
-  const onLocalClock = moment.getTime() - moment.getTimezoneOffset() * 60_000;
-
-  return new Date(onLocalClock).toISOString().slice(0, 16);
-}
-
-/**
- * Shows the moments that the server rendered as `data-instant`. The server
- * cannot do this itself: it does not know the person's time zone.
- */
-export function showStoredInstants(fields: Iterable<InstantField>): void {
-  for (const field of fields) {
-    field.defaultValue = localDateTimeValue(field.dataset.instant ?? "");
-  }
-}
-
 /** The moment to send, or `undefined`. An emptied field is sent as it is, so that the server refuses it. */
 export function changedInstant(field: TextField | null): string | undefined {
   if (!field || field.value === field.defaultValue) return undefined;

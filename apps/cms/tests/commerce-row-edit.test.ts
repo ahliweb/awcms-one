@@ -5,60 +5,13 @@ import {
   changedChoice,
   changedFields,
   changedInstant,
-  changedText,
-  localDateTimeValue,
-  showStoredInstants
+  changedText
 } from "../src/lib/ui/commerce-row-edit";
 
 const zoneOfTheRun = process.env.TZ ?? "UTC";
 
 afterEach(() => {
   process.env.TZ = zoneOfTheRun;
-});
-
-describe("localDateTimeValue - a stored moment on the person's own clock", () => {
-  test("the same moment reads differently in Jakarta and in New York", () => {
-    process.env.TZ = "Asia/Jakarta";
-    expect(localDateTimeValue("2026-01-05T03:00:30.000Z")).toBe(
-      "2026-01-05T10:00"
-    );
-
-    process.env.TZ = "America/New_York";
-    expect(localDateTimeValue("2026-01-05T03:00:30.000Z")).toBe(
-      "2026-01-04T22:00"
-    );
-  });
-
-  test("summer time is that of the moment, not of today", () => {
-    process.env.TZ = "America/New_York";
-    expect(localDateTimeValue("2026-07-05T03:00:00.000Z")).toBe(
-      "2026-07-04T23:00"
-    );
-  });
-
-  test("text that is no moment leaves the field empty", () => {
-    expect(localDateTimeValue("")).toBe("");
-    expect(localDateTimeValue("tomorrow")).toBe("");
-  });
-});
-
-describe("showStoredInstants - the fields of a page", () => {
-  test("each field gets its moment as the value it is compared with later", () => {
-    process.env.TZ = "Asia/Jakarta";
-    const starts = {
-      dataset: { instant: "2026-01-05T03:00:30.000Z" },
-      defaultValue: ""
-    };
-    const ends = {
-      dataset: { instant: "2026-01-05T10:30:45.000Z" },
-      defaultValue: ""
-    };
-
-    showStoredInstants([starts, ends]);
-
-    expect(starts.defaultValue).toBe("2026-01-05T10:00");
-    expect(ends.defaultValue).toBe("2026-01-05T17:30");
-  });
 });
 
 describe("changedInstant - a moment is sent only when the person changed it", () => {

@@ -8,7 +8,6 @@
  * that enforces it.
  */
 import { fail } from "../../_shared/api-response";
-import type { TenantRouteRequestContext } from "../../_shared/tenant-route";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   validateSalesReportRange,
@@ -16,10 +15,12 @@ import {
 } from "../domain/sales-report-query";
 import type { OperationalReportFamily } from "../domain/operational-report-keys";
 
-/** `prepare` for every operational-report route: the same `from`/`to` window and bounds the sales reports use, or a `400 VALIDATION_ERROR`. */
-export function prepareOperationalRange({
-  url
-}: Pick<TenantRouteRequestContext, "url">): SalesReportRange | Response {
+/**
+ * The range of every operational-report route: the same `from`/`to` window and bounds the sales reports use, or a `400 VALIDATION_ERROR`.
+ * A route hands its address on by name (`prepare: ({ url }) => prepareOperationalRange(url)`), so that
+ * `tests/openapi-query-parameters.test.ts` sees who reads the parameters of the contract.
+ */
+export function prepareOperationalRange(url: URL): SalesReportRange | Response {
   const range = validateSalesReportRange({
     from: url.searchParams.get("from"),
     to: url.searchParams.get("to")
