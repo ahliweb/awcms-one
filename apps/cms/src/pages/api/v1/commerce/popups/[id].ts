@@ -17,6 +17,7 @@ import {
   type UpdatePopupInput
 } from "../../../../../modules/commerce/domain/popup-validation";
 import { COMMERCE_POPUPS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -39,7 +40,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     const popup = await fetchPopupById(tx, tenantId, popupId);
     if (!popup) return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
@@ -71,7 +74,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     try {
       const popup = await updatePopup(
@@ -120,7 +125,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     const deleted = await deletePopup(
       tx,

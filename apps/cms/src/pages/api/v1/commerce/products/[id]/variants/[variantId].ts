@@ -15,6 +15,7 @@ import {
   type UpdateProductVariantInput
 } from "../../../../../../../modules/commerce/domain/product-variant-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 import { inventoryErrorResponse } from "../../../../../../../modules/commerce/application/commerce-inventory-http";
 
 const UPDATE_GUARD = {
@@ -53,12 +54,8 @@ export const PATCH = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
     const variantId = params.variantId;
-    if (!productId || !variantId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and variant id are required."
-      );
+    if (!isUuid(productId) || !isUuid(variantId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product variant not found.");
     }
 
     try {
@@ -110,12 +107,8 @@ export const DELETE = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;
     const variantId = params.variantId;
-    if (!productId || !variantId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and variant id are required."
-      );
+    if (!isUuid(productId) || !isUuid(variantId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product variant not found.");
     }
 
     const deleted = await deleteProductVariant(

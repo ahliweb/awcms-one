@@ -16,6 +16,7 @@ import {
   type UpdateFlashSaleInput
 } from "../../../../../modules/commerce/domain/flash-sale-validation";
 import { COMMERCE_FLASH_SALES_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -38,8 +39,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     const flashSale = await fetchFlashSaleById(tx, tenantId, flashSaleId);
     if (!flashSale)
@@ -73,8 +75,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     try {
       const flashSale = await updateFlashSale(
@@ -114,8 +117,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     const deleted = await deleteFlashSale(
       tx,

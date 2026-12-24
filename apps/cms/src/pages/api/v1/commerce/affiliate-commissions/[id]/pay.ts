@@ -15,6 +15,7 @@ import {
 } from "../../../../../../modules/commerce/application/affiliate-directory";
 import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 import { COMMERCE_AFFILIATE_COMMISSIONS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 
 const IDEMPOTENCY_SCOPE = "commerce_affiliate_commission_pay";
 
@@ -44,8 +45,8 @@ export const POST = defineTenantRoute<Prepared>({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const commissionId = params.id;
-    if (!commissionId) {
-      return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(commissionId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Commission not found.");
     }
 
     const requestHash = computeRequestHash({ commissionId, action: "pay" });

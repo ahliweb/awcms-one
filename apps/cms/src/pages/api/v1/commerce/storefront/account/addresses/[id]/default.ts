@@ -15,6 +15,7 @@ import {
   earlyRefusalHeaders,
   withPublicCommerceTenant
 } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 /** `POST /api/v1/commerce/storefront/account/addresses/{id}/default` (Issue #91) — bearer. */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
@@ -77,7 +78,7 @@ export const POST: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       const address = await setDefaultAccountAddress(
         tx,

@@ -6,6 +6,7 @@ import {
   restoreProduct
 } from "../../../../../../modules/commerce/application/product-directory";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 
 /**
  * `restore` is its OWN permission (Issue #23), unlike
@@ -30,8 +31,12 @@ export const POST = defineTenantRoute({
   authorize: RESTORE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(
+        404,
+        "RESOURCE_NOT_FOUND",
+        "Product not found or not currently soft-deleted."
+      );
     }
 
     try {

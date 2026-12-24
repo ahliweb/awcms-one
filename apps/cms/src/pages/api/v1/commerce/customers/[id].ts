@@ -10,6 +10,7 @@ import {
   type UpdateCustomerInput
 } from "../../../../../modules/commerce/application/customer-directory";
 import { COMMERCE_CUSTOMERS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -28,7 +29,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const customerId = params.id;
-    if (!customerId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(customerId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Customer not found.");
+    }
     const customer = await fetchCustomerById(tx, tenantId, customerId);
     if (!customer)
       return fail(404, "RESOURCE_NOT_FOUND", "Customer not found.");
@@ -80,7 +83,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const customerId = params.id;
-    if (!customerId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(customerId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Customer not found.");
+    }
 
     const updated = await updateCustomer(
       tx,

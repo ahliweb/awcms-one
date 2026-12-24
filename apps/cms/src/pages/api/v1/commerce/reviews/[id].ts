@@ -9,6 +9,7 @@ import {
   moderateReview
 } from "../../../../../modules/commerce/application/review-directory";
 import { COMMERCE_REVIEWS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const UPDATE_GUARD = {
   moduleKey: "commerce",
@@ -48,7 +49,9 @@ export const PATCH = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const reviewId = params.id;
-    if (!reviewId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(reviewId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Pending review not found.");
+    }
 
     const updated = await moderateReview(
       tx,
@@ -69,7 +72,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params }) => {
     const reviewId = params.id;
-    if (!reviewId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(reviewId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Review not found.");
+    }
 
     const deleted = await deleteReview(
       tx,

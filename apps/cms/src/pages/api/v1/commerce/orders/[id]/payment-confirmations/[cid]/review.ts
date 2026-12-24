@@ -6,6 +6,7 @@ import {
 } from "../../../../../../../../lib/security/request-body-limit";
 import { reviewPaymentConfirmation } from "../../../../../../../../modules/commerce/application/order-directory";
 import { COMMERCE_ORDERS_ACTIVITY_CODE } from "../../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 /** `PATCH /api/v1/commerce/orders/{id}/payment-confirmations/{cid}/review` — admin accept/reject (Issue #29). */
 const UPDATE_GUARD = {
@@ -41,8 +42,8 @@ export const PATCH = defineTenantRoute({
   handler: async ({ tx, tenantId, auth, params, prepared }) => {
     const orderId = params.id;
     const confirmationId = params.cid;
-    if (!orderId || !confirmationId) {
-      return fail(400, "VALIDATION_ERROR", "id and cid are required.");
+    if (!isUuid(orderId) || !isUuid(confirmationId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Payment confirmation not found.");
     }
 
     const updated = await reviewPaymentConfirmation(

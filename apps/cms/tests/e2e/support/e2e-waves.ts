@@ -76,6 +76,9 @@ export const CENTRAL_READ_WAVE: readonly string[] = [
   // cancelled before any request is sent, so it belongs here rather than in
   // WRITE_WAVE.
   "a11y-axe.e2e.ts",
+  // Issue #755 - opens four store screens and one route with an id that is no
+  // UUID. GETs only.
+  "admin-commerce-path-ids.e2e.ts",
   "admin-deny-path.e2e.ts",
   // Issue #1162 — `/admin/email-queue`, `/admin/email-webhooks` and
   // `/admin/email-senders` at 360px with axe (light and dark). Its two queue

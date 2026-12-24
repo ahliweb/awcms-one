@@ -18,6 +18,7 @@ import {
   type CreateProductImageInput
 } from "../../../../../../../modules/commerce/domain/product-image-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 /** Images/variants are edited as part of editing a PRODUCT — gated on `products.update`, not a resource of their own (`commerce-permissions.ts`'s header). */
 const UPDATE_GUARD = {
@@ -60,8 +61,8 @@ export const POST = defineTenantRoute({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     try {

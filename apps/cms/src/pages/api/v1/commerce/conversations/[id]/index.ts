@@ -10,6 +10,7 @@ import {
 } from "../../../../../../modules/commerce/application/conversation-directory";
 import { validateConversationStatusInput } from "../../../../../../modules/commerce/domain/conversation-validation";
 import { COMMERCE_CONVERSATIONS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 
 /** `GET /api/v1/commerce/conversations/{id}` — the thread + its messages; marks it read for the STORE (Issue #111). */
@@ -31,8 +32,8 @@ export const GET = defineTenantRoute({
     if (gate) return gate;
 
     const conversationId = params.id;
-    if (!conversationId) {
-      return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(conversationId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Conversation not found.");
     }
 
     const thread = await fetchConversationForAdmin(
@@ -85,8 +86,8 @@ export const PATCH = defineTenantRoute<Prepared>({
     if (gate) return gate;
 
     const conversationId = params.id;
-    if (!conversationId) {
-      return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(conversationId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Conversation not found.");
     }
 
     const outcome = await setConversationStatus(

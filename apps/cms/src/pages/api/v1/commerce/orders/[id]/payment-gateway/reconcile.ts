@@ -17,6 +17,7 @@ import {
   resolvePaymentGatewayProviderKey
 } from "../../../../../../../modules/commerce/infrastructure/payment-gateway-provider-resolver";
 import { COMMERCE_ORDERS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 const IDEMPOTENCY_SCOPE = "commerce_order_payment_gateway_reconcile";
 
@@ -61,7 +62,9 @@ export const POST = defineTenantRoute<Prepared>({
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     const requestHash = computeRequestHash({ orderId, action: "reconcile" });
 

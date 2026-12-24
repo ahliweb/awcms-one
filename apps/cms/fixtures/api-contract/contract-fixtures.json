@@ -5,9 +5,9 @@
   "contentSha256": "ebe3450620ebb510b457b0b95adbe10b7f3b8db860a91185173a06bb93ba5a9e",
   "summary": {
     "operations": 1120,
-    "fixtures": 2798,
+    "fixtures": 2799,
     "declared": 118,
-    "generated": 2680,
+    "generated": 2681,
     "skipped": 23
   },
   "sharedResponses": {
@@ -24982,6 +24982,21 @@
         },
         "403": {
           "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "409": {
           "contentType": "application/json",

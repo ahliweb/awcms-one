@@ -14,6 +14,7 @@ import {
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 import {
   clearProtectedMediaLinkForProduct,
@@ -78,8 +79,8 @@ export const PUT = defineTenantRoute<PutPrepared>({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
 
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const requestHash = computeRequestHash({
@@ -178,8 +179,8 @@ export const DELETE = defineTenantRoute<DeletePrepared>({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
 
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const requestHash = computeRequestHash({

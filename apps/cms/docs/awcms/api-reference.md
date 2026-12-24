@@ -14325,14 +14325,15 @@ Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`)
 
 **Responses**
 
-| Status | Description                                                                                                    | Schema                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Unlinked (or already unlinked — same response either way).                                                     | object                                 |
-| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
-| 401    | Missing or invalid session.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
-| 409    | Idempotency-Key was reused with a different request.                                                           | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                 | Schema                                 |
+| ------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Unlinked (or already unlinked — same response either way).                                                                  | object                                 |
+| 400    | Validation error.                                                                                                           | [`ApiError`](#standard-error-envelope) |
+| 401    | Missing or invalid session.                                                                                                 | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                 | [`ApiError`](#standard-error-envelope) |
+| 404    | The id in the address is no UUID. A well-formed id that no product has is answered `200`, like a link that is already gone. | [`ApiError`](#standard-error-envelope) |
+| 409    | Idempotency-Key was reused with a different request.                                                                        | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.              | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/products/{id}/restore` — Restore a soft-deleted product (Issue 23).
 
