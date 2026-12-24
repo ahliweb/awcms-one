@@ -56,6 +56,7 @@ import {
   type PengunduhBerkas,
   type SpekCosignBlobCert
 } from "../l1/verifikasi-tanda-tangan.ts";
+import { stepBudgetMs } from "./exec.ts";
 
 /** Bump deliberately: re-download, re-verify the digest on the release page, and re-run the baseline. */
 export const OPENGREP_VERSION = "v2.1.0";
@@ -260,13 +261,26 @@ export function sastJobs(env: Record<string, string | undefined> = process.env):
 }
 
 /**
+ * Seconds the engine may spend on one rule in one file, and on reading that file: a minute, scaled like the budget of
+ * every step. The engine's own default is five seconds, which a busy machine does not keep (issue #748). At least 1,
+ * because 0 means "no limit" to the engine.
+ */
+export function ruleFileLimitSeconds(env: Record<string, string | undefined> = process.env): number {
+  return Math.max(1, Math.round(stepBudgetMs(1, env) / 1000));
+}
+
+/**
  * The fixed argv of the scan, run with `cwd` = the tree under test and target `.`.
  * No network after the pinned download: the version check is off and the
  * rules are the vendored directory. There is no `--metrics` option: OpenGrep
  * v2.1.0 rejects it ("unknown option", exit 2); telemetry is switched off by
  * {@link opengrepScanEnv} instead.
  */
-export function opengrepScanArgs(jsonOutputPath: string, jobs = sastJobs()): string[] {
+export function opengrepScanArgs(
+  jsonOutputPath: string,
+  jobs = sastJobs(),
+  env: Record<string, string | undefined> = process.env
+): string[] {
   return [
     "scan",
     `--config=${SAST_RULES_DIR}`,
@@ -276,6 +290,12 @@ export function opengrepScanArgs(jsonOutputPath: string, jobs = sastJobs()): str
     // An unstable `--x-` flag: re-check it whenever OPENGREP_VERSION is bumped.
     "--x-ignore-semgrepignore-files",
     `--jobs=${jobs}`,
+    `--timeout=${ruleFileLimitSeconds(env)}`,
+    // By default the engine drops a file after three rules ran out of time on
+    // it, and leaves out every file above 1 MB without a word. What should not
+    // be scanned is named in SAST_EXCLUDES instead.
+    "--timeout-threshold=0",
+    "--max-target-bytes=0",
     "--json",
     `--json-output=${jsonOutputPath}`,
     "--quiet",

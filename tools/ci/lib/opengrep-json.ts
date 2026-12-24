@@ -1,5 +1,9 @@
-/** opengrep-json.ts — pulling `{ ruleId, path, severity, message }` findings out of an OpenGrep `--json` report. */
+/**
+ * opengrep-json.ts — pulling `{ ruleId, path, severity, message }` findings out of an OpenGrep `--json` report, and
+ * telling a complete scan from one that is not (`scanProblem`).
+ */
 import type { SecurityFinding, Severity } from "./baseline.ts";
+import { TIMEOUT_SCALE_ENV } from "./exec.ts";
 import { SAST_RULES_DIR, SAST_RULE_ID_PREFIX } from "./opengrep-cli.ts";
 
 /** One entry of the report's `errors` array. `type` is a string or an array (`["PartialParsing", [...]]`). */
@@ -26,6 +30,10 @@ export interface OpengrepSummary {
   findings: SecurityFinding[];
   /** Engine errors that mean the scan itself is not trustworthy: a rule that did not load, or any level-error entry (see {@link fatalReason}). */
   fatalErrors: string[];
+  /** Work that ran out of time, as `rule @ file`: findings may be missing there, and a calmer run would show them (see {@link isUnfinished}). */
+  unfinished: string[];
+  /** Source files the engine cannot read or match in full however long it takes: a blind spot the leg counts, not a failure. */
+  unreadable: string[];
   scannedFiles: number;
 }
 
@@ -75,6 +83,17 @@ export function fatalReason(e: EngineError, rulesDir: string = SAST_RULES_DIR): 
   return undefined;
 }
 
+/**
+ * The engine ran out of time (issue #748). It writes both shapes down as warnings and still ends with exit code 0, so
+ * a scan on a busy machine looks like a scan that found less:
+ *   - type `Timeout`: one rule used up its time on one file;
+ *   - `Limit_reached` in the message (an "Other syntax error" in v2.1.0): the time was up while the file was being
+ *     read, so no rule saw it.
+ */
+function isUnfinished(e: EngineError): boolean {
+  return typeName(e) === "Timeout" || (e.message ?? "").includes("Limit_reached");
+}
+
 export function parseOpengrepReport(text: string, rulesDir: string = SAST_RULES_DIR): OpengrepSummary {
   const doc = JSON.parse(text) as OpengrepReport;
   const findings: SecurityFinding[] = (doc.results ?? []).map((r) => ({
@@ -84,8 +103,34 @@ export function parseOpengrepReport(text: string, rulesDir: string = SAST_RULES_
     message: r.extra?.message ?? "",
     line: r.start?.line
   }));
-  const fatalErrors = (doc.errors ?? [])
-    .filter((e) => fatalReason(e, rulesDir) !== undefined)
-    .map((e) => `${typeName(e) || JSON.stringify(e.type)}${e.path ? ` @ ${e.path}` : ""}: ${(e.message ?? "").slice(0, 200)}`);
-  return { findings, fatalErrors, scannedFiles: doc.paths?.scanned?.length ?? 0 };
+  const fatalErrors: string[] = [];
+  const unfinished: string[] = [];
+  const unreadable = new Set<string>();
+  for (const e of doc.errors ?? []) {
+    const file = e.path ?? "(unknown-path)";
+    if (fatalReason(e, rulesDir) !== undefined) {
+      fatalErrors.push(`${typeName(e) || JSON.stringify(e.type)}${e.path ? ` @ ${e.path}` : ""}: ${(e.message ?? "").slice(0, 200)}`);
+    } else if (isUnfinished(e)) {
+      unfinished.push(`${e.rule_id ? normalizeRuleId(e.rule_id) : "every rule"} @ ${file}`);
+    } else {
+      unreadable.add(file);
+    }
+  }
+  return { findings, fatalErrors, unfinished, unreadable: [...unreadable], scannedFiles: doc.paths?.scanned?.length ?? 0 };
+}
+
+/** Why a report must not be used, or `undefined` for a complete scan. The leg and the baseline generator both refuse on it. */
+export function scanProblem(summary: OpengrepSummary): string | undefined {
+  const firstThree = (entries: string[]) => entries.slice(0, 3).join("; ");
+  if (summary.fatalErrors.length > 0) {
+    return `opengrep reported ${summary.fatalErrors.length} engine error(s): ${firstThree(summary.fatalErrors)}`;
+  }
+  if (summary.scannedFiles === 0) return "opengrep scanned 0 files (scope or rules misconfigured)";
+  if (summary.unfinished.length > 0) {
+    return (
+      `opengrep did not finish: ${summary.unfinished.length} check(s) ran out of time (${firstThree(summary.unfinished)}). ` +
+      `Repeat the scan on a calmer machine or raise ${TIMEOUT_SCALE_ENV}`
+    );
+  }
+  return undefined;
 }
