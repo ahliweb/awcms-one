@@ -53,7 +53,6 @@ import {
 } from "../../src/modules/commerce/application/product-directory";
 import { createProductVariant } from "../../src/modules/commerce/application/product-variant-directory";
 import type { AttributeDefinitionInput } from "../../src/modules/commerce/domain/attribute-definition";
-import { MAX_CATALOG_IMPORT_ROWS } from "../../src/modules/commerce/domain/catalog-import";
 import type { CreateProductInput } from "../../src/modules/commerce/domain/product-validation";
 import {
   getAdminSql,
@@ -1408,59 +1407,5 @@ suite("commerce typed attributes + catalog import/export (Issue #291)", () => {
       }
       expect(await productCount(TENANT_A)).toBe(0);
     });
-
-    test("a large import at the row ceiling applies within a bounded time and re-plans as all-unchanged", async () => {
-      await makeDefinition(TENANT_A, {
-        key: "weight",
-        valueType: "decimal",
-        isFilterable: true
-      });
-      await makeDefinition(TENANT_A, {
-        key: "color",
-        isFilterable: true,
-        isSearchable: true
-      });
-      const lines = ["sku,name,slug,price,stock,attr:weight,attr:color"];
-      for (let index = 1; index <= MAX_CATALOG_IMPORT_ROWS; index += 1) {
-        lines.push(
-          `BULK-${index},Bulk product ${index},bulk-${index},${1000 + index},${index % 50},${(index % 97) / 4},${index % 2 === 0 ? "red" : "blue"}`
-        );
-      }
-      const csv = lines.join("\r\n");
-
-      const started = performance.now();
-      const applied = await inTenant(TENANT_A, (tx) =>
-        applyCatalogImport(tx, TENANT_A, ACTOR, csv, "bulk-key")
-      );
-      const elapsedMs = performance.now() - started;
-      console.info(
-        `[#291 evidence] applied ${MAX_CATALOG_IMPORT_ROWS} rows (2 attribute values each) in ${Math.round(elapsedMs)} ms`
-      );
-      expect(applied.kind).toBe("applied");
-      if (applied.kind !== "applied") return;
-      expect(applied.report.summary.create).toBe(MAX_CATALOG_IMPORT_ROWS);
-      expect(applied.report.rowsTruncated).toBe(true);
-      expect(await productCount(TENANT_A)).toBe(MAX_CATALOG_IMPORT_ROWS);
-      expect(await valueCount(TENANT_A)).toBe(MAX_CATALOG_IMPORT_ROWS * 2);
-      // Recorded in the ADR; a generous ceiling so a slow CI box does not flake.
-      expect(elapsedMs).toBeLessThan(90_000);
-
-      const again = await inTenant(TENANT_A, (tx) =>
-        dryRunCatalogImport(tx, TENANT_A, csv)
-      );
-      expect(again.summary).toEqual({
-        create: 0,
-        update: 0,
-        unchanged: MAX_CATALOG_IMPORT_ROWS,
-        error: 0
-      });
-
-      // One row over the ceiling is refused up front, whatever its content.
-      const over = await inTenant(TENANT_A, (tx) =>
-        dryRunCatalogImport(tx, TENANT_A, `${csv}\r\nBULK-X,X,bulk-x,1,1,1,red`)
-      );
-      expect(over.valid).toBe(false);
-      expect(over.fatalErrors[0]!.message).toContain("data rows");
-    }, 180000);
   });
 });
