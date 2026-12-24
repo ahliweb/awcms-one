@@ -14285,7 +14285,7 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 - **operationId**: `setCommerceProductProtectedMedia`
 - **Security**: bearerAuth + tenantHeader
 
-`mediaObjectId` must resolve, same-tenant, non-deleted, to a `visibility: "private"` object in a downloadable status (`verified`/`attached`). A `public` object is refused — linking one would defeat FR-LIB-002 (the object already has a permanent URL).
+`mediaObjectId` must resolve, same-tenant, non-deleted, to a `visibility: "private"` object in status `verified`. A `public` object is refused — linking one would defeat FR-LIB-002 (the object already has a permanent URL).
 
 Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`). High-risk-adjacent (requires `Idempotency-Key`, though not itself in `HIGH_RISK_ACTIONS`). A product that this tenant does not have, or that is deleted, is answered `404`.
 
@@ -29245,7 +29245,7 @@ Name the component either by `productId` (+ optional `variantId`) or by `sku` - 
 | ----------- | ------------- | -------- | -------- | ------------------------------------- |
 | `sku`       | string        | no       | no       |                                       |
 | `productId` | string (uuid) | no       | no       |                                       |
-| `variantId` | string (uuid) | no       | yes      |                                       |
+| `variantId` | unknown       | no       | no       |                                       |
 | `quantity`  | integer       | yes      | no       | Units of the component in ONE bundle. |
 
 **Example**
@@ -29867,22 +29867,22 @@ _No properties declared._
 Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create and update request bodies below.
 
 - **`priceLevel2`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: numeric(14,2) as a decimal string.
 - **`priceLevel3`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`priceLevel4`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`costPrice`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Admin-only — never present on a GET response's CommerceProduct.
 - **`minPurchase`**
   - Type: integer
@@ -29893,9 +29893,9 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Required: no
   - Nullable: no
 - **`manualRating`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: numeric(2,1) as a decimal string, "0.0"-"5.0".
 - **`manualSoldCount`**
   - Type: integer
@@ -29910,63 +29910,63 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Required: no
   - Nullable: no
 - **`insuranceFee`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`promoBannerShow`**
   - Type: boolean
   - Required: no
   - Nullable: no
 - **`promoBannerTitle`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`promoBannerSubtitle`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`promoBannerBadge`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`promoBannerIcon`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`promoBannerColor`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`sizeChartType`**
   - Type: enum(`none`, `image`, `table`)
   - Required: no
   - Nullable: no
 - **`sizeChartMediaId`**
-  - Type: string (uuid)
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Required when sizeChartType is "image"; must be null otherwise. A new value must reference a live, verified, public media object of this tenant.
 - **`sizeChartDetails`**
-  - Type: object
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Required when sizeChartType is "table"; must be null otherwise. Arbitrary JSON (object/array), capped at 20000 serialized characters.
 - **`serviceForm`**
-  - Type: array of [`CommerceServiceFormField`](#schema-commerceserviceformfield)
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`subscriptionPeriod`**
-  - Type: enum(`day`, `week`, `month`, `year`)
+  - Type: enum(`day`, `week`, `month`, `year`, `null`)
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`downloadLink`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`taxCategoryCode`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: Issue #293 (ADR-0039) — the product's tax class: a tax rule category code (`tax` module, ADR-0127). null/blank = standard (the rule version's fallback rule). Product level only — a variant never differs in tax class. Used only in `engine` tax mode; admin-only (never on the public `CommerceProduct`).
 - **`allowDp`**
   - Type: boolean
@@ -29977,9 +29977,9 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Required: no
   - Nullable: no
 - **`variantAttributes`**
-  - Type: array of [`CommerceVariantAttributeGroup`](#schema-commercevariantattributegroup)
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
 - **`isFeatured`**
   - Type: boolean
   - Required: no
@@ -29999,9 +29999,9 @@ Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create a
   - Nullable: no
   - Description: `fixed` = the bundle product's own price; `derived` = sum of the components' list prices x quantity, less `bundleDiscountPercent`, rounded half-up to the cent. Bundles only.
 - **`bundleDiscountPercent`**
-  - Type: string
+  - Type: unknown
   - Required: no
-  - Nullable: yes
+  - Nullable: no
   - Description: A percentage from 0 to 100 with at most two decimals (a number or a decimal string is accepted; returned as a `numeric(5,2)` string). `derived` pricing only.
 - **`bundleComponents`**
   - Type: array of [`CommerceBundleComponentInput`](#schema-commercebundlecomponentinput)
@@ -30148,20 +30148,20 @@ _No properties declared._
 
 ### Schema: CommerceProductVariantInput
 
-| Field                | Type          | Required | Nullable | Description                                                                        |
-| -------------------- | ------------- | -------- | -------- | ---------------------------------------------------------------------------------- |
-| `name`               | string        | no       | no       |                                                                                    |
-| `value`              | string        | no       | no       |                                                                                    |
-| `colorHex`           | string        | no       | yes      | #RRGGBB.                                                                           |
-| `imageMediaObjectId` | string (uuid) | no       | yes      | A new value must reference a live, verified, public media object of this tenant.   |
-| `sku`                | string        | no       | yes      | Checked for uniqueness against BOTH this tenant's live products and live variants. |
-| `price`              | string        | no       | yes      |                                                                                    |
-| `priceLevel2`        | string        | no       | yes      |                                                                                    |
-| `priceLevel3`        | string        | no       | yes      |                                                                                    |
-| `priceLevel4`        | string        | no       | yes      |                                                                                    |
-| `stock`              | integer       | no       | no       |                                                                                    |
-| `weightGrams`        | integer       | no       | no       |                                                                                    |
-| `sortOrder`          | integer       | no       | no       |                                                                                    |
+| Field                | Type    | Required | Nullable | Description                                                                        |
+| -------------------- | ------- | -------- | -------- | ---------------------------------------------------------------------------------- |
+| `name`               | string  | no       | no       |                                                                                    |
+| `value`              | string  | no       | no       |                                                                                    |
+| `colorHex`           | unknown | no       | no       | #RRGGBB.                                                                           |
+| `imageMediaObjectId` | unknown | no       | no       | A new value must reference a live, verified, public media object of this tenant.   |
+| `sku`                | unknown | no       | no       | Checked for uniqueness against BOTH this tenant's live products and live variants. |
+| `price`              | unknown | no       | no       |                                                                                    |
+| `priceLevel2`        | unknown | no       | no       |                                                                                    |
+| `priceLevel3`        | unknown | no       | no       |                                                                                    |
+| `priceLevel4`        | unknown | no       | no       |                                                                                    |
+| `stock`              | integer | no       | no       |                                                                                    |
+| `weightGrams`        | integer | no       | no       |                                                                                    |
+| `sortOrder`          | integer | no       | no       |                                                                                    |
 
 **Example**
 
@@ -30262,7 +30262,7 @@ At least one of `name`, `description`, `rules` besides `baseVersion`.
 | `type`     | enum(`text`, `textarea`, `select`, `number`, `date`) | yes      | no       |                                                                            |
 | `label`    | string                                               | yes      | no       |                                                                            |
 | `required` | boolean                                              | yes      | no       |                                                                            |
-| `options`  | array of string                                      | no       | yes      | Required (non-empty) when type is "select"; rejected for every other type. |
+| `options`  | unknown                                              | no       | no       | Required (non-empty) when type is "select"; rejected for every other type. |
 
 **Example**
 

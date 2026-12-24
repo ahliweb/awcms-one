@@ -12810,8 +12810,32 @@ paths:
           description: The tenant's attribute definitions.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 66666666-6666-4666-8666-666666666666
+                      key: roast
+                      label: Sangrai
+                      labels:
+                        id: Sangrai
+                        en: Roast
+                      valueType: enum
+                      constraints:
+                        options:
+                          - value: medium
+                            label: Medium
+                      appliesTo: both
+                      isSearchable: false
+                      isFilterable: true
+                      visibleAdmin: true
+                      visiblePublic: true
+                      sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -12819,6 +12843,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
                     properties:
                       items:
                         type: array
@@ -12844,8 +12870,31 @@ paths:
           description: Definition created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 66666666-6666-4666-8666-666666666666
+                  key: roast
+                  label: Sangrai
+                  labels:
+                    id: Sangrai
+                    en: Roast
+                  valueType: enum
+                  constraints:
+                    options:
+                      - value: medium
+                        label: Medium
+                  appliesTo: both
+                  isSearchable: false
+                  isFilterable: true
+                  visibleAdmin: true
+                  visiblePublic: true
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -12885,8 +12934,31 @@ paths:
           description: The definition.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 66666666-6666-4666-8666-666666666666
+                  key: roast
+                  label: Sangrai
+                  labels:
+                    id: Sangrai
+                    en: Roast
+                  valueType: enum
+                  constraints:
+                    options:
+                      - value: medium
+                        label: Medium
+                  appliesTo: both
+                  isSearchable: false
+                  isFilterable: true
+                  visibleAdmin: true
+                  visiblePublic: true
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -12916,8 +12988,31 @@ paths:
           description: The updated definition.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 66666666-6666-4666-8666-666666666666
+                  key: roast
+                  label: Sangrai
+                  labels:
+                    id: Sangrai
+                    en: Roast
+                  valueType: enum
+                  constraints:
+                    options:
+                      - value: medium
+                        label: Medium
+                  appliesTo: both
+                  isSearchable: false
+                  isFilterable: true
+                  visibleAdmin: true
+                  visiblePublic: true
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -12951,8 +13046,15 @@ paths:
           description: Deleted.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  deleted: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -12960,6 +13062,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - deleted
                     properties:
                       deleted:
                         type: boolean
@@ -13005,8 +13109,27 @@ paths:
           description: A page of catalogue rows.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - productId: 11111111-1111-4111-8111-111111111111
+                      variantId: 22222222-2222-4222-8222-222222222222
+                      name: Kopi Robusta 250g
+                      variantLabel: "Giling: Halus"
+                      sku: KOPI-001-H
+                      barcode: "4006381333931"
+                      symbology: ean13
+                      price: "126000.00"
+                      stock: 12
+                      status: active
+                  page: 0
+                  hasMore: false
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -13014,6 +13137,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - page
+                      - hasMore
                     properties:
                       items:
                         type: array
@@ -13059,12 +13186,14 @@ paths:
                   type: string
                   format: uuid
                 variantId:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   format: uuid
-                  nullable: true
                 barcode:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                   minLength: 1
                   maxLength: 48
       responses:
@@ -13072,8 +13201,24 @@ paths:
           description: The updated catalogue row.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  productId: 11111111-1111-4111-8111-111111111111
+                  variantId: 22222222-2222-4222-8222-222222222222
+                  name: Kopi Robusta 250g
+                  variantLabel: "Giling: Halus"
+                  sku: KOPI-001-H
+                  barcode: "4006381333931"
+                  symbology: ean13
+                  price: "126000.00"
+                  stock: 12
+                  status: active
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -13125,8 +13270,26 @@ paths:
           description: The matching catalogue row with its sellability.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  productId: 11111111-1111-4111-8111-111111111111
+                  variantId: 22222222-2222-4222-8222-222222222222
+                  name: Kopi Robusta 250g
+                  variantLabel: "Giling: Halus"
+                  sku: KOPI-001-H
+                  barcode: "4006381333931"
+                  symbology: ean13
+                  price: "126000.00"
+                  stock: 12
+                  status: active
+                  requiresVariant: false
+                  sellable: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14456,8 +14619,22 @@ paths:
           description: Live categories for the tenant (limit 100), newest first, each with a computed productCount, with an opaque nextCursor for the next page (null on the last page).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 55555555-5555-4555-8555-555555555555
+                      parentId: null
+                      name: Minuman
+                      slug: minuman
+                      icon: coffee
+                      productCount: 3
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14465,14 +14642,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceCategory"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -14500,20 +14681,34 @@ paths:
                   type: string
                   description: Lowercase alphanumeric segments separated by single hyphens.
                 parentId:
-                  type: string
+                  type:
+                    - string
+                    - "null"
                   format: uuid
-                  nullable: true
                   description: Must reference a live category in the SAME tenant. An id that is unknown, soft-deleted, or belongs to another tenant is rejected identically with 400 — the responses are deliberately indistinguishable so the field cannot be used to probe for category ids elsewhere on the platform.
                 icon:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
       responses:
         "201":
           description: Category created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  parentId: null
+                  name: Minuman
+                  slug: minuman
+                  icon: coffee
+                  productCount: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14553,8 +14748,20 @@ paths:
           description: Category detail.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  parentId: null
+                  name: Minuman
+                  slug: minuman
+                  icon: coffee
+                  productCount: 3
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14593,15 +14800,28 @@ paths:
                 slug:
                   type: string
                 icon:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
       responses:
         "200":
           description: Category updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  parentId: null
+                  name: Minuman
+                  slug: minuman
+                  icon: coffee
+                  productCount: 3
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14643,8 +14863,16 @@ paths:
           description: Category soft-deleted.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  status: deleted
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -14652,6 +14880,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - id
+                      - status
                     properties:
                       id:
                         type: string
@@ -14687,8 +14918,20 @@ paths:
           description: Category restored.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 55555555-5555-4555-8555-555555555555
+                  parentId: null
+                  name: Minuman
+                  slug: minuman
+                  icon: coffee
+                  productCount: 3
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -17583,7 +17826,7 @@ paths:
                   type: string
                   nullable: true
                   maxLength: 120
-                lines: &a7
+                lines: &a8
                   type: array
                   minItems: 1
                   maxItems: 100
@@ -20386,8 +20629,97 @@ paths:
           description: Live products for the tenant (limit 100) matching every supplied filter, in the requested order, each with images[]/variants[] resolved, with an opaque nextCursor for the next page (null on the last page or for a non-newest sort).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: 11111111-1111-4111-8111-111111111111
+                      categoryId: 55555555-5555-4555-8555-555555555555
+                      type: physical
+                      sku: KOPI-001
+                      name: Kopi Robusta 250g
+                      slug: kopi-robusta
+                      description: Kopi sangrai.
+                      digitalNote: null
+                      price: "125000.00"
+                      discountPercent: 10
+                      stock: 25
+                      status: active
+                      label: null
+                      labelColor: null
+                      priceLevel2: null
+                      priceLevel3: null
+                      priceLevel4: null
+                      minPurchase: 1
+                      weightGrams: 250
+                      manualRating: null
+                      manualSoldCount: 0
+                      withInsurance: false
+                      insuranceRequired: false
+                      insuranceFee: null
+                      promoBannerShow: false
+                      promoBannerTitle: null
+                      promoBannerSubtitle: null
+                      promoBannerBadge: null
+                      promoBannerIcon: null
+                      promoBannerColor: null
+                      sizeChartType: none
+                      sizeChartMediaId: null
+                      sizeChartDetails: null
+                      serviceForm: null
+                      subscriptionPeriod: null
+                      allowDp: false
+                      allowFreeShipping: true
+                      variantAttributes: null
+                      isFeatured: false
+                      isRecommended: false
+                      finalPrice: "112500.00"
+                      averageRating: null
+                      soldCount: 0
+                      kind: standard
+                      bundlePricing: fixed
+                      bundleDiscountPercent: null
+                      images:
+                        - id: 33333333-3333-4333-8333-333333333333
+                          productId: 11111111-1111-4111-8111-111111111111
+                          mediaObjectId: 44444444-4444-4444-8444-444444444444
+                          altText: Kemasan kopi
+                          sortOrder: 0
+                          publicUrl: https://media.example.com/kopi.jpg
+                      variants:
+                        - id: 22222222-2222-4222-8222-222222222222
+                          productId: 11111111-1111-4111-8111-111111111111
+                          name: Giling
+                          value: Halus
+                          colorHex: null
+                          imageMediaObjectId: null
+                          sku: KOPI-001-H
+                          price: "126000.00"
+                          priceLevel2: null
+                          priceLevel3: null
+                          priceLevel4: null
+                          stock: 12
+                          weightGrams: 260
+                          sortOrder: 0
+                          imageUrl: null
+                          attributes: []
+                      sizeChartImageUrl: null
+                      bundle: null
+                      attributes:
+                        - key: roast
+                          label: Sangrai
+                          labels:
+                            id: Sangrai
+                            en: Roast
+                          valueType: enum
+                          value: medium
+                          valueLabel: Medium
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20395,14 +20727,18 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - items
+                      - nextCursor
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceProduct"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type:
+                          - string
+                          - "null"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -20425,8 +20761,60 @@ paths:
           description: Product created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  categoryId: 55555555-5555-4555-8555-555555555555
+                  type: physical
+                  sku: KOPI-001
+                  name: Kopi Robusta 250g
+                  slug: kopi-robusta
+                  description: Kopi sangrai.
+                  digitalNote: null
+                  price: "125000.00"
+                  discountPercent: 10
+                  stock: 25
+                  status: draft
+                  label: null
+                  labelColor: null
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  minPurchase: 1
+                  weightGrams: 250
+                  manualRating: null
+                  manualSoldCount: 0
+                  withInsurance: false
+                  insuranceRequired: false
+                  insuranceFee: null
+                  promoBannerShow: false
+                  promoBannerTitle: null
+                  promoBannerSubtitle: null
+                  promoBannerBadge: null
+                  promoBannerIcon: null
+                  promoBannerColor: null
+                  sizeChartType: none
+                  sizeChartMediaId: null
+                  sizeChartDetails: null
+                  serviceForm: null
+                  subscriptionPeriod: null
+                  allowDp: false
+                  allowFreeShipping: true
+                  variantAttributes: null
+                  isFeatured: false
+                  isRecommended: false
+                  finalPrice: "112500.00"
+                  averageRating: null
+                  soldCount: 0
+                  kind: standard
+                  bundlePricing: fixed
+                  bundleDiscountPercent: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20466,8 +20854,95 @@ paths:
           description: Product detail.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  categoryId: 55555555-5555-4555-8555-555555555555
+                  type: physical
+                  sku: KOPI-001
+                  name: Kopi Robusta 250g
+                  slug: kopi-robusta
+                  description: Kopi sangrai.
+                  digitalNote: null
+                  price: "125000.00"
+                  discountPercent: 10
+                  stock: 25
+                  status: active
+                  label: null
+                  labelColor: null
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  minPurchase: 1
+                  weightGrams: 250
+                  manualRating: null
+                  manualSoldCount: 0
+                  withInsurance: false
+                  insuranceRequired: false
+                  insuranceFee: null
+                  promoBannerShow: false
+                  promoBannerTitle: null
+                  promoBannerSubtitle: null
+                  promoBannerBadge: null
+                  promoBannerIcon: null
+                  promoBannerColor: null
+                  sizeChartType: none
+                  sizeChartMediaId: null
+                  sizeChartDetails: null
+                  serviceForm: null
+                  subscriptionPeriod: null
+                  allowDp: false
+                  allowFreeShipping: true
+                  variantAttributes: null
+                  isFeatured: false
+                  isRecommended: false
+                  finalPrice: "112500.00"
+                  averageRating: null
+                  soldCount: 0
+                  kind: standard
+                  bundlePricing: fixed
+                  bundleDiscountPercent: null
+                  images:
+                    - id: 33333333-3333-4333-8333-333333333333
+                      productId: 11111111-1111-4111-8111-111111111111
+                      mediaObjectId: 44444444-4444-4444-8444-444444444444
+                      altText: Kemasan kopi
+                      sortOrder: 0
+                      publicUrl: https://media.example.com/kopi.jpg
+                  variants:
+                    - id: 22222222-2222-4222-8222-222222222222
+                      productId: 11111111-1111-4111-8111-111111111111
+                      name: Giling
+                      value: Halus
+                      colorHex: null
+                      imageMediaObjectId: null
+                      sku: KOPI-001-H
+                      price: "126000.00"
+                      priceLevel2: null
+                      priceLevel3: null
+                      priceLevel4: null
+                      stock: 12
+                      weightGrams: 260
+                      sortOrder: 0
+                      imageUrl: null
+                      attributes: []
+                  sizeChartImageUrl: null
+                  bundle: null
+                  attributes:
+                    - key: roast
+                      label: Sangrai
+                      labels:
+                        id: Sangrai
+                        en: Roast
+                      valueType: enum
+                      value: medium
+                      valueLabel: Medium
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20505,8 +20980,85 @@ paths:
           description: Product updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  categoryId: 55555555-5555-4555-8555-555555555555
+                  type: physical
+                  sku: KOPI-001
+                  name: Kopi Robusta 250g
+                  slug: kopi-robusta
+                  description: Kopi sangrai.
+                  digitalNote: null
+                  price: "125000.00"
+                  discountPercent: 10
+                  stock: 25
+                  status: active
+                  label: null
+                  labelColor: null
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  minPurchase: 1
+                  weightGrams: 250
+                  manualRating: null
+                  manualSoldCount: 0
+                  withInsurance: false
+                  insuranceRequired: false
+                  insuranceFee: null
+                  promoBannerShow: false
+                  promoBannerTitle: null
+                  promoBannerSubtitle: null
+                  promoBannerBadge: null
+                  promoBannerIcon: null
+                  promoBannerColor: null
+                  sizeChartType: none
+                  sizeChartMediaId: null
+                  sizeChartDetails: null
+                  serviceForm: null
+                  subscriptionPeriod: null
+                  allowDp: false
+                  allowFreeShipping: true
+                  variantAttributes: null
+                  isFeatured: false
+                  isRecommended: false
+                  finalPrice: "112500.00"
+                  averageRating: null
+                  soldCount: 0
+                  kind: standard
+                  bundlePricing: fixed
+                  bundleDiscountPercent: null
+                  images:
+                    - id: 33333333-3333-4333-8333-333333333333
+                      productId: 11111111-1111-4111-8111-111111111111
+                      mediaObjectId: 44444444-4444-4444-8444-444444444444
+                      altText: Kemasan kopi
+                      sortOrder: 0
+                      publicUrl: https://media.example.com/kopi.jpg
+                  variants:
+                    - id: 22222222-2222-4222-8222-222222222222
+                      productId: 11111111-1111-4111-8111-111111111111
+                      name: Giling
+                      value: Halus
+                      colorHex: null
+                      imageMediaObjectId: null
+                      sku: KOPI-001-H
+                      price: "126000.00"
+                      priceLevel2: null
+                      priceLevel3: null
+                      priceLevel4: null
+                      stock: 12
+                      weightGrams: 260
+                      sortOrder: 0
+                      imageUrl: null
+                  sizeChartImageUrl: null
+                  bundle: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20548,8 +21100,16 @@ paths:
           description: Product soft-deleted.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  status: deleted
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20557,6 +21117,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - id
+                      - status
                     properties:
                       id:
                         type: string
@@ -20591,8 +21154,45 @@ paths:
           description: Definitions and values.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  definitions:
+                    - id: 66666666-6666-4666-8666-666666666666
+                      key: roast
+                      label: Sangrai
+                      labels:
+                        id: Sangrai
+                        en: Roast
+                      valueType: enum
+                      constraints:
+                        options:
+                          - value: medium
+                            label: Medium
+                      appliesTo: both
+                      isSearchable: false
+                      isFilterable: true
+                      visibleAdmin: true
+                      visiblePublic: true
+                      sortOrder: 0
+                  product:
+                    - &a7
+                      key: roast
+                      label: Sangrai
+                      labels:
+                        id: Sangrai
+                        en: Roast
+                      valueType: enum
+                      value: medium
+                      valueLabel: Medium
+                  variants:
+                    22222222-2222-4222-8222-222222222222:
+                      - *a7
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20600,6 +21200,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - definitions
+                      - product
+                      - variants
                     properties:
                       definitions:
                         type: array
@@ -20637,8 +21241,16 @@ paths:
           description: The keys whose stored value changed.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  changedKeys:
+                    - roast
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20646,6 +21258,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - changedKeys
                     properties:
                       changedKeys:
                         type: array
@@ -20679,8 +21293,22 @@ paths:
           description: The product's deposit policy.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  productId: 11111111-1111-4111-8111-111111111111
+                  policy:
+                    kind: percent
+                    percent: "30.00"
+                    fixedAmount: null
+                    createdAt: 2026-01-15T03:00:00.000Z
+                    updatedAt: 2026-01-15T03:00:00.000Z
+                  allowDp: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20724,8 +21352,22 @@ paths:
           description: The product's deposit policy after the write.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  productId: 11111111-1111-4111-8111-111111111111
+                  policy:
+                    kind: percent
+                    percent: "30.00"
+                    fixedAmount: null
+                    createdAt: 2026-01-15T03:00:00.000Z
+                    updatedAt: 2026-01-15T03:00:00.000Z
+                  allowDp: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20776,8 +21418,9 @@ paths:
                   format: uuid
                   description: Must reference a live, verified, same-tenant media object.
                 altText:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                 sortOrder:
                   type: integer
                   default: 0
@@ -20786,8 +21429,19 @@ paths:
           description: Product image created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 33333333-3333-4333-8333-333333333333
+                  productId: 11111111-1111-4111-8111-111111111111
+                  mediaObjectId: 44444444-4444-4444-8444-444444444444
+                  altText: Kemasan kopi
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20832,8 +21486,9 @@ paths:
               type: object
               properties:
                 altText:
-                  type: string
-                  nullable: true
+                  type:
+                    - string
+                    - "null"
                 sortOrder:
                   type: integer
       responses:
@@ -20841,8 +21496,19 @@ paths:
           description: Product image updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 33333333-3333-4333-8333-333333333333
+                  productId: 11111111-1111-4111-8111-111111111111
+                  mediaObjectId: 44444444-4444-4444-8444-444444444444
+                  altText: Kemasan kopi
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20883,8 +21549,16 @@ paths:
           description: Product image soft-deleted.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 33333333-3333-4333-8333-333333333333
+                  status: deleted
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20892,6 +21566,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - id
+                      - status
                     properties:
                       id:
                         type: string
@@ -20915,7 +21592,7 @@ paths:
         - Commerce
       summary: "Link a product to the PRIVATE media object its entitlement gates (Issue #268, IRMbyDUS). Gated on products.update."
       description: |
-        `mediaObjectId` must resolve, same-tenant, non-deleted, to a `visibility: "private"` object in a downloadable status (`verified`/`attached`). A `public` object is refused — linking one would defeat FR-LIB-002 (the object already has a permanent URL).
+        `mediaObjectId` must resolve, same-tenant, non-deleted, to a `visibility: "private"` object in status `verified`. A `public` object is refused — linking one would defeat FR-LIB-002 (the object already has a permanent URL).
 
         Upsert on `(tenant_id, product_id)` — at most one link per product (`sql/939`). High-risk-adjacent (requires `Idempotency-Key`, though not itself in `HIGH_RISK_ACTIONS`). A product that this tenant does not have, or that is deleted, is answered `404`.
       parameters:
@@ -20943,8 +21620,19 @@ paths:
           description: The link, created or updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 77777777-7777-4777-8777-777777777777
+                  productId: 11111111-1111-4111-8111-111111111111
+                  mediaObjectId: 44444444-4444-4444-8444-444444444444
+                  createdAt: 2026-01-15T03:00:00.000Z
+                  updatedAt: 2026-01-15T03:00:00.000Z
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -20952,6 +21640,12 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - id
+                      - productId
+                      - mediaObjectId
+                      - createdAt
+                      - updatedAt
                     properties:
                       id:
                         type: string
@@ -21002,8 +21696,16 @@ paths:
           description: Unlinked (or already unlinked — same response either way).
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  productId: 11111111-1111-4111-8111-111111111111
+                  unlinked: true
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21011,6 +21713,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - productId
+                      - unlinked
                     properties:
                       productId:
                         type: string
@@ -21050,8 +21755,60 @@ paths:
           description: Product restored.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  categoryId: 55555555-5555-4555-8555-555555555555
+                  type: physical
+                  sku: KOPI-001
+                  name: Kopi Robusta 250g
+                  slug: kopi-robusta
+                  description: Kopi sangrai.
+                  digitalNote: null
+                  price: "125000.00"
+                  discountPercent: 10
+                  stock: 25
+                  status: active
+                  label: null
+                  labelColor: null
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  minPurchase: 1
+                  weightGrams: 250
+                  manualRating: null
+                  manualSoldCount: 0
+                  withInsurance: false
+                  insuranceRequired: false
+                  insuranceFee: null
+                  promoBannerShow: false
+                  promoBannerTitle: null
+                  promoBannerSubtitle: null
+                  promoBannerBadge: null
+                  promoBannerIcon: null
+                  promoBannerColor: null
+                  sizeChartType: none
+                  sizeChartMediaId: null
+                  sizeChartDetails: null
+                  serviceForm: null
+                  subscriptionPeriod: null
+                  allowDp: false
+                  allowFreeShipping: true
+                  variantAttributes: null
+                  isFeatured: false
+                  isRecommended: false
+                  finalPrice: "112500.00"
+                  averageRating: null
+                  soldCount: 0
+                  kind: standard
+                  bundlePricing: fixed
+                  bundleDiscountPercent: null
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21097,8 +21854,28 @@ paths:
           description: Product variant created.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 22222222-2222-4222-8222-222222222222
+                  productId: 11111111-1111-4111-8111-111111111111
+                  name: Giling
+                  value: Halus
+                  colorHex: null
+                  imageMediaObjectId: null
+                  sku: KOPI-001-H
+                  price: "126000.00"
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  stock: 12
+                  weightGrams: 260
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21152,8 +21929,28 @@ paths:
           description: Product variant updated.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 22222222-2222-4222-8222-222222222222
+                  productId: 11111111-1111-4111-8111-111111111111
+                  name: Giling
+                  value: Halus
+                  colorHex: null
+                  imageMediaObjectId: null
+                  sku: KOPI-001-H
+                  price: "126000.00"
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  stock: 12
+                  weightGrams: 260
+                  sortOrder: 0
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21200,8 +21997,16 @@ paths:
           description: Product variant soft-deleted.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 22222222-2222-4222-8222-222222222222
+                  status: deleted
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21209,6 +22014,9 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - id
+                      - status
                     properties:
                       id:
                         type: string
@@ -21255,8 +22063,16 @@ paths:
           description: The keys whose stored value changed.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  changedKeys:
+                    - roast
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21264,6 +22080,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - changedKeys
                     properties:
                       changedKeys:
                         type: array
@@ -21296,8 +22114,95 @@ paths:
           description: Product detail, with images[]/variants[] resolved.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: 11111111-1111-4111-8111-111111111111
+                  categoryId: 55555555-5555-4555-8555-555555555555
+                  type: physical
+                  sku: KOPI-001
+                  name: Kopi Robusta 250g
+                  slug: kopi-robusta
+                  description: Kopi sangrai.
+                  digitalNote: null
+                  price: "125000.00"
+                  discountPercent: 10
+                  stock: 25
+                  status: active
+                  label: null
+                  labelColor: null
+                  priceLevel2: null
+                  priceLevel3: null
+                  priceLevel4: null
+                  minPurchase: 1
+                  weightGrams: 250
+                  manualRating: null
+                  manualSoldCount: 0
+                  withInsurance: false
+                  insuranceRequired: false
+                  insuranceFee: null
+                  promoBannerShow: false
+                  promoBannerTitle: null
+                  promoBannerSubtitle: null
+                  promoBannerBadge: null
+                  promoBannerIcon: null
+                  promoBannerColor: null
+                  sizeChartType: none
+                  sizeChartMediaId: null
+                  sizeChartDetails: null
+                  serviceForm: null
+                  subscriptionPeriod: null
+                  allowDp: false
+                  allowFreeShipping: true
+                  variantAttributes: null
+                  isFeatured: false
+                  isRecommended: false
+                  finalPrice: "112500.00"
+                  averageRating: null
+                  soldCount: 0
+                  kind: standard
+                  bundlePricing: fixed
+                  bundleDiscountPercent: null
+                  images:
+                    - id: 33333333-3333-4333-8333-333333333333
+                      productId: 11111111-1111-4111-8111-111111111111
+                      mediaObjectId: 44444444-4444-4444-8444-444444444444
+                      altText: Kemasan kopi
+                      sortOrder: 0
+                      publicUrl: https://media.example.com/kopi.jpg
+                  variants:
+                    - id: 22222222-2222-4222-8222-222222222222
+                      productId: 11111111-1111-4111-8111-111111111111
+                      name: Giling
+                      value: Halus
+                      colorHex: null
+                      imageMediaObjectId: null
+                      sku: KOPI-001-H
+                      price: "126000.00"
+                      priceLevel2: null
+                      priceLevel3: null
+                      priceLevel4: null
+                      stock: 12
+                      weightGrams: 260
+                      sortOrder: 0
+                      imageUrl: null
+                      attributes: []
+                  sizeChartImageUrl: null
+                  bundle: null
+                  attributes:
+                    - key: roast
+                      label: Sangrai
+                      labels:
+                        id: Sangrai
+                        en: Roast
+                      valueType: enum
+                      value: medium
+                      valueLabel: Medium
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21332,6 +22237,10 @@ paths:
                   - "false"
           content:
             text/csv:
+              example:
+                "﻿sku,name,slug,type,status,categorySlug,price,discountPercent,stock,weightGrams,minPurchase,description,isFeatured,isRecommended\r
+
+                KOPI-001,Kopi Robusta 250g,kopi-robusta,physical,active,minuman,125000.00,10,25,250,1,Kopi sangrai.,false,false\r\n"
               schema:
                 type: string
         "401":
@@ -21373,8 +22282,32 @@ paths:
           description: The per-row report (dry-run), or the applied report with `batchId`.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  mode: apply
+                  valid: true
+                  fileSha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  rowCount: 1
+                  summary:
+                    create: 1
+                    update: 0
+                    unchanged: 0
+                    error: 0
+                  fatalErrors: []
+                  rows:
+                    - row: 1
+                      line: 2
+                      sku: GULA-001
+                      action: create
+                      errors: []
+                  rowsTruncated: false
+                  batchId: 88888888-8888-4888-8888-888888888888
               schema:
                 type: object
+                required:
+                  - success
+                  - data
                 properties:
                   success:
                     type: boolean
@@ -21495,7 +22428,7 @@ paths:
                     phone:
                       type: string
                       maxLength: 32
-                lines: *a7
+                lines: *a8
                 validUntil:
                   type: string
                   format: date-time
@@ -21693,7 +22626,7 @@ paths:
               required:
                 - lines
               properties:
-                lines: *a7
+                lines: *a8
                 validUntil:
                   type: string
                   format: date-time
@@ -46541,7 +47474,7 @@ paths:
           required: false
           schema:
             type: string
-        - &a8
+        - &a9
           $ref: "#/components/parameters/CorrelationId"
       responses:
         "200":
@@ -46581,7 +47514,7 @@ paths:
       description: "Gated by `procurement.documents.create`. Nothing a draft says touches stock. Lifecycle state, stamps, supplier snapshots and totals are server-derived: a body naming one is a 400. `receive` and `supplier_return` need `supplierId` and a `unitCost` on every line (the approval threshold is cost-based); `requisition`/`transfer` need `sourceLocationId` and forbid `supplierId`. Requires an Idempotency-Key. A supplier's `externalReference` can be live on one document per mode (`409 DUPLICATE_EXTERNAL_REFERENCE`)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -46638,7 +47571,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: The document.
@@ -46661,7 +47594,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": &a9
+        "404": &a10
           $ref: "#/components/responses/NotFound"
     put:
       operationId: procurementDocumentReplace
@@ -46676,7 +47609,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -46705,7 +47638,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: INVALID_STATE, MODE_IMMUTABLE, SUPPLIER_UNAVAILABLE or DUPLICATE_EXTERNAL_REFERENCE.
           content:
@@ -46735,12 +47668,12 @@ paths:
             type: string
             format: uuid
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
           application/json:
-            schema: &a10
+            schema: &a11
               $ref: "#/components/schemas/ProcurementReasonRequired"
       responses:
         "200":
@@ -46764,7 +47697,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: INVALID_STATE or IDEMPOTENCY_CONFLICT.
           content:
@@ -46788,7 +47721,7 @@ paths:
             type: string
             format: uuid
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       responses:
         "200":
           description: "Replay: already finalised, nothing posted."
@@ -46826,7 +47759,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: INVALID_STATE, APPROVAL_PENDING, APPROVAL_REJECTED, SUPPLIER_UNAVAILABLE, INSUFFICIENT_STOCK, LOCATION_INACTIVE, UNIT_MISMATCH, SOURCE_CONFLICT or IDEMPOTENCY_CONFLICT.
           content:
@@ -46856,12 +47789,12 @@ paths:
             type: string
             format: uuid
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
           application/json:
-            schema: *a10
+            schema: *a11
       responses:
         "200":
           description: "Replay: already reversed."
@@ -46899,7 +47832,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: INVALID_STATE, INSUFFICIENT_STOCK, LOCATION_INACTIVE, UNIT_MISMATCH, SOURCE_CONFLICT or IDEMPOTENCY_CONFLICT.
           content:
@@ -46929,7 +47862,7 @@ paths:
             type: string
             format: uuid
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       responses:
         "200":
           description: The submitted document.
@@ -46952,7 +47885,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: INVALID_STATE, APPROVAL_WORKFLOW_NOT_CONFIGURED, APPROVAL_WORKFLOW_MISCONFIGURED or SUPPLIER_UNAVAILABLE.
           content:
@@ -46989,7 +47922,7 @@ paths:
           schema:
             type: string
             format: date
-        - *a8
+        - *a9
       responses:
         "200":
           description: The reconciliation report.
@@ -47024,7 +47957,7 @@ paths:
       summary: Read the approval threshold
       description: Gated by `procurement.policy.read`. `approvalThreshold` null means approval is off.
       parameters:
-        - *a8
+        - *a9
       responses:
         "200":
           description: The policy.
@@ -47055,7 +47988,7 @@ paths:
       description: Gated by `procurement.policy.configure` (HIGH-RISK). A decimal, or null to turn approval off. Affects only documents submitted AFTER the change. Requires an Idempotency-Key; audited at warning severity.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -47110,7 +48043,7 @@ paths:
       summary: Documents and cost per mode and status
       description: Gated by `procurement.reports.read`. At most 20 rows. The live view behind the `procurement.receiving` reporting projection.
       parameters:
-        - &a11
+        - &a12
           name: from
           in: query
           required: false
@@ -47118,7 +48051,7 @@ paths:
             type: string
             format: date
           description: Document date, inclusive.
-        - &a12
+        - &a13
           name: to
           in: query
           required: false
@@ -47126,7 +48059,7 @@ paths:
             type: string
             format: date
           description: Document date, inclusive.
-        - *a8
+        - *a9
       responses:
         "200":
           description: Summary rows.
@@ -47159,14 +48092,14 @@ paths:
       summary: Per-supplier receiving volume and cost
       description: Gated by `procurement.reports.read`. Finalised receipts, supplier returns, reversals and open documents per supplier, with exact-decimal cost, within optional document dates. Keyset paginated. The live view behind the `procurement.suppliers` reporting projection.
       parameters:
-        - *a11
         - *a12
+        - *a13
         - name: cursor
           in: query
           required: false
           schema:
             type: string
-        - *a8
+        - *a9
       responses:
         "200":
           description: A page of supplier activity.
@@ -47234,7 +48167,7 @@ paths:
           required: false
           schema:
             type: string
-        - *a8
+        - *a9
       responses:
         "200":
           description: A page of suppliers.
@@ -47272,7 +48205,7 @@ paths:
       summary: Register a supplier
       description: "Gated by `procurement.suppliers.create`. `profileId` optionally references the canonical `profile_identity` party (identity is owned there, not copied). No Idempotency-Key: the case-insensitive (tenant, vendor code) unique key turns a retried create into `409 VENDOR_CODE_CONFLICT`. Audited."
       parameters:
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -47329,7 +48262,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: The supplier.
@@ -47352,7 +48285,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
     patch:
       operationId: procurementSupplierUpdate
       tags:
@@ -47366,7 +48299,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -47395,7 +48328,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: SUPPLIER_DELETED.
           content:
@@ -47423,7 +48356,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       requestBody:
         required: false
         content:
@@ -47452,7 +48385,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: SUPPLIER_DELETED or SUPPLIER_HAS_OPEN_DOCUMENTS.
           content:
@@ -47475,7 +48408,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: The identifiers, masked.
@@ -47500,7 +48433,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
     post:
       operationId: procurementSupplierIdentifierAdd
       tags:
@@ -47514,7 +48447,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       requestBody:
         required: true
         content:
@@ -47543,7 +48476,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: SUPPLIER_DELETED.
           content:
@@ -47578,7 +48511,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: Removed.
@@ -47604,7 +48537,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/procurement/suppliers/{id}/identifiers/{identifierId}/reveal:
@@ -47627,7 +48560,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: The identifier including its value.
@@ -47650,7 +48583,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -47673,7 +48606,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - *a8
+        - *a9
       responses:
         "200":
           description: The restored supplier.
@@ -47696,7 +48629,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404": *a9
+        "404": *a10
         "409":
           description: NOT_DELETED.
           content:
@@ -63867,6 +64800,7 @@ components:
     CommerceAttributeConstraints:
       type: object
       description: "Closed per-type schema — any other key is a 400. text: minLength, maxLength (<= 2000). integer/decimal: min, max (canonical decimal strings; integer up to 12 digits, decimal up to 12 integer + 6 fractional digits), decimal also scale (1..6). date: min, max (ISO dates). enum: options[] (value, label), case-insensitively unique. boolean: none."
+      required: []
       properties:
         minLength:
           type: integer
@@ -63895,6 +64829,19 @@ components:
     CommerceAttributeDefinition:
       type: object
       description: "Issue #291. A tenant-authored attribute schema. `key` and `valueType` are fixed at creation."
+      required:
+        - id
+        - key
+        - label
+        - labels
+        - valueType
+        - constraints
+        - appliesTo
+        - isSearchable
+        - isFilterable
+        - visibleAdmin
+        - visiblePublic
+        - sortOrder
       properties:
         id:
           type: string
@@ -63984,6 +64931,8 @@ components:
         - label
         - valueType
         - value
+        - labels
+        - valueLabel
       properties:
         key:
           type: string
@@ -64003,8 +64952,9 @@ components:
             - type: number
             - type: boolean
         valueLabel:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: An enum value's display label; null for every other type.
     CommerceAttributeValueType:
       type: string
@@ -64019,6 +64969,9 @@ components:
       allOf:
         - $ref: "#/components/schemas/CommerceBarcodeRow"
         - type: object
+          required:
+            - requiresVariant
+            - sellable
           properties:
             requiresVariant:
               type: boolean
@@ -64029,35 +64982,52 @@ components:
     CommerceBarcodeRow:
       type: object
       description: "Issue #292 (ADR-0032). A sellable catalogue row - a product without variants, or a variant - with its barcode. `symbology` is DERIVED from the code, never stored."
+      required:
+        - productId
+        - variantId
+        - name
+        - variantLabel
+        - sku
+        - barcode
+        - symbology
+        - price
+        - stock
+        - status
       properties:
         productId:
           type: string
           format: uuid
         variantId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         name:
           type: string
         variantLabel:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: "`<variant name>: <variant value>` for a variant row."
         sku:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         barcode:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         symbology:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           enum:
             - ean13
             - ean8
             - upca
             - gtin14
             - code128
+            - null
         price:
           type: string
           description: Effective selling price, a `numeric(14,2)` string (a variant's own price, else the product's discounted price).
@@ -65285,8 +66255,9 @@ components:
             - fixed
             - derived
         discountPercent:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         components:
           type: array
           items:
@@ -65310,17 +66281,20 @@ components:
           type: string
           format: uuid
         variantId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         sku:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         name:
           type: string
         variantName:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         quantity:
           type: integer
     CommerceBundleComponentInput:
@@ -65337,9 +66311,10 @@ components:
           type: string
           format: uuid
         variantId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         quantity:
           type: integer
           minimum: 1
@@ -65638,6 +66613,15 @@ components:
     CommerceCatalogImportReport:
       type: object
       description: "Issue #291. The per-row report of a catalog CSV import. A dry-run and the apply of the same file produce the same `summary` and per-row `action`s."
+      required:
+        - mode
+        - valid
+        - fileSha256
+        - rowCount
+        - summary
+        - fatalErrors
+        - rows
+        - rowsTruncated
       properties:
         mode:
           type: string
@@ -65654,6 +66638,11 @@ components:
           type: integer
         summary:
           type: object
+          required:
+            - create
+            - update
+            - unchanged
+            - error
           properties:
             create:
               type: integer
@@ -65681,6 +66670,12 @@ components:
           type: array
           items:
             type: object
+            required:
+              - row
+              - line
+              - sku
+              - action
+              - errors
             properties:
               row:
                 type: integer
@@ -65689,8 +66684,9 @@ components:
                 type: integer
                 description: 1-based physical line in the file.
               sku:
-                type: string
-                nullable: true
+                type:
+                  - string
+                  - "null"
               action:
                 type: string
                 enum:
@@ -65702,6 +66698,9 @@ components:
                 type: array
                 items:
                   type: object
+                  required:
+                    - column
+                    - message
                   properties:
                     column:
                       type: string
@@ -65716,21 +66715,30 @@ components:
           description: Set only on a successful apply.
     CommerceCategory:
       type: object
+      required:
+        - id
+        - parentId
+        - name
+        - slug
+        - icon
+        - productCount
       properties:
         id:
           type: string
           format: uuid
         parentId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         name:
           type: string
         slug:
           type: string
         icon:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         productCount:
           type: integer
           description: Computed — the tenant's LIVE products currently in this category (Issue 23).
@@ -65875,14 +66883,14 @@ components:
         order:
           type: object
           properties:
-            id: &a14
+            id: &a15
               type: string
               format: uuid
-            orderCode: &a13
+            orderCode: &a14
               type: string
-            status: *a13
-            paymentStatus: *a13
-            total: &a15
+            status: *a14
+            paymentStatus: *a14
+            total: &a16
               type: string
               description: "`numeric(14,2)` decimal string (ADR-0003)."
         alreadyConverted:
@@ -66524,35 +67532,35 @@ components:
       type: object
       description: "Issue #286 (ADR-0029). The header of an immutable numbered receipt/invoice document. The money is a frozen copy of the source order's, verified equal at insert; the order stays the monetary authority."
       properties:
-        id: *a14
+        id: *a15
         docType:
           type: string
           enum:
             - receipt
             - invoice
-        number: *a13
+        number: *a14
         sourceType:
           type: string
           enum:
             - order
-        sourceId: *a14
+        sourceId: *a15
         sourceVersion:
           type: integer
         currency:
           type: string
           enum:
             - IDR
-        subtotal: *a15
-        discount: *a15
-        shippingCost: *a15
-        insuranceFee: *a15
-        tax: *a15
-        total: *a15
+        subtotal: *a16
+        discount: *a16
+        shippingCost: *a16
+        insuranceFee: *a16
+        tax: *a16
+        total: *a16
         contentHash:
           type: string
           description: SHA-256 hex of the canonical snapshot.
-        issuedByTenantUserId: *a14
-        issuedAt: &a16
+        issuedByTenantUserId: *a15
+        issuedAt: &a17
           type: string
           format: date-time
     CommerceDocumentDelivery:
@@ -67128,8 +68136,8 @@ components:
       type: object
       description: "Issue #286 (ADR-0029). A parked POS cart. `status` is the EFFECTIVE status: a still-held cart past its expiry reads `expired`. Carries no cart content (that is returned once, by resume)."
       properties:
-        id: *a14
-        ownerTenantUserId: *a14
+        id: *a15
+        ownerTenantUserId: *a15
         registerId:
           type: string
           format: uuid
@@ -67146,8 +68154,8 @@ components:
             - resumed
             - discarded
             - expired
-        heldAt: *a16
-        expiresAt: *a16
+        heldAt: *a17
+        expiresAt: *a17
         closedAt:
           type: string
           format: date-time
@@ -68422,14 +69430,62 @@ components:
           nullable: true
     CommerceProduct:
       type: object
+      required:
+        - id
+        - categoryId
+        - type
+        - sku
+        - name
+        - slug
+        - description
+        - digitalNote
+        - price
+        - discountPercent
+        - stock
+        - status
+        - label
+        - labelColor
+        - priceLevel2
+        - priceLevel3
+        - priceLevel4
+        - minPurchase
+        - weightGrams
+        - manualRating
+        - manualSoldCount
+        - withInsurance
+        - insuranceRequired
+        - insuranceFee
+        - promoBannerShow
+        - promoBannerTitle
+        - promoBannerSubtitle
+        - promoBannerBadge
+        - promoBannerIcon
+        - promoBannerColor
+        - sizeChartType
+        - sizeChartMediaId
+        - sizeChartDetails
+        - serviceForm
+        - subscriptionPeriod
+        - allowDp
+        - allowFreeShipping
+        - variantAttributes
+        - isFeatured
+        - isRecommended
+        - finalPrice
+        - averageRating
+        - soldCount
+        - kind
+        - bundlePricing
+        - bundleDiscountPercent
       properties:
         id:
           type: string
           format: uuid
         categoryId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         type:
           type: string
           enum:
@@ -68449,11 +69505,13 @@ components:
         slug:
           type: string
         description:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         digitalNote:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         price:
           type: string
           description: numeric(14,2) as a decimal string — never a JSON number (money is never a float; see sql/901's header).
@@ -68469,27 +69527,33 @@ components:
             - inactive
             - archived
         label:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         labelColor:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel2:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel3:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel4:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         minPurchase:
           type: integer
         weightGrams:
           type: integer
         manualRating:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         manualSoldCount:
           type: integer
         withInsurance:
@@ -68497,25 +69561,31 @@ components:
         insuranceRequired:
           type: boolean
         insuranceFee:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerShow:
           type: boolean
         promoBannerTitle:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerSubtitle:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerBadge:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerIcon:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerColor:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         sizeChartType:
           type: string
           enum:
@@ -68523,36 +69593,47 @@ components:
             - image
             - table
         sizeChartMediaId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         sizeChartImageUrl:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: sizeChartMediaId resolved to a public URL through the media port (Issue 26). null unless sizeChartType is image and the object is publicly resolvable.
         sizeChartDetails:
-          type: object
-          nullable: true
+          description: The size table as stored, an object or an array of rows; null unless sizeChartType is table.
+          anyOf:
+            - type: object
+              additionalProperties: true
+            - type: array
+              items: {}
+            - type: "null"
         serviceForm:
-          type: array
-          nullable: true
+          type:
+            - array
+            - "null"
           items:
             $ref: "#/components/schemas/CommerceServiceFormField"
         subscriptionPeriod:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           enum:
             - day
             - week
             - month
             - year
+            - null
         allowDp:
           type: boolean
         allowFreeShipping:
           type: boolean
         variantAttributes:
-          type: array
-          nullable: true
+          type:
+            - array
+            - "null"
           items:
             $ref: "#/components/schemas/CommerceVariantAttributeGroup"
         isFeatured:
@@ -68563,8 +69644,9 @@ components:
           type: string
           description: "price after discountPercent off, computed server-side in integer cents (domain/price-calculation.ts) — never a float. For a `derived`-priced bundle (Issue #290) it is the derived price (components' list prices x quantity, less `bundleDiscountPercent`)."
         averageRating:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: "= manualRating (until #29 lands reviews)."
         soldCount:
           type: integer
@@ -68581,8 +69663,9 @@ components:
             - fixed
             - derived
         bundleDiscountPercent:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         bundle:
           oneOf:
             - $ref: "#/components/schemas/CommerceBundle"
@@ -68598,7 +69681,7 @@ components:
             $ref: "#/components/schemas/CommerceProductVariant"
         attributes:
           type: array
-          description: "Issue #291 — additive. Typed custom attribute values set on this product that the tenant flagged `visible_public`, in the definitions' sort order. A consumer that predates attributes ignores the field; back-office-only attributes never appear here (read them through GET /products/{id}/attributes)."
+          description: "Issue #291 — additive. Typed custom attribute values set on this product that the tenant flagged `visible_public`, in the definitions' sort order. A consumer that predates attributes ignores the field; back-office-only attributes never appear here (read them through GET /products/{id}/attributes). Sent on the product GET answers only: the create, update and restore answers leave it out."
           items:
             $ref: "#/components/schemas/CommerceAttributeValue"
     CommerceProductCreateInput:
@@ -68612,9 +69695,10 @@ components:
             - price
           properties:
             categoryId:
-              type: string
+              type:
+                - string
+                - "null"
               format: uuid
-              nullable: true
               description: Must reference a live category in the SAME tenant. An id that is unknown, soft-deleted, or belongs to another tenant is rejected identically with 400 (same GHSA-r7cx-c4jh-cvvw-shaped reasoning as categories.parentId).
             type:
               type: string
@@ -68637,11 +69721,13 @@ components:
               type: string
               description: Lowercase alphanumeric segments separated by single hyphens.
             description:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             digitalNote:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             price:
               type: string
               description: numeric(14,2) as a decimal string, e.g. "19999.00" — never a JSON number. Non-negative, at most 2 fractional digits.
@@ -68655,11 +69741,13 @@ components:
               minimum: 0
               default: 0
             label:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             labelColor:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
     CommerceProductDepositPolicy:
       type: object
       required:
@@ -68671,8 +69759,9 @@ components:
           type: string
           format: uuid
         policy:
-          type: object
-          nullable: true
+          type:
+            - object
+            - "null"
           description: The active policy; null means the product is paid in full.
           required:
             - kind
@@ -68687,11 +69776,13 @@ components:
                 - percent
                 - fixed
             percent:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             fixedAmount:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             createdAt:
               type: string
               format: date-time
@@ -68721,6 +69812,12 @@ components:
           description: "Required when kind is `fixed`: a numeric(14,2) string greater than zero, PER UNIT of quantity (never a JSON number)."
     CommerceProductImage:
       type: object
+      required:
+        - id
+        - productId
+        - mediaObjectId
+        - altText
+        - sortOrder
       properties:
         id:
           type: string
@@ -68732,12 +69829,14 @@ components:
           type: string
           format: uuid
         publicUrl:
-          type: string
-          nullable: true
-          description: Resolved through media_library's MediaLibraryPort; null if the media object is no longer safe to reference.
+          type:
+            - string
+            - "null"
+          description: Resolved through media_library's MediaLibraryPort; null if the media object is no longer safe to reference. Sent wherever a product carries its images; the image create and update answers leave it out.
         altText:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         sortOrder:
           type: integer
     CommerceProductParityFields:
@@ -68745,18 +69844,22 @@ components:
       description: Fields Issue 23 adds on top of Issue 4's catalog core — shared by the create and update request bodies below.
       properties:
         priceLevel2:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: numeric(14,2) as a decimal string.
         priceLevel3:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel4:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         costPrice:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: Admin-only — never present on a GET response's CommerceProduct.
         minPurchase:
           type: integer
@@ -68767,8 +69870,9 @@ components:
           minimum: 0
           default: 0
         manualRating:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: numeric(2,1) as a decimal string, "0.0"-"5.0".
         manualSoldCount:
           type: integer
@@ -68781,26 +69885,32 @@ components:
           type: boolean
           default: false
         insuranceFee:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerShow:
           type: boolean
           default: false
         promoBannerTitle:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerSubtitle:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerBadge:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerIcon:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         promoBannerColor:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         sizeChartType:
           type: string
           enum:
@@ -68809,33 +69919,40 @@ components:
             - table
           default: none
         sizeChartMediaId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: Required when sizeChartType is "image"; must be null otherwise. A new value must reference a live, verified, public media object of this tenant.
         sizeChartDetails:
-          type: object
-          nullable: true
+          type:
+            - object
+            - "null"
           description: Required when sizeChartType is "table"; must be null otherwise. Arbitrary JSON (object/array), capped at 20000 serialized characters.
         serviceForm:
-          type: array
-          nullable: true
+          type:
+            - array
+            - "null"
           items:
             $ref: "#/components/schemas/CommerceServiceFormField"
         subscriptionPeriod:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           enum:
             - day
             - week
             - month
             - year
+            - null
         downloadLink:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         taxCategoryCode:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           maxLength: 63
           pattern: ^[a-z0-9][a-z0-9_.-]{0,62}$
           description: "Issue #293 (ADR-0039) — the product's tax class: a tax rule category code (`tax` module, ADR-0127). null/blank = standard (the rule version's fallback rule). Product level only — a variant never differs in tax class. Used only in `engine` tax mode; admin-only (never on the public `CommerceProduct`)."
@@ -68846,8 +69963,9 @@ components:
           type: boolean
           default: true
         variantAttributes:
-          type: array
-          nullable: true
+          type:
+            - array
+            - "null"
           items:
             $ref: "#/components/schemas/CommerceVariantAttributeGroup"
         isFeatured:
@@ -68871,8 +69989,9 @@ components:
           default: fixed
           description: "`fixed` = the bundle product's own price; `derived` = sum of the components' list prices x quantity, less `bundleDiscountPercent`, rounded half-up to the cent. Bundles only."
         bundleDiscountPercent:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: A percentage from 0 to 100 with at most two decimals (a number or a decimal string is accepted; returned as a `numeric(5,2)` string). `derived` pricing only.
         bundleComponents:
           type: array
@@ -68887,9 +70006,10 @@ components:
         - type: object
           properties:
             categoryId:
-              type: string
+              type:
+                - string
+                - "null"
               format: uuid
-              nullable: true
             type:
               type: string
               enum:
@@ -68909,11 +70029,13 @@ components:
             slug:
               type: string
             description:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             digitalNote:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             price:
               type: string
             discountPercent:
@@ -68931,13 +70053,30 @@ components:
                 - inactive
                 - archived
             label:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
             labelColor:
-              type: string
-              nullable: true
+              type:
+                - string
+                - "null"
     CommerceProductVariant:
       type: object
+      required:
+        - id
+        - productId
+        - name
+        - value
+        - colorHex
+        - imageMediaObjectId
+        - sku
+        - price
+        - priceLevel2
+        - priceLevel3
+        - priceLevel4
+        - stock
+        - weightGrams
+        - sortOrder
       properties:
         id:
           type: string
@@ -68950,31 +70089,39 @@ components:
         value:
           type: string
         colorHex:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         imageMediaObjectId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
         imageUrl:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         sku:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         price:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: numeric(14,2) as a decimal string, or null to inherit the product's own price.
         priceLevel2:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel3:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel4:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         stock:
           type: integer
         weightGrams:
@@ -68983,7 +70130,7 @@ components:
           type: integer
         attributes:
           type: array
-          description: "Issue #291 — additive. Only `visible_public` attribute values set on this variant."
+          description: "Issue #291 — additive. Only `visible_public` attribute values set on this variant. Sent on the product GET answers only."
           items:
             $ref: "#/components/schemas/CommerceAttributeValue"
     CommerceProductVariantInput:
@@ -68994,30 +70141,37 @@ components:
         value:
           type: string
         colorHex:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: "#RRGGBB."
         imageMediaObjectId:
-          type: string
+          type:
+            - string
+            - "null"
           format: uuid
-          nullable: true
           description: A new value must reference a live, verified, public media object of this tenant.
         sku:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
           description: Checked for uniqueness against BOTH this tenant's live products and live variants.
         price:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel2:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel3:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         priceLevel4:
-          type: string
-          nullable: true
+          type:
+            - string
+            - "null"
         stock:
           type: integer
           minimum: 0
@@ -69030,8 +70184,8 @@ components:
       type: object
       description: "Issue #286 (ADR-0029). A quotation header with its CURRENT version's validity and total. `status` is effective: a `sent` quotation whose current version's validity has passed reads `expired`."
       properties:
-        id: *a14
-        number: *a13
+        id: *a15
+        number: *a14
         status:
           type: string
           enum:
@@ -69062,10 +70216,10 @@ components:
           type: string
           format: uuid
           nullable: true
-        validUntil: *a16
-        total: *a15
-        createdAt: *a16
-        updatedAt: *a16
+        validUntil: *a17
+        total: *a16
+        createdAt: *a17
+        updatedAt: *a17
     CommerceQuotationDetail:
       allOf:
         - $ref: "#/components/schemas/CommerceQuotation"
@@ -69081,7 +70235,7 @@ components:
       properties:
         version:
           type: integer
-        validUntil: *a16
+        validUntil: *a17
         currency:
           type: string
           enum:
@@ -69091,7 +70245,7 @@ components:
           items:
             type: object
             properties:
-              productId: *a14
+              productId: *a15
               variantId:
                 type: string
                 format: uuid
@@ -69107,18 +70261,18 @@ components:
                 nullable: true
               quantity:
                 type: integer
-              unitPrice: *a15
-              lineTotal: *a15
-        subtotal: *a15
-        discount: *a15
-        tax: *a15
-        total: *a15
+              unitPrice: *a16
+              lineTotal: *a16
+        subtotal: *a16
+        discount: *a16
+        tax: *a16
+        total: *a16
         customer:
           type: object
           nullable: true
           properties:
-            name: *a13
-            phone: *a13
+            name: *a14
+            phone: *a14
         pricingContext:
           type: object
           additionalProperties: true
@@ -69128,8 +70282,8 @@ components:
         contentHash:
           type: string
           description: SHA-256 hex of the canonical version content.
-        createdByTenantUserId: *a14
-        createdAt: *a16
+        createdByTenantUserId: *a15
+        createdAt: *a17
     CommerceRefund:
       type: object
       description: "Issue #287 (ADR-0033) - one refund leg along one original payment. Identity and amount are frozen; only the settlement state moves."
@@ -69543,7 +70697,7 @@ components:
                   items:
                     type: object
                     properties:
-                      productId: *a14
+                      productId: *a15
                       variantId:
                         type: string
                         format: uuid
@@ -70109,10 +71263,11 @@ components:
         required:
           type: boolean
         options:
-          type: array
+          type:
+            - array
+            - "null"
           items:
             type: string
-          nullable: true
           description: Required (non-empty) when type is "select"; rejected for every other type.
     CommerceSettlement:
       type: object
@@ -71273,8 +72428,9 @@ components:
               name:
                 type: string
               description:
-                type: string
-                nullable: true
+                type:
+                  - string
+                  - "null"
     CommerceVoucher:
       type: object
       properties:
@@ -71815,9 +72971,9 @@ components:
       type: object
       description: "Issue #286 (ADR-0029 D6). An operational work/service order. Holds no money."
       properties:
-        id: *a14
-        number: *a13
-        title: *a13
+        id: *a15
+        number: *a14
+        title: *a14
         description:
           type: string
           nullable: true
@@ -71869,9 +73025,9 @@ components:
           type: string
           format: date-time
           nullable: true
-        createdByTenantUserId: *a14
-        createdAt: *a16
-        updatedAt: *a16
+        createdByTenantUserId: *a15
+        createdAt: *a17
+        updatedAt: *a17
     CommerceWorkOrderDetail:
       allOf:
         - $ref: "#/components/schemas/CommerceWorkOrder"
@@ -71885,16 +73041,16 @@ components:
       type: object
       description: "Issue #286 (ADR-0029). One append-only status-history row."
       properties:
-        id: *a14
+        id: *a15
         fromStatus:
           type: string
           nullable: true
-        toStatus: *a13
+        toStatus: *a14
         note:
           type: string
           nullable: true
-        actorTenantUserId: *a14
-        createdAt: *a16
+        actorTenantUserId: *a15
+        createdAt: *a17
     ComposedHomepageGroup:
       type: object
       properties:
@@ -80427,19 +81583,19 @@ components:
     ProcurementDocument:
       type: object
       properties:
-        id: &a17
+        id: &a18
           type: string
           format: uuid
         documentNo:
           type: string
-        mode: &a20
+        mode: &a21
           type: string
           enum:
             - receive
             - supplier_return
             - requisition
             - transfer
-        status: &a21
+        status: &a22
           type: string
           enum:
             - draft
@@ -80452,12 +81608,12 @@ components:
           type: object
           description: Snapshot taken when the document was written; never rewritten.
           properties:
-            id: *a17
+            id: *a18
             code:
               type: string
             name:
               type: string
-        locationId: *a17
+        locationId: *a18
         sourceLocationId:
           type: string
           format: uuid
@@ -80490,20 +81646,20 @@ components:
           type: string
           format: uuid
           nullable: true
-        createdAt: &a18
+        createdAt: &a19
           type: string
           format: date-time
-        updatedAt: *a18
-        submittedAt: &a19
+        updatedAt: *a19
+        submittedAt: &a20
           type: string
           format: date-time
           nullable: true
-        finalisedAt: *a19
-        cancelledAt: *a19
+        finalisedAt: *a20
+        cancelledAt: *a20
         cancelReason:
           type: string
           nullable: true
-        reversedAt: *a19
+        reversedAt: *a20
         reverseReason:
           type: string
           nullable: true
@@ -80528,7 +81684,7 @@ components:
         - lines
       additionalProperties: false
       properties:
-        mode: *a20
+        mode: *a21
         supplierId:
           type: string
           format: uuid
@@ -80678,7 +81834,7 @@ components:
           enum:
             - post
             - reversal
-        movementId: *a17
+        movementId: *a18
     ProcurementPolicy:
       type: object
       properties:
@@ -80715,8 +81871,8 @@ components:
     ProcurementReceivingSummaryRow:
       type: object
       properties:
-        mode: *a20
-        status: *a21
+        mode: *a21
+        status: *a22
         documents:
           type: integer
         totalCost:
@@ -80735,7 +81891,7 @@ components:
           items:
             type: object
             properties:
-              documentId: *a17
+              documentId: *a18
               lineNo:
                 type: integer
               operation:
@@ -80768,8 +81924,8 @@ components:
       description: The one shape that carries an identifier value — returned only by the audited reveal operation.
       type: object
       properties:
-        id: *a17
-        supplierId: *a17
+        id: *a18
+        supplierId: *a18
         type:
           $ref: "#/components/schemas/ProcurementIdentifierType"
         label:
@@ -80785,7 +81941,7 @@ components:
     ProcurementSupplier:
       type: object
       properties:
-        id: *a17
+        id: *a18
         vendorCode:
           type: string
         name:
@@ -80800,21 +81956,21 @@ components:
           type: string
           format: uuid
           nullable: true
-        categories: &a22
+        categories: &a23
           type: array
           maxItems: 20
           items:
             type: string
             pattern: ^[a-z0-9][a-z0-9_.-]{0,63}$
-        tags: *a22
-        createdAt: *a18
-        updatedAt: *a18
-        deletedAt: *a19
-        restoredAt: *a19
+        tags: *a23
+        createdAt: *a19
+        updatedAt: *a19
+        deletedAt: *a20
+        restoredAt: *a20
     ProcurementSupplierActivity:
       type: object
       properties:
-        supplierId: *a17
+        supplierId: *a18
         vendorCode:
           type: string
         status:
@@ -80858,14 +82014,14 @@ components:
           type: string
           format: uuid
           nullable: true
-        categories: *a22
-        tags: *a22
+        categories: *a23
+        tags: *a23
     ProcurementSupplierIdentifier:
       description: "A supplier identifier or reference as every surface shows it: MASKED. There is deliberately no value field."
       type: object
       properties:
-        id: *a17
-        supplierId: *a17
+        id: *a18
+        supplierId: *a18
         type:
           $ref: "#/components/schemas/ProcurementIdentifierType"
         label:
@@ -80878,7 +82034,7 @@ components:
           enum:
             - sensitive
             - confidential
-        createdAt: *a18
+        createdAt: *a19
     ProcurementSupplierUpdate:
       type: object
       additionalProperties: false
@@ -80898,8 +82054,8 @@ components:
           type: string
           format: uuid
           nullable: true
-        categories: *a22
-        tags: *a22
+        categories: *a23
+        tags: *a23
     ProfileEntityLink:
       type: object
       properties:
