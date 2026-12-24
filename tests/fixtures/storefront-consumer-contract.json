@@ -9720,6 +9720,11 @@
       },
       "CommerceCustomerErasureSummary": {
         "type": "object",
+        "required": [
+          "deleted",
+          "anonymised",
+          "retained"
+        ],
         "properties": {
           "deleted": {
             "type": "object",
@@ -9731,6 +9736,11 @@
           },
           "retained": {
             "type": "object",
+            "required": [
+              "sections",
+              "orders",
+              "notice"
+            ],
             "properties": {
               "sections": {
                 "type": "array",
@@ -10067,7 +10077,8 @@
           "sections",
           "truncated",
           "unanswered",
-          "retention"
+          "retention",
+          "push"
         ],
         "properties": {
           "version": {
@@ -10092,8 +10103,10 @@
             }
           },
           "push": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": true
           },
           "truncated": {
