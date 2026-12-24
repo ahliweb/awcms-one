@@ -76,6 +76,10 @@ const showActions = canUpdate || canDelete;
       "Could not create the voucher. Check the code is unique and the window is valid."
     )}
     data-msg-save-failed={t("Could not save the voucher. Please try again.")}
+    data-msg-save-refused={t(
+      "Could not save the voucher. Check the value: a percentage goes up to 100."
+    )}
+    data-msg-nothing-changed={t("Nothing to change.")}
     data-msg-saving={t("Saving…")}
     data-msg-delete-failed={t(
       "Could not delete the voucher. Please try again."
@@ -358,6 +362,11 @@ const showActions = canUpdate || canDelete;
     sendJson
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import {
+    changedChoice,
+    changedFields,
+    changedText
+  } from "../../lib/ui/commerce-row-edit";
 
   const createError = messageBox("voucher-create-error");
 
@@ -388,20 +397,29 @@ const showActions = canUpdate || canDelete;
     const id = button.dataset.voucherId;
     if (!id) return;
 
-    const value =
-      document
-        .querySelector<HTMLInputElement>(`[data-voucher-value="${id}"]`)
-        ?.value.trim() ?? "";
-    const status =
-      document.querySelector<HTMLSelectElement>(`[data-voucher-status="${id}"]`)
-        ?.value ?? "active";
+    const change = changedFields({
+      value: changedText(
+        document.querySelector<HTMLInputElement>(`[data-voucher-value="${id}"]`)
+      ),
+      status: changedChoice(
+        document.querySelector<HTMLSelectElement>(
+          `[data-voucher-status="${id}"]`
+        )
+      )
+    });
+    if (!change) {
+      actionError.show(screenText("msgNothingChanged"));
+      return;
+    }
 
     await mutateAndReload(
       button,
       actionError,
-      () =>
-        sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, { value, status }),
-      screenText("msgSaveFailed"),
+      () => sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, change),
+      (errorCode) =>
+        errorCode === "VALIDATION_ERROR"
+          ? screenText("msgSaveRefused")
+          : screenText("msgSaveFailed"),
       screenText("msgSaving")
     );
   });

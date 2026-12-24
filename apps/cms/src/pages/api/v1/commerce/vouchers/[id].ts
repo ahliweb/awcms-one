@@ -10,6 +10,7 @@ import {
   fetchVoucherById,
   updateVoucher
 } from "../../../../../modules/commerce/application/voucher-directory";
+import { ChangeRefusedError } from "../../../../../modules/commerce/domain/record-change";
 import {
   validateUpdateVoucherInput,
   type UpdateVoucherInput
@@ -86,9 +87,18 @@ export const PATCH = defineTenantRoute({
         return fail(404, "RESOURCE_NOT_FOUND", "Voucher not found.");
       return ok(voucher);
     } catch (error) {
-      // tx-swallow-ok: DuplicateVoucherCodeError is raised by application
-      // code before a write, or after the directory rolled its failed
-      // statement back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: ChangeRefusedError and DuplicateVoucherCodeError are
+      // raised by application code before a write, or after the directory rolled
+      // its failed statement back to a savepoint, so the transaction is healthy.
+      if (error instanceof ChangeRefusedError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Voucher update input is invalid.",
+          {},
+          error.problems
+        );
+      }
       if (error instanceof DuplicateVoucherCodeError) {
         return fail(409, "VOUCHER_CODE_ALREADY_EXISTS", error.message);
       }

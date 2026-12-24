@@ -21,6 +21,7 @@ import {
   deriveFlashSaleStatus,
   type FlashSaleStatus
 } from "../domain/flash-sale-status";
+import { assertWindowOrder } from "../domain/record-change";
 import type {
   CreateFlashSaleInput,
   CreateFlashSaleProductInput,
@@ -209,6 +210,16 @@ export async function updateFlashSale(
   const existing = await fetchFlashSaleById(tx, tenantId, flashSaleId);
   if (!existing) return null;
 
+  const startsAt = input.startsAt ?? new Date(existing.startsAt);
+  const endsAt = input.endsAt ?? new Date(existing.endsAt);
+  assertWindowOrder(startsAt, endsAt);
+  // The scheduled job looks at no `ended` sale: one that is open again, or
+  // still to come, goes back to the state from which that job starts it.
+  const reopened =
+    existing.status === "ended" &&
+    deriveFlashSaleStatus("scheduled", startsAt, endsAt, new Date()) !==
+      "ended";
+
   let rows: FlashSaleRow[];
 
   try {
@@ -219,9 +230,9 @@ export async function updateFlashSale(
       SET
         name = ${input.name ?? existing.name},
         slug = ${input.slug ?? existing.slug},
-        starts_at = ${input.startsAt ?? new Date(existing.startsAt)},
-        ends_at = ${input.endsAt ?? new Date(existing.endsAt)},
-        status = ${input.status ?? existing.status},
+        starts_at = ${startsAt},
+        ends_at = ${endsAt},
+        status = ${input.status ?? (reopened ? "scheduled" : existing.status)},
         updated_at = now()
       WHERE tenant_id = ${tenantId} AND id = ${flashSaleId} AND deleted_at IS NULL
       RETURNING id, name, slug, starts_at, ends_at, status

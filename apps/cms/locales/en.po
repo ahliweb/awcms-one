@@ -19983,6 +19983,9 @@ msgstr ""
 msgid "Could not save the campaign. Please try again."
 msgstr ""
 
+msgid "Could not save the flash sale. Check the slug is unique and the window is valid."
+msgstr ""
+
 msgid "Could not save the flash sale. Please try again."
 msgstr ""
 
@@ -19999,6 +20002,9 @@ msgid "Could not save the slider. Please try again."
 msgstr ""
 
 msgid "Could not save the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not save the voucher. Check the value: a percentage goes up to 100."
 msgstr ""
 
 msgid "Could not save the voucher. Please try again."

@@ -27,6 +27,7 @@ import {
 import {
   deriveFlashSaleStatus,
   FLASH_SALE_STATUSES,
+  flashSaleStatusChoices,
   isFlashSaleEditableStatus,
   isFlashSaleStatus
 } from "../src/modules/commerce/domain/flash-sale-status";
@@ -421,6 +422,24 @@ describe("deriveFlashSaleStatus", () => {
     expect(isFlashSaleEditableStatus("draft")).toBe(true);
     expect(isFlashSaleEditableStatus("scheduled")).toBe(true);
     expect(isFlashSaleEditableStatus("active")).toBe(false);
+  });
+});
+
+describe("flashSaleStatusChoices - what the status field of a sale offers", () => {
+  test("a sale that a person controls offers the two states a person sets", () => {
+    expect([...flashSaleStatusChoices("draft")]).toEqual([
+      "draft",
+      "scheduled"
+    ]);
+    expect([...flashSaleStatusChoices("scheduled")]).toEqual([
+      "draft",
+      "scheduled"
+    ]);
+  });
+
+  test("a running or ended sale offers its own state, and the way back to draft", () => {
+    expect([...flashSaleStatusChoices("active")]).toEqual(["active", "draft"]);
+    expect([...flashSaleStatusChoices("ended")]).toEqual(["ended", "draft"]);
   });
 });
 

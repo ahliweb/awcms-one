@@ -265,6 +265,22 @@ never trusted from the column: the editor sets `draft`/`scheduled` and
 `commerce:flash-sales:tick` persists what `now()` implies, firing
 `commerce.flash_sale.{started,ended}` on the transition and never twice.
 
+**A change is checked together with the stored fields** (Issue #750,
+`domain/record-change.ts`). A `PATCH` may send one end of a window alone, or
+one of a voucher's type, value and cap; the result has to keep the rules of
+creation, otherwise the answer is `400 VALIDATION_ERROR` and nothing is
+stored. A voucher that already breaks them can still be switched off, because
+a change that touches none of the three leaves them as they are. An ended
+flash sale whose window is open again, or still to come, goes back to
+`scheduled`, the state from which the tick job starts it.
+
+**An edit row sends only what the person changed** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`), because a field cannot always hold the
+whole stored value: a date-and-time field has no seconds, and a list of
+choices may end before the stored one. The stored times of a flash sale are
+shown on the clock of the browser, which is also how the browser reads the
+field back.
+
 **Store settings are one versioned `jsonb` document per tenant**
 (`domain/store-settings-validation.ts`, unknown keys rejected, `PUT` is a
 full replace). `DELETE` is "reset to defaults": it stamps `deleted_at` rather
@@ -326,7 +342,7 @@ amendment for #695). After the lookup only `corsHeaders` are right.
   `freeShipping` flag or by the store's free-shipping threshold, only when
   every line allows free shipping) → insurance (`max(minFee, subtotal ×
 ratePercent)`, forced on when any line requires it) → tax (a percentage of
-  `subtotal − discount` in `flat` mode; the `tax` module's figure in `engine` mode, ADR-0039) → total. `previousUnitPrice` is always `null` and a
+  `subtotal − discount`, never less than zero, in `flat` mode; the `tax` module's figure in `engine` mode, ADR-0039) → total. `previousUnitPrice` is always `null` and a
   `"price_changed"` line-diff is never emitted — there is no client-supplied
   expected price to diff against in this contract, a documented gap rather
   than an oversight (`domain/cart-quote.ts`'s header).

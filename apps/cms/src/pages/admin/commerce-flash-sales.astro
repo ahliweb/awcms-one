@@ -1,9 +1,10 @@
 ---
 /**
- * Commerce flash-sale CRUD screen (Issue #26). `status` here only ever
- * offers `draft`/`scheduled` — `active`/`ended` are computed by the
- * `commerce:flash-sales:tick` job, never a caller's choice (see
- * `domain/flash-sale-status.ts`'s header). The "Products in this sale"
+ * Commerce flash-sale CRUD screen (Issue #26). A new sale starts as `draft`
+ * or `scheduled`; `active`/`ended` are computed by the
+ * `commerce:flash-sales:tick` job, so a row shows them but nobody can choose
+ * them (see `domain/flash-sale-status.ts`). A row sends only what the person
+ * changed (`lib/ui/commerce-row-edit.ts`). The "Products in this sale"
  * panel is a second, simpler form scoped to one flash sale at a time,
  * picked from a dropdown — the same pattern `commerce.astro`'s own
  * images/variants editors use for a product's sub-resources.
@@ -14,6 +15,7 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
@@ -21,6 +23,8 @@ import {
 import MarketingTabs from "../../components/CommerceMarketingTabs.astro";
 import { listFlashSales } from "../../modules/commerce/application/flash-sale-directory";
 import { listProducts } from "../../modules/commerce/application/product-directory";
+import { flashSaleStatusChoices } from "../../modules/commerce/domain/flash-sale-status";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
 const { t, tn } = getTranslatorFor(Astro.locals.locale);
@@ -80,6 +84,8 @@ const canCreate = screen.state === "allowed" && screen.data.canCreate;
 const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 const canDelete = screen.state === "allowed" && screen.data.canDelete;
 const showActions = canUpdate || canDelete;
+const moment = (instant: string) =>
+  formatDateTime(Astro.locals.locale, instant, SALES_REPORT_TIME_ZONE);
 ---
 
 <AdminLayout
@@ -95,6 +101,10 @@ const showActions = canUpdate || canDelete;
       "Could not create the flash sale. Check the slug is unique and the window is valid."
     )}
     data-msg-save-failed={t("Could not save the flash sale. Please try again.")}
+    data-msg-save-refused={t(
+      "Could not save the flash sale. Check the slug is unique and the window is valid."
+    )}
+    data-msg-nothing-changed={t("Nothing to change.")}
     data-msg-saving={t("Saving…")}
     data-msg-delete-failed={t(
       "Could not delete the flash sale. Please try again."
@@ -267,12 +277,12 @@ const showActions = canUpdate || canDelete;
                     <input
                       class="flash-sale-starts-input"
                       type="datetime-local"
-                      value={sale.startsAt.slice(0, 16)}
+                      data-instant={sale.startsAt}
                       aria-label={`${t("Starts at")}: ${sale.name}`}
                       data-flash-sale-starts={sale.id}
                     />
                   ) : (
-                    sale.startsAt
+                    moment(sale.startsAt)
                   )}
                 </td>
                 <td
@@ -283,12 +293,12 @@ const showActions = canUpdate || canDelete;
                     <input
                       class="flash-sale-ends-input"
                       type="datetime-local"
-                      value={sale.endsAt.slice(0, 16)}
+                      data-instant={sale.endsAt}
                       aria-label={`${t("Ends at")}: ${sale.name}`}
                       data-flash-sale-ends={sale.id}
                     />
                   ) : (
-                    sale.endsAt
+                    moment(sale.endsAt)
                   )}
                 </td>
                 <td
@@ -301,15 +311,14 @@ const showActions = canUpdate || canDelete;
                       aria-label={`${t("Status")}: ${sale.name}`}
                       data-flash-sale-status={sale.id}
                     >
-                      <option value="draft" selected={sale.status === "draft"}>
-                        {labels.flashSaleStatus.draft}
-                      </option>
-                      <option
-                        value="scheduled"
-                        selected={sale.status === "scheduled"}
-                      >
-                        {labels.flashSaleStatus.scheduled}
-                      </option>
+                      {flashSaleStatusChoices(sale.status).map((status) => (
+                        <option
+                          value={status}
+                          selected={status === sale.status}
+                        >
+                          {labels.flashSaleStatus[status]}
+                        </option>
+                      ))}
                     </select>
                   ) : (
                     <span data-status={sale.status}>
@@ -442,6 +451,17 @@ const showActions = canUpdate || canDelete;
     sendJson
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import {
+    changedChoice,
+    changedFields,
+    changedInstant,
+    changedText,
+    showStoredInstants
+  } from "../../lib/ui/commerce-row-edit";
+
+  showStoredInstants(
+    document.querySelectorAll<HTMLInputElement>("input[data-instant]")
+  );
 
   const createError = messageBox("flash-sale-create-error");
 
@@ -467,41 +487,35 @@ const showActions = canUpdate || canDelete;
     const id = button.dataset.flashSaleId;
     if (!id) return;
 
-    const name =
-      document
-        .querySelector<HTMLInputElement>(`[data-flash-sale-name="${id}"]`)
-        ?.value.trim() ?? "";
-    const slug =
-      document
-        .querySelector<HTMLInputElement>(`[data-flash-sale-slug="${id}"]`)
-        ?.value.trim() ?? "";
-    const startsAtInput = document.querySelector<HTMLInputElement>(
-      `[data-flash-sale-starts="${id}"]`
-    );
-    const endsAtInput = document.querySelector<HTMLInputElement>(
-      `[data-flash-sale-ends="${id}"]`
-    );
-    const status =
-      document.querySelector<HTMLSelectElement>(
-        `[data-flash-sale-status="${id}"]`
-      )?.value ?? "draft";
+    const input = (name: string) =>
+      document.querySelector<HTMLInputElement>(
+        `[data-flash-sale-${name}="${id}"]`
+      );
+    const change = changedFields({
+      name: changedText(input("name")),
+      slug: changedText(input("slug")),
+      startsAt: changedInstant(input("starts")),
+      endsAt: changedInstant(input("ends")),
+      status: changedChoice(
+        document.querySelector<HTMLSelectElement>(
+          `[data-flash-sale-status="${id}"]`
+        )
+      )
+    });
+    if (!change) {
+      actionError.show(screenText("msgNothingChanged"));
+      return;
+    }
 
     await mutateAndReload(
       button,
       actionError,
-      () =>
-        sendJson("PATCH", `/api/v1/commerce/flash-sales/${id}`, {
-          name,
-          slug,
-          startsAt: startsAtInput
-            ? new Date(startsAtInput.value).toISOString()
-            : undefined,
-          endsAt: endsAtInput
-            ? new Date(endsAtInput.value).toISOString()
-            : undefined,
-          status
-        }),
-      screenText("msgSaveFailed"),
+      () => sendJson("PATCH", `/api/v1/commerce/flash-sales/${id}`, change),
+      (errorCode) =>
+        errorCode === "VALIDATION_ERROR" ||
+        errorCode === "FLASH_SALE_SLUG_ALREADY_EXISTS"
+          ? screenText("msgSaveRefused")
+          : screenText("msgSaveFailed"),
       screenText("msgSaving")
     );
   });

@@ -42,7 +42,10 @@ import {
   type ProductImageDTO,
   type ProductVariantDTO
 } from "../../modules/commerce/application/product-directory";
-import { listCategories } from "../../modules/commerce/application/category-directory";
+import {
+  fetchCategoryNames,
+  listCategories
+} from "../../modules/commerce/application/category-directory";
 import { PRODUCT_TYPES } from "../../modules/commerce/domain/product-type";
 import {
   isProductStatus,
@@ -240,6 +243,20 @@ const screen = await loadAdminScreen({
     });
 
     const categoryPage = await listCategories(tx, ssr.tenantId, null, {});
+    // The choices are the newest categories only. A product in an older one
+    // must still show it, otherwise its form would say that it has none.
+    const listedCategories = new Set(categoryPage.items.map(({ id }) => id));
+    const olderCategories = canUpdate
+      ? await fetchCategoryNames(tx, ssr.tenantId, [
+          ...new Set(
+            page.items.flatMap(({ categoryId }) =>
+              categoryId && !listedCategories.has(categoryId)
+                ? [categoryId]
+                : []
+            )
+          )
+        ])
+      : [];
     const deleted = canRestore
       ? await listDeletedProductsForAdmin(tx, ssr.tenantId)
       : [];
@@ -259,6 +276,7 @@ const screen = await loadAdminScreen({
       canExport,
       products: withRelations,
       categories: categoryPage.items,
+      olderCategories,
       deleted,
       mediaOptions,
       statusCounts,
@@ -279,6 +297,8 @@ const canRead = screen.state !== "denied";
 const loadError = screen.state === "error";
 const products = screen.state === "allowed" ? screen.data.products : [];
 const categories = screen.state === "allowed" ? screen.data.categories : [];
+const olderCategories =
+  screen.state === "allowed" ? screen.data.olderCategories : [];
 const deletedProducts = screen.state === "allowed" ? screen.data.deleted : [];
 const mediaOptions = screen.state === "allowed" ? screen.data.mediaOptions : [];
 const statusCounts =
@@ -971,7 +991,12 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             <option value="" selected={!product.categoryId}>
                               {t("None")}
                             </option>
-                            {categories.map((category) => (
+                            {[
+                              ...olderCategories.filter(
+                                ({ id }) => id === product.categoryId
+                              ),
+                              ...categories
+                            ].map((category) => (
                               <option
                                 value={category.id}
                                 selected={category.id === product.categoryId}
@@ -1521,6 +1546,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   import { initCommerceProductsBulk } from "../../lib/ui/commerce-products-bulk-client";
   import { collectAttributeValues } from "../../lib/ui/commerce-attributes-client";
   import { parseBundleLines } from "../../lib/ui/commerce-bundle-form";
+  import { changedChoice } from "../../lib/ui/commerce-row-edit";
 
   /**
    * Issue #290 - the bundle part of the create/edit body: only `kind` for a
@@ -1652,6 +1678,9 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       rowError.show(bundle);
       return;
     }
+    const categoryId = changedChoice(
+      form.querySelector<HTMLSelectElement>('select[name="categoryId"]')
+    );
 
     await mutateAndReload(
       submit,
@@ -1660,7 +1689,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
         sendJson("PATCH", `/api/v1/commerce/products/${id}`, {
           name: field(data, "name"),
           slug: field(data, "slug"),
-          categoryId: field(data, "categoryId") || null,
+          categoryId: categoryId === undefined ? undefined : categoryId || null,
           type: field(data, "type"),
           price: field(data, "price"),
           discountPercent: Number(field(data, "discountPercent") || "0"),

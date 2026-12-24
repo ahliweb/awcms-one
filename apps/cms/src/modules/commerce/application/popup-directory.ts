@@ -11,6 +11,7 @@ import type {
   PopupFrequency,
   UpdatePopupInput
 } from "../domain/popup-validation";
+import { assertWindowOrder, instantAfterChange } from "../domain/record-change";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "popup";
@@ -209,6 +210,10 @@ export async function updatePopup(
     existing.mediaObjectId
   );
 
+  const startsAt = instantAfterChange(input.startsAt, existing.startsAt);
+  const endsAt = instantAfterChange(input.endsAt, existing.endsAt);
+  assertWindowOrder(startsAt, endsAt);
+
   let rows: PopupRow[];
 
   try {
@@ -224,8 +229,8 @@ export async function updatePopup(
         button_text = ${input.buttonText === undefined ? existing.buttonText : input.buttonText},
         frequency = ${input.frequency ?? existing.frequency},
         is_active = ${input.isActive ?? existing.isActive},
-        starts_at = ${input.startsAt === undefined ? (existing.startsAt ? new Date(existing.startsAt) : null) : input.startsAt},
-        ends_at = ${input.endsAt === undefined ? (existing.endsAt ? new Date(existing.endsAt) : null) : input.endsAt},
+        starts_at = ${startsAt},
+        ends_at = ${endsAt},
         updated_at = now()
       WHERE tenant_id = ${tenantId} AND id = ${popupId} AND deleted_at IS NULL
       RETURNING ${sp.unsafe(POPUP_COLUMNS)}
