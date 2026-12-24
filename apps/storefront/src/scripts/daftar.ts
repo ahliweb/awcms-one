@@ -127,12 +127,9 @@ if (root) {
       }
 
       if (error.code === "RATE_LIMITED") {
-        const seconds = error.retryAfterSeconds;
         if (submitErrorEl && submitErrorMessageEl) {
           submitErrorEl.hidden = false;
-          submitErrorMessageEl.textContent = seconds
-            ? `Terlalu banyak percobaan. Coba lagi dalam ${seconds} detik.`
-            : "Terlalu banyak percobaan. Coba lagi sebentar lagi.";
+          submitErrorMessageEl.textContent = error.message;
         }
         return;
       }

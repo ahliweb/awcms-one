@@ -10,16 +10,19 @@ import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { verifyEntitlement } from "../../../../../../../modules/commerce/application/commerce-entitlement-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `GET /api/v1/commerce/storefront/account/entitlements/check?productId=`
  * (Issue #267, IRMbyDUS) — entitlement-check for the CALLING customer only;
  * `productId` is the only accepted input, `ownerCustomerId` always comes
  * from the verified bearer session (see `sql/936`'s header on owner
- * scoping). Reads `awcms_commerce_entitlements` live on every call — no
- * cache — so a `POST .../entitlements/{id}/revoke` is reflected on the very
- * next check.
+ * scoping). Works the answer out from the entitlement and its order on every
+ * call — no cache — so a revoke, a cancellation or a full refund is reflected
+ * on the very next check (ADR-0069).
  */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
   process.env.COMMERCE_STOREFRONT_RATE_LIMIT_MAX,
@@ -57,7 +60,7 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

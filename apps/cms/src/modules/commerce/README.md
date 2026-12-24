@@ -290,7 +290,12 @@ POST is rate-limited per IP and reads its body through `readJsonBody`, never
 raw `request.json()`. An answer that a route builds in the `catch` around
 `withPublicCommerceTenant` goes through `withPublicCommerceCors`: the handler
 threw, so `corsHeaders` was never returned, and without them the browser
-withholds the refusal from the page.
+withholds the refusal from the page. An answer given before the shop is looked
+up (`429`, `400`, `413`, the `404` for a phone number or link token that cannot
+exist) takes `earlyRefusalHeaders` or comes from `refuseLargeBody`: it holds no
+shop data, so the page that called may read it. The exception is a `POST` that
+needs no preflight, which any site can send ([ADR-0007](../../../../../docs/adr/0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.md),
+amendment for #695). After the lookup only `corsHeaders` are right.
 
 - **`POST /storefront/cart/quote`** re-prices a cart from tenant-side product/
   variant/flash-sale/voucher state — never trusts a client-supplied price —
@@ -356,9 +361,8 @@ MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
 ### What Issue #29 does not do
 
 - **No digital-product delivery.** `downloadLink` (Issue #23) is still never
-  returned by any order or storefront endpoint — a paid order for a digital
-  product does not hand back the asset. Recorded for #31, not silently
-  dropped.
+  returned by any order or storefront endpoint. Issues #267 and #268 added a
+  private file per product instead: see "Access to purchased content" below.
 - **No customer account, login, or order history across orders.** Every
   lookup is single-order, by `orderCode` + phone; there is no "my orders"
   list for a returning shopper in this increment.
@@ -1563,6 +1567,14 @@ Four tables (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 - **Sales reports.** `sales-report-deltas.ts` / `sales-report-projection.ts` net a `returned` order event (and, for a later cancellation, the earlier returns) so the three projections stay equal to a rebuild.
 - **Deferred.** Multi-location stock movements, automatic tax/insurance refund, customer-initiated requests, a scheduled refund job, voiding an open return, a returns report — see [ADR-0033](../../../../../docs/adr/0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md).
 
+## Access to purchased content - IMPLEMENTED (Issues #267 and #268; when it opens and closes: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.md))
+
+A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
+
+- **Who decides.** Only `application/commerce-entitlement-directory.ts`. The row in `awcms_commerce_entitlements` says who bought which product in which order, and the order says whether that gives access now. Ask `verifyEntitlement`. Never read the `status` column for a decision: it only says whether an administrator revoked the row. `apps/cms/tests/commerce-entitlement-domain.test.ts` fails when another file queries the table.
+- **The rule.** Access is open while the order is paid in full. It is closed when the order is canceled, deleted or refunded in full, or when an administrator revoked the row. A deposit opens nothing. A partial refund closes nothing, and neither does a return that gives no money back: there an administrator decides. What counts is the payment ledger, so a refund made at the payment provider closes nothing until staff cancel the order or book the reversal.
+- **Where the rows come from.** The consumer `commerce.order_paid_entitlement_grantor` adds them at `order.paid`, and for a deposit order at `order.settled`. `commerce:entitlements:backfill` adds what is missing.
+
 ## POS operational reports — IMPLEMENTED (Issue #296, epic #281 — [ADR-0035](../../../../../docs/adr/0035-pos-operational-reports-are-commerce-projections-over-the-existing-ledgers-on-the-reporting-engine.md))
 
 Five more `reportingProjections` (plus the returns one, below) on the sales-report mechanism above (no new engine): `commerce.pos_tender_daily`, `commerce.pos_cash_up_variance`, `commerce.pos_expense_daily`, `commerce.pos_loyalty_daily`, `commerce.pos_stored_value_daily` (`sql/998`–`999`).
@@ -1651,9 +1663,9 @@ Behind the `features.segments` flag (default OFF). A segment is a saved, named, 
 
 Rules a change here must keep: add a rule field only with an ADR, a literal template and a test; never build SQL text from a rule; never store members; never accept an as-of from a client; keep eligibility ahead of the rule.
 
-**Booking-derived rules (issue #390, ADR-0052).** Rule schema 2 adds `booking_count`, `stay_count`, `last_stay_date`, `no_show_count` and `cancellation_count` to `FIELD_SPECS` (each field carries `since`, the first schema that has it). `sql/1060` stores `awcms_commerce_segment_versions.rule_schema_version` (default 1); `resolveSegmentRules` re-validates a stored version under ITS schema (`validateSegmentRules(raw, schemaVersion)`), so an old version never gains a field and a forged one fails closed; new versions are written under `SEGMENT_RULE_SCHEMA_VERSION`. `application/segment-booking-sql.ts` holds the two grouped scans (link -> order -> Booking reservation: status and `starts_at` only; refund decisions -> order) that `segment-sql.ts` joins, each only when the rule reads one of its facts; it is the fourth file that names a Booking table (`SELECT` only, pinned by `commerce-booking-adapter-contract.test.ts`). `requireBookingRuleAccess` (`application/segment-http.ts`) adds the `booking` feature (to define) and `commerce.booking_reservation_links.read` (to define, count, list, export, or aim a campaign / loyalty program at) on top of the segment permissions. Keep: a booking fact is read live and never stored; a staff cancellation is never a customer fact; statuses are read as they are now, instants are cut at the as-of; a new field is a new schema version with an ADR.
+**Booking-derived rules (issue #390, ADR-0052).** Rule schema 2 adds `booking_count`, `stay_count`, `last_stay_date`, `no_show_count` and `cancellation_count` to `FIELD_SPECS` (each field carries `since`, the first schema that has it). `sql/1060` stores `awcms_commerce_segment_versions.rule_schema_version` (default 1); `resolveSegmentRules` re-validates a stored version under ITS schema (`validateSegmentRules(raw, schemaVersion)`), so an old version never gains a field and a forged one fails closed; new versions are written under `SEGMENT_RULE_SCHEMA_VERSION`. `application/segment-booking-sql.ts` holds the two grouped scans (link -> order -> the reservation's status and `starts_at`, from the function of `sql/1077`; refund decisions -> order) that `segment-sql.ts` joins, each only when the rule reads one of its facts; it names no Booking table, because a campaign and the loyalty earner evaluate segments as `awcms_worker` (issue #684, pinned by `commerce-booking-adapter-contract.test.ts`). `requireBookingRuleAccess` (`application/segment-http.ts`) adds the `booking` feature (to define) and `commerce.booking_reservation_links.read` (to define, count, list, export, or aim a campaign / loyalty program at) on top of the segment permissions. Keep: a booking fact is read live and never stored; a staff cancellation is never a customer fact; statuses are read as they are now, instants are cut at the as-of; a new field is a new schema version with an ADR.
 
-**Loyalty eligibility by segment (issue #361, ADR-0042 amendment).** `awcms_commerce_loyalty_programs.eligibility_segment_id` / `_version` (`sql/1005`) record the segment version a program is restricted to; `application/loyalty-eligibility.ts` decides membership for ONE customer at earn time through `isCustomerSegmentMember` (`application/segment-sql.ts`, the same templates narrowed to the customer's primary key), `application/loyalty-eligibility-http.ts` is the shared route plumbing (features `loyaltySegments` + `segments`, `commerce.segments.read`, `SEGMENT_NOT_FOUND`), and `earnPointsForPaidOrder` applies it only while `features.loyaltySegments` is on, after the replay guard. Keep: the as-of is the order's `paid_at`; the check never reads consent; never call `applyConsumerEffectOnce` from commerce code; the segment pair is immutable once the program is not a draft.
+**Loyalty eligibility by segment (issue #361, ADR-0042 amendment).** `awcms_commerce_loyalty_programs.eligibility_segment_id` / `_version` (`sql/1005`) record the segment version a program is restricted to; `application/loyalty-eligibility.ts` decides membership for ONE customer at earn time through `isCustomerSegmentMember` (`application/segment-sql.ts`, the same templates narrowed to the customer's primary key), `application/loyalty-eligibility-http.ts` is the shared route plumbing (features `loyaltySegments` + `segments`, `commerce.segments.read`, `SEGMENT_NOT_FOUND`), and `earnPointsForPaidOrder` applies it only while `features.loyaltySegments` is on, after the replay guard. Keep: the as-of is the order's `paid_at`, as text with its microseconds (`utcMicrosecondTextSql`), so that the order being paid counts (issue #708); the check never reads consent; never call `applyConsumerEffectOnce` from commerce code; the segment pair is immutable once the program is not a draft.
 
 ## Deliberately not here
 
@@ -1739,7 +1751,7 @@ Issue #380 lets a shopper or staff member hold a Booking slot or stay and get th
 - **Code**: `application/booking-hold-to-order.ts` (the call; derived ids, namespaced client key, refusals as values), the two seams in `application/order-directory.ts` (`createBookingOrderFromCart`, `BookingOrderExtras`), the deposit derivation in `domain/booking-deposit-calc.ts` (called by `domain/cart-quote.ts`), `application/booking-reservation-reads.ts` (the only reads of a Booking reservation, plus the reconciliation), `application/booking-attention.ts`, `application/booking-order-guards.ts`, and the port seam `src/lib/composition/booking-port.ts` (commerce imports nothing from `booking`; a route or a consumer loads the composed port lazily).
 - **Consumers** (`application/booking-adapter-consumers.ts`, handlers in `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` and `commerce.booking_late_payment_flagger`. None cancels an order that holds settled money: it raises the attention flag (`awcms.commerce.booking_reservation_link.attention_raised`) instead.
 - **Guards**: a product with an active offering link quotes as `unavailable` on the ordinary paths; a booking order that holds money is refused by the generic admin cancel, customer cancel and returns with `409 BOOKING_ORDER_USE_ADAPTER`.
-- **Operational**: the consumers call `BookingPort`, which `awcms_worker` cannot, so `domain-events:dispatch` runs with the application role (ADR-0045 notes, U2).
+- **Operational**: the consumers run as `awcms_worker`. They confirm and cancel through `BookingPort` (upstream `sql/388`) and read a reservation through `awcms_commerce_booking_reservation_facts` (`sql/1077`, issue #684), because the worker may not read Booking's reservations. Code that a consumer reaches must not call `BookingPort.get` or name `awcms_booking_reservations`; `tests/commerce-worker-privileges.test.ts` fails on the table, not on the port.
 - **Not here**: availability and offering reads (upstream U1), the POS variant, cancellation and refunds, reschedule, no-show, check-in, and every screen.
 
 ## Booking-commerce adapter, admin screens - IMPLEMENTED (Issue #385, epic #280 - [ADR-0045](../../../../../docs/adr/0045-booking-commerce-adapter.md))

@@ -123,6 +123,24 @@ The segment screen's condition builder offers the five fields only to a viewer w
 - Compatibility: additive. Feature OFF is today's store; `sql/1060` is a defaulted column; every existing version is schema 1; no existing route, permission or response field is removed (version records and the audit gain `ruleSchemaVersion`).
 - **Revisit when** one evaluation of the heaviest allowed rule exceeds 3 s on a real tenant: first a covering index on the link table, then a cohort snapshot for the consumer that needs it (ADR-0042 D10), and only then a projection (option C).
 
+## Update, 23 December 2026 (issue #684): the booking facts come from a function
+
+A campaign and the loyalty earner evaluate segments as `awcms_worker`, which may not read `awcms_booking_reservations`, so a rule with a booking fact failed there with `permission denied`. Scan `b` of D6 now joins `awcms_commerce_booking_reservation_facts` (`sql/1077`, [ADR-0045](0045-booking-commerce-adapter.md) "Implementation notes (issue #684)") instead of the table, for every role. The definitions of D2 and the answers are unchanged. What differs from the text above:
+
+- `segment-booking-sql.ts` names no Booking table any more (D4 lists it as the fourth reader), and the static test pins that. It takes `status` and `starts_at` from the function.
+- An evaluation of the whole tenant asks the function for every linked reservation; the single-customer evaluator passes the ids of that customer's reservations.
+- A session whose tenant differs from the tenant in the query gets no member (D5) or an error from the function. It depends on the query plan which of the two happens.
+
+**Measured** on one database, old and new code in turn: 84,000 customers, 285,600 orders, 50,400 active links, 25,000 reservations without an order, PostgreSQL 18.7 on a shared machine with a load average of 11 to 27. Median ms of nine rounds of the count, with the same result from every side:
+
+| Side                         | broad | +decision | order+stay | OR  | every family | v1 control | 200 single-customer checks |
+| ---------------------------- | ----- | --------- | ---------- | --- | ------------ | ---------- | -------------------------- |
+| Table, `awcms_app` (before)  | 222   | 361       | 489        | 337 | 789          | 352        | 51                         |
+| Function, `awcms_app`        | 286   | 384       | 390        | 320 | 488          | 228        | 64                         |
+| Function, `awcms_worker`     | 183   | 274       | 396        | 327 | 498          | 224        | 68                         |
+
+The control rule reads no booking fact and still differs by a third between the sides, so these figures show no slowdown and no speed-up. The function alone returns all 50,400 linked reservations in 36 ms, and in 230 ms when it also counts their nights, which a segment never asks for.
+
 ## Deferred (not built here, on purpose)
 
 `deposit paid` and any payment-state field; forward windows and "upcoming stay"; party size, offering, resource, channel, price and lead-time fields; counting a staff cancellation or distinguishing who asked; a per-tenant definition of "stay" (for example completed only); time-travelled statuses; a projection or snapshot (see Revisit); a visual builder for nested groups; domain events for segment changes.

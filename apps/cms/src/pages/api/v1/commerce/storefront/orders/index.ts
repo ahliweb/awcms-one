@@ -6,10 +6,7 @@ import {
   resolveClientIp
 } from "../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -22,6 +19,8 @@ import {
 import { mediaLibraryPortAdapter } from "../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
 import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
   withPublicCommerceCors,
   withPublicCommerceTenant
 } from "../../../../../../modules/commerce/application/public-commerce-tenant";
@@ -93,13 +92,13 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       undefined,
       {
         "retry-after": String(ipLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validateCreateOrderInput(bodyRead.value);
   if (!validation.valid) {
@@ -109,9 +108,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       "Invalid order request.",
       {},
       validation.errors,
-      {
-        vary: "Origin"
-      }
+      earlyRefusalHeaders(request)
     );
   }
 
@@ -128,7 +125,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
           message: "customer.phone is not a valid Indonesian phone number."
         }
       ],
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
 
@@ -148,7 +145,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       undefined,
       {
         "retry-after": String(phoneLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

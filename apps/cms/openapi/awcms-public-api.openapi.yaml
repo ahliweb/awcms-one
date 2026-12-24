@@ -15434,7 +15434,7 @@ paths:
       operationId: listCommerceEntitlements
       tags:
         - Commerce
-      summary: "Issue #267 (IRMbyDUS). Admin list of commerce entitlement grants, optional ownerCustomerId/productId/status filters. Gated on entitlements.read."
+      summary: "Issue #267 (IRMbyDUS). Admin list of commerce entitlement grants, optional ownerCustomerId/productId/status filters. The status is the one in force now, so `revoked` also finds canceled and fully refunded orders. An entitlement whose order still owes money is left out (ADR-0069). Gated on entitlements.read."
       parameters:
         - name: cursor
           in: query
@@ -15500,7 +15500,7 @@ paths:
       operationId: revokeCommerceEntitlement
       tags:
         - Commerce
-      summary: "Issue #267 (IRMbyDUS). Admin-only revocation — the only revocation path this module has (no refunded order status/event exists yet to auto-revoke from). Gated on entitlements.update."
+      summary: "Issue #267 (IRMbyDUS). An administrator ends one entitlement for good, for example after a partial refund or a return; a later payment does not open it again. A cancellation and a full refund end access without this call (ADR-0069). Gated on entitlements.update."
       parameters:
         - name: id
           in: path
@@ -15529,7 +15529,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: This entitlement has already been revoked.
+          description: An administrator has already revoked this entitlement. One that only its order closed can still be revoked.
           content:
             application/json:
               schema:
@@ -24155,7 +24155,7 @@ paths:
       operationId: listCommerceStorefrontAccountEntitlements
       tags:
         - Commerce Accounts
-      summary: 'Issue #267 (IRMbyDUS). "My entitlements" — keyset-paginated, bearer session. ownerCustomerId always comes from the verified session, never from request input.'
+      summary: 'Issue #267 (IRMbyDUS). "My entitlements" — keyset-paginated, bearer session. ownerCustomerId always comes from the verified session, never from request input. An entitlement whose order still owes money is left out (ADR-0069).'
       security:
         - customerBearer: []
       parameters:
@@ -24205,7 +24205,7 @@ paths:
       operationId: checkCommerceStorefrontAccountEntitlement
       tags:
         - Commerce Accounts
-      summary: "Issue #267 (IRMbyDUS). Entitlement-check for the calling customer + a given productId. Read live on every call — no cache — so a revoke is reflected on the very next check."
+      summary: "Issue #267 (IRMbyDUS). Entitlement-check for the calling customer + a given productId. Read live on every call — no cache — so a revoke, a cancellation or a full refund is reflected on the very next check (ADR-0069)."
       security:
         - customerBearer: []
       parameters:
@@ -25006,7 +25006,7 @@ paths:
       tags:
         - Commerce Customer Push
       summary: "Issue #430 (ADR-0048 section 6.1). Customer Web Push state: what the server knows (capability), the account's consent preferences and its active devices."
-      description: "Bearer only (`customerBearer`): no cookie, no staff credential. Behind the per-tenant `customerPush` feature (default OFF = the neutral `404`, the same body as an unresolvable tenant). `capability.enabled: false` is a first-class `200` (no VAPID key pair or key ring, or a storefront served from the CMS origin) and carries a `reason`; everything the BROWSER knows (Push API, installed iOS app, permission state) is detected by the storefront. Devices are listed masked (`endpointMasked`); the raw endpoint, the keys and the ciphertexts are never returned. Every answer carries `Cache-Control: private, no-store` and `Vary: Origin`; the CORS grant echoes only a tenant-resolved origin and never allows credentials."
+      description: "Bearer only (`customerBearer`): no cookie, no staff credential. Behind the per-tenant `customerPush` feature (default OFF = the neutral `404`, the same body as an unresolvable tenant). `capability.enabled: false` is a first-class `200` (no VAPID key pair or key ring, or a storefront served from the CMS origin) and carries a `reason`; everything the BROWSER knows (Push API, installed iOS app, permission state) is detected by the storefront. Devices are listed masked (`endpointMasked`); the raw endpoint, the keys and the ciphertexts are never returned. Every answer carries `Cache-Control: private, no-store` and `Vary: Origin`; the CORS grant echoes a tenant-resolved origin, or the caller's own on a refusal sent before the tenant is looked up, and never allows credentials."
       security:
         - customerBearer: []
       responses:
@@ -26303,6 +26303,8 @@ paths:
         Authentication (customer bearer session) → Authorization (the blocked-account gate every bearer-secured storefront route already applies) → Entitlement Verification (`verifyEntitlement` against the product's linked private media object) → short-lived presigned GET URL.
 
         The gated media object is resolved SERVER-SIDE from the product's own protected-media link (`PUT .../products/{id}/protected-media`) — `productId` is the only accepted input, never a media object id, so an entitled customer for one product cannot request another product's file by id.
+
+        An entitlement counts while its order is paid in full and is neither canceled nor refunded in full (ADR-0069). A deposit is not enough. A URL that was issued earlier works until its `expiresAt`.
 
         Missing entitlement → `403 ENTITLEMENT_REQUIRED`, with NO `url` field anywhere in the body — never a broken link, never a URL of any kind.
       security:
@@ -61310,7 +61312,7 @@ components:
               additionalProperties: true
     CommerceEntitlement:
       type: object
-      description: "Issue #267 (IRMbyDUS entitlement module) — NOT identity-access's ADR-0084 tenant/plan entitlement concept; see sql/936's header. Granted once per (order, product) when the sourcing order reaches paid; revoked only by an admin (no refunded order status/event exists yet to auto-revoke from)."
+      description: "Issue #267 (IRMbyDUS entitlement module) — NOT identity-access's ADR-0084 tenant/plan entitlement concept; see sql/936's header. Granted once per (order, product) when the sourcing order is paid in full. `status` is what the customer has now (ADR-0069): `revoked` when an administrator revoked it, or when the order was canceled, deleted or refunded in full. After a full refund it is `active` again once the order is paid in full again. What counts is the payment ledger of this system: a refund made at the payment provider changes nothing until staff cancel the order or book the reversal."
       properties:
         id:
           type: string
@@ -61336,6 +61338,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          description: When access ended. Null while `status` is `active`.
         createdAt:
           type: string
           format: date-time

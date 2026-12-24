@@ -28,6 +28,7 @@ import { AKUN_EVENT_NAME } from "../lib/akun-kontrak";
 import { createPesananRenderer, STATUS_LABELS } from "../lib/pesanan-render";
 import { formatPrice } from "../lib/harga";
 import { createGatewaySession, type Order, type OrderStatus } from "../lib/toko-klien";
+import { loadFailureText } from "../lib/load-failure";
 import { TokoApiError } from "../lib/toko-permintaan";
 import { ROUTES } from "../config/routes";
 import { buildWhatsappAccountMessage, buildWhatsappUrl } from "../lib/wa-fallback";
@@ -166,6 +167,8 @@ if (root) {
   const detailLinesEl = detailView?.querySelector<HTMLElement>("[data-order-lines]") ?? null;
   const detailSummaryEl = detailView?.querySelector<HTMLElement>("[data-order-summary]") ?? null;
   const detailErrorEl = detailView?.querySelector<HTMLElement>("[data-order-error]") ?? null;
+  const detailErrorMessageEl = detailView?.querySelector<HTMLElement>("[data-order-error-message]") ?? null;
+  const notFoundText = detailErrorMessageEl?.textContent ?? "";
   const detailBodyEl = detailView?.querySelector<HTMLElement>("[data-order-body]") ?? null;
   const backToListLink = detailView?.querySelector<HTMLAnchorElement>("[data-back-to-list]") ?? null;
 
@@ -267,6 +270,7 @@ if (root) {
       renderOrder(order);
       maybeStartPolling(kode, order);
     } catch (error) {
+      if (detailErrorMessageEl) detailErrorMessageEl.textContent = loadFailureText(error, notFoundText);
       if (detailErrorEl) detailErrorEl.hidden = false;
       if (detailBodyEl) detailBodyEl.hidden = true;
       if (!(error instanceof TokoApiError)) showSubmitError(error, "melihat detail pesanan saya");

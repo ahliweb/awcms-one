@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +29,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 
 /** Filed under `i-pemkab-kobar` — the one institution the fixture gives an emblem. */
 const ARTICLE_WITH_LOGO = join("berita", "bupati-kobar-resmikan-jembatan-baru.html");
@@ -123,6 +123,6 @@ describe("build smoke: institution emblem (issue #59) against the stub CMS", () 
         await stub.stop();
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

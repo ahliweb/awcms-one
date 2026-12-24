@@ -54,12 +54,17 @@ describe("descriptor-built consumer registry", () => {
     expect(getConsumerByName("not-a-real-consumer")).toBeUndefined();
   });
 
-  test("commerce.order_paid_entitlement_grantor (Issue #267, IRMbyDUS) is registered and subscribed to the order-paid event", () => {
+  test("commerce.order_paid_entitlement_grantor (Issue #267, IRMbyDUS) is registered and subscribed to the order-paid and order-settled events", () => {
     const consumer = getConsumerByName(
       "commerce.order_paid_entitlement_grantor"
     );
     expect(consumer).toBeDefined();
-    expect(consumer!.eventTypes).toContain(COMMERCE_ORDER_PAID_EVENT_TYPE);
+    // ADR-0069: a deposit order gives access once it is paid in full, which
+    // only the settled event says.
+    expect(consumer!.eventTypes).toEqual([
+      COMMERCE_ORDER_PAID_EVENT_TYPE,
+      COMMERCE_ORDER_SETTLED_EVENT_TYPE
+    ]);
 
     const subscribers = getConsumersForEventType(
       COMMERCE_ORDER_PAID_EVENT_TYPE
@@ -83,7 +88,10 @@ describe("descriptor-built consumer registry", () => {
       getConsumersForEventType(COMMERCE_ORDER_SETTLED_EVENT_TYPE).map(
         (c) => c.name
       )
-    ).toEqual(["commerce.order_paid_loyalty_earner"]);
+    ).toEqual([
+      "commerce.order_paid_entitlement_grantor",
+      "commerce.order_paid_loyalty_earner"
+    ]);
 
     const reverser = getConsumerByName(
       "commerce.order_cancelled_loyalty_reverser"

@@ -10,17 +10,18 @@ import {
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { requestCustomerOtp } from "../../../../../../../modules/commerce/application/customer-auth";
 import { resolveCustomerOtpChannel } from "../../../../../../../modules/commerce/application/customer-otp-channel-adapters";
 import { resolveWhatsappCustomerOtpChannel } from "../../../../../../../modules/commerce/application/whatsapp-otp-channel-adapter";
 import { commerceIdempotentPreflightHeaders } from "../../../../../../../modules/commerce/domain/commerce-cors";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `POST /api/v1/commerce/storefront/account/otp/request` (Issue #89,
@@ -76,12 +77,15 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Too many requests from this source. Try again later.",
       {},
       undefined,
-      { "retry-after": String(ipLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(ipLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const body = (bodyRead.value ?? {}) as Record<string, unknown>;
   // Per-identifier ceilings beside the per-IP one: an attacker who rotates
@@ -105,7 +109,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     if (!limit.allowed) {
       return fail(429, "RATE_LIMITED", message, {}, undefined, {
         "retry-after": String(limit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       });
     }
   }

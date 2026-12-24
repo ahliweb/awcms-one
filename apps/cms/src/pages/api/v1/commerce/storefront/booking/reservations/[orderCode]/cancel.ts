@@ -7,10 +7,7 @@ import {
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../../../lib/security/request-body-limit";
 import {
   fail,
   jsonResponse
@@ -31,7 +28,11 @@ import {
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { requireCustomerSession } from "../../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
 import type { BookingRequestActor } from "../../../../../../../../modules/commerce/domain/booking-hold-to-order";
 import { validateCustomerCancelRequest } from "../../../../../../../../modules/commerce/domain/booking-cancellation";
 import { normalizePhoneNumber } from "../../../../../../../../modules/commerce/domain/phone-normalisation";
@@ -118,7 +119,10 @@ export const POST: APIRoute = async ({
       "Too many cancellation requests from this source. Try again later.",
       {},
       undefined,
-      { "retry-after": String(ipLimit.retryAfterSec), vary: "Origin" }
+      {
+        "retry-after": String(ipLimit.retryAfterSec),
+        ...earlyRefusalHeaders(request)
+      }
     );
   }
 
@@ -130,12 +134,12 @@ export const POST: APIRoute = async ({
       "Idempotency-Key header is required (1 to 255 characters).",
       {},
       undefined,
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
   const validation = validateCustomerCancelRequest(bodyRead.value);
   if (!validation.valid) {
     return fail(
@@ -144,7 +148,7 @@ export const POST: APIRoute = async ({
       "Invalid cancellation request.",
       {},
       validation.errors,
-      { vary: "Origin" }
+      earlyRefusalHeaders(request)
     );
   }
   const body = validation.value;
@@ -155,9 +159,14 @@ export const POST: APIRoute = async ({
   if (!hasAuthorizationHeader) {
     const normalized = body.phone ? normalizePhoneNumber(body.phone) : null;
     if (!orderCode || !normalized?.valid) {
-      return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
-        vary: "Origin"
-      });
+      return fail(
+        404,
+        "NOT_FOUND",
+        "Not found.",
+        {},
+        undefined,
+        earlyRefusalHeaders(request)
+      );
     }
     guestPhone = normalized.value;
     const orderKey = orderCode!
@@ -178,7 +187,10 @@ export const POST: APIRoute = async ({
         "Too many cancellation requests for this phone number. Try again later.",
         {},
         undefined,
-        { "retry-after": String(phoneLimit.retryAfterSec), vary: "Origin" }
+        {
+          "retry-after": String(phoneLimit.retryAfterSec),
+          ...earlyRefusalHeaders(request)
+        }
       );
     }
     // Checked after the per-order bucket so that repeated denials on one order
@@ -197,7 +209,10 @@ export const POST: APIRoute = async ({
         "Too many cancellation requests for this phone number. Try again later.",
         {},
         undefined,
-        { "retry-after": String(phoneCeiling.retryAfterSec), vary: "Origin" }
+        {
+          "retry-after": String(phoneCeiling.retryAfterSec),
+          ...earlyRefusalHeaders(request)
+        }
       );
     }
   }

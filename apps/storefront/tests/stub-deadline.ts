@@ -18,3 +18,14 @@
 // contention rather than by the stub. The budget of the tests that wait on
 // it is raised alongside where they set an explicit timeout.
 export const STUB_START_DEADLINE_MS = 60_000;
+
+/**
+ * How long a test may take that runs `astro build` against the stub.
+ *
+ * A build takes 3 to 10 s on a quiet machine. On the CI server, which runs the
+ * suites of several repositories at once, eight of them passed the former
+ * limits of 90 s and 120 s in one run (23 December 2026) although the
+ * storefront had not changed. The step that runs the suite has a limit of its
+ * own (`tools/ci`), so this one only has to end a build that hangs.
+ */
+export const BUILD_TIMEOUT_MS = 300_000;

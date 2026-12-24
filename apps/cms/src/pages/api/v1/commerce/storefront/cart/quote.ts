@@ -6,15 +6,16 @@ import {
   resolveClientIp
 } from "../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thresholds";
-import {
-  bodyTooLargeResponse,
-  readJsonBody
-} from "../../../../../../lib/security/request-body-limit";
+import { readJsonBody } from "../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { buildCartQuote } from "../../../../../../modules/commerce/application/cart-quote-service";
 import { mediaLibraryPortAdapter } from "../../../../../../modules/media-library/application/media-library-port-adapter";
 import { commercePreflightResponse } from "../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import { validateCartQuoteRequest } from "../../../../../../modules/commerce/domain/public-request-validation";
 import { requireCustomerSession } from "../../../../../../modules/commerce/application/customer-session-auth";
 import { fetchCustomerById } from "../../../../../../modules/commerce/application/customer-directory";
@@ -66,13 +67,13 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
 
   const bodyRead = await readJsonBody(request);
-  if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
 
   const validation = validateCartQuoteRequest(bodyRead.value);
   if (!validation.valid) {
@@ -82,9 +83,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       "Invalid cart quote request.",
       {},
       validation.errors,
-      {
-        vary: "Origin"
-      }
+      earlyRefusalHeaders(request)
     );
   }
 

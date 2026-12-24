@@ -38,6 +38,8 @@ describe("refusals", () => {
       pesanGalat(new TokoApiError("m", 409, "ERASURE_REFUSED", { refusals: [{ code: "OPEN_ORDER" }, { code: "STORED_VALUE_BALANCE" }] }))
     ).toBe(`${PESAN_PENOLAKAN.OPEN_ORDER} ${PESAN_PENOLAKAN.STORED_VALUE_BALANCE}`);
     expect(pesanGalat(new TokoApiError("m", 429, "RATE_LIMITED", { retryAfter: 30 }))).toContain("30 detik");
+    expect(pesanGalat(new TokoApiError("m", 429, "RATE_LIMITED", { retryAfter: 3412 }))).toContain("57 menit");
+    expect(pesanGalat(new TokoApiError("m", 429, "RATE_LIMITED", { retryAfter: 0 }))).toBe("Terlalu banyak permintaan. Coba lagi nanti.");
     expect(pesanGalat(new TokoApiError("pesan sendiri", 500, "INTERNAL"))).toBe("pesan sendiri");
     expect(pesanGalat("bukan galat")).toBe("Terjadi kesalahan yang tidak terduga.");
   });

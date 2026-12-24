@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0048-customer-web-push-identity-subscription-and-cross-origin-contract.md)
 
-<!-- i18n-source-hash: sha256:e1c90dbd3b77e5b32debe69e4dd757382ce462f8d9cbebfec318b3d62723caf4 -->
+<!-- i18n-source-hash: sha256:a35ee3bf50ca7aef24a04e2fd6448413f427487fdf67cd73c5a8c3f52c4807f2 -->
 
 # ADR-0048 — Web Push pelanggan: identitas, model langganan, dan kontrak lintas origin
 
@@ -301,7 +301,7 @@ Melebihi batas: 429 dengan `Retry-After`. Batas body: 8 KiB.
 
 - **Pemetaan origin.** Storefront adalah origin berbeda dari CMS ([ADR-0007](0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.id.md)). Service worker dan langganan push hidup di origin **storefront**. `storefront_origin` adalah `Origin` permintaan, diterima hanya jika: `https` (origin loopback `http` hanya di profil pengembangan); tanpa userinfo, path, atau query; hostnya ter-resolve, lewat pencarian yang sama dengan yang dipakai CORS, ke domain aktif **tenant ini**; dan berbeda dari origin CMS/admin (`APP_URL`). Permintaan satu-origin (tanpa `Origin` lintas-origin) ditolak di v1: deployment yang menyajikan storefront dan CMS dari satu origin mendapat `reason: "origin_not_supported"` dan tanpa push pelanggan (Q3). PWA admin upstream tetap di origin CMS dan tidak pernah mendaftarkan pembeli.
 - **Validasi target.** Target klik tidak pernah diambil dari permintaan atau peristiwa. Ia adalah path tetap untuk tujuan itu, digabung ke `storefront_origin` tersimpan perangkat saat kirim, setelah memeriksa ulang bahwa origin itu masih domain aktif tenant. Domain yang dihapus menonaktifkan perangkat (`origin_revoked`). Path juga dijalankan lewat `validatePushTargetPath`, dan service worker storefront me-resolve-nya terhadap originnya sendiri untuk ketiga kalinya.
-- **CORS.** Keluarga commerce yang ada: allow-origin hanya menggemakan origin yang ter-resolve ke tenant, `Vary: Origin`, `authorization` dan `content-type` diizinkan, metode mencakup `DELETE` dan `PUT`, **tanpa `Access-Control-Allow-Credentials`** ([ADR-0016](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.id.md) D3).
+- **CORS.** Keluarga commerce yang ada: allow-origin hanya menggemakan origin yang ter-resolve ke tenant (sejak 23 Desember 2026 juga origin pemanggil itu sendiri pada penolakan yang diberikan sebelum pencarian, [ADR-0007](0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.id.md), amendemen untuk #695), `Vary: Origin`, `authorization` dan `content-type` diizinkan, metode mencakup `DELETE` dan `PUT`, **tanpa `Access-Control-Allow-Credentials`** ([ADR-0016](0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.id.md) D3).
 - **CSRF.** Tidak terpapar: otoritasnya adalah header `Authorization` yang dilampirkan skrip secara sengaja; tidak ada cookie, tidak ada kredensial ambien, dan tidak ada CORS berkredensial, sehingga halaman pihak ketiga tidak dapat memicu permintaan terautentikasi. Satu sisa risiko, pencurian token lewat XSS, milik ADR-0016 dan tidak diperlebar: service worker tidak memegang token.
 - **CSP.** Storefront: origin tidak berubah. `worker-src` jatuh ke `default-src 'self'`; `connect-src` sudah menyebut origin CMS; service worker first-party dan tanpa hash pada URL tetap. CMS: hanya API. Tanpa SDK Firebase, tanpa skrip pihak ketiga.
 

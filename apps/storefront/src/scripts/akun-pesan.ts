@@ -30,6 +30,7 @@ import {
 } from "../lib/akun-klien";
 import { bacaSesi } from "../lib/akun-sesi";
 import { AKUN_EVENT_NAME } from "../lib/akun-kontrak";
+import { loadFailureText } from "../lib/load-failure";
 import { TokoApiError } from "../lib/toko-permintaan";
 import { ROUTES } from "../config/routes";
 import { buildWhatsappAccountMessage, buildWhatsappUrl } from "../lib/wa-fallback";
@@ -198,6 +199,8 @@ if (root) {
   // --- detail view ---------------------------------------------------------------
 
   const conversationErrorEl = detailView?.querySelector<HTMLElement>("[data-conversation-error]") ?? null;
+  const conversationErrorMessageEl = detailView?.querySelector<HTMLElement>("[data-conversation-error-message]") ?? null;
+  const notFoundText = conversationErrorMessageEl?.textContent ?? "";
   const conversationBodyEl = detailView?.querySelector<HTMLElement>("[data-conversation-body]") ?? null;
   const subjectEl = detailView?.querySelector<HTMLElement>("[data-conversation-subject]") ?? null;
   const statusEl = detailView?.querySelector<HTMLElement>("[data-conversation-status]") ?? null;
@@ -238,6 +241,7 @@ if (root) {
       if (replySection) replySection.hidden = !isOpen;
       if (closedNoteEl) closedNoteEl.hidden = isOpen;
     } catch (error) {
+      if (conversationErrorMessageEl) conversationErrorMessageEl.textContent = loadFailureText(error, notFoundText);
       if (conversationErrorEl) conversationErrorEl.hidden = false;
       if (conversationBodyEl) conversationBodyEl.hidden = true;
       if (!(error instanceof TokoApiError)) showSubmitError(error, "melihat percakapan saya");

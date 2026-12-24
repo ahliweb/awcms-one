@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:63028a0e2e79f3fae16408c1424431263215a11359befe43e52bfc2fe57b20ab -->
+<!-- i18n-source-hash: sha256:0f77b438b30985e32b48d86b6da1566d35929d9bea67387be30a196e3d41becd -->
 
 # Deployment
 
@@ -642,7 +642,49 @@ Dua job milik buku besar loyalitas (issue #289, [ADR-0026](adr/0026-loyalty-poin
 1. Hitung dulu: `bun run commerce:entitlements:backfill`, atau `ops/run-job-compose.sh commerce:entitlements:backfill` pada `compose.production.yaml`. Perintah ini tidak mengubah apa pun. Untuk setiap tenant ia mencetak jumlah pesanan, jumlah hak akses yang hilang, dan tanggal pesanan tertua.
 2. Tambahkan: perintah yang sama dengan `--commit`. `--tenant <uuid>` membatasinya ke satu tenant, dan `--since YYYY-MM-DD` ke pesanan yang dibuat pada atau setelah hari itu. Hak akses ada sejak v0.15.0; pesanan berbayar dari sebelum rilis itu ikut dihitung kecuali `--since` mengecualikannya.
 
-Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
+Perintah ini terhubung sebagai `awcms_worker` serta boleh dihentikan dan dijalankan lagi. Setiap hak akses yang ditambahkannya diaudit. Ia melewati pesanan yang dibatalkan, pesanan yang seluruh pembayarannya dikembalikan, pesanan yang belum melunasi sisa setelah uang muka, dan hak akses yang dicabut administrator. Seperti consumer itu, ia mencakup semua produk dalam sebuah pesanan, dan pesanan yang dananya dikembalikan sebagian tetap dihitung sudah dibayar. Bila seorang pelanggan tidak semestinya mendapat akses, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Dead letter tetap ada di daftar pengiriman. Dead letter itu tidak perlu diputar ulang: daftar itu hanya menampilkan 100 terbaru, dan pesanan yang dilewati tidak pernah meninggalkan dead letter.
+
+**Akses unduhan mengikuti uang pesanannya** ([ADR-0069](adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md)). Pelanggan bisa mengunduh sebuah produk selama pesanannya untuk produk itu lunas dan tidak dibatalkan maupun dikembalikan penuh. Rilis sebelumnya membuka unduhan saat uang muka dibayar, dan menutupnya hanya bila administrator mencabut hak aksesnya. Karena itu upgrade langsung mengubah akses untuk pesanan yang sudah ada, tanpa migrasi.
+
+Perbarui `cms` sebelum image job, atau keduanya bersamaan. Proses yang mencatat pembayaran terakhir sebuah pesanan dengan uang muka juga menentukan consumer mana yang mendengarnya, dan `cms` dari rilis sebelumnya tidak memberi tahu consumer yang menambahkan hak akses. Bila job lebih dulu memakai rilis baru, pesanan dengan uang muka yang dilunasi di antaranya bisa belum mendapat akses: jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas. Tanpa `--commit` perintah itu hanya menghitung.
+
+- Akses berakhir untuk pesanan yang dibatalkan dan untuk pesanan yang seluruh pembayarannya dikembalikan. Yang menentukan adalah catatan pembayaran di sistem ini. Pengembalian dana atau chargeback yang dilakukan di penyedia pembayaran hanya disimpan sebagai peristiwa pembayaran: aksesnya tetap ada sampai Anda membatalkan pesanannya atau mencatat pembalikannya lewat `POST /api/v1/commerce/orders/{id}/payments/{paymentId}/reversals`.
+- Akses berakhir untuk pesanan yang baru dibayar uang mukanya, dan terbuka lagi dengan sendirinya saat sisanya dibayar. `GET /api/v1/commerce/orders?paymentStatus=dp_paid` menampilkannya, dan `paymentStatus=partially_paid` menampilkan pesanan yang sebagian uang mukanya sudah dikembalikan. Kedua daftar juga memuat pesanan yang dibatalkan, serta pesanan yang pernah lunas lalu dananya dikembalikan sebagian; yang terakhir ini tetap memberi akses.
+- Setelah pengembalian dana sebagian, atau retur yang tidak mengembalikan uang, akses tetap ada. Bila harus berakhir, cabut hak aksesnya lewat `POST /api/v1/commerce/entitlements/{id}/revoke`. Pencabutan itu berlaku untuk pesanan tersebut apa pun yang terjadi pada uangnya kemudian. Job retensi menghapus hak akses yang dicabut sepuluh tahun kemudian secara bawaan, dan paling cepat setelah satu tahun.
+
+Tautan yang diterbitkan sebelum akses berakhir tetap berfungsi sampai kedaluwarsa (`NEWS_MEDIA_R2_PRESIGNED_DOWNLOAD_TTL_SECONDS`, lima menit bila tidak Anda atur, paling lama lima belas). Bila pelanggan sudah membayar lunas tetapi belum mendapat akses, jalankan `commerce:entitlements:backfill` seperti dijelaskan di atas.
+
+**Booking setelah upgrade melewati migrasi `1077`** ([isu #684](https://github.com/ahliweb/awcms-one/issues/684)). `domain-events:dispatch` menjalankan tujuh consumer bernama `commerce.booking_*`. Consumer ini mengonfirmasi reservasi saat pesanannya dibayar, menutup atau menandai pesanan saat reservasinya berakhir, dan mencatat jadwal ulang serta tamu tidak hadir. Pada rilis sebelumnya semuanya gagal di tempat job memakai login worker, seperti pada `compose.production.yaml`: setiap pengiriman tentang booking dicoba delapan kali lalu berakhir sebagai dead letter. Consumer loyalitas gagal dengan cara yang sama untuk program yang dibatasi ke segmen booking. Booking setelah upgrade sudah benar. Untuk upgrade itu sendiri:
+
+- Jalankan migrasi sebelum image `cms` yang baru melayani. Booking publik, kasir, pembatalan, jadwal ulang, tamu tidak hadir, dan halaman pesanan membaca reservasi lewat fungsi yang dibuat `1077`. `tools/deploy/deploy-production.sh` bekerja dengan urutan itu.
+- Batalkan kampanye yang sudah tidak relevan. Kampanye yang ditujukan ke segmen booking tertahan pada status `sending` tanpa penerima, dan **terkirim pada run pertama setelah upgrade**.
+- Bila Anda menjalankan `domain-events:dispatch` dengan login aplikasi sebagai jalan sementara, kembalikan ke login worker setelah migrasi.
+
+Untuk booking sebelumnya, di setiap tenant yang memakai fitur `booking`:
+
+1. Daftarkan pengiriman yang gagal dengan login pemilik basis data. Kueri ini hanya membaca, dan melewatkan yang sudah pernah diulangi:
+
+   ```sql
+   SET app.current_tenant_id = '<tenant uuid>';
+   SELECT d.id, d.consumer_name, d.order_key, d.created_at
+   FROM awcms_domain_event_deliveries d
+   WHERE d.tenant_id = '<tenant uuid>'
+     AND d.status = 'dead_letter'
+     AND (d.consumer_name LIKE 'commerce.booking_%'
+          OR d.consumer_name = 'commerce.order_paid_loyalty_earner')
+     AND NOT EXISTS (
+       SELECT 1 FROM awcms_domain_event_deliveries r
+       WHERE r.tenant_id = d.tenant_id AND r.replay_of_delivery_id = d.id
+     )
+   ORDER BY d.consumer_name <> 'commerce.booking_rescheduled_link_reconciler',
+            d.event_sequence;
+   ```
+
+2. Ulangi (replay) dari atas ke bawah, di `/admin/domain-events` atau dengan `POST /api/v1/domain-events/deliveries/{id}/replay`. Halaman itu hanya menampilkan 100 pengiriman terbaru dari sebuah saringan, dan yang sudah diulangi tetap ada di sana. Jadwal ulang didahulukan, karena consumer lain mencari reservasi yang dimiliki pesanan sekarang. Bila sebuah reservasi dipindah lebih dari sekali, ulangi satu perpindahan, tunggu sampai `delivered`, lalu ulangi yang berikutnya. Pengiriman yang diulangi terlalu dini berakhir `delivered` tanpa hasil yang semestinya dan tidak bisa diulangi lagi.
+3. Jalankan kueri itu lagi sampai tidak ada baris yang tersisa.
+4. Periksa yang membutuhkan keputusan orang. Jejak audit, disaring dengan jenis sumber daya `commerce_booking_reservation_link`, memuat entri "Booking attention raised" untuk setiap pesanan yang ditandai oleh pengulangan. Salah satunya adalah pesanan berbayar yang hold-nya sudah berakhir: reservasinya tidak dikonfirmasi lagi. `GET /api/v1/commerce/booking/reconciliation` (izin `commerce.booking_reservation_links.read`, paling banyak 200 baris) membandingkan uang dan reservasi menurut keadaan sekarang. `bun run commerce:booking:reconcile` adalah pemeriksaan yang lebih luas; bagian tentang restore drill adapter booking di bawah menjelaskan cara menjalankannya.
+
+Pengulangan menilai tamu tidak hadir dari saat ia ditandai. Aturan segmen yang menghitung tamu tidak hadir dalam sejumlah hari menghitung yang diulangi sejak hari pengulangannya.
 
 **Pembayaran yang belum pernah tercatat** ([isu #683](https://github.com/ahliweb/awcms-one/issues/683), [ADR-0067](adr/0067-the-payment-reconciliation-job-runs-as-the-web-role.id.md)). Di tempat job memakai login worker, `commerce:payments:reconcile` gagal pada setiap run di rilis sebelumnya, sehingga pembayaran yang webhook-nya hilang tidak pernah diketahui. Run pertama rilis baru juga menanyakan sesi-sesi itu kepada provider, sampai sekitar 90 hari ke belakang. Pembayaran untuk pesanan yang masih menunggu melunasinya. Pesanan yang sementara itu kedaluwarsa atau dibatalkan tetap tertutup, dan pembayarannya dicatat di sana. Setelah run-run pertama, di setiap tenant:
 

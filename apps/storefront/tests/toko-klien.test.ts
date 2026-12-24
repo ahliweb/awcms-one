@@ -233,6 +233,10 @@ describe("toko-klien: errors", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(TokoApiError);
       expect((error as TokoApiError).code).toBe("NETWORK_ERROR");
+      // The pages show this sentence as it is.
+      expect((error as TokoApiError).message).toBe(
+        "Tidak bisa terhubung ke toko. Periksa koneksi internet Anda, lalu coba lagi."
+      );
     }
   });
 
@@ -244,6 +248,9 @@ describe("toko-klien: errors", () => {
       throw new Error("should have thrown");
     } catch (error) {
       expect((error as TokoApiError).code).toBe("INVALID_RESPONSE");
+      expect((error as TokoApiError).message).toBe(
+        "Jawaban toko tidak bisa dibaca. Periksa koneksi internet Anda, lalu coba lagi."
+      );
     }
   });
 
@@ -360,4 +367,38 @@ describe("toko-klien: the optional Idempotency-Key on the anonymous order action
     await cancelOrder("BJM-1", { phone: "0812", reason: null });
     expect(Object.keys(lastRequest?.init.headers as Record<string, string>)).toEqual(["Content-Type"]);
   });
+});
+
+describe("toko-klien: too many requests", () => {
+  const refuse = (headers: Record<string, string>): void => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ success: false, error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } }),
+        { status: 429, headers: { "content-type": "application/json", ...headers } }
+      )) as unknown as typeof fetch;
+  };
+
+  test("reads as the shopper's own sentence, with the time to wait (issue #695)", async () => {
+    refuse({ "retry-after": "42" });
+    const error = (await quoteCart(QUOTE_REQUEST).catch((cause: unknown) => cause)) as TokoApiError;
+    expect(error.code).toBe("RATE_LIMITED");
+    expect(error.retryAfterSeconds).toBe(42);
+    expect(error.message).toBe("Terlalu banyak percobaan. Coba lagi dalam 42 detik.");
+  });
+
+  test("a long wait is given in minutes: the limits of an order last an hour", async () => {
+    refuse({ "retry-after": "3412" });
+    const error = (await quoteCart(QUOTE_REQUEST).catch((cause: unknown) => cause)) as TokoApiError;
+    expect(error.message).toBe("Terlalu banyak percobaan. Coba lagi dalam 57 menit.");
+  });
+
+  test.each([[{}], [{ "retry-after": "0" }], [{ "retry-after": "9".repeat(400) }]])(
+    "says so without a number when the server names no wait (%j)",
+    async (headers: Record<string, string>) => {
+      refuse(headers);
+      const error = (await quoteCart(QUOTE_REQUEST).catch((cause: unknown) => cause)) as TokoApiError;
+      expect(error.message).toBe("Terlalu banyak percobaan. Coba lagi sebentar lagi.");
+      expect(error.retryAfterSeconds).toBeNull();
+    }
+  );
 });

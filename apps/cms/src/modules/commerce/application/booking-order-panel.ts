@@ -172,7 +172,6 @@ export async function loadBookingOrderPanel(
         reservationId: link.reservation_id,
         status: link.status
       },
-      port,
       { now, expectStatus: "confirmed" }
     );
     if (previewed.ok && previewed.value.preview.hoursBeforeStart < 0) {

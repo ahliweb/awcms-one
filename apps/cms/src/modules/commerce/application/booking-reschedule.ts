@@ -560,7 +560,7 @@ export async function computeRescheduleQuote(
     removing
   );
 
-  const original = await readOriginalBooking(tx, tenantId, port, link, current);
+  const original = await readOriginalBooking(tx, tenantId, link, current);
   if (!original) return refuse({ code: "RESERVATION_NOT_FOUND" });
   const policy = await resolvePolicyForLink(
     tx,

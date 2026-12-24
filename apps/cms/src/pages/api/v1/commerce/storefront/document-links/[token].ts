@@ -9,7 +9,10 @@ import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thre
 import { fail } from "../../../../../../modules/_shared/api-response";
 import { requireCommerceFeatureForPublicRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 import { resolveDocumentLink } from "../../../../../../modules/commerce/application/document-delivery-directory";
-import { withPublicCommerceTenant } from "../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   hashDocumentLinkToken,
   looksLikeDocumentLinkToken
@@ -69,13 +72,22 @@ export const GET: APIRoute = async ({ params, request, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }
 
   const token = params.token;
-  if (!looksLikeDocumentLinkToken(token)) return NEUTRAL_NOT_FOUND();
+  if (!looksLikeDocumentLinkToken(token)) {
+    return fail(
+      404,
+      "NOT_FOUND",
+      "Not found.",
+      {},
+      undefined,
+      earlyRefusalHeaders(request)
+    );
+  }
 
   const sql = getDatabaseClient();
   const { result } = await withPublicCommerceTenant(

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:059c835184c2a3aada81af9e96bde8ae741b0ca8517b7c040f4966a5c17290fe -->
+<!-- i18n-source-hash: sha256:6a6acb22718b7c71d538d7444c771cedbd9e9f9377f600fc3542ea66f7fca343 -->
 
 # `commerce`
 
@@ -313,7 +313,14 @@ di-rate-limit per IP dan membaca body-nya lewat `readJsonBody`, tak pernah
 `request.json()` mentah. Jawaban yang disusun rute di dalam `catch` di sekitar
 `withPublicCommerceTenant` lewat `withPublicCommerceCors`: handler melempar
 galat, jadi `corsHeaders` tidak pernah dikembalikan, dan tanpanya peramban
-menahan penolakan itu dari halaman.
+menahan penolakan itu dari halaman. Jawaban yang diberikan sebelum toko dicari
+(`429`, `400`, `413`, `404` untuk nomor telepon atau token tautan yang tidak
+mungkin ada) memakai `earlyRefusalHeaders` atau berasal dari `refuseLargeBody`:
+isinya tanpa data toko, jadi halaman yang memanggil boleh membacanya.
+Pengecualiannya `POST` yang tidak membutuhkan preflight, karena situs mana pun
+bisa mengirimnya
+([ADR-0007](../../../../../docs/adr/0007-cart-and-checkout-stay-static-the-browser-calls-anonymous-commerce-endpoints.id.md),
+amendemen untuk #695). Sesudah pencarian hanya `corsHeaders` yang benar.
 
 - **`POST /storefront/cart/quote`** menghitung ulang harga cart dari state
   produk/varian/flash-sale/voucher sisi tenant — tak pernah mempercayai
@@ -387,8 +394,8 @@ MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
 
 - **Tidak ada pengiriman produk digital.** `downloadLink` (Issue #23)
   masih tak pernah dikembalikan oleh endpoint order atau storefront mana
-  pun — order berbayar untuk produk digital tidak menyerahkan asetnya.
-  Dicatat untuk #31, bukan dijatuhkan diam-diam.
+  pun. Issue #267 dan #268 menambahkan satu berkas privat per produk sebagai
+  gantinya: lihat "Akses ke konten yang dibeli" di bawah.
 - **Tidak ada akun pelanggan, login, atau riwayat order lintas-order.**
   Setiap lookup bersifat single-order, lewat `orderCode` + nomor telepon;
   tak ada daftar "order saya" untuk pembeli yang kembali di peningkatan
@@ -1661,6 +1668,14 @@ Empat tabel (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 - **Laporan penjualan.** `sales-report-deltas.ts` / `sales-report-projection.ts` menetralkan event pesanan `returned` (dan, untuk pembatalan berikutnya, retur sebelumnya) sehingga ketiga proyeksi tetap sama dengan rebuild.
 - **Ditunda.** Pergerakan stok multi-lokasi, refund pajak/asuransi otomatis, permintaan dari pelanggan, job refund terjadwal, membatalkan retur terbuka, laporan retur — lihat [ADR-0033](../../../../../docs/adr/0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md).
 
+## Akses ke konten yang dibeli - TERIMPLEMENTASI (Issue #267 dan #268; kapan terbuka dan tertutup: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md))
+
+Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
+
+- **Siapa yang memutuskan.** Hanya `application/commerce-entitlement-directory.ts`. Baris di `awcms_commerce_entitlements` menyatakan siapa membeli produk apa pada pesanan mana, dan pesanannya menyatakan apakah itu memberi akses sekarang. Tanyakan ke `verifyEntitlement`. Jangan membaca kolom `status` untuk mengambil keputusan: kolom itu hanya menyatakan apakah administrator mencabut barisnya. `apps/cms/tests/commerce-entitlement-domain.test.ts` gagal bila berkas lain membuat kueri ke tabel itu.
+- **Aturannya.** Akses terbuka selama pesanan lunas. Akses tertutup bila pesanan dibatalkan, dihapus, atau uangnya dikembalikan penuh, atau bila administrator mencabut barisnya. Uang muka tidak membuka apa pun. Pengembalian dana sebagian tidak menutup apa pun, begitu pula retur yang tidak mengembalikan uang: di situ administrator yang memutuskan. Yang menentukan adalah buku besar pembayaran, jadi pengembalian dana yang dilakukan di penyedia pembayaran tidak menutup apa pun sampai staf membatalkan pesanannya atau mencatat pembalikannya.
+- **Dari mana barisnya.** Consumer `commerce.order_paid_entitlement_grantor` menambahkannya saat `order.paid`, dan untuk pesanan dengan uang muka saat `order.settled`. `commerce:entitlements:backfill` menambahkan yang belum ada.
+
 ## Laporan operasional POS — TERIMPLEMENTASI (Issue #296, epik #281 — [ADR-0035](../../../../../docs/adr/0035-pos-operational-reports-are-commerce-projections-over-the-existing-ledgers-on-the-reporting-engine.md))
 
 Lima `reportingProjections` lagi pada mekanisme laporan penjualan di atas (tanpa mesin baru): `commerce.pos_tender_daily`, `commerce.pos_cash_up_variance`, `commerce.pos_expense_daily`, `commerce.pos_loyalty_daily`, `commerce.pos_stored_value_daily` (`sql/998`–`999`).
@@ -1749,9 +1764,9 @@ Di balik bendera `features.segments` (bawaan MATI). Segmen adalah aturan tersimp
 
 Aturan yang harus dijaga perubahan di sini: tambah bidang aturan hanya dengan ADR, templat literal, dan tes; jangan pernah membangun teks SQL dari aturan; jangan pernah menyimpan anggota; jangan pernah menerima as-of dari klien; jaga kelayakan di depan aturan.
 
-**Aturan turunan booking (issue #390, ADR-0052).** Skema aturan 2 menambah `booking_count`, `stay_count`, `last_stay_date`, `no_show_count`, dan `cancellation_count` ke `FIELD_SPECS` (setiap bidang membawa `since`, skema pertama yang memilikinya). `sql/1060` menyimpan `awcms_commerce_segment_versions.rule_schema_version` (bawaan 1); `resolveSegmentRules` memvalidasi ulang versi tersimpan di bawah skema-NYA (`validateSegmentRules(raw, schemaVersion)`), sehingga versi lama tidak pernah memperoleh bidang baru dan yang dipalsukan gagal tertutup; versi baru ditulis di bawah `SEGMENT_RULE_SCHEMA_VERSION`. `application/segment-booking-sql.ts` memuat dua pemindaian terkelompok (tautan -> pesanan -> reservasi Booking: hanya status dan `starts_at`; keputusan refund -> pesanan) yang digabungkan `segment-sql.ts`, masing-masing hanya bila aturan membaca salah satu faktanya; ia adalah berkas keempat yang menyebut tabel Booking (hanya `SELECT`, dikunci `commerce-booking-adapter-contract.test.ts`). `requireBookingRuleAccess` (`application/segment-http.ts`) menambah fitur `booking` (untuk mendefinisikan) dan `commerce.booking_reservation_links.read` (untuk mendefinisikan, menghitung, mendaftar, mengekspor, atau mengarahkan kampanye / program loyalitas) di atas izin segmen. Jaga: fakta booking dibaca langsung dan tidak pernah disimpan; pembatalan oleh staf tidak pernah fakta pelanggan; status dibaca sebagaimana adanya sekarang, instan dipotong pada as-of; bidang baru adalah versi skema baru dengan ADR.
+**Aturan turunan booking (issue #390, ADR-0052).** Skema aturan 2 menambah `booking_count`, `stay_count`, `last_stay_date`, `no_show_count`, dan `cancellation_count` ke `FIELD_SPECS` (setiap bidang membawa `since`, skema pertama yang memilikinya). `sql/1060` menyimpan `awcms_commerce_segment_versions.rule_schema_version` (bawaan 1); `resolveSegmentRules` memvalidasi ulang versi tersimpan di bawah skema-NYA (`validateSegmentRules(raw, schemaVersion)`), sehingga versi lama tidak pernah memperoleh bidang baru dan yang dipalsukan gagal tertutup; versi baru ditulis di bawah `SEGMENT_RULE_SCHEMA_VERSION`. `application/segment-booking-sql.ts` memuat dua pemindaian terkelompok (tautan -> pesanan -> status dan `starts_at` reservasi, dari fungsi `sql/1077`; keputusan refund -> pesanan) yang digabungkan `segment-sql.ts`, masing-masing hanya bila aturan membaca salah satu faktanya; ia tidak menyebut tabel Booking mana pun, karena kampanye dan pemberi poin loyalitas mengevaluasi segmen sebagai `awcms_worker` (isu #684, dikunci `commerce-booking-adapter-contract.test.ts`). `requireBookingRuleAccess` (`application/segment-http.ts`) menambah fitur `booking` (untuk mendefinisikan) dan `commerce.booking_reservation_links.read` (untuk mendefinisikan, menghitung, mendaftar, mengekspor, atau mengarahkan kampanye / program loyalitas) di atas izin segmen. Jaga: fakta booking dibaca langsung dan tidak pernah disimpan; pembatalan oleh staf tidak pernah fakta pelanggan; status dibaca sebagaimana adanya sekarang, instan dipotong pada as-of; bidang baru adalah versi skema baru dengan ADR.
 
-**Kelayakan loyalitas berdasarkan segmen (issue #361, amandemen ADR-0042).** `awcms_commerce_loyalty_programs.eligibility_segment_id` / `_version` (`sql/1005`) mencatat versi segmen tempat program dibatasi; `application/loyalty-eligibility.ts` memutuskan keanggotaan SATU pelanggan saat earn lewat `isCustomerSegmentMember` (`application/segment-sql.ts`, templat yang sama dipersempit ke primary key pelanggan), `application/loyalty-eligibility-http.ts` adalah plumbing rute bersama (fitur `loyaltySegments` + `segments`, `commerce.segments.read`, `SEGMENT_NOT_FOUND`), dan `earnPointsForPaidOrder` menerapkannya hanya selama `features.loyaltySegments` menyala, setelah penjaga replay. Jaga: as-of adalah `paid_at` pesanan; pemeriksaan tidak pernah membaca persetujuan; jangan memanggil `applyConsumerEffectOnce` dari kode commerce; pasangan segmen tak dapat diubah setelah program bukan draf.
+**Kelayakan loyalitas berdasarkan segmen (issue #361, amandemen ADR-0042).** `awcms_commerce_loyalty_programs.eligibility_segment_id` / `_version` (`sql/1005`) mencatat versi segmen tempat program dibatasi; `application/loyalty-eligibility.ts` memutuskan keanggotaan SATU pelanggan saat earn lewat `isCustomerSegmentMember` (`application/segment-sql.ts`, templat yang sama dipersempit ke primary key pelanggan), `application/loyalty-eligibility-http.ts` adalah plumbing rute bersama (fitur `loyaltySegments` + `segments`, `commerce.segments.read`, `SEGMENT_NOT_FOUND`), dan `earnPointsForPaidOrder` menerapkannya hanya selama `features.loyaltySegments` menyala, setelah penjaga replay. Jaga: as-of adalah `paid_at` pesanan, berupa teks dengan mikrodetiknya (`utcMicrosecondTextSql`), supaya pesanan yang sedang dibayar ikut terhitung (issue #708); pemeriksaan tidak pernah membaca persetujuan; jangan memanggil `applyConsumerEffectOnce` dari kode commerce; pasangan segmen tak dapat diubah setelah program bukan draf.
 
 ## Dengan sengaja tidak ada di sini
 
@@ -1839,7 +1854,7 @@ Issue #380 memungkinkan pembeli atau staf menahan slot atau menginap di Booking 
 - **Kode**: `application/booking-hold-to-order.ts` (panggilannya; id turunan, kunci klien ber-namespace, penolakan sebagai nilai), dua sambungan di `application/order-directory.ts` (`createBookingOrderFromCart`, `BookingOrderExtras`), penurunan deposit di `domain/booking-deposit-calc.ts` (dipanggil `domain/cart-quote.ts`), `application/booking-reservation-reads.ts` (satu-satunya pembacaan reservasi Booking, ditambah rekonsiliasi), `application/booking-attention.ts`, `application/booking-order-guards.ts`, dan sambungan port `src/lib/composition/booking-port.ts` (commerce tidak mengimpor apa pun dari `booking`; rute atau consumer memuat port tersusun secara malas).
 - **Consumer** (`application/booking-adapter-consumers.ts`, handler di `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` dan `commerce.booking_late_payment_flagger`. Tidak satu pun membatalkan order yang memegang uang settled: ia menaikkan flag perhatian (`awcms.commerce.booking_reservation_link.attention_raised`).
 - **Penjaga**: produk dengan tautan offering aktif dikutip `unavailable` di jalur biasa; order booking yang memegang uang ditolak oleh pembatalan admin generik, pembatalan pelanggan, dan pengembalian dengan `409 BOOKING_ORDER_USE_ADAPTER`.
-- **Operasional**: consumer memanggil `BookingPort`, yang tidak dapat dilakukan `awcms_worker`, sehingga `domain-events:dispatch` berjalan dengan peran aplikasi (catatan ADR-0045, U2).
+- **Operasional**: consumer berjalan sebagai `awcms_worker`. Consumer mengonfirmasi dan membatalkan lewat `BookingPort` (`sql/388` hulu) dan membaca reservasi lewat `awcms_commerce_booking_reservation_facts` (`sql/1077`, isu #684), karena worker tidak boleh membaca tabel reservasi Booking. Kode yang dicapai consumer tidak boleh memanggil `BookingPort.get` atau menyebut `awcms_booking_reservations`; `tests/commerce-worker-privileges.test.ts` gagal untuk tabelnya, bukan untuk port-nya.
 - **Tidak ada di sini**: pembacaan ketersediaan dan offering (U1 hulu), varian POS, pembatalan dan refund, reschedule, no-show, check-in, dan semua layar.
 
 ## Adapter booking-commerce, layar admin - TERIMPLEMENTASI (Issue #385, epic #280 - [ADR-0045](../../../../../docs/adr/0045-booking-commerce-adapter.md))

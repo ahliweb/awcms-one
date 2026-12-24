@@ -118,6 +118,9 @@ function installSignalForwarders(): void {
  */
 export async function run(argv: string[], options: RunOptions = {}): Promise<RunResult> {
   const hasBudget = options.timeoutMs !== undefined;
+  // Before the step starts: a signal that arrives in between would end the
+  // orchestrator the default way and leave the step running.
+  if (hasBudget) installSignalForwarders();
   const proc = Bun.spawn(argv, {
     cwd: options.cwd,
     env: options.env as Record<string, string> | undefined,
@@ -128,10 +131,7 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
     detached: hasBudget
   });
 
-  if (hasBudget) {
-    installSignalForwarders();
-    liveGroups.add(proc.pid);
-  }
+  if (hasBudget) liveGroups.add(proc.pid);
 
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;

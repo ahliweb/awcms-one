@@ -11,7 +11,10 @@ import { verifyEntitlement } from "../../../../../../../modules/commerce/applica
 import { fetchProtectedMediaLinkForProduct } from "../../../../../../../modules/commerce/application/protected-media-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  earlyRefusalHeaders,
+  withPublicCommerceTenant
+} from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import {
   fetchNewsMediaObjectById,
   isMediaObjectDownloadable
@@ -65,7 +68,9 @@ import {
  * entitled customer for product A request ANY other private object by id.
  * `verifyEntitlement`'s `ownerCustomerId` comes ONLY from the verified
  * bearer session, never from request input (same owner-scoping rule
- * `sql/936`'s header states for the sibling entitlement-check route).
+ * `sql/936`'s header states for the sibling entitlement-check route). An
+ * entitlement counts while its order is paid in full and is neither canceled
+ * nor refunded in full (ADR-0069).
  *
  * Missing entitlement → `403`, with NO `url` field anywhere in the body —
  * never a broken link, never a URL of any kind (Issue #268's own acceptance
@@ -120,7 +125,7 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       undefined,
       {
         "retry-after": String(rateLimit.retryAfterSec),
-        vary: "Origin"
+        ...earlyRefusalHeaders(request)
       }
     );
   }

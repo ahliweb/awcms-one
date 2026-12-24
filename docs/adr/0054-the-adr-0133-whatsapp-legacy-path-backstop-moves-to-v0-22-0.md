@@ -4,6 +4,8 @@
 
 **Amended by [ADR-0061](0061-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-24-0.md) (1 December 2026):** the v0.22.0 date in D1, in the last paragraph of D4 and in the Consequences below was missed (issue #394 not started, no derived product attested, and this ADR itself first ships in v0.22.0). ADR-0061 moves the removal release to no later than v0.24.0, with the aliases and the table-dropping migration gone by v0.25.0, as D6 requires. D2 to D7 stay in force; the text below is kept as decided.
 
+**The date moved again with [ADR-0070](0070-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-26-0.md) (23 December 2026):** no later than v0.26.0, planned for v0.25.0. The two tables now go in the removal release itself, not in the minor release after it as the last paragraph of D4 allowed. ADR-0070 also answers the question that D6 asks of a third postponement.
+
 - **Status:** Accepted
 - **Date:** 11 November 2026
 - **Decision maker:** ahliweb

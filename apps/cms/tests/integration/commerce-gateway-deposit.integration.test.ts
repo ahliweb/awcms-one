@@ -47,12 +47,14 @@ import { applyVerifiedWebhookEvent } from "../../src/modules/commerce/applicatio
 import { reconcilePendingSessionsForTenant } from "../../src/modules/commerce/application/payment-reconcile";
 import { fetchOrderPaymentSummary } from "../../src/modules/commerce/application/payment-allocation-directory";
 import { recordOwnerPayment } from "../../src/modules/commerce/application/payment-recording";
+import { createSegment } from "../../src/modules/commerce/application/segment-directory";
 import { earnPointsForPaidOrder } from "../../src/modules/commerce/application/loyalty-ledger";
 import {
   activateLoyaltyProgram,
   createLoyaltyProgram
 } from "../../src/modules/commerce/application/loyalty-program-directory";
 import { saveStoreSettings } from "../../src/modules/commerce/application/store-settings-directory";
+import { validateCreateSegmentInput } from "../../src/modules/commerce/domain/segment";
 import { validateStoreSettingsInput } from "../../src/modules/commerce/domain/store-settings-validation";
 import { updateModuleSettings } from "../../src/modules/module-management/application/module-settings";
 import { createLogPaymentGatewayProvider } from "../../src/modules/commerce/infrastructure/log-payment-gateway-provider";
@@ -135,7 +137,19 @@ async function configureStore(): Promise<void> {
   );
 }
 
-async function enableLoyalty(): Promise<void> {
+async function segmentOf(rules: unknown): Promise<string> {
+  const input = validateCreateSegmentInput({ name: "Restricted", rules });
+  if (!input.valid) throw new Error(JSON.stringify(input.errors));
+  const outcome = await inTenant((tx) =>
+    createSegment(tx, TENANT_A, STAFF, input.value)
+  );
+  if (outcome.kind !== "created") throw new Error(outcome.kind);
+  return outcome.segment.id;
+}
+
+/** Turns loyalty on; with `rules`, only the customers of that segment earn. */
+async function enableLoyalty(rules?: unknown): Promise<void> {
+  const restricted = rules !== undefined;
   await inTenant(async (tx) => {
     await updateModuleSettings(
       tx,
@@ -148,7 +162,9 @@ async function enableLoyalty(): Promise<void> {
           campaigns: true,
           gateway: true,
           courier: true,
-          loyalty: true
+          loyalty: true,
+          segments: restricted,
+          loyaltySegments: restricted
         }
       },
       STAFF
@@ -162,8 +178,8 @@ async function enableLoyalty(): Promise<void> {
     maxPointsPerOrder: null,
     expiryDays: null,
     notes: null,
-    eligibilitySegmentId: null,
-    eligibilitySegmentVersion: null
+    eligibilitySegmentId: restricted ? await segmentOf(rules) : null,
+    eligibilitySegmentVersion: restricted ? 1 : null
   };
   await inTenant(async (tx) => {
     const draft = await createLoyaltyProgram(tx, TENANT_A, STAFF, program);
@@ -862,15 +878,15 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
         deposit: "30000.00"
       });
       expect(JSON.stringify(settled[0]!.payload)).not.toContain(PHONE);
-      expect(
-        new Date(String(settled[0]!.payload.settledAt)).toISOString()
-      ).toBe(after.settledAt as string);
-      // ... and it fans out to the loyalty earner as well as `order.paid`.
+      expect(settled[0]!.payload.settledAt).toBe(after.settledAt);
+      // ... and it fans out to the consumers that wait for the full price.
       const deliveries = (await getAdminSql()`
         SELECT consumer_name FROM awcms_domain_event_deliveries
         WHERE event_id = ${settled[0]!.id}
+        ORDER BY consumer_name
       `) as { consumer_name: string }[];
       expect(deliveries.map((d) => d.consumer_name)).toEqual([
+        "commerce.order_paid_entitlement_grantor",
         "commerce.order_paid_loyalty_earner"
       ]);
     });
@@ -1108,6 +1124,27 @@ suite("commerce gateway deposit sessions (Issue #379, ADR-0041)", () => {
       expect(second.kind).toBe("already_earned");
       expect(await earnRows(orderId)).toHaveLength(1);
     });
+
+    test.each([
+      { order: "a deposit order paid in one go", method: "dp" },
+      { order: "a whole-total order", method: "gateway" }
+    ] as const)(
+      "$order is the customer's first paid order when it is paid (Issue #708)",
+      async ({ method }) => {
+        await enableLoyalty({ field: "order_count", op: "eq", value: 1 });
+        const { orderId } = await placeOrder(method);
+        await payCash(orderId, "100000.00");
+
+        expect(
+          (
+            await inTenant((tx) =>
+              earnPointsForPaidOrder(tx, TENANT_A, orderId)
+            )
+          ).kind
+        ).toBe("earned");
+        expect(await earnRows(orderId)).toHaveLength(1);
+      }
+    );
 
     test("a whole-total order earns at order.paid exactly as before, and ignores a settlement trigger", async () => {
       await enableLoyalty();

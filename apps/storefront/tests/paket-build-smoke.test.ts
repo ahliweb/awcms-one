@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILD_TIMEOUT_MS } from "./stub-deadline";
 import { startStub } from "./stub-lifecycle";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -12,7 +13,6 @@ import { join } from "node:path";
  */
 
 const STOREFRONT_ROOT = new URL("../", import.meta.url).pathname;
-const TIMEOUT_MS = 120_000;
 
 function canSpawnBun(): boolean {
   try {
@@ -71,6 +71,6 @@ describe("build smoke: the bundle product page (issue #290)", () => {
         rmSync(join(STOREFRONT_ROOT, "dist"), { recursive: true, force: true });
       }
     },
-    TIMEOUT_MS
+    BUILD_TIMEOUT_MS
   );
 });

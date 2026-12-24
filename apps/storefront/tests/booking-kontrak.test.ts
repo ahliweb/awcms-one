@@ -264,7 +264,13 @@ describe("refusal copy (UX 2.5): safe, Indonesian, with the next action", () => 
       next: "pilih-tanggal"
     });
     expect(pesanGalatBooking("HOLD_EXPIRED")).toEqual({ message: "Waktu penahanan habis.", next: "mulai-ulang" });
-    expect(pesanGalatBooking("RATE_LIMITED").next).toBe("tunggu");
+    expect(pesanGalatBooking("RATE_LIMITED")).toEqual({
+      message: "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.",
+      next: "tunggu"
+    });
+    expect(pesanGalatBooking("RATE_LIMITED", 429, 3412).message).toBe(
+      "Terlalu banyak percobaan. Tunggu 57 menit, lalu coba lagi."
+    );
     expect(pesanGalatBooking("HOLD_LIMIT_EXCEEDED").next).toBe("tunggu");
     expect(pesanGalatBooking("UNAUTHENTICATED")).toEqual({
       message: "Sesi Anda berakhir. Masuk lagi untuk melanjutkan.",
@@ -614,6 +620,7 @@ describe("cancellation refusals map to the UX copy (409, 422, 429 and the rest)"
       next: "tunggu"
     });
     expect(pesanGalatPembatalan("RATE_LIMITED", 429, "batal", 30).message).toBe("Terlalu banyak percobaan. Tunggu 30 detik, lalu coba lagi.");
+    expect(pesanGalatPembatalan("RATE_LIMITED", 429, "batal", 3412).message).toBe("Terlalu banyak percobaan. Tunggu 57 menit, lalu coba lagi.");
   });
 
   test("401 sends to sign-in, 404 is the neutral not-found, 403 blocked points to the store", () => {

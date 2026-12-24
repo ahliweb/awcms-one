@@ -2,6 +2,8 @@
 
 # ADR-0061 — The commerce WhatsApp legacy-path backstop moves to v0.24.0
 
+**Amended by [ADR-0070](0070-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-26-0.md) (23 December 2026):** the v0.24.0 date in D1 was missed, because no derived product had attested yet. ADR-0070 replaces D1: the removal release lands no later than v0.26.0, planned for v0.25.0, the two tables go in that release, and the aliases one minor release later. D2 to D5 stay in force; the text below is kept as decided.
+
 - **Status:** Accepted
 - **Date:** 1 December 2026
 - **Decision maker:** ahliweb

@@ -22,6 +22,7 @@ import { isValidGatewayRedirectUrl } from "../lib/gateway-redirect";
 import { wirePesananPolling, type PesananPoller } from "../lib/pesanan-poll";
 import { penjagaUntuk } from "../lib/kirim-tunggal";
 import { buatPengelolaKunci, galatKonflikKunci, PESAN_KONFLIK_KUNCI } from "../lib/kunci-idempotensi";
+import { loadFailureText } from "../lib/load-failure";
 import { orderRefusalText } from "../lib/order-refusals";
 
 const root = document.querySelector<HTMLElement>("[data-pesanan-root]");
@@ -29,6 +30,8 @@ if (root) {
   const noCodeEl = root.querySelector<HTMLElement>("[data-no-code]");
   const phoneForm = root.querySelector<HTMLFormElement>("[data-phone-form]");
   const orderErrorEl = root.querySelector<HTMLElement>("[data-order-error]");
+  const orderErrorMessageEl = root.querySelector<HTMLElement>("[data-order-error-message]");
+  const notFoundText = orderErrorMessageEl?.textContent ?? "";
   const orderBodyEl = root.querySelector<HTMLElement>("[data-order-body]");
   const statusEl = root.querySelector<HTMLElement>("[data-order-status]");
   const orderCodeEl = root.querySelector<HTMLElement>("[data-order-code]");
@@ -170,13 +173,9 @@ if (root) {
       renderOrder(order);
       maybeStartPolling(order, phone);
     } catch (error) {
+      if (orderErrorMessageEl) orderErrorMessageEl.textContent = loadFailureText(error, notFoundText);
       if (orderErrorEl) orderErrorEl.hidden = false;
       if (orderBodyEl) orderBodyEl.hidden = true;
-      if (error instanceof TokoApiError && error.code !== "NOT_FOUND") {
-        // Any other error still shows the SAME neutral state — this page
-        // never distinguishes "CMS down" from "wrong phone" to a shopper,
-        // matching the contract's own neutral-refusal rule.
-      }
     }
   }
 

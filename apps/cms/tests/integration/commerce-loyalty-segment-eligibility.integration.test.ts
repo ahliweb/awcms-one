@@ -7,7 +7,8 @@
  * Proves the properties only a database can:
  *
  *   - a member of the program's segment earns, a non-member does not, and the
- *     decision uses the customer's own facts at the order's `paid_at`;
+ *     decision uses the customer's own facts at the order's `paid_at`, the order
+ *     that is being paid included (Issue #708);
  *   - the program records the segment id AND the pinned version, and a segment
  *     edited (or retired) after the earn leaves the explanation intact;
  *   - the `loyaltySegments` feature OFF is exactly today's behaviour;
@@ -156,10 +157,11 @@ let orderCounter = 0;
 async function seedOrder(
   tenantId: string,
   customerId: string,
-  options: { subtotal?: string; paidAt?: Date } = {}
+  options: { subtotal?: string; paidAt?: Date | string } = {}
 ): Promise<string> {
   orderCounter += 1;
   const subtotal = options.subtotal ?? "100000.00";
+  const paidAt = options.paidAt ?? PAID_AT;
   const rows = (await getAdminSql()`
     INSERT INTO awcms_commerce_orders
       (tenant_id, order_code, customer_id, status, payment_method, payment_status,
@@ -167,7 +169,7 @@ async function seedOrder(
     VALUES (${tenantId}, ${"ELG-" + orderCounter + "-" + Math.random().toString(36).slice(2, 7)},
        ${customerId}, 'paid', 'manual_qris', 'paid', 'self_pickup',
        ${subtotal}, '0.00', ${subtotal},
-       ${(options.paidAt ?? PAID_AT).toISOString()}::timestamptz)
+       ${typeof paidAt === "string" ? paidAt : paidAt.toISOString()}::timestamptz)
     RETURNING id
   `) as { id: string }[];
   return rows[0]!.id;
@@ -481,6 +483,55 @@ suite("loyalty eligibility by segment (Issue #361)", () => {
       });
       expect((await earn(TENANT_A, second)).kind).toBe("earned");
     });
+
+    // PostgreSQL stores microseconds, a JavaScript `Date` milliseconds: a cut
+    // that went through a `Date` lies before the order it was taken from.
+    test.each([
+      {
+        rule: "two paid orders or more",
+        rules: leaf("order_count", "gte", 2),
+        earns: [false, true]
+      },
+      {
+        rule: "exactly one paid order",
+        rules: leaf("order_count", "eq", 1),
+        earns: [true, false]
+      },
+      {
+        rule: "no paid order yet",
+        rules: { not: leaf("order_count", "gte", 1) },
+        earns: [false, false]
+      },
+      {
+        rule: "150,000 spent or more",
+        rules: leaf("paid_spend", "gte", "150000.00"),
+        earns: [false, true]
+      }
+    ])(
+      "the order that is being paid counts: $rule",
+      async ({ rule, rules, earns }) => {
+        const segment = await makeSegment(TENANT_A, rules, rule);
+        await activeProgramFor(TENANT_A, segment.id);
+        const customer = await seedCustomer(TENANT_A, {
+          name: "Exact",
+          phone: "+6281300000016"
+        });
+        const first = await seedOrder(TENANT_A, customer, {
+          paidAt: "2026-10-01T10:00:00.029058Z"
+        });
+        const second = await seedOrder(TENANT_A, customer, {
+          paidAt: "2026-10-05T10:00:00.731999Z"
+        });
+
+        const outcomes = [
+          await earn(TENANT_A, first),
+          await earn(TENANT_A, second)
+        ];
+        expect(outcomes.map((outcome) => outcome.kind === "earned")).toEqual([
+          ...earns
+        ]);
+      }
+    );
   });
 
   describe("the recorded reference (C-29)", () => {
@@ -514,7 +565,13 @@ suite("loyalty eligibility by segment (Issue #361)", () => {
       const secondOrder = await seedOrder(TENANT_A, customer);
       expect((await earn(TENANT_A, secondOrder)).kind).toBe("earned");
       const decision = await inTenant(TENANT_A, (tx) =>
-        decideProgramEligibility(tx, TENANT_A, program!, customer, PAID_AT)
+        decideProgramEligibility(
+          tx,
+          TENANT_A,
+          program!,
+          customer,
+          PAID_AT.toISOString()
+        )
       );
       expect(decision).toEqual({
         kind: "member",

@@ -49,6 +49,7 @@ import {
   type CreateSegmentInput
 } from "../../src/modules/commerce/domain/segment";
 import { validateSegmentRules } from "../../src/modules/commerce/domain/segment-rules";
+import { analyzeParents } from "../support/analyze-parents";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -973,12 +974,14 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
   });
 
   describe("tenant isolation (RLS)", () => {
+    let world: World;
+
     beforeEach(async () => {
       await resetDatabase();
       await seedTenant(TENANT_A, "tenant-bseg-a");
       await seedTenant(TENANT_B, "tenant-bseg-b");
       await seedTenantUser(TENANT_A, ACTOR);
-      await seedWorld();
+      world = await seedWorld();
     }, 60000);
 
     test("each tenant sees only its own bookings through the same rule", async () => {
@@ -994,29 +997,64 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       ]);
     });
 
-    test("a tenant context that disagrees with the tenant id in the query matches nobody - RLS and the explicit predicate both bind", async () => {
+    // The function of sql/1077 refuses a tenant that is not the session's. Whether
+    // PostgreSQL reaches it depends on the plan: a nested loop over no link never
+    // calls it. So both plans run, and both the refusal and an empty answer are
+    // fine. What counts is that a shopper who IS a member stays unknown.
+    test("a session of one tenant learns nothing about the members of another", async () => {
       const parsed = rules(leaf("stay_count", "gte", 1));
-      const crossed = await inTenant(TENANT_B, (tx) =>
+      const aliceIsMember = (tx: Bun.TransactionSQL) =>
         isCustomerSegmentMember(tx, {
           tenantId: TENANT_A,
           node: parsed.node,
           stats: parsed.stats,
           asOf: NOW.toISOString(),
-          customerId: crypto.randomUUID()
-        })
-      );
-      expect(crossed).toBe(false);
-      const outcome = await inTenant(TENANT_B, (tx) =>
-        listSegmentMembersPage(
+          customerId: world.ids.Alice!
+        });
+      const memberNames = async (tx: Bun.TransactionSQL) => {
+        const outcome = await listSegmentMembersPage(
           tx,
           { tenantId: TENANT_A, actorTenantUserId: ACTOR, now: NOW },
           parsed,
           null,
           100
-        )
-      );
-      if (outcome.kind !== "ok") throw new Error(outcome.kind);
-      expect(outcome.page.items).toEqual([]);
+        );
+        if (outcome.kind !== "ok") throw new Error(outcome.kind);
+        return outcome.page.items.map((member) => member.name).sort();
+      };
+
+      expect(await inTenant(TENANT_A, aliceIsMember)).toBe(true);
+      expect(await inTenant(TENANT_A, memberNames)).toEqual([
+        "Alice",
+        "Bob",
+        "Frank"
+      ]);
+
+      const askedByTenantB = <Answer>(
+        nestedLoop: "on" | "off",
+        ask: (tx: Bun.TransactionSQL) => Promise<Answer>
+      ): Promise<Answer | string> =>
+        (
+          getRuntimeSql().begin(async (tx) => {
+            await tx`
+              SELECT set_config('app.current_tenant_id', ${TENANT_B}, true),
+                     set_config('enable_nestloop', ${nestedLoop}, true)
+            `;
+            return ask(tx);
+          }) as Promise<Answer>
+        ).catch((error: unknown) => {
+          expect(String(error)).toContain(
+            "the tenant argument must match the session tenant context"
+          );
+          return "refused";
+        });
+
+      for (const nestedLoop of ["on", "off"] as const) {
+        const member = await askedByTenantB(nestedLoop, aliceIsMember);
+        expect(member === false || member === "refused").toBe(true);
+        const names = await askedByTenantB(nestedLoop, memberNames);
+        expect(names === "refused" || names.length === 0).toBe(true);
+      }
     });
 
     test("the booking tables the scan reads are tenant-scoped for the runtime role", async () => {
@@ -1236,10 +1274,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       //    run of 7 December 2026 (loyalty-accounts phase, cancelled at 60 s)
       //    showed the seeding backend idle and no locks, because the
       //    statement was already gone. Hence step 5.
-      // 4. `bk` and the tables the links statements read are ANALYZEd before
-      //    the links phase, so a plan built on missing statistics (candidate 2
-      //    of the issue) is no longer possible; the post-seeding ANALYZE loop
-      //    stays.
+      // 4. Every table is counted before the phases that read it or refer to
+      //    it. The samples of step 5 found the stall: a foreign key check that
+      //    read the whole tenant for each row (see `analyzeParents`).
       // 5. A watchdog (`createStallWatchdog`) samples the database from a
       //    separate connection WHILE a phase runs: at +20 s, then every 15 s,
       //    at most 8 samples, as `[M7/booking] stall sample (<phase>, +<ms>)`
@@ -1279,6 +1316,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM generate_series(1, 100000) g
       `;
         phase("customers");
+        step("analyze-customers", ["awcms_commerce_customers"]);
+        await analyzeParents(admin, ["awcms_commerce_customers"]);
+        phase("analyze-customers");
         // ~2.5 paid orders per customer on average, spread over two years (the
         // same order world as the v1 M7 test, so the booking scans are added to
         // an unchanged baseline).
@@ -1306,7 +1346,10 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         WHERE tenant_id = ${TENANT_A} AND email IS NOT NULL
       `;
         phase("customer-accounts");
-        step("loyalty-accounts", ["awcms_commerce_loyalty_accounts"]);
+        step("loyalty-accounts", [
+          "awcms_commerce_loyalty_accounts",
+          "awcms_commerce_customers"
+        ]);
         await admin`
         INSERT INTO awcms_commerce_loyalty_accounts (tenant_id, customer_id, balance)
         SELECT tenant_id, id, (extract(epoch FROM created_at)::bigint % 1000)
@@ -1374,14 +1417,15 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
       `;
         await admin`ALTER TABLE awcms_booking_reservations ENABLE TRIGGER awcms_booking_reservations_update_guard`;
         phase("booking-reservations");
-        // Fresh statistics for the two statements below: `bk` is a temp table
-        // (autovacuum never analyzes it) and the other tables were just
-        // bulk-loaded. Runs on the same session that owns `bk`.
+        // `bk` is a temp table, which autovacuum never analyzes; this session
+        // owns it.
         step("analyze-before-links", ["awcms_booking_reservations"]);
-        await admin.unsafe("ANALYZE bk");
-        await admin.unsafe("ANALYZE awcms_booking_reservations");
-        await admin.unsafe("ANALYZE awcms_commerce_orders");
-        await admin.unsafe("ANALYZE awcms_commerce_order_items");
+        await analyzeParents(admin, [
+          "bk",
+          "awcms_booking_reservations",
+          "awcms_commerce_orders",
+          "awcms_commerce_order_items"
+        ]);
         phase("analyze-before-links");
         step("booking-reservation-links", [
           "awcms_commerce_booking_reservation_links",
@@ -1401,6 +1445,11 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
         FROM bk WHERE l.id = bk.link_id AND bk.final_status IN ('cancelled', 'no_show')
       `;
         phase("booking-reservation-links");
+        step("analyze-links", ["awcms_commerce_booking_reservation_links"]);
+        await analyzeParents(admin, [
+          "awcms_commerce_booking_reservation_links"
+        ]);
+        phase("analyze-links");
         step("booking-refund-decisions", [
           "awcms_commerce_booking_refund_decisions",
           "awcms_commerce_booking_reservation_links"

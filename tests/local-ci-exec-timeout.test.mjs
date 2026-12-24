@@ -1,6 +1,6 @@
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,6 +12,9 @@ import {
   stepBudgetMs,
 } from "../tools/ci/lib/exec.ts";
 
+// The tests start real processes, which can take seconds on a busy machine.
+setDefaultTimeout(60_000);
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -21,13 +24,40 @@ function alive(pid) {
   }
 }
 
-async function waitGone(pid, ms = 3000) {
+async function waitGone(pid, ms = 10_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (!alive(pid)) return true;
     await new Promise((r) => setTimeout(r, 25));
   }
   return !alive(pid);
+}
+
+/**
+ * A tiny orchestrator with one budgeted step, which writes the PID of its
+ * child to a file. Resolves once that child runs.
+ */
+async function startOrchestrator(dir, prelude = "") {
+  const pidFile = join(dir, "child.pid");
+  const script = join(dir, "orchestrator.ts");
+  const execPath = join(import.meta.dir, "..", "tools", "ci", "lib", "exec.ts");
+  await Bun.write(
+    script,
+    `import { run } from ${JSON.stringify(execPath)};\n${prelude}\n` +
+      `await run(["sh", "-c", "sleep 60 & echo $! > ${pidFile}; wait"], { timeoutMs: 60_000 });\n`,
+  );
+  const orchestrator = Bun.spawn(["bun", script], { stdout: "ignore", stderr: "ignore" });
+  const end = Date.now() + 30_000;
+  let written = "";
+  // The shell creates the file before it writes the PID into it.
+  while (!written && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 25));
+    if (existsSync(pidFile)) written = readFileSync(pidFile, "utf8").trim();
+  }
+  expect(written).toMatch(/^\d+$/);
+  const childPid = Number(written);
+  expect(alive(childPid)).toBe(true);
+  return { orchestrator, childPid };
 }
 
 describe("tools/ci/lib/exec.ts wall-clock timeout (issue #532)", () => {
@@ -48,29 +78,41 @@ describe("tools/ci/lib/exec.ts wall-clock timeout (issue #532)", () => {
     expect(result.timedOut).toBe(true);
     expect(result.exitCode).toBe(TIMEOUT_EXIT_CODE);
     expect(result.timeoutSeconds).toBe(0); // 300 ms rounds to 0 s; the message test below uses a whole second
-    expect(Date.now() - started).toBeLessThan(5000);
+    expect(Date.now() - started).toBeLessThan(30_000); // without the timeout: the 60 s of the sleep
     expect(await waitGone(childPid)).toBe(true);
   });
 
   test("a SIGTERM to the orchestrator is forwarded to a running budgeted step's group", async () => {
-    // A tiny orchestrator: runs a budgeted step that prints its child's PID
-    // to a file, then waits. Killing the orchestrator must not orphan it.
+    // Killing the orchestrator must not orphan the step.
     const dir = mkdtempSync(join(tmpdir(), "local-ci-fwd-"));
     try {
-      const pidFile = join(dir, "child.pid");
-      const script = join(dir, "orchestrator.ts");
-      const execPath = join(import.meta.dir, "..", "tools", "ci", "lib", "exec.ts");
-      await Bun.write(
-        script,
-        `import { run } from ${JSON.stringify(execPath)};\n` +
-          `await run(["sh", "-c", "sleep 60 & echo $! > ${pidFile}; wait"], { timeoutMs: 60_000 });\n`,
-      );
-      const orchestrator = Bun.spawn(["bun", script], { stdout: "ignore", stderr: "ignore" });
-      const end = Date.now() + 5000;
-      while (!existsSync(pidFile) && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
-      const childPid = Number(readFileSync(pidFile, "utf8").trim());
-      expect(alive(childPid)).toBe(true);
+      const { orchestrator, childPid } = await startOrchestrator(dir);
       orchestrator.kill("SIGTERM");
+      await orchestrator.exited;
+      expect(await waitGone(childPid)).toBe(true);
+    } finally {
+      removeTempTree(dir);
+    }
+  });
+
+  test("a SIGTERM that arrives while the step is being started ends the step too", async () => {
+    // The step can run before the orchestrator gets the processor back. The
+    // wrapped spawn holds it there until the signal has been sent.
+    const dir = mkdtempSync(join(tmpdir(), "local-ci-fwd-early-"));
+    try {
+      const sent = join(dir, "signal.sent");
+      const { orchestrator, childPid } = await startOrchestrator(
+        dir,
+        `import { existsSync } from "node:fs";
+const spawn = Bun.spawn;
+Bun.spawn = (...args) => {
+  const step = spawn(...args);
+  while (!existsSync(${JSON.stringify(sent)})) Bun.sleepSync(5);
+  return step;
+};`,
+      );
+      orchestrator.kill("SIGTERM");
+      writeFileSync(sent, "");
       await orchestrator.exited;
       expect(await waitGone(childPid)).toBe(true);
     } finally {

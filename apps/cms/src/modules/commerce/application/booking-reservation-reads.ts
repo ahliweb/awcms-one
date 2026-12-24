@@ -1,20 +1,23 @@
 /**
  * The adapter's READS of Booking's reservation rows (Issue #380, ADR-0045 D3,
- * threat controls C-08/C-09). The only file besides `booking-offering-links.ts`
- * that names a Booking table, and like it only in `SELECT`s: commerce imports
- * nothing from `booking`'s code and writes none of its tables (a static test
- * pins both).
+ * threat controls C-08/C-09). Only `SELECT`s: commerce imports nothing from
+ * `booking`'s code and writes none of its tables (a static test pins both, and
+ * which files name a Booking table).
  *
- * ## Why a table read and not the port
+ * ## One reservation by id: a function, for both database roles
  *
- * `BookingPort` has no reservation read by id (upstream port addition U1, with
- * the offering read, the check-in/out/no-show verbs and an availability read -
- * recorded in ADR-0045). The adapter needs three things the port cannot say
- * yet: the reservation's current STATUS (to decide between "confirm", "raise
- * attention" and "nothing to do" without provoking a refusal), its dates and
- * number for the reservation view, and the C-09 comparison of that status with
- * the order's ledger. Each is a tenant-scoped `SELECT` of a few columns; RLS is
- * FORCEd on the table, so a read can never reach another tenant's row.
+ * The domain-event consumers run as `awcms_worker`, which may not read
+ * `awcms_booking_reservations`, and `BookingPort.get` reads that table. So the
+ * three reads by id below call `awcms_commerce_booking_reservation_facts`
+ * (`sql/1077`, Issue #684). The request path, `awcms_app`, calls the same
+ * function: one statement, not one per role. It returns no customer reference
+ * and refuses a tenant that is not the session's.
+ *
+ * ## The joins: the request path only
+ *
+ * The till's lookup and the C-09 reports compare reservations with orders in one
+ * statement, which the port cannot do. They name the table. RLS is FORCEd on it,
+ * so a read can never reach another tenant's row. No worker code calls them.
  *
  * ## The C-09 reconciliation
  *
@@ -69,7 +72,7 @@ export type BookingReservationFacts = {
 };
 
 type ReservationRow = {
-  id: string;
+  reservation_id: string;
   reservation_no: string;
   status: string;
   starts_at: Date | string;
@@ -77,13 +80,14 @@ type ReservationRow = {
   hold_expires_at: Date | string | null;
   external_ref_type: string | null;
   external_ref: string | null;
+  nights: number | null;
 };
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
 function toFacts(row: ReservationRow): BookingReservationFacts {
   return {
-    id: row.id,
+    id: row.reservation_id,
     reservationNo: row.reservation_no,
     status: row.status,
     startsAt: iso(row.starts_at),
@@ -95,19 +99,40 @@ function toFacts(row: ReservationRow): BookingReservationFacts {
   };
 }
 
+async function readReservationRow(
+  tx: Bun.SQL,
+  tenantId: string,
+  reservationId: string,
+  withNights: boolean
+): Promise<ReservationRow | null> {
+  const rows = (await tx`
+    SELECT reservation_id, reservation_no, status, starts_at, ends_at,
+           hold_expires_at, external_ref_type, external_ref, nights
+    FROM awcms_commerce_booking_reservation_facts(
+      ${tenantId}::uuid, ARRAY[${reservationId}::uuid], ${withNights}::boolean
+    )
+  `) as ReservationRow[];
+  return rows[0] ?? null;
+}
+
 /** One reservation by id; `null` for an unknown or another tenant's id, indistinguishably. */
 export async function readBookingReservation(
   tx: Bun.SQL,
   tenantId: string,
   reservationId: string
 ): Promise<BookingReservationFacts | null> {
-  const rows = (await tx`
-    SELECT id, reservation_no, status, starts_at, ends_at, hold_expires_at,
-           external_ref_type, external_ref
-    FROM awcms_booking_reservations
-    WHERE tenant_id = ${tenantId} AND id = ${reservationId}
-  `) as ReservationRow[];
-  return rows[0] ? toFacts(rows[0]) : null;
+  const row = await readReservationRow(tx, tenantId, reservationId, false);
+  return row ? toFacts(row) : null;
+}
+
+/** The same, with the nights of its stays added up; 0 for a time slot. */
+export async function readBookingReservationWithNights(
+  tx: Bun.SQL,
+  tenantId: string,
+  reservationId: string
+): Promise<(BookingReservationFacts & { stayNights: number }) | null> {
+  const row = await readReservationRow(tx, tenantId, reservationId, true);
+  return row ? { ...toFacts(row), stayNights: Number(row.nights) } : null;
 }
 
 /** The status only - the consumers' fast question. `null` when the row is not visible. */
@@ -116,11 +141,8 @@ export async function readBookingReservationStatus(
   tenantId: string,
   reservationId: string
 ): Promise<string | null> {
-  const rows = (await tx`
-    SELECT status FROM awcms_booking_reservations
-    WHERE tenant_id = ${tenantId} AND id = ${reservationId}
-  `) as { status: string }[];
-  return rows[0]?.status ?? null;
+  const row = await readReservationRow(tx, tenantId, reservationId, false);
+  return row?.status ?? null;
 }
 
 /** What the till's lookup finds: the link, and the customer the order belongs to (raw; the caller masks the contact). */
