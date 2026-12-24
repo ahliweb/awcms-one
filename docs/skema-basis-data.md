@@ -467,6 +467,8 @@ One row per **applied** catalog CSV import (a dry-run writes nothing; an all-or-
 
 Migration `961` seeds `commerce.attributes.{read,manage}` and `commerce.products.{export,import}`; `962` grants `awcms_worker` `SELECT, DELETE` on definitions and values for the purge engine, and `964` the same on the batches table.
 
+`sql/1083` (issue #727) adds the function `awcms_commerce_analyze_catalog()` for `awcms_app`: it refreshes PostgreSQL's statistics about the products and their attribute values during a large import, and returns the names of the tables it left out because another transaction was analyzing or vacuuming them. Its owner role `awcms_commerce_catalog_analyzer` holds `MAINTAIN` on these two tables and nothing else (ADR-0027, implementation notes).
+
 ## Tax adapter: three columns, no new table (`sql/948`, issue #293, [ADR-0039](adr/0039-commerce-tax-is-computed-by-the-tax-module-behind-a-per-tenant-mode.md))
 
 | Table                           | Column                                                                                                                                                                                                                                            | Notes                                                                                                                                                                                                                                                                                                                                                                                        |

@@ -13492,6 +13492,9 @@ export const DEFINER_OWNER_ROLES: readonly string[] = [
   // state and order reference; column SELECT on the reservations, their items
   // and commerce's reservation links, never a customer column, never a write.
   "awcms_commerce_booking_reader",
+  // awcms-one, sql/1083 (Issue #727): owns the statistics refresh of a catalog
+  // import; MAINTAIN on the products and their attribute values, nothing else.
+  "awcms_commerce_catalog_analyzer",
   "awcms_delegated_expiry",
   "awcms_domain_bootstrap",
   // sql/306 (Issue #970): owns the operator-run erasure of one employment's
