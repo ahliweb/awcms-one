@@ -50,6 +50,7 @@ import type {
   PaymentGatewayFetchedStatus,
   PaymentGatewayProvider
 } from "../domain/payment-gateway-provider";
+import { readStoredAnswer } from "../domain/provider-answer";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { requireCustomerSession } from "./customer-session-auth";
 import {
@@ -717,19 +718,34 @@ export async function createGatewaySession(
 // persists a status a caller already obtained.
 // ---------------------------------------------------------------------------
 
-/** The webhook route's own lookup — `(tenant, provider, providerRef)` uniquely identifies one session (`sql/926`'s own UNIQUE index). */
+export type LockedGatewaySession = GatewaySessionRecord & {
+  /** What the provider last said about the session. */
+  lastAnswer: unknown;
+};
+
+/**
+ * The webhook route's own lookup — `(tenant, provider, providerRef)` uniquely
+ * identifies one session (`sql/926`'s own UNIQUE index). The row stays locked
+ * until the transaction ends, so of two notices about one payment the second
+ * one sees what the first one wrote (Issue #712).
+ */
 export async function findGatewaySessionByProviderRef(
   tx: Bun.SQL,
   tenantId: string,
   provider: string,
   providerRef: string
-): Promise<GatewaySessionRecord | null> {
+): Promise<LockedGatewaySession | null> {
   const rows = (await tx`
-    SELECT id, order_id, provider, provider_ref, redirect_url, status, expires_at, purpose, expected_amount
+    SELECT id, order_id, provider, provider_ref, redirect_url, status, expires_at, purpose, expected_amount,
+           raw_status
     FROM awcms_commerce_payment_gateway_sessions
     WHERE tenant_id = ${tenantId} AND provider = ${provider} AND provider_ref = ${providerRef}
-  `) as SessionRow[];
-  return rows[0] ? toRecord(rows[0]) : null;
+    FOR NO KEY UPDATE
+  `) as (SessionRow & { raw_status: unknown })[];
+  const row = rows[0];
+  return row
+    ? { ...toRecord(row), lastAnswer: readStoredAnswer(row.raw_status) }
+    : null;
 }
 
 export type UpdateGatewaySessionStatusResult =
@@ -748,8 +764,9 @@ export type UpdateGatewaySessionStatusResult =
 /**
  * Persists a new session status (webhook intake / reconcile job's own
  * mapped outcome). `rawStatus` is the provider's own untrusted response
- * body, stored for operator debugging only (`sql/926`'s own column
- * comment) — nothing in this module ever reads a field back out of it.
+ * body, stored for operator debugging. Only the number and the cancellation of
+ * the transaction it is about are read back, to tell whether a payment on record
+ * was canceled later (Issue #712).
  *
  * Issue #568: a session status only moves FORWARD
  * (`../domain/payment-session-status.ts`, and `sql/1026` as the database

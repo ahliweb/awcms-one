@@ -3363,6 +3363,7 @@ export const ID_CATALOG: CompiledCatalog = {
   "Payload ({summary})": ["Payload ({summary})"],
   "Payment": ["Pembayaran"],
   "Payment applied": ["Pembayaran diterapkan"],
+  "Payment canceled": ["Pembayaran dibatalkan"],
   "Payment events": ["Riwayat peristiwa pembayaran"],
   "Payment gateway": ["Gateway pembayaran"],
   "Payment gateway (Midtrans)": ["Gerbang pembayaran (Midtrans)"],

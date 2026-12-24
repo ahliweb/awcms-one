@@ -21856,11 +21856,13 @@ components:
             - partial_refund
             - chargeback
             - partial_chargeback
+            - cancellation
+          description: "`cancellation`: the provider canceled or denied the payment after it was recorded here."
         reportedTotal:
           type:
             - string
             - "null"
-          description: Everything that went back so far according to the provider. `null` when it named no amount.
+          description: Everything that went back so far according to the provider; for a `cancellation` the amount of the payment. `null` when it named no amount.
         recordedHere:
           type: string
           description: "What this system itself gave back along the same payment, as it is now: booked reversals and a refund the provider still works on. Store credit does not count."

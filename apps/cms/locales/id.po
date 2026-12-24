@@ -11534,6 +11534,9 @@ msgstr "Penarikan dana oleh bank (chargeback)"
 msgid "Partial chargeback"
 msgstr "Penarikan dana sebagian oleh bank (chargeback)"
 
+msgid "Payment canceled"
+msgstr "Pembayaran dibatalkan"
+
 msgid "Returned money to review"
 msgstr "Pengembalian dana perlu ditinjau"
 

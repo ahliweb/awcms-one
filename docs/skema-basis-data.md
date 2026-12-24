@@ -190,9 +190,9 @@ All three new tables: RLS `ENABLE`+`FORCE`, tenant-isolation policy, FK indexes 
 
 ## Money returned at the payment provider: `awcms_commerce_money_back_notices` (`sql/1078`, issue #712, [ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
 
-One row per refund that a payment provider reported and that this system did not make itself. A row moves no money and no order status; it waits for a person.
+One row per refund, chargeback or cancellation of a recorded payment that a payment provider reported and that this system did not make itself. A row moves no money and no order status; it waits for a person.
 
-- **What was reported.** `order_id NOT NULL` (composite FK `(tenant_id, order_id)`), `provider` (`CHECK IN ('midtrans','log')`), `provider_ref`, `kind` (`CHECK IN ('refund','partial_refund','chargeback','partial_chargeback')`), `reported_total numeric(14,2)` (everything returned so far; `NULL` when the provider named no amount, never zero), `reported_via` (`webhook | status_check`), `reported_at`.
+- **What was reported.** `order_id NOT NULL` (composite FK `(tenant_id, order_id)`), `provider` (`CHECK IN ('midtrans','log')`), `provider_ref`, `kind` (`CHECK IN ('refund','partial_refund','chargeback','partial_chargeback','cancellation')`), `reported_total numeric(14,2)` (everything returned so far; `NULL` when the provider named no amount, never zero), `reported_via` (`webhook | status_check`), `reported_at`.
 - **What a person decided.** `reviewed_at`, `reviewed_by_tenant_user_id` (a stamp without a foreign key, because the record outlives the account) and `review_note` (1 to 500 characters). A CHECK allows all three or none.
 - **One report, one row.** `UNIQUE NULLS NOT DISTINCT (tenant_id, provider, provider_ref, kind, reported_total)`.
 - **What may change.** The trigger `awcms_commerce_money_back_notices_guard` allows two writes on an open row: an amount where there was none, and the review. A reviewed row is final. An open row is never deleted, not even by the retention job.

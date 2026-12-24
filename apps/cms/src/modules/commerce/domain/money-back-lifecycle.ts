@@ -27,7 +27,7 @@ export const MONEY_BACK_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     partition: {
       eligible: false,
       rationale:
-        "One narrow row per refund or chargeback made outside this system; bounded by the shop's own payments, a small part of them."
+        "One narrow row per refund, chargeback or canceled payment reported by the provider; bounded by the shop's own payments, a small part of them."
     },
     archive: {
       archivable: false,

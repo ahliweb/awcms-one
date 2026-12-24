@@ -11,8 +11,8 @@
  * agnostic. `fraud_status` is genuinely optional in Midtrans's own payload
  * (only present for a card `capture`) — missing/non-string collapses to
  * `null`, never an empty string, matching `PaymentGatewayWebhookInput`'s own
- * `string | null` field. The refund fields are optional too, and only
- * `domain/midtrans-money-back.ts` reads them (Issue #712).
+ * `string | null` field. The refund fields and `transaction_id` are optional
+ * too, and only `domain/midtrans-money-back.ts` reads them (Issue #712).
  *
  * Returns `null` for anything that is not a well-formed object carrying the
  * four REQUIRED string fields (`order_id`, `status_code`, `gross_amount`,
@@ -22,7 +22,10 @@
  * header states the same principle for session-gated bodies; a webhook
  * caller is equally unauthenticated until its signature checks out).
  */
-import { readMidtransMoneyBack } from "./midtrans-money-back";
+import {
+  readMidtransCancellation,
+  readMidtransMoneyBack
+} from "./midtrans-money-back";
 import type { PaymentGatewayWebhookInput } from "./payment-gateway-provider";
 
 function readRequiredString(
@@ -58,6 +61,7 @@ export function parseMidtransWebhookBody(
   const fraudStatus =
     typeof record.fraud_status === "string" ? record.fraud_status : null;
   const moneyBack = readMidtransMoneyBack(record);
+  const cancellation = readMidtransCancellation(record);
 
   return {
     orderId,
@@ -66,6 +70,7 @@ export function parseMidtransWebhookBody(
     transactionStatus,
     fraudStatus,
     signatureKey,
-    ...(moneyBack ? { moneyBack } : {})
+    ...(moneyBack ? { moneyBack } : {}),
+    ...(cancellation ? { cancellation } : {})
   };
 }

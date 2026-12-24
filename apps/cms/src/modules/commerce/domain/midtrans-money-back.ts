@@ -10,13 +10,19 @@
  *   - `gross_amount`: the amount of the original payment, also after a refund;
  *   - `refund_amount`: everything refunded so far, and not always there;
  *   - `refunds[]`: one item per refund, and not always there either. Its
- *     `bank_confirmed_at` arrives later, in a second notification.
+ *     `bank_confirmed_at` arrives later, in a second notification;
+ *   - `transaction_id`: Midtrans's own number of the one transaction, while
+ *     `order_id` is shared by every attempt on one payment page.
+ *
+ * A canceled transaction is read apart from the refunds: whether money went back
+ * depends on what is on record here (`payment-cancellation.ts`).
  *
  * Midtrans's signature covers none of these but `gross_amount`. A part is
  * therefore held against it, and a report opens a mark for a person instead of
  * moving money.
  */
 import type { MoneyBackKind, MoneyBackReport } from "./money-back-notice";
+import type { PaymentCancellation } from "./payment-cancellation";
 import { fromCents, toCents } from "./price-calculation";
 
 const KIND_BY_TRANSACTION_STATUS: Readonly<Record<string, MoneyBackKind>> = {
@@ -94,5 +100,34 @@ export function readMidtransMoneyBack(body: unknown): MoneyBackReport | null {
         const confirmedAt = asRecord(refund).bank_confirmed_at;
         return typeof confirmedAt === "string" && confirmedAt.length > 0;
       })
+  };
+}
+
+export function readMidtransTransactionId(body: unknown): string | null {
+  const id = asRecord(body).transaction_id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/**
+ * `cancel`: a card payment that was taken back before its settlement, or a
+ * payment page that was closed. `deny`: refused by the bank, for a few bank
+ * transfers and Indomaret minutes after Midtrans had reported the settlement
+ * (docs.midtrans.com, "Transaction Status Cycle").
+ */
+export function readMidtransCancellation(
+  body: unknown
+): PaymentCancellation | null {
+  const record = asRecord(body);
+  const status = record.transaction_status;
+  if (status !== "cancel" && status !== "deny") return null;
+
+  const payment = readCents(record.gross_amount);
+  return {
+    transactionId: readMidtransTransactionId(record),
+    report: {
+      kind: "cancellation",
+      reportedTotal: payment === null ? null : fromCents(payment),
+      bankConfirmed: false
+    }
   };
 }

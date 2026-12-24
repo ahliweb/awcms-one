@@ -10955,6 +10955,9 @@ msgstr ""
 msgid "Partial chargeback"
 msgstr ""
 
+msgid "Payment canceled"
+msgstr ""
+
 msgid "Returned money to review"
 msgstr ""
 

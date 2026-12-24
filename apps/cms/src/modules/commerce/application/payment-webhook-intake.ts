@@ -40,7 +40,9 @@
  * order at all (see `domain/order-status.ts`'s own header for the
  * `refunded` decision) — only the gateway SESSION row records them, via
  * `updateGatewaySessionStatus`. Money that went back also puts a mark on the
- * order for a person to review (Issue #712, `money-back-notices.ts`).
+ * order for a person to review (Issue #712, `money-back-notices.ts`), and so
+ * does the cancellation of the payment that is on record here, whichever of the
+ * two notices arrives first (`domain/payment-cancellation.ts`).
  *
  * ## The replay guard is not the only ordering guard (Issue #568)
  *
@@ -60,7 +62,8 @@ import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { hashWebhookEndpointToken } from "../../../lib/auth/webhook-endpoint-token";
 import {
   findGatewaySessionByProviderRef,
-  updateGatewaySessionStatus
+  updateGatewaySessionStatus,
+  type LockedGatewaySession
 } from "./payment-gateway-directory";
 import { expireOrderBySystem, markOrderPaidBySystem } from "./order-directory";
 import { recordMoneyBackNotice } from "./money-back-notices";
@@ -70,8 +73,20 @@ import {
   checkSessionPaymentAmount,
   isTerminalFailureStatus
 } from "../domain/payment-amount-guard";
+import {
+  readMidtransCancellation,
+  readMidtransTransactionId
+} from "../domain/midtrans-money-back";
 import type { MoneyBackReport } from "../domain/money-back-notice";
-import type { PaymentGatewayStatus } from "../domain/payment-gateway-provider";
+import {
+  cancelsRecordedPayment,
+  overtookPayment,
+  paymentIsRecorded
+} from "../domain/payment-cancellation";
+import type {
+  PaymentGatewayStatus,
+  PaymentGatewayWebhookResult
+} from "../domain/payment-gateway-provider";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 
 export type ResolvedWebhookEndpoint = {
@@ -137,6 +152,8 @@ export type ApplyWebhookEventInput = {
   grossAmount?: string;
   /** Issue #712 — present when the notice says money of this payment went back. */
   moneyBack?: MoneyBackReport;
+  /** Issue #712 — present when the notice says the transaction was canceled or denied. */
+  cancellation?: PaymentGatewayWebhookResult["cancellation"];
   payload: unknown;
   correlationId?: string;
 };
@@ -256,14 +273,31 @@ function isActionableForOrder(
 }
 
 /**
- * Issue #712: money can only go back after it came in. The provider's signature
- * covers the payment's reference, status code and amount, not the words "refund"
- * or "chargeback", so on a session that is still open here those words stay a
- * claim: they put a mark on the order and leave the session open, and the
- * reconcile job goes on asking the provider about the payment.
+ * Issue #712: the cancellation of the payment that is on record here says that
+ * its money went back. Any other cancellation is the end of an attempt, and the
+ * notice stays what it was.
  */
-function paymentIsRecorded(sessionStatus: string): boolean {
-  return sessionStatus === "paid" || sessionStatus === "refunded";
+function readAgainstRecord(
+  notice: ApplyWebhookEventInput,
+  session: LockedGatewaySession | null
+): ApplyWebhookEventInput {
+  const { cancellation } = notice;
+  if (
+    !session ||
+    !cancellation ||
+    !cancelsRecordedPayment(cancellation, {
+      status: session.status,
+      transactionId: readMidtransTransactionId(session.lastAnswer)
+    })
+  ) {
+    return notice;
+  }
+  return {
+    ...notice,
+    status: "refunded",
+    eventKey: cancellation.eventKey,
+    moneyBack: cancellation.report
+  };
 }
 
 /** Every session-row status a webhook status maps to 1:1 — the gateway session's own vocabulary matches `PaymentGatewayStatus` exactly (`sql/926`'s own CHECK constraint). */
@@ -279,15 +313,16 @@ function toSessionStatus(status: PaymentGatewayStatus): string {
 export async function applyVerifiedWebhookEvent(
   sql: Bun.SQL,
   tenantId: string,
-  input: ApplyWebhookEventInput
+  notice: ApplyWebhookEventInput
 ): Promise<ApplyWebhookEventResult> {
   return withTenantOrThrow(sql, tenantId, async (tx) => {
     const session = await findGatewaySessionByProviderRef(
       tx,
       tenantId,
-      input.provider,
-      input.providerRef
+      notice.provider,
+      notice.providerRef
     );
+    const input = readAgainstRecord(notice, session);
 
     // Defense in depth (Issue #113 review): the amount guard runs BEFORE the
     // event row is written, so the row itself records the verdict. It only
@@ -345,13 +380,13 @@ export async function applyVerifiedWebhookEvent(
 
     // Issue #712: on every path below this comes after the write to the session
     // row, where there is one, which keeps the lock order (session, then order).
-    const markMoneyBack = async (): Promise<void> => {
-      if (!input.moneyBack) return;
+    const markMoneyBack = async (report = input.moneyBack): Promise<void> => {
+      if (!report) return;
       await recordMoneyBackNotice(tx, tenantId, {
         orderId: session.orderId,
         provider: input.provider,
         providerRef: input.providerRef,
-        report: input.moneyBack,
+        report,
         via: "webhook",
         correlationId: input.correlationId
       });
@@ -382,6 +417,11 @@ export async function applyVerifiedWebhookEvent(
       return { kind: "amount_mismatch", ...mismatch };
     }
 
+    // Issue #712: the provider's signature covers the payment's reference,
+    // status code and amount, not the words "refund" or "chargeback". On a
+    // session that is still open here those words stay a claim: they put a mark
+    // on the order and leave the session open, and the reconcile job goes on
+    // asking the provider about the payment.
     if (input.moneyBack && !paymentIsRecorded(session.status)) {
       await markMoneyBack();
       return { kind: "applied", orderAffected: false };
@@ -454,6 +494,24 @@ export async function applyVerifiedWebhookEvent(
         },
         input.correlationId
       );
+
+      // Issue #712: the cancellation of this very payment was here first. The
+      // payment is booked all the same, because its notice is signed and the
+      // word "cancel" is not, and then marked like one that was canceled later.
+      const canceled = readMidtransCancellation(session.lastAnswer);
+      if (
+        canceled &&
+        overtookPayment(canceled, readMidtransTransactionId(input.payload))
+      ) {
+        await updateGatewaySessionStatus(
+          tx,
+          tenantId,
+          session.id,
+          "refunded",
+          session.lastAnswer
+        );
+        await markMoneyBack(canceled.report);
+      }
       return { kind: "applied", orderAffected: result.applied };
     }
 

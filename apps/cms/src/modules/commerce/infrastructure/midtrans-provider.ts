@@ -31,8 +31,12 @@
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
 import { withTimeout } from "../../../lib/integration/timeout";
 import { mapMidtransStatus } from "../domain/gateway-status-mapping";
-import { readMidtransMoneyBack } from "../domain/midtrans-money-back";
+import {
+  readMidtransCancellation,
+  readMidtransMoneyBack
+} from "../domain/midtrans-money-back";
 import { verifyMidtransSignature } from "../domain/midtrans-signature";
+import type { MoneyBackReport } from "../domain/money-back-notice";
 import {
   PaymentGatewayCallNotSentError,
   type PaymentGatewayCreateSessionInput,
@@ -121,11 +125,14 @@ function buildAuthorizationHeader(serverKey: string): string {
  * Every other notice keeps the key it always had. That is on purpose: the
  * status in the key of a `deny` and of the `expire` that follows it (both
  * "202") would let the second one expire an order whose next payment session is
- * already open.
+ * already open. A cancellation therefore carries a second key, for the intake
+ * that finds the canceled payment on record.
  */
-function buildEventKey(input: PaymentGatewayWebhookInput): string {
+function buildEventKey(
+  input: PaymentGatewayWebhookInput,
+  report: MoneyBackReport | undefined
+): string {
   const key = `${input.orderId}:${input.statusCode}`;
-  const report = input.moneyBack;
   if (!report) return key;
   const total = report.reportedTotal ?? "unknown";
   return `${key}:${report.kind}:${total}${report.bankConfirmed ? ":confirmed" : ""}`;
@@ -320,12 +327,14 @@ export function createMidtransProvider(
       }
 
       const moneyBack = readMidtransMoneyBack(body);
+      const cancellation = readMidtransCancellation(body);
       return {
         status: mapMidtransStatus(
           body.transaction_status ?? "pending",
           body.fraud_status ?? null
         ),
         ...(moneyBack ? { moneyBack } : {}),
+        ...(cancellation ? { cancellation } : {}),
         raw: body
       };
     },
@@ -410,12 +419,21 @@ export function createMidtransProvider(
         signatureKey: input.signatureKey
       });
 
+      const { moneyBack, cancellation } = input;
       return {
         ok,
-        eventKey: buildEventKey(input),
+        eventKey: buildEventKey(input, moneyBack),
         providerRef: input.orderId,
         status: mapMidtransStatus(input.transactionStatus, input.fraudStatus),
-        ...(input.moneyBack ? { moneyBack: input.moneyBack } : {})
+        ...(moneyBack ? { moneyBack } : {}),
+        ...(cancellation
+          ? {
+              cancellation: {
+                ...cancellation,
+                eventKey: buildEventKey(input, cancellation.report)
+              }
+            }
+          : {})
       };
     }
   };

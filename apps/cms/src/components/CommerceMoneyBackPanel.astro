@@ -51,7 +51,11 @@ const facts = (notice: MoneyBackNoticeRecord): [string, string][] => [
     t("Reported through"),
     commerceLabel(labels.moneyBackReportedVia, notice.reportedVia)
   ],
-  [t("Returned so far"), amountOf(notice)],
+  // A canceled payment has one amount, its own. Refunds and disputes add up.
+  [
+    notice.kind === "cancellation" ? t("Amount") : t("Returned so far"),
+    amountOf(notice)
+  ],
   // No refund covers a chargeback, so a number beside it would mislead.
   ...(isChargeback(notice.kind)
     ? []

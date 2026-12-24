@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](status.md)
 
-<!-- i18n-source-hash: sha256:84fef96a600128bc164a5f3c16b58a5876de9a5e07d11439e5074d0f5eae8080 -->
+<!-- i18n-source-hash: sha256:4702c94dda4f34ef5117c8464353a4037c6aab22e7ced770df1659861ca19b17 -->
 
 # Status
 
@@ -52,7 +52,7 @@ Masing-masing adalah port penyedia + adapter + outbox milik `commerce`, mengikut
 
 Pembayaran sebuah pesanan tidak lagi satu kolom. `awcms_commerce_payment_allocations` (`sql/940`–`943`) mencatat setiap leg tender (`cash`, `manual_qris`, `manual_bank_transfer`, `gateway`) dan setiap pembalikan kompensasi sebagai baris append-only; penyelesaian (`paid`, `reversed`, `outstanding`, `overpaid`) DITURUNKAN dari baris-baris itu dan `orders.payment_status` (`unpaid | partially_paid | dp_paid | paid | refunded`) adalah cache dari turunan tersebut, independen dari `status` siklus hidup pesanan. Pesanan mencapai `paid` tepat ketika penyelesaian mencapai ambang rilisnya (total; uang muka untuk pesanan uang muka) lewat satu `transitionOrderStatus` yang sudah ada; pembalikan tidak pernah memundurkan siklus hidup. Staf mencatat tender (`POST /api/v1/commerce/orders/{id}/payments`, `commerce.payments.create`) atau pembalikan (`.../payments/{paymentId}/reversals`, `commerce.payments.revoke`) dengan `Idempotency-Key`; konfirmasi transfer manual storefront, webhook/job reconcile Midtrans, dan POS semuanya menulis ledger yang sama (secara idempoten — replay webhook tidak pernah mengalokasikan dua kali). POS menerima payload single-tender legacy tanpa perubahan atau `tenders[]` eksplisit (QRIS + tunai terbagi, kembalian hanya dari leg tunai) dan, dengan `commerce.pos_due.create` yang terpisah, dapat memfinalisasi dengan saldo terutang yang eksplisit. Detail pesanan menampilkan ledger dengan form catat/balik; layar laporan penjualan menampilkan bauran tender dan saldo terutang (`GET /api/v1/reports/commerce/{tender-mix,outstanding-balances}`). **Belum ada:** refund provider otomatis, leg gateway untuk kurang dari seluruh total — lihat bagian Ditunda di [ADR-0025](adr/0025-payments-are-an-allocation-ledger-separate-from-order-status.md).
 
-**Uang yang dikembalikan di penyedia pembayaran ([ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md), issue #712).** Pengembalian dana yang dilaporkan penyedia dan tidak dibuat oleh sistem ini sendiri membuka tanda pada pesanan (`awcms_commerce_money_back_notices`, `sql/1078`). Tanda itu tidak menggerakkan uang maupun status pesanan; seseorang yang memutuskan, lalu menutupnya dengan alasan. Langkah untuk operator: [`docs/cms.md`](cms.id.md).
+**Uang yang dikembalikan di penyedia pembayaran ([ADR-0071](adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md), issue #712).** Pengembalian dana, chargeback, atau pembatalan pembayaran yang tercatat, yang dilaporkan penyedia dan tidak dibuat oleh sistem ini sendiri, membuka tanda pada pesanan (`awcms_commerce_money_back_notices`, `sql/1078`). Tanda itu tidak menggerakkan uang maupun status pesanan; seseorang yang memutuskan, lalu menutupnya dengan alasan. Langkah untuk operator: [`docs/cms.md`](cms.id.md).
 
 ## Register POS dan tutup kas ([ADR-0028](adr/0028-pos-register-sessions-and-cash-up.md))
 
