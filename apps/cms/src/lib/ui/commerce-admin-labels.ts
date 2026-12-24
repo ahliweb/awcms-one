@@ -358,7 +358,7 @@ export function createCommerceLabels(t: Translator["t"]) {
 
   const voucherType = {
     percentage: t("Percentage"),
-    nominal: t("Nominal"),
+    nominal: t("Fixed amount"),
     free_shipping: t("Free shipping")
   } satisfies Record<VoucherType, string>;
 
@@ -605,7 +605,7 @@ export function createCommerceLabels(t: Translator["t"]) {
 
   /** Issue #286 - the two issuable legal documents. */
   const documentType = {
-    receipt: t("Receipt"),
+    receipt: t("Sales receipt"),
     invoice: t("Invoice")
   } satisfies Record<IssuedDocumentType, string>;
 

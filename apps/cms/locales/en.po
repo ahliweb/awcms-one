@@ -5167,7 +5167,7 @@ msgstr ""
 msgid "Percentage"
 msgstr ""
 
-msgid "Nominal"
+msgid "Fixed amount"
 msgstr ""
 
 msgid "Free shipping"
@@ -5534,8 +5534,24 @@ msgctxt "commerce"
 msgid "Order"
 msgstr ""
 
+msgctxt "commerce"
+msgid "Change"
+msgstr ""
+
+msgctxt "commerce"
+msgid "Register"
+msgstr ""
+
 msgctxt "action"
 msgid "Void"
+msgstr ""
+
+msgctxt "action"
+msgid "Change"
+msgstr ""
+
+msgctxt "action"
+msgid "Suspend"
 msgstr ""
 
 msgid "Amount"
@@ -5593,7 +5609,7 @@ msgstr ""
 msgid "Enable payment gateway"
 msgstr ""
 
-msgid "Fitur"
+msgid "Features"
 msgstr ""
 
 msgid "Turn a whole feature off for this tenant. A disabled feature's owner routes answer 409, its public/storefront routes answer 404, and its admin screen is hidden from the sidebar."
@@ -6044,6 +6060,9 @@ msgid "Qty"
 msgstr ""
 
 msgid "Receipt"
+msgstr ""
+
+msgid "Sales receipt"
 msgstr ""
 
 msgid "Search results"

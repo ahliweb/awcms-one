@@ -5155,7 +5155,7 @@ msgstr "Buat voucher"
 msgid "Percentage"
 msgstr "Persentase"
 
-msgid "Nominal"
+msgid "Fixed amount"
 msgstr "Nominal"
 
 msgid "Free shipping"
@@ -5510,9 +5510,25 @@ msgctxt "commerce"
 msgid "Order"
 msgstr "Pesanan"
 
+msgctxt "commerce"
+msgid "Change"
+msgstr "Kembalian"
+
+msgctxt "commerce"
+msgid "Register"
+msgstr "Register"
+
 msgctxt "action"
 msgid "Void"
 msgstr "Batalkan"
+
+msgctxt "action"
+msgid "Change"
+msgstr "Ubah"
+
+msgctxt "action"
+msgid "Suspend"
+msgstr "Tangguhkan"
 
 msgid "Amount"
 msgstr "Jumlah"
@@ -5569,7 +5585,7 @@ msgstr "Aktifkan checkout tergerbong (Midtrans Snap) untuk toko ini. Memerlukan 
 msgid "Enable payment gateway"
 msgstr "Aktifkan gerbang pembayaran"
 
-msgid "Fitur"
+msgid "Features"
 msgstr "Fitur"
 
 msgid "Turn a whole feature off for this tenant. A disabled feature's owner routes answer 409, its public/storefront routes answer 404, and its admin screen is hidden from the sidebar."
@@ -5712,7 +5728,7 @@ msgid "Amount tendered"
 msgstr "Jumlah dibayar"
 
 msgid "Change"
-msgstr "Kembalian"
+msgstr "Perubahan"
 
 msgid "Notes"
 msgstr "Catatan"
@@ -6020,6 +6036,9 @@ msgid "Qty"
 msgstr "Jml"
 
 msgid "Receipt"
+msgstr "Penerimaan"
+
+msgid "Sales receipt"
 msgstr "Struk"
 
 msgid "Search results"
@@ -6088,7 +6107,7 @@ msgid "Key figures"
 msgstr "Angka utama"
 
 msgid "Lines"
-msgstr "Baris pesanan"
+msgstr "Baris"
 
 msgid "Lines, totals, and the order's own status timeline."
 msgstr "Baris pesanan, total, dan linimasa status pesanan itu sendiri."
@@ -6184,7 +6203,7 @@ msgid "This order could not be found."
 msgstr "Pesanan ini tidak ditemukan."
 
 msgid "Timeline"
-msgstr "Linimasa"
+msgstr "Lini masa"
 
 msgid "Today's orders and revenue, the 14-day trend, and what needs attention."
 msgstr "Pesanan dan pendapatan hari ini, tren 14 hari, dan yang perlu perhatian."
@@ -8033,7 +8052,7 @@ msgid "Latest date"
 msgstr "Tanggal paling akhir"
 
 msgid "Line"
-msgstr "Baris file"
+msgstr "Baris"
 
 msgid "Lowercase letters, digits and underscores, starting with a letter. It cannot be changed later."
 msgstr "Huruf kecil, angka, dan garis bawah, diawali huruf. Tidak dapat diubah kemudian."

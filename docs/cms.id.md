@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:17578f109d162e9dd3d50a946444871740bbb63c7cb0eafbb529fa32921ba3bb -->
+<!-- i18n-source-hash: sha256:fcc7d4bfa93f5ea44dc3d258ebfe1179c266a8bd9a5d34c065eef59fa542a100 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 

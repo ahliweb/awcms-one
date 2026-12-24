@@ -697,7 +697,7 @@ gateway's (session half AND webhook intake/reconcile) and finally POS's own
 exemption entries were each removed by the child that landed the handler
 (#107, #108, #111, #114, #117, #110, #113, #116) — D10 (#118) never added
 one at all: every path it touches (`store-settings/public`, `cart/quote`,
-`orders`) already existed, and its one new write surface (the "Fitur"
+`orders`) already existed, and its one new write surface (the "Features"
 section) reuses `module_management`'s own generic, already-documented
 `PATCH /api/v1/tenant/modules/{moduleKey}/settings`. The RajaOngkir env vars
 (`COMMERCE_SHIPPING_RATE_PROVIDER`, `COMMERCE_RAJAONGKIR_API_KEY`, …), the
@@ -1280,7 +1280,7 @@ store-setting toggle to AND against) and `whatsappOtpEnabled`
 never gained one; `apps/storefront`'s `masuk.astro`/`daftar.astro` already
 read this exact key).
 
-**Settings form**: `/admin/commerce-settings` gains a "Fitur" section that
+**Settings form**: `/admin/commerce-settings` gains a "Features" section that
 writes through the GENERIC `PATCH /api/v1/tenant/modules/commerce/settings`
 route — i.e. `updateModuleSettings`, audited under
 `module_management.settings_updated` with a safe key-names-only diff — gated

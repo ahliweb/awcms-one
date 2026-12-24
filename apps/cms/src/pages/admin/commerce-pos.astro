@@ -502,7 +502,7 @@ const tenderLabel = (method: string): string =>
       data-msg-scan-stock={t("Only {stock} of {name} in stock.")}
       data-msg-scan-added={t("Added {quantity} x {name}.")}
       data-msg-line-removed={t("Removed {name}.")}
-      data-label-rebind={t("Change")}
+      data-label-rebind={tx("action", "Change")}
       data-label-press-keys={t("Press keys…")}
       data-msg-press-keys={t(
         "Press the new key combination, or Escape to cancel."
@@ -616,7 +616,7 @@ const tenderLabel = (method: string): string =>
       data-label-method={t("Payment method")}
       data-label-balance-due={t("Balance due")}
       data-label-tendered={t("Amount tendered")}
-      data-label-change={t("Change")}
+      data-label-change={tx("commerce", "Change")}
       data-label-walk-in={t("Walk-in customer")}
       data-busy-label={t("Completing…")}
     >
@@ -908,7 +908,7 @@ const tenderLabel = (method: string): string =>
                   0.00
                 </output>
               </dd>
-              <dt>{t("Change")}</dt>
+              <dt>{tx("commerce", "Change")}</dt>
               <dd>
                 <output
                   class="admin-status-pill pos-money"
@@ -981,7 +981,7 @@ const tenderLabel = (method: string): string =>
         hidden
       >
         <div class="row-actions pos-receipt-actions">
-          <h2 id="pos-receipt-heading">{t("Receipt")}</h2>
+          <h2 id="pos-receipt-heading">{t("Sales receipt")}</h2>
           <button type="button" class="module-toggle" id="pos-print">
             {t("Print receipt")}
           </button>
@@ -1027,7 +1027,7 @@ const tenderLabel = (method: string): string =>
           </dl>
           <dl class="pos-receipt-totals" data-receipt="payments" />
           <dl class="pos-receipt-totals">
-            <dt>{t("Change")}</dt>
+            <dt>{tx("commerce", "Change")}</dt>
             <dd data-receipt="change" />
             <dt data-receipt="outstanding-label" hidden>
               {t("Balance due")}
@@ -1221,7 +1221,7 @@ const tenderLabel = (method: string): string =>
           <th scope="col">{t("Action")}</th>
           <th scope="col">{t("Shortcut")}</th>
           <th scope="col">
-            <span class="sr-only">{t("Change")}</span>
+            <span class="sr-only">{tx("action", "Change")}</span>
           </th>
         </tr>
       </thead>
@@ -1237,9 +1237,9 @@ const tenderLabel = (method: string): string =>
                 type="button"
                 class="btn-inline"
                 data-field="change"
-                aria-label={`${t("Change")}: ${SHORTCUT_LABELS[action]}`}
+                aria-label={`${tx("action", "Change")}: ${SHORTCUT_LABELS[action]}`}
               >
-                {t("Change")}
+                {tx("action", "Change")}
               </button>
             </td>
           </tr>
