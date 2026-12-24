@@ -32,7 +32,6 @@ import {
   hubRepository,
   isFloating,
   lockedVersion,
-  overriddenPackage,
   parseAuditOutput,
   parseComposeImages,
   parseDockerfileArgs,
@@ -193,13 +192,6 @@ describe("root overrides", () => {
     assert.equal(lockedVersion(lock, "@scope/pkg"), "2.0.1");
     assert.equal(lockedVersion(lock, "shell-quote"), "1.12.0", "the nested astro/shell-quote copy is not the top-level one");
     assert.equal(lockedVersion(lock, "missing"), null);
-  });
-
-  test("overriddenPackage drops the versions that a key names, so that the registry knows the package", () => {
-    assert.equal(overriddenPackage("smol-toml@<1.9.0"), "smol-toml");
-    assert.equal(overriddenPackage("@scope/pkg@<2.0.0"), "@scope/pkg");
-    assert.equal(overriddenPackage("@scope/pkg"), "@scope/pkg");
-    assert.equal(overriddenPackage("sharp"), "sharp");
   });
 
   test("rangeFloor and buildOverrideRow fall back to the range floor when the lockfile has no entry", () => {

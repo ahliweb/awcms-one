@@ -1,8 +1,8 @@
 /**
  * lockfile.mjs — reading `bun.lock`, which is JSONC and not JSON.
  *
- * `tools/cek-lockfile.mjs` is the only caller today. The scanner is kept in
- * its own module rather than inlined there because it is exactly the kind of
+ * `tools/cek-lockfile.mjs` is the only tool that reads the file with it today.
+ * The scanner is kept in its own module rather than inlined there because it is exactly the kind of
  * helper that gets a second copy the day a second script needs the same
  * read — `ahliweb/media-lenterakalteng`'s own `packages/gerbang/lib/lockfile.mjs`
  * exists because its two copies (in that repo's lockfile gate and its SBOM
@@ -60,6 +60,16 @@ export function stripTrailingCommas(text) {
 /** Where a range starts: `1.3.0` for `^1.3.0` and `>=1.3.0 <2`. An alias, a tag and an address have no such version. */
 const LOWEST_VERSION = /^\s*(?:[\^~=]|>=?)?\s*v?(\d[\w.+-]*)/;
 
+/**
+ * The package that a key of `overrides` is about: `smol-toml` for `smol-toml@<1.9.0`.
+ *
+ * @param {string} key
+ * @returns {string}
+ */
+export function overriddenPackage(key) {
+  return key.replace(/(?!^)@.*$/, "");
+}
+
 function isBelow(version, range) {
   return (
     !Bun.semver.satisfies(version, range) &&
@@ -89,6 +99,10 @@ export function requestsHeldBack({ workspaces = {}, overrides = {}, packages = {
     if (copy) return copy[0].slice(copy[0].lastIndexOf("@") + 1);
     return parents.length > 0 ? installedFor(parents.slice(0, -1), name) : "";
   };
+  // Bun writes an entry as its version, and one with a condition in its key as `{ ".": version }`.
+  const onPurpose = new Set(
+    Object.entries(overrides).map(([key, entry]) => `${overriddenPackage(key)}@${entry["."] ?? entry}`)
+  );
   const users = [
     ...Object.entries(workspaces).map(([path, own]) => ({
       user: path || "package.json",
@@ -107,7 +121,7 @@ export function requestsHeldBack({ workspaces = {}, overrides = {}, packages = {
       .map(([name, range]) => ({ name, installed: installedFor(parents, name), user, range }))
       .filter(
         ({ name, installed, range }) =>
-          /^\d/.test(installed) && !/^\d/.test(overrides[name]) && isBelow(installed, range)
+          /^\d/.test(installed) && !onPurpose.has(`${name}@${installed}`) && isBelow(installed, range)
       )
   );
 }
