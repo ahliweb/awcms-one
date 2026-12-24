@@ -81,18 +81,21 @@ function created(path: string, script: string) {
 function rulesWithoutEffect(path: string, source: string): string[] {
   const { tags, classes } = created(path, blocks(source, "script"));
   const css = blocks(source, "style").replace(/\/\*[\s\S]*?\*\//g, "");
+  // What comes in through `set:html` is not in the template, so its tags are not.
+  const foreign = source.includes("set:html=");
   return [...css.matchAll(/([^{}]+)\{/g)]
     .map((match) => match[1]!.trim())
     .filter((selectors) => !selectors.startsWith("@"))
     .flatMap(split)
     .filter(({ subject }) => {
       if (subject.includes(":global")) return false;
-      if (subject === "*") return tags.size > 0 || source.includes("set:html=");
+      if (subject === "*") return tags.size > 0 || foreign;
       const plain = subject.replace(/\(.*\)/, "");
       const named = plain.match(/(?<=\.)[\w-]+/g) ?? [];
-      return named.length > 0
-        ? named.some((name) => classes.has(name))
-        : tags.has(plain.match(/^[a-z][a-z0-9]*/)?.[0] ?? "");
+      if (named.length > 0) return named.some((name) => classes.has(name));
+      const tag = plain.match(/^[a-z][a-z0-9]*/)?.[0];
+      if (!tag) return false;
+      return tags.has(tag) || (foreign && !source.includes(`<${tag}`));
     })
     .map(({ selector }) => selector);
 }
@@ -122,6 +125,14 @@ describe("every style of a store screen has an effect", () => {
     ]);
     expect(screen("#a :global(:is(th, td)) { }", makes)).toEqual([]);
     expect(screen("#a td, #a * { }", "")).toEqual([]);
+
+    const drawing = "<p set:html={drawing} /><b></b>";
+    const rules = "<style>p svg, p > *, p b, p { }</style>";
+    expect(rulesWithoutEffect("x.astro", `${drawing}${rules}`)).toEqual([
+      "p svg",
+      "p > *"
+    ]);
+    expect(rulesWithoutEffect("x.astro", `<p></p><b></b>${rules}`)).toEqual([]);
   });
 
   test("the screens are found", () => {

@@ -472,32 +472,34 @@ function pageHref(next: number): string {
           <button type="button" class="module-toggle" id="labels-print">
             {t("Print labels")}
           </button>
+          <div
+            class="label-sheet"
+            id="label-sheet"
+            data-print-alone
+            data-cols={options.columns}
+            data-w={`${options.widthMm}mm`}
+            data-h={`${options.heightMm}mm`}
+          >
+            {labelsToPrint.map((label) => (
+              <div class="label-cell">
+                {options.showName && <div class="label-name">{label.name}</div>}
+                {label.svg ? (
+                  <div class="label-bars" set:html={label.svg} />
+                ) : (
+                  <div class="label-missing">{t("No barcode")}</div>
+                )}
+                {label.code && <div class="label-code">{label.code}</div>}
+                {options.showSku && label.sku && (
+                  <div class="label-sku">{label.sku}</div>
+                )}
+                {options.showPrice && (
+                  <div class="label-price">{label.price}</div>
+                )}
+              </div>
+            ))}
+          </div>
         </>
       )}
-      <div
-        class="label-sheet"
-        id="label-sheet"
-        data-print-alone
-        data-cols={options.columns}
-        data-w={`${options.widthMm}mm`}
-        data-h={`${options.heightMm}mm`}
-      >
-        {labelsToPrint.map((label) => (
-          <div class="label-cell">
-            {options.showName && <div class="label-name">{label.name}</div>}
-            {label.svg ? (
-              <div class="label-bars" set:html={label.svg} />
-            ) : (
-              <div class="label-missing">{t("No barcode")}</div>
-            )}
-            {label.code && <div class="label-code">{label.code}</div>}
-            {options.showSku && label.sku && (
-              <div class="label-sku">{label.sku}</div>
-            )}
-            {options.showPrice && <div class="label-price">{label.price}</div>}
-          </div>
-        ))}
-      </div>
     </section>
   )}
 </AdminLayout>

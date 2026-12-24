@@ -259,4 +259,17 @@ test.describe("what the store prints", () => {
       await check("A4");
     });
   });
+
+  test("a preview without labels prints the screen, not an empty sheet", async ({
+    page
+  }) => {
+    await withFeatures(page, { barcode: true }, async () => {
+      const unknown = crypto.randomUUID();
+      await page.goto(`/admin/commerce-labels?ids=${unknown}&preview=1`);
+      const message = page.locator('#label-preview [role="status"]');
+      await expect(message).toBeVisible();
+      await page.emulateMedia({ media: "print" });
+      await expect(message).toBeVisible();
+    });
+  });
 });
