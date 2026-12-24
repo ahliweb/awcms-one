@@ -1,13 +1,13 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "df274e89f33d517c76300252944886d36ff2f6c797151d586594525610ffef44",
-  "contentSha256": "f9675480c2d4cdcdcf2e8e02ba4143f3b81d511e82d42c56ab0a2c8406113a0d",
+  "contractSha256": "7b3ca933f96bfafcad62577dafe65b179e609e279021dc1b61e03a83fce40871",
+  "contentSha256": "48e9585b7c45700ad1a7027cfbb615ae6705998e40dea6dc6b9a1cc96870afe2",
   "summary": {
     "operations": 1120,
-    "fixtures": 2811,
-    "declared": 234,
-    "generated": 2577,
+    "fixtures": 2820,
+    "declared": 249,
+    "generated": 2571,
     "skipped": 23
   },
   "sharedResponses": {
@@ -18692,18 +18692,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "code": "example",
-                  "name": "example",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "code": "OPS",
+                  "name": "Perlengkapan toko",
                   "active": true,
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -18737,16 +18737,16 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "code": "OPS",
+              "name": "Perlengkapan toko",
               "active": true,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -18786,6 +18786,21 @@
             }
           }
         },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -18804,16 +18819,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "code": "OPS",
+              "name": "Perlengkapan toko",
               "active": true,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -18848,16 +18863,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "active": true,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "id": "11111111-1111-4111-8111-111111111111",
+              "code": "OPS",
+              "name": "Perlengkapan toko",
+              "active": false,
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -18900,6 +18915,21 @@
             }
           }
         },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -18918,47 +18948,47 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "categoryId": "00000000-0000-4000-8000-000000000000",
-                  "categoryCode": "example",
-                  "categoryName": "example",
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "categoryId": "11111111-1111-4111-8111-111111111111",
+                  "categoryCode": "OPS",
+                  "categoryName": "Perlengkapan toko",
                   "status": "draft",
-                  "amount": "example",
+                  "amount": "125000.00",
                   "tenderType": "cash",
-                  "occurredOn": "2026-01-01",
-                  "description": "example",
-                  "payeeName": "example",
-                  "registerSessionId": "00000000-0000-4000-8000-000000000000",
-                  "hasReceipt": true,
-                  "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z",
-                  "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "submittedAt": "2026-01-01T00:00:00Z",
-                  "approvalThreshold": "example",
-                  "decision": "auto",
-                  "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "decidedAt": "2026-01-01T00:00:00Z",
-                  "decisionNote": "example",
-                  "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "postedAt": "2026-01-01T00:00:00Z",
-                  "postedMovementId": "00000000-0000-4000-8000-000000000000",
-                  "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "reversedAt": "2026-01-01T00:00:00Z",
-                  "reversalReason": "example",
-                  "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-                  "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-                  "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "cancelledAt": "2026-01-01T00:00:00Z"
+                  "occurredOn": "2026-12-01",
+                  "description": "Beli kantong belanja",
+                  "payeeName": "Toko Contoh Sejahtera",
+                  "registerSessionId": null,
+                  "hasReceipt": false,
+                  "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z",
+                  "submittedByTenantUserId": null,
+                  "submittedAt": null,
+                  "approvalThreshold": null,
+                  "decision": null,
+                  "decidedByTenantUserId": null,
+                  "decidedAt": null,
+                  "decisionNote": null,
+                  "postedByTenantUserId": null,
+                  "postedAt": null,
+                  "postedMovementId": null,
+                  "reversedByTenantUserId": null,
+                  "reversedAt": null,
+                  "reversalReason": null,
+                  "reversalSessionId": null,
+                  "reversalMovementId": null,
+                  "cancelledByTenantUserId": null,
+                  "cancelledAt": null
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -19005,42 +19035,42 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "categoryId": "00000000-0000-4000-8000-000000000000",
-              "categoryCode": "example",
-              "categoryName": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "categoryId": "11111111-1111-4111-8111-111111111111",
+              "categoryCode": "OPS",
+              "categoryName": "Perlengkapan toko",
               "status": "draft",
-              "amount": "example",
+              "amount": "125000.00",
               "tenderType": "cash",
-              "occurredOn": "2026-01-01",
-              "description": "example",
-              "payeeName": "example",
-              "registerSessionId": "00000000-0000-4000-8000-000000000000",
-              "hasReceipt": true,
-              "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "submittedAt": "2026-01-01T00:00:00Z",
-              "approvalThreshold": "example",
-              "decision": "auto",
-              "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "decidedAt": "2026-01-01T00:00:00Z",
-              "decisionNote": "example",
-              "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "postedAt": "2026-01-01T00:00:00Z",
-              "postedMovementId": "00000000-0000-4000-8000-000000000000",
-              "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "reversedAt": "2026-01-01T00:00:00Z",
-              "reversalReason": "example",
-              "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-              "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-              "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "cancelledAt": "2026-01-01T00:00:00Z"
+              "occurredOn": "2026-12-01",
+              "description": "Beli kantong belanja",
+              "payeeName": "Toko Contoh Sejahtera",
+              "registerSessionId": null,
+              "hasReceipt": false,
+              "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z",
+              "submittedByTenantUserId": null,
+              "submittedAt": null,
+              "approvalThreshold": null,
+              "decision": null,
+              "decidedByTenantUserId": null,
+              "decidedAt": null,
+              "decisionNote": null,
+              "postedByTenantUserId": null,
+              "postedAt": null,
+              "postedMovementId": null,
+              "reversedByTenantUserId": null,
+              "reversedAt": null,
+              "reversalReason": null,
+              "reversalSessionId": null,
+              "reversalMovementId": null,
+              "cancelledByTenantUserId": null,
+              "cancelledAt": null
             }
           }
         },
@@ -19069,6 +19099,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -19147,33 +19192,33 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "from": "2026-01-01",
-              "to": "2026-01-01",
-              "postedTotal": "example",
-              "reversedTotal": "example",
+              "from": "2026-12-01",
+              "to": "2026-12-31",
+              "postedTotal": "125000.00",
+              "reversedTotal": "0.00",
               "byCategory": [
                 {
-                  "categoryId": "00000000-0000-4000-8000-000000000000",
-                  "categoryCode": "example",
-                  "categoryName": "example",
-                  "postedTotal": "example",
+                  "categoryId": "11111111-1111-4111-8111-111111111111",
+                  "categoryCode": "OPS",
+                  "categoryName": "Perlengkapan toko",
+                  "postedTotal": "125000.00",
                   "postedCount": 1,
-                  "reversedTotal": "example",
-                  "reversedCount": 1
+                  "reversedTotal": "0.00",
+                  "reversedCount": 0
                 }
               ],
               "byTender": [
                 {
-                  "tenderType": "example",
-                  "postedTotal": "example",
+                  "tenderType": "cash",
+                  "postedTotal": "125000.00",
                   "postedCount": 1
                 }
               ],
-              "draftCount": 1,
+              "draftCount": 2,
               "pendingApprovalCount": 1
             }
           }
@@ -19221,42 +19266,42 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "categoryId": "00000000-0000-4000-8000-000000000000",
-              "categoryCode": "example",
-              "categoryName": "example",
-              "status": "draft",
-              "amount": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "categoryId": "11111111-1111-4111-8111-111111111111",
+              "categoryCode": "OPS",
+              "categoryName": "Perlengkapan toko",
+              "status": "posted",
+              "amount": "125000.00",
               "tenderType": "cash",
-              "occurredOn": "2026-01-01",
-              "description": "example",
-              "payeeName": "example",
-              "registerSessionId": "00000000-0000-4000-8000-000000000000",
-              "hasReceipt": true,
-              "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "submittedAt": "2026-01-01T00:00:00Z",
-              "approvalThreshold": "example",
-              "decision": "auto",
-              "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "decidedAt": "2026-01-01T00:00:00Z",
-              "decisionNote": "example",
-              "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "postedAt": "2026-01-01T00:00:00Z",
-              "postedMovementId": "00000000-0000-4000-8000-000000000000",
-              "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "reversedAt": "2026-01-01T00:00:00Z",
-              "reversalReason": "example",
-              "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-              "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-              "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "cancelledAt": "2026-01-01T00:00:00Z"
+              "occurredOn": "2026-12-01",
+              "description": "Beli kantong belanja",
+              "payeeName": "Toko Contoh Sejahtera",
+              "registerSessionId": null,
+              "hasReceipt": false,
+              "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z",
+              "submittedByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "submittedAt": "2026-12-01T03:00:00.000Z",
+              "approvalThreshold": "50000.00",
+              "decision": "approved",
+              "decidedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+              "decidedAt": "2026-12-01T03:00:00.000Z",
+              "decisionNote": null,
+              "postedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+              "postedAt": "2026-12-01T03:00:00.000Z",
+              "postedMovementId": null,
+              "reversedByTenantUserId": null,
+              "reversedAt": null,
+              "reversalReason": null,
+              "reversalSessionId": null,
+              "reversalMovementId": null,
+              "cancelledByTenantUserId": null,
+              "cancelledAt": null
             }
           }
         },
@@ -19291,42 +19336,42 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "categoryId": "00000000-0000-4000-8000-000000000000",
-              "categoryCode": "example",
-              "categoryName": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "categoryId": "11111111-1111-4111-8111-111111111111",
+              "categoryCode": "OPS",
+              "categoryName": "Perlengkapan toko",
               "status": "draft",
-              "amount": "example",
+              "amount": "125000.00",
               "tenderType": "cash",
-              "occurredOn": "2026-01-01",
-              "description": "example",
-              "payeeName": "example",
-              "registerSessionId": "00000000-0000-4000-8000-000000000000",
-              "hasReceipt": true,
-              "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "submittedAt": "2026-01-01T00:00:00Z",
-              "approvalThreshold": "example",
-              "decision": "auto",
-              "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "decidedAt": "2026-01-01T00:00:00Z",
-              "decisionNote": "example",
-              "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "postedAt": "2026-01-01T00:00:00Z",
-              "postedMovementId": "00000000-0000-4000-8000-000000000000",
-              "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "reversedAt": "2026-01-01T00:00:00Z",
-              "reversalReason": "example",
-              "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-              "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-              "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "cancelledAt": "2026-01-01T00:00:00Z"
+              "occurredOn": "2026-12-01",
+              "description": "Beli kantong belanja",
+              "payeeName": "Toko Contoh Sejahtera",
+              "registerSessionId": null,
+              "hasReceipt": false,
+              "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z",
+              "submittedByTenantUserId": null,
+              "submittedAt": null,
+              "approvalThreshold": null,
+              "decision": null,
+              "decidedByTenantUserId": null,
+              "decidedAt": null,
+              "decisionNote": null,
+              "postedByTenantUserId": null,
+              "postedAt": null,
+              "postedMovementId": null,
+              "reversedByTenantUserId": null,
+              "reversedAt": null,
+              "reversalReason": null,
+              "reversalSessionId": null,
+              "reversalMovementId": null,
+              "cancelledByTenantUserId": null,
+              "cancelledAt": null
             }
           }
         },
@@ -19355,6 +19400,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -19392,42 +19452,42 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "categoryId": "00000000-0000-4000-8000-000000000000",
-              "categoryCode": "example",
-              "categoryName": "example",
-              "status": "draft",
-              "amount": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "categoryId": "11111111-1111-4111-8111-111111111111",
+              "categoryCode": "OPS",
+              "categoryName": "Perlengkapan toko",
+              "status": "cancelled",
+              "amount": "125000.00",
               "tenderType": "cash",
-              "occurredOn": "2026-01-01",
-              "description": "example",
-              "payeeName": "example",
-              "registerSessionId": "00000000-0000-4000-8000-000000000000",
-              "hasReceipt": true,
-              "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "submittedAt": "2026-01-01T00:00:00Z",
-              "approvalThreshold": "example",
-              "decision": "auto",
-              "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "decidedAt": "2026-01-01T00:00:00Z",
-              "decisionNote": "example",
-              "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "postedAt": "2026-01-01T00:00:00Z",
-              "postedMovementId": "00000000-0000-4000-8000-000000000000",
-              "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "reversedAt": "2026-01-01T00:00:00Z",
-              "reversalReason": "example",
-              "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-              "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-              "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "cancelledAt": "2026-01-01T00:00:00Z"
+              "occurredOn": "2026-12-01",
+              "description": "Beli kantong belanja",
+              "payeeName": "Toko Contoh Sejahtera",
+              "registerSessionId": null,
+              "hasReceipt": false,
+              "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z",
+              "submittedByTenantUserId": null,
+              "submittedAt": null,
+              "approvalThreshold": null,
+              "decision": null,
+              "decidedByTenantUserId": null,
+              "decidedAt": null,
+              "decisionNote": null,
+              "postedByTenantUserId": null,
+              "postedAt": null,
+              "postedMovementId": null,
+              "reversedByTenantUserId": null,
+              "reversedAt": null,
+              "reversalReason": null,
+              "reversalSessionId": null,
+              "reversalMovementId": null,
+              "cancelledByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "cancelledAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -19470,6 +19530,21 @@
             }
           }
         },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -19480,43 +19555,43 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "expense": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "categoryId": "00000000-0000-4000-8000-000000000000",
-                "categoryCode": "example",
-                "categoryName": "example",
-                "status": "draft",
-                "amount": "example",
+                "id": "22222222-2222-4222-8222-222222222222",
+                "categoryId": "11111111-1111-4111-8111-111111111111",
+                "categoryCode": "OPS",
+                "categoryName": "Perlengkapan toko",
+                "status": "posted",
+                "amount": "125000.00",
                 "tenderType": "cash",
-                "occurredOn": "2026-01-01",
-                "description": "example",
-                "payeeName": "example",
-                "registerSessionId": "00000000-0000-4000-8000-000000000000",
-                "hasReceipt": true,
-                "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z",
-                "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "submittedAt": "2026-01-01T00:00:00Z",
-                "approvalThreshold": "example",
-                "decision": "auto",
-                "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedAt": "2026-01-01T00:00:00Z",
-                "decisionNote": "example",
-                "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "postedAt": "2026-01-01T00:00:00Z",
-                "postedMovementId": "00000000-0000-4000-8000-000000000000",
-                "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "reversedAt": "2026-01-01T00:00:00Z",
-                "reversalReason": "example",
-                "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-                "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-                "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "cancelledAt": "2026-01-01T00:00:00Z"
+                "occurredOn": "2026-12-01",
+                "description": "Beli kantong belanja",
+                "payeeName": "Toko Contoh Sejahtera",
+                "registerSessionId": null,
+                "hasReceipt": false,
+                "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z",
+                "submittedByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "submittedAt": "2026-12-01T03:00:00.000Z",
+                "approvalThreshold": "50000.00",
+                "decision": "approved",
+                "decidedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "decidedAt": "2026-12-01T03:00:00.000Z",
+                "decisionNote": null,
+                "postedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "postedAt": "2026-12-01T03:00:00.000Z",
+                "postedMovementId": null,
+                "reversedByTenantUserId": null,
+                "reversedAt": null,
+                "reversalReason": null,
+                "reversalSessionId": null,
+                "reversalMovementId": null,
+                "cancelledByTenantUserId": null,
+                "cancelledAt": null
               },
               "outcome": "posted"
             }
@@ -19547,6 +19622,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -19579,45 +19669,45 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "expense": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "categoryId": "00000000-0000-4000-8000-000000000000",
-                "categoryCode": "example",
-                "categoryName": "example",
-                "status": "draft",
-                "amount": "example",
+                "id": "22222222-2222-4222-8222-222222222222",
+                "categoryId": "11111111-1111-4111-8111-111111111111",
+                "categoryCode": "OPS",
+                "categoryName": "Perlengkapan toko",
+                "status": "pending_approval",
+                "amount": "125000.00",
                 "tenderType": "cash",
-                "occurredOn": "2026-01-01",
-                "description": "example",
-                "payeeName": "example",
-                "registerSessionId": "00000000-0000-4000-8000-000000000000",
-                "hasReceipt": true,
-                "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z",
-                "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "submittedAt": "2026-01-01T00:00:00Z",
-                "approvalThreshold": "example",
-                "decision": "auto",
-                "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedAt": "2026-01-01T00:00:00Z",
-                "decisionNote": "example",
-                "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "postedAt": "2026-01-01T00:00:00Z",
-                "postedMovementId": "00000000-0000-4000-8000-000000000000",
-                "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "reversedAt": "2026-01-01T00:00:00Z",
-                "reversalReason": "example",
-                "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-                "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-                "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "cancelledAt": "2026-01-01T00:00:00Z"
+                "occurredOn": "2026-12-01",
+                "description": "Beli kantong belanja",
+                "payeeName": "Toko Contoh Sejahtera",
+                "registerSessionId": null,
+                "hasReceipt": false,
+                "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z",
+                "submittedByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "submittedAt": "2026-12-01T03:00:00.000Z",
+                "approvalThreshold": "50000.00",
+                "decision": null,
+                "decidedByTenantUserId": null,
+                "decidedAt": null,
+                "decisionNote": null,
+                "postedByTenantUserId": null,
+                "postedAt": null,
+                "postedMovementId": null,
+                "reversedByTenantUserId": null,
+                "reversedAt": null,
+                "reversalReason": null,
+                "reversalSessionId": null,
+                "reversalMovementId": null,
+                "cancelledByTenantUserId": null,
+                "cancelledAt": null
               },
-              "outcome": "posted"
+              "outcome": "pending_approval"
             }
           }
         },
@@ -19646,6 +19736,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -19670,42 +19775,42 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "categoryId": "00000000-0000-4000-8000-000000000000",
-              "categoryCode": "example",
-              "categoryName": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "categoryId": "11111111-1111-4111-8111-111111111111",
+              "categoryCode": "OPS",
+              "categoryName": "Perlengkapan toko",
               "status": "draft",
-              "amount": "example",
+              "amount": "125000.00",
               "tenderType": "cash",
-              "occurredOn": "2026-01-01",
-              "description": "example",
-              "payeeName": "example",
-              "registerSessionId": "00000000-0000-4000-8000-000000000000",
+              "occurredOn": "2026-12-01",
+              "description": "Beli kantong belanja",
+              "payeeName": "Toko Contoh Sejahtera",
+              "registerSessionId": null,
               "hasReceipt": true,
-              "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "submittedAt": "2026-01-01T00:00:00Z",
-              "approvalThreshold": "example",
-              "decision": "auto",
-              "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "decidedAt": "2026-01-01T00:00:00Z",
-              "decisionNote": "example",
-              "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "postedAt": "2026-01-01T00:00:00Z",
-              "postedMovementId": "00000000-0000-4000-8000-000000000000",
-              "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "reversedAt": "2026-01-01T00:00:00Z",
-              "reversalReason": "example",
-              "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-              "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-              "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "cancelledAt": "2026-01-01T00:00:00Z"
+              "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z",
+              "submittedByTenantUserId": null,
+              "submittedAt": null,
+              "approvalThreshold": null,
+              "decision": null,
+              "decidedByTenantUserId": null,
+              "decidedAt": null,
+              "decisionNote": null,
+              "postedByTenantUserId": null,
+              "postedAt": null,
+              "postedMovementId": null,
+              "reversedByTenantUserId": null,
+              "reversedAt": null,
+              "reversalReason": null,
+              "reversalSessionId": null,
+              "reversalMovementId": null,
+              "cancelledByTenantUserId": null,
+              "cancelledAt": null
             }
           }
         },
@@ -19734,6 +19839,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -19765,13 +19885,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "expenseId": "00000000-0000-4000-8000-000000000000",
-              "url": "example",
-              "expiresAt": "2026-01-01T00:00:00Z"
+              "expenseId": "22222222-2222-4222-8222-222222222222",
+              "url": "https://storage.example.com/bukti.pdf?X-Amz-Expires=300",
+              "expiresAt": "2026-12-31T03:00:00.000Z"
             }
           }
         },
@@ -19821,45 +19941,45 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "expense": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "categoryId": "00000000-0000-4000-8000-000000000000",
-                "categoryCode": "example",
-                "categoryName": "example",
-                "status": "draft",
-                "amount": "example",
+                "id": "22222222-2222-4222-8222-222222222222",
+                "categoryId": "11111111-1111-4111-8111-111111111111",
+                "categoryCode": "OPS",
+                "categoryName": "Perlengkapan toko",
+                "status": "reversed",
+                "amount": "125000.00",
                 "tenderType": "cash",
-                "occurredOn": "2026-01-01",
-                "description": "example",
-                "payeeName": "example",
-                "registerSessionId": "00000000-0000-4000-8000-000000000000",
-                "hasReceipt": true,
-                "createdByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z",
-                "submittedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "submittedAt": "2026-01-01T00:00:00Z",
-                "approvalThreshold": "example",
-                "decision": "auto",
-                "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedAt": "2026-01-01T00:00:00Z",
-                "decisionNote": "example",
-                "postedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "postedAt": "2026-01-01T00:00:00Z",
-                "postedMovementId": "00000000-0000-4000-8000-000000000000",
-                "reversedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "reversedAt": "2026-01-01T00:00:00Z",
-                "reversalReason": "example",
-                "reversalSessionId": "00000000-0000-4000-8000-000000000000",
-                "reversalMovementId": "00000000-0000-4000-8000-000000000000",
-                "cancelledByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "cancelledAt": "2026-01-01T00:00:00Z"
+                "occurredOn": "2026-12-01",
+                "description": "Beli kantong belanja",
+                "payeeName": "Toko Contoh Sejahtera",
+                "registerSessionId": null,
+                "hasReceipt": false,
+                "createdByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z",
+                "submittedByTenantUserId": "33333333-3333-4333-8333-333333333333",
+                "submittedAt": "2026-12-01T03:00:00.000Z",
+                "approvalThreshold": "50000.00",
+                "decision": "approved",
+                "decidedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "decidedAt": "2026-12-01T03:00:00.000Z",
+                "decisionNote": null,
+                "postedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "postedAt": "2026-12-01T03:00:00.000Z",
+                "postedMovementId": null,
+                "reversedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "reversedAt": "2026-12-01T03:00:00.000Z",
+                "reversalReason": "Dicatat dua kali",
+                "reversalSessionId": null,
+                "reversalMovementId": null,
+                "cancelledByTenantUserId": null,
+                "cancelledAt": null
               },
-              "outcome": "posted"
+              "outcome": "reversed"
             }
           }
         },
@@ -19888,6 +20008,21 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {

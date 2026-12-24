@@ -16099,8 +16099,21 @@ paths:
           description: "The categories."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: "11111111-1111-4111-8111-111111111111"
+                      code: "OPS"
+                      name: "Perlengkapan toko"
+                      active: true
+                      createdAt: "2026-12-01T03:00:00.000Z"
+                      updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16108,6 +16121,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "items"
                     properties:
                       items:
                         type: array
@@ -16140,10 +16155,12 @@ paths:
                 - name
               properties:
                 code:
+                  minLength: 1
                   type: string
                   maxLength: 40
                   description: Letters, digits, '.', '_' and '-'; starts with a letter or digit.
                 name:
+                  minLength: 1
                   type: string
                   maxLength: 120
       responses:
@@ -16151,8 +16168,20 @@ paths:
           description: "The new category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: true
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16172,6 +16201,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           description: "`EXPENSE_CATEGORY_CODE_TAKEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16196,8 +16231,20 @@ paths:
           description: "The category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: true
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16234,9 +16281,11 @@ paths:
         content:
           application/json:
             schema:
+              minProperties: 1
               type: object
               properties:
                 name:
+                  minLength: 1
                   type: string
                   maxLength: 120
                 active:
@@ -16246,8 +16295,20 @@ paths:
           description: "The updated category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: false
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16273,6 +16334,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses:
@@ -16285,11 +16352,13 @@ paths:
         - name: cursor
           in: query
           required: false
+          description: "The `nextCursor` of the page before. A page holds 50 expenses. A malformed cursor answers 400."
           schema:
             type: string
         - name: status
           in: query
           required: false
+          description: "Only expenses in this state. Another value answers 400."
           schema:
             type: string
             enum:
@@ -16301,26 +16370,28 @@ paths:
         - name: categoryId
           in: query
           required: false
+          description: "Only expenses of this category. A value that is no UUID answers 400."
           schema:
             type: string
             format: uuid
         - name: registerSessionId
           in: query
           required: false
+          description: "Only expenses paid from this drawer session. A value that is no UUID answers 400."
           schema:
             type: string
             format: uuid
         - name: from
           in: query
           required: false
-          description: Inclusive lower bound on `occurredOn` (YYYY-MM-DD).
+          description: "Inclusive lower bound on `occurredOn` (`YYYY-MM-DD`). Without it there is no lower bound. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: false
-          description: Inclusive upper bound on `occurredOn` (YYYY-MM-DD).
+          description: "Inclusive upper bound on `occurredOn` (`YYYY-MM-DD`). Without it there is no upper bound."
           schema:
             type: string
             format: date
@@ -16329,8 +16400,48 @@ paths:
           description: "One page of expenses (limit 50) with an opaque `nextCursor` (null on the last page)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: "22222222-2222-4222-8222-222222222222"
+                      categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryCode: "OPS"
+                      categoryName: "Perlengkapan toko"
+                      status: "draft"
+                      amount: "125000.00"
+                      tenderType: "cash"
+                      occurredOn: "2026-12-01"
+                      description: "Beli kantong belanja"
+                      payeeName: "Toko Contoh Sejahtera"
+                      registerSessionId: null
+                      hasReceipt: false
+                      createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                      createdAt: "2026-12-01T03:00:00.000Z"
+                      updatedAt: "2026-12-01T03:00:00.000Z"
+                      submittedByTenantUserId: null
+                      submittedAt: null
+                      approvalThreshold: null
+                      decision: null
+                      decidedByTenantUserId: null
+                      decidedAt: null
+                      decisionNote: null
+                      postedByTenantUserId: null
+                      postedAt: null
+                      postedMovementId: null
+                      reversedByTenantUserId: null
+                      reversedAt: null
+                      reversalReason: null
+                      reversalSessionId: null
+                      reversalMovementId: null
+                      cancelledByTenantUserId: null
+                      cancelledAt: null
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16338,14 +16449,16 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "items"
+                      - "nextCursor"
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceExpense"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type: [string, "null"]
         "400":
           description: "`VALIDATION_ERROR` (a malformed cursor, uuid, date or status)."
           content:
@@ -16405,26 +16518,63 @@ paths:
                   format: date
                   description: Not more than one day in the future.
                 description:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: The reason. Free text — never in audit, events or the cash-up.
                 payeeName:
-                  type: string
-                  nullable: true
+                  type: [string, "null"]
                   maxLength: 120
                   description: Free text payee. A typed party reference is a documented follow-up (ADR-0031 D8).
                 registerSessionId:
-                  type: string
+                  type: [string, "null"]
                   format: uuid
-                  nullable: true
                   description: The OPEN drawer session the cash came from (cash only; needs the `register` feature).
       responses:
         "201":
           description: "The draft (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16450,6 +16600,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}:
@@ -16470,8 +16626,46 @@ paths:
           description: "The expense."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "posted"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  submittedAt: "2026-12-01T03:00:00.000Z"
+                  approvalThreshold: "50000.00"
+                  decision: "approved"
+                  decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                  decidedAt: "2026-12-01T03:00:00.000Z"
+                  decisionNote: null
+                  postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                  postedAt: "2026-12-01T03:00:00.000Z"
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16513,6 +16707,7 @@ paths:
         content:
           application/json:
             schema:
+              minProperties: 1
               type: object
               properties:
                 categoryId:
@@ -16532,26 +16727,63 @@ paths:
                   format: date
                   description: Not more than one day in the future.
                 description:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: The reason. Free text — never in audit, events or the cash-up.
                 payeeName:
-                  type: string
-                  nullable: true
+                  type: [string, "null"]
                   maxLength: 120
                   description: Free text payee. A typed party reference is a documented follow-up (ADR-0031 D8).
                 registerSessionId:
-                  type: string
+                  type: [string, "null"]
                   format: uuid
-                  nullable: true
                   description: The OPEN drawer session the cash came from (cash only; needs the `register` feature).
       responses:
         "200":
           description: "The updated draft."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16573,6 +16805,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_DRAFT` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16609,8 +16847,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "pending_approval"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: null
+                    decidedByTenantUserId: null
+                    decidedAt: null
+                    decisionNote: null
+                    postedByTenantUserId: null
+                    postedAt: null
+                    postedMovementId: null
+                    reversedByTenantUserId: null
+                    reversedAt: null
+                    reversalReason: null
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "pending_approval"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16632,6 +16910,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_POSTABLE` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16675,7 +16959,7 @@ paths:
                     - approve
                     - reject
                 note:
-                  type: string
+                  type: [string, "null"]
                   maxLength: 500
                   description: Required when rejecting.
       responses:
@@ -16683,8 +16967,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "posted"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: "approved"
+                    decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    decidedAt: "2026-12-01T03:00:00.000Z"
+                    decisionNote: null
+                    postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    postedAt: "2026-12-01T03:00:00.000Z"
+                    postedMovementId: null
+                    reversedByTenantUserId: null
+                    reversedAt: null
+                    reversalReason: null
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "posted"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16706,6 +17030,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_PENDING` (`details.status`), `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16743,6 +17073,7 @@ paths:
                 - reason
               properties:
                 reason:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: Free text. Kept on the expense; never in audit, events or the cash-up.
@@ -16751,8 +17082,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "reversed"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: "approved"
+                    decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    decidedAt: "2026-12-01T03:00:00.000Z"
+                    decisionNote: null
+                    postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    postedAt: "2026-12-01T03:00:00.000Z"
+                    postedMovementId: null
+                    reversedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    reversedAt: "2026-12-01T03:00:00.000Z"
+                    reversalReason: "Dicatat dua kali"
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "reversed"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16778,6 +17149,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/cancel:
@@ -16799,8 +17176,46 @@ paths:
           description: "The cancelled expense (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "cancelled"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  cancelledAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16822,6 +17237,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_DRAFT` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16867,8 +17288,46 @@ paths:
           description: "The expense (`hasReceipt: true`)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: true
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16890,6 +17349,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_RECEIPT_NOT_ELIGIBLE`, `EXPENSE_RECEIPT_ALREADY_USED`, `EXPENSE_RECEIPT_ALREADY_ATTACHED`, `EXPENSE_NOT_ATTACHABLE` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16922,8 +17387,17 @@ paths:
           description: "The URL and its expiry."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expenseId: "22222222-2222-4222-8222-222222222222"
+                  url: "https://storage.example.com/bukti.pdf?X-Amz-Expires=300"
+                  expiresAt: "2026-12-31T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16931,6 +17405,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "expenseId"
+                      - "url"
+                      - "expiresAt"
                     properties:
                       expenseId:
                         type: string
@@ -16974,12 +17452,14 @@ paths:
         - name: from
           in: query
           required: true
+          description: "Inclusive first `occurredOn` day (`YYYY-MM-DD`). Required. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: true
+          description: "Inclusive last `occurredOn` day (`YYYY-MM-DD`). Required. The range spans at most 366 days."
           schema:
             type: string
             format: date
@@ -16988,8 +17468,32 @@ paths:
           description: "The summary."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  postedTotal: "125000.00"
+                  reversedTotal: "0.00"
+                  byCategory:
+                    - categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryCode: "OPS"
+                      categoryName: "Perlengkapan toko"
+                      postedTotal: "125000.00"
+                      postedCount: 1
+                      reversedTotal: "0.00"
+                      reversedCount: 0
+                  byTender:
+                    - tenderType: "cash"
+                      postedTotal: "125000.00"
+                      postedCount: 1
+                  draftCount: 2
+                  pendingApprovalCount: 1
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -17030,12 +17534,14 @@ paths:
         - name: from
           in: query
           required: true
+          description: "Inclusive first `occurredOn` day (`YYYY-MM-DD`). Required. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: true
+          description: "Inclusive last `occurredOn` day (`YYYY-MM-DD`). Required. The range spans at most 366 days."
           schema:
             type: string
             format: date
@@ -17051,6 +17557,7 @@ paths:
                   - "false"
           content:
             text/csv:
+              example: "id,occurred_on,status,category_code,category_name,amount,tender,register_session,payee,description,created_by,posted_at,decision,reversed_at,reversal_reason,has_receipt\n22222222-2222-4222-8222-222222222222,2026-12-01,posted,OPS,Perlengkapan toko,125000.00,cash,,Toko Contoh Sejahtera,Beli kantong belanja,33333333-3333-4333-8333-333333333333,2026-12-01T03:00:00.000Z,approved,,,false\n"
               schema:
                 type: string
         "400":
@@ -28565,6 +29072,13 @@ components:
     CommerceExpenseCategory:
       type: object
       description: "Issue #294 (ADR-0031) — an expense category."
+      required:
+        - "id"
+        - "code"
+        - "name"
+        - "active"
+        - "createdAt"
+        - "updatedAt"
       properties:
         id:
           type: string
@@ -28584,6 +29098,39 @@ components:
     CommerceExpense:
       type: object
       description: "Issue #294 (ADR-0031) — an expense. Money is a `numeric(14,2)` string. A receipt is only a boolean; its object id and key never leave through this shape."
+      required:
+        - "id"
+        - "categoryId"
+        - "categoryCode"
+        - "categoryName"
+        - "status"
+        - "amount"
+        - "tenderType"
+        - "occurredOn"
+        - "description"
+        - "payeeName"
+        - "registerSessionId"
+        - "hasReceipt"
+        - "createdByTenantUserId"
+        - "createdAt"
+        - "updatedAt"
+        - "submittedByTenantUserId"
+        - "submittedAt"
+        - "approvalThreshold"
+        - "decision"
+        - "decidedByTenantUserId"
+        - "decidedAt"
+        - "decisionNote"
+        - "postedByTenantUserId"
+        - "postedAt"
+        - "postedMovementId"
+        - "reversedByTenantUserId"
+        - "reversedAt"
+        - "reversalReason"
+        - "reversalSessionId"
+        - "reversalMovementId"
+        - "cancelledByTenantUserId"
+        - "cancelledAt"
       properties:
         id:
           type: string
@@ -28617,12 +29164,10 @@ components:
         description:
           type: string
         payeeName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerSessionId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         hasReceipt:
           type: boolean
         createdByTenantUserId:
@@ -28635,79 +29180,66 @@ components:
           type: string
           format: date-time
         submittedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         submittedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         approvalThreshold:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The tenant threshold in force when it was submitted / posted.
         decision:
-          type: string
-          nullable: true
+          type: [string, "null"]
           enum:
             - auto
             - approved
             - rejected
+            - null
         decidedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         decidedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         decisionNote:
-          type: string
-          nullable: true
+          type: [string, "null"]
         postedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         postedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         postedMovementId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: The register `expense` cash-out movement a drawer-paid posting produced.
         reversedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         reversedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         reversalReason:
-          type: string
-          nullable: true
+          type: [string, "null"]
         reversalSessionId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         reversalMovementId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: The compensating register `correction` cash-in movement.
         cancelledByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         cancelledAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
     CommerceExpenseAction:
       type: object
       description: "Issue #294 (ADR-0031) — what a post / decision / reversal answers (and what an idempotent replay returns)."
+      required:
+        - "expense"
+        - "outcome"
       properties:
         expense:
           $ref: "#/components/schemas/CommerceExpense"
@@ -28721,6 +29253,15 @@ components:
     CommerceExpenseSummary:
       type: object
       description: "Issue #294 (ADR-0031) — a date range's expense totals, exact `numeric(14,2)` strings."
+      required:
+        - "from"
+        - "to"
+        - "postedTotal"
+        - "reversedTotal"
+        - "byCategory"
+        - "byTender"
+        - "draftCount"
+        - "pendingApprovalCount"
       properties:
         from:
           type: string
@@ -28736,6 +29277,14 @@ components:
           type: array
           items:
             type: object
+            required:
+              - "categoryId"
+              - "categoryCode"
+              - "categoryName"
+              - "postedTotal"
+              - "postedCount"
+              - "reversedTotal"
+              - "reversedCount"
             properties:
               categoryId:
                 type: string
@@ -28756,6 +29305,10 @@ components:
           type: array
           items:
             type: object
+            required:
+              - "tenderType"
+              - "postedTotal"
+              - "postedCount"
             properties:
               tenderType:
                 type: string
