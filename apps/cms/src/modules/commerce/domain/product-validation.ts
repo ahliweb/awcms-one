@@ -1,4 +1,5 @@
 import { PRODUCT_TYPES, type ProductType } from "./product-type";
+import { normalizeOptionalText, validateOptionalText } from "./optional-text";
 import {
   validateBundleDefinitionFields,
   type BundleDefinitionFields
@@ -78,30 +79,6 @@ function isNonEmptyTrimmedString(value: unknown): value is string {
  * absent. `undefined` (field omitted) is left alone by the CALLER, not this
  * helper: create defaults it, update leaves it out of the patch.
  */
-function normalizeOptionalText(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-/**
- * A text without a length limit that may be `null`/absent - `description`,
- * `digitalNote`. A value of another type is refused: read as "no text", it
- * would empty the stored one.
- */
-function validateOptionalText(
-  value: unknown,
-  field: string,
-  errors: ValidationError[]
-): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value !== null && typeof value !== "string") {
-    errors.push({ field, message: `${field} must be a string or null.` });
-    return undefined;
-  }
-  return normalizeOptionalText(value);
-}
-
 /**
  * A `numeric(14,2)` field that may be `null`/absent — `priceLevel2/3/4`,
  * `costPrice`, `insuranceFee`. Returns `undefined` when nothing was supplied

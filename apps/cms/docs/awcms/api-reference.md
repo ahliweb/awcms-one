@@ -11842,6 +11842,7 @@ Body `{ "decision": "approve" | "reject" }`. Approving runs the erasure in this 
 | 403    | `FORBIDDEN`, `STEP_UP_REQUIRED` or `SEPARATION_OF_DUTIES`.                                                     | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | `INVALID_STATE`, `ERASURE_REFUSED` or `IDEMPOTENCY_CONFLICT`.                                                  | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/customers` — Admin customer list (Issue 29). Keyset-paginated, newest first. Gated on customers.read.
@@ -12137,7 +12138,6 @@ A pure function of the STORED snapshot: reprinting never mutates the document, a
 | Name              | In    | Required | Type                      | Description |
 | ----------------- | ----- | -------- | ------------------------- | ----------- |
 | `cursor`          | query | no       | string                    |             |
-| `limit`           | query | no       | integer                   |             |
 | `ownerCustomerId` | query | no       | string (uuid)             |             |
 | `productId`       | query | no       | string (uuid)             |             |
 | `status`          | query | no       | enum(`active`, `revoked`) |             |
@@ -15947,6 +15947,7 @@ Needs the bearer session, a fresh one-time code from `privacy/otp` (`type: "eras
 | 400    | `OTP_INVALID`, `IDEMPOTENCY_KEY_REQUIRED` or a malformed body.         | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | `ERASURE_REFUSED` (with `details.refusals`) or `IDEMPOTENCY_CONFLICT`. | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                        | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED, with `Retry-After`.                                      | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/privacy/export` — Issue #529 (ADR-0055 D4). The shopper's own data-subject export: a versioned JSON bundle of everything the store holds about them. Not stored.
@@ -15965,6 +15966,7 @@ Needs the bearer session AND a fresh one-time code from `privacy/otp` (`type: "e
 | 200    | The export bundle.                                     | object                                 |
 | 400    | `OTP_INVALID` (any code failure), or a malformed body. | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                       | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).        | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED, with `Retry-After`.                      | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/privacy/otp` — Issue #529 (ADR-0055 D3). Mail a fresh one-time code to the account's own e-mail address for a data-subject `export` or `erasure`.
@@ -15978,12 +15980,13 @@ The second proof a shopper's data-subject request needs on top of the bearer ses
 
 **Responses**
 
-| Status | Description                           | Schema                                 |
-| ------ | ------------------------------------- | -------------------------------------- |
-| 200    | The code was sent (or is still live). | object                                 |
-| 400    | Validation error.                     | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                      | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED, with `Retry-After`.     | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                     | Schema                                 |
+| ------ | ----------------------------------------------- | -------------------------------------- |
+| 200    | The code was sent (or is still live).           | object                                 |
+| 400    | Validation error.                               | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED, with `Retry-After`.               | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/booking/availability` — Issue #386. Anonymous availability of a LINKED offering on one resource, through `BookingPort.availability` (contract 1.1.0): a stay's free-unit count (`checkInDate` + `checkOutDate`) or the free slots of a window (`from` + `to`). Tenant from the request origin. Counts, slots and the zone only - no resource name, unit label, reservation, block, staff, customer or policy. An unavailable stay is always `available: false` + `SLOT_UNAVAILABLE`; an over-capacity resource is the same answer as a full range. An offering that is unknown, another tenant's, unlinked, inactive or not sold - or a `resourceId` that the offering's link does not name, when it names any (Issue #437), or that is not an active, undeleted resource of the tenant in the offering's mode (a link naming none, and a bound resource since retired - Issue #448) - is one neutral 404. Bounded (1..366 nights, 31 days of slots, 730 days ahead) and rate limited; never cached.
 
@@ -17413,7 +17416,9 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 201    | Created. `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.                                  | object                                 |
 | 400    | Validation error.                                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 409    | ADDRESS_LIMIT_REACHED (already 10 saved addresses), or IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different address). | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                                                | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                 | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/storefront/account/addresses/{id}` — Issue #91 (implemented, contract #86). Update a saved address. Never touches isDefault (see the /default sub-route).
@@ -17427,7 +17432,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | ---- | ---- | -------- | ------------- | ----------- |
 | `id` | path | yes      | string (uuid) |             |
 
-**Request body** (required): object
+**Request body** (required): [`CommerceAccountAddressRequest`](#schema-commerceaccountaddressrequest)
 
 **Responses**
 
@@ -17436,7 +17441,9 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 200    | Updated.                                                                                                       | object                                 |
 | 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/storefront/account/addresses/{id}` — Issue #91 (implemented, contract #86). Remove a saved address. Deleting the default promotes the most-recently-created remaining one.
@@ -17476,6 +17483,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | Now the default address.                                                                                       | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
@@ -17490,6 +17498,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | The account's affiliate state.                                                                                 | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/affiliate` — Issue #92 (contract #86 D5). Enrol the account in the affiliate program. Requires the program enabled tenant-wide. Idempotent — a second call returns the same row.
@@ -17503,6 +17512,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | ------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 201    | Enrolled (or already enrolled — idempotent).                                                                      | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 409    | AFFILIATE_PROGRAM_DISABLED — `storeSettings.affiliateCommissionRate` is null, or the account is already enrolled. | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.    | [`ApiError`](#standard-error-envelope) |
 
@@ -17522,7 +17532,9 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | Status | Description                                                                                                    | Schema                                 |
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | One page of the account's commissions.                                                                         | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/conversations` — Issue #111 (contract #106 D8). The account's own conversations with the store, newest first.
@@ -17541,7 +17553,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | Status | Description                                                                                                    | Schema                                 |
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | One page of conversations.                                                                                     | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/conversations` — Issue #111 (contract #106 D8). Start a new conversation with the store, with its opening message. Subject 1-150 chars, message body 1-4000 chars.
@@ -17568,7 +17583,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 201    | Conversation opened, with its first (customer) message. `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`. | object                                 |
 | 400    | Validation error.                                                                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                                                                             | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 409    | IDEMPOTENCY_CONFLICT — the `Idempotency-Key` was already used with a different request.                                                                      | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account.            | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/conversations/{id}` — Issue #111 (contract #106 D8). One conversation the account owns, with its messages, oldest first. Marks the thread read for the customer.
@@ -17588,6 +17606,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | The conversation and its messages.                                                                             | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 404    | Unknown conversation, or one belonging to another account — the same neutral 404 either way.                   | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
@@ -17619,8 +17638,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 201    | Message added. `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.                               | object                                 |
 | 400    | Validation error.                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                       | [`ApiError`](#standard-error-envelope) |
 | 404    | Unknown conversation, or one belonging to another account.                                                                                        | [`ApiError`](#standard-error-envelope) |
 | 409    | CONVERSATION_CLOSED, or IDEMPOTENCY_CONFLICT (the `Idempotency-Key` was already used with a different request).                                   | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/entitlements` — Issue #267 (IRMbyDUS). "My entitlements" — keyset-paginated, bearer session. ownerCustomerId always comes from the verified session, never from request input. An entitlement whose order still owes money is left out (ADR-0069).
@@ -17640,7 +17661,9 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | Status | Description                                                                                                    | Schema                                 |
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | One page of the account's entitlements.                                                                        | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/entitlements/check` — Issue #267 (IRMbyDUS). Entitlement-check for the calling customer + a given productId. Read live on every call — no cache — so a revoke, a cancellation or a full refund is reflected on the very next check (ADR-0069).
@@ -17661,6 +17684,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 200    | Whether the calling customer holds an active entitlement for productId.                                        | object                                 |
 | 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/logout` — Issue #89 (implemented, contract #86). Revoke the presented bearer session (D3).
@@ -17722,12 +17746,13 @@ Each history item is `{ id, kind, points, balanceAfter, expiresAt, createdAt }` 
 
 **Responses**
 
-| Status | Description       | Schema                                 |
-| ------ | ----------------- | -------------------------------------- |
-| 200    | Updated.          | object                                 |
-| 400    | Validation error. | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.  | [`ApiError`](#standard-error-envelope) |
-| 403    | ACCOUNT_BLOCKED.  | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                     | Schema                                 |
+| ------ | ----------------------------------------------- | -------------------------------------- |
+| 200    | Updated.                                        | object                                 |
+| 400    | Validation error.                               | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                | [`ApiError`](#standard-error-envelope) |
+| 403    | ACCOUNT_BLOCKED.                                | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit). | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/orders` — Issue #91 (implemented, contract #86). Keyset-paginated order history, bounded to `created_at >= account.historyFrom` (D4), enforced inside the query.
 
@@ -17769,12 +17794,12 @@ Each history item is `{ id, kind, points, balanceAfter, expiresAt, createdAt }` 
 | 404    | Unknown order code, one not owned by this account, or one that predates historyFrom — the same neutral 404 (contract's existing anti-oracle rule). | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                     | [`ApiError`](#standard-error-envelope) |
 
-### `POST /api/v1/commerce/storefront/account/otp/request` — Issue #89 (implemented, contract #86). Request a 6-digit e-mail OTP for login or registration (D2). Always answers 202 — anti-enumeration (ADR-0016).
+### `POST /api/v1/commerce/storefront/account/otp/request` — Issue #89 (implemented, contract #86). Request a 6-digit e-mail OTP for login or registration (D2). Always answers 200 — anti-enumeration (ADR-0016).
 
 - **operationId**: `requestCommerceStorefrontAccountOtp`
 - **Security**: none (public endpoint)
 
-Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpose: "register"`, `name`/`phone` are stored on the OTP row (`customer_otps.registration`) and applied only when the code is verified — a request alone creates nothing. Always answers `202 {sent:true, ...}` regardless of whether the address has an account, whether the phone is already registered, or whether the tenant's `email` outbox is reachable, so this endpoint is never an account-existence oracle.
+Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpose: "register"`, `name`/`phone` are stored on the OTP row (`customer_otps.registration`) and applied only when the code is verified — a request alone creates nothing. Always answers `200 {sent:true, ...}` regardless of whether the address has an account, whether the phone is already registered, or whether the tenant's `email` outbox is reachable, so this endpoint is never an account-existence oracle.
 
 **Resend window (Issue #513).** A second request for the SAME registration (same identifier, purpose, and for `register` the same name and phone) less than 60 seconds after the previous one is a no-op success: the live code stays valid, no second e-mail or WhatsApp message is sent, and the answer has the same shape. A different registration payload, or a request after the window, issues a new code that supersedes the old one. Rate limits count every request either way. The endpoint takes no `Idempotency-Key`: the window is its guard.
 
@@ -17782,7 +17807,7 @@ Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpos
 
 **Responses**
 
-- **202**
+- **200**
   - Description: Always — the OTP was queued (or the request was silently absorbed by a rate limit/tenant resolution failure that answers identically).
   - Schema: object
 - **400**
@@ -17790,6 +17815,9 @@ Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpos
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: CHANNEL_UNAVAILABLE — `via: "whatsapp"` and the tenant has no WhatsApp channel configured/enabled (Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **413**
+  - Description: PAYLOAD_TOO_LARGE (the body is over the limit).
   - Schema: [`ApiError`](#standard-error-envelope)
 - **429**
   - Description: Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.
@@ -17827,11 +17855,17 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 - **401**
   - Description: OTP_INVALID — wrong, expired, consumed, or attempts exhausted (one code for all four, D2's anti-guess rule).
   - Schema: [`ApiError`](#standard-error-envelope)
+- **403**
+  - Description: Access denied by RBAC/ABAC.
+  - Schema: [`ApiError`](#standard-error-envelope)
 - **404**
   - Description: ACCOUNT_NOT_FOUND — `purpose: "login"` for an e-mail with no account. Acceptable per ADR-0016 D2 — the mailbox owner already received the code, so this is not a new oracle.
   - Schema: [`ApiError`](#standard-error-envelope)
 - **409**
   - Description: PHONE_ALREADY_REGISTERED — `purpose: "register"` and the phone is bound to a DIFFERENT e-mail's account (a registration whose e-mail already has an account is a login, never this); or IDEMPOTENCY_CONFLICT — the `Idempotency-Key` was already used (inside the 10-minute window) with a different request.
+  - Schema: [`ApiError`](#standard-error-envelope)
+- **413**
+  - Description: PAYLOAD_TOO_LARGE (the body is over the limit).
   - Schema: [`ApiError`](#standard-error-envelope)
 - **429**
   - Description: Too many verification attempts from this source (RATE_LIMITED). Carries `Retry-After`.
@@ -17848,6 +17882,7 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | The account's reviews.                                                                                         | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/wishlist` — Issue #91 (implemented, contract #86). The account's saved products — published, non-deleted products only.
@@ -17861,6 +17896,7 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 | ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | 200    | The wishlist.                                                                                                  | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PUT /api/v1/commerce/storefront/account/wishlist` — Issue #91 (implemented, contract #86). Union-merge a set of product ids into the wishlist, max 200 (never removes existing entries — a client wanting removal calls DELETE per item). Returns the merged, authoritative list.
@@ -17877,7 +17913,9 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 | 200    | The wishlist after the merge.                                                                                  | object                                 |
 | 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
 | 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                    | [`ApiError`](#standard-error-envelope) |
 | 409    | WISHLIST_LIMIT_REACHED — already 200 saved items.                                                              | [`ApiError`](#standard-error-envelope) |
+| 413    | PAYLOAD_TOO_LARGE (the body is over the limit).                                                                | [`ApiError`](#standard-error-envelope) |
 | 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/storefront/account/wishlist/{productId}` — Issue #91 (implemented, contract #86). Remove one product from the wishlist.
@@ -28877,22 +28915,22 @@ Per-tenant comment configuration. Every numeric bound mirrors a CHECK constraint
 
 `validateAccountAddressInput` (`domain/address-validation.ts`). The order-creation address shape plus a required `label`; unlike that snapshot, `postalCode` is required. Text fields are trimmed and a blank required one is `400 VALIDATION_ERROR`. Unknown properties are ignored.
 
-| Field           | Type   | Required | Nullable | Description |
-| --------------- | ------ | -------- | -------- | ----------- |
-| `label`         | string | yes      | no       |             |
-| `recipientName` | string | yes      | no       |             |
-| `phone`         | string | yes      | no       |             |
-| `provinceCode`  | string | yes      | no       |             |
-| `provinceName`  | string | yes      | no       |             |
-| `cityCode`      | string | yes      | no       |             |
-| `cityName`      | string | yes      | no       |             |
-| `districtCode`  | string | yes      | no       |             |
-| `districtName`  | string | yes      | no       |             |
-| `postalCode`    | string | yes      | no       |             |
-| `street`        | string | yes      | no       |             |
-| `latitude`      | number | no       | yes      |             |
-| `longitude`     | number | no       | yes      |             |
-| `notes`         | string | no       | yes      |             |
+| Field           | Type    | Required | Nullable | Description |
+| --------------- | ------- | -------- | -------- | ----------- |
+| `label`         | string  | yes      | no       |             |
+| `recipientName` | string  | yes      | no       |             |
+| `phone`         | string  | yes      | no       |             |
+| `provinceCode`  | string  | yes      | no       |             |
+| `provinceName`  | string  | yes      | no       |             |
+| `cityCode`      | string  | yes      | no       |             |
+| `cityName`      | string  | yes      | no       |             |
+| `districtCode`  | string  | yes      | no       |             |
+| `districtName`  | string  | yes      | no       |             |
+| `postalCode`    | string  | yes      | no       |             |
+| `street`        | string  | yes      | no       |             |
+| `latitude`      | unknown | no       | no       |             |
+| `longitude`     | unknown | no       | no       |             |
+| `notes`         | unknown | no       | no       |             |
 
 **Example**
 
@@ -29463,9 +29501,9 @@ Issue #430 (ADR-0048 section 6.1). One active push device of the authenticated a
 | ------------------ | ------------------ | -------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
 | `id`               | string (uuid)      | yes      | no       |                                                                                                                  |
 | `endpointMasked`   | string             | yes      | no       | The push service's origin plus the last characters of the endpoint, e.g. `https://fcm.googleapis.com/...a1b2c3`. |
-| `userAgentSummary` | string             | yes      | yes      | A coarse browser description such as `Chrome on Android (mobile)`; never the raw User-Agent.                     |
+| `userAgentSummary` | unknown            | yes      | no       | A coarse browser description such as `Chrome on Android (mobile)`; never the raw User-Agent.                     |
 | `status`           | enum(`active`)     | yes      | no       |                                                                                                                  |
-| `lastSuccessAt`    | string (date-time) | yes      | yes      | When the push service last ACCEPTED a message for this device. Not a display or read time.                       |
+| `lastSuccessAt`    | unknown            | yes      | no       | When the push service last ACCEPTED a message for this device. Not a display or read time.                       |
 | `registeredAt`     | string (date-time) | yes      | no       |                                                                                                                  |
 | `current`          | boolean            | yes      | no       | True when the device was enrolled by the caller's current session.                                               |
 
@@ -29491,10 +29529,10 @@ Issue #430 (ADR-0048 section 2.3). Consent for one purpose, with its evidence. A
 | -------------------- | -------------------------------------------------------------------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `purpose`            | [`CommerceCustomerPushPurpose`](#schema-commercecustomerpushpurpose) | yes      | no       |                                                                                                                                                                                                   |
 | `enabled`            | boolean                                                              | yes      | no       |                                                                                                                                                                                                   |
-| `consentTextVersion` | string                                                               | yes      | yes      |                                                                                                                                                                                                   |
-| `consentTextLocale`  | enum(`id`, `en`, `null`)                                             | yes      | yes      | Issue #634 (ADR-0064 D6). The language of the wording `consentTextVersion` names; `null` when there is no consent record. A grant is valid while its version is the current one of this language. |
-| `grantedAt`          | string (date-time)                                                   | yes      | yes      |                                                                                                                                                                                                   |
-| `revokedAt`          | string (date-time)                                                   | yes      | yes      |                                                                                                                                                                                                   |
+| `consentTextVersion` | unknown                                                              | yes      | no       |                                                                                                                                                                                                   |
+| `consentTextLocale`  | enum(`id`, `en`, `null`)                                             | yes      | no       | Issue #634 (ADR-0064 D6). The language of the wording `consentTextVersion` names; `null` when there is no consent record. A grant is valid while its version is the current one of this language. |
+| `grantedAt`          | unknown                                                              | yes      | no       |                                                                                                                                                                                                   |
+| `revokedAt`          | unknown                                                              | yes      | no       |                                                                                                                                                                                                   |
 
 **Example**
 
@@ -29549,12 +29587,12 @@ Enum values: `order_updates`, `payment_updates`, `support_replies`.
 
 Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON()` plus `consent`. Any other key is a 400.
 
-| Field            | Type   | Required | Nullable | Description                                                                                                 |
-| ---------------- | ------ | -------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `endpoint`       | string | yes      | no       | An `https` URL on a known browser push service. A host outside the allowlist is `422 ENDPOINT_NOT_ALLOWED`. |
-| `keys`           | object | yes      | no       |                                                                                                             |
-| `expirationTime` | number | no       | yes      | Accepted for shape compatibility and ignored.                                                               |
-| `consent`        | object | yes      | no       |                                                                                                             |
+| Field            | Type    | Required | Nullable | Description                                                                                                 |
+| ---------------- | ------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `endpoint`       | string  | yes      | no       | An `https` URL on a known browser push service. A host outside the allowlist is `422 ENDPOINT_NOT_ALLOWED`. |
+| `keys`           | object  | yes      | no       |                                                                                                             |
+| `expirationTime` | unknown | no       | no       | Accepted for shape compatibility and ignored.                                                               |
+| `consent`        | object  | yes      | no       |                                                                                                             |
 
 **Example**
 
@@ -29578,8 +29616,8 @@ Issue #430 (ADR-0048 sections 6.1, 6.7). The browser's `PushSubscription.toJSON(
 
 | Field     | Type         | Required | Nullable | Description |
 | --------- | ------------ | -------- | -------- | ----------- |
-| `success` | enum(`true`) | no       | no       |             |
-| `data`    | object       | no       | no       |             |
+| `success` | enum(`true`) | yes      | no       |             |
+| `data`    | object       | yes      | no       |             |
 
 **Example**
 

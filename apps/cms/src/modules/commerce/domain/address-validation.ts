@@ -4,6 +4,8 @@
  * here (this module snapshots the address text/codes the customer submits,
  * `sql/913`'s header — it does not join a live region dataset).
  */
+import { validateOptionalText } from "./optional-text";
+
 export type ValidationError = { field: string; message: string };
 export type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -186,6 +188,9 @@ export function validateAccountAddressInput(
   if (!base.valid) errors.push(...base.errors);
 
   const postalCode = requiredText(record.postalCode, "postalCode", 10, errors);
+
+  // Only the type: the value itself is read, and cut to length, above.
+  validateOptionalText(record.notes, "notes", errors);
 
   if (errors.length > 0) return { valid: false, errors };
 
