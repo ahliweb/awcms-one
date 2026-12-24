@@ -16899,10 +16899,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                        |
-| ------ | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `from` | query | no       | string (date) | Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last paid day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                         |
+| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last paid day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -16920,10 +16920,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                              |
-| ------ | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `from` | query | no       | string (date) | Inclusive first settlement day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last settlement day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                               |
+| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first settlement day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last settlement day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -16941,10 +16941,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                        |
-| ------ | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `from` | query | no       | string (date) | Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last paid day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                         |
+| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last paid day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -16962,10 +16962,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -16983,10 +16983,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17004,10 +17004,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17025,10 +17025,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17046,10 +17046,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17067,10 +17067,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17088,10 +17088,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17109,10 +17109,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17130,10 +17130,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17151,10 +17151,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17172,10 +17172,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17193,10 +17193,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17214,10 +17214,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name      | In    | Required | Type                      | Description                          |
-| --------- | ----- | -------- | ------------------------- | ------------------------------------ |
-| `channel` | query | no       | enum(`storefront`, `pos`) |                                      |
-| `limit`   | query | no       | integer                   | Rows to return, 1-500 (default 100). |
+| Name      | In    | Required | Type                      | Description                                                                       |
+| --------- | ----- | -------- | ------------------------- | --------------------------------------------------------------------------------- |
+| `channel` | query | no       | enum(`storefront`, `pos`) | Only orders of this channel; every channel without it. Another value answers 400. |
+| `limit`   | query | no       | integer                   | Rows to return, 1-500 (default 100). Another value answers 400.                   |
 
 **Responses**
 
@@ -17275,10 +17275,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                              |
-| ------ | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `from` | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                               |
+| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17296,11 +17296,11 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name    | In    | Required | Type          | Description                                                                                                                              |
-| ------- | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`  | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`    | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
-| `limit` | query | no       | integer       | Maximum number of products returned (1–200, default 20).                                                                                 |
+| Name    | In    | Required | Type          | Description                                                                                                                                                               |
+| ------- | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`  | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`    | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
+| `limit` | query | no       | integer       | Maximum number of products returned (1–200, default 20).                                                                                                                  |
 
 **Responses**
 
@@ -17318,10 +17318,10 @@ Legal status edges: received -> scheduled | in_progress | cancelled; scheduled -
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                              |
-| ------ | ----- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `from` | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                               |
+| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last projection day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17341,10 +17341,10 @@ Per kind (`gift_card`, `store_credit`): what was issued, loaded, redeemed, refun
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description |
-| ------ | ----- | -------- | ------------- | ----------- |
-| `from` | query | no       | string (date) |             |
-| `to`   | query | no       | string (date) |             |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
@@ -17363,10 +17363,10 @@ Per kind (`gift_card`, `store_credit`): what was issued, loaded, redeemed, refun
 
 **Parameters**
 
-| Name   | In    | Required | Type          | Description                                                                                                                          |
-| ------ | ----- | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days. |
-| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                 |
+| Name   | In    | Required | Type          | Description                                                                                                                                                           |
+| ------ | ----- | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from` | query | no       | string (date) | Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400. |
+| `to`   | query | no       | string (date) | Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone.                                                                                  |
 
 **Responses**
 
