@@ -1307,6 +1307,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
 suite(
   "commerce payment unknown outcomes - the real Midtrans adapter (Issue #564)",
   () => {
+    /** For a call that waits for an answer; a loaded CI host must not cut it off. */
+    const ANSWER_TIMEOUT_MS = 10_000;
+    /** Only for the case that wants the call to run out of time. */
+    const SHORT_TIMEOUT_MS = 100;
+
     type Behaviour =
       | { kind: "ok" }
       | { kind: "slow_accept"; delayMs: number }
@@ -1320,7 +1325,7 @@ suite(
     let statusApi: "unknown" | "down" | "settled" = "unknown";
     let asked: string[] = [];
 
-    function adapter(timeoutMs = 150) {
+    function adapter(timeoutMs = ANSWER_TIMEOUT_MS) {
       return createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
@@ -1418,7 +1423,7 @@ suite(
       behaviour = { kind: "slow_accept", delayMs: 400 };
       const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
 
-      const outcome = await create(orderCode, adapter(100));
+      const outcome = await create(orderCode, adapter(SHORT_TIMEOUT_MS));
       expect(outcome.kind).toBe("gateway_unavailable");
       // timeout != no provider side effect: the stub recorded the session.
       expect(accepted).toEqual([`${orderCode}-1`]);

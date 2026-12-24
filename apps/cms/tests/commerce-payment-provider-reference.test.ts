@@ -23,6 +23,9 @@ import { createLogPaymentGatewayProvider } from "../src/modules/commerce/infrast
 import { createMidtransProvider } from "../src/modules/commerce/infrastructure/midtrans-provider";
 import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
+/** Every call here waits for an answer; a loaded CI host must not cut it off. */
+const ANSWER_TIMEOUT_MS = 10_000;
+
 let server: ReturnType<typeof Bun.serve>;
 
 beforeAll(() => {
@@ -51,7 +54,7 @@ function midtrans() {
     isProduction: false,
     snapBaseUrl: `http://127.0.0.1:${server.port}`,
     statusBaseUrl: `http://127.0.0.1:${server.port}`,
-    timeoutMs: 500,
+    timeoutMs: ANSWER_TIMEOUT_MS,
     env: LOCAL_PROVIDER_ENV
   });
 }

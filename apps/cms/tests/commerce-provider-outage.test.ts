@@ -62,12 +62,11 @@ const THRESHOLD = 5;
 /** Longer than the 30 s default open window, so the breaker is half_open now. */
 const LONG_AGO_MS = 60_000;
 const BATCH = 6;
-const CLIENT_TIMEOUT_MS = 60;
-// The concurrent half-open test HOLDS its single probe on purpose while the other
-// callers decide. With the 60 ms client timeout above, a loaded CI host can hold
-// it past the timeout, turning the probe into a failure that tests nothing about
-// concurrency. That probe gets a budget well beyond any hold.
-const HELD_PROBE_TIMEOUT_MS = 10_000;
+// A client that waits for an answer, held probe included, gets far more time
+// than a loaded CI host can need to carry the request there and back.
+const ANSWER_TIMEOUT_MS = 10_000;
+/** Only for the cases that want the call to run out of time. */
+const SHORT_TIMEOUT_MS = 60;
 
 type Seam = {
   baseUrl: string;
@@ -156,7 +155,7 @@ afterEach(() => {
   resetProviderCircuitBreakersForTests();
 });
 
-async function waitFor(condition: () => boolean, ms = 1000): Promise<void> {
+async function waitFor(condition: () => boolean, ms = 10_000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!condition() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -203,7 +202,7 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-fonnte",
     okBody: { status: true, id: "m1" },
     noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createFonnteWhatsappProvider({
         token: "test-token",
         baseUrl,
@@ -226,7 +225,7 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-meta",
     okBody: { messages: [{ id: "wamid.1" }] },
     noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createMetaWhatsappProvider({
         token: "test-token",
         phoneNumberId: "1234567890",
@@ -252,7 +251,7 @@ const CLIENTS: Client[] = [
       token: "tok-1",
       redirect_url: "https://app.sandbox.midtrans.com/snap/v1/x"
     },
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
@@ -285,7 +284,7 @@ const CLIENTS: Client[] = [
         { name: "JNE", code: "jne", service: "REG", cost: 12000, etd: "2-3" }
       ]
     },
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl,
@@ -335,8 +334,8 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
 
   test("five timeouts open the breaker the same way", async () => {
     const seam = startSeam(client.okBody);
-    seam.respond({ kind: "slow", ms: CLIENT_TIMEOUT_MS * 4 });
-    const { call } = client.build(seam.baseUrl);
+    seam.respond({ kind: "slow", ms: SHORT_TIMEOUT_MS * 4 });
+    const { call } = client.build(seam.baseUrl, SHORT_TIMEOUT_MS);
 
     for (let i = 0; i < THRESHOLD; i += 1) {
       expect(await call()).toBe("failed");
@@ -385,7 +384,7 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
     expect(breaker.getState(new Date())).toBe("half_open");
 
     const release = seam.hold();
-    const { call } = client.build(seam.baseUrl, HELD_PROBE_TIMEOUT_MS);
+    const { call } = client.build(seam.baseUrl);
     const pending = Array.from({ length: BATCH }, () => call());
 
     await waitFor(() => seam.hits() >= 1);
@@ -455,7 +454,7 @@ describe("Midtrans: one breaker for every operation of the gateway (Issue #566)"
       serverKey: "SB-Mid-server-test",
       isProduction: false,
       snapBaseUrl: seam.baseUrl,
-      timeoutMs: CLIENT_TIMEOUT_MS,
+      timeoutMs: ANSWER_TIMEOUT_MS,
       env: LOCAL_PROVIDER_ENV
     });
 
@@ -482,7 +481,7 @@ describe("Midtrans: one breaker for every operation of the gateway (Issue #566)"
       isProduction: false,
       snapBaseUrl: seam.baseUrl,
       statusBaseUrl: seam.baseUrl,
-      timeoutMs: CLIENT_TIMEOUT_MS,
+      timeoutMs: ANSWER_TIMEOUT_MS,
       env: LOCAL_PROVIDER_ENV
     });
 
@@ -573,7 +572,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
       COMMERCE_MIDTRANS_SERVER_KEY: "SB-Mid-server-test",
       COMMERCE_MIDTRANS_SNAP_BASE_URL: midtrans.baseUrl,
       COMMERCE_MIDTRANS_STATUS_BASE_URL: midtrans.baseUrl,
-      COMMERCE_MIDTRANS_TIMEOUT_MS: String(CLIENT_TIMEOUT_MS),
+      COMMERCE_MIDTRANS_TIMEOUT_MS: String(ANSWER_TIMEOUT_MS),
       COMMERCE_STOREFRONT_PUBLIC_URL: "https://toko.example.test"
     } as NodeJS.ProcessEnv);
     expect(provider).not.toBeNull();
@@ -648,7 +647,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
       COMMERCE_SHIPPING_RATE_PROVIDER: "rajaongkir",
       COMMERCE_RAJAONGKIR_API_KEY: "test-key",
       COMMERCE_RAJAONGKIR_BASE_URL: rajaongkir.baseUrl,
-      COMMERCE_RAJAONGKIR_TIMEOUT_MS: String(CLIENT_TIMEOUT_MS)
+      COMMERCE_RAJAONGKIR_TIMEOUT_MS: String(ANSWER_TIMEOUT_MS)
     } as NodeJS.ProcessEnv);
     expect(provider).not.toBeNull();
 

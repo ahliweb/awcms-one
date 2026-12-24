@@ -582,6 +582,11 @@ suite("commerce refund unknown outcomes (Issue #564)", () => {
 suite(
   "commerce refund unknown outcomes - the real Midtrans adapter (Issue #564)",
   () => {
+    /** For a call that waits for an answer; a loaded CI host must not cut it off. */
+    const ANSWER_TIMEOUT_MS = 10_000;
+    /** Only for the case that wants the call to run out of time. */
+    const SHORT_TIMEOUT_MS = 100;
+
     type Behaviour =
       | { kind: "business"; statusCode: string }
       | { kind: "http"; status: number }
@@ -592,7 +597,7 @@ suite(
     /** What the stub "refunded", by refund_key; a repeated key answers 406 (Midtrans docs). */
     let refunded = new Map<string, number>();
 
-    function adapter(timeoutMs = 150) {
+    function adapter(timeoutMs = ANSWER_TIMEOUT_MS) {
       return createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
@@ -710,12 +715,12 @@ suite(
       behaviour = { kind: "slow", delayMs: 400 };
       const leg = await gatewayRefundLeg();
 
-      expect(await exec(leg.ret.id, leg.refund.id, adapter(100))).toMatchObject(
-        {
-          kind: "failed",
-          failureCode: "PROVIDER_ERROR"
-        }
-      );
+      expect(
+        await exec(leg.ret.id, leg.refund.id, adapter(SHORT_TIMEOUT_MS))
+      ).toMatchObject({
+        kind: "failed",
+        failureCode: "PROVIDER_ERROR"
+      });
       expect(refunded.size).toBe(1); // timeout != no provider side effect
       await new Promise((r) => setTimeout(r, 450));
 

@@ -762,7 +762,8 @@ suite("commerce courier lookups under an outage (Issue #566)", () => {
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl: `http://127.0.0.1:${server.port}`,
-        timeoutMs: 500,
+        // Every quote that reaches the service waits for its answer.
+        timeoutMs: 10_000,
         env: LOCAL_PROVIDER_ENV
       });
       const params = { ...RATE_PARAMS, couriers: ["jne"] };
