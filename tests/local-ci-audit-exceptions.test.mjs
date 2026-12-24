@@ -68,10 +68,16 @@ describe("tools/ci/lib/audit-exceptions.ts", () => {
   });
 
   test("both local-ci legs that run bun audit apply the same exceptions", () => {
-    for (const runner of ["tools/ci/runners/check.ts", "tools/ci/runners/security.ts"]) {
+    // The security leg hands them to `auditBunLockfiles`, which passes them on
+    // for every lockfile (tests/local-ci-lockfile-audit.test.mjs).
+    const passes = {
+      "tools/ci/runners/check.ts": /"bun",\s*"audit",\s*"--audit-level=low",\s*\.\.\.ignore\.args/,
+      "tools/ci/runners/security.ts": /auditBunLockfiles\(worktreeRoot, ignore\.args, log\)/
+    };
+    for (const [runner, passed] of Object.entries(passes)) {
       const source = readFileSync(runner, "utf8");
       assert.match(source, /loadAuditIgnoreArgs\(worktreeRoot\)/, `${runner} must load the exceptions`);
-      assert.match(source, /"bun",\s*"audit",\s*"--audit-level=low",\s*\.\.\.ignore\.args/, `${runner} must pass them`);
+      assert.match(source, passed, `${runner} must pass them`);
     }
   });
 });
