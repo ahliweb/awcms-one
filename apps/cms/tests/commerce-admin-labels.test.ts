@@ -25,6 +25,7 @@ import {
   reportRunStatusTone,
   type CommerceLabels
 } from "../src/lib/ui/commerce-admin-labels";
+import { commerceModule } from "../src/modules/commerce/module";
 
 const idLabels = createCommerceLabels(getTranslator("id").t);
 const enLabels = createCommerceLabels(getTranslator("en").t);
@@ -46,7 +47,7 @@ const idEntries = flatten(idLabels);
 
 describe("createCommerceLabels", () => {
   test("returns a non-empty map for every enum (a vacuous pass is not a pass)", () => {
-    expect(Object.keys(idLabels).length).toBe(50);
+    expect(Object.keys(idLabels).length).toBe(51);
     for (const [, values] of Object.entries(idLabels)) {
       expect(Object.keys(values as object).length).toBeGreaterThan(0);
     }
@@ -77,6 +78,16 @@ describe("createCommerceLabels", () => {
         "cancelled",
         "expired"
       ].sort()
+    );
+  });
+
+  test("reportProjection names every reporting projection the commerce descriptor declares", () => {
+    const declared = (commerceModule.reportingProjections ?? []).map(
+      (projection) => projection.key
+    );
+    expect(declared.length).toBe(11);
+    expect(Object.keys(idLabels.reportProjection ?? {}).sort()).toEqual(
+      declared.sort()
     );
   });
 
