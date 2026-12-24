@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:3c0f569364a16fe189872499eaed350c3a19c9a036fcb5cbbf024751ca007712 -->
+<!-- i18n-source-hash: sha256:77d2a3669508a5f7bedab2e4600503ea1c7955b11dbef5688d04eec93ed320b8 -->
 
 # `commerce`
 
@@ -1244,10 +1244,11 @@ segmen path `{provider}` tidak cocok ATAU tidak ada provider dikonfigurasi
 (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.verifyWebhook(...)` (signature
 salah → `401`) → `applyVerifiedWebhookEvent`, SATU transaksi
 `withTenantOrThrow`: `INSERT … ON CONFLICT (tenant_id, provider,
-event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tanpa efek
-samping) → penerapan sesuai pemetaan status. Rute ini TIDAK PERNAH
-memanggil `fetchStatus` milik provider — itu tetap urusan eksklusif job
-reconcile.
+event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tidak ada yang
+diterapkan; pembatalan transaksi berikutnya tetap disimpan dengan kunci yang
+memuat nomornya, ADR-0071 D8) → penerapan sesuai pemetaan status. Rute ini
+TIDAK PERNAH memanggil `fetchStatus` milik provider — itu tetap urusan
+eksklusif job reconcile.
 
 **Penjaga nominal** (`domain/payment-amount-guard.ts`, `sql/934`):
 `gross_amount` yang dilaporkan provider harus sama dengan `total` pesanan
@@ -1722,6 +1723,7 @@ Atribut kustom **bertipe** yang didefinisikan tenant pada produk dan varian, dif
 - **Setiap pembacaan, filter, dan pemeriksaan keunikan mengulang `deleted_at IS NULL`** pada tabel nilai; menghapus nilai adalah soft delete.
 - **Impor tidak pernah memecah validasi.** Ia memanggil `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` dan `createProduct`/`updateProduct`; jalur tulis privat yang lebih cepat akan melewati audit, event, mesin status, dan keunikan. Dry-run dan apply berbagi `planCatalogImport`.
 - **Impor tidak menerima referensi media dan tidak melakukan I/O selain database.** Kolom tak dikenal menolak file.
+- **Impor menulis per tahap** (`writePlannedRows`): tambah produk baru, `awcms_commerce_analyze_catalog()` (`sql/1083`, mulai 100 baris), selesaikan produk baru, kunci produk lama menurut id naik, baca ulang nilai tersimpannya, lalu ubah. Jangan gabungkan tahap itu lagi menjadi satu putaran per baris: tanpa statistik baru setiap pencarian berikutnya bisa membaca seluruh katalog (isu #727), dan tanpa langkah kunci dua impor bisa saling mengunci. Bandingkan dengan nilai tersimpan hanya sesudah kunci: nilai yang dibaca sebelumnya bisa sudah usang, dan audit serta event lalu menyebut perubahan yang tidak dibuat siapa pun.
 
 ### Izin
 

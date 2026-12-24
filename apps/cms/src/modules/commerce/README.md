@@ -1163,9 +1163,11 @@ mismatch OR no provider configured all answer the SAME neutral `404`,
 padded to a floor latency (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.
 verifyWebhook(...)` (bad signature → `401`) → `applyVerifiedWebhookEvent`,
 ONE `withTenantOrThrow` transaction: `INSERT … ON CONFLICT (tenant_id,
-provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`, no
-side effect) → status-mapped apply. This route NEVER calls the provider's
-`fetchStatus` — that stays the reconcile job's own exclusive concern.
+provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`,
+nothing applied; the cancellation of a further transaction is still kept,
+under a key with its number, ADR-0071 D8) → status-mapped apply. This route
+NEVER calls the provider's `fetchStatus` — that stays the reconcile job's own
+exclusive concern.
 
 **Amount guard** (`domain/payment-amount-guard.ts`, `sql/934`): the
 provider-reported `gross_amount` must equal the order's `total` in integer
@@ -1614,6 +1616,7 @@ Tenant-defined, **typed** custom attributes on products and variants, filtered t
 - **Every read, filter and uniqueness check repeats `deleted_at IS NULL`** on the values table; clearing a value is a soft delete.
 - **The import never forks validation.** It calls `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` and `createProduct`/`updateProduct`; a faster private write path would bypass audit, events, the status machine and uniqueness. Dry-run and apply share `planCatalogImport`.
 - **An import accepts no media reference and does no I/O but the database.** An unknown column rejects the file.
+- **An import writes in passes** (`writePlannedRows`): add the new products, `awcms_commerce_analyze_catalog()` (`sql/1083`, from 100 rows on), finish the new ones, lock the existing products in ascending id, read their stored values again, change them. Do not merge the passes back into one loop per row: without fresh statistics each later lookup can read the whole catalog (issue #727), and without the lock step two imports can deadlock. Compare with stored values only after the lock: a value read before it can be out of date, and audit and events would then name a change that nobody made.
 
 ### Permissions
 

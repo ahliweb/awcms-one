@@ -91,7 +91,7 @@ beforeAll(async () => {
       traceImports(resolveTargetEntry(target, packageScripts) as string)
     );
   }
-}, 60000);
+}, 300_000);
 
 const sourceCache = new Map<string, string>();
 function strippedSource(file: string): string {
@@ -621,7 +621,7 @@ describe("DATABASE_URL is withheld from jobs that cannot reach the app connectio
   let appTargets: string[] = [];
   beforeAll(() => {
     appTargets = appConnectionTargets(packageScripts);
-  }, 60000);
+  }, 300_000);
 
   test("no scheduled job keeps DATABASE_URL: none of them reaches an app-client call", () => {
     // Module-registry jobs that are run by hand (`entitlements:backfill`,

@@ -34,6 +34,9 @@ const KIND_BY_TRANSACTION_STATUS: Readonly<Record<string, MoneyBackKind>> = {
 
 const AMOUNT_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
 
+/** Midtrans sends a UUID. The number becomes part of an event key, so it has to be one that the database can hold. */
+const TRANSACTION_ID_PATTERN = /^[\x21-\x7e]{1,100}$/;
+
 /** A positive amount in cents, or `null` for anything else: a missing amount is unknown, not zero. */
 function readCents(value: unknown): bigint | null {
   if (typeof value !== "string" || !AMOUNT_PATTERN.test(value)) return null;
@@ -109,7 +112,7 @@ export function readMidtransMoneyBack(body: unknown): MoneyBackReport | null {
 
 export function readMidtransTransactionId(body: unknown): string | null {
   const id = asRecord(body).transaction_id;
-  return typeof id === "string" && id.length > 0 ? id : null;
+  return typeof id === "string" && TRANSACTION_ID_PATTERN.test(id) ? id : null;
 }
 
 /**

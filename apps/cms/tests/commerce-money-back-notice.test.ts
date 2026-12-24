@@ -237,6 +237,18 @@ describe("what a Midtrans body says about a transaction that was canceled", () =
       )?.report.reportedTotal
     ).toBeNull();
   });
+
+  test("a number that no key in the database could hold is unknown too", () => {
+    const uuid = "57d5293c-e65f-4a29-95e4-5959c3fa335b";
+    expect(readMidtransTransactionId(body({ transaction_id: uuid }))).toBe(
+      uuid
+    );
+    for (const id of ["t\u00001", "t 1", "t\n1", "t-\u00e9", "1".repeat(101)]) {
+      expect(
+        readMidtransTransactionId(body({ transaction_id: id }))
+      ).toBeNull();
+    }
+  });
 });
 
 describe("the provider's answer that a session row keeps", () => {

@@ -93,6 +93,6 @@ Three `dataLifecycle` descriptors (generic engine; floor five years, default and
 ## Consequences
 
 - The customer's balance in the storefront can lag the expiry job by up to its interval for an account nobody has touched; any *action* (redeem, adjust, reverse) is exact because it expires first.
-- `awcms_worker` gained `SELECT` on `awcms_module_settings` (tenant-RLS, read-only) — a change to the worker matrix in `apps/cms/scripts/security-readiness.ts`, made because the earn consumer must read the feature flag.
+- `awcms_worker` gained `SELECT` on `awcms_module_settings` (tenant-RLS, read-only) — a change to the worker matrix in `apps/cms/scripts/security-readiness.ts`, made because the earn consumer must read the feature flag. Since `sql/1084` (issue #725) it covers the five columns that the core's reader names, not the whole table.
 - Adding `loyalty` to `CommerceFeatureKey` is a one-line union change that three existing tests had to learn (the default-flags expectation, the label-map count, the permission count).
 - The earn consumer imports `loyalty-ledger.ts`, which imports `append-domain-event`, which imports the consumer registry: a file-level import cycle, inert because both sides use each other's exports only inside function bodies. It is stated in the registry's own comment so the next reader does not rediscover it.

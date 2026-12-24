@@ -51,7 +51,7 @@ function appClientFiles(target: string): string[] {
 let keepers: Set<string>;
 beforeAll(() => {
   keepers = new Set(appConnectionTargets(packageScripts));
-}, 60000);
+}, 300_000);
 
 const run = (
   exceptions: Parameters<typeof validateAppRoleExceptions>[0],

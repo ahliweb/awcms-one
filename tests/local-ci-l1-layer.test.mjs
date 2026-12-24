@@ -173,7 +173,7 @@ describe("the leg's promises, read from the sources", () => {
   });
 
   test("the leg runs the L1 layer after bun audit, and any failure of it fails the leg", () => {
-    const audit = security.indexOf('"bun", "audit"');
+    const audit = security.indexOf("auditBunLockfiles(");
     const l1 = security.indexOf("runL1Layer(");
     assert.ok(audit > 0 && l1 > audit);
     assert.match(security, /if \(!l1\.ok\) return fail\(l1\.summary\);/);

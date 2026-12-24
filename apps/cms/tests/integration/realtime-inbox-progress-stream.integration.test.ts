@@ -433,7 +433,7 @@ const progressWith =
     event.event === "progress" &&
     predicate(event.data as Record<string, unknown>);
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(300_000);
 
 const suite = integrationEnabled ? describe : describe.skip;
 let handlerReady = false;

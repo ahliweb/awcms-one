@@ -10,7 +10,7 @@
  *
  * Nothing here imports from `apps/cms/src` or `packages/kontrak`.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import {
   FIXTURE_DIR,
@@ -20,6 +20,9 @@ import {
   readFixture
 } from "./support/fixture-skema.mjs";
 import { EXCEPTIONS, FIXTURE_MAP } from "./support/fixture-skema-mapa.mjs";
+
+// One case took 0.7 s on the busy CI server (24 December 2026), and Bun ends a test after five.
+setDefaultTimeout(60_000);
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const bundle = loadBundle();

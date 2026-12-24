@@ -4,7 +4,8 @@
  *
  * Four checks: a SAST scan with OpenGrep (JS/TS, rules vendored at a pinned
  * commit, see `lib/opengrep-cli.ts`), gitleaks (a container image pinned BY
- * DIGEST, never a moving tag), `bun audit`, and the per-ecosystem L1 layer
+ * DIGEST, never a moving tag), `bun audit` over every tracked `bun.lock`
+ * (`lib/lockfile-audit.ts`), and the per-ecosystem L1 layer
  * (OSV-Scanner, zizmor, actionlint, hadolint, ShellCheck, plus Bandit and
  * PHPStan when the tree tracks Python or PHP; see `lib/l1-layer.ts` and
  * `tools/ci/l1/`). CodeQL is NOT used and must not be reintroduced here
@@ -62,6 +63,7 @@ import { loadAuditIgnoreArgs } from "../lib/audit-exceptions.ts";
 import { partitionBlockingFindings, parseBaseline } from "../lib/baseline.ts";
 import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
 import { runBetterleaksPilot, runL1Layer } from "../lib/l1-layer.ts";
+import { auditBunLockfiles } from "../lib/lockfile-audit.ts";
 import { SAST_BASELINE_PATH, ensureOpengrepCli, opengrepScanArgs, opengrepScanEnv } from "../lib/opengrep-cli.ts";
 import { parseOpengrepReport } from "../lib/opengrep-json.ts";
 import { checkVendoredRules } from "../lib/sast-rules.ts";
@@ -193,16 +195,14 @@ export async function runSecurityLeg(
   // ---- 3. bun audit -------------------------------------------------------
   // Same dated, reasoned exceptions `local-ci/check-toko` applies — one list
   // for both legs, read from the commit under test (lib/audit-exceptions.ts).
+  // The root lockfile and the one the CMS production image installs from
+  // (lib/lockfile-audit.ts, issue #723).
   const ignore = loadAuditIgnoreArgs(worktreeRoot);
   if (!ignore.ok) {
     return fail(`dependency-audit exception(s) past reviewDate: ${ignore.expired.map((e) => e.advisory).join(", ")}`);
   }
-  const audit = await run(["bun", "audit", "--audit-level=low", ...ignore.args], {
-    cwd: worktreeRoot,
-    logFile: log("bun-audit"),
-    timeoutMs: stepBudgetMs(10)
-  });
-  if (audit.exitCode !== 0) return fail(describeFailure("bun audit", audit));
+  const audit = await auditBunLockfiles(worktreeRoot, ignore.args, log);
+  if (!audit.ok) return fail(audit.summary);
 
   // ---- 4. L1 layer (per-ecosystem pinned checkers; ADR-0062) ---------------
   const l1 = await runL1Layer(worktreeRoot, evidenceDir);
@@ -214,7 +214,7 @@ export async function runSecurityLeg(
   return {
     context,
     ok: true,
-    summary: `OpenGrep ${rules.jsts} rules, ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + audit + L1 green; ${pilot}`,
+    summary: `OpenGrep ${rules.jsts} rules, ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + ${audit.summary} + L1 green; ${pilot}`,
     durationMs: performance.now() - start,
     evidenceDir
   };
