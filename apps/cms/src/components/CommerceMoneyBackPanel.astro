@@ -28,7 +28,7 @@ interface Props {
   canReview: boolean;
 }
 
-const { locale, orderId, notices, canReview } = Astro.props;
+const { locale, orderId, notices, canReview } = Astro.props as Props;
 const { t } = getTranslatorFor(locale ?? undefined);
 const open = notices.filter((notice) => notice.reviewedAt === null);
 const labels = createCommerceLabels(t);
