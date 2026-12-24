@@ -3,6 +3,8 @@
  * counterpart of `assertResponseConforms` (`contract-conformance.ts`, the
  * core's file), which looks at answers only.
  */
+import { expect, test } from "bun:test";
+
 import type { AnySchema, ValidateFunction } from "ajv";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -69,4 +71,55 @@ export function requestFields(method: string, route: string): string[] {
     ].schema
   );
   return [...names].sort();
+}
+
+/** The request bodies of one operation. */
+export type RequestBodies = {
+  method: string;
+  route: string;
+  /** Missing where the route reads the body itself; its side is then tested with the route. */
+  validate?: (body: unknown) => { valid: boolean };
+  /** Bodies that work. Together they name every field the contract offers. */
+  accepted: Record<string, unknown>[];
+  /** Bodies that never work: a required field is missing, nothing changes, or a value is wrong. */
+  refused: Record<string, unknown>[];
+};
+
+/** Registers the tests that hold the contract beside the validator, or alone where there is none. */
+export function testRequestBodies(operations: RequestBodies[]): void {
+  for (const operation of operations) {
+    const { method, route, validate, accepted, refused } = operation;
+    const name = `${method.toUpperCase()} ${route.replace("/api/v1/commerce", "")}`;
+    const sides = validate ? "the validator and the contract" : "the contract";
+    // Read here and not in a test: the first call parses the whole contract.
+    const offered = requestFields(method, route);
+
+    test(`${name}: a body that works is accepted by ${sides}`, () => {
+      expect(
+        accepted.map((body) => ({
+          validator: validate?.(body).valid,
+          contract: requestProblem(method, route, body)
+        }))
+      ).toEqual(
+        accepted.map(() => ({ validator: validate && true, contract: null }))
+      );
+    });
+
+    test(`${name}: every field on offer works`, () => {
+      expect(offered).toEqual(
+        [...new Set(accepted.flatMap((body) => Object.keys(body)))].sort()
+      );
+    });
+
+    test(`${name}: a body that never works is refused by ${sides}`, () => {
+      expect(
+        refused.map((body) => ({
+          validator: validate?.(body).valid,
+          contract: requestProblem(method, route, body) === null
+        }))
+      ).toEqual(
+        refused.map(() => ({ validator: validate && false, contract: false }))
+      );
+    });
+  }
 }

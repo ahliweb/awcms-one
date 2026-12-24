@@ -8,7 +8,7 @@
  * wishlist, privacy, decision), its side is tested in
  * `integration/commerce-storefront-account-contract.integration.test.ts`.
  */
-import { describe, expect, test } from "bun:test";
+import { describe } from "bun:test";
 
 import { validateAccountAddressInput } from "../src/modules/commerce/domain/address-validation";
 import {
@@ -21,8 +21,8 @@ import {
   parseRegisterBodyShape
 } from "../src/modules/commerce/domain/customer-push";
 import {
-  requestFields,
-  requestProblem
+  testRequestBodies,
+  type RequestBodies
 } from "./support/commerce-request-conformance";
 
 const BASE = "/api/v1/commerce/storefront/account";
@@ -42,17 +42,6 @@ const ADDRESS = {
   street: "Jalan Contoh 1"
 };
 
-type Operation = {
-  method: string;
-  route: string;
-  /** Missing where the route reads the body itself. */
-  validate?: (body: unknown) => { valid: boolean };
-  /** Bodies that work. Together they name every field the contract offers. */
-  accepted: Record<string, unknown>[];
-  /** Bodies that never work: a required field is missing, nothing changes, or a value is wrong. */
-  refused: Record<string, unknown>[];
-};
-
 const byResult = (validate: (body: unknown) => { ok: boolean }) => {
   return (body: unknown) => ({ valid: validate(body).ok });
 };
@@ -62,14 +51,16 @@ const address = {
   accepted: [
     ADDRESS,
     { ...ADDRESS, notes: "Pagar hijau", latitude: -0.02, longitude: 109.33 },
-    { ...ADDRESS, notes: null, latitude: null, longitude: null }
+    { ...ADDRESS, notes: null, latitude: null, longitude: null },
+    { ...ADDRESS, notes: "x".repeat(1000) }
   ],
   refused: [
     {},
     { ...ADDRESS, label: "" },
     { ...ADDRESS, postalCode: undefined },
     { ...ADDRESS, latitude: "-0.02" },
-    { ...ADDRESS, notes: 5 }
+    { ...ADDRESS, notes: 5 },
+    { ...ADDRESS, notes: "x".repeat(1001) }
   ]
 };
 
@@ -78,7 +69,7 @@ const code = {
   refused: [{}, { code: 123456 }]
 };
 
-const OPERATIONS: Operation[] = [
+const OPERATIONS: RequestBodies[] = [
   {
     method: "post",
     route: `${BASE}/otp/request`,
@@ -179,36 +170,5 @@ const OPERATIONS: Operation[] = [
 ];
 
 describe("the shopper account request bodies: contract and validator", () => {
-  for (const operation of OPERATIONS) {
-    const { method, route, validate, accepted, refused } = operation;
-    const name = `${method.toUpperCase()} ${route.replace("/api/v1/commerce", "")}`;
-    // Read here and not in a test: the first call parses the whole contract.
-    const offered = requestFields(method, route);
-    const server = (body: unknown, otherwise: boolean): boolean =>
-      validate ? validate(body).valid : otherwise;
-
-    test(`${name}: a body that works is in the contract`, () => {
-      expect(accepted.map((body) => server(body, true))).toEqual(
-        accepted.map(() => true)
-      );
-      expect(
-        accepted.map((body) => requestProblem(method, route, body))
-      ).toEqual(accepted.map(() => null));
-    });
-
-    test(`${name}: every field on offer works`, () => {
-      expect(offered).toEqual(
-        [...new Set(accepted.flatMap((body) => Object.keys(body)))].sort()
-      );
-    });
-
-    test(`${name}: a body that never works is refused by both`, () => {
-      expect(
-        refused.map((body) => ({
-          validator: server(body, false),
-          contract: requestProblem(method, route, body) === null
-        }))
-      ).toEqual(refused.map(() => ({ validator: false, contract: false })));
-    });
-  }
+  testRequestBodies(OPERATIONS);
 });

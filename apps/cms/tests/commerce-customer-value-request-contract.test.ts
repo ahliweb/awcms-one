@@ -10,7 +10,7 @@
  * customer change and the loyalty reconcile read their bodies inside the route,
  * so their server side is tested there too.
  */
-import { describe, expect, test } from "bun:test";
+import { describe } from "bun:test";
 
 import { normaliseSubjectReason } from "../src/modules/commerce/domain/customer-subject-policy";
 import { validateRedemptionSettingsInput } from "../src/modules/commerce/domain/loyalty-redemption";
@@ -29,8 +29,8 @@ import {
   validateUpsertProgramInput
 } from "../src/modules/commerce/domain/stored-value";
 import {
-  requestFields,
-  requestProblem
+  testRequestBodies,
+  type RequestBodies
 } from "./support/commerce-request-conformance";
 
 const BASE = "/api/v1/commerce";
@@ -43,22 +43,11 @@ const PROGRAM = {
   earnPointsPerUnit: 1
 };
 
-type Operation = {
-  method: string;
-  route: string;
-  /** Missing where the route reads the body itself. */
-  validate?: (body: unknown) => { valid: boolean };
-  /** Bodies that work. Together they name every field the contract offers. */
-  accepted: Record<string, unknown>[];
-  /** Bodies that never work: a required field is missing, nothing changes, or a value is wrong. */
-  refused: Record<string, unknown>[];
-};
-
 /** Each field alone: every change of one field works. */
 const each = (changes: Record<string, unknown>): Record<string, unknown>[] =>
   Object.entries(changes).map(([name, value]) => ({ [name]: value }));
 
-const OPERATIONS: Operation[] = [
+const OPERATIONS: RequestBodies[] = [
   {
     method: "post",
     route: `${BASE}/loyalty/accounts/{customerId}/adjust`,
@@ -283,36 +272,5 @@ const OPERATIONS: Operation[] = [
 ];
 
 describe("the loyalty, stored value and customer request bodies: contract and validator", () => {
-  for (const operation of OPERATIONS) {
-    const { method, route, validate, accepted, refused } = operation;
-    const name = `${method.toUpperCase()} ${route.slice(BASE.length)}`;
-    // Read here and not in a test: the first call parses the whole contract.
-    const offered = requestFields(method, route);
-    const server = (body: unknown, otherwise: boolean): boolean =>
-      validate ? validate(body).valid : otherwise;
-
-    test(`${name}: a body that works is in the contract`, () => {
-      expect(accepted.map((body) => server(body, true))).toEqual(
-        accepted.map(() => true)
-      );
-      expect(
-        accepted.map((body) => requestProblem(method, route, body))
-      ).toEqual(accepted.map(() => null));
-    });
-
-    test(`${name}: every field on offer works`, () => {
-      expect(offered).toEqual(
-        [...new Set(accepted.flatMap((body) => Object.keys(body)))].sort()
-      );
-    });
-
-    test(`${name}: a body that never works is refused by both`, () => {
-      expect(
-        refused.map((body) => ({
-          validator: server(body, false),
-          contract: requestProblem(method, route, body) === null
-        }))
-      ).toEqual(refused.map(() => ({ validator: false, contract: false })));
-    });
-  }
+  testRequestBodies(OPERATIONS);
 });
