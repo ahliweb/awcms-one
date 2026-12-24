@@ -55,9 +55,12 @@ export interface BodyPattern {
 }
 
 type Decl = { name: string; body: string };
+type Target = { file: string; name: string };
 type Parsed = {
   decls: Map<string, string>;
-  imports: Map<string, { file: string; name: string }>;
+  imports: Map<string, Target>;
+  /** Where a declaration leads, filled by `targetsOf` when it is first asked. */
+  targets: Map<string, Target[]>;
 };
 
 export function repoRoot(): string {
@@ -107,7 +110,7 @@ export function parseFile(file: string): Parsed {
   }));
   for (const d of list) decls.set(d.name, d.body);
 
-  const imports = new Map<string, { file: string; name: string }>();
+  const imports = new Map<string, Target>();
   for (const m of source.matchAll(
     /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)"/g
   )) {
@@ -123,7 +126,7 @@ export function parseFile(file: string): Parsed {
       });
     }
   }
-  const parsed = { decls, imports };
+  const parsed = { decls, imports, targets: new Map<string, Target[]>() };
   parsedCache.set(file, parsed);
   return parsed;
 }
@@ -174,6 +177,30 @@ function isFactoryBoundary(file: string): boolean {
   return /[\\/]_shared[\\/](?:tenant-route|route-rate-limit)\.ts$/.test(file);
 }
 
+/**
+ * The declarations that the body of `name` names, in the order of the text and
+ * remembered: one shared helper is asked for by hundreds of handlers.
+ */
+function targetsOf(file: string, name: string): Target[] {
+  const { decls, imports, targets } = parseFile(file);
+  let found = targets.get(name);
+
+  if (found === undefined) {
+    found = [];
+    for (const token of new Set(
+      decls.get(name)?.match(/[A-Za-z_$][\w$]*/g) ?? []
+    )) {
+      if (token === name) continue;
+      if (decls.has(token)) found.push({ file, name: token });
+      const imported = imports.get(token);
+      if (imported && !isFactoryBoundary(imported.file)) found.push(imported);
+    }
+    targets.set(name, found);
+  }
+
+  return found;
+}
+
 function walkReaches(
   pattern: BodyPattern,
   file: string,
@@ -183,18 +210,11 @@ function walkReaches(
   const key = `${pattern.source}|${file}|${name}`;
   if (seen.has(key)) return false;
   seen.add(key);
-  const { decls, imports } = parseFile(file);
-  const body = decls.get(name);
+  const body = parseFile(file).decls.get(name);
   if (body === undefined) return false;
   if (pattern.test(body)) return true;
-  for (const token of new Set(body.match(/[A-Za-z_$][\w$]*/g) ?? [])) {
-    if (token === name) continue;
-    if (decls.has(token) && reaches(pattern, file, token, seen)) return true;
-    const imported = imports.get(token);
-    if (imported && isFactoryBoundary(imported.file)) continue;
-    if (imported && reaches(pattern, imported.file, imported.name, seen)) {
-      return true;
-    }
+  for (const target of targetsOf(file, name)) {
+    if (reaches(pattern, target.file, target.name, seen)) return true;
   }
   return false;
 }
