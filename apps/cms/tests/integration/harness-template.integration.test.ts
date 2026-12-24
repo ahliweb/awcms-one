@@ -87,4 +87,23 @@ suite("the database of an integration test file", () => {
     ]);
     expect(await ownerPosture()).toEqual(first.owner);
   });
+
+  // A time limit ends a hook but not its work: the clean-up hook and the next
+  // file start while the set-up is still at it.
+  test("stays whole when the set-up of the file before it ran out of time", async () => {
+    await teardownIntegrationDatabase();
+
+    const outcomes = await Promise.allSettled([
+      setupIntegrationDatabase(),
+      teardownIntegrationDatabase(),
+      setupIntegrationDatabase()
+    ]);
+
+    expect(
+      outcomes.flatMap((outcome) =>
+        outcome.status === "rejected" ? [String(outcome.reason)] : []
+      )
+    ).toEqual([]);
+    expect(await migratedAt()).toBe(first.migratedAt);
+  });
 });

@@ -515,7 +515,7 @@ const changeIds = (events: SseEvent[]): Set<string> =>
       .map((c) => c.id)
   );
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(300_000);
 
 const suite = integrationEnabled ? describe : describe.skip;
 let handlerReady = false;

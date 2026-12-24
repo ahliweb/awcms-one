@@ -171,6 +171,24 @@ suite("resetDatabase", () => {
     }
   });
 
+  // An operator's reset tooling runs this TRUNCATE. The harness did as well, so
+  // every suite broke when a migration added a guard that refuses it (sql/169).
+  test("skips the guards against TRUNCATE, and they still let a superuser pass", async () => {
+    await addTenantsWithOffice(3);
+    const everyTable = [...(await tables()).keys()].map((name) => `"${name}"`);
+    const session = await getAdminSql().reserve();
+    try {
+      await session`BEGIN`;
+      await session.unsafe(
+        `TRUNCATE ${everyTable.join(", ")} RESTART IDENTITY CASCADE`
+      );
+      expect(await session`SELECT id FROM awcms_tenants`).toHaveLength(0);
+    } finally {
+      await session`ROLLBACK`;
+      session.release();
+    }
+  });
+
   test("waits for an open transaction, whichever table that writes to next", async () => {
     const blocked = async () =>
       (await getAdminSql()`SELECT 1 FROM pg_locks WHERE NOT granted`).length >

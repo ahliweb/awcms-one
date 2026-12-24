@@ -273,10 +273,21 @@ let appRoleSql: Bun.SQL | undefined;
 let workerRoleSql: Bun.SQL | undefined;
 let handlerAdminSql: Bun.SQL | undefined;
 let refCount = 0;
-let setupPromise: Promise<void> | undefined;
-let templatePromise: Promise<void> | undefined;
+let databaseIsReady = false;
+let templateIsReady = false;
 /** Whether the template stays for the next file; undefined until there is one. */
 let templateIsKept: boolean | undefined;
+let lastTurn: Promise<void> = Promise.resolve();
+
+/**
+ * Runs set-up, teardown and the final clean-up one after the other. A time limit
+ * ends a hook but not its work, and the next hook starts beside it.
+ */
+function inTurn(work: () => Promise<void>): Promise<void> {
+  const turn = lastTurn.then(work);
+  lastTurn = turn.catch(() => undefined);
+  return turn;
+}
 
 function getRootSql(): Bun.SQL {
   if (!rootSql) {
@@ -527,10 +538,14 @@ async function closeRootSql(): Promise<void> {
 async function createTemplateDatabase(): Promise<void> {
   const root = getRootSql();
 
-  templateIsKept ??= afterAllFiles(async () => {
-    await dropTemplateDatabase();
-    await closeRootSql();
-  });
+  templateIsKept ??= afterAllFiles(() =>
+    inTurn(async () => {
+      // Still there when the teardown of the last file never ran.
+      await dropEphemeralDatabase();
+      await dropTemplateDatabase();
+      await closeRootSql();
+    })
+  );
 
   // A previous run of THIS pid's databases may survive a hard kill (bun test
   // fires no exit hook), and so may an attempt that failed. Drop first — the
@@ -551,14 +566,9 @@ async function createTemplateDatabase(): Promise<void> {
 }
 
 async function createEphemeralDatabase(): Promise<void> {
-  const attempt = (templatePromise ??= createTemplateDatabase());
-
-  try {
-    await attempt;
-  } catch (error) {
-    // The next file tries again.
-    templatePromise = undefined;
-    throw error;
+  if (!templateIsReady) {
+    await createTemplateDatabase();
+    templateIsReady = true;
   }
 
   await dropEphemeralDatabase();
@@ -633,17 +643,16 @@ export async function setupIntegrationDatabase(): Promise<void> {
     return;
   }
 
-  refCount += 1;
+  await inTurn(async () => {
+    refCount += 1;
 
-  if (!setupPromise) {
-    setupPromise = (async () => {
+    if (!databaseIsReady) {
       await createEphemeralDatabase();
       await activateAppRole();
       await activateWorkerRole();
-    })();
-  }
-
-  await setupPromise;
+      databaseIsReady = true;
+    }
+  });
 }
 
 /**
@@ -657,28 +666,30 @@ export async function teardownIntegrationDatabase(): Promise<void> {
     return;
   }
 
-  refCount -= 1;
+  await inTurn(async () => {
+    refCount -= 1;
 
-  if (refCount > 0) {
-    return;
-  }
+    if (refCount > 0) {
+      return;
+    }
 
-  await adminSql?.close({ timeout: 1 });
-  await ownerSql?.close({ timeout: 1 });
-  await appRoleSql?.close({ timeout: 1 });
-  await workerRoleSql?.close({ timeout: 1 });
-  adminSql = undefined;
-  ownerSql = undefined;
-  appRoleSql = undefined;
-  workerRoleSql = undefined;
-  setupPromise = undefined;
+    await adminSql?.close({ timeout: 1 });
+    await ownerSql?.close({ timeout: 1 });
+    await appRoleSql?.close({ timeout: 1 });
+    await workerRoleSql?.close({ timeout: 1 });
+    adminSql = undefined;
+    ownerSql = undefined;
+    appRoleSql = undefined;
+    workerRoleSql = undefined;
+    databaseIsReady = false;
 
-  await dropEphemeralDatabase();
-  if (!templateIsKept) {
-    templatePromise = undefined;
-    await dropTemplateDatabase();
-  }
-  await closeRootSql();
+    await dropEphemeralDatabase();
+    if (!templateIsKept) {
+      templateIsReady = false;
+      await dropTemplateDatabase();
+    }
+    await closeRootSql();
+  });
 }
 
 /**
@@ -724,9 +735,10 @@ export async function resetDatabase(): Promise<void> {
  *
  * TRUNCATE refuses a table that another one references, even an empty one, unless
  * the statement names both. It first looks at `relhastriggers`, because foreign
- * keys are triggers. So a superuser takes that mark away and puts it back, in the
- * same transaction and while it holds every table. Another role may not do that
- * and truncates everything.
+ * keys are triggers. So this takes that mark away and puts it back, in the same
+ * transaction and while it holds every table. Without the mark a trigger that
+ * refuses a TRUNCATE does not fire either: `harness-reset.integration.test.ts`
+ * runs the full statement once.
  *
  * All of it is one statement: on a busy server each round trip has to wait.
  */
@@ -754,12 +766,6 @@ const TRUNCATE_USED_TABLES = `
     -- before it holds a table that the other transaction still needs.
     EXECUTE format('LOCK TABLE %s IN ACCESS EXCLUSIVE MODE',
                    array_to_string(tables, ', '));
-
-    IF current_setting('is_superuser') = 'off' THEN
-      EXECUTE format('TRUNCATE %s RESTART IDENTITY CASCADE',
-                     array_to_string(tables, ', '));
-      RETURN;
-    END IF;
 
     used := ARRAY(
       SELECT oid::regclass FROM pg_class
