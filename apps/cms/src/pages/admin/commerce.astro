@@ -1022,6 +1022,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             type="number"
                             min="0"
                             value={product.stock}
+                            autocomplete="off"
                           />
                           <label for={`product-${product.id}-status`}>
                             {t("Status")}
@@ -1521,6 +1522,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   import { initCommerceProductsBulk } from "../../lib/ui/commerce-products-bulk-client";
   import { collectAttributeValues } from "../../lib/ui/commerce-attributes-client";
   import { parseBundleLines } from "../../lib/ui/commerce-bundle-form";
+  import { changedNumber } from "../../lib/ui/commerce-changed-value";
 
   /**
    * Issue #290 - the bundle part of the create/edit body: only `kind` for a
@@ -1664,7 +1666,9 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           type: field(data, "type"),
           price: field(data, "price"),
           discountPercent: Number(field(data, "discountPercent") || "0"),
-          stock: Number(field(data, "stock") || "0"),
+          stock: changedNumber(
+            form.querySelector<HTMLInputElement>('[name="stock"]')!
+          ),
           status: field(data, "status"),
           minPurchase: Number(field(data, "minPurchase") || "1"),
           weightGrams: Number(field(data, "weightGrams") || "0"),

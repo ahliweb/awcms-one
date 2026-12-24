@@ -146,6 +146,9 @@ export const CENTRAL_WRITE_WAVE: readonly string[] = [
   // lost: counter sales, a quotation and a gift card are written through the app,
   // and two commerce features are switched on (and restored).
   "admin-commerce-lost-answer.e2e.ts",
+  // ADR-0072 - adds a product, sells from it while its form is open, and saves
+  // the form twice.
+  "admin-commerce-product-stock.e2e.ts",
   // Issue #647 - measures every store screen with every commerce feature
   // switched on (and restored). It writes nothing else.
   "admin-commerce-screens.e2e.ts",
