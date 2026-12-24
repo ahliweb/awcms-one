@@ -19866,6 +19866,7 @@ components:
             $ref: "#/components/schemas/CommerceAttributeValue"
     CommerceProductVariantInput:
       type: object
+      minProperties: 1
       properties:
         name:
           type: string
@@ -20209,6 +20210,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CommerceProductParityFields"
         - type: object
+          minProperties: 1
           properties:
             categoryId:
               type: [string, "null"]
@@ -20642,6 +20644,11 @@ components:
     CommerceAttributeDefinitionUpdateInput:
       type: object
       description: Only the fields that change. `key` and `valueType` are fixed when the attribute is created; a body that names one of them is refused with 400.
+      propertyNames:
+        not:
+          enum:
+            - key
+            - valueType
       properties:
         label:
           type: string

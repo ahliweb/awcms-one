@@ -55,6 +55,11 @@ export function requestFields(method: string, route: string): string[] {
       collect(doc.components.schemas[schema.$ref.split("/").at(-1)!]);
       return;
     }
+    if (schema.oneOf || schema.anyOf) {
+      throw new Error(
+        `${method.toUpperCase()} ${route} offers its fields as alternatives, and this helper reads one list only.`
+      );
+    }
     Object.keys(schema.properties ?? {}).forEach((name) => names.add(name));
     (schema.allOf ?? []).forEach(collect);
   };

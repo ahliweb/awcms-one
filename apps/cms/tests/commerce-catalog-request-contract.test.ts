@@ -1,8 +1,8 @@
 /**
  * The request bodies of the store's catalog: the contract beside the validator
  * that reads them (issue #724). A client that follows the contract can send
- * every body that works, is told which fields it must send, and is offered no
- * field that is always refused.
+ * every body that works, is told what a body must hold, and is offered no field
+ * that is always refused.
  *
  * Bodies only. Whether an id exists is checked further on, in the handlers that
  * `integration/commerce-catalog-contract.integration.test.ts` calls.
@@ -35,7 +35,7 @@ type Operation = {
   validate: (body: unknown) => { valid: boolean };
   /** Bodies that work. Together they name every field the contract offers. */
   accepted: Record<string, unknown>[];
-  /** Bodies that lack a field that must be there. */
+  /** Bodies that never work: a required field is missing, nothing changes, or a field is fixed. */
   refused: Record<string, unknown>[];
 };
 
@@ -148,7 +148,7 @@ const OPERATIONS: Operation[] = [
     accepted: Object.entries(ATTRIBUTE_CHANGES).map(([name, value]) => ({
       [name]: value
     })),
-    refused: []
+    refused: [{ key: "roast" }, { label: "Sangrai", valueType: "text" }]
   },
   {
     method: "post",
@@ -169,7 +169,7 @@ const OPERATIONS: Operation[] = [
       value: "Halus",
       ...VARIANT_OPTIONS
     }).map(([name, value]) => ({ [name]: value })),
-    refused: []
+    refused: [{}]
   },
   {
     method: "post",
@@ -192,7 +192,7 @@ const OPERATIONS: Operation[] = [
       BUNDLE,
       ...SIZE_TABLES
     ],
-    refused: []
+    refused: [{}]
   }
 ];
 
@@ -218,8 +218,7 @@ describe("the catalog's request bodies: contract and validator", () => {
       );
     });
 
-    if (refused.length === 0) continue;
-    test(`${name}: a body without a required field is refused by both`, () => {
+    test(`${name}: a body that never works is refused by both`, () => {
       expect(
         refused.map((body) => ({
           validator: validate(body).valid,
