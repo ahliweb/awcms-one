@@ -308,6 +308,8 @@ const FULL = { transaction_status: "refund", refund_amount: GROSS };
 const CAPTURE = { transaction_status: "capture", fraud_status: "accept" };
 const CANCEL = { transaction_status: "cancel", status_code: "202" };
 const DENY = { transaction_status: "deny", status_code: "202" };
+/** Midtrans also shows it on an open payment, so an unpaid attempt may carry it. */
+const PAYMENT_CODE = "200";
 const PAID = { order: "paid", session: "paid" };
 
 /** An order that the provider's own notice about transaction `t-1` paid. */
@@ -336,7 +338,7 @@ async function deliverTogether(
         WHERE datname = current_database() AND backend_type = 'client backend'
           AND wait_event_type = 'Lock'
       `) as { waiting: number }[];
-      if (row!.waiting === bodies.length) return;
+      if (row!.waiting >= bodies.length) return;
       if (look === 1_000) {
         throw new Error(
           `only ${row!.waiting} notice(s) waited for the session`
@@ -813,14 +815,17 @@ suite("money that went back at the provider (Issue #712)", () => {
     });
 
     test("is no repeat of an attempt that was denied before the payment", async () => {
-      const order = await seedOrder(TENANT_A, "pending");
-      await deliver(order.ref, { ...DENY, transaction_id: "t-0" });
-      await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
-      expect(await statusOf(order.id)).toEqual(PAID);
-      expect(await notices(order.id)).toEqual([]);
+      for (const code of ["202", PAYMENT_CODE]) {
+        const order = await seedOrder(TENANT_A, "pending");
+        const unpaid = { ...DENY, status_code: code };
+        await deliver(order.ref, { ...unpaid, transaction_id: "t-0" });
+        await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+        expect(await statusOf(order.id)).toEqual(PAID);
+        expect(await notices(order.id)).toEqual([]);
 
-      await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
-      expect(await notices(order.id)).toEqual([mark("webhook")]);
+        await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
+        expect(await notices(order.id)).toEqual([mark("webhook")]);
+      }
     });
 
     test("is not what late news about another attempt says", async () => {
@@ -866,14 +871,17 @@ suite("money that went back at the provider (Issue #712)", () => {
     });
 
     test("is also found when its notice overtook the one of the payment", async () => {
-      const order = await seedOrder(TENANT_A, "pending");
-      await deliver(order.ref, { ...CANCEL, transaction_id: "t-1" });
-      await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
-      expect(await notices(order.id)).toEqual([mark("webhook")]);
-      expect(await statusOf(order.id)).toEqual({
-        order: "expired",
-        session: "refunded"
-      });
+      for (const code of ["202", PAYMENT_CODE]) {
+        const order = await seedOrder(TENANT_A, "pending");
+        const canceled = { ...CANCEL, status_code: code };
+        await deliver(order.ref, { ...canceled, transaction_id: "t-1" });
+        await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+        expect(await notices(order.id)).toEqual([mark("webhook")]);
+        expect(await statusOf(order.id)).toEqual({
+          order: "expired",
+          session: "refunded"
+        });
+      }
     });
 
     test("is found when both notices arrive at the same moment", async () => {

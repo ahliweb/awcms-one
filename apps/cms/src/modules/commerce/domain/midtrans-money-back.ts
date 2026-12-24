@@ -47,6 +47,12 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/** In lower case, as `mapMidtransStatus` reads it. */
+function readTransactionStatus(record: Record<string, unknown>): string {
+  const status = record.transaction_status;
+  return typeof status === "string" ? status.toLowerCase() : "";
+}
+
 /** The sum of the listed refunds. One item without a readable amount makes the whole sum unknown. */
 function sumRefunds(refunds: readonly unknown[]): bigint | null {
   let sum = 0n;
@@ -73,12 +79,10 @@ function withinPayment(
 
 export function readMidtransMoneyBack(body: unknown): MoneyBackReport | null {
   const record = asRecord(body);
-  const status = record.transaction_status;
-  const kind =
-    typeof status === "string" &&
-    Object.hasOwn(KIND_BY_TRANSACTION_STATUS, status)
-      ? KIND_BY_TRANSACTION_STATUS[status]!
-      : null;
+  const status = readTransactionStatus(record);
+  const kind = Object.hasOwn(KIND_BY_TRANSACTION_STATUS, status)
+    ? KIND_BY_TRANSACTION_STATUS[status]!
+    : null;
   if (kind === null) return null;
 
   const refunds = Array.isArray(record.refunds) ? record.refunds : [];
@@ -118,7 +122,7 @@ export function readMidtransCancellation(
   body: unknown
 ): PaymentCancellation | null {
   const record = asRecord(body);
-  const status = record.transaction_status;
+  const status = readTransactionStatus(record);
   if (status !== "cancel" && status !== "deny") return null;
 
   const payment = readCents(record.gross_amount);

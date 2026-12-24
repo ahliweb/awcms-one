@@ -154,6 +154,12 @@ describe("what a Midtrans body says about money that went back", () => {
     });
   });
 
+  test("capitals mean the same", () => {
+    expect(
+      readMidtransMoneyBack(body({ transaction_status: "REFUND" }))
+    ).toEqual(readMidtransMoneyBack(body({ transaction_status: "refund" })));
+  });
+
   test("the bank has confirmed it only when it confirmed every refund in the list", () => {
     const read = (refunds: unknown) =>
       readMidtransMoneyBack(
@@ -182,6 +188,12 @@ describe("what a Midtrans body says about a transaction that was canceled", () =
         )
       ).toEqual(canceled("t-1"));
     }
+  });
+
+  test("capitals mean the same", () => {
+    expect(
+      readMidtransCancellation(body({ transaction_status: "DENY" }))
+    ).toEqual(readMidtransCancellation(body({ transaction_status: "deny" })));
   });
 
   test("nothing else is one, a payment page that expired included", () => {

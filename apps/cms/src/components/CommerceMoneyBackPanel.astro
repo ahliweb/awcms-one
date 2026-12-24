@@ -30,6 +30,7 @@ interface Props {
 
 const { locale, orderId, notices, canReview } = Astro.props;
 const { t } = getTranslatorFor(locale ?? undefined);
+const open = notices.filter((notice) => notice.reviewedAt === null);
 const labels = createCommerceLabels(t);
 
 const moment = (value: string): string =>
@@ -77,13 +78,16 @@ const closing = (notice: MoneyBackNoticeRecord): string =>
   <h2 class="admin-dashboard-panel-title" id="order-money-back-heading">
     {t("Money returned at the payment provider")}
   </h2>
-  {notices.some((notice) => notice.reviewedAt === null) && (
+  {open.length > 0 && (
     <p>
       {t("A report changes neither the order nor its recorded payments.")}
       {canReview &&
         ` ${t(
           "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
         )}`}
+      {canReview &&
+        open.some((notice) => notice.kind === "cancellation") &&
+        ` ${t("For a canceled payment, record a reversal, not a refund.")}`}
     </p>
   )}
   {notices.map((notice) => (

@@ -71,6 +71,26 @@ describe("the event key of a Midtrans notice (Issue #712)", () => {
     ).toBe(`${ORDER_ID}:201`);
   });
 
+  test("no notice about an unpaid attempt uses up the key of the payment", async () => {
+    // Midtrans's own sample of an open DANA or ShopeePay payment carries 200.
+    const unpaid = {
+      PENDING: "201",
+      cancel: "202",
+      deny: "202",
+      expire: "202"
+    };
+    for (const [status, statusCode] of Object.entries(unpaid)) {
+      const withPaymentCode = await eventKeyOf({ transaction_status: status });
+      expect(withPaymentCode).not.toBe(await eventKeyOf(SETTLED));
+      expect(withPaymentCode).toBe(
+        await eventKeyOf({
+          transaction_status: status,
+          status_code: statusCode
+        })
+      );
+    }
+  });
+
   test("a full refund is not a repeat of the payment", async () => {
     expect(await eventKeyOf({ transaction_status: "refund" })).not.toBe(
       await eventKeyOf(SETTLED)

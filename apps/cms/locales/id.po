@@ -11480,6 +11480,9 @@ msgstr "Laporan tidak mengubah pesanan maupun catatan pembayarannya."
 msgid "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
 msgstr "Putuskan apa yang terjadi dengan pesanannya, catat pengembaliannya bila termasuk pembukuan, lalu tandai laporannya sudah ditinjau."
 
+msgid "For a canceled payment, record a reversal, not a refund."
+msgstr "Untuk pembayaran yang dibatalkan, catat pembalikan, bukan pengembalian."
+
 msgid "Needs review"
 msgstr "Perlu ditinjau"
 

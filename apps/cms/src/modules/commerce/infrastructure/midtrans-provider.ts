@@ -44,6 +44,7 @@ import {
   type PaymentGatewayRefundInput,
   type PaymentGatewayRefundResult,
   type PaymentGatewaySessionResult,
+  type PaymentGatewayStatus,
   type PaymentGatewayStatusResult,
   type PaymentGatewayWebhookInput,
   type PaymentGatewayWebhookResult
@@ -116,6 +117,20 @@ function buildAuthorizationHeader(serverKey: string): string {
 }
 
 /**
+ * Midtrans's samples give an ended attempt "202" and an open one "201", but an
+ * open DANA or ShopeePay payment has the "200" of a payment
+ * (docs.midtrans.com, "Get Transaction Status"). A notice like that would use up
+ * the key of the payment, and the payment would be dropped as a repeat. It
+ * therefore counts under the other code (Issue #712).
+ */
+const PAYMENT_STATUS_CODE = "200";
+const UNPAID_STATUS_CODE: Partial<Record<PaymentGatewayStatus, string>> = {
+  pending: "201",
+  expired: "202",
+  failed: "202"
+};
+
+/**
  * Issue #712 — `status_code` alone does not tell two notices apart: Midtrans
  * answers "200" for the payment, for every refund of it, and again when the
  * bank confirms a refund. A notice about money that went back therefore names
@@ -130,9 +145,14 @@ function buildAuthorizationHeader(serverKey: string): string {
  */
 function buildEventKey(
   input: PaymentGatewayWebhookInput,
+  status: PaymentGatewayStatus,
   report: MoneyBackReport | undefined
 ): string {
-  const key = `${input.orderId}:${input.statusCode}`;
+  const code =
+    input.statusCode === PAYMENT_STATUS_CODE
+      ? (UNPAID_STATUS_CODE[status] ?? PAYMENT_STATUS_CODE)
+      : input.statusCode;
+  const key = `${input.orderId}:${code}`;
   if (!report) return key;
   const total = report.reportedTotal ?? "unknown";
   return `${key}:${report.kind}:${total}${report.bankConfirmed ? ":confirmed" : ""}`;
@@ -420,17 +440,21 @@ export function createMidtransProvider(
       });
 
       const { moneyBack, cancellation } = input;
+      const status = mapMidtransStatus(
+        input.transactionStatus,
+        input.fraudStatus
+      );
       return {
         ok,
-        eventKey: buildEventKey(input, moneyBack),
+        eventKey: buildEventKey(input, status, moneyBack),
         providerRef: input.orderId,
-        status: mapMidtransStatus(input.transactionStatus, input.fraudStatus),
+        status,
         ...(moneyBack ? { moneyBack } : {}),
         ...(cancellation
           ? {
               cancellation: {
                 ...cancellation,
-                eventKey: buildEventKey(input, cancellation.report)
+                eventKey: buildEventKey(input, status, cancellation.report)
               }
             }
           : {})

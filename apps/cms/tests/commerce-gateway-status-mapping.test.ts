@@ -56,6 +56,12 @@ describe("mapMidtransStatus", () => {
     expect(mapMidtransStatus("partial_chargeback", null)).toBe("refunded");
   });
 
+  test("capitals mean the same: Midtrans's sample of an open DANA payment says PENDING", () => {
+    expect(mapMidtransStatus("PENDING", null)).toBe("pending");
+    expect(mapMidtransStatus("SETTLEMENT", null)).toBe("paid");
+    expect(mapMidtransStatus("EXPIRE", null)).toBe("expired");
+  });
+
   test("an unrecognized status falls back to pending, never throws", () => {
     expect(mapMidtransStatus("something_new", null)).toBe("pending");
   });

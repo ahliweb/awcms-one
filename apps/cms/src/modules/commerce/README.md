@@ -1230,7 +1230,9 @@ that was canceled after it was recorded here reach the webhook route or the
 - `buildEventKey` in `infrastructure/midtrans-provider.ts` gives these notices
   a key of their own. Every other notice keeps the old key, so a notice that is
   repeated across the upgrade is still recognized. A cancellation carries both
-  keys, and the webhook takes its own one only for the payment on record.
+  keys, and the webhook takes its own one only for the payment on record. A
+  notice about an unpaid attempt that carries the payment's code 200 counts
+  under 201 or 202, so that it cannot use up the key of the payment.
 - A mark is closed once, with a reason, by
   `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
   (`commerce.orders.update`).
