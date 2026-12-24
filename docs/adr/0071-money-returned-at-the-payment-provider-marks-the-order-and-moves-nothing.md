@@ -36,7 +36,7 @@ Notices alone keep at most 20 marks open on one payment, with chargebacks counte
 
 ### D3 — A notice about returned money has an event key of its own
 
-Its key also holds the kind, the total and whether the bank has confirmed. Every other notice keeps the key it always had, so a notice that is repeated across the upgrade is still recognized. A cancellation has such a key only when it is about the payment on record (D8).
+Its key also holds the kind, the total and whether the bank has confirmed. Every other notice keeps the key it always had, so a notice that is repeated across the upgrade is still recognized. A cancellation has such a key when it is about the payment on record, and when an attempt that ended before has used up the ordinary one (D8).
 
 Midtrans's samples give an ended attempt the code 202 and an open one 201. One sample, of an open DANA or ShopeePay payment, carries 200, which is the code of a payment. A notice about an unpaid attempt that carries 200 therefore counts under 201 or 202. It would otherwise use up the key of the payment, and the payment would be dropped as a repeat.
 
@@ -79,6 +79,8 @@ The mark names the amount of the payment. It is compared with earlier marks and 
 
 The two notices may arrive in either order. If the cancellation comes first, the payment is still recorded when its own notice arrives, and then it is marked. Here only two known and equal numbers count, because a denied attempt before a successful one would otherwise look the same. An order that the early cancellation has expired stays expired. Two notices that arrive at the same moment are handled one after the other, because the webhook locks the payment session when it reads it.
 
+Every attempt that ended on one payment page has the same ordinary key. After a denied attempt, a cancellation that comes first therefore looks like a repeat. It then changes nothing, but it is kept under a key with its transaction number. When the payment arrives, its number is compared with the notices on record as well as with the last answer that the session keeps.
+
 ## What was weighed
 
 1. **Mark the order, and let a person decide (D1).** Recommended.
@@ -87,8 +89,8 @@ The two notices may arrive in either order. If the cancellation comes first, the
 
 - **Pros and cons:** option 1 costs one decision by a person per refund. Option 2 costs none, but a partial refund does not say which goods came back, and a wrong report changes the money records before anybody reads it. Option 3 leaves the refund unseen.
 - **Security:** Midtrans signs the order, the status code and the amount of the original payment, but not the transaction status, the transaction number or the refunded amount. A report whose words are not covered by the signature may ask a person to look. It should not book money.
-- **Performance and scalability:** a refund notice costs a few short reads and writes on one order, under the order lock that the payment path takes anyway. Every other notice does the same work as before. It only locks the payment session earlier, when it reads it. The order list counts the open marks of the orders it shows.
-- **Maintenance and the long term:** the rule is one pure function that both the webhook and the status check use. The mark could also have been a flag on the order, but a flag knows no amount, no second refund and nobody who closed it. The payment events could not carry it: they hold one row per delivery, cannot be changed, and their content is never read. The number of the recorded payment (D8) has no column of its own: the answer that the session keeps holds it already, also for a payment that was recorded before the upgrade.
+- **Performance and scalability:** a refund notice costs a few short reads and writes on one order, under the order lock that the payment path takes anyway. Every other notice does the same work as before, except that it locks the payment session when it reads it, and that a payment is compared with the earlier notices of its order. The order list counts the open marks of the orders it shows.
+- **Maintenance and the long term:** the rule is one pure function that both the webhook and the status check use. The mark could also have been a flag on the order, but a flag knows no amount, no second refund and nobody who closed it. The payment events could not carry it: they hold one row per notice, and a row cannot be changed. The number of the recorded payment (D8) has no column of its own: the answer that the session keeps holds it already, also for a payment that was recorded before the upgrade.
 - **Compatibility:** one new table, one new route, one new field on the order and one on the order list. Two existing readings change, and both now set the payment session to `refunded`: a reported chargeback, which was read as an open payment, and the cancellation of a recorded payment, which was refused as a step back and stood only in the payment events and the audit log.
 - **Operations:** no new setting and no new job.
 - **Accessibility and UI/UX:** the mark says in words what happened, in the list as well as on the order, and never by color alone. **SEO:** not affected.
@@ -96,6 +98,7 @@ The two notices may arrive in either order. If the cancellation comes first, the
 ## Consequences
 
 - **Reports from before the upgrade open no mark by themselves.** Refund notices were dropped, and the cancellation of a recorded payment stood only in the payment events and the audit log. "Check status" on the order asks the provider about its newest payment and opens the mark. Compare the provider's list of refunds, chargebacks and canceled payments with the orders once after the upgrade. An order that was paid in parts also has an older payment, and that one has to be looked up at the provider.
+- **A notice about an open DANA or ShopeePay payment that is on record from before the upgrade still holds the key of that payment (D3).** The notice of the payment itself is then dropped once more as a repeat, and the scheduled job records the payment when it asks the provider.
 - **Nothing asks about recorded payments on a schedule.** `commerce:payments:reconcile` asks about open payment sessions only. If a notice about returned money never arrives, "Check status" is the way to find out.
 - **A mark that came with a notice is a claim until the provider confirms it.** If the provider knows nothing of it, somebody else knows the notification address, and the address has to be replaced. The steps are in [`docs/cms.md`](../cms.md). Such a notice also sets the payment session of a paid order to `refunded`, and nothing sets it back. Staff see that status, and nothing else depends on it.
 - **If the notice of the payment itself was lost, the mark stands on an unpaid order.** Staff record the payment first, or cancel the order.
@@ -117,3 +120,4 @@ The two notices may arrive in either order. If the cancellation comes first, the
 - `REQ-712-05`: an open mark is never deleted, and a closed one never changes (`TST-712-05`: `commerce-money-back-notices.integration.test.ts`).
 - `REQ-712-06`: staff find the mark on the dashboard, in the order list and on the order, and close it by keyboard, in English and Indonesian, on a phone as well (`TST-712-06`: `admin-commerce-money-back.e2e.ts`).
 - `REQ-712-07`: a payment that the provider cancels or denies after it was recorded opens one mark, in whichever order the two notices arrive, and the end of any other attempt opens none (`TST-712-07`: `commerce-money-back-notice.test.ts`, `commerce-money-back-webhook-key.test.ts`, `commerce-money-back-notices.integration.test.ts`).
+- `REQ-712-08`: a cancellation that arrives before its payment is not lost when an earlier attempt on the same payment page was denied (`TST-712-08`: `commerce-money-back-notices.integration.test.ts`).

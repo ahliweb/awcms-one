@@ -393,6 +393,17 @@ async function notices(orderId: string): Promise<StoredNotice[]> {
   `) as StoredNotice[];
 }
 
+/** The payment notices on record for an order: transaction, status, and what became of the notice. */
+async function paymentEvents(orderId: string): Promise<string[]> {
+  const rows = (await getAdminSql()`
+    SELECT concat_ws(' ', payload->>'transaction_id', payload->>'transaction_status', outcome) AS event
+    FROM awcms_commerce_payment_events
+    WHERE order_id = ${orderId}
+    ORDER BY event
+  `) as { event: string }[];
+  return rows.map((row) => row.event);
+}
+
 async function statusOf(orderId: string) {
   const rows = (await getAdminSql()`
     SELECT o.status AS order, session.status AS session
@@ -886,6 +897,46 @@ suite("money that went back at the provider (Issue #712)", () => {
           session: "refunded"
         });
       }
+    });
+
+    test("is found in that order too when an earlier attempt was denied", async () => {
+      // Every attempt that ended has the same event key as the first one.
+      for (const code of ["202", PAYMENT_CODE]) {
+        const order = await seedOrder(TENANT_A, "pending");
+        const canceled = {
+          ...CANCEL,
+          status_code: code,
+          transaction_id: "t-1"
+        };
+        await deliver(order.ref, { ...DENY, transaction_id: "t-0" });
+        await deliver(order.ref, canceled);
+        await deliver(order.ref, canceled);
+        const events = await paymentEvents(order.id);
+        await deliver(order.ref, { ...CAPTURE, transaction_id: "t-1" });
+
+        expect(await notices(order.id)).toEqual([mark("webhook")]);
+        expect(await statusOf(order.id)).toEqual({
+          order: "paid",
+          session: "refunded"
+        });
+        expect(events).toEqual(["t-0 deny applied", "t-1 cancel ignored"]);
+
+        await deliver(order.ref, canceled);
+        expect(await notices(order.id)).toHaveLength(1);
+      }
+    });
+
+    test("is no repeat of two attempts that were denied before the payment", async () => {
+      const order = await seedOrder(TENANT_A, "pending");
+      for (const denied of ["t-0", "t-1"]) {
+        await deliver(order.ref, { ...DENY, transaction_id: denied });
+      }
+      await deliver(order.ref, { ...CAPTURE, transaction_id: "t-2" });
+      expect(await statusOf(order.id)).toEqual(PAID);
+      expect(await notices(order.id)).toEqual([]);
+
+      await deliver(order.ref, { ...CANCEL, transaction_id: "t-2" });
+      expect(await notices(order.id)).toEqual([mark("webhook")]);
     });
 
     test("is found when both notices arrive at the same moment", async () => {
