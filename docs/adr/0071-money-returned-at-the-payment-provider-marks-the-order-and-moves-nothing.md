@@ -38,6 +38,8 @@ Notices alone keep at most 20 marks open on one payment, with chargebacks counte
 
 Its key also holds the kind, the total and whether the bank has confirmed. Every other notice keeps the key it always had, so a notice that is repeated across the upgrade is still recognized. A cancellation has such a key only when it is about the payment on record (D8).
 
+Midtrans's samples give an ended attempt the code 202 and an open one 201. One sample, of an open DANA or ShopeePay payment, carries 200, which is the code of a payment. A notice about an unpaid attempt that carries 200 therefore counts under 201 or 202. It would otherwise use up the key of the payment, and the payment would be dropped as a repeat.
+
 A notice about a refund or a chargeback changes no payment session that is not recorded as paid here. It opens the mark, and the scheduled job goes on asking the provider about a payment that is still open.
 
 ### D4 — A person closes the mark and says why

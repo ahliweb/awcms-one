@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md)
 
-<!-- i18n-source-hash: sha256:6fc6d82210bf3320a7eb40fa7d2540b24cb03a29efd852f046415dbdb7b7a8e8 -->
+<!-- i18n-source-hash: sha256:877d8c6f094cb56f09e896d5d68c84c63b2fd20fa933c83b2b732e4aa5d2b6fa -->
 
 # ADR-0071 — Uang yang dikembalikan di penyedia pembayaran menandai pesanan untuk ditinjau dan tidak menggerakkan apa pun
 
@@ -39,6 +39,8 @@ Pemberitahuan saja membuka paling banyak 20 tanda sekaligus pada satu pembayaran
 ### D3 — Pemberitahuan tentang uang yang kembali punya kunci peristiwa sendiri
 
 Kuncinya juga memuat jenis, total, dan apakah bank sudah mengonfirmasi. Semua pemberitahuan lain tetap memakai kunci lamanya, sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Pembatalan hanya punya kunci semacam itu bila menyangkut pembayaran yang tercatat (D8).
+
+Dalam contoh Midtrans, percobaan yang berakhir berkode 202 dan yang masih terbuka berkode 201. Namun satu contoh, yaitu pembayaran DANA atau ShopeePay yang masih terbuka, berkode 200, kode milik pembayaran yang berhasil. Karena itu pemberitahuan tentang percobaan yang belum dibayar tetapi berkode 200 dihitung dengan kode 201 atau 202. Kalau tidak, pemberitahuan itu menghabiskan kunci milik pembayaran, dan pembayarannya dibuang sebagai ulangan.
 
 Pemberitahuan tentang pengembalian dana atau chargeback tidak mengubah sesi pembayaran yang di sini belum tercatat lunas. Ia membuka tandanya, dan job terjadwal tetap menanyakan kepada penyedia pembayaran yang masih terbuka.
 

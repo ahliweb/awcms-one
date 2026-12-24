@@ -48,6 +48,7 @@ const WORDS = {
     full: "Full refund",
     partial: "Partial refund",
     canceled: "Payment canceled",
+    reversal: "For a canceled payment, record a reversal, not a refund.",
     amount: "Amount",
     noAmount: "The provider named no amount",
     recorded: "Recorded here",
@@ -67,6 +68,8 @@ const WORDS = {
     full: "Pengembalian dana penuh",
     partial: "Pengembalian dana sebagian",
     canceled: "Pembayaran dibatalkan",
+    reversal:
+      "Untuk pembayaran yang dibatalkan, catat pembalikan, bukan pengembalian.",
     amount: "Jumlah",
     noAmount: "Penyedia tidak menyebut jumlahnya",
     recorded: "Tercatat di sini",
@@ -355,6 +358,7 @@ test.describe("money returned at the payment provider", () => {
         panel.locator("dt").getByText(name, { exact: true }).locator("+ dd");
       await expect(valueOf(words.amount)).toHaveText("150000.00");
       await expect(valueOf(words.recorded)).toHaveText("0.00");
+      await expect(panel).toContainText(words.reversal);
     });
   }
 

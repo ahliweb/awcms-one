@@ -1969,6 +1969,7 @@ export const ID_CATALOG: CompiledCatalog = {
   "Follow-up tasks are switched off on this deployment, so no task is created or listed.": ["Tugas tindak lanjut dimatikan pada deployment ini, sehingga tidak ada tugas yang dibuat atau ditampilkan."],
   "Follow-up tasks are switched off on this deployment.": ["Tugas tindak lanjut dimatikan pada deployment ini."],
   "Follow-up worklist": ["Daftar kerja tindak lanjut"],
+  "For a canceled payment, record a reversal, not a refund.": ["Untuk pembayaran yang dibatalkan, catat pembalikan, bukan pengembalian."],
   "For cash, enter the amount handed over; any amount above the balance is returned as change.": ["Untuk tunai, isi jumlah yang diserahkan; kelebihan di atas sisa tagihan dikembalikan sebagai kembalian."],
   "For your security, confirm your current password before setting up two-factor authentication. You will get an email telling you it was added.": ["Demi keamanan Anda, konfirmasi kata sandi Anda saat ini sebelum menyiapkan autentikasi dua faktor. Anda akan menerima email yang memberi tahu bahwa fitur ini ditambahkan."],
   "Forbid negative stock": ["Larang stok negatif"],

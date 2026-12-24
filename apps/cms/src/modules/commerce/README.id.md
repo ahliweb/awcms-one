@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:dd29812d1c046b9de1951be06c3da8921e80a9fb44ec6b92ec7051595b594f16 -->
+<!-- i18n-source-hash: sha256:3c0f569364a16fe189872499eaed350c3a19c9a036fcb5cbbf024751ca007712 -->
 
 # `commerce`
 
@@ -1339,7 +1339,9 @@ pun; ia membuka satu baris di `awcms_commerce_money_back_notices`
   pemberitahuan ini kunci sendiri. Pemberitahuan lain tetap memakai kunci lama,
   sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Sebuah
   pembatalan membawa kedua kunci, dan webhook hanya memakai kuncinya sendiri
-  untuk pembayaran yang tercatat.
+  untuk pembayaran yang tercatat. Pemberitahuan tentang percobaan yang belum
+  dibayar tetapi membawa kode 200 milik pembayaran memakai kunci dengan kode
+  201 atau 202, supaya tidak menghabiskan kunci pembayarannya.
 - Tanda ditutup satu kali, dengan alasan, oleh
   `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
   (`commerce.orders.update`).
