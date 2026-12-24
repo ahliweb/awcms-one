@@ -210,7 +210,8 @@ test.describe("search and availability (/booking)", () => {
     await page.goto(`/booking?o=${OFFERING}&in=${day(10)}&out=${day(12)}&n=2`);
     await expect(page.locator("[data-continue]")).toBeEnabled();
     await page.locator("[data-continue]").click();
-    await expect(page).toHaveURL(/\/masuk\?kembali=/);
+    // Also waits until the page has loaded: a click before its script runs would send the form the plain way.
+    await page.waitForURL(/\/masuk\?kembali=/);
     expect(decodeURIComponent(new URL(page.url()).searchParams.get("kembali") ?? "")).toContain(`/booking/pesan?o=${OFFERING}`);
 
     await page.locator("#masuk-email").fill(email);

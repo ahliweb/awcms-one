@@ -38,7 +38,8 @@ test("add to cart → cart quote renders totals → checkout submits → trackin
   await expect(page.locator("[data-checkout-link]")).toHaveAttribute("aria-disabled", "false");
 
   await page.locator("[data-checkout-link]").click();
-  await expect(page).toHaveURL(/\/checkout$/);
+  // Also waits until the page has loaded: what is typed before its script runs gets no preview.
+  await page.waitForURL(/\/checkout$/);
 
   // Step 1: contact.
   await page.locator("#customer-name").fill("Siti Rahma");
