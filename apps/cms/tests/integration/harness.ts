@@ -715,22 +715,80 @@ export async function resetDatabase(): Promise<void> {
   await truncateAwcmsTables(getAdminSql());
 }
 
-async function truncateAwcmsTables(sql: Bun.SQL): Promise<void> {
-  const rows = (await sql`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public'
-      AND tablename LIKE 'awcms\\_%'
-      AND tablename NOT IN ('awcms_schema_migrations', 'awcms_permissions',
+/**
+ * Truncates the tables that are in use: those with a page or with planner
+ * statistics. A TRUNCATE of all of them writes a new file for each of about 400
+ * tables and 2,400 indexes, which took a second before every test. A test cannot
+ * tell the difference: a table that is left alone is as the migrations made it,
+ * and every session plans its statements anew.
+ *
+ * TRUNCATE refuses a table that another one references, even an empty one, unless
+ * the statement names both. It first looks at `relhastriggers`, because foreign
+ * keys are triggers. So a superuser takes that mark away and puts it back, in the
+ * same transaction and while it holds every table. Another role may not do that
+ * and truncates everything.
+ *
+ * All of it is one statement: on a busy server each round trip has to wait.
+ */
+const TRUNCATE_USED_TABLES = `
+  DO $$
+  DECLARE
+    tables regclass[] := ARRAY(
+      SELECT oid::regclass FROM pg_class
+      WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace
+        AND relname LIKE 'awcms\\_%'
+        AND relname NOT IN ('awcms_schema_migrations', 'awcms_permissions',
                             'awcms_email_worker_categories',
                             'awcms_workflow_resource_retention')
-  `) as { tablename: string }[];
+      ORDER BY oid
+    );
+    used regclass[];
+    marked regclass[];
+  BEGIN
+    IF tables = '{}' THEN
+      RETURN;
+    END IF;
 
-  if (rows.length === 0) {
-    return;
-  }
+    -- Waits for a transaction that a test left open. In the order of creation,
+    -- so that it waits at awcms_tenants, which nearly every transaction uses,
+    -- before it holds a table that the other transaction still needs.
+    EXECUTE format('LOCK TABLE %s IN ACCESS EXCLUSIVE MODE',
+                   array_to_string(tables, ', '));
 
-  const list = rows.map((row) => `"${row.tablename}"`).join(", ");
-  await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+    IF current_setting('is_superuser') = 'off' THEN
+      EXECUTE format('TRUNCATE %s RESTART IDENTITY CASCADE',
+                     array_to_string(tables, ', '));
+      RETURN;
+    END IF;
+
+    used := ARRAY(
+      SELECT oid::regclass FROM pg_class
+      WHERE oid = ANY (tables) AND (pg_relation_size(oid) > 0 OR reltuples >= 0)
+    );
+    IF used <> '{}' THEN
+      marked := ARRAY(
+        SELECT oid::regclass FROM pg_class
+        WHERE oid = ANY (used) AND relhastriggers
+      );
+      UPDATE pg_class SET relhastriggers = false WHERE oid = ANY (marked);
+      EXECUTE format('TRUNCATE %s', array_to_string(used, ', '));
+      UPDATE pg_class SET relhastriggers = true WHERE oid = ANY (marked);
+    END IF;
+
+    -- Of every table: a refused INSERT takes a number and leaves no row.
+    PERFORM setval(seqrelid::regclass, seqstart, false)
+    FROM pg_sequence JOIN pg_depend
+      ON classid = 'pg_class'::regclass AND objid = seqrelid
+      AND refclassid = 'pg_class'::regclass AND refobjid = ANY (tables)
+      AND deptype IN ('a', 'i');
+
+    -- A plan that a session made for an empty table would stay when the next
+    -- test fills that table. A change of a schema makes every session plan anew.
+    UPDATE pg_namespace SET nspname = nspname WHERE nspname = 'public';
+  END $$`;
+
+async function truncateAwcmsTables(sql: Bun.SQL): Promise<void> {
+  await sql.unsafe(TRUNCATE_USED_TABLES);
 }
 
 // ===========================================================================
