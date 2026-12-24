@@ -4663,13 +4663,15 @@ paths:
                           - failed
                           - expired
                           - refunded
+                          - canceled
                           - unknown_reference
                           - null
                         description: >-
-                          The provider's own answer (Issue #720).
-                          `unknown_reference`: the provider does not know this
-                          payment. `null`: no answer came, or nobody was asked
-                          because the circuit breaker is open.
+                          The provider's own answer (Issue #720). `canceled`:
+                          the provider took back the payment that is recorded
+                          here (Issue #712). `unknown_reference`: the provider
+                          does not know this payment. `null`: no answer came, or
+                          nobody was asked because the circuit breaker is open.
               example:
                 success: true
                 data:

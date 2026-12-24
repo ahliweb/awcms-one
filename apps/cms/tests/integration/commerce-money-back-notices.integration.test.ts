@@ -915,7 +915,7 @@ suite("money that went back at the provider (Issue #712)", () => {
         ).toEqual({
           outcome: "checked",
           status: "refunded",
-          providerStatus: "refunded"
+          providerStatus: "canceled"
         });
         expect(await notices(order.id)).toEqual([mark("status_check")]);
         expect(await statusOf(order.id)).toEqual({

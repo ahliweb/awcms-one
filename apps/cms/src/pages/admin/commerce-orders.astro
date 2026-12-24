@@ -83,7 +83,11 @@ const orderStatusMeta = {
 /** The gateway panel's own translated maps (session provider/status, event provider/outcome) — `commerce-orders/[id].astro` carries the identical shape on its own gateway panel element. */
 const gatewayLabels = {
   provider: labels.paymentGatewaySessionProvider,
-  status: labels.paymentGatewayStatus,
+  // `canceled` is only an answer to "Check status", never the status of a session.
+  status: {
+    ...labels.paymentGatewayStatus,
+    canceled: labels.moneyBackKind.cancellation
+  },
   outcome: labels.paymentEventOutcome
 };
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:8bb2389a9b4e1150f7bd26541247b08101ab61d18f9116fd4c579d4f8174e637 -->
+<!-- i18n-source-hash: sha256:83c38732b86b6bf9ca31c205f0584d93030185951862760a87272f99c580cfa3 -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -327,7 +327,7 @@ Penyedia memberi tahu webhook bila sebuah pembayaran dikembalikan di dasbornya s
 
 Tombol "Cek status" di daftar pesanan admin, di bawah "Lihat status gateway" (digerbangi pada `commerce.orders.update`, `Idempotency-Key` wajib) memanggil varian tercakup satu-pesanan dari logika yang sama (`POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile`) — tidak pernah batch tenant penuh — untuk owner yang ingin mengecek satu pesanan sekarang juga tanpa menunggu tick terjadwal berikutnya.
 
-Setelah itu layar menyebut dalam satu kalimat apa jawaban penyedia: sebuah status, bahwa penyedia tidak mengenal pembayaran itu, atau bahwa tidak ada jawaban ([issue #720](https://github.com/ahliweb/awcms-one/issues/720)). Panel pesanan itu terbuka lagi dan memuat kalimatnya; bila pesanannya sudah keluar dari daftar yang disaring, kalimatnya ada di atas daftar. Dalam respons, `providerStatus` adalah jawaban penyedia sendiri, atau `null` bila tidak ada, dan `status` adalah hasil pengecekannya. Balasan Midtrans yang tidak menyebut status transaksi dihitung sebagai tidak ada jawaban, baik untuk tombol maupun untuk job, jadi tidak membuat pesanan mana pun kedaluwarsa.
+Setelah itu layar menyebut dalam satu kalimat apa jawaban penyedia: sebuah status, bahwa penyedia tidak mengenal pembayaran itu, atau bahwa tidak ada jawaban ([issue #720](https://github.com/ahliweb/awcms-one/issues/720)). Panel pesanan itu terbuka lagi dan memuat kalimatnya; bila pesanannya sudah keluar dari daftar yang disaring, kalimatnya ada di atas daftar. Dalam respons, `providerStatus` adalah jawaban penyedia sendiri, `canceled` bila penyedia membatalkan pembayaran yang tercatat di sini, atau `null` bila tidak ada jawaban, dan `status` adalah hasil pengecekannya. Balasan Midtrans yang tidak menyebut status transaksi dihitung sebagai tidak ada jawaban, baik untuk tombol maupun untuk job, jadi tidak membuat pesanan mana pun kedaluwarsa.
 
 ## Laporan penjualan: tiga proyeksi reporting di atas log peristiwa pesanan (issue #117, kontrak #106 D7)
 

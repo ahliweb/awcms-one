@@ -471,8 +471,16 @@ export type OrderPaymentCheck =
       /** Where the check left the payment session, or the provider's word when it gave one that moves nothing. */
       status: string;
       /** The provider's own word; `null` when no answer came or nobody was asked (Issue #720). */
-      providerStatus: PaymentGatewayFetchedStatus | null;
+      providerStatus: PaymentGatewayFetchedStatus | "canceled" | null;
     };
+
+/** The session calls a canceled payment `refunded` as well (Issue #712). For the person who asked, it is no refund. */
+function providerWord(
+  status: PaymentGatewayFetchedStatus,
+  { moneyBack }: Pick<PaymentGatewayStatusResult, "moneyBack">
+): PaymentGatewayFetchedStatus | "canceled" {
+  return moneyBack?.kind === "cancellation" ? "canceled" : status;
+}
 
 /** The admin "Cek status" action's own scoped, single-order reconcile (Issue #113) — never the full tenant batch. */
 export async function reconcileOneOrderPaymentSession(
@@ -529,7 +537,8 @@ export async function reconcileOneOrderPaymentSession(
     // pressing it is often doing so BECAUSE a payment is in doubt.
     const { probe, answer } = await probeBeforeExpiry(ask);
     const decision = decideExpiry(probe);
-    const providerStatus = probe.kind === "answered" ? probe.status : null;
+    const providerStatus =
+      probe.kind === "answered" ? providerWord(probe.status, answer) : null;
 
     // Nobody was asked, so there is nothing to write.
     if (decision.kind === "defer") {
@@ -594,5 +603,9 @@ export async function reconcileOneOrderPaymentSession(
     );
   }
 
-  return { outcome: "checked", status, providerStatus: status };
+  return {
+    outcome: "checked",
+    status,
+    providerStatus: providerWord(status, fetched)
+  };
 }

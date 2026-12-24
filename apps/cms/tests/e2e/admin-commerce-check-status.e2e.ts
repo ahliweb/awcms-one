@@ -40,6 +40,7 @@ const WORDS = {
     open: "View gateway status",
     check: "Check status",
     paid: "Paid",
+    canceled: "Payment canceled",
     reported: (code: string, status: string) =>
       `Order ${code}: the payment provider reports “${status}”.`,
     unknown: (code: string) =>
@@ -52,6 +53,7 @@ const WORDS = {
     open: "Lihat status gateway",
     check: "Cek status",
     paid: "Dibayar",
+    canceled: "Pembayaran dibatalkan",
     reported: (code: string, status: string) =>
       `Pesanan ${code}: penyedia pembayaran melaporkan “${status}”.`,
     unknown: (code: string) =>
@@ -181,6 +183,7 @@ test.describe("check status of an order's payment", () => {
     const words = WORDS[language];
     for (const [providerStatus, sentence] of [
       ["paid", (code: string) => words.reported(code, words.paid)],
+      ["canceled", (code: string) => words.reported(code, words.canceled)],
       ["unknown_reference", words.unknown],
       [null, words.noAnswer]
     ] as const) {
