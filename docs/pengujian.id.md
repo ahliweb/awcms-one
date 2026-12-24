@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](pengujian.md)
 
-<!-- i18n-source-hash: sha256:71a0beb23bad0a5330ef3e5843026e030ad8508da37ecc8d117ca3b7197de71c -->
+<!-- i18n-source-hash: sha256:9a3f0b6f5e51807ddd51abea0dc9411fd217576bceac755884fd99cd1ef2a761 -->
 
 # Pengujian
 
@@ -177,6 +177,8 @@ cd apps/cms && DATABASE_URL=postgres://awcms:<password>@localhost:<port>/awcms \
 
 Satu berkas dari suite basis data ad-hoc (di bawah) berjalan terhadap basis data termigrasi yang sama, dalam prosesnya sendiri: `bun test tests/security-readiness-rls.test.ts --timeout 60000`.
 
+**Setiap berkas integrasi mendapat basis data baru, tetapi satu run tes hanya sekali bermigrasi.** Berkas pertama memigrasikan sebuah basis data induk, lalu setiap berkas mendapat salinannya, yang memakan waktu sekitar satu detik (`apps/cms/tests/integration/harness.ts`). Sesudah berkas terakhir semuanya dibersihkan. Role adalah milik server, bukan milik satu basis data, jadi tes yang mengubah sebuah role mengembalikannya. Run yang dimatikan paksa meninggalkan basis data `awcms_it_<pid>` dan `awcms_it_template_<pid>` serta role `awcms_it_owner_<pid>` di server: hapus basis datanya lebih dulu, baru role-nya.
+
 **Harness migrasi/tes butuh role basis-data berhak-istimewa, bukan `awcms_app`.** Ia menjalankan `CREATE DATABASE`/`ALTER ROLE`, yang tidak bisa dilakukan role aplikasi tak-berhak-istimewa by design (`permission denied to alter role`, error PostgreSQL `42501`) — bukan regresi. **Kehadiran `.env` milik `apps/cms` saja menyalakan suite ber-gate-DB** — Bun memuat `.env` sendiri, jadi menghapus `DATABASE_URL` dari shell saja tidak menonaktifkannya.
 
 ### Apa yang persis dijalankan `local-ci/check-cms` (`tools/ci/runners/check-cms.ts`)
@@ -300,6 +302,7 @@ Cakupannya: konversi hold menjadi order secara konkuren, balapan kedaluwarsa mel
 | Apakah state machine produk/pesanan/flash-sale berperilaku benar secara terisolasi?                                                                          | `apps/cms/tests/commerce-domain.test.ts`, `apps/cms/tests/commerce-marketing-domain.test.ts` milik `apps/cms` (murni, tanpa basis data)                         |
 | Apakah catatan menyebut pemilik tiap migrasi, apakah migrasi lokal baru bernomor di atas semua berkas, dan apakah tidak ada dua berkas lokal bernomor sama ([ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md))? | `apps/cms/tests/migration-lineage.test.ts` (murni, membaca nama berkas di `apps/cms/sql/` dan catatan yang di-commit)                                           |
 | Apakah basis data baru dan basis data yang diperbarui berakhir dengan skema yang sama, walaupun keduanya menerapkan migrasi dua silsilah dengan urutan berbeda? | `apps/cms/tests/integration/migration-order.integration.test.ts` (membangun satu basis data per urutan dengan runner sebenarnya lalu membandingkan katalognya)  |
+| Apakah setiap berkas integrasi mendapat basis data baru, walaupun satu run tes hanya sekali bermigrasi? | `apps/cms/tests/integration/harness-template.integration.test.ts`; `apps/cms/tests/after-all-files.test.ts` menunjukkan bahwa pembersihannya berjalan sekali, sesudah berkas terakhir |
 | Apakah penggantian nama ledger untuk dua migrasi yang diadopsi hanya mengubah kedua baris itu, menolak ledger yang tidak diduganya, dan aman dijalankan dua kali? | `apps/cms/tests/adopted-migrations-rename.test.ts` dan `apps/cms/tests/integration/adopted-migrations-rename.integration.test.ts`; `tests/deploy-production.test.mjs` untuk tempatnya dalam deployment |
 | Apakah berkas media yang masih dirujuk `commerce` selamat dari pembersihan media milik upstream?                                                             | `apps/cms/tests/integration/commerce-media-registry-references.integration.test.ts` dan `apps/cms/tests/media-registry-reference-catalogue.test.ts`             |
 | Apakah berkas privat keluar dari bucket publik secara utuh, sekali, dan tanpa jeda yang membuatnya hilang?                                                   | `apps/cms/tests/integration/commerce-private-media-relocate.integration.test.ts`                                                                                |

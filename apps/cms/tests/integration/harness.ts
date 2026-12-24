@@ -91,19 +91,30 @@
  * database for that reason; both scope to `tests/integration/` explicitly.
  *
  * ------------------------------------------------------------------------
- * LIFECYCLE — single-use database, cleaned up after
+ * LIFECYCLE — one migration run per process, a single-use copy per file
  * ------------------------------------------------------------------------
  * World-1 files call `setupIntegrationDatabase()` in `beforeAll` and
  * `teardownIntegrationDatabase()` in `afterAll` (ref-counted: the first
- * provisions role+database+schema, the last drops them). The database/role
- * names are `<pid>`-suffixed and STABLE per process — load-bearing, because a
- * later file in the same process re-acquires and a `Bun.SQL` pool transparently
+ * provisions the database, the last drops it). The database/role names are
+ * `<pid>`-suffixed and STABLE per process — load-bearing, because a later file
+ * in the same process re-acquires and a `Bun.SQL` pool transparently
  * reconnects after `DROP DATABASE ... WITH (FORCE)` + `CREATE DATABASE` of the
  * same name (verified empirically). `awcms_app` is cluster-scoped and created
  * by the real migration, so it is only de-LOGIN'd on teardown, never dropped.
  *
+ * The migrations run ONCE per process, for the first file, into a TEMPLATE
+ * database. Every file gets a copy of it (`CREATE DATABASE ... TEMPLATE`): the
+ * same virgin schema, in about a second instead of a migration run of its own.
+ * A run that fails is tried again by the next file. A copy holds everything
+ * that belongs to one database. What belongs to the CLUSTER (roles, their
+ * settings and memberships) is shared by all files, so a test that changes a
+ * role puts it back.
+ *
  * `bun test` fires neither `process.on("exit")` nor `"beforeExit"` (verified),
- * so `afterAll` is the only teardown hook — hence the ref-count.
+ * so `afterAll` is the only teardown hook — hence the ref-count. The template
+ * and the owner role go after the LAST file, in the `afterAll` of a preload
+ * (`tests/support/after-all-files.ts`). A process without that hook, such as a
+ * benchmark, drops them with the database.
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -133,6 +144,7 @@ import {
   applyRequestHooks,
   type RegisteredHarnessHook
 } from "./harness-request-hooks";
+import { afterAllFiles } from "../support/after-all-files";
 
 // Every harness-based suite is a composition root of its own process (ADR-0164).
 installExtensionPointSource(listModules);
@@ -163,6 +175,7 @@ const WORKER_ROLE_PASSWORD = "integration_worker_role_password";
 
 const SUFFIX = String(process.pid);
 const EPHEMERAL_DATABASE = `awcms_it_${SUFFIX}`;
+const TEMPLATE_DATABASE = `awcms_it_template_${SUFFIX}`;
 const OWNER_ROLE = `awcms_it_owner_${SUFFIX}`;
 
 /**
@@ -214,8 +227,8 @@ function buildUrl(database: string, user?: string, password?: string): string {
 }
 
 /** Connection string of the ephemeral database, as the schema OWNER. */
-function ownerUrl(): string {
-  return buildUrl(EPHEMERAL_DATABASE, OWNER_ROLE, OWNER_ROLE_PASSWORD);
+function ownerUrl(database = EPHEMERAL_DATABASE): string {
+  return buildUrl(database, OWNER_ROLE, OWNER_ROLE_PASSWORD);
 }
 
 /**
@@ -261,6 +274,9 @@ let workerRoleSql: Bun.SQL | undefined;
 let handlerAdminSql: Bun.SQL | undefined;
 let refCount = 0;
 let setupPromise: Promise<void> | undefined;
+let templatePromise: Promise<void> | undefined;
+/** Whether the template stays for the next file; undefined until there is one. */
+let templateIsKept: boolean | undefined;
 
 function getRootSql(): Bun.SQL {
   if (!rootSql) {
@@ -412,7 +428,7 @@ async function applyMigrationsAsOwner(): Promise<void> {
     cwd: new URL("../..", import.meta.url).pathname,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, DATABASE_URL: ownerUrl() }
+    env: { ...process.env, DATABASE_URL: ownerUrl(TEMPLATE_DATABASE) }
   });
   const exitCode = await proc.exited;
 
@@ -489,25 +505,65 @@ async function dropEphemeralDatabase(): Promise<void> {
 
   appRoleActivated = false;
   workerRoleActivated = false;
+}
 
+/** Drops the template and the role that owns it. No copy may be left. */
+async function dropTemplateDatabase(): Promise<void> {
+  const root = getRootSql();
+
+  await root.unsafe(
+    `DROP DATABASE IF EXISTS "${TEMPLATE_DATABASE}" WITH (FORCE)`
+  );
   // After DROP DATABASE: a role cannot be dropped while it still owns objects.
   await root.unsafe(`DROP ROLE IF EXISTS "${OWNER_ROLE}"`);
 }
 
-async function createEphemeralDatabase(): Promise<void> {
+async function closeRootSql(): Promise<void> {
+  await rootSql?.close({ timeout: 1 });
+  rootSql = undefined;
+}
+
+/** The migration run of this process, into the database that every file copies. */
+async function createTemplateDatabase(): Promise<void> {
   const root = getRootSql();
 
-  // A previous run of THIS pid's database may survive a hard kill (bun test
-  // fires no exit hook). Drop first — the deterministic name makes this both
-  // the leftover sweep and the precondition for a virgin schema.
+  templateIsKept ??= afterAllFiles(async () => {
+    await dropTemplateDatabase();
+    await closeRootSql();
+  });
+
+  // A previous run of THIS pid's databases may survive a hard kill (bun test
+  // fires no exit hook), and so may an attempt that failed. Drop first — the
+  // deterministic names make this both the leftover sweep and the precondition
+  // for a virgin schema.
   await dropEphemeralDatabase();
+  await dropTemplateDatabase();
 
   // SUPERUSER only for the migration run; demoted immediately after.
   await root.unsafe(
     `CREATE ROLE "${OWNER_ROLE}" LOGIN SUPERUSER PASSWORD '${OWNER_ROLE_PASSWORD}'`
   );
   await root.unsafe(
-    `CREATE DATABASE "${EPHEMERAL_DATABASE}" OWNER "${OWNER_ROLE}"`
+    `CREATE DATABASE "${TEMPLATE_DATABASE}" OWNER "${OWNER_ROLE}"`
+  );
+  await applyMigrationsAsOwner();
+  await demoteOwnerRole();
+}
+
+async function createEphemeralDatabase(): Promise<void> {
+  const attempt = (templatePromise ??= createTemplateDatabase());
+
+  try {
+    await attempt;
+  } catch (error) {
+    // The next file tries again.
+    templatePromise = undefined;
+    throw error;
+  }
+
+  await dropEphemeralDatabase();
+  await getRootSql().unsafe(
+    `CREATE DATABASE "${EPHEMERAL_DATABASE}" OWNER "${OWNER_ROLE}" TEMPLATE "${TEMPLATE_DATABASE}"`
   );
 }
 
@@ -568,8 +624,9 @@ export async function reassertRuntimeRoleLogins(): Promise<void> {
 
 /**
  * `beforeAll` entry point for WORLD-1 files. Ref-counted + memoized: the first
- * caller provisions role + database + schema + `awcms_app`; later files reuse
- * it until the ref-count drops to zero. Does NOT touch `process.env`.
+ * caller provisions the database + `awcms_app`; later callers reuse it until
+ * the ref-count drops to zero. The first file of the process also runs the
+ * migrations. Does NOT touch `process.env`.
  */
 export async function setupIntegrationDatabase(): Promise<void> {
   if (!integrationEnabled) {
@@ -581,8 +638,6 @@ export async function setupIntegrationDatabase(): Promise<void> {
   if (!setupPromise) {
     setupPromise = (async () => {
       await createEphemeralDatabase();
-      await applyMigrationsAsOwner();
-      await demoteOwnerRole();
       await activateAppRole();
       await activateWorkerRole();
     })();
@@ -593,8 +648,9 @@ export async function setupIntegrationDatabase(): Promise<void> {
 
 /**
  * `afterAll` entry point for WORLD-1 files. The last to release drops the
- * database and the owner role — a single-use database cleaned up after itself,
- * exactly as the `postgres:18.7` CI service is thrown away after the job.
+ * database — a single-use database cleaned up after itself, exactly as the
+ * `postgres:18.7` CI service is thrown away after the job. The template and the
+ * owner role stay for the next file when something drops them at the end.
  */
 export async function teardownIntegrationDatabase(): Promise<void> {
   if (!integrationEnabled) {
@@ -618,8 +674,11 @@ export async function teardownIntegrationDatabase(): Promise<void> {
   setupPromise = undefined;
 
   await dropEphemeralDatabase();
-  await rootSql?.close({ timeout: 1 });
-  rootSql = undefined;
+  if (!templateIsKept) {
+    templatePromise = undefined;
+    await dropTemplateDatabase();
+  }
+  await closeRootSql();
 }
 
 /**
