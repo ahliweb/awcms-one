@@ -294,6 +294,14 @@
   padding: 0;
 }
 
+/* The `width` and `height` attributes of a picture only reserve its place. Without this rule the `height`
+   attribute wins over the shape (`aspect-ratio`) that a class gives the picture, and a picture without a
+   class is as wide as its file (issue #753). */
+img {
+  max-width: 100%;
+  height: auto;
+}
+
 html {
   font-family: var(--font-sans);
   background-color: var(--bg-primary);

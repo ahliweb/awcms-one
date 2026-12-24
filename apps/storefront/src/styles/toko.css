@@ -49,6 +49,13 @@
   flex-shrink: 0;
 }
 
+/* The whole code, large enough to scan from another phone. */
+.qris-image {
+  display: block;
+  width: min(20rem, 100%);
+  margin-bottom: 0.75rem;
+}
+
 .toko-line-info {
   flex: 1;
   min-width: 0;

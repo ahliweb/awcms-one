@@ -187,4 +187,17 @@ describe("build smoke: astro build against the stub CMS (issue #27's own pages)"
     ]);
     expect(elements(home, "dialog[data-promo-popup] p")).toEqual([]);
   });
+
+  // Without an address of its own a form sends itself to the page it stands on, with every field in the address,
+  // when the shopper presses Enter before the script is there. Outside a <dialog> this method sends nothing.
+  test("a form that a script handles never sends itself (issue #754)", () => {
+    const wrong = new Set<string>();
+    for (const file of new Glob("**/*.html").scanSync(distClient)) {
+      for (const { attributes } of elements(page(file), "form")) {
+        const { action, method, ...rest } = attributes;
+        if (!action && method !== "dialog") wrong.add(Object.keys(rest).find((name) => name.startsWith("data-")) ?? file);
+      }
+    }
+    expect([...wrong].sort()).toEqual([]);
+  });
 });
