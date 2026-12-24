@@ -1004,16 +1004,23 @@ const tenderLabel = (method: string): string =>
           <p class="pos-receipt-meta">
             <span>{t("Customer")}</span> <span data-receipt="customer" />
           </p>
-          <table class="pos-receipt-lines">
-            <thead>
-              <tr>
-                <th scope="col">{t("Item")}</th>
-                <th scope="col">{t("Qty")}</th>
-                <th scope="col">{t("Amount")}</th>
-              </tr>
-            </thead>
-            <tbody data-receipt="lines" />
-          </table>
+          <div
+            class="pos-receipt-table-scroll"
+            role="region"
+            tabindex="0"
+            aria-label={t("Products")}
+          >
+            <table class="pos-receipt-lines">
+              <thead>
+                <tr>
+                  <th scope="col">{t("Item")}</th>
+                  <th scope="col">{t("Qty")}</th>
+                  <th scope="col">{t("Amount")}</th>
+                </tr>
+              </thead>
+              <tbody data-receipt="lines" />
+            </table>
+          </div>
           <dl class="pos-receipt-totals">
             <dt>{t("Subtotal")}</dt>
             <dd data-receipt="subtotal" />
@@ -1215,7 +1222,7 @@ const tenderLabel = (method: string): string =>
         "These shortcuts work anywhere on the sale screen. Your changes are saved on this device only."
       )}
     </p>
-    <table class="data-table" id="pos-shortcuts-table">
+    <table class="data-table data-table--stack" id="pos-shortcuts-table">
       <caption class="sr-only">{t("Keyboard shortcuts")}</caption>
       <thead>
         <tr>
@@ -1229,11 +1236,13 @@ const tenderLabel = (method: string): string =>
       <tbody id="pos-shortcuts-body">
         {POS_SHORTCUT_ACTIONS.map((action) => (
           <tr data-action-id={action}>
-            <td data-field="label">{SHORTCUT_LABELS[action]}</td>
-            <td>
+            <td data-label={t("Action")} data-field="label">
+              {SHORTCUT_LABELS[action]}
+            </td>
+            <td data-label={t("Shortcut")}>
               <kbd data-field="combo">{DEFAULT_POS_SHORTCUTS[action]}</kbd>
             </td>
-            <td>
+            <td class="stacked-block">
               <button
                 type="button"
                 class="btn-inline"
@@ -1474,6 +1483,11 @@ const tenderLabel = (method: string): string =>
   .pos-receipt-meta > :first-child {
     flex: none;
   }
+  /* An amount never breaks, so a long one with enlarged text can be wider than
+     a phone. */
+  .pos-receipt-table-scroll {
+    overflow-x: auto;
+  }
   .pos-receipt-lines {
     width: 100%;
     margin: var(--sp-2) 0;
@@ -1520,6 +1534,9 @@ const tenderLabel = (method: string): string =>
       break-inside: avoid;
       font-family: ui-monospace, "Courier New", monospace;
       font-size: 10pt;
+    }
+    .pos-receipt-table-scroll {
+      overflow: visible;
     }
     .pos-receipt-lines :global(tr) {
       display: flex;

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:7dd6951bb9e272c764d6d629bea675152c2ef335a2102e67e6f06133b150a753 -->
+<!-- i18n-source-hash: sha256:dc9f744b304412cfb942c8d4f1787e8062e0491b6f607841b1f8f6ce2225aa07 -->
 
 # Log sinkronisasi subtree
 
@@ -32,7 +32,7 @@ Versi satu-butir daftar ini ditulis setelah increment 2 dan sudah basi sejak inc
 
 Sinkronisasi subtree `056f5ecd` membawa `bba905ea` ke `056f5ecd`: dua puluh commit upstream, AWCMS tetap v11.0.0, tanpa migrasi, dan tanpa perubahan `bun.lock` root. Bentuknya satu merge commit di atas cabang yang membawa v11.0.0 (PR #739). Lima berkas berkonflik: empat berkas hasil generate dan anggaran aset. Ke-140 berkas yang berbeda dari upstream sama dengan sebelumnya.
 
-- **Pemeriksaan baru atas kode toko.** Empat uji baru upstream menemukan sesuatu di `commerce`. Formulir flash sale menampilkan waktunya dalam UTC dan membacanya kembali sebagai waktu setempat; issue #749 sudah memperbaikinya, dan formulir itu kini memakai `showStoredDateTimes()` milik upstream. Kontrak mendaftar `limit` untuk `GET /api/v1/commerce/entitlements` yang tidak pernah dibaca route-nya. Sebanyak 14 route laporan menyerahkan alamatnya ke fungsi bantu dengan cara yang tidak bisa diikuti uji itu, jadi kini diserahkan dengan menyebut namanya. Dan dua tombol refund yang masih terbuka di panel retur saling menempel; kini keduanya berada dalam baris `row-actions`.
+- **Pemeriksaan baru atas kode toko.** Lima uji baru upstream menemukan sesuatu di `commerce`. Formulir flash sale menampilkan waktunya dalam UTC dan membacanya kembali sebagai waktu setempat; issue #749 sudah memperbaikinya, dan formulir itu kini memakai `showStoredDateTimes()` milik upstream. Kontrak mendaftar `limit` untuk `GET /api/v1/commerce/entitlements` yang tidak pernah dibaca route-nya. Sebanyak 14 route laporan menyerahkan alamatnya ke fungsi bantu dengan cara yang tidak bisa diikuti uji itu, jadi kini diserahkan dengan menyebut namanya. Dua tombol refund yang masih terbuka di panel retur saling menempel; kini keduanya berada dalam baris `row-actions`. Dan dua tabel kasir tidak punya cara untuk muat di ponsel: baris struk kini berada dalam kotak yang dapat digulir, dan daftar pintasan keyboard berubah menjadi kartu.
 - **Kegagalan.** Permintaan yang gagal di server dijawab `500 INTERNAL_ERROR`, atau `503` selama basis data menolak pekerjaan baru. Dulu jawabannya `404` untuk alamat yang tidak dikenal, juga di route toko (ahliweb/awcms#2283).
 - **Jadwal.** Setiap penyimpanan iklan atau bagian beranda dulu menggeser jadwalnya sejauh selisih zona waktu pembacanya (ahliweb/awcms#2278). Jadwal yang sudah telanjur bergeser tidak dikembalikan.
 - **Job terjadwal.** Job yang mengambil kunci ditolak PgBouncer di alamat mana pun, bukan hanya di port 6432 atau host bernama `pgbouncer*`.
