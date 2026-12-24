@@ -150,13 +150,16 @@ test.describe("search and availability (/booking)", () => {
     // until both checks are made: it can otherwise be there before a slow test process has looked once.
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
     await page.route("**/api/v1/commerce/storefront/booking/quote?**", async (route) => {
+      asked += 1;
       await held;
       await route.fallback();
     });
     await page.locator("#booking-keluar").fill(day(8));
     await expect(page.locator("[data-quote-list]")).toBeHidden();
     await expect(page.locator("[data-continue]")).toBeDisabled();
+    await expect.poll(() => asked).toBeGreaterThan(0);
     release?.();
     await expect(page.locator("[data-quote-stay]")).toContainText("3 malam");
     await expect(page.locator("[data-quote-total]")).toHaveText(RUPIAH("1.350.000"));
