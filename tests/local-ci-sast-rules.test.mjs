@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gitRunOrThrow } from "../packages/gerbang/lib/git.mjs";
 import { listTrackedFiles } from "../tools/ci/lib/l1-layer.ts";
-import { fatalReason, parseOpengrepReport } from "../tools/ci/lib/opengrep-json.ts";
+import { fatalReason, parseOpengrepReport, scanProblem } from "../tools/ci/lib/opengrep-json.ts";
 import {
   RULES_UPSTREAM_GHA,
   RULES_UPSTREAM_JSTS,
@@ -317,6 +317,7 @@ describe("a rule that fails to load fails the leg (parseOpengrepReport.fatalErro
     assert.equal(fatal([{ level: "error", type: "Something new", path: "a.ts" }]).length, 1);
     assert.equal(fatal([{ level: "warn", type: "Syntax error", path: "a.ts", message: "unexpected token" }]).length, 0);
     assert.equal(fatal([{ level: "warn", type: "Lexical error", path: "b.ts" }]).length, 0);
+    // Not a loading error, but no pass either: scanProblem refuses it (issue #748, local-ci-opengrep.test.mjs).
     assert.equal(fatal([{ level: "warn", type: "Timeout", path: "c.ts", rule_id: "r" }]).length, 0);
     assert.equal(fatalReason({ level: "warn", type: "Syntax error", path: "a.ts" }), undefined);
   });
@@ -354,7 +355,9 @@ describe("the leg wires the check in before the engine, and the baseline generat
     assert.ok(check < runner.indexOf("ensureOpengrepCli(root"), "the rules are checked after the binary is set up");
     assert.ok(check < runner.indexOf("opengrepScanArgs(reportPath)"), "the rules are checked after the scan starts");
     assert.match(runner.slice(check, check + 800), /if \(!rules\.ok\) return fail\(/);
-    assert.match(runner, /if \(summary\.fatalErrors\.length > 0\) \{\s*return fail\(/);
+    assert.match(runner, /const problem = scanProblem\(summary\);\s*if \(problem\) return fail\(problem\);/);
+    const bad = parseOpengrepReport(JSON.stringify({ results: [], errors: [{ level: "warn", type: "Rule parse error" }], paths: { scanned: ["a.ts"] } }));
+    assert.match(scanProblem(bad), /engine error/);
   });
 
   test("the baseline generator refuses on a rule set that is not the pinned one, before it runs the engine", () => {

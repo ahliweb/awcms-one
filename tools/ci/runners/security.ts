@@ -15,7 +15,8 @@
  * (`lib/sast-rules.ts`: complete, unaltered, nothing foreign), the scanner cannot
  * be fetched/verified, exits non-zero, reports an engine error (a rule that fails
  * to load is one, whatever level the engine gave it: `lib/opengrep-json.ts`),
- * produces no report, or scans zero files; fails on
+ * produces no report, scans zero files, or runs out of time on a rule or a file
+ * (issue #748: the engine only warns about it and exits 0); fails on
  * any ERROR-severity finding not in `tools/ci/security-baseline.json`
  * (ruleId + path); and fails while the one-time adoption baseline has not been
  * generated (`lib/sast-baseline.ts`).
@@ -44,6 +45,9 @@
  *     pinned snapshot, no updates until deliberately bumped). Rule quality is
  *     uneven and some rules target frameworks this repo does not use.
  *   - `.astro` files are not scanned (the same limit CodeQL had); JS/TS only.
+ *   - A file with a syntax the engine does not know is read in part or not at
+ *     all, however long it takes. The leg's result says how many there are;
+ *     the `errors` of `opengrep-results.json` name them.
  *   - L1 checks only what the tree tracks: Dockerfiles, shell scripts and the
  *     lockfiles OSV-Scanner supports today. The OSV snapshot is dated, not
  *     signed by its source, and only critical or high advisories that already
@@ -65,7 +69,7 @@ import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
 import { runBetterleaksPilot, runL1Layer } from "../lib/l1-layer.ts";
 import { auditBunLockfiles } from "../lib/lockfile-audit.ts";
 import { SAST_BASELINE_PATH, ensureOpengrepCli, opengrepScanArgs, opengrepScanEnv } from "../lib/opengrep-cli.ts";
-import { parseOpengrepReport } from "../lib/opengrep-json.ts";
+import { parseOpengrepReport, scanProblem } from "../lib/opengrep-json.ts";
 import { checkVendoredRules } from "../lib/sast-rules.ts";
 import { adoptionBaselinePending } from "../lib/sast-baseline.ts";
 import { stateRoot } from "../lib/state-dir.ts";
@@ -132,10 +136,8 @@ export async function runSecurityLeg(
   } catch (error) {
     return fail(`opengrep report or security baseline unreadable: ${(error as Error).message}`);
   }
-  if (summary.fatalErrors.length > 0) {
-    return fail(`opengrep reported ${summary.fatalErrors.length} engine error(s): ${summary.fatalErrors.slice(0, 3).join("; ")}`);
-  }
-  if (summary.scannedFiles === 0) return fail("opengrep scanned 0 files (scope or rules misconfigured)");
+  const problem = scanProblem(summary);
+  if (problem) return fail(problem);
 
   const { blocking, baselined, advisory } = partitionBlockingFindings(summary.findings, baseline);
 
@@ -214,7 +216,7 @@ export async function runSecurityLeg(
   return {
     context,
     ok: true,
-    summary: `OpenGrep ${rules.jsts} rules, ${summary.scannedFiles} files (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + ${audit.summary} + L1 green; ${pilot}`,
+    summary: `OpenGrep ${rules.jsts} rules, ${summary.scannedFiles} files, ${summary.unreadable.length} not read in full (0 blocking, ${baselined.length} baselined, ${advisory.length} advisory) + gitleaks + ${audit.summary} + L1 green; ${pilot}`,
     durationMs: performance.now() - start,
     evidenceDir
   };

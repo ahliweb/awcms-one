@@ -14,7 +14,7 @@
  * `tests/local-ci-baseline.test.mjs` set to the printed entry count.
  *
  * Exit codes: 0 written; 2 refused or tool failure (download, checksum,
- * engine error, zero files scanned).
+ * engine error, zero files scanned, a rule or a file that ran out of time).
  */
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ import {
   opengrepScanArgs,
   opengrepScanEnv
 } from "../lib/opengrep-cli.ts";
-import { parseOpengrepReport } from "../lib/opengrep-json.ts";
+import { parseOpengrepReport, scanProblem } from "../lib/opengrep-json.ts";
 import {
   ADOPTION_MARKER_PATH,
   adoptionBaselinePending,
@@ -83,12 +83,9 @@ async function main(): Promise<number> {
       return 2;
     }
     const summary = parseOpengrepReport(await Bun.file(reportPath).text());
-    if (summary.fatalErrors.length > 0) {
-      console.error(`sast-baseline: opengrep reported engine error(s): ${summary.fatalErrors.slice(0, 3).join("; ")}`);
-      return 2;
-    }
-    if (summary.scannedFiles === 0) {
-      console.error("sast-baseline: opengrep scanned 0 files (scope or rules misconfigured).");
+    const problem = scanProblem(summary);
+    if (problem) {
+      console.error(`sast-baseline: ${problem}`);
       return 2;
     }
     const counts = { ERROR: 0, WARNING: 0, INFO: 0 };
