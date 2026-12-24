@@ -853,7 +853,7 @@ Nothing changes on deploy: migration `sql/948` adds the columns with `tax_mode =
 6. **Verify**: place one test order and check `GET /api/v1/tax/snapshots?documentType=order&documentId=<order id>` and `/admin/tax`'s reconciliation report. The order's `tax` equals the snapshot's.
 7. **Rollback**: `bun run commerce:tax:cutover --tenant <code> --rollback --commit` sets the mode back to `flat` (audited as `tax_mode.update`). Orders already placed in engine mode keep their snapshots and stay reversible from them.
 
-The expiry job (`commerce:orders:expire`, `awcms_worker`) reverses an expired engine-mode order's tax; `sql/948` gives the worker the narrow ledger privileges that needs. Historical orders are never recomputed or imported.
+The expiry job (`commerce:orders:expire`, `awcms_worker`) reverses an expired engine-mode order's tax; `sql/948` and `sql/1084` give the worker the narrow ledger privileges that this needs. Historical orders are never recomputed or imported.
 
 ### Fail-closed production preflight
 

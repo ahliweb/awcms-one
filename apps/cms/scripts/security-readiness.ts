@@ -2203,9 +2203,9 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // conflict — so INSERT alone raises `permission denied`. Proven in production
   // by an email that WAS delivered and then failed to be recorded.
   awcms_email_delivery_attempts: ["INSERT", "DELETE", "SELECT"],
-  // INSERT added by `sql/1013` (Issue #403): the campaign dispatcher lazily
-  // seeds the tenant's derived e-mail template (`ON CONFLICT DO NOTHING`).
-  awcms_email_templates: ["SELECT", "INSERT"],
+  // INSERT (`sql/1013`, Issue #403: the campaign dispatcher seeds the tenant's
+  // derived template) is column-only since sql/1084: see WORKER_COLUMN_GRANTS.
+  awcms_email_templates: ["SELECT"],
   awcms_email_suppression_list: ["SELECT"],
   // `sql/410` (ADR-0164): the guard trigger of `awcms_email_messages` reads the
   // category allow-list as the inserting role. SELECT only, never a write verb.
@@ -2530,8 +2530,9 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // Issue #293 (ADR-0039, sql/948) widens it for `commerce:orders:expire`, which
   // reverses an expired engine-mode order's tax: INSERT for the `reversal` row,
   // UPDATE only so `SELECT ... FOR UPDATE` may lock the original sale (the
-  // trigger still refuses every real UPDATE for every role).
-  awcms_tax_snapshots: ["SELECT", "INSERT", "UPDATE", "DELETE"],
+  // trigger still refuses every real UPDATE for every role). Both are
+  // column-only since sql/1084: see WORKER_COLUMN_GRANTS.
+  awcms_tax_snapshots: ["SELECT", "DELETE"],
   // ADR-0042 — edge-cache:purge (sql/068): SELECT claimable rows, UPDATE to
   // take the lease and record the outcome, DELETE to prune rows that completed
   // outside the retention window (the job really does prune — this is not a
@@ -2826,10 +2827,9 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   awcms_commerce_loyalty_redemptions: ["SELECT", "DELETE"],
   // Issue #363 (sql/1012): the tenant's point value - retention purge only.
   awcms_commerce_loyalty_redemption_settings: ["SELECT", "DELETE"],
-  // Issue #289 (sql/951): the earn consumer reads the tenant's `commerce`
-  // feature flags (`features.loyalty`) through `fetchCommerceFeatures`.
-  // Tenant-RLS table; SELECT only.
-  awcms_module_settings: ["SELECT"],
+  // `awcms_module_settings` is deliberately NOT here: the earn consumer (Issue
+  // #289, sql/951) and the jobs after it read the feature flags of `commerce`, a
+  // COLUMN grant since sql/1084 (see WORKER_COLUMN_GRANTS).
   // Issue #288 (`sql/985`/`sql/988`): the three stored-value tables'
   // `dataLifecycle` descriptors (`commerce/domain/stored-value-lifecycle.ts`)
   // are `executionMode: "generic"` with `hard_delete`; the retention worker is
@@ -3073,9 +3073,9 @@ export const WORKER_ROLE_GRANTS: Record<string, string[]> = {
   // WORKER_COLUMN_GRANTS). The worker holds no privilege on the `crm_leads` tables
   // (`awcms_crm_leads`, `awcms_crm_lead_conversions`; upstream sql/342), so it can flag a link and never reverse a conversion.
   awcms_commerce_crm_lead_links: ["SELECT"],
-  // Issue #391 (sql/1031): the commission consumer reads the tenant's time zone,
-  // which decides the day a sale counts for.
-  awcms_tenant_settings: ["SELECT"],
+  // `awcms_tenant_settings` is deliberately NOT here: the commission consumer
+  // (Issue #391, sql/1031) reads the tenant's time zone, a COLUMN grant since
+  // sql/1084 (see WORKER_COLUMN_GRANTS).
   // `awcms_tenant_modules` is deliberately NOT here: the worker reads exactly
   // (tenant_id, module_key, enabled), a COLUMN grant pinned in
   // WORKER_COLUMN_GRANTS below (upstream sql/330, L-5). sql/1031's table-level
@@ -3327,6 +3327,65 @@ export const WORKER_COLUMN_GRANTS: Record<
   },
   awcms_commerce_webhook_endpoints: {
     SELECT: ["id", "tenant_id", "revoked_at"]
+  },
+  // sql/1084 (Issue #725): what the store's jobs need of four tables of the core.
+  // The time zone decides the day a sale counts for.
+  awcms_tenant_settings: {
+    SELECT: ["tenant_id", "timezone"]
+  },
+  // Exactly the columns `fetchSettingsRow` selects, never the actor stamp.
+  awcms_module_settings: {
+    SELECT: [
+      "tenant_id",
+      "module_key",
+      "schema_version",
+      "settings",
+      "updated_at"
+    ]
+  },
+  // The reversal of an expired order. NOT writable: `id` and `created_at`, which
+  // the retention purge reads. UPDATE on the primary key is what a row lock needs.
+  awcms_tax_snapshots: {
+    INSERT: [
+      "tenant_id",
+      "kind",
+      "document_type",
+      "document_id",
+      "original_snapshot_id",
+      "rule_version_id",
+      "profile_code",
+      "version_no",
+      "tax_date",
+      "currency_code",
+      "pricing_mode",
+      "rounding_mode",
+      "rounding_scale",
+      "rounding_level",
+      "rule_definition",
+      "lines",
+      "component_totals",
+      "treatment_totals",
+      "net_total",
+      "tax_total",
+      "gross_total",
+      "input_hash",
+      "reason",
+      "created_by"
+    ],
+    UPDATE: ["id"]
+  },
+  // The campaign template of a tenant, on its first use. NOT writable: the HTML
+  // body and whether the template is active.
+  awcms_email_templates: {
+    INSERT: [
+      "tenant_id",
+      "template_key",
+      "name",
+      "subject_template",
+      "text_body_template",
+      "created_by",
+      "updated_by"
+    ]
   },
   // sql/1075 (Issue #683): the paid-order consumer adds an active entitlement.
   // NOT writable: `granted_at` and `revoked_at`. There is no UPDATE either:

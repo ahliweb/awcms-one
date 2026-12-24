@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0026-loyalty-points-are-an-append-only-ledger.md)
 
-<!-- i18n-source-hash: sha256:e6b6156b3c4fecb525797765a06e554a7a50939b0fbf8929790d288020639dcd -->
+<!-- i18n-source-hash: sha256:864a62b355dd17bec272ef399848cddc9741a7c281158907c407a72d11224c9e -->
 
 # ADR-0026 — Poin loyalitas adalah buku besar append-only dengan saldo hasil proyeksi
 
@@ -95,6 +95,6 @@ Tiga deskriptor `dataLifecycle` (engine generik; batas bawah lima tahun, default
 ## Konsekuensi
 
 - Saldo pelanggan di storefront bisa tertinggal dari job kedaluwarsa hingga selama intervalnya untuk akun yang tidak disentuh siapa pun; setiap *aksi* (redeem, adjust, reverse) eksak karena mengekspirasi lebih dulu.
-- `awcms_worker` mendapat `SELECT` pada `awcms_module_settings` (RLS tenant, hanya-baca) — perubahan pada matriks worker di `apps/cms/scripts/security-readiness.ts`, dilakukan karena consumer perolehan harus membaca feature flag.
+- `awcms_worker` mendapat `SELECT` pada `awcms_module_settings` (RLS tenant, hanya-baca) — perubahan pada matriks worker di `apps/cms/scripts/security-readiness.ts`, dilakukan karena consumer perolehan harus membaca feature flag. Sejak `sql/1084` (isu #725) grant ini mencakup lima kolom yang disebut pembaca milik inti, bukan seluruh tabel.
 - Menambahkan `loyalty` ke `CommerceFeatureKey` adalah perubahan union satu baris yang harus dipelajari tiga tes yang sudah ada (ekspektasi flag default, jumlah peta label, jumlah izin).
 - Consumer perolehan mengimpor `loyalty-ledger.ts`, yang mengimpor `append-domain-event`, yang mengimpor registry consumer: siklus impor tingkat berkas, tidak berbahaya karena kedua sisi memakai ekspor satu sama lain hanya di dalam badan fungsi. Hal ini dinyatakan di komentar registry itu sendiri agar pembaca berikutnya tidak menemukannya ulang.

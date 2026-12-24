@@ -8,7 +8,7 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 583   |
+| Migrations                          | 584   |
 | `awcms_*` tables                    | 407   |
 | Tables with `FORCE` RLS             | 383   |
 | RLS-free tables (global, by design) | 24    |
@@ -649,6 +649,7 @@
 | 581 | `sql/1080_awcms_commerce_tenant_reference_keys.sql`                         |
 | 582 | `sql/1081_awcms_commerce_tenant_reference_validate.sql`                     |
 | 583 | `sql/1082_awcms_commerce_tenant_reference_drop_superseded.sql`              |
+| 584 | `sql/1084_awcms_commerce_worker_core_table_columns.sql`                     |
 
 ### Tables & Row-Level Security
 
