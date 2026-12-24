@@ -2595,8 +2595,17 @@ export const READER_BUDGET_BYTES = 39_000;
  * live once in `lib/ui/commerce-row-edit.ts` (723 B), which the three screens
  * share; the rest is their use of it. Rounded up to the next 100 B plus a 100 B
  * margin for the local/CI build difference.
+ *
+ * **The `056f5ecd` sync (AWCMS v11.0.0 still) then raises it to 611,900 B**,
+ * MEASURED 611,792 B on the merged build (an APP surface of 639,322 B less the
+ * same 27,530 B; 638,737 B before, so +585 B). The shared form client is 564 B
+ * larger: it shows stored times in the browser's zone and leaves a time that
+ * nobody touched as it is (ahliweb/awcms#2278). The shared stylesheet is 171 B
+ * larger. `lib/ui/commerce-row-edit.ts` is 235 B smaller, because the flash-sale
+ * form uses that shared function now. Rounded up to the next 100 B plus a 100 B
+ * margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 611_400;
+export const APP_BUDGET_BYTES = 611_900;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
