@@ -64,6 +64,7 @@ import {
   hubRepository,
   isFloating,
   lockedVersion,
+  overriddenPackage,
   parseAuditOutput,
   parseComposeImages,
   parseDockerfileArgs,
@@ -202,7 +203,8 @@ async function collectOverrides(options: Options): Promise<Section<OverrideRow[]
     const lock = readText("bun.lock");
     const rows: OverrideRow[] = [];
 
-    for (const [name, range] of Object.entries(overrides)) {
+    for (const [key, range] of Object.entries(overrides)) {
+      const name = overriddenPackage(key);
       const body = (await fetchJson(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/latest`, options)) as {
         version?: unknown;
       };

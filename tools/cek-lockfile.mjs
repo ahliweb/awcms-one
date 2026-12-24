@@ -42,13 +42,16 @@
  * under `apps/` or `packages/` is therefore checked automatically, with no
  * new line in this file.
  *
+ * No package may be installed below what one of its users asks for. That is not
+ * drift but an entry of `overrides` that has become too old; see
+ * `requestsHeldBack()`.
+ *
  * ## What is deliberately NOT checked
  *
- * The content of the tree outside a workspace entry (transitive resolution
- * ranges). `bun.lock` does not record a project VERSION at all (unlike
- * `package-lock.json`, which used to store it in two places), so bumping a
- * release version cannot drift the lockfile — one class of defect that
- * disappeared entirely with the move to Bun.
+ * Anything else about the tree outside a workspace entry. `bun.lock` does not
+ * record a project VERSION at all (unlike `package-lock.json`, which used to
+ * store it in two places), so bumping a release version cannot drift the
+ * lockfile — one class of defect that disappeared entirely with the move to Bun.
  *
  * Regenerating the lockfile: `rm -rf node_modules bun.lock && bun install`.
  */
@@ -56,7 +59,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripTrailingCommas } from "../packages/gerbang/lib/lockfile.mjs";
+import { requestsHeldBack, stripTrailingCommas } from "../packages/gerbang/lib/lockfile.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -193,6 +196,18 @@ if (problems.length > 0) {
   }
   console.error("\nFix with a full regeneration:");
   console.error("\n  rm -rf node_modules bun.lock && bun install\n");
+  process.exit(1);
+}
+
+const heldBack = requestsHeldBack(lock);
+
+if (heldBack.length > 0) {
+  console.error("An entry of `overrides` in package.json holds a package back:\n");
+  for (const { name, installed, user, range } of heldBack) {
+    console.error(`  - ${user} asks for ${name} ${range}, but bun.lock installs ${installed}.`);
+  }
+  console.error("\nLet the key name the unsafe versions only, 1.2.3 being the first safe one, then run `bun install`:");
+  console.error(`\n  "${heldBack[0].name}@<1.2.3": "^1.2.3"\n`);
   process.exit(1);
 }
 
