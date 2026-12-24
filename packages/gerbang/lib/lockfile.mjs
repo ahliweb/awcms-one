@@ -56,3 +56,58 @@ export function stripTrailingCommas(text) {
 
   return result;
 }
+
+/** Where a range starts: `1.3.0` for `^1.3.0` and `>=1.3.0 <2`. An alias, a tag and an address have no such version. */
+const LOWEST_VERSION = /^\s*(?:[\^~=]|>=?)?\s*v?(\d[\w.+-]*)/;
+
+function isBelow(version, range) {
+  return (
+    !Bun.semver.satisfies(version, range) &&
+    range.split("||").every((part) => {
+      const lowest = LOWEST_VERSION.exec(part)?.[1];
+      return lowest !== undefined && Bun.semver.order(version, lowest) < 0;
+    })
+  );
+}
+
+/**
+ * The requests of a parsed `bun.lock` that got a version lower than anything
+ * they accept.
+ *
+ * Only `overrides` does that: Bun replaces every request with the entry, also a
+ * newer one, so a security floor (`"smol-toml": "^1.9.0"`) holds a package back
+ * as soon as one of its users moves on. An entry with one exact version is such
+ * a hold on purpose and is left out. Peer dependencies are not judged.
+ *
+ * @param {{ workspaces?: object, overrides?: object, packages?: object }} lock
+ * @returns {{ name: string, installed: string, user: string, range: string }[]}
+ */
+export function requestsHeldBack({ workspaces = {}, overrides = {}, packages = {} }) {
+  // As in node_modules the nearest copy counts: "a/b/name", "a/name", then "name".
+  const installedFor = (parents, name) => {
+    const copy = packages[[...parents, name].join("/")];
+    if (copy) return copy[0].slice(copy[0].lastIndexOf("@") + 1);
+    return parents.length > 0 ? installedFor(parents.slice(0, -1), name) : "";
+  };
+  const users = [
+    ...Object.entries(workspaces).map(([path, own]) => ({
+      user: path || "package.json",
+      parents: path ? [own.name] : [],
+      own
+    })),
+    ...Object.entries(packages).map(([key, entry]) => ({
+      user: entry[0],
+      parents: key.match(/(?:@[^/]+\/)?[^/]+/g),
+      own: entry.find((part) => typeof part === "object") ?? {}
+    }))
+  ];
+
+  return users.flatMap(({ user, parents, own }) =>
+    Object.entries({ ...own.devDependencies, ...own.optionalDependencies, ...own.dependencies })
+      .map(([name, range]) => ({ name, installed: installedFor(parents, name), user, range }))
+      .filter(
+        ({ name, installed, range }) =>
+          /^\d/.test(installed) && !/^\d/.test(overrides[name]) && isBelow(installed, range)
+      )
+  );
+}

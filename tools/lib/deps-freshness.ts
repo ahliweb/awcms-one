@@ -331,6 +331,11 @@ export function assignDispositions(rows: readonly RawOutdatedRow[], held: readon
 // Root overrides
 // ---------------------------------------------------------------------------
 
+/** The package that a key of `overrides` is about: `smol-toml` for `smol-toml@<1.9.0`. */
+export function overriddenPackage(key: string): string {
+  return key.replace(/(?!^)@.*$/, "");
+}
+
 /** The version `bun.lock` resolved a top-level package to, or null when it has no such entry. */
 export function lockedVersion(lockText: string, name: string): string | null {
   const escaped = name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
