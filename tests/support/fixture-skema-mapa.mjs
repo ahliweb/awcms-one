@@ -32,7 +32,6 @@ const GET = "get";
 /** @type {ReadonlyArray<object>} */
 export const FIXTURE_MAP = [
   // --- clean responses -------------------------------------------------------
-  { file: "products.json", kind: "response", op: { path: "/api/v1/commerce/products", method: GET, status: 200 }, bodies: whole, reason: "Public product list, matches the schema." },
   { file: "categories.json", kind: "response", op: { path: "/api/v1/commerce/categories", method: GET, status: 200 }, bodies: whole, reason: "Public category list, matches the schema." },
   { file: "site-profile-composed.json", kind: "response", op: { path: "/api/v1/site-profile/composed", method: GET, status: 200 }, bodies: whole, reason: "Composed site identity (allOf of SiteProfile and the four SEO-owned fields), matches the schema." },
   { file: "blog-pages-public.json", kind: "response", op: { path: "/api/v1/blog/pages/public", method: GET, status: 200 }, bodies: whole, reason: "Public page summaries, matches the schema." },
@@ -47,7 +46,7 @@ export const FIXTURE_MAP = [
   { file: "store-settings-public.json", kind: "response", op: { path: "/api/v1/commerce/store-settings/public", method: GET, status: 200 }, bodies: whole, reason: "Public store settings, matches the schema." },
   { file: "regions-kalteng.json", kind: "response", op: { path: "/api/v1/idn-regions/regions", method: GET, status: 200 }, bodies: whole, reason: "Region list the stub filters by query before sending; judged whole, matches the schema." },
 
-  // --- declared subsets (audit F-02: four fixtures omit required fields) ----
+  // --- declared subsets (they omit required fields on purpose) ----------------
   {
     file: "blog-posts.json",
     kind: "subset",
@@ -107,6 +106,19 @@ export const FIXTURE_MAP = [
       reason: "The storefront's RawRedirect reads only sourcePath, targetType, target and origin; every other field is admin bookkeeping."
     })),
     reason: "Legacy redirect rules as `RawRedirect` consumes them (a declared four-field subset of SeoRedirect)."
+  },
+
+  {
+    file: "products.json",
+    kind: "subset",
+    op: { path: "/api/v1/commerce/products", method: GET, status: 200 },
+    bodies: whole,
+    omittedRequired: [
+      { property: "kind", reason: "Only the bundle item carries it: RawProduct (apps/storefront/src/lib/catalog.ts) treats an absent kind as a standard product." },
+      { property: "bundlePricing", reason: "The storefront never reads it; a bundle's price arrives computed in finalPrice." },
+      { property: "bundleDiscountPercent", reason: "The storefront never reads it, for the same reason as bundlePricing." }
+    ],
+    reason: "Public product list as the storefront consumes it; the standard items leave out the bundle fields."
   },
 
   // --- lookup tables the stub turns into responses ---------------------------

@@ -1,0 +1,72 @@
+/**
+ * Checks a request body against the generated OpenAPI bundle (issue #724): the
+ * counterpart of `assertResponseConforms` (`contract-conformance.ts`, the
+ * core's file), which looks at answers only.
+ */
+import type { AnySchema, ValidateFunction } from "ajv";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parse as parseYaml } from "yaml";
+
+import { EXAMPLE_FORMATS } from "../../scripts/api-contract-examples";
+import { ROOT_ID, createAjv, seg } from "../../scripts/api-contract-lint";
+import { BUNDLED_PATH } from "../../scripts/openapi-bundle";
+
+type Node = Record<string, any>;
+
+let cached: { doc: Node; ajv: ReturnType<typeof createAjv> } | undefined;
+const compiled = new Map<string, ValidateFunction>();
+
+function load(): { doc: Node; ajv: ReturnType<typeof createAjv> } {
+  if (!cached) {
+    const doc = parseYaml(
+      readFileSync(path.resolve(process.cwd(), BUNDLED_PATH), "utf8")
+    ) as Node;
+    const ajv = createAjv(doc, EXAMPLE_FORMATS);
+    ajv.addSchema(doc as AnySchema, ROOT_ID);
+    cached = { doc, ajv };
+  }
+  return cached;
+}
+
+/** What the contract has against this JSON body, or null when it accepts it. */
+export function requestProblem(
+  method: string,
+  route: string,
+  body: unknown
+): string | null {
+  const pointer = `/paths/${seg(route)}/${method.toLowerCase()}/requestBody/content/application~1json/schema`;
+  let validate = compiled.get(pointer);
+  if (!validate) {
+    validate = load().ajv.compile({ $ref: `${ROOT_ID}#${pointer}` });
+    compiled.set(pointer, validate);
+  }
+  if (validate(body)) return null;
+  const error = validate.errors?.[0];
+  return `${method.toUpperCase()} ${route}: ${error?.instancePath || "(root)"} ${error?.message ?? "is invalid"}`;
+}
+
+/** The names of the top-level fields that the contract offers for this body. */
+export function requestFields(method: string, route: string): string[] {
+  const { doc } = load();
+  const names = new Set<string>();
+  const collect = (schema: Node): void => {
+    if (typeof schema.$ref === "string") {
+      collect(doc.components.schemas[schema.$ref.split("/").at(-1)!]);
+      return;
+    }
+    if (schema.oneOf || schema.anyOf) {
+      throw new Error(
+        `${method.toUpperCase()} ${route} offers its fields as alternatives, and this helper reads one list only.`
+      );
+    }
+    Object.keys(schema.properties ?? {}).forEach((name) => names.add(name));
+    (schema.allOf ?? []).forEach(collect);
+  };
+  collect(
+    doc.paths[route][method.toLowerCase()].requestBody.content[
+      "application/json"
+    ].schema
+  );
+  return [...names].sort();
+}
