@@ -147,6 +147,26 @@ const COLUMN_READS: Reviewed[] = [
     reason: "commerce-commission-attribution, commerce-commission-reversal"
   },
   {
+    entryPoints: ["commerce.order_paid_commission_attributor"],
+    needs: [
+      "awcms_tenant_settings SELECT in commission-attribution.ts#fetchTenantTimeZone"
+    ],
+    reason: "commerce-commission-attribution"
+  },
+  {
+    entryPoints: [
+      "commerce:campaigns:dispatch",
+      "commerce:customer-push:dispatch",
+      "commerce.customer_push_enqueuer",
+      "commerce.order_paid_loyalty_earner"
+    ],
+    needs: [
+      "awcms_module_settings SELECT in module-settings.ts#fetchSettingsRow"
+    ],
+    reason:
+      "commerce-campaign-segment-audience, commerce-customer-push-fanout, commerce-loyalty"
+  },
+  {
     entryPoints: ["commerce:campaigns:dispatch"],
     needs: [
       "awcms_channel_account_capabilities SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",

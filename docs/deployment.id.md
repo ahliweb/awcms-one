@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:bddf51ad04561e9a3317863f6cbf82b3c631376f8afc0673766869a58eea8d74 -->
+<!-- i18n-source-hash: sha256:e91e77b1c41bb9aadd90c869adb590f44ac82c1254bcd09ce9a524e10212d299 -->
 
 # Deployment
 
@@ -860,7 +860,7 @@ Tidak ada yang berubah saat deploy: migrasi `sql/948` menambah kolom dengan `tax
 6. **Verifikasi**: tempatkan satu pesanan uji dan periksa `GET /api/v1/tax/snapshots?documentType=order&documentId=<id pesanan>` serta laporan rekonsiliasi `/admin/tax`. `tax` pesanan sama dengan milik snapshot.
 7. **Rollback**: `bun run commerce:tax:cutover --tenant <kode> --rollback --commit` mengembalikan mode ke `flat` (diaudit sebagai `tax_mode.update`). Pesanan yang sudah ditempatkan pada mode engine menyimpan snapshot-nya dan tetap dapat dibalik darinya.
 
-Job kedaluwarsa (`commerce:orders:expire`, `awcms_worker`) membalik pajak pesanan mode engine yang kedaluwarsa; `sql/948` memberi worker hak istimewa buku besar yang sempit untuk itu. Pesanan historis tidak pernah dihitung ulang atau diimpor.
+Job kedaluwarsa (`commerce:orders:expire`, `awcms_worker`) membalik pajak pesanan mode engine yang kedaluwarsa; `sql/948` dan `sql/1084` memberi worker hak istimewa buku besar yang sempit untuk itu. Pesanan historis tidak pernah dihitung ulang atau diimpor.
 
 ### Preflight produksi fail-closed
 

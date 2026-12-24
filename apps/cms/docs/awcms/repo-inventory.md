@@ -649,7 +649,7 @@
 | 581 | `sql/1080_awcms_commerce_tenant_reference_keys.sql`                         |
 | 582 | `sql/1081_awcms_commerce_tenant_reference_validate.sql`                     |
 | 583 | `sql/1082_awcms_commerce_tenant_reference_drop_superseded.sql`              |
-| 584 | `sql/1083_awcms_commerce_catalog_statistics.sql`                            |
+| 584 | `sql/1084_awcms_commerce_worker_core_table_columns.sql`                     |
 
 ### Tables & Row-Level Security
 

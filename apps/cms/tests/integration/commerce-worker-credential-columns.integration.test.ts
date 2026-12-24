@@ -10,6 +10,12 @@
  * are not repeated here: `commerce-customer-push-fanout.integration.test.ts`
  * drives them as the worker already.
  *
+ * One case covers four tables of the core on which commerce migrations had
+ * granted the whole table (sql/1084, Issue #725). The jobs behind those grants
+ * run as the worker in `commerce-commission-attribution` (time zone),
+ * `commerce-loyalty` (feature flags), `commerce-tax-adapter` (reversal of an
+ * expired order) and `commerce-campaigns` (e-mail template).
+ *
  * The second suite runs the two `security:readiness` checks this repository
  * failed before sql/1073. Their own database cases live directly under `tests/`,
  * where `local-ci/check-cms` runs them without a database, so nothing in CI
@@ -198,6 +204,48 @@ suite("awcms_worker and the commerce credential columns (sql/1073)", () => {
         `SELECT * FROM ${table}`
       );
     }
+  });
+
+  test("four tables of the core refuse the columns that no store job uses", async () => {
+    if (!workerRoleActivated) return;
+
+    const statements = {
+      awcms_tenant_settings: [
+        "SELECT feature_flags FROM awcms_tenant_settings",
+        "SELECT * FROM awcms_tenant_settings"
+      ],
+      awcms_module_settings: [
+        "SELECT updated_by FROM awcms_module_settings",
+        "SELECT * FROM awcms_module_settings"
+      ],
+      awcms_tax_snapshots: [
+        // The trigger would refuse the change as well, but only with a row to change.
+        "UPDATE awcms_tax_snapshots SET reason = 'changed'",
+        // `created_at` decides when the retention purge may delete a row.
+        "INSERT INTO awcms_tax_snapshots (tenant_id, created_at) VALUES (gen_random_uuid(), now())"
+      ],
+      awcms_email_templates: [
+        "INSERT INTO awcms_email_templates (tenant_id, html_body_template) VALUES (gen_random_uuid(), '{}')",
+        "INSERT INTO awcms_email_templates (tenant_id, is_active) VALUES (gen_random_uuid(), true)"
+      ]
+    };
+    const answers: Record<string, string> = {};
+    const refusals: Record<string, string> = {};
+    for (const [table, tries] of Object.entries(statements)) {
+      for (const statement of tries) {
+        // The message and not the code: a row that breaks a row-level security
+        // policy has the code 42501 as well.
+        answers[statement] = await probeAsWorker((tx) =>
+          tx.unsafe(statement)
+        ).then(
+          () => "accepted",
+          (error: Error) => error.message
+        );
+        refusals[statement] = `permission denied for table ${table}`;
+      }
+    }
+
+    expect(answers).toEqual(refusals);
   });
 
   test("commerce:customer-auth:purge removes what is due and leaves the rest", async () => {
