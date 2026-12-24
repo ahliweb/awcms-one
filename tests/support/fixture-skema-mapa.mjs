@@ -38,7 +38,6 @@ export const FIXTURE_MAP = [
   { file: "ad-placements-active.json", kind: "response", op: { path: "/api/v1/news-portal/ad-placements/active", method: GET, status: 200 }, bodies: whole, reason: "Active ad slots, matches the schema." },
   { file: "sliders-active.json", kind: "response", op: { path: "/api/v1/commerce/sliders/active", method: GET, status: 200 }, bodies: whole, reason: "Active sliders (a bare array in data), matches the schema." },
   { file: "flash-sales-active.json", kind: "response", op: { path: "/api/v1/commerce/flash-sales/active", method: GET, status: 200 }, bodies: whole, reason: "Active flash sales (a bare array in data), matches the schema." },
-  { file: "vouchers-public.json", kind: "response", op: { path: "/api/v1/commerce/vouchers/public", method: GET, status: 200 }, bodies: whole, reason: "Public vouchers (a bare array in data), matches the schema." },
   { file: "testimonials-active.json", kind: "response", op: { path: "/api/v1/commerce/testimonials/active", method: GET, status: 200 }, bodies: whole, reason: "Active testimonials (a bare array in data), matches the schema." },
   { file: "popups-active.json", kind: "response", op: { path: "/api/v1/commerce/popups/active", method: GET, status: 200 }, bodies: whole, reason: "The one active popup (an object or null in data), matches the schema." },
   { file: "media-public-origin.json", kind: "response", op: { path: "/api/v1/media/public-origin", method: GET, status: 200 }, bodies: whole, reason: "Public media origin, matches the schema." },
@@ -47,6 +46,19 @@ export const FIXTURE_MAP = [
   { file: "regions-kalteng.json", kind: "response", op: { path: "/api/v1/idn-regions/regions", method: GET, status: 200 }, bodies: whole, reason: "Region list the stub filters by query before sending; judged whole, matches the schema." },
 
   // --- declared subsets (they omit required fields on purpose) ----------------
+  {
+    file: "vouchers-public.json",
+    kind: "subset",
+    op: { path: "/api/v1/commerce/vouchers/public", method: GET, status: 200 },
+    bodies: whole,
+    omittedRequired: [
+      { property: "quota", reason: "The storefront's Voucher type (apps/storefront/src/lib/awcms/pemasaran.ts) does not read it." },
+      { property: "usedCount", reason: "The storefront's Voucher type does not read it." },
+      { property: "isPublic", reason: "Every voucher of this list is public; the storefront does not read the flag." },
+      { property: "status", reason: "Every voucher of this list is active; the storefront does not read the status." }
+    ],
+    reason: "Public vouchers as the storefront consumes them; a trimmed projection, not a full record."
+  },
   {
     file: "blog-posts.json",
     kind: "subset",

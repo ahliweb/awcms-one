@@ -17699,37 +17699,27 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "customerId": "00000000-0000-4000-8000-000000000000",
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "requestType": "export",
-                  "channel": "storefront",
-                  "status": "disclosed",
-                  "refusalCode": "example",
-                  "reason": "example",
-                  "requestedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "decidedAt": "2026-01-01T00:00:00Z",
-                  "completedAt": "2026-01-01T00:00:00Z",
-                  "rowsAffected": 1,
-                  "retainedSummary": {
-                    "deleted": {},
-                    "anonymised": {},
-                    "retained": {
-                      "sections": [
-                        "example"
-                      ],
-                      "orders": 1,
-                      "notice": "example"
-                    }
-                  },
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "customerId": "33333333-3333-4333-8333-333333333333",
+                  "accountId": null,
+                  "requestType": "erasure",
+                  "channel": "admin",
+                  "status": "pending_approval",
+                  "refusalCode": null,
+                  "reason": "Permintaan pelanggan",
+                  "requestedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                  "decidedByTenantUserId": null,
+                  "decidedAt": null,
+                  "completedAt": null,
+                  "rowsAffected": null,
+                  "retainedSummary": null,
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -17751,36 +17741,26 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "request": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "requestType": "export",
-                "channel": "storefront",
-                "status": "disclosed",
-                "refusalCode": "example",
-                "reason": "example",
-                "requestedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedAt": "2026-01-01T00:00:00Z",
-                "completedAt": "2026-01-01T00:00:00Z",
-                "rowsAffected": 1,
-                "retainedSummary": {
-                  "deleted": {},
-                  "anonymised": {},
-                  "retained": {
-                    "sections": [
-                      "example"
-                    ],
-                    "orders": 1,
-                    "notice": "example"
-                  }
-                },
-                "createdAt": "2026-01-01T00:00:00Z"
+                "id": "22222222-2222-4222-8222-222222222222",
+                "customerId": "33333333-3333-4333-8333-333333333333",
+                "accountId": null,
+                "requestType": "erasure",
+                "channel": "admin",
+                "status": "rejected",
+                "refusalCode": null,
+                "reason": "Permintaan pelanggan",
+                "requestedByTenantUserId": "44444444-4444-4444-8444-444444444444",
+                "decidedByTenantUserId": "55555555-5555-4555-8555-555555555555",
+                "decidedAt": "2026-12-01T03:00:00.000Z",
+                "completedAt": null,
+                "rowsAffected": null,
+                "retainedSummary": null,
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -17824,6 +17804,21 @@
             }
           }
         },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -17841,25 +17836,28 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "name": "example",
-                  "phone": "example",
-                  "phoneMasked": "example",
-                  "email": "example",
-                  "level": 1,
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "name": "Contoh Pelanggan",
+                  "phone": "+62812XXXX7890",
+                  "phoneMasked": "+62812•••7890",
+                  "email": "pelanggan@example.com",
+                  "level": 2,
                   "status": "active",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
@@ -17874,18 +17872,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "phone": "example",
-              "phoneMasked": "example",
-              "email": "example",
-              "level": 1,
+              "id": "11111111-1111-4111-8111-111111111111",
+              "name": "Contoh Pelanggan",
+              "phone": "+62812XXXX7890",
+              "phoneMasked": "+62812•••7890",
+              "email": "pelanggan@example.com",
+              "level": 2,
               "status": "active",
-              "createdAt": "2026-01-01T00:00:00Z"
+              "createdAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -17905,18 +17903,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "phone": "example",
-              "phoneMasked": "example",
-              "email": "example",
-              "level": 1,
+              "id": "11111111-1111-4111-8111-111111111111",
+              "name": "Contoh Pelanggan",
+              "phone": "+62812XXXX7890",
+              "phoneMasked": "+62812•••7890",
+              "email": "pelanggan@example.com",
+              "level": 2,
               "status": "active",
-              "createdAt": "2026-01-01T00:00:00Z"
+              "createdAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -17950,37 +17948,27 @@
       "responses": {
         "202": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "replayed": true,
+              "replayed": false,
               "request": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "requestType": "export",
-                "channel": "storefront",
-                "status": "disclosed",
-                "refusalCode": "example",
-                "reason": "example",
-                "requestedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "decidedAt": "2026-01-01T00:00:00Z",
-                "completedAt": "2026-01-01T00:00:00Z",
-                "rowsAffected": 1,
-                "retainedSummary": {
-                  "deleted": {},
-                  "anonymised": {},
-                  "retained": {
-                    "sections": [
-                      "example"
-                    ],
-                    "orders": 1,
-                    "notice": "example"
-                  }
-                },
-                "createdAt": "2026-01-01T00:00:00Z"
+                "id": "88888888-8888-4888-8888-888888888888",
+                "customerId": "11111111-1111-4111-8111-111111111111",
+                "accountId": null,
+                "requestType": "erasure",
+                "channel": "admin",
+                "status": "pending_approval",
+                "refusalCode": null,
+                "reason": "Permintaan pelanggan",
+                "requestedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "decidedByTenantUserId": null,
+                "decidedAt": null,
+                "completedAt": null,
+                "rowsAffected": null,
+                "retainedSummary": null,
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -18041,28 +18029,33 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "requestId": "00000000-0000-4000-8000-000000000000",
+              "requestId": "88888888-8888-4888-8888-888888888888",
               "bundle": {
                 "version": 1,
-                "generatedAt": "2026-01-01T00:00:00Z",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "sections": {},
-                "push": {},
-                "truncated": [
-                  "example"
-                ],
+                "generatedAt": "2026-12-01T03:00:00.000Z",
+                "customerId": "11111111-1111-4111-8111-111111111111",
+                "sections": {
+                  "customer": [
+                    {
+                      "id": "11111111-1111-4111-8111-111111111111",
+                      "name": "Contoh Pelanggan"
+                    }
+                  ]
+                },
+                "push": null,
+                "truncated": [],
                 "unanswered": [
                   {
-                    "table": "example",
-                    "reason": "example"
+                    "table": "awcms_email_messages",
+                    "reason": "Tidak dapat dicocokkan ke pelanggan."
                   }
                 ],
                 "retention": {
-                  "notice": "example"
+                  "notice": "Catatan transaksi disimpan sesuai kewajiban pembukuan."
                 }
               }
             }
@@ -18612,24 +18605,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "ownerCustomerId": "00000000-0000-4000-8000-000000000000",
-                  "productId": "00000000-0000-4000-8000-000000000000",
-                  "sourceOrderId": "00000000-0000-4000-8000-000000000000",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "ownerCustomerId": "22222222-2222-4222-8222-222222222222",
+                  "productId": "33333333-3333-4333-8333-333333333333",
+                  "sourceOrderId": "44444444-4444-4444-8444-444444444444",
                   "status": "active",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null,
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -18649,19 +18642,19 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "ownerCustomerId": "00000000-0000-4000-8000-000000000000",
-              "productId": "00000000-0000-4000-8000-000000000000",
-              "sourceOrderId": "00000000-0000-4000-8000-000000000000",
-              "status": "active",
-              "grantedAt": "2026-01-01T00:00:00Z",
-              "revokedAt": "2026-01-01T00:00:00Z",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "id": "11111111-1111-4111-8111-111111111111",
+              "ownerCustomerId": "22222222-2222-4222-8222-222222222222",
+              "productId": "33333333-3333-4333-8333-333333333333",
+              "sourceOrderId": "44444444-4444-4444-8444-444444444444",
+              "status": "revoked",
+              "grantedAt": "2026-12-01T03:00:00.000Z",
+              "revokedAt": "2026-12-01T03:00:00.000Z",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -19926,21 +19919,21 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "name": "example",
-                  "slug": "example",
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z",
-                  "status": "draft"
+                  "id": "66666666-6666-4666-8666-666666666666",
+                  "name": "Sale Akhir Pekan",
+                  "slug": "sale-akhir-pekan",
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z",
+                  "status": "scheduled"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -19960,16 +19953,16 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20018,33 +20011,33 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "slug": "example",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z",
-                "status": "scheduled",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "name": "Sale Akhir Pekan",
+                "slug": "sale-akhir-pekan",
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z",
+                "status": "active",
                 "products": [
                   {
-                    "productId": "00000000-0000-4000-8000-000000000000",
-                    "variantId": "00000000-0000-4000-8000-000000000000",
-                    "salePrice": "example",
-                    "originalPrice": "example",
-                    "quota": 1,
-                    "sold": 1,
-                    "sortOrder": 1,
+                    "productId": "88888888-8888-4888-8888-888888888888",
+                    "variantId": null,
+                    "salePrice": "99000.00",
+                    "originalPrice": "125000.00",
+                    "quota": 10,
+                    "sold": 2,
+                    "sortOrder": 0,
                     "product": {
-                      "id": "00000000-0000-4000-8000-000000000000",
-                      "slug": "example",
-                      "name": "example",
+                      "id": "88888888-8888-4888-8888-888888888888",
+                      "slug": "kopi-robusta",
+                      "name": "Kopi Robusta 250g",
                       "image": {
-                        "url": "example",
-                        "alt": "example"
+                        "url": "https://media.example.com/promo.jpg",
+                        "alt": "Kemasan kopi"
                       }
                     }
                   }
@@ -20066,16 +20059,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20095,16 +20088,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z",
-              "status": "draft"
+              "id": "66666666-6666-4666-8666-666666666666",
+              "name": "Sale Akhir Pekan",
+              "slug": "sale-akhir-pekan",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z",
+              "status": "scheduled"
             }
           }
         },
@@ -20156,11 +20149,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "66666666-6666-4666-8666-666666666666",
               "status": "deleted"
             }
           }
@@ -20184,21 +20177,23 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": [
-              {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "flashSaleId": "00000000-0000-4000-8000-000000000000",
-                "productId": "00000000-0000-4000-8000-000000000000",
-                "variantId": "00000000-0000-4000-8000-000000000000",
-                "salePrice": "example",
-                "quota": 1,
-                "sold": 1,
-                "sortOrder": 1
-              }
-            ]
+            "data": {
+              "items": [
+                {
+                  "id": "77777777-7777-4777-8777-777777777777",
+                  "flashSaleId": "66666666-6666-4666-8666-666666666666",
+                  "productId": "88888888-8888-4888-8888-888888888888",
+                  "variantId": null,
+                  "salePrice": "99000.00",
+                  "quota": 10,
+                  "sold": 2,
+                  "sortOrder": 0
+                }
+              ]
+            }
           }
         },
         "401": {
@@ -20206,9 +20201,6 @@
         },
         "403": {
           "$ref": "#/sharedResponses/Forbidden"
-        },
-        "404": {
-          "$ref": "#/sharedResponses/NotFound"
         }
       },
       "operationId": "listCommerceFlashSaleProducts"
@@ -20217,18 +20209,18 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "flashSaleId": "00000000-0000-4000-8000-000000000000",
-              "productId": "00000000-0000-4000-8000-000000000000",
-              "variantId": "00000000-0000-4000-8000-000000000000",
-              "salePrice": "example",
-              "quota": 1,
-              "sold": 1,
-              "sortOrder": 1
+              "id": "77777777-7777-4777-8777-777777777777",
+              "flashSaleId": "66666666-6666-4666-8666-666666666666",
+              "productId": "88888888-8888-4888-8888-888888888888",
+              "variantId": null,
+              "salePrice": "99000.00",
+              "quota": 10,
+              "sold": 2,
+              "sortOrder": 0
             }
           }
         },
@@ -20280,18 +20272,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "flashSaleId": "00000000-0000-4000-8000-000000000000",
-              "productId": "00000000-0000-4000-8000-000000000000",
-              "variantId": "00000000-0000-4000-8000-000000000000",
-              "salePrice": "example",
-              "quota": 1,
-              "sold": 1,
-              "sortOrder": 1
+              "id": "77777777-7777-4777-8777-777777777777",
+              "flashSaleId": "66666666-6666-4666-8666-666666666666",
+              "productId": "88888888-8888-4888-8888-888888888888",
+              "variantId": null,
+              "salePrice": "99000.00",
+              "quota": 10,
+              "sold": 2,
+              "sortOrder": 0
             }
           }
         },
@@ -20326,11 +20318,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "77777777-7777-4777-8777-777777777777",
               "status": "deleted"
             }
           }
@@ -20883,28 +20875,28 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "customerId": "00000000-0000-4000-8000-000000000000",
-                  "balance": 1,
-                  "version": 1,
-                  "customerName": "example",
-                  "customerPhoneMasked": "example",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "customerId": "11111111-1111-4111-8111-111111111111",
+                  "balance": 40,
+                  "version": 3,
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z",
+                  "customerName": "Contoh Pelanggan",
+                  "customerPhoneMasked": "+62812•••7890"
                 }
               ],
-              "nextCursor": "example",
+              "nextCursor": null,
               "customer": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "phoneMasked": "example",
-                "balance": 1
+                "id": "11111111-1111-4111-8111-111111111111",
+                "name": "Contoh Pelanggan",
+                "phoneMasked": "+62812•••7890",
+                "balance": 40
               }
             }
           }
@@ -20940,16 +20932,16 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "customerId": "00000000-0000-4000-8000-000000000000",
-              "customerName": "example",
-              "customerPhoneMasked": "example",
-              "accountId": "00000000-0000-4000-8000-000000000000",
-              "balance": 1,
-              "version": 1
+              "customerId": "11111111-1111-4111-8111-111111111111",
+              "customerName": "Contoh Pelanggan",
+              "customerPhoneMasked": "+62812•••7890",
+              "accountId": "22222222-2222-4222-8222-222222222222",
+              "balance": 40,
+              "version": 3
             }
           }
         },
@@ -20987,27 +20979,27 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "accountSeq": 1,
-                "kind": "earn",
-                "points": 1,
-                "balanceAfter": 1,
-                "programId": "00000000-0000-4000-8000-000000000000",
-                "sourceType": "order",
-                "sourceId": "00000000-0000-4000-8000-000000000000",
-                "reversesEntryId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "id": "33333333-3333-4333-8333-333333333333",
+                "accountId": "22222222-2222-4222-8222-222222222222",
+                "accountSeq": 3,
+                "kind": "adjustment",
+                "points": -10,
+                "balanceAfter": 40,
+                "programId": null,
+                "sourceType": "manual",
+                "sourceId": null,
+                "reversesEntryId": null,
+                "expiresAt": null,
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "reason": "Koreksi poin",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               },
-              "balance": 1
+              "balance": 40
             }
           }
         },
@@ -21056,29 +21048,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "accountSeq": 1,
-                  "kind": "earn",
-                  "points": 1,
-                  "balanceAfter": 1,
-                  "programId": "00000000-0000-4000-8000-000000000000",
-                  "sourceType": "order",
-                  "sourceId": "00000000-0000-4000-8000-000000000000",
-                  "reversesEntryId": "00000000-0000-4000-8000-000000000000",
-                  "expiresAt": "2026-01-01T00:00:00Z",
-                  "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "reason": "example",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "accountId": "22222222-2222-4222-8222-222222222222",
+                  "accountSeq": 3,
+                  "kind": "adjustment",
+                  "points": -10,
+                  "balanceAfter": 40,
+                  "programId": null,
+                  "sourceType": "manual",
+                  "sourceId": null,
+                  "reversesEntryId": null,
+                  "expiresAt": null,
+                  "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                  "reason": "Koreksi poin",
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -21116,27 +21108,27 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "accountSeq": 1,
-                "kind": "earn",
-                "points": 1,
-                "balanceAfter": 1,
-                "programId": "00000000-0000-4000-8000-000000000000",
-                "sourceType": "order",
-                "sourceId": "00000000-0000-4000-8000-000000000000",
-                "reversesEntryId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "id": "33333333-3333-4333-8333-333333333333",
+                "accountId": "22222222-2222-4222-8222-222222222222",
+                "accountSeq": 3,
+                "kind": "redeem",
+                "points": -10,
+                "balanceAfter": 40,
+                "programId": null,
+                "sourceType": "redemption",
+                "sourceId": null,
+                "reversesEntryId": null,
+                "expiresAt": null,
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "reason": "Tukar di kasir",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               },
-              "balance": 1
+              "balance": 40
             }
           }
         },
@@ -21185,29 +21177,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
+                  "id": "44444444-4444-4444-8444-444444444444",
                   "version": 1,
-                  "name": "example",
-                  "status": "draft",
-                  "effectiveFrom": "2026-01-01T00:00:00Z",
-                  "effectiveTo": "2026-01-01T00:00:00Z",
-                  "earnUnitAmount": "example",
+                  "name": "Poin Kopi",
+                  "status": "active",
+                  "effectiveFrom": "2026-12-01T03:00:00.000Z",
+                  "effectiveTo": null,
+                  "earnUnitAmount": "10000.00",
                   "earnPointsPerUnit": 1,
                   "earnRounding": "floor",
-                  "minOrderAmount": "example",
-                  "maxPointsPerOrder": 1,
-                  "expiryDays": 1,
-                  "notes": "example",
-                  "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-                  "eligibilitySegmentVersion": 1,
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "minOrderAmount": "50000.00",
+                  "maxPointsPerOrder": 100,
+                  "expiryDays": 365,
+                  "notes": "Berlaku di semua toko",
+                  "eligibilitySegmentId": null,
+                  "eligibilitySegmentVersion": null,
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -21241,27 +21233,27 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "44444444-4444-4444-8444-444444444444",
               "version": 1,
-              "name": "example",
+              "name": "Poin Kopi",
               "status": "draft",
-              "effectiveFrom": "2026-01-01T00:00:00Z",
-              "effectiveTo": "2026-01-01T00:00:00Z",
-              "earnUnitAmount": "example",
+              "effectiveFrom": null,
+              "effectiveTo": null,
+              "earnUnitAmount": "10000.00",
               "earnPointsPerUnit": 1,
               "earnRounding": "floor",
-              "minOrderAmount": "example",
-              "maxPointsPerOrder": 1,
-              "expiryDays": 1,
-              "notes": "example",
-              "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-              "eligibilitySegmentVersion": 1,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "minOrderAmount": "50000.00",
+              "maxPointsPerOrder": 100,
+              "expiryDays": 365,
+              "notes": "Berlaku di semua toko",
+              "eligibilitySegmentId": null,
+              "eligibilitySegmentVersion": null,
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -21329,27 +21321,27 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "44444444-4444-4444-8444-444444444444",
               "version": 1,
-              "name": "example",
-              "status": "draft",
-              "effectiveFrom": "2026-01-01T00:00:00Z",
-              "effectiveTo": "2026-01-01T00:00:00Z",
-              "earnUnitAmount": "example",
+              "name": "Poin Kopi",
+              "status": "active",
+              "effectiveFrom": "2026-12-01T03:00:00.000Z",
+              "effectiveTo": null,
+              "earnUnitAmount": "10000.00",
               "earnPointsPerUnit": 1,
               "earnRounding": "floor",
-              "minOrderAmount": "example",
-              "maxPointsPerOrder": 1,
-              "expiryDays": 1,
-              "notes": "example",
-              "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-              "eligibilitySegmentVersion": 1,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "minOrderAmount": "50000.00",
+              "maxPointsPerOrder": 100,
+              "expiryDays": 365,
+              "notes": "Berlaku di semua toko",
+              "eligibilitySegmentId": null,
+              "eligibilitySegmentVersion": null,
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -21387,27 +21379,27 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "44444444-4444-4444-8444-444444444444",
               "version": 1,
-              "name": "example",
+              "name": "Poin Kopi",
               "status": "draft",
-              "effectiveFrom": "2026-01-01T00:00:00Z",
-              "effectiveTo": "2026-01-01T00:00:00Z",
-              "earnUnitAmount": "example",
+              "effectiveFrom": null,
+              "effectiveTo": null,
+              "earnUnitAmount": "10000.00",
               "earnPointsPerUnit": 1,
               "earnRounding": "floor",
-              "minOrderAmount": "example",
-              "maxPointsPerOrder": 1,
-              "expiryDays": 1,
-              "notes": "example",
-              "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-              "eligibilitySegmentVersion": 1,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "minOrderAmount": "50000.00",
+              "maxPointsPerOrder": 100,
+              "expiryDays": 365,
+              "notes": "Berlaku di semua toko",
+              "eligibilitySegmentId": null,
+              "eligibilitySegmentVersion": null,
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -21478,30 +21470,30 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "program": {
-                "id": "00000000-0000-4000-8000-000000000000",
+                "id": "44444444-4444-4444-8444-444444444444",
                 "version": 1,
-                "name": "example",
-                "status": "draft",
-                "effectiveFrom": "2026-01-01T00:00:00Z",
-                "effectiveTo": "2026-01-01T00:00:00Z",
-                "earnUnitAmount": "example",
+                "name": "Poin Kopi",
+                "status": "active",
+                "effectiveFrom": "2026-12-01T03:00:00.000Z",
+                "effectiveTo": null,
+                "earnUnitAmount": "10000.00",
                 "earnPointsPerUnit": 1,
                 "earnRounding": "floor",
-                "minOrderAmount": "example",
-                "maxPointsPerOrder": 1,
-                "expiryDays": 1,
-                "notes": "example",
-                "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-                "eligibilitySegmentVersion": 1,
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "minOrderAmount": "50000.00",
+                "maxPointsPerOrder": 100,
+                "expiryDays": 365,
+                "notes": "Berlaku di semua toko",
+                "eligibilitySegmentId": null,
+                "eligibilitySegmentVersion": null,
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               },
-              "closedVersion": 1
+              "closedVersion": null
             }
           }
         },
@@ -21542,27 +21534,27 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "44444444-4444-4444-8444-444444444444",
               "version": 1,
-              "name": "example",
-              "status": "draft",
-              "effectiveFrom": "2026-01-01T00:00:00Z",
-              "effectiveTo": "2026-01-01T00:00:00Z",
-              "earnUnitAmount": "example",
+              "name": "Poin Kopi",
+              "status": "retired",
+              "effectiveFrom": "2026-12-01T03:00:00.000Z",
+              "effectiveTo": "2027-12-01T03:00:00.000Z",
+              "earnUnitAmount": "10000.00",
               "earnPointsPerUnit": 1,
               "earnRounding": "floor",
-              "minOrderAmount": "example",
-              "maxPointsPerOrder": 1,
-              "expiryDays": 1,
-              "notes": "example",
-              "eligibilitySegmentId": "00000000-0000-4000-8000-000000000000",
-              "eligibilitySegmentVersion": 1,
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "minOrderAmount": "50000.00",
+              "maxPointsPerOrder": 100,
+              "expiryDays": 365,
+              "notes": "Berlaku di semua toko",
+              "eligibilitySegmentId": null,
+              "eligibilitySegmentVersion": null,
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -21603,34 +21595,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "accountsChecked": 1,
+              "accountsChecked": 12,
               "drifted": [
                 {
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "customerId": "00000000-0000-4000-8000-000000000000",
-                  "projectedBalance": 1,
-                  "ledgerBalance": 1,
-                  "projectedVersion": 1,
-                  "ledgerVersion": 1
+                  "accountId": "22222222-2222-4222-8222-222222222222",
+                  "customerId": "11111111-1111-4111-8111-111111111111",
+                  "projectedBalance": 47,
+                  "ledgerBalance": 40,
+                  "projectedVersion": 3,
+                  "ledgerVersion": 3
                 }
               ],
-              "ledgerBreaks": [
-                {
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "badRows": 1
-                }
-              ],
-              "unrepairable": [
-                {
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "reason": "unrepairable_history_purged"
-                }
-              ],
-              "repaired": 1
+              "ledgerBreaks": [],
+              "unrepairable": [],
+              "repaired": 0
             }
           }
         },
@@ -21675,14 +21657,14 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "settings": {
-                "rupiahPerPoint": 1,
-                "maxGoodsPercent": 1,
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "rupiahPerPoint": 100,
+                "maxGoodsPercent": 50,
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -21715,14 +21697,14 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "settings": {
-                "rupiahPerPoint": 1,
-                "maxGoodsPercent": 1,
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "rupiahPerPoint": 100,
+                "maxGoodsPercent": 50,
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -21769,7 +21751,7 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
@@ -21808,25 +21790,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "from": "2026-01-01T00:00:00Z",
-              "to": "2026-01-01T00:00:00Z",
+              "from": null,
+              "to": null,
               "period": {
-                "entries": 1,
-                "earned": 1,
-                "redeemed": 1,
-                "expired": 1,
-                "adjustmentsNet": 1,
-                "reversed": 1,
-                "restored": 1,
-                "net": 1
+                "entries": 3,
+                "earned": 50,
+                "redeemed": 10,
+                "expired": 0,
+                "adjustmentsNet": 0,
+                "reversed": 0,
+                "restored": 0,
+                "net": 40
               },
-              "outstanding": 1,
+              "outstanding": 40,
               "accounts": 1,
-              "accountsWithNegativeBalance": 1
+              "accountsWithNegativeBalance": 0
             }
           }
         },
@@ -22812,25 +22794,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "title": "example",
-                  "body": "example",
-                  "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-                  "linkUrl": "example",
-                  "buttonText": "example",
-                  "frequency": "once_per_session",
+                  "id": "22222222-2222-4222-8222-222222222222",
+                  "title": "Selamat datang",
+                  "body": "Gratis ongkir minggu ini.",
+                  "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+                  "linkUrl": "https://example.com/ongkir",
+                  "buttonText": "Lihat",
+                  "frequency": "once_per_day",
                   "isActive": true,
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -22850,20 +22832,20 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22916,22 +22898,22 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
               "image": {
-                "url": "example",
-                "alt": "example"
+                "url": "https://media.example.com/promo.jpg",
+                "alt": "Gratis ongkir"
               },
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22948,20 +22930,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -22981,20 +22963,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "body": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
-              "frequency": "once_per_session",
+              "id": "22222222-2222-4222-8222-222222222222",
+              "title": "Selamat datang",
+              "body": "Gratis ongkir minggu ini.",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/ongkir",
+              "buttonText": "Lihat",
+              "frequency": "once_per_day",
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -23050,11 +23032,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "22222222-2222-4222-8222-222222222222",
               "status": "deleted"
             }
           }
@@ -28592,25 +28574,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "title": "example",
-                  "subtitle": "example",
-                  "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-                  "linkUrl": "example",
-                  "buttonText": "example",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "title": "Promo Akhir Tahun",
+                  "subtitle": "Diskon sampai 30%",
+                  "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+                  "linkUrl": "https://example.com/promo",
+                  "buttonText": "Belanja",
                   "sortOrder": 1,
                   "isActive": true,
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -28630,20 +28612,20 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28681,22 +28663,22 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "title": "example",
-                "subtitle": "example",
+                "id": "11111111-1111-4111-8111-111111111111",
+                "title": "Promo Akhir Tahun",
+                "subtitle": "Diskon sampai 30%",
                 "image": {
-                  "url": "example",
-                  "alt": "example",
-                  "width": 1,
-                  "height": 1
+                  "url": "https://media.example.com/promo.jpg",
+                  "alt": "Spanduk promo",
+                  "width": 1200,
+                  "height": 600
                 },
-                "linkUrl": "example",
-                "buttonText": "example",
+                "linkUrl": "https://example.com/promo",
+                "buttonText": "Belanja",
                 "sortOrder": 1
               }
             ]
@@ -28715,20 +28697,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28748,20 +28730,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "subtitle": "example",
-              "mediaObjectId": "00000000-0000-4000-8000-000000000000",
-              "linkUrl": "example",
-              "buttonText": "example",
+              "id": "11111111-1111-4111-8111-111111111111",
+              "title": "Promo Akhir Tahun",
+              "subtitle": "Diskon sampai 30%",
+              "mediaObjectId": "44444444-4444-4444-8444-444444444444",
+              "linkUrl": "https://example.com/promo",
+              "buttonText": "Belanja",
               "sortOrder": 1,
               "isActive": true,
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -28802,11 +28784,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "11111111-1111-4111-8111-111111111111",
               "status": "deleted"
             }
           }
@@ -29156,29 +29138,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "programId": "00000000-0000-4000-8000-000000000000",
+                  "id": "66666666-6666-4666-8666-666666666666",
+                  "programId": "55555555-5555-4555-8555-555555555555",
                   "kind": "gift_card",
                   "status": "active",
-                  "balance": "example",
+                  "balance": "100000.00",
                   "version": 1,
-                  "maskedCode": "•••••••-•••••••-•••AB2C",
-                  "codeLast4": "exam",
-                  "customerId": "00000000-0000-4000-8000-000000000000",
-                  "expiresAt": "2026-01-01T00:00:00Z",
-                  "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "lastActivityAt": "2026-01-01T00:00:00Z",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "maskedCode": "•••••••-•••••••-•••AAAA",
+                  "codeLast4": "AAAA",
+                  "customerId": null,
+                  "expiresAt": "2027-12-01T03:00:00.000Z",
+                  "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                  "lastActivityAt": "2026-12-01T03:00:00.000Z",
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -29225,40 +29207,40 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "programId": "00000000-0000-4000-8000-000000000000",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "programId": "55555555-5555-4555-8555-555555555555",
                 "kind": "gift_card",
                 "status": "active",
-                "balance": "example",
+                "balance": "100000.00",
                 "version": 1,
-                "maskedCode": "•••••••-•••••••-•••AB2C",
-                "codeLast4": "exam",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "lastActivityAt": "2026-01-01T00:00:00Z",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "maskedCode": "•••••••-•••••••-•••AAAA",
+                "codeLast4": "AAAA",
+                "customerId": null,
+                "expiresAt": "2027-12-01T03:00:00.000Z",
+                "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "lastActivityAt": "2026-12-01T03:00:00.000Z",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               },
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "accountId": "66666666-6666-4666-8666-666666666666",
                 "kind": "issue",
-                "amount": "example",
+                "amount": "100000.00",
                 "accountSeq": 1,
-                "balanceAfter": "example",
-                "allocationId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
+                "balanceAfter": "100000.00",
+                "allocationId": null,
+                "reason": null,
                 "actorKind": "tenant_user",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               },
-              "code": "example",
+              "code": "AAAAAAA-AAAAAAA-AAAAAAA",
               "codeRevealed": true
             }
           }
@@ -29323,24 +29305,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "programId": "00000000-0000-4000-8000-000000000000",
+              "id": "66666666-6666-4666-8666-666666666666",
+              "programId": "55555555-5555-4555-8555-555555555555",
               "kind": "gift_card",
               "status": "active",
-              "balance": "example",
+              "balance": "100000.00",
               "version": 1,
-              "maskedCode": "•••••••-•••••••-•••AB2C",
-              "codeLast4": "exam",
-              "customerId": "00000000-0000-4000-8000-000000000000",
-              "expiresAt": "2026-01-01T00:00:00Z",
-              "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "lastActivityAt": "2026-01-01T00:00:00Z",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "maskedCode": "•••••••-•••••••-•••AAAA",
+              "codeLast4": "AAAA",
+              "customerId": null,
+              "expiresAt": "2027-12-01T03:00:00.000Z",
+              "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+              "lastActivityAt": "2026-12-01T03:00:00.000Z",
+              "createdAt": "2026-12-01T03:00:00.000Z",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -29375,38 +29357,38 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "programId": "00000000-0000-4000-8000-000000000000",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "programId": "55555555-5555-4555-8555-555555555555",
                 "kind": "gift_card",
                 "status": "active",
-                "balance": "example",
-                "version": 1,
-                "maskedCode": "•••••••-•••••••-•••AB2C",
-                "codeLast4": "exam",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "lastActivityAt": "2026-01-01T00:00:00Z",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "balance": "95000.00",
+                "version": 2,
+                "maskedCode": "•••••••-•••••••-•••AAAA",
+                "codeLast4": "AAAA",
+                "customerId": null,
+                "expiresAt": "2027-12-01T03:00:00.000Z",
+                "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "lastActivityAt": "2026-12-01T03:00:00.000Z",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               },
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "kind": "issue",
-                "amount": "example",
-                "accountSeq": 1,
-                "balanceAfter": "example",
-                "allocationId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "accountId": "66666666-6666-4666-8666-666666666666",
+                "kind": "adjust",
+                "amount": "-5000.00",
+                "accountSeq": 2,
+                "balanceAfter": "95000.00",
+                "allocationId": null,
+                "reason": "Koreksi saldo",
                 "actorKind": "tenant_user",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -29468,26 +29450,26 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "accountId": "00000000-0000-4000-8000-000000000000",
+                  "id": "77777777-7777-4777-8777-777777777777",
+                  "accountId": "66666666-6666-4666-8666-666666666666",
                   "kind": "issue",
-                  "amount": "example",
+                  "amount": "100000.00",
                   "accountSeq": 1,
-                  "balanceAfter": "example",
-                  "allocationId": "00000000-0000-4000-8000-000000000000",
-                  "reason": "example",
+                  "balanceAfter": "100000.00",
+                  "allocationId": null,
+                  "reason": null,
                   "actorKind": "tenant_user",
-                  "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -29537,38 +29519,38 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "programId": "00000000-0000-4000-8000-000000000000",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "programId": "55555555-5555-4555-8555-555555555555",
                 "kind": "gift_card",
                 "status": "active",
-                "balance": "example",
-                "version": 1,
-                "maskedCode": "•••••••-•••••••-•••AB2C",
-                "codeLast4": "exam",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "lastActivityAt": "2026-01-01T00:00:00Z",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "balance": "150000.00",
+                "version": 2,
+                "maskedCode": "•••••••-•••••••-•••AAAA",
+                "codeLast4": "AAAA",
+                "customerId": null,
+                "expiresAt": "2027-12-01T03:00:00.000Z",
+                "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "lastActivityAt": "2026-12-01T03:00:00.000Z",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               },
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "kind": "issue",
-                "amount": "example",
-                "accountSeq": 1,
-                "balanceAfter": "example",
-                "allocationId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "accountId": "66666666-6666-4666-8666-666666666666",
+                "kind": "load",
+                "amount": "50000.00",
+                "accountSeq": 2,
+                "balanceAfter": "150000.00",
+                "allocationId": null,
+                "reason": "Isi ulang",
                 "actorKind": "tenant_user",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -29630,38 +29612,38 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "programId": "00000000-0000-4000-8000-000000000000",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "programId": "55555555-5555-4555-8555-555555555555",
                 "kind": "gift_card",
-                "status": "active",
-                "balance": "example",
-                "version": 1,
-                "maskedCode": "•••••••-•••••••-•••AB2C",
-                "codeLast4": "exam",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "issuedByTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "lastActivityAt": "2026-01-01T00:00:00Z",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "status": "disabled",
+                "balance": "100000.00",
+                "version": 2,
+                "maskedCode": "•••••••-•••••••-•••AAAA",
+                "codeLast4": "AAAA",
+                "customerId": null,
+                "expiresAt": "2027-12-01T03:00:00.000Z",
+                "issuedByTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "lastActivityAt": "2026-12-01T03:00:00.000Z",
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               },
               "entry": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "kind": "issue",
-                "amount": "example",
-                "accountSeq": 1,
-                "balanceAfter": "example",
-                "allocationId": "00000000-0000-4000-8000-000000000000",
-                "reason": "example",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "accountId": "66666666-6666-4666-8666-666666666666",
+                "kind": "disable",
+                "amount": "0.00",
+                "accountSeq": 2,
+                "balanceAfter": "100000.00",
+                "allocationId": null,
+                "reason": "Kartu hilang",
                 "actorKind": "tenant_user",
-                "actorTenantUserId": "00000000-0000-4000-8000-000000000000",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "actorTenantUserId": "99999999-9999-4999-8999-999999999999",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -29723,13 +29705,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "expired": 1,
-              "released": "example",
-              "more": true
+              "released": "25000.00",
+              "more": false
             }
           }
         },
@@ -29764,20 +29746,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
+                  "id": "55555555-5555-4555-8555-555555555555",
                   "kind": "gift_card",
                   "configured": true,
                   "enabled": true,
-                  "expiryDays": 1,
+                  "expiryDays": 365,
                   "allowRefundToAccount": true,
-                  "maxBalance": "example",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "maxBalance": "1000000.00",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -29811,18 +29793,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "55555555-5555-4555-8555-555555555555",
               "kind": "gift_card",
               "configured": true,
               "enabled": true,
-              "expiryDays": 1,
+              "expiryDays": 365,
               "allowRefundToAccount": true,
-              "maxBalance": "example",
-              "updatedAt": "2026-01-01T00:00:00Z"
+              "maxBalance": "1000000.00",
+              "updatedAt": "2026-12-01T03:00:00.000Z"
             }
           }
         },
@@ -29885,22 +29867,14 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "accountsChecked": 1,
-              "truncated": true,
-              "repaired": 1,
-              "findings": [
-                {
-                  "accountId": "00000000-0000-4000-8000-000000000000",
-                  "type": "projection_drift",
-                  "detail": "example",
-                  "repairable": true,
-                  "repaired": true
-                }
-              ]
+              "accountsChecked": 12,
+              "truncated": false,
+              "repaired": 0,
+              "findings": []
             }
           }
         },
@@ -29957,25 +29931,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "label": "example",
-                  "recipientName": "example",
-                  "phone": "example",
-                  "provinceCode": "example",
-                  "provinceName": "example",
-                  "cityCode": "example",
-                  "cityName": "example",
-                  "districtCode": "example",
-                  "districtName": "example",
-                  "postalCode": "example",
-                  "street": "example",
-                  "notes": "example",
+                  "id": "66666666-6666-4666-8666-666666666666",
+                  "label": "Rumah",
+                  "recipientName": "Contoh Pelanggan",
+                  "phone": "+62812XXXX7890",
+                  "provinceCode": "61",
+                  "provinceName": "Kalimantan Barat",
+                  "cityCode": "61.71",
+                  "cityName": "Kota Pontianak",
+                  "districtCode": "61.71.01",
+                  "districtName": "Pontianak Selatan",
+                  "postalCode": "78121",
+                  "street": "Jalan Contoh 1",
+                  "notes": "Pagar hijau",
                   "isDefault": true
                 }
               ]
@@ -30022,24 +29996,24 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "address": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "label": "example",
-                "recipientName": "example",
-                "phone": "example",
-                "provinceCode": "example",
-                "provinceName": "example",
-                "cityCode": "example",
-                "cityName": "example",
-                "districtCode": "example",
-                "districtName": "example",
-                "postalCode": "example",
-                "street": "example",
-                "notes": "example",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "label": "Rumah",
+                "recipientName": "Contoh Pelanggan",
+                "phone": "+62812XXXX7890",
+                "provinceCode": "61",
+                "provinceName": "Kalimantan Barat",
+                "cityCode": "61.71",
+                "cityName": "Kota Pontianak",
+                "districtCode": "61.71.01",
+                "districtName": "Pontianak Selatan",
+                "postalCode": "78121",
+                "street": "Jalan Contoh 1",
+                "notes": "Pagar hijau",
                 "isDefault": true
               }
             }
@@ -30063,7 +30037,25 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -30108,24 +30100,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "address": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "label": "example",
-                "recipientName": "example",
-                "phone": "example",
-                "provinceCode": "example",
-                "provinceName": "example",
-                "cityCode": "example",
-                "cityName": "example",
-                "districtCode": "example",
-                "districtName": "example",
-                "postalCode": "example",
-                "street": "example",
-                "notes": "example",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "label": "Rumah",
+                "recipientName": "Contoh Pelanggan",
+                "phone": "+62812XXXX7890",
+                "provinceCode": "61",
+                "provinceName": "Kalimantan Barat",
+                "cityCode": "61.71",
+                "cityName": "Kota Pontianak",
+                "districtCode": "61.71.01",
+                "districtName": "Pontianak Selatan",
+                "postalCode": "78121",
+                "street": "Jalan Contoh 1",
+                "notes": "Pagar hijau",
                 "isDefault": true
               }
             }
@@ -30149,8 +30141,26 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -30160,7 +30170,22 @@
       "request": {
         "contentType": "application/json",
         "source": "generated",
-        "value": {}
+        "value": {
+          "label": "example",
+          "recipientName": "example",
+          "phone": "example",
+          "provinceCode": "example",
+          "provinceName": "example",
+          "cityCode": "example",
+          "cityName": "example",
+          "districtCode": "example",
+          "districtName": "example",
+          "postalCode": "example",
+          "street": "example",
+          "latitude": 1,
+          "longitude": 1,
+          "notes": "example"
+        }
       }
     },
     "DELETE /api/v1/commerce/storefront/account/addresses/{id}": {
@@ -30193,24 +30218,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "address": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "label": "example",
-                "recipientName": "example",
-                "phone": "example",
-                "provinceCode": "example",
-                "provinceName": "example",
-                "cityCode": "example",
-                "cityName": "example",
-                "districtCode": "example",
-                "districtName": "example",
-                "postalCode": "example",
-                "street": "example",
-                "notes": "example",
+                "id": "66666666-6666-4666-8666-666666666666",
+                "label": "Rumah",
+                "recipientName": "Contoh Pelanggan",
+                "phone": "+62812XXXX7890",
+                "provinceCode": "61",
+                "provinceName": "Kalimantan Barat",
+                "cityCode": "61.71",
+                "cityName": "Kota Pontianak",
+                "districtCode": "61.71.01",
+                "districtName": "Pontianak Selatan",
+                "postalCode": "78121",
+                "street": "Jalan Contoh 1",
+                "notes": "Pagar hijau",
                 "isDefault": true
               }
             }
@@ -30231,6 +30256,9 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
         },
@@ -30244,18 +30272,21 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "affiliate": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "customerName": "example",
-                "commissionRate": "example",
+                "code": "CONTOH22",
+                "commissionRate": "5.00",
                 "status": "active",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "link": "https://toko.example.com/?ref=CONTOH22",
+                "stats": {
+                  "referredOrders": 1,
+                  "pendingAmount": "6250.00",
+                  "approvedAmount": "0.00",
+                  "paidAmount": "0.00"
+                }
               }
             }
           }
@@ -30274,6 +30305,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -30285,18 +30319,21 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "affiliate": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "customerName": "example",
-                "commissionRate": "example",
+                "code": "CONTOH22",
+                "commissionRate": "5.00",
                 "status": "active",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "link": "https://toko.example.com/?ref=CONTOH22",
+                "stats": {
+                  "referredOrders": 1,
+                  "pendingAmount": "6250.00",
+                  "approvedAmount": "0.00",
+                  "paidAmount": "0.00"
+                }
               }
             }
           }
@@ -30315,6 +30352,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "409": {
           "contentType": "application/json",
@@ -30341,27 +30381,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "affiliateId": "00000000-0000-4000-8000-000000000000",
-                  "affiliateCode": "example",
-                  "orderId": "00000000-0000-4000-8000-000000000000",
-                  "orderCode": "example",
-                  "baseAmount": "example",
-                  "rate": "example",
-                  "amount": "example",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "orderCode": "ORD-CONTOH-1",
+                  "amount": "6250.00",
                   "status": "pending",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "contentType": "application/json",
@@ -30377,6 +30415,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -30388,25 +30429,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "subject": "example",
+                  "id": "88888888-8888-4888-8888-888888888888",
+                  "subject": "Pesanan saya",
                   "status": "open",
-                  "lastMessageAt": "2026-01-01T00:00:00Z",
-                  "unreadForCustomer": 0,
-                  "unreadForStore": 0,
-                  "customerId": "00000000-0000-4000-8000-000000000000",
-                  "customerName": "example"
+                  "lastMessageAt": "2026-12-01T03:00:00.000Z",
+                  "unreadForCustomer": 0
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "contentType": "application/json",
@@ -30423,6 +30464,12 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -30433,25 +30480,22 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "conversation": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "subject": "example",
+                "id": "88888888-8888-4888-8888-888888888888",
+                "subject": "Pesanan saya",
                 "status": "open",
-                "lastMessageAt": "2026-01-01T00:00:00Z",
-                "unreadForCustomer": 0,
-                "unreadForStore": 0,
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "customerName": "example"
+                "lastMessageAt": "2026-12-01T03:00:00.000Z",
+                "unreadForCustomer": 0
               },
               "message": {
-                "id": "00000000-0000-4000-8000-000000000000",
+                "id": "99999999-9999-4999-8999-999999999999",
                 "sender": "customer",
-                "body": "example",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "body": "Kapan pesanan saya dikirim?",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -30474,7 +30518,28 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -30519,26 +30584,23 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "conversation": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "subject": "example",
+                "id": "88888888-8888-4888-8888-888888888888",
+                "subject": "Pesanan saya",
                 "status": "open",
-                "lastMessageAt": "2026-01-01T00:00:00Z",
-                "unreadForCustomer": 0,
-                "unreadForStore": 0,
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "customerName": "example"
+                "lastMessageAt": "2026-12-01T03:00:00.000Z",
+                "unreadForCustomer": 0
               },
               "messages": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
+                  "id": "99999999-9999-4999-8999-999999999999",
                   "sender": "customer",
-                  "body": "example",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "body": "Kapan pesanan saya dikirim?",
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -30558,6 +30620,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "404": {
           "contentType": "application/json",
@@ -30584,15 +30649,15 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "message": {
-                "id": "00000000-0000-4000-8000-000000000000",
+                "id": "99999999-9999-4999-8999-999999999999",
                 "sender": "customer",
-                "body": "example",
-                "createdAt": "2026-01-01T00:00:00Z"
+                "body": "Kapan pesanan saya dikirim?",
+                "createdAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -30615,6 +30680,9 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "404": {
           "contentType": "application/json",
           "source": "generated",
@@ -30631,6 +30699,21 @@
           }
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -30674,26 +30757,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "ownerCustomerId": "00000000-0000-4000-8000-000000000000",
-                  "productId": "00000000-0000-4000-8000-000000000000",
-                  "sourceOrderId": "00000000-0000-4000-8000-000000000000",
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "ownerCustomerId": "22222222-2222-4222-8222-222222222222",
+                  "productId": "33333333-3333-4333-8333-333333333333",
+                  "sourceOrderId": "44444444-4444-4444-8444-444444444444",
                   "status": "active",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z",
-                  "createdAt": "2026-01-01T00:00:00Z",
-                  "updatedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null,
+                  "createdAt": "2026-12-01T03:00:00.000Z",
+                  "updatedAt": "2026-12-01T03:00:00.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "contentType": "application/json",
@@ -30710,6 +30796,9 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -30720,21 +30809,21 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "entitled": true,
               "entitlement": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "ownerCustomerId": "00000000-0000-4000-8000-000000000000",
-                "productId": "00000000-0000-4000-8000-000000000000",
-                "sourceOrderId": "00000000-0000-4000-8000-000000000000",
+                "id": "11111111-1111-4111-8111-111111111111",
+                "ownerCustomerId": "22222222-2222-4222-8222-222222222222",
+                "productId": "33333333-3333-4333-8333-333333333333",
+                "sourceOrderId": "44444444-4444-4444-8444-444444444444",
                 "status": "active",
-                "grantedAt": "2026-01-01T00:00:00Z",
-                "revokedAt": "2026-01-01T00:00:00Z",
-                "createdAt": "2026-01-01T00:00:00Z",
-                "updatedAt": "2026-01-01T00:00:00Z"
+                "grantedAt": "2026-12-01T03:00:00.000Z",
+                "revokedAt": null,
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "updatedAt": "2026-12-01T03:00:00.000Z"
               }
             }
           }
@@ -30756,6 +30845,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -30787,35 +30879,32 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "balance": 1,
-              "redemption": {
-                "rupiahPerPoint": 1,
-                "maxGoodsPercent": 1
-              },
+              "balance": 12,
+              "redemption": null,
               "program": {
-                "name": "example",
-                "earnUnitAmount": "example",
+                "name": "Poin Kopi",
+                "earnUnitAmount": "10000.00",
                 "earnPointsPerUnit": 1,
-                "minOrderAmount": "example",
-                "maxPointsPerOrder": 1,
-                "expiryDays": 1
+                "minOrderAmount": "0.00",
+                "maxPointsPerOrder": null,
+                "expiryDays": null
               },
               "history": {
                 "items": [
                   {
-                    "id": "00000000-0000-4000-8000-000000000000",
+                    "id": "11111111-1111-4111-8111-111111111111",
                     "kind": "earn",
-                    "points": 1,
-                    "balanceAfter": 1,
-                    "expiresAt": "2026-01-01T00:00:00Z",
-                    "createdAt": "2026-01-01T00:00:00Z"
+                    "points": 12,
+                    "balanceAfter": 12,
+                    "expiresAt": null,
+                    "createdAt": "2026-12-01T03:00:00.000Z"
                   }
                 ],
-                "nextCursor": "example"
+                "nextCursor": null
               }
             }
           }
@@ -30878,19 +30967,19 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "email": "example",
-                "phone": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "name": "Contoh Pelanggan",
+                "email": "pelanggan@example.com",
+                "phone": "+62812XXXX7890",
                 "level": 1,
-                "createdAt": "2026-01-01T00:00:00Z",
-                "historyFrom": "2026-01-01T00:00:00Z",
-                "marketingConsent": true
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "historyFrom": "2026-12-01T03:00:00.000Z",
+                "marketingConsent": false
               }
             }
           }
@@ -30932,19 +31021,19 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "email": "example",
-                "phone": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "name": "Contoh Pelanggan",
+                "email": "pelanggan@example.com",
+                "phone": "+62812XXXX7890",
                 "level": 1,
-                "createdAt": "2026-01-01T00:00:00Z",
-                "historyFrom": "2026-01-01T00:00:00Z",
-                "marketingConsent": true
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "historyFrom": "2026-12-01T03:00:00.000Z",
+                "marketingConsent": false
               }
             }
           }
@@ -30968,6 +31057,21 @@
           }
         },
         "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -31179,9 +31283,9 @@
     },
     "POST /api/v1/commerce/storefront/account/otp/request": {
       "responses": {
-        "202": {
+        "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
@@ -31194,6 +31298,21 @@
           "$ref": "#/sharedResponses/BadRequest"
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -31241,23 +31360,22 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "token": "example",
-              "expiresAt": "2026-01-01T00:00:00Z",
+              "token": "cs_contoh",
+              "expiresAt": "2027-12-01T03:00:00.000Z",
               "account": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "name": "example",
-                "email": "example",
-                "phone": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "name": "Contoh Pelanggan",
+                "email": "pelanggan@example.com",
+                "phone": "+62812XXXX7890",
                 "level": 1,
-                "createdAt": "2026-01-01T00:00:00Z",
-                "historyFrom": "2026-01-01T00:00:00Z",
-                "marketingConsent": true
-              },
-              "replayed": true
+                "createdAt": "2026-12-01T03:00:00.000Z",
+                "historyFrom": "2026-12-01T03:00:00.000Z",
+                "marketingConsent": false
+              }
             }
           }
         },
@@ -31291,6 +31409,9 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "404": {
           "contentType": "application/json",
           "source": "generated",
@@ -31307,6 +31428,21 @@
           }
         },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -31353,22 +31489,26 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "erased": true,
-              "replayed": true,
-              "requestId": "00000000-0000-4000-8000-000000000000",
+              "replayed": false,
+              "requestId": "22222222-2222-4222-8222-222222222222",
               "summary": {
-                "deleted": {},
-                "anonymised": {},
+                "deleted": {
+                  "addresses": 1
+                },
+                "anonymised": {
+                  "orders": 1
+                },
                 "retained": {
                   "sections": [
-                    "example"
+                    "orders"
                   ],
                   "orders": 1,
-                  "notice": "example"
+                  "notice": "Catatan pesanan disimpan untuk pembukuan."
                 }
               }
             }
@@ -31419,6 +31559,21 @@
             }
           }
         },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "429": {
           "contentType": "application/json",
           "source": "generated",
@@ -31448,27 +31603,26 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "bundle": {
                 "version": 1,
-                "generatedAt": "2026-01-01T00:00:00Z",
-                "customerId": "00000000-0000-4000-8000-000000000000",
-                "sections": {},
-                "push": {},
-                "truncated": [
-                  "example"
-                ],
-                "unanswered": [
-                  {
-                    "table": "example",
-                    "reason": "example"
-                  }
-                ],
+                "generatedAt": "2026-12-01T03:00:00.000Z",
+                "customerId": "22222222-2222-4222-8222-222222222222",
+                "sections": {
+                  "profile": [
+                    {
+                      "name": "Contoh Pelanggan"
+                    }
+                  ]
+                },
+                "push": null,
+                "truncated": [],
+                "unanswered": [],
                 "retention": {
-                  "notice": "example"
+                  "notice": "Catatan pesanan disimpan untuk pembukuan."
                 }
               }
             }
@@ -31490,6 +31644,21 @@
           }
         },
         "401": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -31533,12 +31702,12 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "sent": true,
-              "expiresInSeconds": 1
+              "expiresInSeconds": 600
             }
           }
         },
@@ -31546,6 +31715,21 @@
           "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -31589,7 +31773,7 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
@@ -31597,10 +31781,10 @@
                 {
                   "purpose": "order_updates",
                   "enabled": true,
-                  "consentTextVersion": "example",
+                  "consentTextVersion": "2026-11",
                   "consentTextLocale": "id",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null
                 }
               ]
             }
@@ -31661,7 +31845,7 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
@@ -31669,10 +31853,10 @@
                 {
                   "purpose": "order_updates",
                   "enabled": true,
-                  "consentTextVersion": "example",
+                  "consentTextVersion": "2026-11",
                   "consentTextLocale": "id",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null
                 }
               ]
             }
@@ -31794,48 +31978,40 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "capability": {
-                "enabled": true,
+                "enabled": false,
                 "reason": "push_not_configured",
-                "applicationServerKey": "example",
+                "applicationServerKey": null,
                 "transports": [
                   "web_push"
                 ],
                 "purposes": [
-                  "order_updates"
+                  "order_updates",
+                  "payment_updates",
+                  "support_replies"
                 ],
-                "consentTextVersion": "example",
+                "consentTextVersion": "2026-11",
                 "consentTextVersions": {
-                  "id": "example",
-                  "en": "example"
+                  "id": "2026-11",
+                  "en": "2026-11"
                 },
-                "maxDevices": 1
+                "maxDevices": 5
               },
               "preferences": [
                 {
                   "purpose": "order_updates",
                   "enabled": true,
-                  "consentTextVersion": "example",
+                  "consentTextVersion": "2026-11",
                   "consentTextLocale": "id",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null
                 }
               ],
-              "devices": [
-                {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "endpointMasked": "example",
-                  "userAgentSummary": "example",
-                  "status": "active",
-                  "lastSuccessAt": "2026-01-01T00:00:00Z",
-                  "registeredAt": "2026-01-01T00:00:00Z",
-                  "current": true
-                }
-              ]
+              "devices": []
             }
           }
         },
@@ -31894,58 +32070,60 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "device": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "endpointMasked": "example",
-                "userAgentSummary": "example",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "endpointMasked": "fcm.googleapis.com/...toh",
+                "userAgentSummary": null,
                 "status": "active",
-                "lastSuccessAt": "2026-01-01T00:00:00Z",
-                "registeredAt": "2026-01-01T00:00:00Z",
+                "lastSuccessAt": null,
+                "registeredAt": "2026-12-01T03:00:00.000Z",
                 "current": true
               },
               "preferences": [
                 {
                   "purpose": "order_updates",
                   "enabled": true,
-                  "consentTextVersion": "example",
+                  "consentTextVersion": "2026-11",
                   "consentTextLocale": "id",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null
                 }
               ]
-            }
+            },
+            "meta": {}
           }
         },
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "device": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "endpointMasked": "example",
-                "userAgentSummary": "example",
+                "id": "77777777-7777-4777-8777-777777777777",
+                "endpointMasked": "fcm.googleapis.com/...toh",
+                "userAgentSummary": null,
                 "status": "active",
-                "lastSuccessAt": "2026-01-01T00:00:00Z",
-                "registeredAt": "2026-01-01T00:00:00Z",
+                "lastSuccessAt": null,
+                "registeredAt": "2026-12-01T03:00:00.000Z",
                 "current": true
               },
               "preferences": [
                 {
                   "purpose": "order_updates",
                   "enabled": true,
-                  "consentTextVersion": "example",
+                  "consentTextVersion": "2026-11",
                   "consentTextLocale": "id",
-                  "grantedAt": "2026-01-01T00:00:00Z",
-                  "revokedAt": "2026-01-01T00:00:00Z"
+                  "grantedAt": "2026-12-01T03:00:00.000Z",
+                  "revokedAt": null
                 }
               ]
-            }
+            },
+            "meta": {}
           }
         },
         "400": {
@@ -32161,20 +32339,20 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "productId": "00000000-0000-4000-8000-000000000000",
-                  "productName": "example",
-                  "orderCode": "example",
-                  "rating": 1,
-                  "body": "example",
-                  "status": "pending",
-                  "createdAt": "2026-01-01T00:00:00Z"
+                  "id": "11111111-1111-4111-8111-111111111111",
+                  "productId": "33333333-3333-4333-8333-333333333333",
+                  "productName": "Panduan Menyeduh Kopi",
+                  "orderCode": "ORD-CONTOH-1",
+                  "rating": 5,
+                  "body": "Panduannya jelas.",
+                  "status": "published",
+                  "createdAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -32194,6 +32372,9 @@
               "requestId": "example"
             }
           }
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -32205,21 +32386,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "productId": "00000000-0000-4000-8000-000000000000",
-                  "slug": "example",
-                  "name": "example",
-                  "price": "example",
-                  "image": {
-                    "url": "example",
-                    "alt": "example"
-                  },
-                  "addedAt": "2026-01-01T00:00:00Z"
+                  "productId": "33333333-3333-4333-8333-333333333333",
+                  "slug": "panduan-menyeduh-kopi",
+                  "name": "Panduan Menyeduh Kopi",
+                  "price": "125000.00",
+                  "image": null,
+                  "addedAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -32240,6 +32418,9 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
         }
@@ -32250,21 +32431,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "productId": "00000000-0000-4000-8000-000000000000",
-                  "slug": "example",
-                  "name": "example",
-                  "price": "example",
-                  "image": {
-                    "url": "example",
-                    "alt": "example"
-                  },
-                  "addedAt": "2026-01-01T00:00:00Z"
+                  "productId": "33333333-3333-4333-8333-333333333333",
+                  "slug": "panduan-menyeduh-kopi",
+                  "name": "Panduan Menyeduh Kopi",
+                  "price": "125000.00",
+                  "image": null,
+                  "addedAt": "2026-12-01T03:00:00.000Z"
                 }
               ]
             }
@@ -32288,7 +32466,25 @@
             }
           }
         },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
         "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
           "contentType": "application/json",
           "source": "generated",
           "value": {
@@ -32313,7 +32509,7 @@
         "source": "generated",
         "value": {
           "productIds": [
-            "00000000-0000-4000-8000-000000000000"
+            "example"
           ]
         }
       }
@@ -34001,23 +34197,23 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "authorName": "example",
-                  "authorRole": "example",
-                  "body": "example",
-                  "rating": 1,
-                  "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+                  "id": "33333333-3333-4333-8333-333333333333",
+                  "authorName": "Pelanggan Contoh",
+                  "authorRole": "Barista",
+                  "body": "Kopinya segar dan pengiriman cepat.",
+                  "rating": 5,
+                  "avatarMediaObjectId": null,
                   "isActive": true,
-                  "sortOrder": 1
+                  "sortOrder": 0
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -34037,18 +34233,18 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34084,21 +34280,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "authorName": "example",
-                "authorRole": "example",
-                "body": "example",
-                "rating": 1,
-                "avatar": {
-                  "url": "example",
-                  "alt": "example"
-                },
-                "sortOrder": 1
+                "id": "33333333-3333-4333-8333-333333333333",
+                "authorName": "Pelanggan Contoh",
+                "authorRole": "Barista",
+                "body": "Kopinya segar dan pengiriman cepat.",
+                "rating": 5,
+                "avatar": null,
+                "sortOrder": 0
               }
             ]
           }
@@ -34116,18 +34309,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34147,18 +34340,18 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "authorName": "example",
-              "authorRole": "example",
-              "body": "example",
-              "rating": 1,
-              "avatarMediaObjectId": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
+              "authorName": "Pelanggan Contoh",
+              "authorRole": "Barista",
+              "body": "Kopinya segar dan pengiriman cepat.",
+              "rating": 5,
+              "avatarMediaObjectId": null,
               "isActive": true,
-              "sortOrder": 1
+              "sortOrder": 0
             }
           }
         },
@@ -34197,11 +34390,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "33333333-3333-4333-8333-333333333333",
               "status": "deleted"
             }
           }
@@ -34225,29 +34418,29 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "items": [
                 {
-                  "id": "00000000-0000-4000-8000-000000000000",
-                  "code": "example",
-                  "name": "example",
-                  "description": "example",
+                  "id": "55555555-5555-4555-8555-555555555555",
+                  "code": "HEMAT10",
+                  "name": "Hemat 10%",
+                  "description": "Untuk semua produk.",
                   "type": "percentage",
-                  "value": "example",
-                  "minOrder": "example",
-                  "maxDiscount": "example",
-                  "quota": 1,
-                  "usedCount": 1,
+                  "value": "10.00",
+                  "minOrder": "50000.00",
+                  "maxDiscount": "15000.00",
+                  "quota": 100,
+                  "usedCount": 3,
                   "isPublic": true,
                   "status": "active",
-                  "startsAt": "2026-01-01T00:00:00Z",
-                  "endsAt": "2026-01-01T00:00:00Z"
+                  "startsAt": "2026-12-01T00:00:00.000Z",
+                  "endsAt": "2026-12-31T16:59:59.000Z"
                 }
               ],
-              "nextCursor": "example"
+              "nextCursor": null
             }
           }
         },
@@ -34267,24 +34460,24 @@
       "responses": {
         "201": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34339,25 +34532,25 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": [
               {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "name": "example",
-                "description": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "code": "HEMAT10",
+                "name": "Hemat 10%",
+                "description": "Untuk semua produk.",
                 "type": "percentage",
-                "value": "example",
-                "minOrder": "example",
-                "maxDiscount": "example",
-                "quota": 1,
-                "usedCount": 1,
+                "value": "10.00",
+                "minOrder": "50000.00",
+                "maxDiscount": "15000.00",
+                "quota": 100,
+                "usedCount": 3,
                 "isPublic": true,
                 "status": "active",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z"
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z"
               }
             ]
           }
@@ -34375,30 +34568,30 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
               "valid": true,
               "voucher": {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "code": "example",
-                "name": "example",
-                "description": "example",
+                "id": "55555555-5555-4555-8555-555555555555",
+                "code": "HEMAT10",
+                "name": "Hemat 10%",
+                "description": "Untuk semua produk.",
                 "type": "percentage",
-                "value": "example",
-                "minOrder": "example",
-                "maxDiscount": "example",
-                "quota": 1,
-                "usedCount": 1,
+                "value": "10.00",
+                "minOrder": "50000.00",
+                "maxDiscount": "15000.00",
+                "quota": 100,
+                "usedCount": 3,
                 "isPublic": true,
                 "status": "active",
-                "startsAt": "2026-01-01T00:00:00Z",
-                "endsAt": "2026-01-01T00:00:00Z"
+                "startsAt": "2026-12-01T00:00:00.000Z",
+                "endsAt": "2026-12-31T16:59:59.000Z"
               },
-              "discount": "example",
-              "freeShipping": true,
-              "reason": "not_found"
+              "discount": "15000.00",
+              "freeShipping": false,
+              "reason": null
             }
           }
         },
@@ -34430,24 +34623,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34467,24 +34660,24 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "code": "example",
-              "name": "example",
-              "description": "example",
+              "id": "55555555-5555-4555-8555-555555555555",
+              "code": "HEMAT10",
+              "name": "Hemat 10%",
+              "description": "Untuk semua produk.",
               "type": "percentage",
-              "value": "example",
-              "minOrder": "example",
-              "maxDiscount": "example",
-              "quota": 1,
-              "usedCount": 1,
+              "value": "10.00",
+              "minOrder": "50000.00",
+              "maxDiscount": "15000.00",
+              "quota": 100,
+              "usedCount": 3,
               "isPublic": true,
               "status": "active",
-              "startsAt": "2026-01-01T00:00:00Z",
-              "endsAt": "2026-01-01T00:00:00Z"
+              "startsAt": "2026-12-01T00:00:00.000Z",
+              "endsAt": "2026-12-31T16:59:59.000Z"
             }
           }
         },
@@ -34524,6 +34717,8 @@
         "contentType": "application/json",
         "source": "generated",
         "value": {
+          "code": "example",
+          "type": "percentage",
           "name": "example",
           "description": "example",
           "value": "example",
@@ -34541,11 +34736,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "55555555-5555-4555-8555-555555555555",
               "status": "deleted"
             }
           }

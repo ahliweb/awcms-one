@@ -26,13 +26,13 @@ import {
 
 /**
  * `POST /api/v1/commerce/storefront/account/otp/request` (Issue #89,
- * contract #86/ADR-0016 D2) — anonymous, cross-origin. Answers `202` for
- * EVERY outcome — a malformed request answers `400 VALIDATION_ERROR`
- * (about the REQUEST, leaks nothing about any e-mail), but an unknown
- * tenant, a rate-limited caller, an e-mail with no account, and a
- * genuinely-issued code all answer the identical `202
- * {sent:true, expiresInSeconds}` (ADR-0016's own anti-enumeration rule,
- * same posture `newsletter/subscribe.ts` already takes for its address).
+ * contract #86/ADR-0016 D2) — anonymous, cross-origin. An unknown tenant, an
+ * address with no account and a code that was really issued all answer the
+ * identical `200 {sent:true, expiresInSeconds}` (ADR-0016's own
+ * anti-enumeration rule, same posture `newsletter/subscribe.ts` already takes
+ * for its address). The other answers speak about the request or the store and
+ * leak nothing about an address: `400` for its shape, `413` for its size, `429`
+ * for too many of them, `409` for a channel this store has not set up.
  *
  * Two independent rate-limit axes, same reasoning
  * `orders/index.ts` already documents for order creation: a per-IP ceiling
@@ -144,7 +144,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
 
   // Unresolved tenant (already latency-padded by `withPublicCommerceTenant`)
   // and a validation failure both answer here — the FIRST is the anti-
-  // enumeration floor (still 202, never leaking "this host has no tenant"),
+  // enumeration floor (the same 200, never leaking "this host has no tenant"),
   // the second is about the request shape, not any e-mail, so it is safe to
   // surface as a real 400.
   if (!result) {

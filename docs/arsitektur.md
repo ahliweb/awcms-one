@@ -62,7 +62,7 @@ sequenceDiagram
   participant Outbox as email outbox
   Browser->>CMS: POST account/otp/request {email, purpose}
   CMS->>Outbox: enqueue derived.commerce_customer_otp (same transaction)
-  CMS-->>Browser: 202 {sent:true, expiresInSeconds:600}
+  CMS-->>Browser: 200 {sent:true, expiresInSeconds:600}
   Outbox--)Browser: e-mail with 6-digit code (or a log line when EMAIL_ENABLED=false)
   Browser->>CMS: POST account/otp/verify {email, code, purpose}
   CMS-->>Browser: 200 {token, expiresAt, account}

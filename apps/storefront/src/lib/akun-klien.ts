@@ -54,7 +54,7 @@ export type MintaKodeInput = {
 export type MintaKodeResponse = { sent: true; expiresInSeconds: number };
 
 /**
- * `POST …/account/otp/request` — anonymous. Always `202 {sent:true,
+ * `POST …/account/otp/request` — anonymous. Always `200 {sent:true,
  * expiresInSeconds}` per #86's own anti-enumeration rule; a caller must
  * never infer "this e-mail/phone has/has not an account" from this call's
  * outcome. `409 CHANNEL_UNAVAILABLE` (an ordinary `TokoApiError`, not

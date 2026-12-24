@@ -533,6 +533,8 @@ export function dereference(value, components, stack = []) {
 }
 
 const asSet = (value) => new Set(Array.isArray(value) ? value : value === undefined ? [] : [value]);
+/** Both notations: `nullable: true` (OpenAPI 3.0) and `"null"` among the types (3.1). */
+const acceptsNull = (schema) => schema.nullable === true || asSet(schema.type).has("null");
 const COMPOSITION = ["oneOf", "anyOf", "allOf", "not"];
 const LOWER_BOUNDS = ["minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties"];
 const UPPER_BOUNDS = ["maximum", "exclusiveMaximum", "maxLength", "maxItems", "maxProperties"];
@@ -567,11 +569,11 @@ export function findRequestProblems(frozen, current, where = "body") {
     } else {
       const accepted = asSet(current.type);
       for (const type of asSet(frozen.type)) {
-        if (!accepted.has(type)) problems.push(`${where}: type ${type} is no longer accepted`);
+        if (type !== "null" && !accepted.has(type)) problems.push(`${where}: type ${type} is no longer accepted`);
       }
     }
   }
-  if (frozen.nullable === true && current.nullable !== true) problems.push(`${where}: null is no longer accepted`);
+  if (acceptsNull(frozen) && !acceptsNull(current)) problems.push(`${where}: null is no longer accepted`);
 
   if (current.enum !== undefined) {
     if (frozen.enum === undefined) {

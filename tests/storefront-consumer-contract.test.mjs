@@ -512,6 +512,16 @@ describe("storefront browser-call contract: each check can fail", () => {
     assert.deepEqual(narrowed(base, (next) => (next.properties.n.type = ["integer", "null"])), []);
   });
 
+  test("REQUEST: null may move from `nullable` into the type and back, but not go away", () => {
+    const keyword = { type: "string", nullable: true };
+    const inType = { type: ["string", "null"] };
+    assert.deepEqual(findRequestProblems(keyword, inType), []);
+    assert.deepEqual(findRequestProblems(inType, keyword), []);
+    for (const frozen of [keyword, inType]) {
+      assert.deepEqual(findRequestProblems(frozen, { type: "string" }), ["body: null is no longer accepted"]);
+    }
+  });
+
   test("REQUEST: a nullable type that stops accepting null is a break, and a recursive schema compares to itself", () => {
     const nullable = { type: "string", nullable: true };
     assert.ok(findRequestProblems(nullable, { type: "string" }).some((p) => p.includes("null")));

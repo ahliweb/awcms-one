@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:1eed8374d51bc701d9166a6a78d0f023f313baa93ee92377cdf4befbaebb9451 -->
+<!-- i18n-source-hash: sha256:2c190b1f23b34dc6719a0a996cc13ae6bfa598097bbb8767bd8b821f0d8028db -->
 
 # `commerce`
 
@@ -554,7 +554,7 @@ customer-account-validation.ts`) sebelum menerbitkan apa pun, sehingga
 nama/telepon yang salah bentuk menjawab `400` sebelum e-mail pernah
 terkirim — lalu selalu menerbitkan kode dan selalu meminta port
 `CustomerOtpChannel` mengirimkannya, sehingga sebuah permintaan selalu
-menjawab `202 {sent:true, expiresInSeconds:600}` yang sama apa pun yang
+menjawab `200 {sent:true, expiresInSeconds}` yang sama apa pun yang
 terjadi (aturan anti-enumerasi D2; tenant yang tak teresolusi membayar
 latensi yang sama lewat `padUnresolvedCommerceTenantLatency`).
 `verifyCustomerOtp` meruntuhkan SETIAP alasan kegagalan `consumeOtp`

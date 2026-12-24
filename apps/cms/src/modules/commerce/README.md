@@ -512,7 +512,7 @@ FULL registration validator (`domain/customer-account-validation.ts`) before
 issuing anything, so a malformed name/phone answers `400` before an e-mail is
 ever sent — then always issues a code and always asks the
 `CustomerOtpChannel` port to deliver it, so a request answers the same
-`202 {sent:true, expiresInSeconds:600}` whatever happened (D2's
+`200 {sent:true, expiresInSeconds}` whatever happened (D2's
 anti-enumeration rule; an unresolved tenant pays the same latency via
 `padUnresolvedCommerceTenantLatency`). `verifyCustomerOtp` collapses EVERY
 `consumeOtp` failure reason (wrong/expired/consumed/exhausted) into one

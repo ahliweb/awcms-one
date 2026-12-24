@@ -10,8 +10,8 @@
  *
  * Five events, matching Issue #89's own list exactly:
  * `commerce.customer.otp_requested` (every request, `sent` records whether
- * the channel actually queued something — the caller answers 202 either
- * way); `commerce.customer.login_failed` (every verify failure, whatever the
+ * the channel actually queued something — the caller answers the same
+ * either way); `commerce.customer.login_failed` (every verify failure, whatever the
  * reason — OTP invalid/expired/exhausted/consumed, no account, blocked, or a
  * register attempt whose phone is already bound — the reason lives only in
  * `attributes.reason`, never in the HTTP response, mirroring
