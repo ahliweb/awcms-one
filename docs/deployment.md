@@ -559,7 +559,7 @@ A default pointing at a StarSender device while the adapter is off, the device i
 
 ## Upgrading to the release that brings AWCMS v11.0.0 ([ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md))
 
-This release brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it starts, one command before the migration, and new logins for scheduled jobs after it. There is no `down` migration, so take the steps in order.
+Release v0.25.0 of this repository brings AWCMS from v10.12.0 to v11.0.0. It needs new keys before it starts, one command before the migration, and new logins for scheduled jobs after it. There is no `down` migration, so take the steps in order.
 
 **Upgrade one release of this repository at a time.** A database that skips a release applies the files of two syncs in one run, an order that no test builds.
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:5188f9c221d69ca7ac901c6e990ec03c60799c345d11adbf4005b17203dc6177 -->
+<!-- i18n-source-hash: sha256:a7fb477fcd6855cfb1817be2d4e15b976bc00bca238e948633b535c1c2adcad4 -->
 
 # Deployment
 
@@ -566,7 +566,7 @@ Default yang menunjuk perangkat StarSender saat adapter mati, perangkat tidak `c
 
 ## Memperbarui ke rilis yang membawa AWCMS v11.0.0 ([ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md))
 
-Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum dijalankan, satu perintah sebelum migrasi, dan login baru untuk job terjadwal sesudahnya. Tidak ada migrasi `down`, jadi ikuti langkahnya berurutan.
+Rilis v0.25.0 repo ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum dijalankan, satu perintah sebelum migrasi, dan login baru untuk job terjadwal sesudahnya. Tidak ada migrasi `down`, jadi ikuti langkahnya berurutan.
 
 **Naikkan satu rilis repo ini setiap kali.** Database yang melompati satu rilis menerapkan berkas dari dua sinkronisasi dalam satu run, urutan yang tidak dibangun oleh uji mana pun.
 
