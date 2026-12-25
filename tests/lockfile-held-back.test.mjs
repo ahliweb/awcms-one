@@ -13,7 +13,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { requestsHeldBack, stripTrailingCommas } from "../packages/gerbang/lib/lockfile.mjs";
+import { overriddenPackage, requestsHeldBack, stripTrailingCommas } from "../packages/gerbang/lib/lockfile.mjs";
 
 /** A lockfile in which the root asks for `requests` and the named copies are installed. */
 function lock({ requests = {}, copies = {}, workspaces = {}, overrides = {} }) {
@@ -70,11 +70,19 @@ describe("requestsHeldBack", () => {
     assert.deepEqual(requestsHeldBack(lock({ copies, overrides: { "css-what": ">=8.1.0" } })), []);
   });
 
-  test("an override to one exact version is a hold on purpose", () => {
+  test.each([
+    ["@astrojs/compiler-rs", "0.5.2", 0],
+    // Bun writes an entry with a condition like this.
+    ["@astrojs/compiler-rs@^0.6.0", { ".": "0.5.2" }, 0],
+    ["@astrojs/compiler-rs", "^0.5.2", 1],
+    ["@astrojs/compiler-rs", "0.5.x", 1],
+    ["@astrojs/compiler-rs", "0", 1],
+    ["@astrojs/compiler-rs", "0.5.0 - 0.5.9", 1],
+    ["@astrojs/compiler-rs@^0.6.0", { ".": "0.5" }, 1]
+  ])("only one exact version is a hold on purpose: %s to %p gives %i finding(s)", (key, version, expected) => {
     const copies = { astro: ["7.5.2", { "@astrojs/compiler-rs": "^0.6.0" }], "@astrojs/compiler-rs": ["0.5.2"] };
 
-    assert.deepEqual(requestsHeldBack(lock({ copies, overrides: { "@astrojs/compiler-rs": "0.5.2" } })), []);
-    assert.equal(requestsHeldBack(lock({ copies, overrides: { "@astrojs/compiler-rs": "^0.5.2" } })).length, 1);
+    assert.equal(requestsHeldBack(lock({ copies, overrides: { [key]: version } })).length, expected);
   });
 
   test.each([
@@ -96,6 +104,15 @@ describe("requestsHeldBack", () => {
 
     assert.equal(found.length > 0, expected);
   });
+});
+
+test.each([
+  ["smol-toml@<1.9.0", "smol-toml"],
+  ["@scope/pkg@<2.0.0", "@scope/pkg"],
+  ["@scope/pkg", "@scope/pkg"],
+  ["sharp", "sharp"]
+])("the key %s of `overrides` is about %s", (key, name) => {
+  assert.equal(overriddenPackage(key), name);
 });
 
 const REPO = join(import.meta.dirname, "..");

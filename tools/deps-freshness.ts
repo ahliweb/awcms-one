@@ -49,6 +49,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { overriddenPackage } from "../packages/gerbang/lib/lockfile.mjs";
 import { redact } from "./ci/lib/redact.ts";
 import { parseAuditExceptions } from "./ci/lib/audit-exceptions.ts";
 import {
@@ -64,7 +65,6 @@ import {
   hubRepository,
   isFloating,
   lockedVersion,
-  overriddenPackage,
   parseAuditOutput,
   parseComposeImages,
   parseDockerfileArgs,
