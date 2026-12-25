@@ -10,6 +10,8 @@
  *
  * Reads source text. A rule is found by the name of a tag or class that the
  * scripts of the screen create, also when the template has one of that name.
+ * Of ready-made HTML only the tags are known: a rule for a class that comes in
+ * through `set:html` alone is not found.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,13 +25,23 @@ const SCREENS = [
   "src/components/Commerce*.astro"
 ].flatMap((pattern) => [...new Glob(pattern).scanSync(".")]);
 
-/** The contents of the blocks that `open` starts. */
-const blocks = (source: string, name: "script" | "style"): string =>
+/** The contents of the `<script>` or `<style>` blocks. */
+const blocks = (source: string, name: "script" | "style"): string[] =>
   source
     .split(`<${name}>`)
     .slice(1)
-    .map((rest) => rest.split(`</${name}>`)[0])
-    .join("\n");
+    .map((rest) => rest.split(`</${name}>`)[0]!);
+
+/** The markup of a screen: without the code above it and in its blocks. */
+function template(source: string): string {
+  const markup = source.startsWith("---")
+    ? source.split("\n---\n").slice(1).join("\n---\n")
+    : source;
+  return [...blocks(markup, "script"), ...blocks(markup, "style")].reduce(
+    (rest, block) => rest.replace(block, () => ""),
+    markup
+  );
+}
 
 /** Splits a selector list, and names what each selector is for: `td` in `.a td`. */
 function split(list: string): { selector: string; subject: string }[] {
@@ -79,10 +91,13 @@ function created(path: string, script: string) {
 
 /** Scoped rules for something that a script or ready-made HTML adds. */
 function rulesWithoutEffect(path: string, source: string): string[] {
-  const { tags, classes } = created(path, blocks(source, "script"));
-  const css = blocks(source, "style").replace(/\/\*[\s\S]*?\*\//g, "");
+  const { tags, classes } = created(path, blocks(source, "script").join("\n"));
+  const css = blocks(source, "style")
+    .join("\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
   // What comes in through `set:html` is not in the template, so its tags are not.
-  const foreign = source.includes("set:html=");
+  const markup = template(source);
+  const foreign = markup.includes("set:html=");
   return [...css.matchAll(/([^{}]+)\{/g)]
     .map((match) => match[1]!.trim())
     .filter((selectors) => !selectors.startsWith("@"))
@@ -95,7 +110,10 @@ function rulesWithoutEffect(path: string, source: string): string[] {
       if (named.length > 0) return named.some((name) => classes.has(name));
       const tag = plain.match(/^[a-z][a-z0-9]*/)?.[0];
       if (!tag) return false;
-      return tags.has(tag) || (foreign && !source.includes(`<${tag}`));
+      const inMarkup = [" ", "\n", "/", ">"].some((end) =>
+        markup.includes(`<${tag}${end}`)
+      );
+      return tags.has(tag) || (foreign && !inMarkup);
     })
     .map(({ selector }) => selector);
 }
@@ -133,6 +151,15 @@ describe("every style of a store screen has an effect", () => {
       "p > *"
     ]);
     expect(rulesWithoutEffect("x.astro", `<p></p><b></b>${rules}`)).toEqual([]);
+
+    // Neither `<article` nor a word of the code is an `<a` in the template.
+    const near =
+      '---\n// an <a>\n---\n<article set:html={text} /><script>"<a>"</script>';
+    const link = "<style>article a { }</style>";
+    expect(rulesWithoutEffect("x.astro", `${near}${link}`)).toEqual([
+      "article a"
+    ]);
+    expect(rulesWithoutEffect("x.astro", `${near}<a\n/>${link}`)).toEqual([]);
   });
 
   test("the screens are found", () => {
