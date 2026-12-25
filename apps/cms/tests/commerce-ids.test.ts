@@ -77,7 +77,9 @@ const NO_RECORD_ID: Record<string, string> = {
   "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations proofMediaObjectId":
     "refused whatever it is: a proof image cannot be uploaded yet",
   "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions/{sessionId}/finalize {sessionId}":
-    "never read: a proof image cannot be uploaded yet"
+    "never read: a proof image cannot be uploaded yet",
+  "PUT /api/v1/commerce/storefront/account/wishlist productIds":
+    "a value that is no product is left out of the list, whatever its form"
 };
 
 const all = listStoreOperations();

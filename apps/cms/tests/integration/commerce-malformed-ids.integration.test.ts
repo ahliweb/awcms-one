@@ -340,16 +340,13 @@ describe.skipIf(!integrationEnabled)("an id that is no UUID", () => {
   }, 300_000);
 
   test("a shopper: in the query or in the body, the refusal names the field", async () => {
-    const shopper = inFields.filter(
-      (operation) => isShopper(operation) && operation.name !== WISHLIST_MERGE
-    );
+    const shopper = inFields.filter(isShopper);
     expect(shopper.length).toBeGreaterThan(5);
     expect(await findProblemsInFields(shopper)).toEqual([]);
   }, 300_000);
 
   test("a shopper: the merge of a wishlist leaves out an id that is no product", async () => {
     const merge = operations.find(({ name }) => name === WISHLIST_MERGE)!;
-    expect(merge.bodyIds).toEqual(["productIds[]"]);
     expect(await answer(merge, { body: "productIds[]" })).toStartWith("200 ");
   });
 });
