@@ -243,6 +243,15 @@ A room or a time slot can still be booked when its flash sale is used up, at the
 
 **For a client that generates types:** four schemas are new, `CommerceAttributeDefinitionUpdateInput`, `CommerceProductVariantCreateInput`, `CommerceAccountAffiliate` and `CommerceAccountAffiliateCommission`.
 
+### Extra nights of a booking no longer change a product's stock
+
+When staff add nights to a booking, the extra nights are sold on an order of their own. That order takes nothing from the stock of the product, because Booking holds the capacity. Still, the stock went up by the number of nights when the order was canceled, expired or taken back.
+
+- None of these changes the stock any more, with the plain stock number and with the inventory ledger.
+- A return of such a night is recorded with "Not applicable (service)" for the goods, whatever was chosen. The money goes back as before.
+- The API contract now names the two values that a stored return can have and a request cannot send: the kind `cancellation` and, for the goods of a line, `not_applicable`.
+- **For a shop that uses Booking:** the stock of a service product can be too high from earlier extra nights. It never decides what can be booked. Correct it once if you use the number for something else.
+
 ### A store request with an id that is no UUID is refused as what it is
 
 70 operations of the store API handed an id from the request to the database without looking at its form, and the database refused it. The API answered as for a failure on the server, and four admin screens said "could not be loaded right now" for the whole page (issue #755).

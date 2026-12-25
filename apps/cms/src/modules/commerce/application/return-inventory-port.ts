@@ -20,6 +20,7 @@
  *   - `restock`   - the unit is sellable again: the port puts it back.
  *   - `damaged`   - the unit is not sellable (written off).
  *   - `quarantine`- the unit is held, not sellable until someone decides.
+ *   - `not_applicable` - the line took nothing from the stock (a night of a booking).
  *
  * Only `restock` changes SELLABLE stock. `damaged` and `quarantine` change
  * nothing here by design: the single-count model has no "non-sellable on-hand"
@@ -33,6 +34,7 @@
  * the units actually put back into sellable stock, which the caller checks
  * against the return line's own `stock_effect`.
  */
+import type { StoredReturnDisposition } from "../domain/returns";
 import {
   postReturnRestock,
   resolveInventoryConfig,
@@ -46,7 +48,7 @@ export type ReturnStockLine = {
   productId: string;
   variantId: string | null;
   quantity: number;
-  disposition: "restock" | "damaged" | "quarantine";
+  disposition: StoredReturnDisposition;
 };
 
 /**
