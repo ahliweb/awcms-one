@@ -19554,7 +19554,9 @@ paths:
         transaction. The price is the linked product's (a body naming `price`,
         `amount`, `deposit` or `customerId` is a 400), the line quantity is the
         night count for a stay, and `dp_amount` is the product's deposit policy
-        when `payment.method` is `dp`. The order expires with the hold. The
+        when `payment.method` is `dp`. A flash-sale price applies while the quota
+        that is left covers every night; otherwise the whole booking has the
+        normal price (ADR-0072 D8). The order expires with the hold. The
         `Idempotency-Key` is namespaced by the calling staff member and stored
         as the link's `client_key`: the same key and request replays the original
         (`200`, `replayed: true`), the same key with another request is
@@ -19796,7 +19798,9 @@ paths:
         the same number of nights (or any slot), only the reference moves.
         Direction `charge`: more nights, priced by the ordinary cart quote as a
         SUPPLEMENTARY ORDER the customer pays through the ordinary payment paths
-        (`vehicle: supplementary_order`); the paid order is never edited.
+        (`vehicle: supplementary_order`); the paid order is never edited. A
+        flash-sale price applies while the quota that is left covers every added
+        night; otherwise they all have the normal price (ADR-0072 D8).
         Direction `refund`: fewer nights, the value of the removed nights judged
         by the cancellation policy of the ORIGINAL booking from the ORIGINAL
         arrival (a chain of reschedules can never extend the window) and capped
@@ -20616,7 +20620,7 @@ paths:
       operationId: listCommerceStorefrontBookingOfferings
       tags:
         - Commerce
-      summary: "Issue #386. The booking offerings the tenant sells online: an active offering link, an active service product, an active hold-then-confirm Booking offering and an active resource of the right mode (the link's own resource(s) when it names them, Issue #437, else every active resource of the mode). Anonymous; an optional live `customerBearer` only prices the unit at the customer's level. Ids and public product facts only - never a resource name, unit label, capacity or offering code. Behind the `booking` feature (off = the neutral 404). Never cached."
+      summary: "Issue #386. The booking offerings the tenant sells online: an active offering link, an active service product, an active hold-then-confirm Booking offering and an active resource of the right mode (the link's own resource(s) when it names them, Issue #437, else every active resource of the mode). Anonymous; an optional live `customerBearer` only prices the unit at the customer's level. `unitPrice` is the price of one night or slot on its own; the quote gives the price of a stay. Ids and public product facts only - never a resource name, unit label, capacity or offering code. Behind the `booking` feature (off = the neutral 404). Never cached."
       security: []
       responses:
         "200":
@@ -20726,7 +20730,7 @@ paths:
       operationId: getCommerceStorefrontBookingQuote
       tags:
         - Commerce
-      summary: "Issue #386. The non-binding SERVER quote of a stay (or a time-slot booking): nights, unit price, tax, total, and the deposit and balance if the shopper chooses `dp`. The client sends dates only and never a night count or an amount (400). Priced like the hold-to-order path (`bookingSale`), at the signed-in customer's level when a live `customerBearer` is presented. An offering that is not sold is the neutral 404; a stay outside the offering's min/max nights is 400. Never cached."
+      summary: "Issue #386. The non-binding SERVER quote of a stay (or a time-slot booking): nights, unit price, tax, total, and the deposit and balance if the shopper chooses `dp`. The client sends dates only and never a night count or an amount (400). Priced like the hold-to-order path (`bookingSale`), at the signed-in customer's level when a live `customerBearer` is presented. A flash-sale price applies while the quota that is left covers every night; otherwise all nights have the normal price (ADR-0072 D8). An offering that is not sold is the neutral 404; a stay outside the offering's min/max nights is 400. Never cached."
       security: []
       parameters:
         - name: offeringId
@@ -20852,7 +20856,11 @@ paths:
         `client_key`: the same key and request replays the original (`200`,
         `replayed: true`), the same key with another request is
         `409 IDEMPOTENCY_CONFLICT`. The body never names a price, amount, deposit
-        or customer (400). Booking sees the tenant's service-account user as the
+        or customer (400). The price is the one at the moment of the hold, so
+        `settlement.total` can differ from an earlier quote: show it before the
+        shopper pays. A flash-sale price applies while the quota that is left
+        covers every night; otherwise the whole booking has the normal price
+        (ADR-0072 D8). Booking sees the tenant's service-account user as the
         acting user (G3). Rate-limited per IP and per phone like the ordinary
         order route.
       security: []

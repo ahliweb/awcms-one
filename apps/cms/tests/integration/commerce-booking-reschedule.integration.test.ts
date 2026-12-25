@@ -61,7 +61,10 @@ import {
   createAdapterFixtures,
   D,
   HOUR,
-  PRICE
+  nightsSold,
+  PRICE,
+  startFlashSale,
+  untilSomebodyWaits
 } from "./booking-adapter-fixtures";
 import {
   getAdminSql,
@@ -166,20 +169,6 @@ async function resched(
     await options.beforeCommit?.();
     return result;
   }, tenantId);
-}
-
-/** Resolves once another connection waits for a lock. */
-async function untilSomebodyWaits(): Promise<void> {
-  for (let look = 0; look < 200; look += 1) {
-    const rows = (await getAdminSql()`
-      SELECT count(*)::int AS n FROM pg_stat_activity
-      WHERE datname = current_database() AND backend_type = 'client backend'
-        AND wait_event_type = 'Lock'
-    `) as { n: number }[];
-    if (rows[0]!.n > 0) return;
-    await Bun.sleep(25);
-  }
-  throw new Error("nobody waited for a lock within 5 s");
 }
 
 function moved(result: RescheduleResult) {
@@ -550,6 +539,63 @@ suite("booking reschedule (Issue #382)", () => {
       // The extra night is sold at today's cart price; the paid order keeps its snapshot.
       expect(done.supplementOrder!.total).toBe("700000.00");
       expect(done.record.pricedAmount).toBe("700000.00");
+    });
+
+    test("an extra night has the flash price while the quota covers it, then the normal price (ADR-0072 D8)", async () => {
+      const f = await newFixture();
+      const first = await bookedAndPaid(f);
+      const second = await bookedAndPaid(f, { startDay: 30 });
+      await startFlashSale(getAdminSql(), TENANT_A, f.productId, {
+        price: "400000.00",
+        quota: 1
+      });
+
+      for (const [view, day, price] of [
+        [first, 20, "400000.00"],
+        [second, 40, PRICE]
+      ] as const) {
+        const done = moved(
+          await resched(view.reservationId, {
+            stay: { checkInDate: D(day), checkOutDate: D(day + 3) }
+          })
+        );
+        expect(done.supplementOrder!.total).toBe(price);
+        expect(done.record.pricedAmount).toBe(price);
+      }
+      expect(await nightsSold(f.productId)).toBe(1);
+    });
+
+    test("a flash price that is taken while the extra night is sold ends the reschedule, and nothing has moved", async () => {
+      const f = await newFixture();
+      const view = await bookedAndPaid(f);
+      const before = await frozen(view.orderId);
+      await startFlashSale(getAdminSql(), TENANT_A, f.productId, {
+        price: "400000.00",
+        quota: 1
+      });
+
+      // Another order takes the last night, and commits once the reschedule waits for it.
+      const result = Promise.withResolvers<RescheduleResult>();
+      await getAdminSql().begin(async (tx) => {
+        await tx`
+          UPDATE awcms_commerce_flash_sale_products SET sold = 1
+          WHERE product_id = ${f.productId}
+        `;
+        resched(view.reservationId, {
+          stay: { checkInDate: D(20), checkOutDate: D(23) }
+        }).then(result.resolve, result.reject);
+        await untilSomebodyWaits();
+      });
+
+      expect(await result.promise).toEqual({
+        kind: "refused",
+        refusal: { code: "SUPPLEMENT_UNAVAILABLE" }
+      });
+      expect(await frozen(view.orderId)).toBe(before);
+      expect(await reservationStatus(view.reservationId)).toBe("confirmed");
+      expect(await links(view.orderId)).toHaveLength(1);
+      expect(await countRows("awcms_commerce_orders")).toBe(1);
+      expect(await nightsSold(f.productId)).toBe(1);
     });
 
     test("a supplement that cannot be sold rolls the whole reschedule back (original on both sides)", async () => {

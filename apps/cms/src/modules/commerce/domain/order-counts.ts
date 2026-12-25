@@ -87,8 +87,11 @@ const sameFlashSale = (a: FlashSaleRow, b: FlashSaleRow): boolean =>
   a.variantId === b.variantId;
 
 /** A quota of 0 means that there is none. */
-const quotaCovers = (quota: number, used: number, units: number): boolean =>
-  quota === 0 || used + units <= quota;
+export const quotaCovers = (
+  quota: number,
+  used: number,
+  units: number
+): boolean => quota === 0 || used + units <= quota;
 
 /** Whether every locked count still covers the order. */
 export function countsCover(

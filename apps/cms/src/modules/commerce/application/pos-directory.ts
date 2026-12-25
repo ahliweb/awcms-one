@@ -481,7 +481,8 @@ async function createPosOrderWrite(
   // ADR-0072: the counts are locked and judged once more, as for an online
   // order. The customer is created only after that: a shopper and a till with
   // the same new phone number would otherwise wait for each other.
-  if (!(await lockQuotedCounts(tx, tenantId, inventory.mode, quote))) {
+  const stock = inventory.mode === "counter";
+  if (!(await lockQuotedCounts(tx, tenantId, quote, { stock }))) {
     throw new PosCartChangedError(await requote());
   }
 

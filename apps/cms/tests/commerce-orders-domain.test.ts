@@ -884,6 +884,23 @@ describe("cart-quote — one count, several lines", () => {
       ["ok", BOOKING_SALE_STOCK]
     ]);
   });
+
+  test("a booking has the flash price only while the quota covers all of it", () => {
+    const priceOf = (quota: number, sold: number, units: number) => {
+      const [entry] = judge([line("product-1", units)], {
+        products: products({ id: "product-1", stock: 0 }),
+        flashSales: flashSale(quota, sold),
+        bookingSale: true
+      }).result.lines;
+      return [entry!.status, entry!.unitPrice, entry!.flashSaleId];
+    };
+
+    expect(priceOf(3, 1, 2)).toEqual(["ok", "7500.00", "fs-1"]);
+    expect(priceOf(3, 1, 3)).toEqual(["ok", "10000.00", null]);
+    expect(priceOf(3, 3, 1)).toEqual(["ok", "10000.00", null]);
+    // A quota of 0 means that there is none.
+    expect(priceOf(0, 40, 3)).toEqual(["ok", "7500.00", "fs-1"]);
+  });
 });
 
 describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> insurance -> tax -> total)", () => {

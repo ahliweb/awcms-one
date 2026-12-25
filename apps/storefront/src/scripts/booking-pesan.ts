@@ -27,7 +27,12 @@
  * ## Money
  *
  * Nights, totals and the deposit are the server's strings (the quote, then the
- * hold's settlement); this file computes none of them. The idempotency key is
+ * hold's settlement); this file computes none of them. What a deposit leaves to
+ * pay is the hold's own total minus its own deposit. The price is the server's at
+ * the moment of the hold: when that total is not the one the summary had shown,
+ * the page says so right after the hold. It does not after a reload, because by
+ * then the hold itself may have used up the quota behind the old price, and a
+ * new quote would differ without a price having changed. The idempotency key is
  * generated once per attempt and reused for a retry of the SAME request; a
  * changed request takes a fresh key. The only thing kept across a reload is the
  * order code of this tab's hold, in `sessionStorage`.
@@ -38,6 +43,7 @@ import { penjagaUntuk } from "../lib/kirim-tunggal";
 import { buatPengelolaKunci } from "../lib/kunci-idempotensi";
 import {
   BOOKING_AKTIF_KEY,
+  balanceAfterDeposit,
   buatHoldAktif,
   buatPathPesan,
   formatSisa,
@@ -47,6 +53,7 @@ import {
   parseParamPesan,
   pengumumanAmbang,
   pesanGalatBooking,
+  priceChangeNote,
   sidikPermintaan,
   sisaDetik,
   teksSisa,
@@ -84,6 +91,7 @@ if (root) {
   const notesInput = q<HTMLTextAreaElement>("#pesan-catatan");
   const countdownEl = q("[data-countdown]");
   const oneMinuteNote = q("[data-one-minute-note]");
+  const priceNote = q("[data-hold-price-note]");
   const holdStatus = q("[data-hold-status]");
   const payButton = q<HTMLButtonElement>("[data-pay]");
   const instructionsLink = q<HTMLAnchorElement>("[data-instructions]");
@@ -262,7 +270,8 @@ if (root) {
     });
   }
 
-  async function loadForm(): Promise<void> {
+  /** Asks for the price and shows the form. False when the page had to say something else instead. */
+  async function loadForm(): Promise<boolean> {
     show("memuat");
     try {
       quote = await ambilKuotaBooking(
@@ -272,27 +281,28 @@ if (root) {
     } catch (error) {
       if (error instanceof TokoApiError && error.status === 404) {
         show("tidak-tersedia");
-        return;
+        return false;
       }
       if (error instanceof TokoApiError && error.code === "UNAUTHENTICATED") {
         void start();
-        return;
+        return false;
       }
       show("kosong");
       if (error instanceof TokoApiError && error.code === "RATE_LIMITED") {
         showError(pesanGalatBooking(error.code, error.status, error.retryAfterSeconds).message);
-        return;
+        return false;
       }
       const unreachable = !(error instanceof TokoApiError) || error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
       showError(
         unreachable ? "Tidak dapat memuat harga. Periksa koneksi Anda, lalu coba lagi." : "Tanggal yang dipilih tidak dapat dipesan.",
         { changeDates: true, whatsapp: unreachable }
       );
-      return;
+      return false;
     }
     renderForm(quote);
     show("form");
     q("#pesan-judul-ringkasan").scrollIntoView?.({ block: "nearest" });
+    return true;
   }
 
   // --- the form ---------------------------------------------------------------
@@ -331,6 +341,7 @@ if (root) {
     q<HTMLAnchorElement>("[data-change-dates]").href = backToSearchHref();
     q("[data-guest-line]").textContent = sesi ? `Atas nama ${sesi.account.name} (${sesi.account.phone})` : "";
 
+    const chosen = selectedMethod();
     paymentOptions.innerHTML = "";
     let first = true;
     for (const entry of kuota.paymentMethods) {
@@ -361,6 +372,8 @@ if (root) {
     if (first) {
       paymentOptions.textContent = "Belum ada metode pembayaran yang tersedia untuk layanan ini.";
     }
+    const again = chosen && paymentOptions.querySelector<HTMLInputElement>(`input[value="${chosen}"]`);
+    if (again) again.checked = true;
     updatePointsNote();
   }
 
@@ -420,14 +433,20 @@ if (root) {
         nights: quote.nights,
         paymentMethod: method
       });
+      const note = priceChangeNote(quote.total, created.settlement.total, formatPrice);
+      if (note && hold) {
+        priceNote.textContent = note;
+        priceNote.hidden = false;
+        say(note, true);
+      }
     } catch (error) {
       kunci.sesudahGalat(error);
       show("form");
-      handleSubmitError(error);
+      await handleSubmitError(error);
     }
   }
 
-  function handleSubmitError(error: unknown): void {
+  async function handleSubmitError(error: unknown): Promise<void> {
     if (!(error instanceof TokoApiError)) {
       showError("Terjadi gangguan. Coba lagi.");
       return;
@@ -445,6 +464,8 @@ if (root) {
       showError(pesanGalatBooking("VALIDATION_ERROR").message);
       return;
     }
+    // The message asks to check the details again: they must be today's.
+    if (error.code === "CART_CHANGED" && !(await loadForm())) return;
     const unreachable = error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE";
     const mapped = pesanGalatBooking(error.code, error.status, error.retryAfterSeconds);
     // The same stay may be tried again with the same key (the call is idempotent); a refusal needs other dates.
@@ -496,9 +517,10 @@ if (root) {
     q("[data-hold-deposit]").textContent = formatPrice(
       deposit ? (item.settlement.deposit ?? item.settlement.total) : item.settlement.total
     );
-    const balanceRow = q("[data-hold-balance-row]");
-    balanceRow.hidden = !(deposit && quote?.deposit.available);
-    if (!balanceRow.hidden && quote) q("[data-hold-balance]").textContent = formatPrice(quote.deposit.balanceDue);
+    const balance = deposit ? balanceAfterDeposit(item.settlement) : null;
+    q("[data-hold-balance-row]").hidden = balance === null;
+    if (balance !== null) q("[data-hold-balance]").textContent = formatPrice(balance);
+    priceNote.hidden = true;
     holdStatus.textContent = "";
     oneMinuteNote.hidden = true;
 

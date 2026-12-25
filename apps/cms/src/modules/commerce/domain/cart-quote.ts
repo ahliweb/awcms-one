@@ -63,6 +63,7 @@ import type {
 } from "./commerce-order-types";
 import type { StoreSettingsData } from "./store-settings-validation";
 import type { BundleLineComponent, ResolvedComponent } from "./bundle";
+import { quotaCovers } from "./order-counts";
 import {
   derivePolicyDownPayment,
   type DepositPolicySnapshot
@@ -215,7 +216,8 @@ export type CartQuoteContext = {
   /**
    * Issue #380 - `true` only for the hold-to-order path: a linked product is
    * sellable, and its `stock` counter is not consulted (capacity belongs to
-   * Booking, not to the product's stock number).
+   * Booking, not to the product's stock number). The quota of a flash sale
+   * then decides the price of the line, never its quantity (ADR-0072 D8).
    */
   bookingSale?: boolean;
   /**
@@ -516,9 +518,17 @@ function resolveLine(
     };
   }
 
-  const flashSale = context.flashSales.get(
+  const sale = context.flashSales.get(
     flashSaleKey(product.id, input.variantId)
   );
+  // The quota never cuts a booking short, it decides its price (ADR-0072 D8):
+  // the flash price for all of it, or the normal price for all of it.
+  const flashSale =
+    sale &&
+    context.bookingSale &&
+    !quotaCovers(sale.quota, sale.sold, input.quantity)
+      ? undefined
+      : sale;
 
   let availableStock = BOOKING_SALE_STOCK;
   if (!context.bookingSale) {

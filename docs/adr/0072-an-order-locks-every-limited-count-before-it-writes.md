@@ -4,7 +4,7 @@
 
 - **Status:** Proposed
 - **Date:** 24 December 2026
-- **Decision maker:** proposed in the implementing pull request for ahliweb's review.
+- **Decision maker:** proposed in the implementing pull request for ahliweb's review; D8 is ahliweb's decision of 25 December 2026.
 - **Related:** issue [#740](https://github.com/ahliweb/awcms-one/issues/740); [ADR-0036](0036-bundles-are-component-stocked-products-sold-as-one-line.md) D6 (its rule for bundles in `counter` mode becomes the rule for every order); [ADR-0038](0038-commerce-stock-is-a-write-through-cache-of-the-inventory-ledger.md) (the inventory ledger, which stays the guard of the stock in `ledger` mode); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.md) D4 (the lock on the order row); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md) (returns).
 
 ## Context
@@ -25,7 +25,7 @@ What is compared are the counts only. Prices, times and shipping are as the quot
 
 ### D2 — One order of locks for everyone
 
-1. the order, when there is one already;
+1. the order, when there is one already, and for a booking the rows of Booking;
 2. products, then variants, then the products of a flash sale, each by ascending id;
 3. the voucher;
 4. a customer who is new, then the accounts: loyalty points, gift card, store credit.
@@ -34,7 +34,7 @@ A new order, a sale at the till, a cancel, an expiry and a return all follow it.
 
 The locks are `FOR NO KEY UPDATE`: another row may still refer to a locked product, so a new order line elsewhere does not wait.
 
-In `ledger` mode the stock is left out. The inventory ledger locks and checks its own balances when the sale is posted, and a refusal there undoes the order (ADR-0038). Flash sales and vouchers are locked in both modes. A booking order locks nothing here: its capacity is Booking's, and it carries no voucher.
+In `ledger` mode the stock is left out. The inventory ledger locks and checks its own balances when the sale is posted, and a refusal there undoes the order (ADR-0038). Flash sales and vouchers are locked in both modes. A booking order locks only the flash sale that its price comes from (D8): its capacity is Booking's, and it carries no voucher.
 
 ### D3 — Lines that share a count are counted together
 
@@ -60,12 +60,21 @@ A run lets at most 500 orders of a shop expire, the oldest first. An order that 
 
 The database keeps the count it has when an edit of a product or variant says nothing about the stock. The product form sends the stock only when somebody changed the number, so saving a page that was opened earlier does not undo the sales made since then.
 
+### D8 — A booking has the flash price for all of its nights, or for none
+
+The quota of a flash sale limits the price of a booking, not the booking. While the quota that is left covers every night, the booking has the flash price and takes its nights from the quota. When it does not, the whole booking has the normal price and takes nothing. A price is never split over the nights. A time slot counts as one.
+
+A booking is priced, then held in Booking, and only then is the flash sale locked. That is the order in which a cancel and a change of dates take the same rows. If somebody else took the quota while the hold was placed, the hold is undone and the booking is priced once more. If the price is lost a second time, the answer is `409 CART_CHANGED`.
+
+Extra nights after a change of dates are priced the same way, on their own.
+
 ## Alternatives
 
 - **Subtract only if enough is left** (`UPDATE … WHERE stock >= n`) and look at the number of changed rows. That stops a count from going below zero, but the rows are still locked in the order of the cart, and by then the order is half written.
 - **Quote the whole cart again under the locks**, as ADR-0036 did for bundles. The quote reads much more than the counts, and everyone else waits for those products while it does.
 - **Try again after a deadlock.** That hides the problem and makes a busy moment slower.
 - **`SERIALIZABLE` transactions.** Every caller would have to repeat its work after a conflict, on every path that touches an order.
+- **Refuse a booking once the quota is used up.** A free room would stay empty although the guest may take it at the normal price.
 
 ## Consequences
 
@@ -77,7 +86,7 @@ The database keeps the count it has when an edit of a product or variant says no
 - **A stock number that somebody types still replaces the count,** also when units were sold since the page was opened. The form cannot tell how many were meant. A later step could send the number it started from and refuse a mismatch.
 - **A voucher that ends between the cart and the order** still gives an order without the discount, because the request does not say which total the shopper saw.
 - **Two waits can still end in a deadlock, as before.** In `ledger` mode an order takes the accounts before the ledger and a cancel the other way round. A refund that gives back points on an order paid with a gift card takes that card before the points, while a sale takes the points first. Both need the same customer in two places at the same moment. PostgreSQL then ends one of the two. Nothing is counted twice, and the request can be sent again.
-- **Bookings stay as they are.** What the quota of a flash sale means for a booking is a question of its own, which this decision leaves open.
+- **A booking can cost more than the page had shown.** Its request names no price, so the server cannot know what the shopper saw. The storefront compares the total of the hold with the one it had shown and names both before the shopper pays. A hold that is not paid ends by itself.
 
 ## Implementation record: issue #740
 
@@ -92,3 +101,4 @@ The database keeps the count it has when an edit of a product or variant says no
 - `REQ-740-08`: saving a product keeps the units sold since the page was opened (`TST-740-08`: `commerce-row-edit.test.ts`, `commerce-order-counts.integration.test.ts`, `admin-commerce-product-stock.e2e.ts`).
 - `REQ-740-09`: an order that cannot expire costs the orders after it nothing, and the run does not end as a success (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire"; `commerce-inventory-adapter.integration.test.ts` for a refusal of the inventory ledger).
 - `REQ-740-10`: nothing reports an order as expired that stayed open (`TST-740-10`: `commerce-payment-unknown-outcomes.integration.test.ts`, "K4").
+- `REQ-740-11`: a booking has the flash price only while the quota covers all of it, also when two bookings meet, and the shopper is told when the price has moved (`TST-740-11`: `commerce-orders-domain.test.ts`; `commerce-booking-hold-to-order.integration.test.ts`, "a flash sale"; `commerce-booking-reschedule.integration.test.ts` and `commerce-booking-storefront-reads.integration.test.ts`, "flash price"; `booking.e2e.ts`, "a price that moved between the summary and the hold").

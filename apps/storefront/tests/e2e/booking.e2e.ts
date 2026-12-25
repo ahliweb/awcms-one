@@ -288,6 +288,55 @@ test.describe("the hold (/booking/pesan)", () => {
     expect(data.items).toHaveLength(1);
   });
 
+  test("a price that moved between the summary and the hold is said before the shopper pays; a reload keeps the hold's own figures", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("900.000"));
+    await page.getByLabel(/Uang muka/).check();
+
+    // Somebody else took the last nights at the flash price.
+    await stubControl({ unitPrice: "500000.00" });
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-deposit]")).toHaveText(RUPIAH("300.000"));
+    await expect(page.locator("[data-hold-balance]")).toHaveText(RUPIAH("700.000"));
+    const note = page.locator("[data-hold-price-note]");
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText(RUPIAH("900.000"));
+    await expect(note).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-announce-urgent]")).toHaveText(await note.innerText());
+    await expect(page.locator("[data-announce]")).toHaveText("Kamar ditahan selama 15 menit.");
+    await scan(page, "/booking/pesan hold at another price");
+    await noOverflow360(page, "/booking/pesan hold at another price");
+
+    // The page asks for today's price again after a reload; the hold keeps the one it was made with.
+    await stubControl({ unitPrice: "600000.00" });
+    await page.reload();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-balance]")).toHaveText(RUPIAH("700.000"));
+    await expect(note).toBeHidden();
+  });
+
+  test("a hold refused because the price moved shows today's price and keeps the chosen payment", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("900.000"));
+    await page.getByLabel(/Uang muka/).check();
+
+    await stubControl({ unitPrice: "500000.00", refuseNextHold: { status: 409, code: "CART_CHANGED" } });
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-submit-error]")).toContainText("Harga atau ketersediaan berubah");
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.getByLabel(/Uang muka/)).toBeChecked();
+
+    // The next try is held at the price the page shows by now: there is nothing to point out.
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-price-note]")).toBeHidden();
+  });
+
   test("a reload that cannot ask the server says so and keeps the hold; trying again shows it", async ({ page }) => {
     const sesi = await login();
     await signedIn(page, sesi);
