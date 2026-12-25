@@ -5,9 +5,10 @@
  *
  * For every active tenant, moves every `pending_payment` order whose
  * `expires_at` has elapsed to `expired`, restocking its line items and
- * un-redeeming its voucher (if any). Built on the shared worker runner, the
- * same shape `commerce-flash-sales-tick.ts` already follows for this
- * module's other scheduled job.
+ * un-redeeming its voucher (if any), each order in a transaction of its own
+ * (ADR-0072). Built on the shared worker runner, the same shape
+ * `commerce-flash-sales-tick.ts` already follows for this module's other
+ * scheduled job.
  */
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
 import {
@@ -64,11 +65,17 @@ async function main() {
                 sql,
                 tenantId,
                 new Date(),
-                ctx.correlationId
+                { correlationId: ctx.correlationId, signal: ctx.signal }
               );
 
               totalExpired += tenantResult.expiredCount;
               if (tenantResult.partial) partialTenants += 1;
+              if (tenantResult.failedCount > 0) {
+                // The others have expired. The run must not end as a success.
+                throw new Error(
+                  `${tenantResult.failedCount} order(s) could not expire; the log names them.`
+                );
+              }
               return NO_FURTHER_PASS;
             },
             { tenants, signal: ctx.signal }

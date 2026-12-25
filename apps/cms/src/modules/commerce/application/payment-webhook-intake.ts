@@ -576,25 +576,17 @@ export async function applyVerifiedWebhookEvent(
       return { kind: "applied", orderAffected: result.applied };
     }
 
-    // input.status === "expired" — only legal from `pending_payment`
-    // (`domain/order-status.ts`'s own `system` edge list); an order the
-    // shop already moved on from (paid, cancelled, …) must not throw just
-    // because a late/duplicate "expired" callback arrived for it.
-    const orderRows = (await tx`
-      SELECT status FROM awcms_commerce_orders
-      WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-    `) as { status: string }[];
-
-    if (orderRows[0]?.status !== "pending_payment") {
-      return { kind: "applied", orderAffected: false };
-    }
-
-    await expireOrderBySystem(
-      tx,
-      tenantId,
-      session.orderId,
-      input.correlationId
-    );
-    return { kind: "applied", orderAffected: true };
+    // input.status === "expired". An order the shop already moved on from
+    // (paid, cancelled, …), or one that holds money, stays as it is: a late or
+    // repeated notice must not throw because of it.
+    return {
+      kind: "applied",
+      orderAffected: await expireOrderBySystem(
+        tx,
+        tenantId,
+        session.orderId,
+        input.correlationId
+      )
+    };
   });
 }

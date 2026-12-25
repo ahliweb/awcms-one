@@ -628,27 +628,3 @@ export function expandBundleLines(
   }
   return expanded;
 }
-
-/** Component stock units (variant id, else product id) in a deterministic lock order. */
-export function componentLockOrder(
-  components: readonly { productId: string; variantId: string | null }[]
-): { kind: "variant" | "product"; id: string }[] {
-  const unique = new Map<string, { kind: "variant" | "product"; id: string }>();
-  for (const component of components) {
-    const unit = component.variantId
-      ? { kind: "variant" as const, id: component.variantId }
-      : { kind: "product" as const, id: component.productId };
-    unique.set(`${unit.kind}|${unit.id}`, unit);
-  }
-  return [...unique.values()].sort((a, b) =>
-    a.kind === b.kind
-      ? a.id < b.id
-        ? -1
-        : a.id > b.id
-          ? 1
-          : 0
-      : a.kind < b.kind
-        ? -1
-        : 1
-  );
-}

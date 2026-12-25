@@ -68,10 +68,17 @@ function normalizeOptionalText(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-/** Uppercased, trimmed — `awcms_commerce_vouchers_tenant_code_key` compares stored values verbatim, so normalizing here is what makes the index effectively case-insensitive. */
+/**
+ * The one form of a voucher code: trimmed, upper case. Vouchers are stored in
+ * it and the database compares codes as they are, so whoever looks a voucher
+ * up, stores its code or counts a use of it has to use this form.
+ */
+export function canonicalVoucherCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
 function normalizeCode(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  return value.trim().toUpperCase();
+  return typeof value === "string" ? canonicalVoucherCode(value) : null;
 }
 
 function parseIsoDate(value: unknown): Date | null {

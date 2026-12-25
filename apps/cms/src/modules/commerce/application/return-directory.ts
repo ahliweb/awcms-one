@@ -9,10 +9,11 @@
  * `createReturn` runs entirely inside the caller's transaction, in the lock
  * order every ledger writer uses (ADR-0025 D4): the ORDER row first
  * (`FOR NO KEY UPDATE`), then the requested order-item rows (sorted by id),
- * then - inside settlement - the payment rows, a gift card, a drawer. Two
- * returns of one order therefore queue on the order lock, and the second sees
- * the first's lines when it counts what is still eligible; the database
- * trigger on `awcms_commerce_return_lines` is the independent second guard.
+ * then the stock counts the units go back to (ADR-0072), then - inside
+ * settlement - the payment rows, a gift card, a drawer. Two returns of one
+ * order therefore queue on the order lock, and the second sees the first's
+ * lines when it counts what is still eligible; the database trigger on
+ * `awcms_commerce_return_lines` is the independent second guard.
  *
  * ## Atomicity of a refusal
  *
@@ -43,6 +44,7 @@
 import { orderHasBookingLink } from "./booking-order-guards";
 import { loadComponentFactsByItem } from "./bundle-directory";
 import { componentSourceLine } from "../domain/bundle";
+import { countOrder } from "../domain/order-counts";
 import { reverseOrderTaxForReturn } from "./tax-adapter-directory";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import { recordAuditEvent } from "../../logging/application/audit-log";
@@ -74,6 +76,7 @@ import {
   resolveInventoryConfig,
   withInventorySavepoint
 } from "./commerce-inventory";
+import { lockOrderCounts } from "./order-counts";
 import { IdempotencyPayloadMismatchError } from "./order-directory";
 import { lockOrderForSettlement } from "./payment-allocation-directory";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
@@ -403,6 +406,7 @@ export async function createReturn(
       orderId,
       input,
       now,
+      inventory.mode,
       correlationId,
       deps
     )
@@ -416,6 +420,7 @@ async function createReturnWrite(
   orderId: string,
   input: CreateReturnInput,
   now: Date,
+  mode: "counter" | "ledger",
   correlationId: string | undefined,
   deps: ReturnDeps
 ): Promise<CreateReturnOutcome> {
@@ -616,6 +621,31 @@ async function createReturnWrite(
     }
   }
 
+  // --- the counts the units go back to ---------------------------------------
+  // Before the refund locks a gift card or a points account: a sale locks its
+  // counts first and the means of payment after them (ADR-0072).
+  const bundleFacts = await loadComponentFactsByItem(
+    tx,
+    tenantId,
+    valued.map(({ item }) => item.id)
+  );
+  await lockOrderCounts(
+    tx,
+    tenantId,
+    countOrder(
+      valued
+        .filter(({ line }) => line.disposition === "restock")
+        .map(({ line, item }) => ({
+          productId: item.product_id,
+          variantId: item.variant_id,
+          quantity: line.quantity,
+          flashSaleId: null,
+          components: bundleFacts.get(item.id)
+        })),
+      { stock: mode === "counter", voucherCode: null }
+    )
+  );
+
   // --- the tax refund, the refund plan and every refusal, before the first
   // durable write -------------------------------------------------------------
   // The return's id is minted up front because an engine-mode reversal is keyed
@@ -755,11 +785,6 @@ async function createReturnWrite(
   // restock disposition applies to every component, each component being its
   // own port line `<returnLineId>:c<position>` x quantity per bundle. The
   // return line, its value and its tax reversal stay on the bundle line.
-  const bundleFacts = await loadComponentFactsByItem(
-    tx,
-    tenantId,
-    valued.map(({ item }) => item.id)
-  );
   const portLines: typeof stockLines = [];
   for (const line of stockLines) {
     const components = bundleFacts.get(

@@ -237,7 +237,7 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
   "scripts/commerce-orders-expire.ts": {
     workClass: "background_sync",
     rationale:
-      'Scheduled pending-order expiry sweep (commerce:orders:expire, Issue #29), every 1-5 minutes — same recurring-but-not-latency-sensitive profile as commerce:flash-sales:tick; expireOrdersForTenant passes workClass: "background_sync" explicitly.'
+      'Scheduled pending-order expiry sweep (commerce:orders:expire, Issue #29), every 1-5 minutes — same recurring-but-not-latency-sensitive profile as commerce:flash-sales:tick; expireOrdersForTenant passes workClass: "background_sync" explicitly on every per-order transaction.'
   },
   "scripts/commerce-loyalty-expire.ts": {
     workClass: "background_sync",

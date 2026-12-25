@@ -204,19 +204,15 @@ async function applyFetchedStatus(
       }
 
       if (status === "expired") {
-        const orderRows = (await tx`
-          SELECT status FROM awcms_commerce_orders
-          WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-        `) as { status: string }[];
-        if (orderRows[0]?.status === "pending_payment") {
-          await expireOrderBySystem(
+        return {
+          markedPaid: false,
+          expiredOrder: await expireOrderBySystem(
             tx,
             tenantId,
             session.orderId,
             correlationId
-          );
-          return { markedPaid: false, expiredOrder: true };
-        }
+          )
+        };
       }
 
       // `pending`/`failed`/`refunded` — see `domain/order-status.ts`'s
@@ -259,16 +255,15 @@ async function expireSession(
       );
       if (!alsoExpireOrder) return { expiredSession, expiredOrder: false };
 
-      const orderRows = (await tx`
-        SELECT status FROM awcms_commerce_orders
-        WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-      `) as { status: string }[];
-      if (orderRows[0]?.status !== "pending_payment") {
-        return { expiredSession, expiredOrder: false };
-      }
-
-      await expireOrderBySystem(tx, tenantId, session.orderId, correlationId);
-      return { expiredSession, expiredOrder: true };
+      return {
+        expiredSession,
+        expiredOrder: await expireOrderBySystem(
+          tx,
+          tenantId,
+          session.orderId,
+          correlationId
+        )
+      };
     },
     { workClass: "background_sync" }
   );

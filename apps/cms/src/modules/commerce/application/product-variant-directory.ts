@@ -309,7 +309,7 @@ export async function updateProductVariant(
         price_level_2 = ${input.priceLevel2 === undefined ? existing.price_level_2 : input.priceLevel2},
         price_level_3 = ${input.priceLevel3 === undefined ? existing.price_level_3 : input.priceLevel3},
         price_level_4 = ${input.priceLevel4 === undefined ? existing.price_level_4 : input.priceLevel4},
-        stock = ${input.stock ?? existing.stock},
+        stock = COALESCE(${input.stock ?? null}::integer, stock),
         weight_grams = ${input.weightGrams ?? existing.weight_grams},
         sort_order = ${input.sortOrder ?? existing.sort_order},
         updated_at = now()

@@ -62,7 +62,7 @@ import type {
   CartLineStatus
 } from "./commerce-order-types";
 import type { StoreSettingsData } from "./store-settings-validation";
-import type { BundleLineComponent } from "./bundle";
+import type { BundleLineComponent, ResolvedComponent } from "./bundle";
 import {
   derivePolicyDownPayment,
   type DepositPolicySnapshot
@@ -150,9 +150,10 @@ export type CartQuoteProductSnapshot = {
    * folded the bundle into this snapshot: `stock` is the computed
    * availability and, for `derived` pricing, `price` is the derived price with
    * `discountPercent` 0 and no tier prices. A bundle is one line: the
-   * components ride along so the order can snapshot them.
+   * components ride along so the order can snapshot them, and so that a cart
+   * counts a component once however many of its lines take from it.
    */
-  bundle?: { components: BundleLineComponent[] } | null;
+  bundle?: { components: ResolvedComponent[] } | null;
 };
 
 export type CartQuoteVariantSnapshot = {
@@ -397,10 +398,55 @@ function validateServiceFormAnswers(
   return errors;
 }
 
+/** A count that limits a line, and the units one piece of the line takes from it. */
+type LineLimit = { key: string; count: number; perPiece: number };
+
+/**
+ * Everything that limits a line: its own stock, the stock of every component of
+ * a bundle, and the quota of a flash sale that has one.
+ */
+function limitsOfLine(
+  product: CartQuoteProductSnapshot,
+  variant: CartQuoteVariantSnapshot | null | undefined,
+  flashSale: CartQuoteFlashSaleSnapshot | undefined
+): LineLimit[] {
+  const stock = (
+    productId: string,
+    variantId: string | null,
+    count: number,
+    perPiece: number
+  ): LineLimit => ({
+    key: variantId ? `variant:${variantId}` : `product:${productId}`,
+    count,
+    perPiece
+  });
+  const limits = [
+    stock(product.id, variant?.id ?? null, (variant ?? product).stock, 1),
+    ...(product.bundle?.components ?? []).map((component) =>
+      stock(
+        component.productId,
+        component.variantId,
+        component.stock ?? 0,
+        component.quantityPerBundle
+      )
+    )
+  ];
+  if (flashSale && flashSale.quota > 0) {
+    limits.push({
+      key: `flash-sale:${flashSaleKey(product.id, variant?.id ?? null)}`,
+      count: flashSale.quota - flashSale.sold,
+      perPiece: 1
+    });
+  }
+  return limits;
+}
+
 function resolveLine(
   input: CartQuoteLineInput,
   context: CartQuoteContext,
-  customerLevel: CustomerLevel | null | undefined
+  customerLevel: CustomerLevel | null | undefined,
+  /** The units the lines before this one took, by the key of their count. */
+  taken: Map<string, number>
 ): CartQuoteLineResult {
   const product = context.products.get(input.productId);
 
@@ -474,17 +520,19 @@ function resolveLine(
     flashSaleKey(product.id, input.variantId)
   );
 
-  const availableStock = context.bookingSale
-    ? BOOKING_SALE_STOCK
-    : flashSale
-      ? flashSale.quota > 0
-        ? Math.max(flashSale.quota - flashSale.sold, 0)
-        : variant
-          ? variant.stock
-          : product.stock
-      : variant
-        ? variant.stock
-        : product.stock;
+  let availableStock = BOOKING_SALE_STOCK;
+  if (!context.bookingSale) {
+    const limits = limitsOfLine(product, variant, flashSale);
+    availableStock = Math.min(
+      ...limits.map(({ key, count, perPiece }) =>
+        Math.floor(Math.max(count - (taken.get(key) ?? 0), 0) / perPiece)
+      )
+    );
+    const pieces = Math.min(Math.max(input.quantity, 0), availableStock);
+    for (const { key, perPiece } of limits) {
+      taken.set(key, (taken.get(key) ?? 0) + pieces * perPiece);
+    }
+  }
 
   const unitPrice = flashSale
     ? normalizeMoney(flashSale.salePrice)
@@ -547,7 +595,13 @@ function resolveLine(
     serviceFormErrors: serviceFormErrors.length > 0 ? serviceFormErrors : null,
     serviceFormValues: input.serviceFormValues,
     ...(product.bundle
-      ? { bundle: { components: product.bundle.components } }
+      ? {
+          bundle: {
+            components: product.bundle.components.map(
+              ({ stock: _stock, ...component }) => component
+            )
+          }
+        }
       : {})
   };
 }
@@ -696,8 +750,9 @@ export function quoteCart(
   },
   context: CartQuoteContext
 ): CartQuoteResult {
+  const taken = new Map<string, number>();
   const lines = input.lines.map((line) =>
-    resolveLine(line, context, input.customerLevel)
+    resolveLine(line, context, input.customerLevel, taken)
   );
 
   const subtotalCents = lines.reduce(

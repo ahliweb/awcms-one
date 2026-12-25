@@ -138,15 +138,15 @@ import {
   COMMERCE_ORDER_CREATED_EVENT_TYPE
 } from "../domain/commerce-events";
 import { buildCartQuote } from "./cart-quote-service";
-import {
-  lockBundleComponentStock,
-  quoteHasBundle,
-  sellBundleLine
-} from "./bundle-directory";
+import { sellBundleLine } from "./bundle-directory";
+import { lockQuotedCounts } from "./order-counts";
 import { fetchCommerceFeatures } from "./commerce-feature-gate";
 import { FeatureDisabledError } from "../domain/commerce-features";
 import { gateSaleToRegisterSession } from "./register-session-directory";
-import { findOrCreateCustomerByPhone } from "./customer-directory";
+import {
+  fetchCustomerByPhone,
+  findOrCreateCustomerByPhone
+} from "./customer-directory";
 import { claimIdempotencyKey } from "./idempotency-claim";
 import {
   fetchOrderDetailForAdmin,
@@ -425,9 +425,9 @@ async function createPosOrderWrite(
     throw new FeatureDisabledError("register");
   }
 
-  // Walk-in when no phone was given; otherwise find-or-create by the
-  // normalised phone, exactly like a storefront guest checkout — resolved
-  // BEFORE the quote so the customer's `level` can price it (#118).
+  // Walk-in when no phone was given; otherwise the customer of the normalised
+  // phone, read BEFORE the quote so their `level` can price it (#118). One who
+  // is new pays the ordinary price and is created below.
   let customerPhone = POS_WALK_IN_CUSTOMER_SENTINEL_PHONE;
   if (input.customer.phone) {
     const phoneResult = normalizePhoneNumber(input.customer.phone);
@@ -439,17 +439,12 @@ async function createPosOrderWrite(
     input.customer.name ??
     (isWalkIn ? POS_WALK_IN_CUSTOMER_NAME : "Pelanggan POS");
 
-  const customer = await findOrCreateCustomerByPhone(
-    tx,
-    tenantId,
-    customerName,
-    customerPhone,
-    null,
-    correlationId
-  );
+  const known = isWalkIn
+    ? null
+    : await fetchCustomerByPhone(tx, tenantId, customerPhone);
   const customerLevel: CustomerLevel | null =
-    !isWalkIn && customer.level >= 1 && customer.level <= 4
-      ? (customer.level as CustomerLevel)
+    known && known.level >= 1 && known.level <= 4
+      ? (known.level as CustomerLevel)
       : null;
 
   const requote = (): ReturnType<typeof buildCartQuote> =>
@@ -472,13 +467,7 @@ async function createPosOrderWrite(
       },
       now
     );
-  let quote = await requote();
-  // Issue #290 - `counter` mode locks a bundle's components and re-quotes (see
-  // `createOrderFromCartWrite`); a short component answers `PosCartChangedError`.
-  if (inventory.mode === "counter" && quoteHasBundle(quote)) {
-    await lockBundleComponentStock(tx, tenantId, quote);
-    quote = await requote();
-  }
+  const quote = await requote();
 
   // `canCheckout` is lines-only (every line `status: "ok"`): `quote.shipping`
   // may legitimately be `null` when the tenant never enabled self-pickup in
@@ -488,6 +477,24 @@ async function createPosOrderWrite(
   if (!quote.canCheckout) {
     throw new PosCartChangedError(quote);
   }
+
+  // ADR-0072: the counts are locked and judged once more, as for an online
+  // order. The customer is created only after that: a shopper and a till with
+  // the same new phone number would otherwise wait for each other.
+  if (!(await lockQuotedCounts(tx, tenantId, inventory.mode, quote))) {
+    throw new PosCartChangedError(await requote());
+  }
+
+  const customer =
+    known ??
+    (await findOrCreateCustomerByPhone(
+      tx,
+      tenantId,
+      customerName,
+      customerPhone,
+      null,
+      correlationId
+    ));
 
   // Throws `InsufficientTenderError` on a short tender (unless `allowDue`),
   // `OverpaymentError` when non-cash tenders exceed the total — the route maps

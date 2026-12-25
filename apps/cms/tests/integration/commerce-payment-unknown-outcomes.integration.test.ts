@@ -1115,6 +1115,45 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(await transitionsTo(orderId, "paid")).toBe(1);
     });
 
+    test("K4 a payment page that ends on an order that holds money ends alone, and no door says that the order expired (Issue #740)", async () => {
+      const gateway = new FakePaymentGateway();
+      const partPaid = async () => {
+        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+        const { providerRef } = await createdSession(orderCode, gateway);
+        await payCash(orderId, "4000.00");
+        gateway.setProviderStatus(providerRef, "expired");
+        return { orderId, providerRef };
+      };
+
+      // The provider's notice, the provider's answer to a question, and the last
+      // look at a page that is past its own end.
+      const noticed = await partPaid();
+      const notice = await webhook(noticed.providerRef, "expired");
+      const asked = await partPaid();
+      await ageSessions(TENANT_A);
+      const answer = await reconcile(gateway);
+      const seenLast = await partPaid();
+      await ageSessions(TENANT_A);
+      const lastLook = await reconcile(gateway, LATER);
+      expect({
+        notice,
+        answer: { orders: answer.expiredOrders },
+        lastLook: {
+          sessions: lastLook.expiredSessions,
+          orders: lastLook.expiredOrders
+        }
+      }).toEqual({
+        notice: { kind: "applied", orderAffected: false },
+        answer: { orders: 0 },
+        lastLook: { sessions: 1, orders: 0 }
+      });
+
+      for (const { orderId } of [noticed, asked, seenLast]) {
+        expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
+        expect((await orderRow(orderId)).status).toBe("pending_payment");
+      }
+    });
+
     test("R3 a last-look probe the provider never answers expires the session but leaves the order pending_payment, and the order can start again (Issue #567, ADR-0059 D2)", async () => {
       const gateway = new FakePaymentGateway();
       const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");

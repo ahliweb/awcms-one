@@ -11,6 +11,7 @@ import {
 } from "../domain/voucher-arithmetic";
 import { assertWindowOrder, ChangeRefusedError } from "../domain/record-change";
 import {
+  canonicalVoucherCode,
   voucherFieldsAfterChange,
   type CreateVoucherInput,
   type UpdateVoucherInput,
@@ -348,13 +349,11 @@ export async function validateVoucherCode(
   shippingCost: string,
   now: Date
 ): Promise<VoucherValidationOutcome> {
-  const normalizedCode = code.trim().toUpperCase();
-
   const rows = (await tx`
     SELECT ${tx.unsafe(VOUCHER_COLUMNS)}
     FROM awcms_commerce_vouchers
     WHERE tenant_id = ${tenantId}
-      AND code = ${normalizedCode}
+      AND code = ${canonicalVoucherCode(code)}
       AND deleted_at IS NULL
       AND status = 'active'
   `) as VoucherRow[];

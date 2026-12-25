@@ -931,7 +931,7 @@ export async function updateProduct(
         digital_note = ${input.digitalNote === undefined ? existing.digitalNote : input.digitalNote},
         price = ${input.price ?? existing.price},
         discount_percent = ${input.discountPercent ?? existing.discountPercent},
-        stock = ${input.stock ?? existing.stock},
+        stock = COALESCE(${input.stock ?? null}::integer, stock),
         status = ${nextStatus},
         label = ${input.label === undefined ? existing.label : input.label},
         label_color = ${input.labelColor === undefined ? existing.labelColor : input.labelColor},
