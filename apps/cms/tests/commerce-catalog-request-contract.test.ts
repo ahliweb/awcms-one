@@ -7,7 +7,7 @@
  * Bodies only. Whether an id exists is checked further on, in the handlers that
  * `integration/commerce-catalog-contract.integration.test.ts` calls.
  */
-import { describe, expect, test } from "bun:test";
+import { describe } from "bun:test";
 
 import {
   validateCreateAttributeDefinition,
@@ -32,22 +32,12 @@ import {
   validateUpdateProductVariantInput
 } from "../src/modules/commerce/domain/product-variant-validation";
 import {
-  requestFields,
-  requestProblem
+  testRequestBodies,
+  type RequestBodies
 } from "./support/commerce-request-conformance";
 
 const BASE = "/api/v1/commerce";
 const ID = "11111111-1111-4111-8111-111111111111";
-
-type Operation = {
-  method: string;
-  route: string;
-  validate: (body: unknown) => { valid: boolean };
-  /** Bodies that work. Together they name every field the contract offers. */
-  accepted: Record<string, unknown>[];
-  /** Bodies that never work: a required field is missing, nothing changes, a field is fixed, or a value is no text. */
-  refused: Record<string, unknown>[];
-};
 
 const ATTRIBUTE_CHANGES = {
   label: "Sangrai",
@@ -144,7 +134,7 @@ const without = (
 ): Record<string, unknown> =>
   Object.fromEntries(Object.entries(body).filter(([name]) => name !== field));
 
-const OPERATIONS: Operation[] = [
+const OPERATIONS: RequestBodies[] = [
   {
     method: "post",
     route: `${BASE}/attributes`,
@@ -277,34 +267,5 @@ const OPERATIONS: Operation[] = [
 ];
 
 describe("the catalog's request bodies: contract and validator", () => {
-  for (const operation of OPERATIONS) {
-    const { method, route, validate, accepted, refused } = operation;
-    const name = `${method.toUpperCase()} ${route.slice(BASE.length)}`;
-    // Read here and not in a test: the first call parses the whole contract.
-    const offered = requestFields(method, route);
-
-    test(`${name}: a body that works is in the contract`, () => {
-      expect(accepted.map((body) => validate(body).valid)).toEqual(
-        accepted.map(() => true)
-      );
-      expect(
-        accepted.map((body) => requestProblem(method, route, body))
-      ).toEqual(accepted.map(() => null));
-    });
-
-    test(`${name}: every field on offer works`, () => {
-      expect(offered).toEqual(
-        [...new Set(accepted.flatMap((body) => Object.keys(body)))].sort()
-      );
-    });
-
-    test(`${name}: a body that never works is refused by both`, () => {
-      expect(
-        refused.map((body) => ({
-          validator: validate(body).valid,
-          contract: requestProblem(method, route, body) === null
-        }))
-      ).toEqual(refused.map(() => ({ validator: false, contract: false })));
-    });
-  }
+  testRequestBodies(OPERATIONS);
 });
