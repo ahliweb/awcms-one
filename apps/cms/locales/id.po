@@ -19958,3 +19958,30 @@ msgstr "Membatalkan…"
 
 msgid "{count} recipient(s)"
 msgstr "{count} penerima"
+
+msgid "{value}%, up to {amount}"
+msgstr "{value}%, paling banyak {amount}"
+
+msgid "{value}%, no upper limit"
+msgstr "{value}%, tanpa batas atas"
+
+msgid "Minimum order {amount}"
+msgstr "Minimum belanja {amount}"
+
+msgid "No minimum order"
+msgstr "Tanpa minimum belanja"
+
+msgid "{used} of {quota}"
+msgstr "{used} dari {quota}"
+
+msgid "{count}, unlimited"
+msgstr "{count}, tanpa batas"
+
+msgid "Not started yet"
+msgstr "Belum mulai"
+
+msgid "Has ended"
+msgstr "Sudah berakhir"
+
+msgid "Used up"
+msgstr "Kuota habis"
