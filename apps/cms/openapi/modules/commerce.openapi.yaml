@@ -18281,11 +18281,14 @@ paths:
         is exact to the cent (several partial returns of a line add up to the
         line). `restock` lines go back into sellable stock through the
         inventory port; `damaged` and `quarantine` are recorded and change no
-        sellable stock. With `refund`, the money is planned back along the
-        original payments newest first, each capped at what it can still give
-        back, and every leg that can settle now (cash, a manual refund, a gift
-        card, store credit) is settled in the same transaction; a gateway leg
-        is left `pending` for `.../refunds/{refundId}/execute`. Finalised
+        sellable stock. The nights that a change of dates added to a booking
+        took nothing from the stock: whatever the request says about them, their
+        lines are recorded as `not_applicable`. With `refund`, the money is
+        planned back along the original payments newest first, each capped at
+        what it can still give back, and every leg that can settle now (cash, a
+        manual refund, a gift card, store credit) is settled in the same
+        transaction; a gateway leg is left `pending` for
+        `.../refunds/{refundId}/execute`. Finalised
         order history is never edited: only rows are added. A refusal writes
         nothing. The `storeCredit.code` of a newly issued store credit is shown
         ONLY in the response of the request that issued it.
@@ -29487,6 +29490,8 @@ components:
             - restock
             - damaged
             - quarantine
+            - not_applicable
+          description: "`not_applicable`: the line took nothing from the stock (a booking). A request cannot send it."
         stockEffect:
           type: integer
           description: Units that went back into sellable stock (the quantity for `restock`, else 0).
@@ -29605,6 +29610,8 @@ components:
           enum:
             - return
             - exchange
+            - cancellation
+          description: "`cancellation` is written by the cancel or the shortening of a booking; a request cannot send it."
         status:
           type: string
           enum:

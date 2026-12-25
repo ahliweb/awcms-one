@@ -121,7 +121,8 @@ import {
 import { buildCartQuote } from "./cart-quote-service";
 import {
   BookingOrderUseAdapterError,
-  orderHasBookingLink
+  orderHasBookingLink,
+  orderTookNoStock
 } from "./booking-order-guards";
 import {
   loadComponentFactsByItem,
@@ -1973,10 +1974,10 @@ async function restockCancelledOrRefreshedOrder(
   correlationId?: string
 ): Promise<void> {
   const inventory = await resolveInventoryConfig(tx, tenantId);
-  // Issue #380: a booking order never moved product stock (capacity is
+  // Issue #380: what a booking sold never moved product stock (capacity is
   // Booking's), so there is none to put back; flash-sale counters and the
   // voucher below are restored as for any order.
-  const bookingOrder = await orderHasBookingLink(tx, tenantId, orderId);
+  const tookNoStock = await orderTookNoStock(tx, tenantId, orderId);
   const items = (await tx`
     SELECT item.id, item.product_id, item.variant_id, item.quantity, item.flash_sale_id,
            (item.quantity - COALESCE((
@@ -2021,13 +2022,13 @@ async function restockCancelledOrRefreshedOrder(
         flashSaleId: item.flash_sale_id,
         components: bundleFacts.get(item.id)
       })),
-      { stock: inventory.mode === "counter" && !bookingOrder, voucherCode }
+      { stock: inventory.mode === "counter" && !tookNoStock, voucherCode }
     )
   );
 
   // Issue #282 - `ledger` mode puts the units back through the port (a
   // `sale_return`, sorted, in this transaction); `counter` mode is unchanged.
-  if (inventory.mode === "ledger" && !bookingOrder) {
+  if (inventory.mode === "ledger" && !tookNoStock) {
     await postOrderRestock(
       tx,
       tenantId,
@@ -2063,7 +2064,7 @@ async function restockCancelledOrRefreshedOrder(
   }
 
   for (const item of items) {
-    if (bookingOrder) {
+    if (tookNoStock) {
       // No product stock was taken for a booking line.
     } else if (bundleFacts.has(item.id)) {
       // The bundle line itself restocks nothing: its components did, above.

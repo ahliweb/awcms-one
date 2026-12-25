@@ -1369,7 +1369,8 @@ channels:
       `orderId`, `kind`, `lines` (`orderItemId`, `quantity`, `reason`,
       `disposition`, `refundAmount`), `goodsGross`, `discountShare`,
       `shippingRefund`, `taxRefund`, `refundTotal` - never a name, phone or
-      free-text note.
+      free-text note. A `disposition` is `not_applicable` when the line took
+      nothing from the stock (a night of a booking).
   awcms.commerce.refund.settled:
     address: awcms.commerce.refund.settled
     messages:

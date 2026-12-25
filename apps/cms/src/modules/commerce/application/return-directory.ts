@@ -41,7 +41,7 @@
  * Finalised order history is never edited: no order, order item or payment row
  * is updated. A return only ever ADDS rows.
  */
-import { orderHasBookingLink } from "./booking-order-guards";
+import { orderHasBookingLink, orderTookNoStock } from "./booking-order-guards";
 import { loadComponentFactsByItem } from "./bundle-directory";
 import { componentSourceLine } from "../domain/bundle";
 import { countOrder } from "../domain/order-counts";
@@ -556,6 +556,9 @@ async function createReturnWrite(
     items.map((item, index) => [item.id, taxShares[index]!])
   );
 
+  // The nights that a change of dates added to a booking took nothing from the
+  // stock, so nothing goes back, whatever the request says about the goods.
+  const tookNoStock = await orderTookNoStock(tx, tenantId, orderId);
   const valued = [];
   let goodsGross = 0n;
   let discountShare = 0n;
@@ -585,7 +588,13 @@ async function createReturnWrite(
     discountShare += value.discountShareCents;
     lineRefund += value.refundCents;
     proratedTax += value.taxCents;
-    valued.push({ line, item, value });
+    valued.push({
+      line: tookNoStock
+        ? { ...line, disposition: "not_applicable" as const }
+        : line,
+      item,
+      value
+    });
   }
 
   // --- shipping refund -------------------------------------------------------

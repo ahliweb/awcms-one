@@ -3,11 +3,11 @@
  * adapter (Issue #380, ADR-0045 D1/G11). They read ONLY the adapter's own
  * tables (`awcms_commerce_booking_*`), never Booking's, and never write.
  *
- *   - {@link orderHasBookingLink}: the order was created from a Booking hold.
- *     Such an order moves no product stock (capacity is Booking's), so the
- *     restock on cancel/expiry skips it; and a PAID one is refused by the
- *     generic admin-status cancel and by the returns path - those go through the
- *     adapter, which #381 builds.
+ *   - {@link orderHasBookingLink}: the order was created from a Booking hold. A
+ *     PAID one is refused by the generic admin-status cancel and by the returns
+ *     path - those go through the adapter, which #381 builds.
+ *   - {@link orderTookNoStock}: Booking holds the capacity of what the order
+ *     sold, so nothing of it goes back into the product's stock.
  *   - {@link orderHasActiveBookingLink}: the order's reservation is still live.
  *
  * The product-level guard (a product with an active offering link cannot be sold
@@ -29,6 +29,28 @@ export async function orderHasBookingLink(
     LIMIT 1
   `) as unknown[];
   return rows.length > 0;
+}
+
+/**
+ * `true` when the order took nothing from the stock of its product: the order of
+ * a reservation, and the order for the nights that a change of dates added. The
+ * second one has no link of its own; the record of the change names it.
+ */
+export async function orderTookNoStock(
+  tx: Bun.SQL,
+  tenantId: string,
+  orderId: string
+): Promise<boolean> {
+  const rows = (await tx`
+    SELECT EXISTS (
+      SELECT 1 FROM awcms_commerce_booking_reservation_links
+      WHERE tenant_id = ${tenantId} AND order_id = ${orderId}
+    ) OR EXISTS (
+      SELECT 1 FROM awcms_commerce_booking_reschedules
+      WHERE tenant_id = ${tenantId} AND supplement_order_id = ${orderId}
+    ) AS took_none
+  `) as { took_none: boolean }[];
+  return rows[0]!.took_none;
 }
 
 /** `true` when an ACTIVE reservation link names the order. */
