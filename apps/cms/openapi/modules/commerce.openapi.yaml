@@ -12601,7 +12601,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12617,8 +12617,23 @@ paths:
           description: One row per day in range, ascending.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  items:
+                    - day: "2026-12-01"
+                      ordersPaid: 3
+                      gross: "375000.00"
+                      discount: "25000.00"
+                      shipping: "15000.00"
+                      net: "365000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12626,6 +12641,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "from"
+                      - "to"
+                      - "items"
                     properties:
                       from:
                         type: string
@@ -12653,7 +12672,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12678,8 +12697,22 @@ paths:
           description: One row per product in range, largest gross first.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  limit: 20
+                  items:
+                    - productId: "88888888-8888-4888-8888-888888888888"
+                      productName: "Kaos polos"
+                      qty: 3
+                      gross: "375000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12687,6 +12720,11 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "from"
+                      - "to"
+                      - "limit"
+                      - "items"
                     properties:
                       from:
                         type: string
@@ -12716,7 +12754,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first projection day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12732,8 +12770,21 @@ paths:
           description: One row per category in range, largest gross first.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  items:
+                    - categoryId: null
+                      categoryName: "Uncategorised"
+                      qty: 3
+                      gross: "375000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12741,6 +12792,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "from"
+                      - "to"
+                      - "items"
                     properties:
                       from:
                         type: string
@@ -12768,7 +12823,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12784,8 +12839,27 @@ paths:
           description: Tender mix for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  items:
+                    - tenderType: "cash"
+                      paymentCount: 2
+                      payments: "250000.00"
+                      reversalCount: 1
+                      reversals: "50000.00"
+                      net: "200000.00"
+                  totalPayments: "250000.00"
+                  totalReversals: "50000.00"
+                  totalNet: "200000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12793,6 +12867,14 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "from"
+                      - "to"
+                      - "timeZone"
+                      - "items"
+                      - "totalPayments"
+                      - "totalReversals"
+                      - "totalNet"
                     properties:
                       from:
                         type: string
@@ -12829,7 +12911,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12845,8 +12927,42 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - tenderType: "cash"
+                      paymentCount: 2
+                      payments: "250000.00"
+                      reversalCount: 1
+                      reversals: "50000.00"
+                      net: "200000.00"
+                      day: "2026-12-01"
+                      registerId: "55555555-5555-4555-8555-555555555555"
+                      registerCode: "KASIR-1"
+                      registerName: "Kasir depan"
+                  summary:
+                    - tenderType: "cash"
+                      paymentCount: 2
+                      payments: "250000.00"
+                      reversalCount: 1
+                      reversals: "50000.00"
+                      net: "200000.00"
+                      registerId: "55555555-5555-4555-8555-555555555555"
+                      registerCode: "KASIR-1"
+                      registerName: "Kasir depan"
+                  totalPayments: "250000.00"
+                  totalReversals: "50000.00"
+                  totalNet: "200000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12870,7 +12986,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12895,6 +13011,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,register_code,register_name,tender_type,payment_count,payments,reversal_count,reversals,net\r\n2026-12-01,KASIR-1,Kasir depan,cash,2,250000.00,1,50000.00,200000.00\r\n"
               schema:
                 type: string
         "400":
@@ -12913,7 +13030,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12929,8 +13046,35 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - day: "2026-12-01"
+                      sessionId: "66666666-6666-4666-8666-666666666666"
+                      cashierTenantUserId: "33333333-3333-4333-8333-333333333333"
+                      tenderType: "cash"
+                      expected: "500000.00"
+                      counted: "495000.00"
+                      adjustment: "0.00"
+                      countedWithCorrections: "495000.00"
+                      variance: "-5000.00"
+                      registerId: "55555555-5555-4555-8555-555555555555"
+                      registerCode: "KASIR-1"
+                      registerName: "Kasir depan"
+                  sessionCount: 1
+                  totalVariance: "-5000.00"
+                  totalShort: "5000.00"
+                  totalOver: "0.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -12954,7 +13098,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -12979,6 +13123,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,session_id,register_code,register_name,cashier_tenant_user_id,tender_type,expected,counted,adjustment,variance\r\n2026-12-01,66666666-6666-4666-8666-666666666666,KASIR-1,Kasir depan,33333333-3333-4333-8333-333333333333,cash,500000.00,495000.00,0.00,-5000.00\r\n"
               schema:
                 type: string
         "400":
@@ -12997,7 +13142,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13013,8 +13158,40 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryName: "Perlengkapan toko"
+                      tenderType: "cash"
+                      postedCount: 1
+                      posted: "125000.00"
+                      reversedCount: 0
+                      reversed: "0.00"
+                      net: "125000.00"
+                      day: "2026-12-01"
+                  summary:
+                    - categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryName: "Perlengkapan toko"
+                      tenderType: "cash"
+                      postedCount: 1
+                      posted: "125000.00"
+                      reversedCount: 0
+                      reversed: "0.00"
+                      net: "125000.00"
+                  totalPosted: "125000.00"
+                  totalReversed: "0.00"
+                  totalNet: "125000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13038,7 +13215,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13063,6 +13240,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,category_name,tender_type,posted_count,posted,reversed_count,reversed,net\r\n2026-12-01,Perlengkapan toko,cash,1,125000.00,0,0.00,125000.00\r\n"
               schema:
                 type: string
         "400":
@@ -13081,7 +13259,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13097,8 +13275,30 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - bucket: "earn"
+                      entries: 3
+                      points: "150"
+                      day: "2026-12-01"
+                  summary:
+                    - bucket: "earn"
+                      entries: 3
+                      points: "150"
+                  openingPoints: "0"
+                  movementPoints: "150"
+                  closingPoints: "150"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13122,7 +13322,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13147,6 +13347,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,bucket,entries,points\r\n2026-12-01,earn,3,150\r\n"
               schema:
                 type: string
         "400":
@@ -13165,7 +13366,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13181,8 +13382,35 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - accountKind: "gift_card"
+                      bucket: "issue"
+                      entries: 1
+                      amount: "100000.00"
+                      day: "2026-12-01"
+                  summary:
+                    - accountKind: "gift_card"
+                      bucket: "issue"
+                      entries: 1
+                      amount: "100000.00"
+                  balances:
+                    - accountKind: "gift_card"
+                      opening: "0.00"
+                      movement: "100000.00"
+                      closing: "100000.00"
+                  totalClosing: "100000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13206,7 +13434,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13231,6 +13459,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,account_kind,bucket,entries,amount\r\n2026-12-01,gift_card,issue,1,100000.00\r\n"
               schema:
                 type: string
         "400":
@@ -13249,7 +13478,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13265,8 +13494,44 @@ paths:
           description: The report for the range.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  enabled: true
+                  items:
+                    - section: "refund"
+                      bucket: "cash"
+                      detail: "original_tender"
+                      count: 1
+                      units: 0
+                      amount: "25000.00"
+                      day: "2026-12-01"
+                      registerId: "55555555-5555-4555-8555-555555555555"
+                      registerCode: "KASIR-1"
+                      registerName: "Kasir depan"
+                  summary:
+                    - section: "refund"
+                      bucket: "cash"
+                      detail: "original_tender"
+                      count: 1
+                      units: 0
+                      amount: "25000.00"
+                  returnCount: 0
+                  returnedValue: "0.00"
+                  refundedTotal: "25000.00"
+                  refundedToTender: "25000.00"
+                  refundedToStoreCredit: "0.00"
+                  restockedUnits: 0
+                  writtenOffUnits: 0
+                  quarantinedUnits: 0
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13290,7 +13555,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13315,6 +13580,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "day,register_code,register_name,section,bucket,detail,count,units,amount\r\n2026-12-01,KASIR-1,Kasir depan,refund,cash,original_tender,1,0,25000.00\r\n"
               schema:
                 type: string
         "400":
@@ -13344,8 +13610,34 @@ paths:
           description: The cohort table.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-01-01"
+                  to: "2026-12-01"
+                  enabled: true
+                  timeZone: "Asia/Jakarta"
+                  windowDays: 90
+                  minCohortForRate: 20
+                  restatementWindowDays: 35
+                  asOf: "2026-12-31T03:00:00.000Z"
+                  cohorts:
+                    - cohortMonth: "2026-08-01"
+                      size: 22
+                      repeaters: 11
+                      bookingAnchored: 0
+                      mature: true
+                      maturesAt: "2026-11-29T17:00:00.000Z"
+                      rateShown: true
+                      ratePercent: "50.0"
+                      restated: false
+                      restatedAt: null
+                  unlinkedOrders: 3
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13389,6 +13681,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "cohort_month,customers,repeaters_within_90_days,retention_percent,status,matures_at,restated_at\r\n2026-08-01,22,11,50.0,final,2026-11-29T17:00:00.000Z,\r\n"
               schema:
                 type: string
         "400":
@@ -13407,7 +13700,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13423,8 +13716,65 @@ paths:
           description: The waterfall, one row per paid day that has a booking order, ascending, and the range totals.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  enabled: true
+                  basis: "paid_day"
+                  timeZone: "Asia/Jakarta"
+                  restatementWindowDays: 35
+                  asOf: "2026-12-31T03:00:00.000Z"
+                  currency: "IDR"
+                  days:
+                    - orders: 2
+                      stays: 2
+                      gross: "2000000.00"
+                      discounts: "200000.00"
+                      refunds: "0.00"
+                      refundsPaidBack: "0.00"
+                      refundsPayable: "0.00"
+                      refundsUncollected: "0.00"
+                      net: "1800000.00"
+                      shipping: "0.00"
+                      insurance: "0.00"
+                      tax: "0.00"
+                      balanceOutstanding: "0.00"
+                      refundPayableBalance: "0.00"
+                      noShows: 0
+                      noShowRetained: "0.00"
+                      noShowRatePercent: "0.0"
+                      discountRatePercent: "10.0"
+                      refundRatePercent: "0.0"
+                      day: "2026-12-01"
+                      restated: false
+                      restatedAt: null
+                  totals:
+                    orders: 2
+                    stays: 2
+                    gross: "2000000.00"
+                    discounts: "200000.00"
+                    refunds: "0.00"
+                    refundsPaidBack: "0.00"
+                    refundsPayable: "0.00"
+                    refundsUncollected: "0.00"
+                    net: "1800000.00"
+                    shipping: "0.00"
+                    insurance: "0.00"
+                    tax: "0.00"
+                    balanceOutstanding: "0.00"
+                    refundPayableBalance: "0.00"
+                    noShows: 0
+                    noShowRetained: "0.00"
+                    noShowRatePercent: "0.0"
+                    discountRatePercent: "10.0"
+                    refundRatePercent: "0.0"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13448,7 +13798,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first paid day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13473,6 +13823,7 @@ paths:
                   - no-store
           content:
             text/csv:
+              example: "basis,day,orders,gross,discounts,refunds,refunds_paid_back,refunds_payable,refunds_uncollected,net,shipping,insurance,tax,balance_outstanding,refund_payable_balance,stays,no_shows,no_show_retained,no_show_rate_percent,restated,restated_at\r\npaid_day,2026-12-01,2,2000000.00,200000.00,0.00,0.00,0.00,0.00,1800000.00,0.00,0.00,0.00,0.00,0.00,2,0,0.00,0.0,false,\r\n"
               schema:
                 type: string
         "400":
@@ -13491,7 +13842,7 @@ paths:
         - name: from
           in: query
           required: false
-          description: "Inclusive first settlement day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days."
+          description: "Inclusive first settlement day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
@@ -13507,8 +13858,28 @@ paths:
           description: One row per settlement day that has a booking refund leg, ascending, and the range totals.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  enabled: true
+                  basis: "cash"
+                  timeZone: "Asia/Jakarta"
+                  asOf: "2026-12-31T03:00:00.000Z"
+                  currency: "IDR"
+                  days:
+                    - day: "2026-12-01"
+                      legs: 1
+                      refundsPaidOut: "100000.00"
+                  totals:
+                    legs: 1
+                    refundsPaidOut: "100000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13533,8 +13904,23 @@ paths:
           description: The pipeline.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  enabled: true
+                  asOf: "2026-12-01T03:00:00.000Z"
+                  currency: "IDR"
+                  pipeline:
+                    holds: 1
+                    units: 2
+                    value: "1000000.00"
+                    oldestHoldAgeSeconds: 3600
+                    nextExpiryAt: "2026-12-31T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13556,6 +13942,7 @@ paths:
         - name: channel
           in: query
           required: false
+          description: "Only orders of this channel; every channel without it. Another value answers 400."
           schema:
             type: string
             enum:
@@ -13564,16 +13951,39 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Rows to return, 1-500 (default 100).
+          description: "Rows to return, 1-500 (default 100). Another value answers 400."
           schema:
             type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
       responses:
         "200":
           description: Outstanding balances.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  channel: null
+                  items:
+                    - orderId: "77777777-7777-4777-8777-777777777777"
+                      orderCode: "ORD-CONTOH-1"
+                      channel: "storefront"
+                      status: "pending_payment"
+                      paymentStatus: "unpaid"
+                      total: "125000.00"
+                      settled: "0.00"
+                      outstanding: "125000.00"
+                      createdAt: "2026-12-01T03:00:00.000Z"
+                  truncated: false
+                  count: 1
+                  totalOutstanding: "125000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -13581,10 +13991,15 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "channel"
+                      - "items"
+                      - "truncated"
+                      - "count"
+                      - "totalOutstanding"
                     properties:
                       channel:
-                        type: string
-                        nullable: true
+                        type: [string, "null"]
                       items:
                         type: array
                         items:
@@ -14569,12 +14984,14 @@ paths:
         - name: from
           in: query
           required: false
+          description: "Inclusive first report day (`YYYY-MM-DD`, in the report time zone). Defaults to 29 days before `to`. A range spans at most 366 days; a `from` after `to` answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: false
+          description: "Inclusive last report day (`YYYY-MM-DD`). Defaults to today in the report time zone."
           schema:
             type: string
             format: date
@@ -14583,8 +15000,86 @@ paths:
           description: The report.
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  timeZone: "Asia/Jakarta"
+                  kinds:
+                    - kind: "gift_card"
+                      issued:
+                        count: 1
+                        amount: "100000.00"
+                      loaded:
+                        count: 0
+                        amount: "0.00"
+                      redeemed:
+                        count: 0
+                        amount: "0.00"
+                      refunded:
+                        count: 0
+                        amount: "0.00"
+                      adjustedUp:
+                        count: 0
+                        amount: "0.00"
+                      adjustedDown:
+                        count: 0
+                        amount: "0.00"
+                      expired:
+                        count: 0
+                        amount: "0.00"
+                      net: "100000.00"
+                      outstanding: "100000.00"
+                      disabledBalance: "0.00"
+                      lapsedPendingRelease: "0.00"
+                      accounts:
+                        total: 1
+                        active: 1
+                        disabled: 0
+                        expired: 0
+                    - kind: "store_credit"
+                      issued:
+                        count: 0
+                        amount: "0.00"
+                      loaded:
+                        count: 0
+                        amount: "0.00"
+                      redeemed:
+                        count: 0
+                        amount: "0.00"
+                      refunded:
+                        count: 0
+                        amount: "0.00"
+                      adjustedUp:
+                        count: 0
+                        amount: "0.00"
+                      adjustedDown:
+                        count: 0
+                        amount: "0.00"
+                      expired:
+                        count: 0
+                        amount: "0.00"
+                      net: "0.00"
+                      outstanding: "0.00"
+                      disabledBalance: "0.00"
+                      lapsedPendingRelease: "0.00"
+                      accounts:
+                        total: 0
+                        active: 0
+                        disabled: 0
+                        expired: 0
+                  totals:
+                    issued: "100000.00"
+                    redeemed: "0.00"
+                    refunded: "0.00"
+                    expired: "0.00"
+                    outstanding: "100000.00"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15607,8 +16102,21 @@ paths:
           description: "The categories."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: "11111111-1111-4111-8111-111111111111"
+                      code: "OPS"
+                      name: "Perlengkapan toko"
+                      active: true
+                      createdAt: "2026-12-01T03:00:00.000Z"
+                      updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15616,6 +16124,8 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "items"
                     properties:
                       items:
                         type: array
@@ -15648,10 +16158,12 @@ paths:
                 - name
               properties:
                 code:
+                  minLength: 1
                   type: string
                   maxLength: 40
                   description: Letters, digits, '.', '_' and '-'; starts with a letter or digit.
                 name:
+                  minLength: 1
                   type: string
                   maxLength: 120
       responses:
@@ -15659,8 +16171,20 @@ paths:
           description: "The new category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: true
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15680,6 +16204,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           description: "`EXPENSE_CATEGORY_CODE_TAKEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -15704,8 +16234,20 @@ paths:
           description: "The category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: true
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15742,9 +16284,11 @@ paths:
         content:
           application/json:
             schema:
+              minProperties: 1
               type: object
               properties:
                 name:
+                  minLength: 1
                   type: string
                   maxLength: 120
                 active:
@@ -15754,8 +16298,20 @@ paths:
           description: "The updated category."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "11111111-1111-4111-8111-111111111111"
+                  code: "OPS"
+                  name: "Perlengkapan toko"
+                  active: false
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15781,6 +16337,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses:
@@ -15793,11 +16355,13 @@ paths:
         - name: cursor
           in: query
           required: false
+          description: "The `nextCursor` of the page before. A page holds 50 expenses. A malformed cursor answers 400."
           schema:
             type: string
         - name: status
           in: query
           required: false
+          description: "Only expenses in this state. Another value answers 400."
           schema:
             type: string
             enum:
@@ -15809,26 +16373,28 @@ paths:
         - name: categoryId
           in: query
           required: false
+          description: "Only expenses of this category. A value that is no UUID answers 400."
           schema:
             type: string
             format: uuid
         - name: registerSessionId
           in: query
           required: false
+          description: "Only expenses paid from this drawer session. A value that is no UUID answers 400."
           schema:
             type: string
             format: uuid
         - name: from
           in: query
           required: false
-          description: Inclusive lower bound on `occurredOn` (YYYY-MM-DD).
+          description: "Inclusive lower bound on `occurredOn` (`YYYY-MM-DD`). Without it there is no lower bound. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: false
-          description: Inclusive upper bound on `occurredOn` (YYYY-MM-DD).
+          description: "Inclusive upper bound on `occurredOn` (`YYYY-MM-DD`). Without it there is no upper bound."
           schema:
             type: string
             format: date
@@ -15837,8 +16403,48 @@ paths:
           description: "One page of expenses (limit 50) with an opaque `nextCursor` (null on the last page)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  items:
+                    - id: "22222222-2222-4222-8222-222222222222"
+                      categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryCode: "OPS"
+                      categoryName: "Perlengkapan toko"
+                      status: "draft"
+                      amount: "125000.00"
+                      tenderType: "cash"
+                      occurredOn: "2026-12-01"
+                      description: "Beli kantong belanja"
+                      payeeName: "Toko Contoh Sejahtera"
+                      registerSessionId: null
+                      hasReceipt: false
+                      createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                      createdAt: "2026-12-01T03:00:00.000Z"
+                      updatedAt: "2026-12-01T03:00:00.000Z"
+                      submittedByTenantUserId: null
+                      submittedAt: null
+                      approvalThreshold: null
+                      decision: null
+                      decidedByTenantUserId: null
+                      decidedAt: null
+                      decisionNote: null
+                      postedByTenantUserId: null
+                      postedAt: null
+                      postedMovementId: null
+                      reversedByTenantUserId: null
+                      reversedAt: null
+                      reversalReason: null
+                      reversalSessionId: null
+                      reversalMovementId: null
+                      cancelledByTenantUserId: null
+                      cancelledAt: null
+                  nextCursor: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15846,14 +16452,16 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "items"
+                      - "nextCursor"
                     properties:
                       items:
                         type: array
                         items:
                           $ref: "#/components/schemas/CommerceExpense"
                       nextCursor:
-                        type: string
-                        nullable: true
+                        type: [string, "null"]
         "400":
           description: "`VALIDATION_ERROR` (a malformed cursor, uuid, date or status)."
           content:
@@ -15913,26 +16521,63 @@ paths:
                   format: date
                   description: Not more than one day in the future.
                 description:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: The reason. Free text — never in audit, events or the cash-up.
                 payeeName:
-                  type: string
-                  nullable: true
+                  type: [string, "null"]
                   maxLength: 120
                   description: Free text payee. A typed party reference is a documented follow-up (ADR-0031 D8).
                 registerSessionId:
-                  type: string
+                  type: [string, "null"]
                   format: uuid
-                  nullable: true
                   description: The OPEN drawer session the cash came from (cash only; needs the `register` feature).
       responses:
         "201":
           description: "The draft (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -15958,6 +16603,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}:
@@ -15978,8 +16629,46 @@ paths:
           description: "The expense."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "posted"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  submittedAt: "2026-12-01T03:00:00.000Z"
+                  approvalThreshold: "50000.00"
+                  decision: "approved"
+                  decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                  decidedAt: "2026-12-01T03:00:00.000Z"
+                  decisionNote: null
+                  postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                  postedAt: "2026-12-01T03:00:00.000Z"
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16021,6 +16710,7 @@ paths:
         content:
           application/json:
             schema:
+              minProperties: 1
               type: object
               properties:
                 categoryId:
@@ -16040,26 +16730,63 @@ paths:
                   format: date
                   description: Not more than one day in the future.
                 description:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: The reason. Free text — never in audit, events or the cash-up.
                 payeeName:
-                  type: string
-                  nullable: true
+                  type: [string, "null"]
                   maxLength: 120
                   description: Free text payee. A typed party reference is a documented follow-up (ADR-0031 D8).
                 registerSessionId:
-                  type: string
+                  type: [string, "null"]
                   format: uuid
-                  nullable: true
                   description: The OPEN drawer session the cash came from (cash only; needs the `register` feature).
       responses:
         "200":
           description: "The updated draft."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16081,6 +16808,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_DRAFT` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16117,8 +16850,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "pending_approval"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: null
+                    decidedByTenantUserId: null
+                    decidedAt: null
+                    decisionNote: null
+                    postedByTenantUserId: null
+                    postedAt: null
+                    postedMovementId: null
+                    reversedByTenantUserId: null
+                    reversedAt: null
+                    reversalReason: null
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "pending_approval"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16140,6 +16913,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_POSTABLE` (`details.status`), `EXPENSE_CATEGORY_INACTIVE`, `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16183,7 +16962,7 @@ paths:
                     - approve
                     - reject
                 note:
-                  type: string
+                  type: [string, "null"]
                   maxLength: 500
                   description: Required when rejecting.
       responses:
@@ -16191,8 +16970,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "posted"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: "approved"
+                    decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    decidedAt: "2026-12-01T03:00:00.000Z"
+                    decisionNote: null
+                    postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    postedAt: "2026-12-01T03:00:00.000Z"
+                    postedMovementId: null
+                    reversedByTenantUserId: null
+                    reversedAt: null
+                    reversalReason: null
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "posted"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16214,6 +17033,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_PENDING` (`details.status`), `REGISTER_SESSION_NOT_OPEN`, `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16251,6 +17076,7 @@ paths:
                 - reason
               properties:
                 reason:
+                  minLength: 1
                   type: string
                   maxLength: 500
                   description: Free text. Kept on the expense; never in audit, events or the cash-up.
@@ -16259,8 +17085,48 @@ paths:
           description: "The expense and the outcome (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expense:
+                    id: "22222222-2222-4222-8222-222222222222"
+                    categoryId: "11111111-1111-4111-8111-111111111111"
+                    categoryCode: "OPS"
+                    categoryName: "Perlengkapan toko"
+                    status: "reversed"
+                    amount: "125000.00"
+                    tenderType: "cash"
+                    occurredOn: "2026-12-01"
+                    description: "Beli kantong belanja"
+                    payeeName: "Toko Contoh Sejahtera"
+                    registerSessionId: null
+                    hasReceipt: false
+                    createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    createdAt: "2026-12-01T03:00:00.000Z"
+                    updatedAt: "2026-12-01T03:00:00.000Z"
+                    submittedByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                    submittedAt: "2026-12-01T03:00:00.000Z"
+                    approvalThreshold: "50000.00"
+                    decision: "approved"
+                    decidedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    decidedAt: "2026-12-01T03:00:00.000Z"
+                    decisionNote: null
+                    postedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    postedAt: "2026-12-01T03:00:00.000Z"
+                    postedMovementId: null
+                    reversedByTenantUserId: "44444444-4444-4444-8444-444444444444"
+                    reversedAt: "2026-12-01T03:00:00.000Z"
+                    reversalReason: "Dicatat dua kali"
+                    reversalSessionId: null
+                    reversalMovementId: null
+                    cancelledByTenantUserId: null
+                    cancelledAt: null
+                  outcome: "reversed"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16286,6 +17152,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/expenses/{id}/cancel:
@@ -16307,8 +17179,46 @@ paths:
           description: "The cancelled expense (or the stored replay)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "cancelled"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: false
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  cancelledAt: "2026-12-01T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16330,6 +17240,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_NOT_DRAFT` (`details.status`), `IDEMPOTENCY_CONFLICT` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16375,8 +17291,46 @@ paths:
           description: "The expense (`hasReceipt: true`)."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  id: "22222222-2222-4222-8222-222222222222"
+                  categoryId: "11111111-1111-4111-8111-111111111111"
+                  categoryCode: "OPS"
+                  categoryName: "Perlengkapan toko"
+                  status: "draft"
+                  amount: "125000.00"
+                  tenderType: "cash"
+                  occurredOn: "2026-12-01"
+                  description: "Beli kantong belanja"
+                  payeeName: "Toko Contoh Sejahtera"
+                  registerSessionId: null
+                  hasReceipt: true
+                  createdByTenantUserId: "33333333-3333-4333-8333-333333333333"
+                  createdAt: "2026-12-01T03:00:00.000Z"
+                  updatedAt: "2026-12-01T03:00:00.000Z"
+                  submittedByTenantUserId: null
+                  submittedAt: null
+                  approvalThreshold: null
+                  decision: null
+                  decidedByTenantUserId: null
+                  decidedAt: null
+                  decisionNote: null
+                  postedByTenantUserId: null
+                  postedAt: null
+                  postedMovementId: null
+                  reversedByTenantUserId: null
+                  reversedAt: null
+                  reversalReason: null
+                  reversalSessionId: null
+                  reversalMovementId: null
+                  cancelledByTenantUserId: null
+                  cancelledAt: null
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16398,6 +17352,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "`EXPENSE_RECEIPT_NOT_ELIGIBLE`, `EXPENSE_RECEIPT_ALREADY_USED`, `EXPENSE_RECEIPT_ALREADY_ATTACHED`, `EXPENSE_NOT_ATTACHABLE` or `FEATURE_DISABLED` — the `expenses` feature is off (it defaults OFF)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: PAYLOAD_TOO_LARGE (the body is over the limit).
           content:
             application/json:
               schema:
@@ -16430,8 +17390,17 @@ paths:
           description: "The URL and its expiry."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  expenseId: "22222222-2222-4222-8222-222222222222"
+                  url: "https://storage.example.com/bukti.pdf?X-Amz-Expires=300"
+                  expiresAt: "2026-12-31T03:00:00.000Z"
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16439,6 +17408,10 @@ paths:
                       - true
                   data:
                     type: object
+                    required:
+                      - "expenseId"
+                      - "url"
+                      - "expiresAt"
                     properties:
                       expenseId:
                         type: string
@@ -16482,12 +17455,14 @@ paths:
         - name: from
           in: query
           required: true
+          description: "Inclusive first `occurredOn` day (`YYYY-MM-DD`). Required. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: true
+          description: "Inclusive last `occurredOn` day (`YYYY-MM-DD`). Required. The range spans at most 366 days."
           schema:
             type: string
             format: date
@@ -16496,8 +17471,32 @@ paths:
           description: "The summary."
           content:
             application/json:
+              example:
+                success: true
+                data:
+                  from: "2026-12-01"
+                  to: "2026-12-31"
+                  postedTotal: "125000.00"
+                  reversedTotal: "0.00"
+                  byCategory:
+                    - categoryId: "11111111-1111-4111-8111-111111111111"
+                      categoryCode: "OPS"
+                      categoryName: "Perlengkapan toko"
+                      postedTotal: "125000.00"
+                      postedCount: 1
+                      reversedTotal: "0.00"
+                      reversedCount: 0
+                  byTender:
+                    - tenderType: "cash"
+                      postedTotal: "125000.00"
+                      postedCount: 1
+                  draftCount: 2
+                  pendingApprovalCount: 1
               schema:
                 type: object
+                required:
+                  - "success"
+                  - "data"
                 properties:
                   success:
                     type: boolean
@@ -16538,12 +17537,14 @@ paths:
         - name: from
           in: query
           required: true
+          description: "Inclusive first `occurredOn` day (`YYYY-MM-DD`). Required. A day that does not exist, or a `from` after `to`, answers 400."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: true
+          description: "Inclusive last `occurredOn` day (`YYYY-MM-DD`). Required. The range spans at most 366 days."
           schema:
             type: string
             format: date
@@ -16559,6 +17560,7 @@ paths:
                   - "false"
           content:
             text/csv:
+              example: "id,occurred_on,status,category_code,category_name,amount,tender,register_session,payee,description,created_by,posted_at,decision,reversed_at,reversal_reason,has_receipt\n22222222-2222-4222-8222-222222222222,2026-12-01,posted,OPS,Perlengkapan toko,125000.00,cash,,Toko Contoh Sejahtera,Beli kantong belanja,33333333-3333-4333-8333-333333333333,2026-12-01T03:00:00.000Z,approved,,,false\n"
               schema:
                 type: string
         "400":
@@ -21652,6 +22654,12 @@ components:
     CommerceStoredValueReport:
       type: object
       description: "Issue #288 — the closed-loop liability report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "kinds"
+        - "totals"
       properties:
         from:
           type: string
@@ -21665,6 +22673,20 @@ components:
           type: array
           items:
             type: object
+            required:
+              - "kind"
+              - "issued"
+              - "loaded"
+              - "redeemed"
+              - "refunded"
+              - "adjustedUp"
+              - "adjustedDown"
+              - "expired"
+              - "net"
+              - "outstanding"
+              - "disabledBalance"
+              - "lapsedPendingRelease"
+              - "accounts"
             properties:
               kind:
                 type: string
@@ -21674,6 +22696,9 @@ components:
               issued:
                 type: object
                 description: "Value added in the period: issues + loads."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21683,6 +22708,9 @@ components:
               loaded:
                 type: object
                 description: "Of which top-ups."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21692,6 +22720,9 @@ components:
               redeemed:
                 type: object
                 description: "Value redeemed as a tender."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21701,6 +22732,9 @@ components:
               refunded:
                 type: object
                 description: "Value returned to an account by a payment reversal."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21710,6 +22744,9 @@ components:
               adjustedUp:
                 type: object
                 description: "Manual adjustments that added value."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21719,6 +22756,9 @@ components:
               adjustedDown:
                 type: object
                 description: "Manual adjustments that took value off."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21728,6 +22768,9 @@ components:
               expired:
                 type: object
                 description: "Value released because accounts lapsed."
+                required:
+                  - "count"
+                  - "amount"
                 properties:
                   count:
                     type: integer
@@ -21748,6 +22791,11 @@ components:
                 description: Of `outstanding`, the value on accounts past their expiry that the sweep has not released yet.
               accounts:
                 type: object
+                required:
+                  - "total"
+                  - "active"
+                  - "disabled"
+                  - "expired"
                 properties:
                   total:
                     type: integer
@@ -21759,6 +22807,12 @@ components:
                     type: integer
         totals:
           type: object
+          required:
+            - "issued"
+            - "redeemed"
+            - "refunded"
+            - "expired"
+            - "outstanding"
           properties:
             issued:
               type: string
@@ -21773,6 +22827,13 @@ components:
     CommerceSalesDailyRow:
       type: object
       description: "One projection day of `commerce.sales_daily`. Money is a `numeric(14,2)` decimal string (ADR-0003); `gross` is the sum of order subtotals, `discount` the sum of order + voucher discounts, `shipping` the sum of shipping costs, `net` the sum of order totals."
+      required:
+        - "day"
+        - "ordersPaid"
+        - "gross"
+        - "discount"
+        - "shipping"
+        - "net"
       properties:
         day:
           type: string
@@ -21789,6 +22850,11 @@ components:
           type: string
     CommerceSalesByProductRow:
       type: object
+      required:
+        - "productId"
+        - "productName"
+        - "qty"
+        - "gross"
       properties:
         productId:
           type: string
@@ -21803,11 +22869,15 @@ components:
           description: "Sum of line totals (`numeric(14,2)` decimal string)."
     CommerceSalesByCategoryRow:
       type: object
+      required:
+        - "categoryId"
+        - "categoryName"
+        - "qty"
+        - "gross"
       properties:
         categoryId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: "`null` for the uncategorised bucket."
         categoryName:
           type: string
@@ -25608,6 +26678,13 @@ components:
     CommerceTenderMixRow:
       type: object
       description: "Issue #285 — one tender's activity over the report range. Money is a `numeric(14,2)` decimal string."
+      required:
+        - "tenderType"
+        - "paymentCount"
+        - "payments"
+        - "reversalCount"
+        - "reversals"
+        - "net"
       properties:
         tenderType:
           type: string
@@ -25631,17 +26708,24 @@ components:
     CommerceOperationalTenderSummaryRow:
       type: object
       description: "Issue #296 — one register and tender folded over the range. Money is a `numeric(14,2)` decimal string."
+      required:
+        - "registerId"
+        - "registerCode"
+        - "registerName"
+        - "tenderType"
+        - "paymentCount"
+        - "payments"
+        - "reversalCount"
+        - "reversals"
+        - "net"
       properties:
         registerId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         registerCode:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         tenderType:
           type: string
         paymentCount:
@@ -25657,20 +26741,28 @@ components:
     CommerceOperationalTenderRow:
       type: object
       description: "Issue #296 — one day, register and tender."
+      required:
+        - "day"
+        - "registerId"
+        - "registerCode"
+        - "registerName"
+        - "tenderType"
+        - "paymentCount"
+        - "payments"
+        - "reversalCount"
+        - "reversals"
+        - "net"
       properties:
         day:
           type: string
           format: date
         registerId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         registerCode:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         tenderType:
           type: string
         paymentCount:
@@ -25686,6 +26778,16 @@ components:
     CommerceOperationalTendersReport:
       type: object
       description: "Issue #296 — the tender-mix report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "summary"
+        - "totalPayments"
+        - "totalReversals"
+        - "totalNet"
       properties:
         from:
           type: string
@@ -25716,6 +26818,19 @@ components:
     CommerceOperationalCashUpRow:
       type: object
       description: "Issue #296 — one closed shift and tender. `variance` = `countedWithCorrections` − `expected`; negative is short."
+      required:
+        - "day"
+        - "sessionId"
+        - "registerId"
+        - "registerCode"
+        - "registerName"
+        - "cashierTenantUserId"
+        - "tenderType"
+        - "expected"
+        - "counted"
+        - "adjustment"
+        - "countedWithCorrections"
+        - "variance"
       properties:
         day:
           type: string
@@ -25727,11 +26842,9 @@ components:
           type: string
           format: uuid
         registerCode:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         cashierTenantUserId:
           type: string
           format: uuid
@@ -25750,6 +26863,16 @@ components:
     CommerceOperationalCashUpsReport:
       type: object
       description: "Issue #296 — the cash-up variance report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "sessionCount"
+        - "totalVariance"
+        - "totalShort"
+        - "totalOver"
       properties:
         from:
           type: string
@@ -25778,6 +26901,15 @@ components:
     CommerceOperationalExpenseSummaryRow:
       type: object
       description: "Issue #296 — one category and tender folded over the range."
+      required:
+        - "categoryId"
+        - "categoryName"
+        - "tenderType"
+        - "postedCount"
+        - "posted"
+        - "reversedCount"
+        - "reversed"
+        - "net"
       properties:
         categoryId:
           type: string
@@ -25799,6 +26931,16 @@ components:
     CommerceOperationalExpenseRow:
       type: object
       description: "Issue #296 — one business day, category and tender."
+      required:
+        - "day"
+        - "categoryId"
+        - "categoryName"
+        - "tenderType"
+        - "postedCount"
+        - "posted"
+        - "reversedCount"
+        - "reversed"
+        - "net"
       properties:
         day:
           type: string
@@ -25823,6 +26965,16 @@ components:
     CommerceOperationalExpensesReport:
       type: object
       description: "Issue #296 — the expenses report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "summary"
+        - "totalPosted"
+        - "totalReversed"
+        - "totalNet"
       properties:
         from:
           type: string
@@ -25853,6 +27005,10 @@ components:
     CommerceOperationalLoyaltySummaryRow:
       type: object
       description: "Issue #296 — one bucket folded over the range."
+      required:
+        - "bucket"
+        - "entries"
+        - "points"
       properties:
         bucket:
           type: string
@@ -25872,6 +27028,11 @@ components:
     CommerceOperationalLoyaltyRow:
       type: object
       description: "Issue #296 — one day and bucket."
+      required:
+        - "day"
+        - "bucket"
+        - "entries"
+        - "points"
       properties:
         day:
           type: string
@@ -25894,6 +27055,16 @@ components:
     CommerceOperationalLoyaltyReport:
       type: object
       description: "Issue #296 — the loyalty-points report. Outstanding points are the running sum of every bucket."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "summary"
+        - "openingPoints"
+        - "movementPoints"
+        - "closingPoints"
       properties:
         from:
           type: string
@@ -25924,6 +27095,11 @@ components:
     CommerceOperationalStoredValueSummaryRow:
       type: object
       description: "Issue #296 — one account kind and bucket folded over the range."
+      required:
+        - "accountKind"
+        - "bucket"
+        - "entries"
+        - "amount"
       properties:
         accountKind:
           type: string
@@ -25947,6 +27123,12 @@ components:
     CommerceOperationalStoredValueRow:
       type: object
       description: "Issue #296 — one day, account kind and bucket."
+      required:
+        - "day"
+        - "accountKind"
+        - "bucket"
+        - "entries"
+        - "amount"
       properties:
         day:
           type: string
@@ -25973,6 +27155,11 @@ components:
     CommerceOperationalStoredValueBalance:
       type: object
       description: "Issue #296 — the outstanding liability of one account kind around the range."
+      required:
+        - "accountKind"
+        - "opening"
+        - "movement"
+        - "closing"
       properties:
         accountKind:
           type: string
@@ -25988,6 +27175,15 @@ components:
     CommerceOperationalStoredValueReport:
       type: object
       description: "Issue #296 — the stored-value liability report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "summary"
+        - "balances"
+        - "totalClosing"
       properties:
         from:
           type: string
@@ -26018,6 +27214,13 @@ components:
     CommerceOperationalReturnsSummaryRow:
       type: object
       description: "Issue #316 — one section, bucket and detail folded over the range."
+      required:
+        - "section"
+        - "bucket"
+        - "detail"
+        - "count"
+        - "units"
+        - "amount"
       properties:
         section:
           type: string
@@ -26041,21 +27244,29 @@ components:
     CommerceOperationalReturnsRow:
       type: object
       description: "Issue #316 — one day, register, section, bucket and detail."
+      required:
+        - "day"
+        - "registerId"
+        - "registerCode"
+        - "registerName"
+        - "section"
+        - "bucket"
+        - "detail"
+        - "count"
+        - "units"
+        - "amount"
       properties:
         day:
           type: string
           format: date
         registerId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: "`null` for activity not taken on a register."
         registerCode:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         section:
           type: string
           enum:
@@ -26110,16 +27321,14 @@ components:
           type: boolean
           description: "`false` for a cohort under 20 customers: counts only, no percentage."
         ratePercent:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: "`repeaters / size` as a percentage to one decimal place (round half up), or `null` when `rateShown` is false."
         restated:
           type: boolean
           description: A late event changed this cohort after its 35-day restatement window closed.
         restatedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
     CommerceRetentionReport:
       type: object
       description: "Issue #364 (ADR-0044). The customer-retention report."
@@ -26240,16 +27449,13 @@ components:
           type: string
           description: What the no-show decisions retained.
         noShowRatePercent:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: "`noShows / stays` to one decimal place (round half up); `null` with no stays."
         discountRatePercent:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: "`discounts / gross`; `null` when gross is zero."
         refundRatePercent:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: "`refunds / gross`; `null` when gross is zero."
     CommerceBookingRevenueDay:
       description: "Issue #389. The booking-sourced revenue waterfall of one `Asia/Jakarta` paid day."
@@ -26269,9 +27475,8 @@ components:
               type: boolean
               description: A late event changed this day after its 35-day restatement window closed.
             restatedAt:
-              type: string
+              type: [string, "null"]
               format: date-time
-              nullable: true
     CommerceBookingRevenueReport:
       type: object
       description: "Issues #389 and #478. The booking-sourced revenue report."
@@ -26420,15 +27625,28 @@ components:
               type: string
               description: "`numeric(14,2)`; the sum of the order totals waiting for payment."
             oldestHoldAgeSeconds:
-              type: integer
-              nullable: true
+              type: [integer, "null"]
             nextExpiryAt:
-              type: string
+              type: [string, "null"]
               format: date-time
-              nullable: true
     CommerceOperationalReturnsReport:
       type: object
       description: "Issue #316 — the returns and refunds report."
+      required:
+        - "from"
+        - "to"
+        - "timeZone"
+        - "enabled"
+        - "items"
+        - "summary"
+        - "returnCount"
+        - "returnedValue"
+        - "refundedTotal"
+        - "refundedToTender"
+        - "refundedToStoreCredit"
+        - "restockedUnits"
+        - "writtenOffUnits"
+        - "quarantinedUnits"
       properties:
         from:
           type: string
@@ -26472,6 +27690,16 @@ components:
     CommerceOutstandingBalanceRow:
       type: object
       description: "Issue #285 — one order that still owes money."
+      required:
+        - "orderId"
+        - "orderCode"
+        - "channel"
+        - "status"
+        - "paymentStatus"
+        - "total"
+        - "settled"
+        - "outstanding"
+        - "createdAt"
       properties:
         orderId:
           type: string
@@ -27849,6 +29077,13 @@ components:
     CommerceExpenseCategory:
       type: object
       description: "Issue #294 (ADR-0031) — an expense category."
+      required:
+        - "id"
+        - "code"
+        - "name"
+        - "active"
+        - "createdAt"
+        - "updatedAt"
       properties:
         id:
           type: string
@@ -27868,6 +29103,39 @@ components:
     CommerceExpense:
       type: object
       description: "Issue #294 (ADR-0031) — an expense. Money is a `numeric(14,2)` string. A receipt is only a boolean; its object id and key never leave through this shape."
+      required:
+        - "id"
+        - "categoryId"
+        - "categoryCode"
+        - "categoryName"
+        - "status"
+        - "amount"
+        - "tenderType"
+        - "occurredOn"
+        - "description"
+        - "payeeName"
+        - "registerSessionId"
+        - "hasReceipt"
+        - "createdByTenantUserId"
+        - "createdAt"
+        - "updatedAt"
+        - "submittedByTenantUserId"
+        - "submittedAt"
+        - "approvalThreshold"
+        - "decision"
+        - "decidedByTenantUserId"
+        - "decidedAt"
+        - "decisionNote"
+        - "postedByTenantUserId"
+        - "postedAt"
+        - "postedMovementId"
+        - "reversedByTenantUserId"
+        - "reversedAt"
+        - "reversalReason"
+        - "reversalSessionId"
+        - "reversalMovementId"
+        - "cancelledByTenantUserId"
+        - "cancelledAt"
       properties:
         id:
           type: string
@@ -27901,12 +29169,10 @@ components:
         description:
           type: string
         payeeName:
-          type: string
-          nullable: true
+          type: [string, "null"]
         registerSessionId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         hasReceipt:
           type: boolean
         createdByTenantUserId:
@@ -27919,79 +29185,66 @@ components:
           type: string
           format: date-time
         submittedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         submittedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         approvalThreshold:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The tenant threshold in force when it was submitted / posted.
         decision:
-          type: string
-          nullable: true
+          type: [string, "null"]
           enum:
             - auto
             - approved
             - rejected
+            - null
         decidedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         decidedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         decisionNote:
-          type: string
-          nullable: true
+          type: [string, "null"]
         postedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         postedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         postedMovementId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: The register `expense` cash-out movement a drawer-paid posting produced.
         reversedByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         reversedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         reversalReason:
-          type: string
-          nullable: true
+          type: [string, "null"]
         reversalSessionId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         reversalMovementId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: The compensating register `correction` cash-in movement.
         cancelledByTenantUserId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         cancelledAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
     CommerceExpenseAction:
       type: object
       description: "Issue #294 (ADR-0031) — what a post / decision / reversal answers (and what an idempotent replay returns)."
+      required:
+        - "expense"
+        - "outcome"
       properties:
         expense:
           $ref: "#/components/schemas/CommerceExpense"
@@ -28005,6 +29258,15 @@ components:
     CommerceExpenseSummary:
       type: object
       description: "Issue #294 (ADR-0031) — a date range's expense totals, exact `numeric(14,2)` strings."
+      required:
+        - "from"
+        - "to"
+        - "postedTotal"
+        - "reversedTotal"
+        - "byCategory"
+        - "byTender"
+        - "draftCount"
+        - "pendingApprovalCount"
       properties:
         from:
           type: string
@@ -28020,6 +29282,14 @@ components:
           type: array
           items:
             type: object
+            required:
+              - "categoryId"
+              - "categoryCode"
+              - "categoryName"
+              - "postedTotal"
+              - "postedCount"
+              - "reversedTotal"
+              - "reversedCount"
             properties:
               categoryId:
                 type: string
@@ -28040,6 +29310,10 @@ components:
           type: array
           items:
             type: object
+            required:
+              - "tenderType"
+              - "postedTotal"
+              - "postedCount"
             properties:
               tenderType:
                 type: string

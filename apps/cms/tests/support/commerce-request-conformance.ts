@@ -1,7 +1,8 @@
 /**
  * Checks a request body against the generated OpenAPI bundle (issue #724): the
  * counterpart of `assertResponseConforms` (`contract-conformance.ts`, the
- * core's file), which looks at answers only.
+ * core's file), which looks at JSON answers only. `responseExample` hands out
+ * what the contract shows as an answer, also a CSV file.
  */
 import { expect, test } from "bun:test";
 
@@ -71,6 +72,23 @@ export function requestFields(method: string, route: string): string[] {
     ].schema
   );
   return [...names].sort();
+}
+
+/** The example of this operation's `200`: parsed JSON, or the text of a file. */
+export function responseExample(
+  method: string,
+  route: string,
+  type = "application/json"
+): any {
+  const answer =
+    load().doc.paths[route]?.[method.toLowerCase()]?.responses?.["200"];
+  const example = answer?.content?.[type]?.example;
+  if (example === undefined) {
+    throw new Error(
+      `${method.toUpperCase()} ${route} shows no ${type} example.`
+    );
+  }
+  return example;
 }
 
 /** The request bodies of one operation. */
