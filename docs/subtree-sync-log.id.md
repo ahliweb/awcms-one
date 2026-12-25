@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:9b41262a22b85d200626bb10ff849b32920aecd61e7dc88fa76d62c204a5597b -->
+<!-- i18n-source-hash: sha256:2dc8a951d47a230c9f807355f21e6bb95be54ba016581bf3a85d578accaf5163 -->
 
 # Log sinkronisasi subtree
 
@@ -38,7 +38,7 @@ Sinkronisasi subtree `056f5ecd` membawa `bba905ea` ke `056f5ecd`: dua puluh comm
 - **Job terjadwal.** Job yang mengambil kunci bertanya ke server apakah itu PgBouncer, sehingga PgBouncer di port atau nama host yang tidak biasa juga ditolak. Hanya PgBouncer yang disetel menerima `statement_timeout` yang tetap tidak terlihat.
 - **Overrides.** Tiga batas keamanan upstream menahan versi yang lebih baru, dan kini menyebut versi yang tidak aman saja. `package.json` root punya kesalahan yang sama pada dua paket (issue #757).
 - **Catatan migrasi.** Sinkronisasi ini tidak membawa migrasi, jadi catatannya mempertahankan 135 berkas dari sinkronisasi v11.0.0 dan hanya mendapat commit yang baru. Daftar kosong akan membuat uji urutan (ADR-0066 D3) tidak punya apa pun untuk dibandingkan.
-- **Anggaran aset.** `APP_BUDGET_BYTES` kini 611.900 B, DIUKUR 611.792 B pada build hasil merge (611.207 B sebelumnya). Konstanta upstream sendiri naik dari 440.647 ke 440.990 B. Kenaikan di antara `c8beaf22` dan sinkronisasi ini ada di docblock konstanta itu.
+- **Anggaran aset.** Sinkronisasi ini menambah 585 B: DIUKUR 611.792 B pada build hasil merge, 611.207 B sebelumnya. Bersama struk dan label tercetak (#758, #759) di rilis yang sama, `APP_BUDGET_BYTES` kini 612.900 B, DIUKUR 612.792 B. Konstanta upstream sendiri naik dari 440.647 ke 440.990 B. Kenaikan di antara `c8beaf22` dan sinkronisasi ini ada di docblock konstanta itu.
 
 ### Sinkronisasi `bba905ea` (24 Desember 2026)
 

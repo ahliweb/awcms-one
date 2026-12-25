@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0070-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-26-0.md)
 
-<!-- i18n-source-hash: sha256:113a82eeda26a92beab7a8438ea7c5889d89a7b61be0145e8a4f93656a0b4ad5 -->
+<!-- i18n-source-hash: sha256:ae60337b2a6fe077825346c16d8d2f65476196c33f184918ddd7ce6e7e810325 -->
 
 # ADR-0070 — Batas akhir jalur legacy WhatsApp commerce pindah ke v0.26.0
+
+**Catatan 25 Desember 2026:** rencana untuk v0.25.0 di D1 terlewat, karena belum ada produk turunan yang memberi pernyataan. v0.26.0 kini rilis terakhir yang bisa menghapus jalurnya. Keputusannya sendiri tidak berubah.
 
 - **Status:** Diterima
 - **Tanggal:** 23 Desember 2026

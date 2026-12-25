@@ -2596,20 +2596,23 @@ export const READER_BUDGET_BYTES = 39_000;
  * share; the rest is their use of it. Rounded up to the next 100 B plus a 100 B
  * margin for the local/CI build difference.
  *
- * **The `056f5ecd` sync (AWCMS v11.0.0 still) then raises it to 611,900 B**,
- * MEASURED 611,792 B on the merged build (an APP surface of 639,322 B less the
- * same 27,530 B; 638,737 B before, so +585 B). The shared form client is 564 B
- * larger: it shows stored times in the browser's zone and leaves a time that
- * nobody touched as it is (ahliweb/awcms#2278). The shared stylesheet is 171 B
- * larger. `lib/ui/commerce-row-edit.ts` is 235 B smaller, because the flash-sale
- * form uses that shared function now. Rounded up to the next 100 B plus a 100 B
- * margin for the local/CI build difference.
+ * **The `056f5ecd` sync (AWCMS v11.0.0 still), joined with issues #749, #758 and
+ * #759, then raises it to 612,900 B**, MEASURED 612,792 B on the joined build (an
+ * APP surface of 640,322 B less the same 27,530 B; 637,788 B before #749, so
+ * +2,534 B). In builds of their own, #749 weighed 1,474 B, the sync 585 B and
+ * #758 with #759 345 B; the other 130 B are not traced to one of them.
  *
- * **Issues #758 and #759 then raise it to 612,300 B**, MEASURED 612,137 B
- * (+345 B): the style sheet that prints a receipt or a sheet of labels alone, a
- * line of its own for each product name on a printed receipt, and the label
- * size, which a script sets now. Rounded up to the next 100 B plus a 100 B
- * margin for the local/CI build difference.
+ * - The sync: the shared form client is 564 B larger, because it shows stored
+ *   times in the browser's zone and leaves a time that nobody touched as it is
+ *   (ahliweb/awcms#2278). The shared stylesheet is 171 B larger.
+ *   `lib/ui/commerce-row-edit.ts` is 235 B smaller than in #749's own build,
+ *   because the flash-sale form uses that shared function now.
+ * - #758 and #759: the style sheet that prints a receipt or a sheet of labels
+ *   alone, a line of its own for each product name on a printed receipt, and the
+ *   label size, which a script sets now.
+ *
+ * Rounded up to the next 100 B plus a 100 B margin for the local/CI build
+ * difference.
  */
 export const APP_BUDGET_BYTES = 612_900;
 

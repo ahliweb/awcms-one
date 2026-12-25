@@ -36,7 +36,7 @@ The `056f5ecd` subtree sync took `bba905ea` to `056f5ecd`: twenty upstream commi
 - **Scheduled jobs.** A job that takes a lock asks the server whether it is a PgBouncer, so one is refused at an unusual port or host name as well. Only a PgBouncer that is told to accept `statement_timeout` stays unseen.
 - **Overrides.** Three of upstream's security floors held newer versions back and name the unsafe versions now. The root `package.json` had the same mistake with two packages (issue #757).
 - **Migration record.** This sync brought no migration, so the record keeps the 135 files of the v11.0.0 sync and only gets the new commit. An empty list would have left the order test (ADR-0066 D3) nothing to compare.
-- **Asset budget.** `APP_BUDGET_BYTES` is 611,900 B, MEASURED 611,792 B on the merged build (611,207 B before it). Upstream's own constant moved from 440,647 to 440,990 B. The raises between `c8beaf22` and this sync are in the docblock of the constant.
+- **Asset budget.** The sync added 585 B: MEASURED 611,792 B on the merged build, 611,207 B before it. With the printed receipt and labels (#758, #759) in the same release `APP_BUDGET_BYTES` is 612,900 B, MEASURED 612,792 B. Upstream's own constant moved from 440,647 to 440,990 B. The raises between `c8beaf22` and this sync are in the docblock of the constant.
 
 ### `bba905ea` sync (24 December 2026)
 
