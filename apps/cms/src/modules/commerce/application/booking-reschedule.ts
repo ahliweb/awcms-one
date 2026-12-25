@@ -1273,6 +1273,7 @@ async function createSupplementOrder(
       {
         orderId: params.orderId,
         hold: async (
+          _db,
           quote
         ): Promise<
           { ok: true; expiresAt: Date } | { ok: false; refusal: HoldRefusal }

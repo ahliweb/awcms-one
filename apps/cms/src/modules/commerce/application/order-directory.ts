@@ -875,7 +875,9 @@ export type CreateOrderOutcome =
 /**
  * Issue #380 (ADR-0045 G2/G4) - what the hold-to-order path hands the generic
  * order writer. The booking adapter owns the hold, the pre-allocated order id
- * and the link; this file owns everything an order is.
+ * and the link; this file owns everything an order is. Both functions write
+ * through the handle they are given: it is the savepoint that takes their rows
+ * back when the booking has to be priced again (ADR-0072 D8).
  */
 export type BookingOrderExtras = {
   /** G4: the order's id, allocated before the hold so Booking's `externalRef` can name it. */
@@ -886,12 +888,14 @@ export type BookingOrderExtras = {
    * success carries the hold's expiry, which becomes the order's `expires_at`.
    */
   hold: (
+    tx: Bun.TransactionSQL,
     quote: CartQuoteResult
   ) => Promise<
     { ok: true; expiresAt: Date } | { ok: false; refusal: HoldRefusal }
   >;
   /** Called after the header and every item row exist: writes the reservation link. */
   onItemsWritten: (
+    tx: Bun.TransactionSQL,
     order: { id: string; orderCode: string },
     itemIds: readonly string[]
   ) => Promise<void>;
@@ -1128,8 +1132,8 @@ async function runCreateOrder(
 /**
  * ADR-0072 D8 - a booking is priced first, and may then wait in Booking for
  * another one. When that one takes the flash-sale quantity the price rests on,
- * the savepoint takes the hold back and the booking is priced once more: at the
- * normal price, because the quota no longer covers it.
+ * the savepoint takes the hold back and the booking is priced once more, with
+ * what is left by then: as a rule at the normal price.
  */
 async function writeBookingOrder(
   tx: Bun.TransactionSQL,
@@ -1275,7 +1279,7 @@ async function createOrderFromCartWrite(
     // Issue #380 (ADR-0045 G2): the hold is placed only now - the cart is valid
     // and nothing of the order is written yet - so a refusal from Booking is a
     // returned value with nothing to undo.
-    const held = await extras.hold(quote);
+    const held = await extras.hold(tx, quote);
     if (!held.ok) return { kind: "booking_refused", refusal: held.refusal };
     bookingExpiresAt = held.expiresAt;
     // A booking takes no stock, its capacity is Booking's. What it can take is
@@ -1445,6 +1449,7 @@ async function createOrderFromCartWrite(
 
   if (extras) {
     await extras.onItemsWritten(
+      tx,
       { id: header.id, orderCode: header.order_code },
       orderItemIds
     );

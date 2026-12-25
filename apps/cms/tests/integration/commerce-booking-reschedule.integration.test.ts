@@ -64,7 +64,7 @@ import {
   nightsSold,
   PRICE,
   startFlashSale,
-  untilSomebodyWaits
+  untilSomebodyWaitsFor
 } from "./booking-adapter-fixtures";
 import {
   getAdminSql,
@@ -133,7 +133,7 @@ async function resched(
     staffId?: string;
     canPlanRefund?: boolean;
     /** Runs when everything is written and nothing is committed yet. */
-    beforeCommit?: () => Promise<void>;
+    beforeCommit?: (tx: Bun.TransactionSQL) => Promise<void>;
   } = {}
 ): Promise<RescheduleResult> {
   const tenantId = options.tenantId ?? TENANT_A;
@@ -166,7 +166,7 @@ async function resched(
         }
       }
     );
-    await options.beforeCommit?.();
+    await options.beforeCommit?.(tx);
     return result;
   }, tenantId);
 }
@@ -584,7 +584,7 @@ suite("booking reschedule (Issue #382)", () => {
         resched(view.reservationId, {
           stay: { checkInDate: D(20), checkOutDate: D(23) }
         }).then(result.resolve, result.reject);
-        await untilSomebodyWaits();
+        await untilSomebodyWaitsFor(tx);
       });
 
       expect(await result.promise).toEqual({
@@ -1166,7 +1166,7 @@ suite("booking reschedule (Issue #382)", () => {
           view.reservationId,
           { stay: { checkInDate: D(20), checkOutDate: D(22) } },
           {
-            beforeCommit: async () => {
+            beforeCommit: async (rescheduling) => {
               consumer = inTenant((tx) =>
                 confirmReservationForPaidOrder(
                   tx,
@@ -1175,7 +1175,7 @@ suite("booking reschedule (Issue #382)", () => {
                   crypto.randomUUID()
                 )
               );
-              await untilSomebodyWaits();
+              await untilSomebodyWaitsFor(rescheduling);
             }
           }
         )

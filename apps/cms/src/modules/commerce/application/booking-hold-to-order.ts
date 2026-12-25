@@ -332,8 +332,8 @@ export async function createBookingReservation(
     input,
     {
       orderId,
-      hold: async () => {
-        const held = await ctx.port.hold(tx, holdInput());
+      hold: async (db) => {
+        const held = await ctx.port.hold(db, holdInput());
         if (!held.ok) {
           return {
             ok: false,
@@ -344,7 +344,7 @@ export async function createBookingReservation(
         if (held.status !== "held" || held.holdExpiresAt === null) {
           // An offering edited to confirm without payment after it was linked:
           // never leave a confirmed claim behind an unpaid order.
-          await ctx.port.cancel(tx, {
+          await ctx.port.cancel(db, {
             tenantId,
             reservationId: held.reservationId,
             idempotencyKey: `commerce-booking-hold-cancel:${linkId}`,
@@ -356,8 +356,8 @@ export async function createBookingReservation(
         }
         return { ok: true, expiresAt: new Date(held.holdExpiresAt) };
       },
-      onItemsWritten: async (order, itemIds) => {
-        await tx`
+      onItemsWritten: async (db, order, itemIds) => {
+        await db`
           INSERT INTO awcms_commerce_booking_reservation_links (
             id, tenant_id, order_id, order_item_id, reservation_id,
             offering_link_id, client_key, request_hash
@@ -367,7 +367,7 @@ export async function createBookingReservation(
             ${reservationId!}, ${offeringLink.id}, ${clientKey}, ${requestHash}
           )
         `;
-        await recordAuditEvent(tx, {
+        await recordAuditEvent(db, {
           tenantId,
           actorTenantUserId:
             actor.kind === "staff" ? actor.tenantUserId : undefined,

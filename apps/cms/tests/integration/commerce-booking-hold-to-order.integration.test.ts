@@ -85,7 +85,7 @@ import { mediaLibraryPortAdapter } from "../../src/modules/media-library/applica
 import {
   nightsSold,
   startFlashSale,
-  untilSomebodyWaits
+  untilSomebodyWaitsFor
 } from "./booking-adapter-fixtures";
 import {
   getAdminSql,
@@ -683,7 +683,7 @@ suite(
         const first = await inTenant(async (tx) => {
           const result = await reserve(tx, fx);
           book(fx).then(second.resolve, second.reject);
-          await untilSomebodyWaits();
+          await untilSomebodyWaitsFor(tx);
           return result;
         });
 
@@ -703,10 +703,12 @@ suite(
 
         // Each time the hold is placed, another flash sale takes the place of
         // the one the booking was priced with.
+        let holds = 0;
         const real = await composedBookingPort();
         const port: BookingPort = {
           ...real,
           hold: async (tx, input) => {
+            holds += 1;
             await getAdminSql()`
               UPDATE awcms_commerce_flash_sale_products SET deleted_at = now()
               WHERE product_id = ${fx.productId} AND deleted_at IS NULL
@@ -720,6 +722,7 @@ suite(
           kind: "refused",
           refusal: { code: "CART_CHANGED", quote: { total: "800000.00" } }
         });
+        expect(holds).toBe(2);
         expect(await counts()).toEqual({
           orders: 0,
           links: 0,
