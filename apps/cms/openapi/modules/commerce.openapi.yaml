@@ -3227,7 +3227,7 @@ paths:
       tags:
         - Commerce
       summary: Evaluate a voucher code against a subtotal (Issue 26). A read, not a redemption — nothing is written. Gated on vouchers.read.
-      description: Arithmetic is exact (integer cents) — a percentage discount is capped by maxDiscount, a nominal one is the value, free_shipping yields discount "0.00" and freeShipping true. An unknown code and an ineligible one answer the same 200 shape with valid false and a reason.
+      description: Arithmetic is exact (integer cents) — a percentage discount is capped by maxDiscount, a nominal one is the value, and neither is more than the subtotal; free_shipping yields discount "0.00" and freeShipping true. An unknown code and an ineligible one answer the same 200 shape with valid false and a reason.
       requestBody:
         required: true
         content:

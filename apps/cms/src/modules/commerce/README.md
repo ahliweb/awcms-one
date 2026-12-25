@@ -255,7 +255,10 @@ the family's `read` permission and returning only what a shopper may see:
 
 **Voucher arithmetic is exact** (`domain/voucher-arithmetic.ts`): integer
 cents, half-up, a percentage capped by `maxDiscount`, `free_shipping` a flag
-rather than an amount; `POST /vouchers/validate` stays a READ. Redemption now
+rather than an amount; `POST /vouchers/validate` stays a READ. **A voucher pays
+for the goods only** (owner's decision of 25 December 2026): the discount is
+never more than the subtotal, so what is left of the voucher's value does not
+pay for the shipping, the insurance or the tax. Redemption now
 belongs to the order that uses the code (Issue #29): `application/cart-quote-service.ts`
 and `application/order-directory.ts` both call the SAME `evaluateVoucher`
 this section describes, and only order creation increments `used_count` -

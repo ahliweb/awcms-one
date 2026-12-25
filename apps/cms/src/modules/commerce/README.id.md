@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:41b859af9a8077d2777ff27ebfb73f3087cc88043c7b19a670140aa1f9f5c794 -->
+<!-- i18n-source-hash: sha256:4cceb01f532c738cec4402449306b33c8b42ce9bfb9583c4711a18f4781c1834 -->
 
 # `commerce`
 
@@ -276,7 +276,10 @@ dilihat pembeli:
 **Aritmetika voucher eksak** (`domain/voucher-arithmetic.ts`): sen bulat,
 pembulatan setengah ke atas, persentase dibatasi `maxDiscount`,
 `free_shipping` berupa flag bukan nominal; `POST /vouchers/validate` tetap
-BACA. Penebusan kini milik order yang memakai kodenya (Issue #29):
+BACA. **Voucher hanya membayar barang** (keputusan pemilik 25 Desember 2026):
+potongannya tidak pernah lebih besar dari subtotal, jadi sisa nilai voucher
+tidak membayar ongkos kirim, asuransi, atau pajak. Penebusan kini milik order
+yang memakai kodenya (Issue #29):
 `application/cart-quote-service.ts` dan `application/order-directory.ts`
 sama-sama memanggil `evaluateVoucher` YANG SAMA yang dijelaskan bagian ini,
 dan hanya pembuatan order yang menambah `used_count` - setelah ia mengunci

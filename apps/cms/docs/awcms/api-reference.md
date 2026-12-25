@@ -16696,7 +16696,7 @@ Issue #513 (unit C): the unique index per (customer, product, order) stops a dup
 - **operationId**: `validateCommerceVoucher`
 - **Security**: bearerAuth + tenantHeader
 
-Arithmetic is exact (integer cents) — a percentage discount is capped by maxDiscount, a nominal one is the value, free_shipping yields discount "0.00" and freeShipping true. An unknown code and an ineligible one answer the same 200 shape with valid false and a reason.
+Arithmetic is exact (integer cents) — a percentage discount is capped by maxDiscount, a nominal one is the value, and neither is more than the subtotal; free_shipping yields discount "0.00" and freeShipping true. An unknown code and an ineligible one answer the same 200 shape with valid false and a reason.
 
 **Request body** (required): object
 

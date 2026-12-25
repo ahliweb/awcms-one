@@ -174,6 +174,28 @@ describe("evaluateVoucher", () => {
     });
   });
 
+  test("no voucher takes off more than the goods, so none is left for the shipping", () => {
+    const discountOf = (
+      type: "nominal" | "percentage",
+      value: string,
+      goods: string
+    ) => {
+      const result = evaluateVoucher(
+        voucher({ type, value }),
+        goods,
+        "20000.00",
+        T0
+      );
+      return result.valid ? result.discount : result.reason;
+    };
+
+    expect(discountOf("nominal", "50000.00", "30000.00")).toBe("30000.00");
+    expect(discountOf("nominal", "30000.00", "30000.00")).toBe("30000.00");
+    expect(discountOf("nominal", "50000.00", "0.00")).toBe("0.00");
+    // A percentage above 100 can be stored since before a change was checked.
+    expect(discountOf("percentage", "150.00", "30000.00")).toBe("30000.00");
+  });
+
   test("free_shipping: no discount amount, the flag instead", () => {
     const result = evaluateVoucher(
       voucher({ type: "free_shipping", value: "0.00" }),
