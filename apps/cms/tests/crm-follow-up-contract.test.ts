@@ -148,7 +148,7 @@ describe("working calendar", () => {
   });
 
   test("the same instant gives the same answer whatever the host zone", () => {
-    const before = process.env.TZ;
+    const before = process.env.TZ ?? "UTC";
 
     try {
       process.env.TZ = "Pacific/Auckland";
