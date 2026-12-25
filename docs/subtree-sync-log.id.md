@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](subtree-sync-log.md)
 
-<!-- i18n-source-hash: sha256:654adbe4b95623b3b41dc890df617589c66fee47efbaeec3673159c4ee2c152d -->
+<!-- i18n-source-hash: sha256:9b41262a22b85d200626bb10ff849b32920aecd61e7dc88fa76d62c204a5597b -->
 
 # Log sinkronisasi subtree
 
@@ -35,7 +35,7 @@ Sinkronisasi subtree `056f5ecd` membawa `bba905ea` ke `056f5ecd`: dua puluh comm
 - **Pemeriksaan baru atas kode toko.** Lima uji baru upstream menemukan sesuatu di `commerce`. Formulir flash sale menampilkan waktunya dalam UTC dan membacanya kembali sebagai waktu setempat; issue #749 sudah memperbaikinya, dan formulir itu kini memakai `showStoredDateTimes()` milik upstream. Kontrak mendaftar `limit` untuk `GET /api/v1/commerce/entitlements` yang tidak pernah dibaca route-nya. Sebanyak 14 route laporan menyerahkan alamatnya ke fungsi bantu dengan cara yang tidak bisa diikuti uji itu, jadi kini diserahkan dengan menyebut namanya. Dua tombol refund yang masih terbuka di panel retur saling menempel; kini keduanya berada dalam baris `row-actions`. Dan dua tabel kasir tidak punya cara untuk muat di ponsel: baris struk kini berada dalam kotak yang dapat digulir, dan daftar pintasan keyboard berubah menjadi kartu.
 - **Kegagalan.** Permintaan yang gagal di server dijawab `500 INTERNAL_ERROR`, atau `503` selama basis data menolak pekerjaan baru. Dulu jawabannya `404` untuk alamat yang tidak dikenal, juga di route toko (ahliweb/awcms#2283).
 - **Jadwal.** Setiap penyimpanan iklan atau bagian beranda dulu menggeser jadwalnya sejauh selisih zona waktu pembacanya (ahliweb/awcms#2278). Jadwal yang sudah telanjur bergeser tidak dikembalikan.
-- **Job terjadwal.** Job yang mengambil kunci ditolak PgBouncer di alamat mana pun, bukan hanya di port 6432 atau host bernama `pgbouncer*`.
+- **Job terjadwal.** Job yang mengambil kunci bertanya ke server apakah itu PgBouncer, sehingga PgBouncer di port atau nama host yang tidak biasa juga ditolak. Hanya PgBouncer yang disetel menerima `statement_timeout` yang tetap tidak terlihat.
 - **Overrides.** Tiga batas keamanan upstream menahan versi yang lebih baru, dan kini menyebut versi yang tidak aman saja. `package.json` root punya kesalahan yang sama pada dua paket (issue #757).
 - **Catatan migrasi.** Sinkronisasi ini tidak membawa migrasi, jadi catatannya mempertahankan 135 berkas dari sinkronisasi v11.0.0 dan hanya mendapat commit yang baru. Daftar kosong akan membuat uji urutan (ADR-0066 D3) tidak punya apa pun untuk dibandingkan.
 - **Anggaran aset.** `APP_BUDGET_BYTES` kini 611.900 B, DIUKUR 611.792 B pada build hasil merge (611.207 B sebelumnya). Konstanta upstream sendiri naik dari 440.647 ke 440.990 B. Kenaikan di antara `c8beaf22` dan sinkronisasi ini ada di docblock konstanta itu.

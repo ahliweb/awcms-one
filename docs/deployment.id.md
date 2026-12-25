@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:11aa48c6c8dd1ec9a550127e1f9f75751f9d16cbcf8995291aaf8d9f53dea07d -->
+<!-- i18n-source-hash: sha256:5188f9c221d69ca7ac901c6e990ec03c60799c345d11adbf4005b17203dc6177 -->
 
 # Deployment
 
@@ -589,7 +589,7 @@ Rilis ini membawa AWCMS dari v10.12.0 ke v11.0.0. Ia butuh kunci baru sebelum di
    - `AUTH_SESSION_TTL_MIN` di atas `10080` (tujuh hari);
    - `VISITOR_ANALYTICS_EVENT_RETENTION_DAYS` atau `VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS` di atas `90`, kecuali `VISITOR_ANALYTICS_SESSION_ANONYMIZE_AFTER_DAYS` ikut dinaikkan;
    - `APP_URL` yang bukan `https:` saat `CHANNEL_ACCOUNTS_ENABLED=true`;
-   - job terjadwal yang mencapai PostgreSQL lewat PgBouncer. `WORKER_DATABASE_URL` harus koneksi langsung, dan dengan `DATABASE_PGBOUNCER=true` begitu juga `APP_DIRECT_DATABASE_URL`, yaitu login `DATABASE_URL` tanpa pooler. PgBouncer dikenali dari port `6432` atau host bernama `pgbouncer*`. Di alamat lain, job itu sendiri yang menolak berjalan, bila ia termasuk job yang mengambil kunci.
+   - job terjadwal yang mencapai PostgreSQL lewat PgBouncer. `WORKER_DATABASE_URL` harus koneksi langsung, dan dengan `DATABASE_PGBOUNCER=true` begitu juga `APP_DIRECT_DATABASE_URL`, yaitu login `DATABASE_URL` tanpa pooler. PgBouncer dikenali dari port `6432` atau host bernama `pgbouncer*`. Di alamat lain, job itu sendiri yang menolak berjalan, bila ia termasuk job yang mengambil kunci. Job tidak bisa mengenali PgBouncer yang disetel menerima `statement_timeout`; `bun run database:pgbouncer:verify` memeriksanya.
 4. **Keluarkan rahasia media sosial dari berkas env.** CMS menolak start bila menemukan nama yang diawali `SOCIAL_META_APP_SECRET`, atau `SOCIAL_TOKEN_DATABASE_URL`. Tempatnya di berkas host yang dijelaskan pada "Job terjadwal" di bawah.
 5. **Cari berkas privat yang ditandai terpasang.** Sebagai superuser, karena row-level security bisa menyembunyikan baris:
 
