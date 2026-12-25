@@ -30,7 +30,7 @@ export interface OpengrepSummary {
   findings: SecurityFinding[];
   /** Engine errors that mean the scan itself is not trustworthy: a rule that did not load, or any level-error entry (see {@link fatalReason}). */
   fatalErrors: string[];
-  /** Work that ran out of time, as `rule @ file`: findings may be missing there, and a calmer run would show them (see {@link isUnfinished}). */
+  /** Work that was not done, as `rule @ file`: findings may be missing there (see {@link isUnfinished}). */
   unfinished: string[];
   /** Source files the engine cannot read or match in full however long it takes: a blind spot the leg counts, not a failure. */
   unreadable: string[];
@@ -83,15 +83,19 @@ export function fatalReason(e: EngineError, rulesDir: string = SAST_RULES_DIR): 
   return undefined;
 }
 
+/** What the engine cannot read, or not match with one rule, however long it takes. Such a file is counted, not gated. */
+const BLIND_SPOTS = new Set(["Syntax error", "Lexical error", "Other syntax error", "PartialParsing", "Internal matching error"]);
+
+/** The time was up while the file was being read (an "Other syntax error" in v2.1.0), so no rule saw it. */
+const ranOutWhileReading = (e: EngineError): boolean => (e.message ?? "").includes("Limit_reached");
+
 /**
- * The engine ran out of time (issue #748). It writes both shapes down as warnings and still ends with exit code 0, so
- * a scan on a busy machine looks like a scan that found less:
- *   - type `Timeout`: one rule used up its time on one file;
- *   - `Limit_reached` in the message (an "Other syntax error" in v2.1.0): the time was up while the file was being
- *     read, so no rule saw it.
+ * The engine did not do all of its work (issue #748). It writes that down as a warning and still ends with exit code
+ * 0, so a scan on a busy machine looks like a scan that found less: a `Timeout` of one rule on one file, or a file
+ * that was not read to its end. A kind of warning that is not known counts too (fail closed).
  */
 function isUnfinished(e: EngineError): boolean {
-  return typeName(e) === "Timeout" || (e.message ?? "").includes("Limit_reached");
+  return !BLIND_SPOTS.has(typeName(e)) || ranOutWhileReading(e);
 }
 
 export function parseOpengrepReport(text: string, rulesDir: string = SAST_RULES_DIR): OpengrepSummary {
@@ -111,7 +115,8 @@ export function parseOpengrepReport(text: string, rulesDir: string = SAST_RULES_
     if (fatalReason(e, rulesDir) !== undefined) {
       fatalErrors.push(`${typeName(e) || JSON.stringify(e.type)}${e.path ? ` @ ${e.path}` : ""}: ${(e.message ?? "").slice(0, 200)}`);
     } else if (isUnfinished(e)) {
-      unfinished.push(`${e.rule_id ? normalizeRuleId(e.rule_id) : "every rule"} @ ${file}`);
+      const kind = typeName(e) === "Timeout" || ranOutWhileReading(e) ? "" : `${typeName(e) || "unknown error"}: `;
+      unfinished.push(`${kind}${e.rule_id ? normalizeRuleId(e.rule_id) : "every rule"} @ ${file}`);
     } else {
       unreadable.add(file);
     }
@@ -128,8 +133,8 @@ export function scanProblem(summary: OpengrepSummary): string | undefined {
   if (summary.scannedFiles === 0) return "opengrep scanned 0 files (scope or rules misconfigured)";
   if (summary.unfinished.length > 0) {
     return (
-      `opengrep did not finish: ${summary.unfinished.length} check(s) ran out of time (${firstThree(summary.unfinished)}). ` +
-      `Repeat the scan on a calmer machine or raise ${TIMEOUT_SCALE_ENV}`
+      `opengrep did not finish ${summary.unfinished.length} check(s): ${firstThree(summary.unfinished)}. ` +
+      `When it ran out of time, repeat the scan on a calmer machine or raise ${TIMEOUT_SCALE_ENV}`
     );
   }
   return undefined;
