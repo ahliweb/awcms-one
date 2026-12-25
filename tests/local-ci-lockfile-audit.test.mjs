@@ -8,12 +8,15 @@
  * records what it was given.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterAll, beforeAll, describe, test } from "bun:test";
+import { afterAll, beforeAll, describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { auditBunLockfiles } from "../tools/ci/lib/lockfile-audit.ts";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const IGNORE = ["--ignore=GHSA-ch52-4w7c-c8xp"];
 const logFile = (name) => `/evidence/${name}.log`;

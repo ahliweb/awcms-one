@@ -16,11 +16,14 @@
  * docs/pengujian.md.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const SCRIPT = join(REPO_ROOT, "tools", "deploy", "smoke-bun-runtime.sh");

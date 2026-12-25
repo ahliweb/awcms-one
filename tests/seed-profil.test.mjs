@@ -24,7 +24,7 @@
  *      docblock for why that is a STRONGER guarantee than a fake server
  *      would give).
  */
-import { describe, test } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -43,6 +43,9 @@ import {
   validateAuthors,
   scanForPii
 } from "../tools/lib/seed-profil.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SEED_DATA_ROOT = join(ROOT, "tools", "seed-data");

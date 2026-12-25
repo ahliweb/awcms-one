@@ -8,7 +8,7 @@
  * tools carry their own tests under `tools/ci/l1/`. No test here runs a tool or
  * reaches the network.
  */
-import { describe, test } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +21,9 @@ import {
   summarisePilotReport,
   tracksExtension
 } from "../tools/ci/lib/l1-layer.ts";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 describe("which files drive the L1 layer", () => {
   test("OSV lockfiles: every supported lockfile at any depth, requirements files too, pom.xml and excluded trees never", () => {

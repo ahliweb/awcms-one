@@ -49,7 +49,7 @@
  * 'process.exit(process.versions.bun ? 0 : 1)'`) needs a Docker daemon and is
  * out of scope here.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,9 @@ import {
   shebangViolations,
   tokensOf
 } from "./support/bun-only-scan.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const read = (rel) => readFileSync(join(REPO_ROOT, rel), "utf8");

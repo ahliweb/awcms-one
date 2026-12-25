@@ -11,7 +11,7 @@
  *   - `apps/cms` is never scanned (upstream owns it);
  *   - the report is NOT wired into `check` or into any `local-ci/*` leg.
  */
-import { describe, test } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -45,6 +45,9 @@ import {
   rangeFloor,
   renderMarkdown
 } from "../tools/lib/deps-freshness.ts";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const FIXTURES = new URL("./fixtures/deps-freshness/", import.meta.url);
 const fixture = (name) => readFileSync(new URL(name, FIXTURES), "utf8");

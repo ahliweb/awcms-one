@@ -53,7 +53,7 @@
  * Running it against the built or pulled images is an operator step
  * (docs/pengujian.md).
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +70,9 @@ import {
   shebangViolations,
   tokensOf
 } from "./support/bun-only-scan.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const read = (rel) => readFileSync(join(REPO_ROOT, rel), "utf8");

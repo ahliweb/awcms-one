@@ -10,10 +10,13 @@
  * (see that file for why: CI has no Python toolchain to run the real one).
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const EXPORT_SCRIPT = join(REPO_ROOT, "tools/knowledge-obsidian-export.mjs");

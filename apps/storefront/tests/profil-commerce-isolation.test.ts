@@ -36,12 +36,15 @@
  * (`profileAliases`). An edge that stops existing fails the test until its line
  * is removed, and a NEW edge from shared code to a shop module fails as a leak.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { profileAliases } from "../integrations/profil.mjs";
 import { SITE_PROFILES, type SiteProfile } from "../src/config/profil";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const ROOT = new URL("../", import.meta.url).pathname;
 

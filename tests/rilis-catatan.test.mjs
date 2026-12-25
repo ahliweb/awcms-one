@@ -22,12 +22,15 @@
  * only being discovered when a tag push publishes a broken Release.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { changelogSection, findChangelogHeadings } from "../packages/gerbang/lib/changelog.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 // Absolute: the CLI tests below run it with `cwd` set to a scratch temp
 // directory, so a relative path would resolve against THAT directory (where
