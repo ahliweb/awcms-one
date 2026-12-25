@@ -1,8 +1,9 @@
 /**
- * Checks a request body against the generated OpenAPI bundle (issue #724): the
- * counterpart of `assertResponseConforms` (`contract-conformance.ts`, the
- * core's file), which looks at JSON answers only. `responseExample` hands out
- * what the contract shows as an answer, also a CSV file.
+ * Checks a request body and a query string against the generated OpenAPI bundle
+ * (issue #724): the counterpart of `assertResponseConforms`
+ * (`contract-conformance.ts`, the core's file), which looks at JSON answers
+ * only. `responseExample` hands out what the contract shows as an answer, also
+ * a CSV file.
  */
 import { expect, test } from "bun:test";
 
@@ -32,21 +33,71 @@ function load(): { doc: Node; ajv: ReturnType<typeof createAjv> } {
   return cached;
 }
 
+/** What the schema at this place of the contract has against a value, or null. */
+function problemAt(pointer: string, value: unknown): string | null {
+  let validate = compiled.get(pointer);
+  if (!validate) {
+    validate = load().ajv.compile({ $ref: `${ROOT_ID}#${pointer}` });
+    compiled.set(pointer, validate);
+  }
+  if (validate(value)) return null;
+  const error = validate.errors?.[0];
+  return `${error?.instancePath || "(root)"} ${error?.message ?? "is invalid"}`;
+}
+
 /** What the contract has against this JSON body, or null when it accepts it. */
 export function requestProblem(
   method: string,
   route: string,
   body: unknown
 ): string | null {
-  const pointer = `/paths/${seg(route)}/${method.toLowerCase()}/requestBody/content/application~1json/schema`;
-  let validate = compiled.get(pointer);
-  if (!validate) {
-    validate = load().ajv.compile({ $ref: `${ROOT_ID}#${pointer}` });
-    compiled.set(pointer, validate);
-  }
-  if (validate(body)) return null;
-  const error = validate.errors?.[0];
-  return `${method.toUpperCase()} ${route}: ${error?.instancePath || "(root)"} ${error?.message ?? "is invalid"}`;
+  const problem = problemAt(
+    `/paths/${seg(route)}/${method.toLowerCase()}/requestBody/content/application~1json/schema`,
+    body
+  );
+  return problem && `${method.toUpperCase()} ${route}: ${problem}`;
+}
+
+type QueryParameter = { name: string; schema: Node; pointer: string };
+
+/** The query parameters that `GET route` offers, those of the whole path included. */
+export function queryParameters(route: string): QueryParameter[] {
+  const { doc } = load();
+  const item = doc.paths[route];
+  const stated: [string, Node][] = [
+    ["", item],
+    ["/get", item.get]
+  ];
+  return stated.flatMap(([place, { parameters = [] }]) =>
+    parameters.flatMap((entry: Node, index: number): QueryParameter[] => {
+      const own = `/paths/${seg(route)}${place}/parameters/${index}`;
+      const shared: string | undefined = entry.$ref;
+      const parameter: Node = shared
+        ? doc.components.parameters[shared.split("/").at(-1)!]
+        : entry;
+      if (parameter.in !== "query") return [];
+      const { name, schema } = parameter;
+      return [{ name, schema, pointer: `${shared?.slice(1) ?? own}/schema` }];
+    })
+  );
+}
+
+/** Every route below one of these addresses that answers a `GET`. */
+export function readRoutes(...prefixes: string[]): string[] {
+  return Object.entries<Node>(load().doc.paths)
+    .filter(
+      ([route, item]) => item.get && prefixes.some((p) => route.startsWith(p))
+    )
+    .map(([route]) => route);
+}
+
+/** What the contract has against this text of a query parameter, or null. */
+export function queryProblem(
+  { schema, pointer }: QueryParameter,
+  text: string
+): string | null {
+  const isNumber = schema.type === "integer" && /^-?\d+$/.test(text);
+  return problemAt(pointer, isNumber ? Number(text) : text);
 }
 
 /** The names of the top-level fields that the contract offers for this body. */
