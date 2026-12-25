@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c8c822144e4942e85aa061f95776149feb99b7e96526d0ed3a0ff61deb1a3feb -->
+<!-- i18n-source-hash: sha256:45e38a99aa67b1fa3bdbbbe92553b047f96c11ebadc7dca39b04cb6a6edd63ce -->
 
 # `commerce`
 
@@ -1750,7 +1750,7 @@ Atribut kustom **bertipe** yang didefinisikan tenant pada produk dan varian, dif
 - **Setiap pembacaan, filter, dan pemeriksaan keunikan mengulang `deleted_at IS NULL`** pada tabel nilai; menghapus nilai adalah soft delete.
 - **Impor tidak pernah memecah validasi.** Ia memanggil `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` dan `createProduct`/`updateProduct`; jalur tulis privat yang lebih cepat akan melewati audit, event, mesin status, dan keunikan. Dry-run dan apply berbagi `planCatalogImport`.
 - **Impor tidak menerima referensi media dan tidak melakukan I/O selain database.** Kolom tak dikenal menolak file.
-- **Impor menulis per tahap** (`writePlannedRows`): tambah produk baru, `awcms_commerce_analyze_catalog()` (`sql/1083`, mulai 100 baris), selesaikan produk baru, kunci produk lama menurut id naik, baca ulang nilai tersimpannya, lalu ubah. Jangan gabungkan tahap itu lagi menjadi satu putaran per baris: tanpa statistik baru setiap pencarian berikutnya bisa membaca seluruh katalog (isu #727), dan tanpa langkah kunci dua impor bisa saling mengunci. Bandingkan dengan nilai tersimpan hanya sesudah kunci: nilai yang dibaca sebelumnya bisa sudah usang, dan audit serta event lalu menyebut perubahan yang tidak dibuat siapa pun.
+- **Impor menulis per tahap** (`writePlannedRows`): tambah produk baru, `awcms_commerce_analyze_catalog()` (`sql/1083`, mulai 100 baris), selesaikan produk baru, kunci mode stok bila file mengisi stok, lalu produk lama menurut id naik, baca ulang nilai tersimpannya, lalu ubah. Jangan gabungkan tahap itu lagi menjadi satu putaran per baris: tanpa statistik baru setiap pencarian berikutnya bisa membaca seluruh katalog (isu #727), dan tanpa langkah kunci dua impor bisa saling mengunci. Bandingkan dengan nilai tersimpan hanya sesudah kunci: nilai yang dibaca sebelumnya bisa sudah usang, dan audit serta event lalu menyebut perubahan yang tidak dibuat siapa pun.
 
 ### Izin
 

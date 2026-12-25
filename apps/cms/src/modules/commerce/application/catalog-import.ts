@@ -47,6 +47,7 @@ import { sanitizeErrorForLog } from "../../../lib/logging/error-sanitizer";
 import { log } from "../../../lib/logging/logger";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
+  lockInventoryModeShared,
   readInventoryConfig,
   StockManagedByInventoryError
 } from "./commerce-inventory";
@@ -761,7 +762,9 @@ async function refreshCatalogStatistics(
 
 /**
  * Locks the products that the file changes. Every import takes them in ascending
- * id, so two imports never wait for each other in a circle.
+ * id, so two imports never wait for each other in a circle. The inventory jobs
+ * lock the stock mode before the products, so an import that sets a stock does
+ * the same.
  */
 async function lockExistingProducts(
   tx: Bun.TransactionSQL,
@@ -769,20 +772,24 @@ async function lockExistingProducts(
   writes: readonly ProductWrite[]
 ): Promise<void> {
   const ids = writes.map(({ productId }) => productId);
+  const setsStock = writes.some(
+    ({ row }) => row.updateInput?.stock !== undefined
+  );
   let locked: { id: string }[];
   try {
     // The locks outlive the savepoint, which only keeps a wait that failed
     // from spoiling the transaction.
-    locked = await tx.savepoint(
-      (sp) => sp`
+    locked = await tx.savepoint(async (sp) => {
+      if (setsStock) await lockInventoryModeShared(sp, tenantId);
+      return sp`
         SELECT id FROM awcms_commerce_products
         WHERE tenant_id = ${tenantId}
           AND id = ANY(${sp.array(ids, "uuid")}::uuid[])
           AND deleted_at IS NULL
         ORDER BY id
         FOR NO KEY UPDATE
-      `
-    );
+      `;
+    });
   } catch (error) {
     if (LOCK_WAIT_SQLSTATES.has(String((error as { errno?: unknown }).errno))) {
       throw new ProductsBusyError();

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { updateAttributeDefinition } from "../../src/modules/commerce/application/attribute-definition-directory";
+import { applyCatalogImport } from "../../src/modules/commerce/application/catalog-import";
 import { updateCategory } from "../../src/modules/commerce/application/category-directory";
 import { lockInventoryModeExclusive } from "../../src/modules/commerce/application/commerce-inventory";
 import { updateCustomer } from "../../src/modules/commerce/application/customer-directory";
@@ -195,21 +196,20 @@ async function somebodyWaits(): Promise<void> {
 }
 
 /** Runs `first` in a transaction, saves while it is open, runs `then` in it and commits. */
-async function saveDuring(
-  kind: string,
-  id: string,
+async function saveDuring<T>(
+  save: () => Promise<T>,
   first: (tx: Bun.TransactionSQL) => Promise<unknown>,
   then: (tx: Bun.TransactionSQL) => Promise<unknown> = async () => undefined
-): Promise<void> {
-  let saving: Promise<unknown> = Promise.resolve();
+): Promise<T> {
+  let saving: Promise<T> | undefined;
   await getAdminSql().begin(async (tx) => {
     await first(tx);
-    saving = save(kind, id);
+    saving = save();
     saving.catch(() => undefined);
     await somebodyWaits();
     await then(tx);
   });
-  await saving;
+  return saving!;
 }
 
 async function read(kind: string, id: string, columns: string[]) {
@@ -263,11 +263,13 @@ suite("two changes of one record at the same moment", () => {
       const { added, theirs, ours } = KINDS[kind]!;
       const id = await add(kind, added);
 
-      await saveDuring(kind, id, (tx) =>
-        tx.unsafe(
-          `UPDATE awcms_commerce_${kind} SET ${theirs[0]} = $1 WHERE id = $2`,
-          [theirs[1], id]
-        )
+      await saveDuring(
+        () => save(kind, id),
+        (tx) =>
+          tx.unsafe(
+            `UPDATE awcms_commerce_${kind} SET ${theirs[0]} = $1 WHERE id = $2`,
+            [theirs[1], id]
+          )
       );
 
       expect(await read(kind, id, [theirs[0], ours[0]])).toEqual(
@@ -286,8 +288,7 @@ suite("two changes of one record at the same moment", () => {
       const id = await add(kind, added);
 
       await saveDuring(
-        kind,
-        id,
+        () => save(kind, id),
         (tx) => lockInventoryModeExclusive(tx, TENANT),
         (tx) =>
           tx.unsafe(
@@ -302,4 +303,30 @@ suite("two changes of one record at the same moment", () => {
     },
     60_000
   );
+
+  test("a catalog import that sets a stock waits for an inventory job without holding the products", async () => {
+    const id = await add("products", {
+      ...KINDS.products!.added,
+      sku: "I",
+      slug: "i"
+    });
+
+    const outcome = await saveDuring(
+      () =>
+        withTenantOrThrow(getRuntimeSql(), TENANT, (tx) =>
+          applyCatalogImport(
+            tx,
+            TENANT,
+            ACTOR,
+            "sku,stock\nI,8",
+            "during-a-job"
+          )
+        ),
+      (tx) => lockInventoryModeExclusive(tx, TENANT),
+      (tx) => tx`UPDATE awcms_commerce_products SET stock = 1 WHERE id = ${id}`
+    );
+
+    expect(outcome.kind).toBe("applied");
+    expect(await read("products", id, ["stock"])).toEqual({ stock: "8" });
+  }, 60_000);
 });
