@@ -889,13 +889,14 @@ export function quoteCart(
   }
 
   // -- Total ---------------------------------------------------------------
-  const totalCents =
+  const balanceCents =
     subtotalCents -
     voucherDiscountCents +
     shippingCents +
     insuranceFeeCents +
     taxAddedCents;
-  const total = fromCents(totalCents < 0n ? 0n : totalCents);
+  const totalCents = balanceCents > 0n ? balanceCents : 0n;
+  const total = fromCents(totalCents);
 
   // -- Down payment -------------------------------------------------------
   // Issue #380 (G10): a deposit-policy row wins; the store-wide rule applies
@@ -912,7 +913,7 @@ export function quoteCart(
     subtotalCents,
     taxCents: taxAddedCents,
     upFrontExtrasCents: shippingCents + insuranceFeeCents,
-    totalCents: totalCents < 0n ? 0n : totalCents
+    totalCents
   });
   const downPaymentAvailable = policyDownPayment.applies
     ? true

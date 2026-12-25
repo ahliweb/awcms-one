@@ -10,6 +10,7 @@ import type {
   AttributeConstraints,
   AttributeValueType
 } from "../domain/attribute-value";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "attribute_definition";
@@ -253,6 +254,12 @@ export async function updateAttributeDefinition(
   patch: AttributeDefinitionPatch,
   correlationId?: string
 ): Promise<AttributeDefinitionRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_attribute_definitions",
+    tenantId,
+    definitionId
+  );
   const existing = await fetchAttributeDefinitionById(
     tx,
     tenantId,

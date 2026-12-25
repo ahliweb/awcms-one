@@ -245,6 +245,7 @@ const moment = (instant: string) =>
                     <input
                       class="flash-sale-name-input"
                       type="text"
+                      autocomplete="off"
                       value={sale.name}
                       aria-label={`${t("Name")}: ${sale.slug}`}
                       data-flash-sale-name={sale.id}
@@ -261,6 +262,7 @@ const moment = (instant: string) =>
                     <input
                       class="flash-sale-slug-input"
                       type="text"
+                      autocomplete="off"
                       value={sale.slug}
                       aria-label={`${t("Slug")}: ${sale.name}`}
                       data-flash-sale-slug={sale.id}
@@ -277,6 +279,7 @@ const moment = (instant: string) =>
                     <input
                       class="flash-sale-starts-input"
                       type="datetime-local"
+                      autocomplete="off"
                       data-instant={sale.startsAt}
                       aria-label={`${t("Starts at")}: ${sale.name}`}
                       data-flash-sale-starts={sale.id}
@@ -293,6 +296,7 @@ const moment = (instant: string) =>
                     <input
                       class="flash-sale-ends-input"
                       type="datetime-local"
+                      autocomplete="off"
                       data-instant={sale.endsAt}
                       aria-label={`${t("Ends at")}: ${sale.name}`}
                       data-flash-sale-ends={sale.id}

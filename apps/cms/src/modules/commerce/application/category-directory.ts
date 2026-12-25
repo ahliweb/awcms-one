@@ -8,6 +8,7 @@ import type {
   CreateCategoryInput,
   UpdateCategoryInput
 } from "../domain/category-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "category";
@@ -291,6 +292,12 @@ export async function updateCategory(
   input: UpdateCategoryInput,
   correlationId?: string
 ): Promise<CategoryRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_categories",
+    tenantId,
+    categoryId
+  );
   const existing = await fetchCategoryById(tx, tenantId, categoryId);
   if (!existing) return null;
 

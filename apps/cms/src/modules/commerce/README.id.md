@@ -297,12 +297,22 @@ ketiganya membiarkannya apa adanya. Flash sale berakhir yang jendelanya
 terbuka lagi, atau masih akan datang, kembali ke `scheduled`, status awal
 yang dipakai job tick untuk memulainya.
 
-**Baris edit hanya mengirim yang diubah orangnya** (Issue #749,
-`src/lib/ui/commerce-row-edit.ts`), karena sebuah isian tidak selalu bisa
-memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya detik, dan
-daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu flash sale
-ditampilkan menurut jam peramban, sama seperti cara peramban membaca isian itu
-kembali.
+**Formulir edit hanya mengirim yang diubah orangnya** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`). Orang lain, atau sebuah pesanan, bisa
+sudah mengubah isian lainnya sejak halaman dimuat, dan sebuah isian tidak
+selalu bisa memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya
+detik, dan daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu
+flash sale ditampilkan menurut jam peramban, sama seperti cara peramban
+membaca isian itu kembali.
+
+**Perubahan mengunci barisnya sebelum membacanya**
+(`application/record-lock.ts`). Fungsi pembaruan membaca baris yang
+tersimpan, melengkapi yang tidak dikirim permintaan, lalu menulis semuanya.
+Tanpa kunci itu, perubahan yang belakangan dari dua perubahan pada saat yang
+sama akan mengembalikan nilai yang baru saja diganti oleh yang lain. Fungsi
+`update…` baru yang bekerja seperti ini memanggil `lockRecordForChange` lebih
+dulu; yang juga menulis stok mengambil kunci mode stok sebelumnya
+(`lockInventoryModeShared`), sesuai urutan job inventori.
 
 **Pengaturan toko adalah satu dokumen `jsonb` berversi per tenant**
 (`domain/store-settings-validation.ts`, kunci tak dikenal ditolak, `PUT`

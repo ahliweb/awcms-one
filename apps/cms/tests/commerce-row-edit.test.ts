@@ -2,9 +2,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  changedCheck,
   changedChoice,
   changedFields,
   changedInstant,
+  changedKeys,
+  changedNumber,
   changedText
 } from "../src/lib/ui/commerce-row-edit";
 
@@ -56,6 +59,28 @@ describe("changedText - a text is sent only when the person changed it", () => {
   });
 });
 
+describe("changedNumber - a number is sent only when the person changed it", () => {
+  test("a field as the page showed it is not sent, so a sale made since then counts", () => {
+    expect(changedNumber({ value: "12", defaultValue: "12" })).toBeUndefined();
+  });
+
+  test("a changed field is sent as a number, an emptied one as the number for nothing", () => {
+    expect(changedNumber({ value: "9", defaultValue: "12" })).toBe(9);
+    expect(changedNumber({ value: "", defaultValue: "12" })).toBe(0);
+    expect(changedNumber({ value: "", defaultValue: "12" }, 1)).toBe(1);
+  });
+});
+
+describe("changedCheck - a check box is sent only when the person changed it", () => {
+  test("only the other state is sent, also when it is the empty one", () => {
+    expect(
+      changedCheck({ checked: true, defaultChecked: true })
+    ).toBeUndefined();
+    expect(changedCheck({ checked: true, defaultChecked: false })).toBe(true);
+    expect(changedCheck({ checked: false, defaultChecked: true })).toBe(false);
+  });
+});
+
 describe("changedChoice - a choice is sent only when the person changed it", () => {
   const choice = (stored: number, chosen: number) => {
     const values = ["", "coffee", "tea"];
@@ -82,6 +107,27 @@ describe("changedChoice - a choice is sent only when the person changed it", () 
   });
 });
 
+describe("changedKeys - what a field with JSON sends", () => {
+  const stored = { label: "New", costPrice: null, form: { fields: ["a"] } };
+
+  test("only the keys with another value are sent, also an emptied one", () => {
+    expect(
+      changedKeys(stored, { ...stored, label: null, form: { fields: ["b"] } })
+    ).toEqual({ label: null, form: { fields: ["b"] } });
+    expect(changedKeys(stored, structuredClone(stored))).toEqual({});
+  });
+
+  test("a key that the person added is sent, one that they removed is not", () => {
+    expect(changedKeys(stored, { label: "New", allowDp: true })).toEqual({
+      allowDp: true
+    });
+  });
+
+  test("without a readable stored text every key is sent", () => {
+    expect(changedKeys(null, { label: "New" })).toEqual({ label: "New" });
+  });
+});
+
 describe("changedFields - what a row sends", () => {
   test("only the changed fields are sent, also an emptied one", () => {
     expect(
@@ -98,7 +144,9 @@ describe("changedFields - what a row sends", () => {
       changedFields({
         name: changedText(null),
         startsAt: changedInstant(null),
-        status: changedChoice(null)
+        status: changedChoice(null),
+        stock: changedNumber(null),
+        isFeatured: changedCheck(null)
       })
     ).toBeNull();
   });
