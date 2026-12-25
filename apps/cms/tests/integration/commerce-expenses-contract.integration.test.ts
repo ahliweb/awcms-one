@@ -24,8 +24,10 @@ import {
   seedPrincipal,
   type Principal
 } from "./booking-route-fixtures";
-import { csvExample } from "../support/commerce-csv-conformance";
-import { requestProblem } from "../support/commerce-request-conformance";
+import {
+  requestProblem,
+  responseExample
+} from "../support/commerce-request-conformance";
 import { assertResponseConforms } from "../support/contract-conformance";
 import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
 import { PATCH as patchModuleSettings } from "../../src/pages/api/v1/tenant/modules/[moduleKey]/settings";
@@ -141,8 +143,8 @@ async function call(
   }).toEqual({ operationId, status, error: undefined });
   try {
     if (typeof result.body === "string") {
-      const example = csvExample(route);
-      expect(example?.split("\n")[0]).toBe(result.body.split("\n")[0]);
+      const example = responseExample(method, route, "text/csv");
+      expect(example.split("\n")[0]).toBe(result.body.split("\n")[0]);
     } else {
       assertResponseConforms(method, route, {
         status: result.status,

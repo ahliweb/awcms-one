@@ -26,7 +26,7 @@ import {
   seedFixture,
   type Principal
 } from "./booking-route-fixtures";
-import { csvExample } from "../support/commerce-csv-conformance";
+import { responseExample } from "../support/commerce-request-conformance";
 import { assertResponseConforms } from "../support/contract-conformance";
 import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
 import {
@@ -153,9 +153,8 @@ async function call(
   }).toEqual({ operationId, status, error: undefined });
   try {
     if (typeof result.body === "string") {
-      expect(csvExample(route)?.split("\n")[0]).toBe(
-        result.body.split("\n")[0]
-      );
+      const example = responseExample("get", route, "text/csv");
+      expect(example.split("\n")[0]).toBe(result.body.split("\n")[0]);
     } else {
       assertResponseConforms("GET", route, {
         status: result.status,

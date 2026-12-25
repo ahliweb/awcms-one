@@ -1,8 +1,8 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "7b3ca933f96bfafcad62577dafe65b179e609e279021dc1b61e03a83fce40871",
-  "contentSha256": "48e9585b7c45700ad1a7027cfbb615ae6705998e40dea6dc6b9a1cc96870afe2",
+  "contractSha256": "8c84b495060a344ba418a6986f36e28a14a813aa8e33aca709a2efc12308e46d",
+  "contentSha256": "19ec2260d23180e40113544ef44d0434db9966a3d5f2fd322428eb05b079d4a6",
   "summary": {
     "operations": 1120,
     "fixtures": 2820,
@@ -58310,9 +58310,9 @@
                   "refundPayableBalance": "0.00",
                   "noShows": 0,
                   "noShowRetained": "0.00",
-                  "noShowRatePercent": "0.00",
-                  "discountRatePercent": "10.00",
-                  "refundRatePercent": "0.00",
+                  "noShowRatePercent": "0.0",
+                  "discountRatePercent": "10.0",
+                  "refundRatePercent": "0.0",
                   "day": "2026-12-01",
                   "restated": false,
                   "restatedAt": null
@@ -58335,9 +58335,9 @@
                 "refundPayableBalance": "0.00",
                 "noShows": 0,
                 "noShowRetained": "0.00",
-                "noShowRatePercent": "0.00",
-                "discountRatePercent": "10.00",
-                "refundRatePercent": "0.00"
+                "noShowRatePercent": "0.0",
+                "discountRatePercent": "10.0",
+                "refundRatePercent": "0.0"
               }
             }
           }
@@ -58857,8 +58857,8 @@
           "value": {
             "success": true,
             "data": {
-              "from": "2026-12-01",
-              "to": "2026-12-31",
+              "from": "2026-01-01",
+              "to": "2026-12-01",
               "enabled": true,
               "timeZone": "Asia/Jakarta",
               "windowDays": 90,
@@ -58872,9 +58872,9 @@
                   "repeaters": 11,
                   "bookingAnchored": 0,
                   "mature": true,
-                  "maturesAt": "2026-12-01T03:00:00.000Z",
+                  "maturesAt": "2026-11-29T17:00:00.000Z",
                   "rateShown": true,
-                  "ratePercent": "50.00",
+                  "ratePercent": "50.0",
                   "restated": false,
                   "restatedAt": null
                 }

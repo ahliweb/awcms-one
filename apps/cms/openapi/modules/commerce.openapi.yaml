@@ -13610,8 +13610,8 @@ paths:
               example:
                 success: true
                 data:
-                  from: "2026-12-01"
-                  to: "2026-12-31"
+                  from: "2026-01-01"
+                  to: "2026-12-01"
                   enabled: true
                   timeZone: "Asia/Jakarta"
                   windowDays: 90
@@ -13624,9 +13624,9 @@ paths:
                       repeaters: 11
                       bookingAnchored: 0
                       mature: true
-                      maturesAt: "2026-12-01T03:00:00.000Z"
+                      maturesAt: "2026-11-29T17:00:00.000Z"
                       rateShown: true
-                      ratePercent: "50.00"
+                      ratePercent: "50.0"
                       restated: false
                       restatedAt: null
                   unlinkedOrders: 3
@@ -13678,7 +13678,7 @@ paths:
                   - no-store
           content:
             text/csv:
-              example: "cohort_month,customers,repeaters_within_90_days,retention_percent,status,matures_at,restated_at\r\n2026-08-01,22,11,50.00,final,2026-12-01T03:00:00.000Z,\r\n"
+              example: "cohort_month,customers,repeaters_within_90_days,retention_percent,status,matures_at,restated_at\r\n2026-08-01,22,11,50.0,final,2026-11-29T17:00:00.000Z,\r\n"
               schema:
                 type: string
         "400":
@@ -13741,9 +13741,9 @@ paths:
                       refundPayableBalance: "0.00"
                       noShows: 0
                       noShowRetained: "0.00"
-                      noShowRatePercent: "0.00"
-                      discountRatePercent: "10.00"
-                      refundRatePercent: "0.00"
+                      noShowRatePercent: "0.0"
+                      discountRatePercent: "10.0"
+                      refundRatePercent: "0.0"
                       day: "2026-12-01"
                       restated: false
                       restatedAt: null
@@ -13764,9 +13764,9 @@ paths:
                     refundPayableBalance: "0.00"
                     noShows: 0
                     noShowRetained: "0.00"
-                    noShowRatePercent: "0.00"
-                    discountRatePercent: "10.00"
-                    refundRatePercent: "0.00"
+                    noShowRatePercent: "0.0"
+                    discountRatePercent: "10.0"
+                    refundRatePercent: "0.0"
               schema:
                 type: object
                 required:
@@ -13820,7 +13820,7 @@ paths:
                   - no-store
           content:
             text/csv:
-              example: "basis,day,orders,gross,discounts,refunds,refunds_paid_back,refunds_payable,refunds_uncollected,net,shipping,insurance,tax,balance_outstanding,refund_payable_balance,stays,no_shows,no_show_retained,no_show_rate_percent,restated,restated_at\r\npaid_day,2026-12-01,2,2000000.00,200000.00,0.00,0.00,0.00,0.00,1800000.00,0.00,0.00,0.00,0.00,0.00,2,0,0.00,0.00,false,\r\n"
+              example: "basis,day,orders,gross,discounts,refunds,refunds_paid_back,refunds_payable,refunds_uncollected,net,shipping,insurance,tax,balance_outstanding,refund_payable_balance,stays,no_shows,no_show_retained,no_show_rate_percent,restated,restated_at\r\npaid_day,2026-12-01,2,2000000.00,200000.00,0.00,0.00,0.00,0.00,1800000.00,0.00,0.00,0.00,0.00,0.00,2,0,0.00,0.0,false,\r\n"
               schema:
                 type: string
         "400":

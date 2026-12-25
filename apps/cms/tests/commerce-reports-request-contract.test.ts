@@ -24,8 +24,8 @@ import {
   validateSalesReportRange
 } from "../src/modules/commerce/domain/sales-report-query";
 import {
-  requestFields,
-  requestProblem
+  testRequestBodies,
+  type RequestBodies
 } from "./support/commerce-request-conformance";
 
 const CATEGORIES = "/api/v1/commerce/expense-categories";
@@ -41,15 +41,8 @@ const EXPENSE = {
   description: "Beli kantong belanja"
 };
 
-type Operation = {
-  method: string;
-  route: string;
-  validate: (body: unknown) => { valid: boolean };
-  /** Bodies that work. Together they name every field the contract offers. */
-  accepted: Record<string, unknown>[];
-  /** Bodies that never work: a required field is missing, nothing changes, or a value is wrong. */
-  refused: Record<string, unknown>[];
-  /** Optional texts: a value that is no text is refused, never read as "no text". */
+type Operation = RequestBodies & {
+  /** Texts: a value that is no text is refused, never read as "no text". */
   texts: string[];
 };
 
@@ -140,55 +133,18 @@ const OPERATIONS: Operation[] = [
   }
 ];
 
-/** What the server receives: JSON drops the keys that are undefined. */
-const sent = (body: unknown): unknown => JSON.parse(JSON.stringify(body));
-
 describe("request bodies of the expense operations", () => {
-  for (const operation of OPERATIONS) {
-    const name = `${operation.method} ${operation.route}`;
+  testRequestBodies(OPERATIONS);
 
-    test(`${name}: a body that works follows the contract`, () => {
-      for (const body of operation.accepted) {
-        expect({ body, valid: operation.validate(sent(body)).valid }).toEqual({
-          body,
-          valid: true
-        });
-        expect(
-          requestProblem(operation.method, operation.route, sent(body))
-        ).toBeNull();
-      }
-    });
-
-    test(`${name}: a body that never works is not offered`, () => {
-      for (const body of operation.refused) {
-        expect({ body, valid: operation.validate(sent(body)).valid }).toEqual({
-          body,
-          valid: false
-        });
-        expect({
-          body,
-          problem: requestProblem(operation.method, operation.route, sent(body))
-        }).not.toEqual({ body, problem: null });
-      }
-    });
-
-    test(`${name}: the contract offers the fields that are read`, () => {
-      const used = new Set(operation.accepted.flatMap(Object.keys));
-      expect(requestFields(operation.method, operation.route).sort()).toEqual(
-        [...used].sort()
+  for (const { method, route, validate, accepted, texts } of OPERATIONS) {
+    test(`${method} ${route}: a text of another type is refused, never read as none`, () => {
+      const bodies = texts.flatMap((field) =>
+        [5, ["x"], { x: 1 }, true].map((value) => ({
+          ...accepted[0],
+          [field]: value
+        }))
       );
-    });
-
-    test(`${name}: a text of another type is refused, never read as none`, () => {
-      for (const field of operation.texts) {
-        for (const value of [5, ["x"], { x: 1 }, true]) {
-          const body = { ...operation.accepted[0], [field]: value };
-          expect({ body, valid: operation.validate(body).valid }).toEqual({
-            body,
-            valid: false
-          });
-        }
-      }
+      expect(bodies.filter((body) => validate!(body).valid)).toEqual([]);
     });
   }
 });
