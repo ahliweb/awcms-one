@@ -65,7 +65,7 @@ async function main() {
                 sql,
                 tenantId,
                 new Date(),
-                ctx.correlationId
+                { correlationId: ctx.correlationId, signal: ctx.signal }
               );
 
               totalExpired += tenantResult.expiredCount;

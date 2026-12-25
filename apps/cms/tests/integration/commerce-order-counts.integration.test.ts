@@ -1167,6 +1167,33 @@ suite("commerce counts when two things happen at once (ADR-0072)", () => {
     );
 
     test(
+      "a run of the expiry job ends with its share, and the next one goes on",
+      async () => {
+        const product = await seedProduct(10);
+        for (const shopper of [0, 1, 2]) {
+          await placed([{ productId: product, quantity: 1 }], { shopper });
+        }
+        const run = () =>
+          expireOrdersForTenant(getRuntimeSql(), TENANT, AFTER_EXPIRY, {
+            batchLimit: 2
+          });
+        expect(await run()).toEqual({
+          expiredCount: 2,
+          failedCount: 0,
+          partial: true
+        });
+        expect(await stockOf(product)).toBe(9);
+        expect(await run()).toEqual({
+          expiredCount: 1,
+          failedCount: 0,
+          partial: false
+        });
+        expect(await stockOf(product)).toBe(10);
+      },
+      LIMIT
+    );
+
+    test(
       "the expiry job does not wait for an order that somebody else is working on",
       async () => {
         const product = await seedProduct(10);
@@ -1191,18 +1218,34 @@ suite("commerce counts when two things happen at once (ADR-0072)", () => {
 
   // -------------------------------------------------------------------------
   describe("an order that cannot expire", () => {
-    /** Two due orders. The first gives a unit back to a count that holds no more. */
-    async function stuckAndNext() {
+    /**
+     * Due orders that give a unit back to a count that holds no more, and one
+     * that can expire. `later` of the stuck ones came due after it.
+     */
+    async function stuckAndNext({ earlier = 1, later = 0 } = {}) {
       const full = await seedProduct(10);
       const product = await seedProduct(10);
-      const stuck = await placed([{ productId: full, quantity: 1 }]);
-      const next = await placed([{ productId: product, quantity: 1 }], {
-        shopper: 1
-      });
-      await getAdminSql()`
-        UPDATE awcms_commerce_orders SET expires_at = expires_at - interval '1 hour'
-        WHERE id = ${stuck.id}
-      `;
+      const place = async (
+        productId: string,
+        shopper: number,
+        hours: number
+      ) => {
+        const order = await placed([{ productId, quantity: 1 }], { shopper });
+        await getAdminSql()`
+          UPDATE awcms_commerce_orders
+          SET expires_at = expires_at + make_interval(hours => ${hours}::int)
+          WHERE id = ${order.id}
+        `;
+        return order;
+      };
+      const next = await place(product, 0, 0);
+      const stuck = await place(full, 1, -1);
+      for (let index = 1; index < earlier; index += 1) {
+        await place(full, index + 1, -1 - index);
+      }
+      for (let index = 0; index < later; index += 1) {
+        await place(full, earlier + index + 1, 1 + index);
+      }
       await getAdminSql()`
         UPDATE awcms_commerce_products SET stock = 2147483647 WHERE id = ${full}
       `;
@@ -1242,6 +1285,35 @@ suite("commerce counts when two things happen at once (ADR-0072)", () => {
             orderId: stuck.id
           })
         );
+      },
+      LIMIT
+    );
+
+    test(
+      "does not take the place of another one, however many there are",
+      async () => {
+        const { next } = await stuckAndNext({ earlier: 2, later: 2 });
+        expect(
+          await expireOrdersForTenant(getRuntimeSql(), TENANT, AFTER_EXPIRY, {
+            batchLimit: 2
+          })
+        ).toEqual({ expiredCount: 1, failedCount: 4, partial: false });
+        expect(await statusOf(next.id)).toBe("expired");
+      },
+      LIMIT
+    );
+
+    test(
+      "is left for the next run when this one has to stop",
+      async () => {
+        const product = await seedProduct(10);
+        const due = await placed([{ productId: product, quantity: 1 }]);
+        expect(
+          await expireOrdersForTenant(getRuntimeSql(), TENANT, AFTER_EXPIRY, {
+            signal: AbortSignal.abort()
+          })
+        ).toEqual({ expiredCount: 0, failedCount: 0, partial: true });
+        expect(await statusOf(due.id)).toBe("pending_payment");
       },
       LIMIT
     );

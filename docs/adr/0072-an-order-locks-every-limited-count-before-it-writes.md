@@ -48,11 +48,13 @@ The code is trimmed and written in upper case wherever a voucher is looked up, s
 
 The second of two changes sees the status that the first one left. An order is canceled once or expires once, and its units go back once. An expiry that comes second does nothing, and its caller is told so.
 
-A cancel after a return gives back only the units that no return has dealt with. A returned unit is on the shelf already, or it came back damaged and does not belong there. The tax and the sales reports have always counted it this way.
+A cancel after a return gives back only the units that no return has dealt with. The return has put a returned unit back on the shelf, or set it aside as damaged or for inspection. The tax and the sales reports have always counted it this way.
 
 ### D6 — The expiry job gives each order its own transaction
 
-It lists what is due, then takes the orders one by one. An order that somebody else is working on is left to them. If the inventory ledger refuses one, or one ends with an error, that order stays as it is for the next run and the job goes on. After an error the run ends as failed, and the log names the order. Only a database that takes no work ends the run at once. The job used to keep the products of all listed orders locked until the last one was done.
+It lists what is due, then takes the orders one by one. An order that somebody else is working on is left to them. If the inventory ledger refuses one, or one ends with an error, that order stays as it is for the next run and the job goes on. The run then ends as failed, and the log names the order. Only a database that takes no work ends the run at once. A run that is out of time stops before the next order and leaves the rest to the next run. The job used to keep the products of all listed orders locked until the last one was done.
+
+A run lets at most 500 orders of a shop expire, the oldest first. An order that cannot expire is tried once in every run and does not count towards the 500, so the run goes on behind it. If it did count, 500 orders of that kind would keep every later one from expiring.
 
 ### D7 — An edit writes the stock only when it names it
 
@@ -88,5 +90,5 @@ The database keeps the count it has when an edit of a product or variant says no
 - `REQ-740-06`: the expiry job holds the counts of one order at a time (`TST-740-06`: `commerce-order-counts.integration.test.ts`, "the expiry job finishes one order before it takes the products of the next").
 - `REQ-740-07`: a sale, a return and a customer who is new to both finish when they meet (`TST-740-07`: `commerce-order-counts.integration.test.ts`, "what else an order touches").
 - `REQ-740-08`: saving a product keeps the units sold since the page was opened (`TST-740-08`: `commerce-changed-value.test.ts`, `commerce-order-counts.integration.test.ts`, `admin-commerce-product-stock.e2e.ts`).
-- `REQ-740-09`: an order that cannot expire costs the orders after it nothing, and the run does not end as a success (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire").
+- `REQ-740-09`: an order that cannot expire costs the orders after it nothing, and the run does not end as a success (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire"; `commerce-inventory-adapter.integration.test.ts` for a refusal of the inventory ledger).
 - `REQ-740-10`: nothing reports an order as expired that stayed open (`TST-740-10`: `commerce-payment-unknown-outcomes.integration.test.ts`, "K4").

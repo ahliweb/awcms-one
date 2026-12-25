@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:6a932521fc96a96a25b36a81316e2a807f090de046af6a71919ed5eb52f2adb5 -->
+<!-- i18n-source-hash: sha256:06c7f700c17b51791cf7f838eb84b10033dacb9b341c58b252a1f9573631f661 -->
 
 # `commerce`
 
@@ -403,9 +403,13 @@ MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
   (termasuk kuota flash-sale), `commerce.order.expired` dipancarkan — jalur
   restock yang sama yang dipakai `cancelOrderByCustomer`, sehingga
   "cancelled" dan "expired" tak bisa berbeda dalam apa yang mereka
-  kembalikan. Order yang berakhir dengan galat dicatat di log
-  (`commerce.orders.expiry_failed`) dan dibiarkan untuk putaran berikutnya;
-  yang lain tetap kedaluwarsa, dan putaran itu berakhir sebagai gagal.
+  kembalikan. Order yang berakhir dengan galat
+  (`commerce.orders.expiry_failed` di log), atau yang restock-nya ditolak
+  ledger inventori, dibiarkan untuk putaran berikutnya; yang lain tetap
+  kedaluwarsa, dan putaran itu berakhir sebagai gagal. Satu putaran
+  membuat paling banyak 500 order sebuah tenant kedaluwarsa, mulai dari yang
+  terlama; order yang tidak bisa kedaluwarsa tidak ikut dihitung, sehingga
+  tidak menahan yang sesudahnya (ADR-0072 D6).
 - **Review** di-gate pada keharusan punya order YANG SUDAH SELESAI untuk
   produk tersebut: guest tak bisa me-review produk yang tak pernah
   dibelinya. `POST /storefront/reviews` mewajibkan pasangan kredensial di

@@ -20,14 +20,18 @@ const sku = `E2E-STOCK-${Date.now().toString(36)}`.toUpperCase();
 
 type Saved = { name: string; stock: number };
 
-/** Runs one statement about the product and returns its rows. */
+/**
+ * Runs one statement about the product. Returns its rows as a plain array,
+ * because `toEqual` of Playwright also compares the class of a list.
+ */
 async function query(run: (tx: Bun.SQL) => Promise<unknown>): Promise<Saved[]> {
   const sql = new Bun.SQL(databaseUrl!, { max: 1 });
   try {
-    return (await sql.begin(async (tx: Bun.SQL) => {
+    const rows = await sql.begin(async (tx: Bun.SQL) => {
       await tx.unsafe(`SET LOCAL app.current_tenant_id = '${tenantId}'`);
       return run(tx);
-    })) as Saved[];
+    });
+    return [...(rows as Saved[])];
   } finally {
     await sql.close();
   }

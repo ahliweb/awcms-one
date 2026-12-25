@@ -1930,8 +1930,8 @@ async function transitionOrderStatus(
 /**
  * Gives back what a canceled or expired order still holds: the units that no
  * return has dealt with, the whole quota it took from a flash sale, and the use
- * of its voucher. A returned unit is on the shelf already, or it came back
- * damaged and does not belong there.
+ * of its voucher. The return has put a returned unit back on the shelf, or set it
+ * aside as damaged or for inspection.
  */
 async function restockCancelledOrRefreshedOrder(
   tx: Bun.SQL,
@@ -2410,16 +2410,24 @@ export async function markOrderPaidBySystem(
   return { applied: false, reason: "partially_settled" };
 }
 
-/** Every `pending_payment` order in `tenantId` whose `expires_at` has passed — the expiry job's own scan. */
+/**
+ * Every `pending_payment` order in `tenantId` whose `expires_at` has passed,
+ * oldest first, up to `limit` — the expiry job's own scan. `except` holds the
+ * orders that the same run has tried already and that are still due.
+ */
 export async function listExpirableOrderIds(
   tx: Bun.SQL,
   tenantId: string,
   now: Date,
-  limit = 500
+  {
+    limit = 500,
+    except = []
+  }: { limit?: number; except?: readonly string[] } = {}
 ): Promise<string[]> {
   const rows = (await tx`
     SELECT id FROM awcms_commerce_orders
     WHERE tenant_id = ${tenantId} AND status = 'pending_payment' AND expires_at IS NOT NULL AND expires_at <= ${now}
+      AND id <> ALL(${tx.array([...except], "uuid")}::uuid[])
       AND NOT EXISTS (
         -- Issue #285: never expire an order that holds received money.
         SELECT 1
@@ -2430,7 +2438,7 @@ export async function listExpirableOrderIds(
         GROUP BY a.order_id
         HAVING COALESCE(SUM(CASE WHEN a.kind = 'payment' THEN a.amount ELSE -a.amount END), 0) > 0
       )
-    ORDER BY expires_at ASC
+    ORDER BY expires_at, id
     LIMIT ${limit}
   `) as { id: string }[];
   return rows.map((row) => row.id);
@@ -2648,12 +2656,13 @@ export async function fetchOrderDetailForAdmin(
 // of due orders, then each of them in its own transaction (ADR-0072), so that a
 // shopper never waits for a product until the whole backlog is done. An order
 // that moved out of `pending_payment` is not taken, and not listed again. One
-// that ends with an error costs the orders after it nothing.
+// that cannot expire is tried once in a run, and the run goes on behind it: only
+// orders that did expire count towards `batchLimit`.
 // ---------------------------------------------------------------------------
 
 export type ExpireOrdersResult = {
   expiredCount: number;
-  /** Orders that ended with an error. The next run takes them again. */
+  /** Orders that should have expired and did not. They stay due. */
   failedCount: number;
   partial: boolean;
 };
@@ -2662,58 +2671,72 @@ export async function expireOrdersForTenant(
   sql: Bun.SQL,
   tenantId: string,
   now: Date,
-  correlationId?: string,
-  batchLimit = 500
+  {
+    correlationId,
+    batchLimit = 500,
+    signal
+  }: { correlationId?: string; batchLimit?: number; signal?: AbortSignal } = {}
 ): Promise<ExpireOrdersResult> {
   const inTransaction = <T>(work: (tx: Bun.TransactionSQL) => Promise<T>) =>
     withTenantOrThrow(sql, tenantId, work, { workClass: "background_sync" });
 
-  const orderIds = await inTransaction((tx) =>
-    listExpirableOrderIds(tx, tenantId, now, batchLimit)
-  );
-
   let expiredCount = 0;
   let failedCount = 0;
-  for (const orderId of orderIds) {
-    try {
-      const expired = await inTransaction(
-        async (tx) =>
-          (await claimExpirableOrder(tx, tenantId, orderId, now)) &&
-          (await expireOrderBySystem(tx, tenantId, orderId, correlationId))
-      );
-      if (expired) expiredCount += 1;
-    } catch (error) {
-      // The database takes no work: the next order would end the same way.
-      if (error instanceof DatabaseBusyError) throw error;
-      if (error instanceof InventoryLedgerRefusedError) {
-        // Issue #282 - the inventory ledger refused the restock (the sales
-        // location was deactivated): THAT order stays pending for the next run.
-        log(
-          "warning",
-          "Order expiry skipped: the inventory ledger refused the restock.",
-          {
-            tenantId,
-            orderId,
-            reason: error.kind
-          }
-        );
-        continue;
+  const stillDue: string[] = [];
+  for (;;) {
+    const orderIds = await inTransaction((tx) =>
+      listExpirableOrderIds(tx, tenantId, now, {
+        limit: batchLimit,
+        except: stillDue
+      })
+    );
+    if (orderIds.length === 0) {
+      return { expiredCount, failedCount, partial: false };
+    }
+    for (const orderId of orderIds) {
+      // The run is out of time, somebody stops it, or this shop has had its
+      // share. The next run goes on.
+      if (signal?.aborted || expiredCount >= batchLimit) {
+        return { expiredCount, failedCount, partial: true };
       }
-      failedCount += 1;
-      log("error", "commerce.orders.expiry_failed", {
-        correlationId,
-        tenantId,
-        moduleKey: AUDIT_MODULE_KEY,
-        orderId,
-        error: sanitizeErrorForLog(error)
-      });
+      try {
+        const expired = await inTransaction(
+          async (tx) =>
+            (await claimExpirableOrder(tx, tenantId, orderId, now)) &&
+            (await expireOrderBySystem(tx, tenantId, orderId, correlationId))
+        );
+        if (expired) expiredCount += 1;
+        else stillDue.push(orderId);
+      } catch (error) {
+        // The database takes no work: the next order would end the same way.
+        if (error instanceof DatabaseBusyError) throw error;
+        failedCount += 1;
+        stillDue.push(orderId);
+        logFailedExpiry(error, { correlationId, tenantId, orderId });
+      }
     }
   }
-  return {
-    expiredCount,
-    failedCount,
-    partial: orderIds.length === batchLimit
-  };
+}
+
+function logFailedExpiry(
+  error: unknown,
+  order: { correlationId?: string; tenantId: string; orderId: string }
+): void {
+  if (error instanceof InventoryLedgerRefusedError) {
+    // Issue #282 - the inventory ledger refused the restock (the sales
+    // location was deactivated): THAT order stays pending for the next run.
+    log(
+      "warning",
+      "Order expiry skipped: the inventory ledger refused the restock.",
+      { ...order, reason: error.kind }
+    );
+    return;
+  }
+  log("error", "commerce.orders.expiry_failed", {
+    ...order,
+    moduleKey: AUDIT_MODULE_KEY,
+    error: sanitizeErrorForLog(error)
+  });
 }
 
 /** Stable, non-reversible hash used only to correlate log lines about the same phone without printing it — never sent to a client. */

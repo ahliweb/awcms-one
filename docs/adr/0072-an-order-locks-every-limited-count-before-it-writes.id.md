@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0072-an-order-locks-every-limited-count-before-it-writes.md)
 
-<!-- i18n-source-hash: sha256:a69fa9efea769a19027e207910a81e39b09f1d79a0ffe136d63addcb97e78314 -->
+<!-- i18n-source-hash: sha256:7fe695a37a0bdc0ac54b6575fee59cf63a12782fbce3a7435c8dae9faa409b80 -->
 
 # ADR-0072 — Pesanan mengunci setiap hitungan yang terbatas sebelum menulis, selalu dalam urutan yang sama
 
@@ -50,11 +50,13 @@ Spasi di ujung kode dibuang dan kodenya ditulis dengan huruf besar di mana pun v
 
 Yang kedua dari dua perubahan melihat status yang ditinggalkan yang pertama. Sebuah pesanan dibatalkan satu kali atau kedaluwarsa satu kali, dan unitnya kembali satu kali. Kedaluwarsa yang datang kedua tidak melakukan apa-apa, dan pemanggilnya diberi tahu.
 
-Pembatalan setelah retur hanya mengembalikan unit yang belum ditangani retur mana pun. Unit yang diretur sudah ada di rak, atau kembali dalam keadaan rusak dan memang bukan untuk rak. Pajak dan laporan penjualan sejak dulu menghitungnya begitu.
+Pembatalan setelah retur hanya mengembalikan unit yang belum ditangani retur mana pun. Unit yang diretur sudah dikembalikan ke rak oleh returnya, atau disisihkan karena rusak atau untuk diperiksa. Pajak dan laporan penjualan sejak dulu menghitungnya begitu.
 
 ### D6 — Job kedaluwarsa memberi setiap pesanan transaksinya sendiri
 
-Job mendaftar yang sudah jatuh tempo, lalu mengambil pesanannya satu per satu. Pesanan yang sedang dikerjakan pihak lain dibiarkan kepada mereka. Bila ledger inventori menolak salah satunya, atau salah satunya berakhir dengan galat, pesanan itu tetap seperti semula untuk putaran berikutnya dan job berlanjut. Setelah sebuah galat, putaran itu berakhir sebagai gagal dan log menyebut pesanannya. Hanya basis data yang tidak menerima pekerjaan yang langsung mengakhiri putarannya. Dulu job memegang kunci atas produk dari semua pesanan yang terdaftar sampai yang terakhir selesai.
+Job mendaftar yang sudah jatuh tempo, lalu mengambil pesanannya satu per satu. Pesanan yang sedang dikerjakan pihak lain dibiarkan kepada mereka. Bila ledger inventori menolak salah satunya, atau salah satunya berakhir dengan galat, pesanan itu tetap seperti semula untuk putaran berikutnya dan job berlanjut. Putaran itu lalu berakhir sebagai gagal, dan log menyebut pesanannya. Hanya basis data yang tidak menerima pekerjaan yang langsung mengakhiri putarannya. Putaran yang kehabisan waktu berhenti sebelum pesanan berikutnya dan menyerahkan sisanya kepada putaran berikutnya. Dulu job memegang kunci atas produk dari semua pesanan yang terdaftar sampai yang terakhir selesai.
+
+Satu putaran membuat paling banyak 500 pesanan sebuah toko kedaluwarsa, mulai dari yang terlama. Pesanan yang tidak bisa kedaluwarsa dicoba sekali di setiap putaran dan tidak masuk hitungan 500 itu, sehingga putarannya berlanjut ke pesanan sesudahnya. Bila ikut dihitung, 500 pesanan semacam itu akan menghalangi semua pesanan sesudahnya.
 
 ### D7 — Suntingan menulis stok hanya bila menyebutnya
 
@@ -90,5 +92,5 @@ Basis data mempertahankan hitungan yang dimilikinya bila suntingan produk atau v
 - `REQ-740-06`: job kedaluwarsa memegang hitungan dari satu pesanan pada satu waktu (`TST-740-06`: `commerce-order-counts.integration.test.ts`, "the expiry job finishes one order before it takes the products of the next").
 - `REQ-740-07`: penjualan, retur, dan pelanggan yang baru bagi keduanya selesai bila mereka bertemu (`TST-740-07`: `commerce-order-counts.integration.test.ts`, "what else an order touches").
 - `REQ-740-08`: menyimpan produk mempertahankan unit yang terjual sejak halamannya dibuka (`TST-740-08`: `commerce-changed-value.test.ts`, `commerce-order-counts.integration.test.ts`, `admin-commerce-product-stock.e2e.ts`).
-- `REQ-740-09`: pesanan yang tidak bisa kedaluwarsa tidak merugikan pesanan sesudahnya, dan putarannya tidak berakhir sebagai sukses (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire").
+- `REQ-740-09`: pesanan yang tidak bisa kedaluwarsa tidak merugikan pesanan sesudahnya, dan putarannya tidak berakhir sebagai sukses (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire"; `commerce-inventory-adapter.integration.test.ts` untuk penolakan ledger inventori).
 - `REQ-740-10`: tidak ada yang melaporkan pesanan sebagai kedaluwarsa padahal ia tetap terbuka (`TST-740-10`: `commerce-payment-unknown-outcomes.integration.test.ts`, "K4").

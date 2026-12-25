@@ -875,7 +875,12 @@ suite("commerce inventory adapter integration (Issue #282)", () => {
         TENANT_A,
         new Date(NOW.getTime() + 1000 * 60 * 60 * 24 * 30)
       );
-      expect(result.expiredCount).toBe(0);
+      // Counted, so that the run does not end as a success (Issue #740).
+      expect(result).toEqual({
+        expiredCount: 0,
+        failedCount: 2,
+        partial: false
+      });
       const statuses = (await getAdminSql()`
         SELECT status FROM awcms_commerce_orders WHERE tenant_id = ${TENANT_A}
       `) as { status: string }[];

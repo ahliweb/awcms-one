@@ -372,8 +372,11 @@ MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
   of its own: status `expired`, lines restocked (including flash-sale quota),
   `commerce.order.expired` fired — the same restock path `cancelOrderByCustomer`
   uses, so "cancelled" and "expired" cannot diverge in what they give back.
-  An order that ends with an error is logged (`commerce.orders.expiry_failed`)
-  and left for the next run; the others still expire, and the run ends as failed.
+  An order that ends with an error (`commerce.orders.expiry_failed` in the log),
+  or whose restock the inventory ledger refuses, is left for the next run; the
+  others still expire, and the run ends as failed. A run lets at
+  most 500 orders of a tenant expire, the oldest first; an order that cannot
+  expire does not count, so it does not hold up the later ones (ADR-0072 D6).
 - **Reviews** are gated on having a COMPLETED order for that product: a guest
   cannot review a product they never bought. `POST /storefront/reviews`
   requires the credential pair above; the admin `reviews` screen moderates
