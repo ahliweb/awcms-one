@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-ux-flows.md)
 
-<!-- i18n-source-hash: sha256:b86eb1c4e4ed2cfdd67a20909bd6771ad4cd4a93b7265e221cdc3913a80333c9 -->
+<!-- i18n-source-hash: sha256:9a852705e0fb1d541debae591313feb82473f2d20ce7349b0309209c46f42cf2 -->
 
 # Alur UX pemesanan — pemesanan menginap di storefront, uang muka, pembatalan, dan check-in meja depan
 
@@ -77,6 +77,7 @@ Isi: ringkasan menginap (baca-saja, dengan tautan "Ubah tanggal" yang tidak mele
 - Saat kedaluwarsa form dinonaktifkan dan diganti state kedaluwarsa ("Waktu penahanan habis. Kamar dilepas. Pilih tanggal lagi.") dengan tombol utama kembali ke Langkah 1 dengan tanggal terisi. Halaman memperlakukan server sebagai otoritas: pengiriman yang tiba setelah kedaluwarsa dijawab `HOLD_EXPIRED` dan ditampilkan sebagai state yang sama, apa pun bacaan timer lokal.
 - `prefers-reduced-motion`: hitung mundur tidak beranimasi sama sekali; bilah progres, bila dipakai, tidak beranimasi di bawah preferensi itu.
 - **Memuat ulang saat tab ini menahan kamar** menampilkan hitung mundurnya lagi. Bila server tidak dapat ditanya saat itu, halaman tetap mengingat kamarnya, menulis "Hal ini tidak membatalkan penahanan kamar.", dan tidak menampilkan formulir: pemesanan kedua untuk tanggal yang sama akan ditolak, atau menahan kamar kedua. Setelah sesi berakhir, kamar muncul lagi begitu pembeli masuk. Selama booking dimatikan, halaman menulis "Pemesanan tidak tersedia saat ini."; tab tetap mengingat kamarnya.
+- **Harga saat hold.** Total, uang muka, dan sisa pembayaran adalah milik hold, bukan milik kutipan sebelumnya. Bila totalnya bukan yang tadi ditampilkan ringkasan (kuota flash sale habis di antaranya, [ADR-0072](adr/0072-an-order-locks-every-limited-count-before-it-writes.id.md) D8), catatan di atas angka-angkanya dan sebuah alert menyatakannya sebelum pembeli membayar: "Harganya berubah: total semula Rp900.000, sekarang Rp1.000.000. Jika Anda tidak jadi memesan, kamar dilepas sendiri saat waktunya habis." Sesudah halaman dimuat ulang, catatannya hilang dan angkanya tetap sama.
 
 **State**
 
@@ -126,6 +127,7 @@ Setiap galat ditampilkan inline di samping kolom yang bersangkutan (atau di atas
 | Tidak ada unit kosong untuk rentang (constraint eksklusi kalah, atau tidak ada) | Maaf, kamar untuk tanggal ini baru saja terisi. Silakan pilih tanggal lain. | Sorry, this room was just taken for these dates. Please choose other dates. | Kembali ke Langkah 1 dengan tanggal dipertahankan; tampilkan alternatif bila ada. |
 | Malam diblokir (perawatan / pemakaian pemilik)                                  | Tanggal ini tidak tersedia untuk dipesan.                                   | These dates are not available.                                              | Sama. Halaman tidak menyebut alasan (alasan blokir adalah informasi staf).        |
 | Hold kedaluwarsa                                                                | Waktu penahanan habis.                                                      | The hold has expired.                                                       | Langkah 1 dengan tanggal dipertahankan.                                           |
+| Harga atau ketersediaan berubah (`CART_CHANGED`)                                | Harga atau ketersediaan berubah. Periksa kembali rincian lalu coba lagi.    | The price or availability has changed. Check the details and try again.     | Ringkasan menampilkan harga baru, metode bayarnya tetap terpilih; coba lagi.      |
 | Dibatasi laju (C-03)                                                            | Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.                  | Too many attempts. Please wait and try again.                               | Kontrol coba lagi setelah waktu tunggu server.                                    |
 | Sesi berakhir (`401`)                                                           | Sesi Anda berakhir. Masuk lagi untuk melanjutkan.                           | Your session expired. Sign in to continue.                                  | Masuk, lalu kembali dengan penginapan terjaga.                                    |
 | Jaringan / tak dikenal                                                          | Terjadi gangguan. Coba lagi.                                                | Something went wrong. Try again.                                            | Coba lagi; panggilan idempoten membuatnya aman.                                   |

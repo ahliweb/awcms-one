@@ -30,6 +30,7 @@ import {
   test
 } from "bun:test";
 
+import { startFlashSale } from "./booking-adapter-fixtures";
 import {
   createCookieJar,
   ensureHandlerDatabaseReady,
@@ -711,6 +712,40 @@ suite("booking storefront reads (Issue #386)", () => {
         )
       ).status
     ).toBe(404);
+  });
+
+  test("a flash price is offered only while the quota covers every night (ADR-0072 D8)", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const { owner, fx } = await readyOwner();
+    await startFlashSale(getHandlerAdminSql(), owner.tenantId, fx.productId, {
+      price: "400000.00",
+      quota: 2
+    });
+    const offered = async () =>
+      (
+        await get<{ items: { unitPrice: string }[] }>(
+          offeringsGet,
+          "/api/v1/commerce/storefront/booking/offerings"
+        )
+      ).body.data.items[0]!.unitPrice;
+    const quoted = async (nights: number) => {
+      const { body } = await get<Record<string, unknown>>(
+        quoteGet,
+        `/api/v1/commerce/storefront/booking/quote?offeringId=${fx.offeringId}&checkInDate=${day(1)}&checkOutDate=${day(1 + nights)}`
+      );
+      return [body.data.unitPrice, body.data.total];
+    };
+
+    expect(await offered()).toBe("400000.00");
+    expect(await quoted(2)).toEqual(["400000.00", "800000.00"]);
+    expect(await quoted(3)).toEqual(["500000.00", "1500000.00"]);
+
+    await getHandlerAdminSql()`
+      UPDATE awcms_commerce_flash_sale_products SET sold = 2
+      WHERE product_id = ${fx.productId}
+    `;
+    expect(await offered()).toBe("500000.00");
+    expect(await quoted(1)).toEqual(["500000.00", "500000.00"]);
   });
 
   test("the own list needs a live bearer, shows only the caller's reservations, pages by cursor and carries no staff field", async () => {

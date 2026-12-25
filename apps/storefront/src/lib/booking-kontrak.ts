@@ -566,6 +566,30 @@ export function uangDitahan(amountPaid: string, computedRefund: string): string 
   return dariSen(paid - refund);
 }
 
+/** What a hold leaves to pay after its deposit: two figures of its own settlement, subtracted for display only. */
+export function balanceAfterDeposit(settlement: Pick<RingkasanPembayaranBooking, "total" | "deposit">): string | null {
+  const total = keSen(settlement.total);
+  const deposit = keSen(settlement.deposit);
+  return total === null || deposit === null ? null : dariSen(total - deposit);
+}
+
+/**
+ * What to tell a shopper whose hold costs something else than the page had
+ * shown: the price is the server's at the moment of the hold, and the quota of
+ * a flash sale may have run out by then. `null` when the totals agree.
+ */
+export function priceChangeNote(
+  shownTotal: string,
+  heldTotal: string,
+  formatMoney: (value: string) => string
+): string | null {
+  if (!bandingkanUang(shownTotal, heldTotal)) return null;
+  return (
+    `Harganya berubah: total semula ${formatMoney(shownTotal)}, sekarang ${formatMoney(heldTotal)}. ` +
+    "Jika Anda tidak jadi memesan, kamar dilepas sendiri saat waktunya habis."
+  );
+}
+
 export function parseRefundReservasi(raw: unknown): RefundReservasi | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { finalRefund, adjusted } = raw as { finalRefund?: unknown; adjusted?: unknown };

@@ -1,12 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0072-an-order-locks-every-limited-count-before-it-writes.md)
 
-<!-- i18n-source-hash: sha256:7f7fd30259547791972a65f66bbfbf0e49bcad3773a64de3c31de58813abbcfe -->
+<!-- i18n-source-hash: sha256:85e9c221faaf5f1114ef098acfede8febb80d8851cb9fe07ed49b2eae5fa7390 -->
 
 # ADR-0072 — Pesanan mengunci setiap hitungan yang terbatas sebelum menulis, selalu dalam urutan yang sama
 
 - **Status:** Diusulkan
 - **Tanggal:** 24 Desember 2026
-- **Pengambil keputusan:** diusulkan dalam pull request pelaksananya untuk ditinjau ahliweb.
+- **Pengambil keputusan:** diusulkan dalam pull request pelaksananya untuk ditinjau ahliweb; D8 adalah keputusan ahliweb tanggal 25 Desember 2026.
 - **Terkait:** issue [#740](https://github.com/ahliweb/awcms-one/issues/740); [ADR-0036](0036-bundles-are-component-stocked-products-sold-as-one-line.id.md) D6 (aturannya untuk bundle pada mode `counter` menjadi aturan setiap pesanan); [ADR-0038](0038-commerce-stock-is-a-write-through-cache-of-the-inventory-ledger.id.md) (ledger inventori, yang tetap menjaga stok pada mode `ledger`); [ADR-0025](0025-payments-are-an-allocation-ledger-separate-from-order-status.id.md) D4 (kunci pada baris pesanan); [ADR-0033](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.id.md) (retur).
 
 ## Konteks
@@ -27,7 +27,7 @@ Yang dibandingkan hanya hitungannya. Harga, waktu, dan pengiriman tetap seperti 
 
 ### D2 — Satu urutan kunci untuk semua
 
-1. pesanannya, bila sudah ada;
+1. pesanannya, bila sudah ada, dan untuk booking baris milik Booking;
 2. produk, lalu varian, lalu produk dalam flash sale, masing-masing menurut id menaik;
 3. voucher;
 4. pelanggan yang baru, lalu rekeningnya: poin, kartu hadiah, kredit toko.
@@ -36,7 +36,7 @@ Pesanan baru, penjualan di kasir, pembatalan, kedaluwarsa, dan retur semuanya me
 
 Kuncinya `FOR NO KEY UPDATE`: baris lain masih boleh merujuk produk yang terkunci, jadi baris pesanan baru di tempat lain tidak menunggu.
 
-Pada mode `ledger`, stok tidak ikut dikunci di sini. Ledger inventori mengunci dan memeriksa saldonya sendiri saat penjualan diposting, dan penolakan di sana membatalkan seluruh pesanan (ADR-0038). Flash sale dan voucher dikunci pada kedua mode. Pesanan booking tidak mengunci apa pun di sini: kapasitasnya milik Booking, dan ia tidak membawa voucher.
+Pada mode `ledger`, stok tidak ikut dikunci di sini. Ledger inventori mengunci dan memeriksa saldonya sendiri saat penjualan diposting, dan penolakan di sana membatalkan seluruh pesanan (ADR-0038). Flash sale dan voucher dikunci pada kedua mode. Pesanan booking hanya mengunci flash sale yang menjadi asal harganya (D8): kapasitasnya milik Booking, dan ia tidak membawa voucher.
 
 ### D3 — Baris yang berbagi hitungan dihitung bersama
 
@@ -62,12 +62,21 @@ Satu putaran membuat paling banyak 500 pesanan sebuah toko kedaluwarsa, mulai da
 
 Basis data mempertahankan hitungan yang dimilikinya bila suntingan produk atau varian tidak menyebut stok. Formulir produk mengirim stok hanya bila seseorang mengubah angkanya, jadi menyimpan halaman yang dibuka lebih awal tidak menghapus penjualan sejak saat itu.
 
+### D8 — Booking mendapat harga flash sale untuk semua malamnya, atau tidak sama sekali
+
+Kuota flash sale membatasi harga sebuah booking, bukan booking itu sendiri. Selama sisa kuotanya mencukupi setiap malam, booking itu mendapat harga flash sale dan mengambil malamnya dari kuota. Bila tidak cukup, seluruh booking memakai harga biasa dan tidak mengambil apa pun. Harga tidak pernah dibagi antarmalam. Satu slot waktu dihitung satu.
+
+Harga booking dihitung lebih dulu, lalu tempatnya ditahan di Booking, dan baru setelah itu flash sale dikunci. Itulah urutan yang dipakai pembatalan dan perubahan tanggal atas baris yang sama. Bila orang lain mengambil kuotanya selagi tempat ditahan, penahanan itu dibatalkan dan harganya dihitung sekali lagi. Bila harganya hilang untuk kedua kali, jawabannya `409 CART_CHANGED`.
+
+Malam tambahan setelah perubahan tanggal dihitung dengan cara yang sama, tersendiri.
+
 ## Alternatif
 
 - **Kurangi hanya bila sisanya cukup** (`UPDATE … WHERE stock >= n`) dan lihat jumlah baris yang berubah. Itu mencegah hitungan turun di bawah nol, tetapi barisnya tetap dikunci menurut urutan keranjang, dan saat itu pesanannya sudah setengah tertulis.
 - **Hitung ulang seluruh keranjang di bawah kunci**, seperti yang dilakukan ADR-0036 untuk bundle. Penghitungan itu membaca jauh lebih banyak daripada hitungannya, dan selama itu semua yang lain menunggu produk tersebut.
 - **Coba lagi setelah deadlock.** Itu menyembunyikan masalahnya dan membuat saat yang ramai makin lambat.
 - **Transaksi `SERIALIZABLE`.** Setiap pemanggil harus mengulang pekerjaannya setelah konflik, di setiap jalur yang menyentuh pesanan.
+- **Tolak booking begitu kuotanya habis.** Kamar yang masih bebas akan tetap kosong padahal tamunya boleh mengambilnya dengan harga biasa.
 
 ## Konsekuensi
 
@@ -79,7 +88,7 @@ Basis data mempertahankan hitungan yang dimilikinya bila suntingan produk atau v
 - **Angka stok yang diketik seseorang tetap menggantikan hitungannya,** juga bila ada unit yang terjual sejak halamannya dibuka. Formulir tidak bisa tahu berapa yang dimaksud. Langkah berikutnya bisa mengirim angka awalnya dan menolak bila tidak cocok.
 - **Voucher yang berakhir di antara keranjang dan pesanan** tetap menghasilkan pesanan tanpa potongan, karena permintaannya tidak menyebut total yang dilihat pembeli.
 - **Dua penantian masih bisa berakhir dengan deadlock, seperti sebelumnya.** Pada mode `ledger`, pesanan mengambil rekening sebelum ledger, sedangkan pembatalan sebaliknya. Pengembalian dana yang mengembalikan poin pada pesanan yang dibayar dengan kartu hadiah mengambil kartu itu sebelum poinnya, sedangkan penjualan mengambil poin lebih dulu. Keduanya membutuhkan pelanggan yang sama di dua tempat pada saat yang sama. PostgreSQL lalu mengakhiri salah satunya. Tidak ada yang terhitung dua kali, dan permintaannya bisa dikirim lagi.
-- **Booking tetap seperti semula.** Apa arti kuota flash sale bagi sebuah booking adalah pertanyaan tersendiri yang dibiarkan terbuka oleh keputusan ini.
+- **Sebuah booking bisa lebih mahal daripada yang ditampilkan halamannya.** Permintaannya tidak menyebut harga, jadi server tidak bisa tahu apa yang dilihat pembeli. Storefront membandingkan total penahanan dengan total yang tadi ditampilkannya dan menyebut keduanya sebelum pembeli membayar. Penahanan yang tidak dibayar berakhir sendiri.
 
 ## Catatan implementasi: issue #740
 
@@ -94,3 +103,4 @@ Basis data mempertahankan hitungan yang dimilikinya bila suntingan produk atau v
 - `REQ-740-08`: menyimpan produk mempertahankan unit yang terjual sejak halamannya dibuka (`TST-740-08`: `commerce-row-edit.test.ts`, `commerce-order-counts.integration.test.ts`, `admin-commerce-product-stock.e2e.ts`).
 - `REQ-740-09`: pesanan yang tidak bisa kedaluwarsa tidak merugikan pesanan sesudahnya, dan putarannya tidak berakhir sebagai sukses (`TST-740-09`: `commerce-order-counts.integration.test.ts`, "an order that cannot expire"; `commerce-inventory-adapter.integration.test.ts` untuk penolakan ledger inventori).
 - `REQ-740-10`: tidak ada yang melaporkan pesanan sebagai kedaluwarsa padahal ia tetap terbuka (`TST-740-10`: `commerce-payment-unknown-outcomes.integration.test.ts`, "K4").
+- `REQ-740-11`: booking mendapat harga flash sale hanya selama kuotanya mencukupi seluruhnya, juga bila dua booking bertemu, dan pembeli diberi tahu bila harganya berubah (`TST-740-11`: `commerce-orders-domain.test.ts`; `commerce-booking-hold-to-order.integration.test.ts`, "a flash sale"; `commerce-booking-reschedule.integration.test.ts` dan `commerce-booking-storefront-reads.integration.test.ts`, "flash price"; `booking.e2e.ts`, "a price that moved between the summary and the hold").

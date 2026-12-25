@@ -122,13 +122,14 @@ export async function lockOrderCounts(
  * Locks the counts of a quoted cart and answers whether they still cover it.
  * `false` means that somebody else took the last unit, quota or voucher use
  * after the cart was quoted: the caller quotes again and answers "the cart
- * changed", before any row of the order exists.
+ * changed", before any row of the order exists. `stock: false` leaves the
+ * stock out, as in `countOrder`.
  */
 export async function lockQuotedCounts(
   tx: Bun.SQL,
   tenantId: string,
-  mode: "counter" | "ledger",
-  quote: CartQuoteResult
+  quote: CartQuoteResult,
+  options: { stock: boolean }
 ): Promise<boolean> {
   const counts = countOrder(
     quote.lines.map((line) => ({
@@ -136,7 +137,7 @@ export async function lockQuotedCounts(
       components: line.bundle?.components
     })),
     {
-      stock: mode === "counter",
+      stock: options.stock,
       voucherCode: quote.voucher?.valid ? quote.voucher.code : null
     }
   );

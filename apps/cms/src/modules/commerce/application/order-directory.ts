@@ -900,6 +900,17 @@ export type BookingOrderExtras = {
 export type BookingOrderOutcome =
   CreateOrderOutcome | { kind: "booking_refused"; refusal: HoldRefusal };
 
+/**
+ * Somebody else took the flash-sale quantity that the price of a booking rests
+ * on, while its hold was placed (ADR-0072 D8). Carries the cart as it is now.
+ */
+class FlashPriceTakenError extends Error {
+  constructor(readonly quote: CartQuoteResult) {
+    super("The flash-sale quantity of this booking was taken.");
+    this.name = "FlashPriceTakenError";
+  }
+}
+
 export type OrderLoyaltyRefusal =
   | RedemptionRefusal
   | { code: typeof LOYALTY_REDEMPTION_ERROR_CODES.requiresAccount };
@@ -1073,20 +1084,6 @@ async function runCreateOrder(
   // `cart_changed` - after the cache is re-read from the ledger so the fresh
   // quote tells the truth.
   const inventory = await resolveInventoryConfig(tx, tenantId);
-  if (inventory.mode === "counter") {
-    return createOrderFromCartWrite(
-      tx,
-      tenantId,
-      mediaPort,
-      input,
-      now,
-      correlationId,
-      accountCustomerId,
-      inventory,
-      extras
-    );
-  }
-
   const attempt = (db: Bun.TransactionSQL) =>
     createOrderFromCartWrite(
       db,
@@ -1099,6 +1096,10 @@ async function runCreateOrder(
       inventory,
       extras
     );
+  // A booking moves no stock, so the ledger has nothing to refuse.
+  if (extras) return writeBookingOrder(tx, attempt);
+  if (inventory.mode === "counter") return attempt(tx);
+
   const guarded = (): Promise<BookingOrderOutcome> =>
     withInventorySavepoint(tx, inventory, attempt);
 
@@ -1121,6 +1122,29 @@ async function runCreateOrder(
       return { kind: "cart_changed", quote: error.quote };
     }
     throw error;
+  }
+}
+
+/**
+ * ADR-0072 D8 - a booking is priced first, and may then wait in Booking for
+ * another one. When that one takes the flash-sale quantity the price rests on,
+ * the savepoint takes the hold back and the booking is priced once more: at the
+ * normal price, because the quota no longer covers it.
+ */
+async function writeBookingOrder(
+  tx: Bun.TransactionSQL,
+  attempt: (db: Bun.TransactionSQL) => Promise<BookingOrderOutcome>,
+  retries = 1
+): Promise<BookingOrderOutcome> {
+  try {
+    return await tx.savepoint((sp) => attempt(sp as Bun.TransactionSQL));
+  } catch (error) {
+    // tx-swallow-ok: the attempt ran in a savepoint of its own, which is rolled
+    // back together with the hold it had placed.
+    if (!(error instanceof FlashPriceTakenError)) throw error;
+    return retries > 0
+      ? writeBookingOrder(tx, attempt, retries - 1)
+      : { kind: "cart_changed", quote: error.quote };
   }
 }
 
@@ -1245,22 +1269,25 @@ async function createOrderFromCartWrite(
 
   // ADR-0072: the counts are locked and judged once more, so an order that came
   // second to the last unit, quota or voucher use is told so before any row of
-  // it exists. A booking order takes no stock, and its capacity is Booking's.
-  if (
-    !extras &&
-    !(await lockQuotedCounts(tx, tenantId, inventory.mode, quote))
-  ) {
-    return { kind: "cart_changed", quote: await requote() };
-  }
-
-  // Issue #380 (ADR-0045 G2): the hold is placed only now - the cart is valid
-  // and nothing of the order is written yet - so a refusal from Booking is a
-  // returned value with nothing to undo.
+  // it exists.
   let bookingExpiresAt: Date | null = null;
   if (extras) {
+    // Issue #380 (ADR-0045 G2): the hold is placed only now - the cart is valid
+    // and nothing of the order is written yet - so a refusal from Booking is a
+    // returned value with nothing to undo.
     const held = await extras.hold(quote);
     if (!held.ok) return { kind: "booking_refused", refusal: held.refusal };
     bookingExpiresAt = held.expiresAt;
+    // A booking takes no stock, its capacity is Booking's. What it can take is
+    // the quota of a flash sale, locked after Booking's rows as everywhere.
+    if (!(await lockQuotedCounts(tx, tenantId, quote, { stock: false }))) {
+      throw new FlashPriceTakenError(await requote());
+    }
+  } else {
+    const stock = inventory.mode === "counter";
+    if (!(await lockQuotedCounts(tx, tenantId, quote, { stock }))) {
+      return { kind: "cart_changed", quote: await requote() };
+    }
   }
 
   // Issue #363 (ADR-0043) - points. Prepared BEFORE any row of the order is
