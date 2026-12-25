@@ -1,8 +1,9 @@
 /*
  * Prints one element of a store screen alone: the receipt of the till and the
  * sheet of labels (issues #758 and #759). The element has `data-print-alone`
- * and stands directly in the section that is `hidden` until there is something
- * to print. While that section is hidden, the screen prints like any other.
+ * and stands directly in its section. Until there is something to print, that
+ * section is `hidden` or the element is not there, and the screen prints like
+ * any other.
  *
  * The rest of the page leaves the layout. With `visibility: hidden` it would
  * keep its place: blank paper around the element, and a page that the browser
