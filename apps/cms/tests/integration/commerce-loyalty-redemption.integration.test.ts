@@ -781,7 +781,7 @@ suite("loyalty redemption integration (Issue #363)", () => {
     const base = {
       idempotencyKey: "tamper-1",
       customer: { name: "Siti", phone: "081234560001", email: null },
-      lines: [{ productId: "p", variantId: null, quantity: 1 }],
+      lines: [{ productId, variantId: null, quantity: 1 }],
       shipping: { method: "self_pickup" },
       payment: { method: "manual_qris" }
     };

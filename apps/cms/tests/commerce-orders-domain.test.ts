@@ -1112,7 +1112,7 @@ describe("order-request-validation", () => {
     },
     lines: [
       {
-        productId: "product-1",
+        productId: "22222222-2222-4222-8222-222222222222",
         variantId: null,
         quantity: 1,
         serviceFormValues: null
@@ -1160,11 +1160,13 @@ describe("order-request-validation", () => {
 });
 
 describe("public-request-validation", () => {
+  const PRODUCT = "22222222-2222-4222-8222-222222222222";
+
   test("cart quote request requires a non-empty lines array", () => {
     expect(validateCartQuoteRequest({ lines: [] }).valid).toBe(false);
     expect(
       validateCartQuoteRequest({
-        lines: [{ productId: "p1", quantity: 1 }]
+        lines: [{ productId: PRODUCT, quantity: 1 }]
       }).valid
     ).toBe(true);
   });
@@ -1216,7 +1218,7 @@ describe("public-request-validation", () => {
       validateCreateReviewInput({
         orderCode: "BJM-20260916-ABCD",
         phone: "0812",
-        productId: "p1",
+        productId: PRODUCT,
         rating: 6,
         body: "Great!"
       }).valid
@@ -1225,7 +1227,7 @@ describe("public-request-validation", () => {
       validateCreateReviewInput({
         orderCode: "BJM-20260916-ABCD",
         phone: "0812",
-        productId: "p1",
+        productId: PRODUCT,
         rating: 5,
         body: "Great!"
       }).valid

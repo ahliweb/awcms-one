@@ -19,6 +19,7 @@ import {
 import type { CartQuoteLineInput, CartQuoteShippingInput } from "./cart-quote";
 import type { PaymentMethod } from "./commerce-order-types";
 import { readLoyaltyRedemptionInput } from "./loyalty-redemption";
+import { optionalId, requiredId } from "./request-ids";
 
 export type { ValidationError };
 type ValidationResult<T> =
@@ -154,24 +155,16 @@ function validateLines(
     const record = isRecord(entry) ? entry : {};
     const prefix = `lines[${index}]`;
 
-    const productId = requiredText(
+    const productId = requiredId(
       record.productId,
       `${prefix}.productId`,
-      64,
       errors
     );
-
-    let variantId: string | null = null;
-    if (record.variantId !== undefined && record.variantId !== null) {
-      if (typeof record.variantId !== "string") {
-        errors.push({
-          field: `${prefix}.variantId`,
-          message: `${prefix}.variantId must be a string, or null.`
-        });
-      } else {
-        variantId = record.variantId;
-      }
-    }
+    const variantId = optionalId(
+      record.variantId,
+      `${prefix}.variantId`,
+      errors
+    );
 
     let quantity = 0;
     if (

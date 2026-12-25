@@ -23677,8 +23677,8 @@
           "registerId": "00000000-0000-4000-8000-000000000000",
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1
             }
           ],
@@ -33335,8 +33335,8 @@
         "value": {
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1,
               "serviceFormValues": {}
             }
@@ -33589,8 +33589,8 @@
           "address": {},
           "lines": [
             {
-              "productId": "example",
-              "variantId": "example",
+              "productId": "00000000-0000-4000-8000-000000000000",
+              "variantId": "00000000-0000-4000-8000-000000000000",
               "quantity": 1,
               "serviceFormValues": {}
             }
@@ -34187,7 +34187,7 @@
         "value": {
           "orderCode": "example",
           "phone": "example",
-          "productId": "example",
+          "productId": "00000000-0000-4000-8000-000000000000",
           "rating": 1,
           "body": "example"
         }

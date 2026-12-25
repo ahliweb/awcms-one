@@ -21284,8 +21284,10 @@ paths:
                     properties:
                       productId:
                         type: string
+                        format: uuid
                       variantId:
                         type: string
+                        format: uuid
                         nullable: true
                       quantity:
                         type: integer
@@ -30172,6 +30174,7 @@ paths:
                   type: string
                 productId:
                   type: string
+                  format: uuid
                 rating:
                   type: integer
                   minimum: 1
@@ -68618,8 +68621,10 @@ components:
       properties:
         productId:
           type: string
+          format: uuid
         variantId:
           type: string
+          format: uuid
           nullable: true
         quantity:
           type: integer
