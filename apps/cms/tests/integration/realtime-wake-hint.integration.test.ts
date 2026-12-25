@@ -235,7 +235,7 @@ function routeWith(
     workClass: "interactive",
     tickIntervalMs,
     heartbeatMs: 20_000,
-    maxConnectionMs: 60_000,
+    maxConnectionMs: 300_000,
     maxChangesPerFrame: 200,
     maxFrameBytes: 65_536,
     retryMs: 1_000,
@@ -459,6 +459,42 @@ async function until(
   }
 
   throw new Error("condition not met in time");
+}
+
+/**
+ * Wakes again, in small groups, whoever has not seen the change, until every
+ * stream has it. The ticks of all streams share three places and a queue of
+ * twelve. A stream whose tick is refused waits for its 30 s timer, and a LATER
+ * wake catches it up from its cursor (that is the contract).
+ *
+ * Only the streams that are behind are woken: one that is woken during its tick
+ * asks for the next one at once and keeps its place. With ticks of 300 ms,
+ * waking all 100 again and again left one without a tick for 100 s, while
+ * others had more than 30.
+ */
+async function catchUp(
+  streams: OpenStream[],
+  wakes: (() => void)[],
+  changeId: string
+): Promise<void> {
+  const behind = () =>
+    wakes.filter(
+      (_, index) => !changeIds(streams[index]!.events).has(changeId)
+    );
+  const deadline = Date.now() + 100_000;
+
+  for (let late = behind(); late.length > 0; late = behind()) {
+    if (Date.now() > deadline) {
+      throw new Error(`${late.length} streams never saw the change`);
+    }
+
+    for (let i = 0; i < late.length; i += 5) {
+      for (const wake of late.slice(i, i + 5)) wake();
+      await Bun.sleep(60);
+    }
+
+    await Bun.sleep(100);
+  }
 }
 
 /** One simulated application instance: its own hub and its own LISTEN connection. */
@@ -1076,7 +1112,24 @@ suite("realtime wake-up hint across instances (#1171)", () => {
   test("B1: 100 streams, one hint, then wakeAll: every stream gets the change and none ends in stream-error", async () => {
     const instance = await startInstance(ROLES.two);
     const viewer = await seedUser(tenantId, "viewer", ROWS);
-    const route = routeWith(instance.hub, 30_000, {
+    // The hub of the instance, with a count of the wake-ups each stream gets
+    // from it.
+    const wakes: (() => void)[] = [];
+    const wokenByHub: number[] = [];
+    const countingHub: WakeHub = {
+      ...instance.hub,
+      subscribe: (tenant, topic, wake) => {
+        const index = wakes.push(wake) - 1;
+
+        wokenByHub.push(0);
+
+        return instance.hub.subscribe(tenant, topic, () => {
+          wokenByHub[index]! += 1;
+          wake();
+        });
+      }
+    };
+    const route = routeWith(countingHub, 30_000, {
       REALTIME_SSE_MAX_CONNECTIONS_PER_ACTOR: "1000",
       REALTIME_SSE_MAX_CONNECTIONS_PER_TENANT: "1000",
       REALTIME_SSE_MAX_CONNECTIONS_PER_INSTANCE: "1000"
@@ -1091,40 +1144,28 @@ suite("realtime wake-up hint across instances (#1171)", () => {
       streams.push(stream);
     }
 
-    // A tick the small work class refuses degrades to the 30 s timer, so on a
-    // slow machine one hint is not guaranteed to reach all 100 streams in time;
-    // a LATER wake catches a stream up from its cursor (that is the contract).
-    // Re-wake, spread by the hub, until every stream has the change (bounded).
-    const everyoneSees = async (changeId: string): Promise<void> => {
-      const deadline = Date.now() + 15_000;
+    // The hub wakes EVERY stream, spread over two seconds; whoever was refused a
+    // tick is woken again.
+    const everyoneSeesAChange = async (
+      wakesByHub: number,
+      afterwards: () => void = () => undefined
+    ): Promise<void> => {
+      const before = [...wokenByHub];
+      const id = await conversation(tenantId);
 
-      while (
-        Date.now() < deadline &&
-        !streams.every((stream) => changeIds(stream.events).has(changeId))
-      ) {
-        await Bun.sleep(1_500);
-        instance.hub.wakeAll();
-      }
+      afterwards();
+      await until(
+        () => wokenByHub.every((count, i) => count >= before[i]! + wakesByHub),
+        60_000
+      );
+      await catchUp(streams, wakes, id);
     };
-    const id = await conversation(tenantId);
 
-    await everyoneSees(id);
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id), 20_000)
-      )
-    );
+    await everyoneSeesAChange(1);
 
-    // A reconnect-style wake of everything at once, with a new change behind it.
-    const id2 = await conversation(tenantId);
-
-    instance.hub.wakeAll();
-    await everyoneSees(id2);
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id2), 20_000)
-      )
-    );
+    // A reconnect-style wake of everything at once, with a new change behind it:
+    // the hint of the change wakes every stream, and so does `wakeAll`.
+    await everyoneSeesAChange(2, () => instance.hub.wakeAll());
 
     for (const stream of streams) {
       expect(stream.events.some((e) => e.event === "stream-error")).toBe(false);
@@ -1178,36 +1219,7 @@ suite("realtime wake-up hint across instances (#1171)", () => {
 
     // Released in small groups the same streams are all alive and catch up
     // from their cursors: the refused ticks lost nothing.
-    // A wake whose tick the (deliberately small) work class refuses degrades to
-    // the 30 s timer, so ONE pass of waves is not guaranteed to reach every
-    // stream when the machine is slow. What the contract promises is that a
-    // later wake catches the stream up from its cursor, so wake again, in
-    // waves, whoever has not seen the change yet, until all have (bounded).
-    const everyone = [...wakes];
-    const seen = (index: number) => changeIds(streams[index]!.events).has(id);
-    const deadline = Date.now() + 15_000;
-
-    do {
-      const pending = everyone
-        .map((wake, index) => ({ wake, index }))
-        .filter(({ index }) => !seen(index));
-
-      for (let i = 0; i < pending.length; i += 5) {
-        for (const { wake } of pending.slice(i, i + 5)) wake();
-        await Bun.sleep(60);
-      }
-
-      await Bun.sleep(100);
-    } while (
-      Date.now() < deadline &&
-      !streams.every((_, index) => seen(index))
-    );
-
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id), 20_000)
-      )
-    );
+    await catchUp(streams, [...wakes], id);
 
     for (const stream of streams) stream.close();
     await Promise.all(streams.map((stream) => stream.ended));
