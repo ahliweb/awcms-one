@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](benchmarks-commerce-load.md)
 
-<!-- i18n-source-hash: sha256:74e8ab1ba6937ba5c38d4006dbb9c23a90bcba960a543f525f99fd76c29bbda8 -->
+<!-- i18n-source-hash: sha256:d6721a23144f4fbd5435e67e84c3ba7cc476ac03ae28f54f4fcc02aba152740d -->
 
 # Benchmark beban dan konkurensi commerce (issue #395)
 
@@ -100,7 +100,7 @@ Skenario yang sama (`bun run bench:commerce-load --only segment`) kini menyemai 
 
 p95 per aturan: lima bentuk commerce 36 / 281 / 528 / 438 / 585 md (seperti sebelumnya, dalam derau beban); `booking_stay_count_gte_1` 612 md (28.858 anggota), `booking_window_not_no_show` 888 md (21.144), `booking_orders_stay_recency_no_cancel` 1.062 md (7.858), `booking_or_across_scans` 1.015 md (35.571), `booking_every_family_three_windows` 2.070 md (571).
 
-**M7 bertahan dengan aturan booking: p95 1.941 md terhadap target 3.000 md (margin sekitar 1,5 kali pada mesin yang sibuk).** Bentuk paling lambat membaca semua keluarga sekaligus; pemindaian booking saja memakan sekitar 270-300 md pada ukuran ini (sekitar 25 md bila fakta yang sama dibaca dari tabel yang sudah dihitung, opsi yang ditolak ADR-0052 D4). Aturan yang tidak membaca fakta booking tidak menjalankan pemindaian booking: bentuk commerce tidak melambat. Perbandingan lima-dan-lima yang sama di dalam tes integrasi `commerce-segment-booking-rules.integration.test.ts` memberi p95 1,7-1,8 d pada tiga lari. Jalur satu-pelanggan (perolehan loyalitas) memakan 187 md untuk 200 pemeriksaan pada data ini. Pada mesin dengan load average di atas 7, satu pratinjau dibatalkan oleh statement timeout 5 d, yaitu batas yang bekerja saat kontensi.
+**M7 bertahan dengan aturan booking: p95 1.941 md terhadap target 3.000 md (margin sekitar 1,5 kali pada mesin yang sibuk).** Bentuk paling lambat membaca semua keluarga sekaligus; pemindaian booking saja memakan sekitar 270-300 md pada ukuran ini (sekitar 25 md bila fakta yang sama dibaca dari tabel yang sudah dihitung, opsi yang ditolak ADR-0052 D4). Aturan yang tidak membaca fakta booking tidak menjalankan pemindaian booking: bentuk commerce tidak melambat. Perbandingan lima-dan-lima yang sama di dalam tes integrasi `commerce-segment-booking-rules.integration.test.ts` memberi p95 1,7-1,8 d pada tiga lari. Jalur satu-pelanggan (perolehan loyalitas) memakan 187 md untuk 200 pemeriksaan pada data ini. Pada mesin dengan load average di atas 7, satu pratinjau dibatalkan oleh statement timeout 5 d, yaitu batas yang bekerja saat kontensi. Angka-angka ini diambil ketika pratinjau masih mengevaluasi aturannya dua kali, sekali untuk hitungan dan sekali untuk contoh; sejak 25 Desember 2026 cukup sekali, dan aturan booking memakan sekitar separuh waktunya (ADR-0052, pembaruan hari itu).
 
 ## Hasil invarian
 

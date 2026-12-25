@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0052-booking-derived-segment-rules-are-rule-schema-2-read-live-through-the-booking-links-and-never-stored.md)
 
-<!-- i18n-source-hash: sha256:2041826e57553713be93b4167a040f35af7dd9f969af1a59c2595cb1ef4db804 -->
+<!-- i18n-source-hash: sha256:77328ae10acfc7f44b7984baf74edd4c8adcd140e46e525de7f3c81d71cc041a -->
 
 # ADR-0052 — Aturan segmen turunan booking adalah skema aturan 2, dibaca langsung lewat tautan booking dan tidak pernah disimpan
 
@@ -142,6 +142,22 @@ Kampanye dan pemberi poin loyalitas mengevaluasi segmen sebagai `awcms_worker`, 
 | Fungsi, `awcms_worker`       | 183  | 274        | 396              | 327  | 498            | 224        | 68                             |
 
 Aturan kontrol tidak membaca fakta booking tetapi tetap berbeda sepertiga antar sisi, jadi angka ini tidak menunjukkan perlambatan maupun percepatan. Fungsinya sendiri mengembalikan seluruh 50.400 reservasi bertautan dalam 36 md, dan dalam 230 md bila juga menghitung malamnya, yang tidak pernah diminta segmen.
+
+## Pembaruan, 25 Desember 2026 (isu #608): preview mengevaluasi aturannya sekali
+
+Tes M7 pada D8 gagal di satu run CI pada server yang ramai: p95 3.537 md terhadap 3.000 md. Servernya lambat, tetapi evaluator meminta dua kali pekerjaan: `previewSegment` menjalankan seluruh aturan sekali untuk hitungan dan sekali lagi untuk contoh, sehingga setiap pemindaian D6 dibayar dua kali. Satu pernyataan (`countAndSampleSegmentMatches`) kini menyimpan id yang cocok, menghitungnya, dan membaca pelanggan dari sepuluh id pertama. Jawabannya tidak berubah. Batas waktu 5 detik pada D7 kini berlaku untuk hitungan dan contoh bersama-sama. Preview tanpa contoh hanya menghitung, seperti sebelumnya.
+
+**Terukur** pada satu basis data, ketiga bentuk bergantian: data D8, PostgreSQL 18.7 yang dibatasi satu prosesor, pada mesin bersama dengan load average 20 sampai 40. Tercepat dari empat putaran, dalam md, dengan jawaban yang sama dari setiap bentuk:
+
+| Bentuk                                                 | luas | +keputusan | pesanan+menginap | ATAU | semua keluarga | kontrol v1 | hanya tingkat harga |
+| ------------------------------------------------------ | ---- | ---------- | ---------------- | ---- | -------------- | ---------- | ------------------- |
+| Dua pernyataan (sebelum)                               | 701  | 999        | 1573             | 1007 | 1778           | 544        | 27                  |
+| Satu pernyataan, menghitung di samping baris pelanggan | 374  | 523        | 709              | 553  | 876            | 770        | 53                  |
+| Satu pernyataan, menyimpan id (dipakai)                | 391  | 490        | 685              | 538  | 863            | 414        | 34                  |
+
+Bentuk kedua (`count(*) OVER ()`) tidak dipakai karena membawa seluruh baris pelanggan melewati hitungan, sehingga aturan kontrol menjadi lebih lambat daripada sebelumnya. Sesudah itu tes M7 memberi p95 966 md dan paling lama 1.322 md pada 24 preview, dengan load average 30 sampai 40.
+
+PostgreSQL memperkirakan 1.000 baris dari fungsi reservasi isu #684 dan mendapat 60.000, lalu mencari pesanannya satu per satu. Dengan taksiran yang lebih baik (`ROWS 50000`), empat dari lima aturan booking 4 sampai 17% lebih cepat dan satu 10% lebih lambat. Dua aturan yang tidak pernah memanggil fungsi itu bergeser sama besarnya (9 dan 12%), jadi tidak ada migrasi untuk itu.
 
 ## Ditunda (tidak dibangun di sini, dengan sengaja)
 
