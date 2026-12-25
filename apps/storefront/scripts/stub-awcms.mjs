@@ -595,7 +595,7 @@ function computeQuote(body) {
         discountCents = Math.round((subtotalCents * Number(voucher.value)) / 100);
         if (voucher.maxDiscount) discountCents = Math.min(discountCents, toCents(voucher.maxDiscount));
       } else if (voucher.type === "nominal") {
-        discountCents = toCents(voucher.value);
+        discountCents = Math.min(toCents(voucher.value), subtotalCents);
       } else if (voucher.type === "free_shipping") {
         voucherFreeShipping = true;
       }

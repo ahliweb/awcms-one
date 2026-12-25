@@ -97,10 +97,10 @@ export type VoucherFields = {
  * Enforces the shape `sql/909`'s CHECKs cannot: `percentage` needs `value`
  * in `0..100`; `nominal` accepts any non-negative amount and never a
  * `maxDiscount` (there is nothing to cap — the whole `value` IS the
- * discount); `free_shipping` ignores whatever `value`/`maxDiscount` a
- * caller sent and always stores `"0.00"`/`null` — deliberately CLEARING the
- * irrelevant fields rather than merely allowing them to be stale, same
- * choice `reconcileSizeChart` makes.
+ * discount, up to the goods of the cart); `free_shipping` ignores whatever
+ * `value`/`maxDiscount` a caller sent and always stores `"0.00"`/`null` —
+ * deliberately CLEARING the irrelevant fields rather than merely allowing them
+ * to be stale, same choice `reconcileSizeChart` makes.
  */
 export function reconcileVoucherFields(
   fields: VoucherFields

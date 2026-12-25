@@ -962,6 +962,47 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
     expect(result.discount).toBe("5000.00");
   });
 
+  test("a voucher worth more than the goods does not pay for the shipping", () => {
+    const result = quoteCart(
+      {
+        lines: [
+          {
+            productId: "product-1",
+            variantId: null,
+            quantity: 1,
+            serviceFormValues: null
+          }
+        ],
+        shipping: { method: "alternative", serviceId: "borneojek" },
+        insurance: false
+      },
+      baseContext({
+        voucher: {
+          code: "POTONG50K",
+          lookup: {
+            found: true,
+            row: {
+              type: "nominal",
+              value: "50000.00",
+              minOrder: "0.00",
+              maxDiscount: null,
+              quota: 0,
+              usedCount: 0,
+              startsAt: new Date("2026-01-01T00:00:00.000Z"),
+              endsAt: new Date("2026-12-31T00:00:00.000Z")
+            }
+          }
+        }
+      })
+    );
+
+    expect(result.subtotal).toBe("10000.00");
+    expect(result.discount).toBe("10000.00");
+    expect(result.voucher?.discount).toBe("10000.00");
+    expect(result.total).toBe(result.shipping!.cost);
+    expect(result.total).not.toBe("0.00");
+  });
+
   test("free_shipping voucher zeroes the selected shipping cost", () => {
     const result = quoteCart(
       {

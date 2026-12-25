@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:50f9ba9b9126fd4948de88c61e5ea1145b2fe32ccc0319f5b223b772d34debe4 -->
+<!-- i18n-source-hash: sha256:3847fbf2a76f646dc9b8855ffc832fbdbb0e32b18416b8ec3bf2c98e5af40321 -->
 
 # API
 
@@ -60,7 +60,7 @@ Tanpa route baru dan tanpa izin baru: bundel adalah produk, sehingga `commerce.p
 | Keluarga                   | Rute owner                                                                       | Model baca publik                                                                                                                                                                                 |
 | -------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Flash sale                 | `/flash-sales`, `/{id}`, `/{id}/products(/{rowId})`                              | `GET /flash-sales/active` — status **diturunkan** dari jendela waktu, dipersist oleh job `commerce:flash-sales:tick`, yang memicu `commerce.flash_sale.{started,ended}` tepat sekali per transisi |
-| Voucher                    | `/vouchers`, `/{id}`, `POST /vouchers/validate`                                  | `GET /vouchers/public` — aritmetika sen-bulat eksak, cap `maxDiscount`; penebusannya sendiri terjadi pada pesanan (di bawah)                                                                      |
+| Voucher                    | `/vouchers`, `/{id}`, `POST /vouchers/validate`                                  | `GET /vouchers/public` — aritmetika sen-bulat eksak, cap `maxDiscount`, tidak pernah lebih dari harga barang; penebusannya sendiri terjadi pada pesanan (di bawah)                                |
 | Slider / testimoni / popup | `/sliders`, `/testimonials`, `/popups` (masing-masing CRUD)                      | `/sliders/active`, `/testimonials/active`, `/popups/active` — paling banyak satu popup aktif per tenant (partial unique index)                                                                    |
 | Pengaturan toko            | `GET`/`PUT`/`DELETE /store-settings` (satu dokumen `jsonb` ber-versi per tenant) | `GET /store-settings/public` — tidak pernah nomor rekening bank, pemilik rekening, atau referensi QRIS                                                                                            |
 

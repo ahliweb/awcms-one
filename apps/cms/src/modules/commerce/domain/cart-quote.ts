@@ -14,11 +14,11 @@
  * endpoints.md`)
  *
  * `subtotal` -> voucher discount (percentage capped by `maxDiscount`,
- * nominal, or `freeShipping`) -> shipping (`0` when free shipping applies by
- * voucher OR by store threshold with every line `allowFreeShipping`) ->
- * insurance (`max(minFee, subtotal x ratePercent)` when selected or
- * required) -> tax (`percent` of `subtotal - discount`, never less than zero,
- * when active) -> `total`.
+ * nominal, or `freeShipping`; never more than `subtotal`) -> shipping (`0`
+ * when free shipping applies by voucher OR by store threshold with every line
+ * `allowFreeShipping`) -> insurance (`max(minFee, subtotal x ratePercent)`
+ * when selected or required) -> tax (`percent` of `subtotal - discount`, when
+ * active) -> `total`.
  *
  * ## What this function does NOT do
  *
@@ -924,9 +924,7 @@ export function quoteCart(
   } else {
     const taxActive = context.storeSettings.payment.tax.active;
     const taxPercent = context.storeSettings.payment.tax.percent;
-    // A voucher can be worth more than the goods: then nothing is left to tax.
-    const discountedCents = subtotalCents - voucherDiscountCents;
-    const taxableCents = discountedCents > 0n ? discountedCents : 0n;
+    const taxableCents = subtotalCents - voucherDiscountCents;
     const taxAmountCents = taxActive
       ? (taxableCents * BigInt(taxPercent) + 50n) / 100n
       : 0n;
