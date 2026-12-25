@@ -94,18 +94,20 @@ export async function nightsSold(productId: string): Promise<number> {
   return rows[0]!.sold;
 }
 
-/** Resolves once another connection waits for a lock. */
-export async function untilSomebodyWaits(): Promise<void> {
+/** Resolves once another connection waits for a lock that the transaction `holder` has. */
+export async function untilSomebodyWaitsFor(holder: Bun.SQL): Promise<void> {
+  const own = (await holder`SELECT pg_backend_pid() AS pid`) as {
+    pid: number;
+  }[];
   for (let look = 0; look < 1200; look += 1) {
     const rows = (await getAdminSql()`
       SELECT count(*)::int AS n FROM pg_stat_activity
-      WHERE datname = current_database() AND backend_type = 'client backend'
-        AND wait_event_type = 'Lock'
+      WHERE ${own[0]!.pid}::int = ANY(pg_blocking_pids(pid))
     `) as { n: number }[];
     if (rows[0]!.n > 0) return;
     await Bun.sleep(25);
   }
-  throw new Error("nobody waited for a lock within 30 s");
+  throw new Error("nobody waited for the holder's lock within 30 s");
 }
 
 export function createAdapterFixtures(config: AdapterFixtureConfig) {
