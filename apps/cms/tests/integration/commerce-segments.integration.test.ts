@@ -646,6 +646,62 @@ suite(
         }
       });
 
+      /**
+       * The sample is cut from the evaluation that counts. When each had an
+       * evaluation of its own, a preview cost twice as much as its rule: the
+       * heaviest rules of a 100,000-customer shop missed the 3 s of PRD
+       * outcome M7 on a busy server.
+       */
+      test("a sample costs no second evaluation: the orders are read as often as without one", async () => {
+        await seedWorld();
+        const preview = (includeSample: boolean) =>
+          inTenant(TENANT_A, async (tx) => {
+            const orderScans = async () => {
+              const rows = (await tx`
+                SELECT (seq_scan + idx_scan)::int AS scans
+                FROM pg_stat_xact_user_tables
+                WHERE relname = 'awcms_commerce_orders'
+              `) as { scans: number }[];
+              return rows[0]!.scans;
+            };
+            const before = await orderScans();
+            const outcome = await previewSegment(
+              tx,
+              ctx(),
+              rules(leaf("order_count", "gte", 1)),
+              { includeSample }
+            );
+            if (outcome.kind !== "ok") throw new Error(outcome.kind);
+            return {
+              sample: outcome.preview.sample,
+              scans: (await orderScans()) - before
+            };
+          });
+
+        const countOnly = await preview(false);
+        const withSample = await preview(true);
+        expect(countOnly.sample).toBeNull();
+        expect(countOnly.scans).toBeGreaterThan(0);
+        expect(withSample.sample).toHaveLength(4);
+        expect(withSample.scans).toBe(countOnly.scans);
+      });
+
+      test("a rule that matches nobody has an empty sample and a withheld count", async () => {
+        await seedWorld();
+        const outcome = await inTenant(TENANT_A, (tx) =>
+          previewSegment(tx, ctx(), rules(leaf("order_count", "gte", 500)), {
+            includeSample: true
+          })
+        );
+        if (outcome.kind !== "ok") throw new Error(outcome.kind);
+        expect(outcome.preview.sample).toEqual([]);
+        expect(outcome.preview.count).toEqual({
+          suppressed: true,
+          count: null,
+          label: "fewer_than_5"
+        });
+      });
+
       test("members are keyset-paged with no gap and no duplicate, and the last page has no cursor", async () => {
         await getAdminSql()`
         INSERT INTO awcms_commerce_customers (tenant_id, name, phone, level)

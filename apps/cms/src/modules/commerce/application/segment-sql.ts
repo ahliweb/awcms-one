@@ -524,6 +524,42 @@ export type SegmentMemberRow = {
   level: number;
 };
 
+/**
+ * How many customers the rule matches, and the first `limit` of them (ascending
+ * customer id). The rule is evaluated ONCE: the matched ids are kept, counted,
+ * and only the first few customers are read. Asking for the count and then for
+ * the sample would pay for every scan of the rule twice.
+ */
+export async function countAndSampleSegmentMatches(
+  tx: Bun.SQL,
+  input: SegmentQueryInput,
+  limit: number
+): Promise<{ total: number; sample: SegmentMemberRow[] }> {
+  const rows = (await tx`
+    WITH matched AS MATERIALIZED (
+      SELECT c.id
+      ${segmentTail(tx, input)}
+    )
+    SELECT c.id, c.name, c.phone, c.email, c.level,
+      (SELECT count(*) FROM matched)::int AS total
+    FROM awcms_commerce_customers c
+    WHERE c.tenant_id = ${input.tenantId}
+      AND c.id IN (SELECT id FROM matched ORDER BY id ASC LIMIT ${limit})
+    ORDER BY c.id ASC
+  `) as (SegmentMemberRow & { total: number })[];
+  return {
+    // No row means no match: the sample is empty only when the segment is.
+    total: Number(rows[0]?.total ?? 0),
+    sample: rows.map(({ id, name, phone, email, level }) => ({
+      id,
+      name,
+      phone,
+      email,
+      level: Number(level)
+    }))
+  };
+}
+
 /** One keyset page (ascending customer id) of the matches. */
 export async function selectSegmentMatches(
   tx: Bun.SQL,

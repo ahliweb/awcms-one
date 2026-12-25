@@ -1581,9 +1581,9 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
        * later `ERR_POSTGRES_CONNECTION_CLOSED` reported as an unhandled
        * error between tests.
        *
-       * What this does NOT duplicate: the counting and sampling statements of
-       * `previewSegment` already run under `statement_timeout = 5000`, set by
-       * `runBoundedEvaluation` inside a SAVEPOINT, and a `57014` there is
+       * What this does NOT duplicate: the statement of `previewSegment` that
+       * counts and samples already runs under `statement_timeout = 5000`, set
+       * by `runBoundedEvaluation` inside a SAVEPOINT, and a `57014` there is
        * already turned into `too_expensive`, which the `outcome.kind` check
        * below reports with the rule index and the round. A plan regression in
        * the evaluated query was therefore always attributable; this deadline
@@ -1604,7 +1604,8 @@ suite("booking-derived CRM segment rules (Issue #390, ADR-0052)", () => {
        *
        * Set in the test's own transaction callback; `previewSegment` is
        * unchanged. 30 s is ten times the 3 s target asserted below, so a
-       * passing run (p95 measured at 2084-2109 ms) can never reach it.
+       * passing run (p95 measured at 966 ms with a load average of 40) can
+       * never reach it.
        */
       const PREVIEW_STATEMENT_TIMEOUT = "30s";
       const describeError = (error: unknown): string =>

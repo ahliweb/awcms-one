@@ -16,7 +16,9 @@
  *    the savepoint rolls back, so the tenant transaction stays usable and the
  *    setting is restored.
  * 4. SIZE: every list is a bounded keyset page; the sample is capped; an
- *    export is capped. The count is a single aggregate.
+ *    export is capped. The count is a single aggregate, and a preview's sample
+ *    comes from the same statement, so its rule is evaluated once and the
+ *    timeout of 3. bounds both together.
  *
  * ## The as-of timestamp (C-25)
  *
@@ -41,6 +43,7 @@ import {
   type SegmentRuleStats
 } from "../domain/segment-rules";
 import {
+  countAndSampleSegmentMatches,
   countSegmentMatches,
   selectSegmentMatches,
   type SegmentQueryInput
@@ -183,18 +186,15 @@ export async function previewSegment(
 > {
   const outcome = await runBoundedEvaluation(tx, context, async (db, asOf) => {
     const input = queryInput(context, rules, asOf);
-    const count = await countSegmentMatches(db, input);
-    const sample = options.includeSample
-      ? (
-          await selectSegmentMatches(
-            db,
-            input,
-            null,
-            SEGMENT_EVALUATION_LIMITS.sampleSize
-          )
-        ).map(toMemberDto)
-      : null;
-    return { count, sample };
+    if (!options.includeSample) {
+      return { count: await countSegmentMatches(db, input), sample: null };
+    }
+    const { total, sample } = await countAndSampleSegmentMatches(
+      db,
+      input,
+      SEGMENT_EVALUATION_LIMITS.sampleSize
+    );
+    return { count: total, sample: sample.map(toMemberDto) };
   });
   if (outcome.kind !== "ok") return outcome;
   return {

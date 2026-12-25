@@ -141,6 +141,22 @@ A campaign and the loyalty earner evaluate segments as `awcms_worker`, which may
 
 The control rule reads no booking fact and still differs by a third between the sides, so these figures show no slowdown and no speed-up. The function alone returns all 50,400 linked reservations in 36 ms, and in 230 ms when it also counts their nights, which a segment never asks for.
 
+## Update, 25 December 2026 (issue #608): a preview evaluates its rule once
+
+The M7 test of D8 failed in a CI run on a busy server: p95 3,537 ms against 3,000 ms. The server was slow, but the evaluator asked it for twice the work: `previewSegment` ran the whole rule once for the count and once more for the sample, so every scan of D6 was paid for twice. One statement (`countAndSampleSegmentMatches`) now keeps the matched ids, counts them and reads the customers of the first ten. The answer is unchanged. The 5 s timeout of D7 now bounds the count and the sample together. A preview without a sample only counts, as before.
+
+**Measured** on one database, the three forms in turn: the data of D8, PostgreSQL 18.7 limited to one processor, on a shared machine with a load average of 20 to 40. Fastest of four rounds, in ms, with the same answer from every form:
+
+| Form                                               | broad | +decision | order+stay | OR   | every family | v1 control | price level only |
+| -------------------------------------------------- | ----- | --------- | ---------- | ---- | ------------ | ---------- | ---------------- |
+| Two statements (before)                            | 701   | 999       | 1573       | 1007 | 1778         | 544        | 27               |
+| One statement that counts beside the customer rows | 374   | 523       | 709        | 553  | 876          | 770        | 53               |
+| One statement that keeps the ids (taken)           | 391   | 490       | 685        | 538  | 863          | 414        | 34               |
+
+The second form (`count(*) OVER ()`) was not taken because it carries whole customer rows through the count, which made the control rule slower than before. The M7 test then gave p95 966 ms and at most 1,322 ms in 24 previews, with a load average of 30 to 40.
+
+PostgreSQL expects 1,000 rows from the reservation function of issue #684 and gets 60,000, whose orders it then looks up one by one. With a better estimate (`ROWS 50000`) four of the five booking rules took 4 to 17% less time and one took 10% more. The two rules that never call the function moved by as much (9 and 12%), so there is no migration for it.
+
 ## Deferred (not built here, on purpose)
 
 `deposit paid` and any payment-state field; forward windows and "upcoming stay"; party size, offering, resource, channel, price and lead-time fields; counting a staff cancellation or distinguishing who asked; a per-tenant definition of "stay" (for example completed only); time-travelled statuses; a projection or snapshot (see Revisit); a visual builder for nested groups; domain events for segment changes.
