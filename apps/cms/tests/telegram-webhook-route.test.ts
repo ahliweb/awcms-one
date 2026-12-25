@@ -23,6 +23,7 @@ import {
   resetWebhookRejectionsForTests
 } from "../src/modules/telegram-delivery/application/telegram-webhook-guard";
 import { POST } from "../src/pages/api/v1/telegram/webhook";
+import { restoreProcessEnv } from "./support/restore-process-env";
 
 const SECRET = "w".repeat(8) + "0123456789abcdefghijklmnopABCDEFGH_-";
 const HEADER = "x-telegram-bot-api-secret-token";
@@ -70,7 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env = { ...saved };
+  restoreProcessEnv(saved);
 });
 
 describe("the webhook refuses cheaply and in order", () => {
