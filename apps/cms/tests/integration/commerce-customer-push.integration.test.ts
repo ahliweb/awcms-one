@@ -544,9 +544,13 @@ suite("customer Web Push - devices, consent, outbox (Issue #430)", () => {
     const pool = createRuntimePool(10);
     try {
       const outcomes = await Promise.all(
+        // One more than the pool serves at a time, so the last one waits.
         Array.from({ length: 9 }, () =>
-          withTenantOrThrow(pool, TENANT_A, (tx) =>
-            registerCustomerPushDevice(tx, registerInput(shopper))
+          withTenantOrThrow(
+            pool,
+            TENANT_A,
+            (tx) => registerCustomerPushDevice(tx, registerInput(shopper)),
+            { queueTimeoutMs: 60_000 }
           )
         )
       );

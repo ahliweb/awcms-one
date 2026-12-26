@@ -28,6 +28,7 @@ const KNOWN_PROVIDERS = new Set<WebhookEndpointProvider>(["midtrans"]);
 /** `GET /api/v1/commerce/webhook-endpoints` — Issue #110. Masked list, never the token. */
 export const GET = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: GUARD,
   handler: async ({ tx, tenantId }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(
@@ -52,6 +53,7 @@ type CreateWebhookEndpointBody = {
  */
 export const POST = defineTenantRoute<CreateWebhookEndpointBody>({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: GUARD,
   prepare: async ({ request }) => {
     const bodyRead = await readJsonBody(request);

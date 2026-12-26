@@ -184,7 +184,7 @@ export function createPesananRenderer(refs: PesananRenderRefs): PesananRenderer 
           const img = document.createElement("img");
           img.src = instructions.qrisImage.url;
           img.alt = "Kode QRIS";
-          img.className = "toko-line-image";
+          img.className = "qris-image";
           refs.paymentInstructionsEl.appendChild(img);
         }
 

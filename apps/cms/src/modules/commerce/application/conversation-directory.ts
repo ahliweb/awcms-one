@@ -434,6 +434,19 @@ export async function listConversationsForAdmin(
   return { items, nextCursor };
 }
 
+/** How many threads of the whole shop the store has not read. */
+export async function countUnreadConversations(
+  tx: Bun.SQL,
+  tenantId: string
+): Promise<number> {
+  const [row] = (await tx`
+    SELECT count(*)::int AS unread
+    FROM awcms_commerce_conversations
+    WHERE tenant_id = ${tenantId} AND deleted_at IS NULL AND unread_for_store
+  `) as { unread: number }[];
+  return row!.unread;
+}
+
 /** `GET /api/v1/commerce/conversations/{id}` — `null` for an unknown/other-tenant conversation. Marks the thread read for the STORE as a side effect. */
 export async function fetchConversationForAdmin(
   tx: Bun.SQL,

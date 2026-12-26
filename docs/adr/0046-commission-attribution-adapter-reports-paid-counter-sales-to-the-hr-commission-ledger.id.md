@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0046-commission-attribution-adapter-reports-paid-counter-sales-to-the-hr-commission-ledger.md)
 
-<!-- i18n-source-hash: sha256:fa1d56569e0542300785a1e6dc2bccc50dee99d9ede9a28ac6b88ee80bc1a09c -->
+<!-- i18n-source-hash: sha256:ac4347bdef6edaddbd4649d60152da02906d90e6df7b643cad0840896ecf16a3 -->
 
 # ADR-0046 — Adaptor atribusi komisi melaporkan penjualan kasir yang sudah dibayar ke buku besar `hr_commission`
 
@@ -71,7 +71,7 @@ Port tidak melakukan pemeriksaan akses dan tidak menulis baris audit: akar kompo
 
 ### D7 — Role worker mendapat hibah tersempit yang dibutuhkan inti pencatatan (`sql/1031`)
 
-Konsumer berjalan di `domain-events:dispatch` sebagai `awcms_worker`, dan inti pencatatan port beserta trigger penjaganya berjalan dalam transaksi pemanggil dengan hak pemanggil. Migrasi `1031` memberi: SELECT pada dua tabel commerce; SELECT dan INSERT pada accrual dan log transisinya (tidak pernah UPDATE atau DELETE: worker tidak dapat menyetujui, membatalkan, membayar atau menulis ulang accrual); SELECT pada aturan dan employment ditambah **`UPDATE (id)` tingkat kolom** pada keduanya (PostgreSQL mensyaratkan hak UPDATE untuk bacaan `FOR SHARE` yang mencegah pensiun atau pemutusan yang bersamaan menyelinap di antara pemeriksaan dan insert; hibah satu kolom pada kunci yang tak berubah adalah cara tersempit, preseden: lokasi inventory); SELECT pada `awcms_tenant_settings` (zona waktu) dan `awcms_tenant_modules` (status modul). `WORKER_ROLE_GRANTS` di `apps/cms/scripts/security-readiness.ts` memuat baris tingkat tabelnya. Tes integrasi menjalankan seluruh pekerjaan sebagai role worker, menunjukkan bahwa menghapus hibah kolom merusaknya, dan menunjukkan worker tidak dapat menyetujui, membatalkan, menulis ulang atau menghapus accrual, mengubah aturan atau employment, atau menyentuh tautan atau pengaturan.
+Konsumer berjalan di `domain-events:dispatch` sebagai `awcms_worker`, dan inti pencatatan port beserta trigger penjaganya berjalan dalam transaksi pemanggil dengan hak pemanggil. Migrasi `1031` memberi: SELECT pada dua tabel commerce; SELECT dan INSERT pada accrual dan log transisinya (tidak pernah UPDATE atau DELETE: worker tidak dapat menyetujui, membatalkan, membayar atau menulis ulang accrual); SELECT pada aturan dan employment ditambah **`UPDATE (id)` tingkat kolom** pada keduanya (PostgreSQL mensyaratkan hak UPDATE untuk bacaan `FOR SHARE` yang mencegah pensiun atau pemutusan yang bersamaan menyelinap di antara pemeriksaan dan insert; hibah satu kolom pada kunci yang tak berubah adalah cara tersempit, preseden: lokasi inventory); SELECT pada `awcms_tenant_settings` (zona waktu) dan `awcms_tenant_modules` (status modul). `WORKER_ROLE_GRANTS` di `apps/cms/scripts/security-readiness.ts` memuat baris tingkat tabelnya. (Dua yang terakhir kini berada di tingkat kolom: `sql/1084`, isu #725, dan `sql/1065`.) Tes integrasi menjalankan seluruh pekerjaan sebagai role worker, menunjukkan bahwa menghapus hibah kolom merusaknya, dan menunjukkan worker tidak dapat menyetujui, membatalkan, menulis ulang atau menghapus accrual, mengubah aturan atau employment, atau menyentuh tautan atau pengaturan.
 
 ### D8 — Pembalikan saat refund, retur atau pembatalan TIDAK diimplementasikan: port tidak punya void
 

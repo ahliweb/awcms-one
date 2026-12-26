@@ -5,7 +5,7 @@ description: Tambah/ubah string UI atau konten multi-bahasa AWCMS yang benar. Gu
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:d0bc1a0e49a91177bae59285b8dcb05cae93539b3842d3261858f84a1004d37b -->
+<!-- i18n-source-hash: sha256:46e4b5b15b884a5296af0fc141d9168656417eb8572803c21189429c81efe00b -->
 
 # AWCMS — i18n (String UI & Konten Multi-bahasa)
 
@@ -32,18 +32,20 @@ Pakai `tx("konteks", "Order")` bila satu kata Inggris yang sama butuh dua terjem
 
 1. **Sisi server:** `const { t, tn, tx } = getTranslator(locale)` (`src/lib/i18n`), lalu `t("Kalimat Inggrisnya", { name })`. Placeholder hanya `{name}` — tidak ada `%s`/`%d`. Placeholder tanpa nilai padanan dibiarkan apa adanya, bukan dikosongkan.
 2. **Tambahkan pasangannya dengan tangan** ke `locales/en.po` **dan** `locales/id.po`. Tak ada yang perlu diekstrak; gerbang di bawah inilah yang memberitahu kalau kamu lupa.
+   Sebuah modul boleh memiliki string-nya sendiri dalam **fragmen**: `src/modules/<modul>/locales/en.po` dan `id.po` (#1460, epik #1356). `i18n:compile` menggabungkan berkas pusat dan semua fragmen ke `*.generated.ts` terurut yang sama, sehingga memindahkan entri di antara keduanya tidak mengubah apa pun di bundel. Fragmen tidak butuh header (yang mendeklarasikan `Language:` harus cocok dengan nama berkasnya); msgid yang dideklarasikan dua kali di mana pun (pusat + fragmen, atau dua modul), fragmen di direktori tanpa `module.ts`, atau berkas yang bukan `<locale-didukung>.po` menggagalkan gerbang. Deployment tanpa fragmen berperilaku persis seperti sebelumnya. Entri yang ada tetap di `locales/*.po` untuk saat ini; pindahkan hanya bersama tes yang me-grep berkas itu.
 3. **`bun run i18n:compile`** lalu commit `src/lib/i18n/catalogs/*.generated.ts` hasil regenerasi bersama berkas `.po`-nya. `i18n:catalog:check` mengompilasi ulang dan membandingkan byte, jadi berkas generated yang basi = gerbang merah, bukan perbedaan senyap.
 4. **Script klien tidak bisa menerjemahkan.** Katalognya modul server, dan mengirimkannya berarti mengirim kedua bahasa ke setiap browser. Kirim string yang sudah diterjemahkan sebagai atribut `data-*` — pola yang dipakai `AdminLayout.astro` untuk label busy tombol keluar, dan `ThemeToggle` untuk tiga label mode-nya.
+   Namai kalimatnya `data-msg-<nama>` di elemen yang menampilkannya, baca dengan `dataset.msgNama`, dan biarkan skrip mengisi placeholder seperti `{count}`. `tests/admin-i18n-labels.test.ts` gagal bila skrip sebuah halaman membaca pesan yang tidak dikirim halamannya. `reason` audit adalah data tersimpan dan tetap satu kalimat baku, apa pun bahasa orangnya.
 5. **Pesan per error code** saat ini dipetakan **per layar, inline** (`blog-ads.astro`, `blog-homepage.astro`). Tidak ada `translateErrorCode`/`buildClientErrorMessages` dan tidak ada `src/lib/i18n/error-messages.ts`, apa pun kata dokumen lama. Peta terpusat layak dibangun; sampai itu ada, ikuti pola lokalnya dan jaga konsistensi kalimatnya dengan tangan.
 
 ## Dua gerbang, sengaja dipisah
 
 - **`bun run i18n:catalog:check` — konsistensi.** Mengompilasi ulang setiap `.po` dan membandingkan byte; memastikan setiap msgid yang diminta kode sudah dideklarasikan; mencocokkan `nplurals` tiap katalog dengan `PLURAL_FORM_COUNT`; memeriksa paritas `{placeholder}` antara msgid dan msgstr; melaporkan jumlah `id` yang belum diterjemahkan terhadap **ledger yang hanya boleh MENGECIL**.
-- **`bun run i18n:screens:check` — cakupan.** Mencari layar admin yang masih merender teks Inggris literal, terhadap ledger-nya sendiri berisi nama-nama layar yang juga hanya boleh mengecil. Layar yang baru ditambahkan wajib diterjemahkan karena ia tidak bisa bergabung ke daftar yang tidak pernah bertambah.
+- **`bun run i18n:screens:check` — cakupan.** Mencari layar admin yang masih merender teks Inggris literal, terhadap ledger-nya sendiri berisi nama-nama layar yang juga hanya boleh mengecil. Layar yang baru ditambahkan wajib diterjemahkan karena ia tidak bisa bergabung ke daftar yang tidak pernah bertambah. Gerbang ini membaca pohon sintaks templat, jadi sebuah teks dihitung di mana pun letaknya: di antara dua tag, di dalam ekspresi (`{on ? "Disable" : "Enable"}`), atau sesudahnya (Issue #2233). Gerbang ini juga menghitung teks yang ditulis skrip browser, per berkas, terhadap `scripts/lib/i18n-script-text-ledger.ts` (Issue #2223). Berkas yang tidak terdaftar di sana tidak boleh menulis satu pun; turunkan angkanya di perubahan yang mengeluarkan teksnya.
 
-Menyatukan keduanya akan menghasilkan gerbang yang hijau sementara semua jawabannya salah; header kedua skrip itu menjelaskannya panjang lebar. **Jangan menaikkan ledger mana pun** — begitulah utang terjemahan menjadi permanen.
+Menyatukan keduanya akan menghasilkan gerbang yang hijau sementara semua jawabannya salah; header kedua skrip itu menjelaskannya panjang lebar. **Jangan menaikkan satu pun ledger ini** — begitulah utang terjemahan menjadi permanen.
 
-Yang sengaja **tidak** dipindai gerbang cakupan: atribut. `aria-label="Close"` sama butuhnya diterjemahkan, tetapi `class="admin-card"` terlihat identik bagi pemindai, dan gerbang yang melaporkan nama kelas melatih pembacanya untuk mengabaikannya. Jadi layar yang lolos masih bisa punya `placeholder`, `aria-label`, atau `title` yang belum diterjemahkan — periksa itu dengan tangan.
+Yang sengaja **tidak** dipindai gerbang cakupan: atribut. `aria-label="Close"` sama butuhnya diterjemahkan, tetapi `class="admin-card"` terlihat identik bagi pemindai, dan gerbang yang melaporkan nama kelas melatih pembacanya untuk mengabaikannya. Jadi layar yang lolos masih bisa punya `placeholder`, `aria-label`, atau `title` yang belum diterjemahkan — periksa itu dengan tangan. Teks yang sampai ke templat lewat sebuah nama (peta label atau konstanta di frontmatter, argumen fungsi bantu) tidak diikutinya, begitu pula literal yang diterima terjemahan apa adanya (`{ role: "owner" }`), dan modul klien bersama di `src/lib/ui` juga tidak dibacanya.
 
 ## Enum/status tertutup, dan `data-label`, tidak pernah teks mentah (Issue #861)
 
@@ -101,7 +103,7 @@ literal pada `<td`/`<th` admin mana pun, dan ekshaustivitas helper bersama.
 
 ## Formatter locale-aware
 
-`src/lib/i18n/format.ts` — `formatNumber`/`formatCurrency`/`formatDate`/`formatDateTime`, di atas `Intl` dengan `LOCALE_INTL_TAG` dan timezone dipatok `Asia/Jakarta`. **Jebakan**: gaya currency `Intl.NumberFormat` menyisipkan U+00A0 (spasi tanpa-putus) antara simbol dan angka, bukan spasi biasa — test yang mengasersikan `" "` gagal karena alasan yang tak terlihat di diff.
+`src/lib/i18n/format.ts` — `formatNumber`/`formatCurrency`/`formatDate`/`formatDateTime`, di atas `Intl` dengan `LOCALE_INTL_TAG`. Pemanggil selalu menyebut zona waktunya; waktu tersimpan di layar admin lewat `AdminTime.astro` (doc 14 §Komponen layar System). **Jebakan**: gaya currency `Intl.NumberFormat` menyisipkan U+00A0 (spasi tanpa-putus) antara simbol dan angka, bukan spasi biasa — test yang mengasersikan `" "` gagal karena alasan yang tak terlihat di diff.
 
 ## Menambah locale baru (`ms`/`ar`, dst.)
 

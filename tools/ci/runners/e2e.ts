@@ -9,7 +9,7 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describeFailure, run, stepBudgetMs } from "../lib/exec.ts";
-import { freePorts } from "../lib/net.ts";
+import { freePorts, inOwnNetwork } from "../lib/net.ts";
 import type { LegContext, LegOutcome } from "../lib/types.ts";
 import type { Profile } from "./check.ts";
 
@@ -67,7 +67,8 @@ export async function runE2eLeg(context: string, profile: Profile, ctx: LegConte
     };
   }
 
-  const test = await run(["bun", "run", "test:e2e"], {
+  const { command, network } = await inOwnNetwork(["bun", "run", "test:e2e"], { logFile: join(evidenceDir, "own-network.log") });
+  const test = await run(command, {
     cwd: storefrontDir,
     env: await e2eEnvironment(profile),
     logFile: join(evidenceDir, "playwright-test.log"),
@@ -89,8 +90,8 @@ export async function runE2eLeg(context: string, profile: Profile, ctx: LegConte
     ok: test.exitCode === 0,
     summary:
       test.exitCode === 0
-        ? `Playwright e2e green (SITE_PROFILE=${profile})`
-        : `${describeFailure("Playwright e2e", test)} — report in ${evidenceDir}`,
+        ? `Playwright e2e green (SITE_PROFILE=${profile}, ${network})`
+        : `${describeFailure("Playwright e2e", test)} — ${network} — report in ${evidenceDir}`,
     durationMs: performance.now() - start,
     evidenceDir
   };

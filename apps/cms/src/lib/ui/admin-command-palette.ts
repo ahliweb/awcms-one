@@ -49,11 +49,14 @@
  * why "has an import" is the wrong way to state that rule.
  */
 
+import { typingAnnouncer } from "./typing-announcer";
+
 /** Ids owned by `AdminLayout.astro`. Changing one means changing both. */
 const DIALOG_ID = "admin-palette";
 const OPEN_BUTTON_ID = "admin-palette-open";
 const INPUT_ID = "admin-palette-input";
 const EMPTY_ID = "admin-palette-empty";
+const STATUS_ID = "admin-palette-status";
 
 /**
  * Attribute carrying the pre-lowercased text to match against.
@@ -98,6 +101,7 @@ export function initAdminCommandPalette(): void {
   const dialog: HTMLDialogElement = dialogElement;
   const input: HTMLInputElement = inputElement;
   const empty = document.getElementById(EMPTY_ID);
+  const announce = typingAnnouncer(document.getElementById(STATUS_ID));
 
   const results = dialog.querySelector("ul");
   let items = Array.from(
@@ -193,6 +197,7 @@ export function initAdminCommandPalette(): void {
 
     if (empty !== null) {
       empty.hidden = visible > 0;
+      announce(empty.hidden ? null : empty.textContent);
     }
   }
 
@@ -226,7 +231,10 @@ export function initAdminCommandPalette(): void {
    * Ctrl+K inside a text input keeps whatever meaning the platform gives it.
    */
   document.addEventListener("keydown", (event) => {
-    if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) {
+    // Chrome's autofill dispatches a `keydown` with no `key` (#1732).
+    const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
+
+    if (key !== "k" || !(event.metaKey || event.ctrlKey)) {
       return;
     }
 

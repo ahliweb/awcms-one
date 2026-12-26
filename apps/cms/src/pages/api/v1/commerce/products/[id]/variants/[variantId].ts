@@ -9,11 +9,13 @@ import {
   DuplicateVariantSkuError,
   updateProductVariant
 } from "../../../../../../../modules/commerce/application/product-variant-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdateProductVariantInput,
   type UpdateProductVariantInput
 } from "../../../../../../../modules/commerce/domain/product-variant-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 import { inventoryErrorResponse } from "../../../../../../../modules/commerce/application/commerce-inventory-http";
 
 const UPDATE_GUARD = {
@@ -44,16 +46,16 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
     const variantId = params.variantId;
-    if (!productId || !variantId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and variant id are required."
-      );
+    if (!isUuid(productId) || !isUuid(variantId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product variant not found.");
     }
 
     try {
@@ -72,10 +74,20 @@ export const PATCH = defineTenantRoute({
 
       return ok(variant);
     } catch (error) {
-      // tx-swallow-ok: DuplicateVariantSkuError, InventoryLedgerRefusedError
+      // tx-swallow-ok: StoreImageReferenceInvalidError,
+      // DuplicateVariantSkuError, InventoryLedgerRefusedError
       // are raised by application code before a write, or after the directory
       // rolled its failed statement back to a savepoint, so the transaction
       // is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product variant update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
       if (error instanceof DuplicateVariantSkuError) {
         return fail(409, "VARIANT_SKU_ALREADY_EXISTS", error.message);
       }
@@ -90,16 +102,13 @@ export const PATCH = defineTenantRoute({
 /** `DELETE /api/v1/commerce/products/{id}/variants/{variantId}` (Issue #23) — soft delete (audited). */
 export const DELETE = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;
     const variantId = params.variantId;
-    if (!productId || !variantId) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        "Product id and variant id are required."
-      );
+    if (!isUuid(productId) || !isUuid(variantId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product variant not found.");
     }
 
     const deleted = await deleteProductVariant(

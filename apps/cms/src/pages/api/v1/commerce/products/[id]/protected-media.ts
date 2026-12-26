@@ -14,15 +14,13 @@ import {
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 import {
   clearProtectedMediaLinkForProduct,
   setProtectedMediaLinkForProduct
 } from "../../../../../../modules/commerce/application/protected-media-directory";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../../../../../modules/media-library/application/media-object-directory";
+import { fetchNewsMediaObjectById } from "../../../../../../modules/media-library/application/media-object-directory";
 import { isMediaObjectId } from "../../../../../../modules/media-library/domain/media-object-id";
 
 /** Managed as part of editing a PRODUCT — gated on `products.update`, same convention as `products/{id}/images` (that route's own header). */
@@ -42,9 +40,8 @@ type PutPrepared = { idempotencyKey: string; mediaObjectId: string };
  * download`.
  *
  * `mediaObjectId` must resolve, same-tenant, non-deleted, to a
- * `visibility: "private"` object in a downloadable status
- * (`isMediaObjectDownloadable` — `verified`/`attached`). A `"public"` object
- * is refused here: linking one would make FR-LIB-002's "no permanent public
+ * `visibility: "private"` object that is `verified` (a private object is never
+ * `attached`, sql/892). A `"public"` object is refused here: linking one would make FR-LIB-002's "no permanent public
  * URL for protected content" a lie the caller told themselves, since the
  * object already has one.
  */
@@ -77,12 +74,13 @@ export const PUT = defineTenantRoute<PutPrepared>({
 
     return { idempotencyKey, mediaObjectId };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
 
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const requestHash = computeRequestHash({
@@ -121,7 +119,7 @@ export const PUT = defineTenantRoute<PutPrepared>({
     if (
       !media ||
       media.visibility !== "private" ||
-      !isMediaObjectDownloadable(media.status)
+      media.status !== "verified"
     ) {
       return fail(
         400,
@@ -138,6 +136,7 @@ export const PUT = defineTenantRoute<PutPrepared>({
       prepared.mediaObjectId,
       locals.correlationId
     );
+    if (!link) return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
 
     const response = ok(link);
     const body = await response.clone().json();
@@ -175,12 +174,13 @@ export const DELETE = defineTenantRoute<DeletePrepared>({
 
     return { idempotencyKey };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
 
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const requestHash = computeRequestHash({

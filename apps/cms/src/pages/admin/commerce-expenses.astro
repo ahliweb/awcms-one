@@ -10,7 +10,7 @@
  *      the money came out of (only when the `register` feature is on);
  *   3. the expenses table (status filter, newest first) with the actions each
  *      row's STATUS and the viewer's permissions allow: post, discard, approve,
- *      reject, reverse, attach / view the private receipt;
+ *      reject, reverse, attach / download the private receipt;
  *   4. the CSV export of a date range (`expenses.export`) - a plain GET link,
  *      no script;
  *   5. the categories (`expense_categories.*`) and the tenant's approval
@@ -61,6 +61,7 @@ import {
   EXPENSE_TENDER_TYPES,
   type ExpenseStatus
 } from "../../modules/commerce/domain/expense";
+import { resolveSalesReportDay } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -105,8 +106,7 @@ const statusFilter: ExpenseStatus | null = (
 const cursorParam = Astro.url.searchParams.get("cursor");
 const cursor = cursorParam ? decodeKeysetCursor(cursorParam) : null;
 
-const now = new Date();
-const today = now.toISOString().slice(0, 10);
+const today = resolveSalesReportDay(new Date());
 const monthStart = `${today.slice(0, 8)}01`;
 
 const screen = await loadAdminScreen({
@@ -327,7 +327,10 @@ const staffLabel = (id: string | null): string =>
         "That file is already used as a receipt or a protected download."
       )}
       data-msg-receipt-failed={t(
-        "The receipt could not be opened. Please try again."
+        "The receipt could not be downloaded. Please try again."
+      )}
+      data-msg-receipt-unavailable={t(
+        "The receipt file is not available. Ask your administrator to check the private file storage."
       )}
       data-msg-category-created={t("Category defined.")}
       data-msg-code-taken={t("A category with that code already exists.")}
@@ -490,6 +493,7 @@ const staffLabel = (id: string | null): string =>
           aria-label={t("Filter expenses by status")}
         >
           <a
+            class="admin-segmented-option"
             href={filterHref(null)}
             aria-current={statusFilter === null ? "page" : undefined}
           >
@@ -497,6 +501,7 @@ const staffLabel = (id: string | null): string =>
           </a>
           {EXPENSE_STATUSES.map((status) => (
             <a
+              class="admin-segmented-option"
               href={filterHref(status)}
               aria-current={statusFilter === status ? "page" : undefined}
             >
@@ -692,10 +697,10 @@ const staffLabel = (id: string | null): string =>
                             <button
                               type="button"
                               class="module-toggle expense-action"
-                              data-action="receipt-view"
+                              data-action="receipt-download"
                               data-expense-id={expense.id}
                             >
-                              {t("View receipt")}
+                              {t("Download receipt")}
                             </button>
                           )}
                           {!expense.hasReceipt &&
@@ -754,7 +759,7 @@ const staffLabel = (id: string | null): string =>
             action="/api/v1/commerce/expenses/export.csv"
           >
             <label for="expense-export-from">
-              {t("From")}
+              {t("Date from")}
               <input
                 id="expense-export-from"
                 name="from"
@@ -764,7 +769,7 @@ const staffLabel = (id: string | null): string =>
               />
             </label>
             <label for="expense-export-to">
-              {t("To")}
+              {t("Date to")}
               <input
                 id="expense-export-to"
                 name="to"
@@ -990,11 +995,19 @@ const staffLabel = (id: string | null): string =>
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../lib/ui/commerce-send-client";
   import {
     confirmFromTrigger,
     confirmFromTriggerWithNote
   } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { EXPENSE_MESSAGE_KEYS } from "../../lib/ui/commerce-expense-messages";
+  import {
+    browserStart,
+    isFollowableDownloadUrl
+  } from "../../lib/ui/media-download-client";
 
   const root = document.getElementById("expenses-root");
   const msg = (key: string): string => root?.dataset[key] ?? "";
@@ -1009,28 +1022,10 @@ const staffLabel = (id: string | null): string =>
   const thresholdError = messageBox("expenses-threshold-error");
 
   /** One place maps an API error code to the sentence the operator sees. */
-  function failureMessage(errorCode: string | null): string {
-    switch (errorCode) {
-      case "EXPENSE_CATEGORY_INACTIVE":
-        return msg("msgCategoryInactive");
-      case "REGISTER_SESSION_NOT_OPEN":
-        return msg("msgSessionNotOpen");
-      case "REGISTER_SESSION_REQUIRED":
-        return msg("msgSessionRequired");
-      case "NOT_EXPENSE_OWNER":
-        return msg("msgNotOwner");
-      case "SEGREGATION_OF_DUTIES":
-        return msg("msgSod");
-      case "EXPENSE_NOT_DRAFT":
-        return msg("msgNotDraft");
-      case "EXPENSE_RECEIPT_NOT_ELIGIBLE":
-        return msg("msgMediaNotEligible");
-      case "EXPENSE_RECEIPT_ALREADY_USED":
-        return msg("msgMediaUsed");
-      default:
-        return msg("msgActionFailed");
-    }
-  }
+  const failureMessage = (
+    errorCode: string | null | undefined,
+    fallback = "msgActionFailed"
+  ): string => msg(EXPENSE_MESSAGE_KEYS[errorCode ?? ""] ?? fallback);
 
   onSubmit("expense-create-form", ({ data, submit }) => {
     createError.clear();
@@ -1068,9 +1063,12 @@ const staffLabel = (id: string | null): string =>
       }
       if (submit) submit.disabled = false;
       createError.show(
-        result.errorCode === null || result.errorCode === "VALIDATION_ERROR"
-          ? msg("msgCreateFailed")
-          : failureMessage(result.errorCode)
+        commerceFailureText(
+          result.errorCode,
+          result.errorCode === null || result.errorCode === "VALIDATION_ERROR"
+            ? msg("msgCreateFailed")
+            : failureMessage(result.errorCode)
+        )
       );
     })();
   });
@@ -1117,7 +1115,7 @@ const staffLabel = (id: string | null): string =>
       }
       request = () =>
         sendJson("POST", `${base}/receipt`, { mediaObjectId: answer.note });
-    } else if (action === "receipt-view") {
+    } else if (action === "receipt-download") {
       button.disabled = true;
       try {
         const response = await fetch(`${base}/receipt-url`, {
@@ -1126,14 +1124,16 @@ const staffLabel = (id: string | null): string =>
         });
         const payload = (await response.json().catch(() => null)) as {
           data?: { url?: string };
+          error?: { code?: string };
         } | null;
         const url = payload?.data?.url;
-        if (response.ok && typeof url === "string") {
-          // The signed URL is short-lived and single purpose; open it without
-          // handing the new tab a reference back to this admin page.
-          window.open(url, "_blank", "noopener,noreferrer");
+        if (response.ok && isFollowableDownloadUrl(url)) {
+          // The signature makes the browser save the file, so this page stays.
+          browserStart(url);
         } else {
-          actionError.show(msg("msgReceiptFailed"));
+          actionError.show(
+            failureMessage(payload?.error?.code, "msgReceiptFailed")
+          );
         }
       } catch {
         actionError.show(msg("msgReceiptFailed"));
@@ -1151,7 +1151,13 @@ const staffLabel = (id: string | null): string =>
       return;
     }
     button.disabled = false;
-    actionError.show(failureMessage(result.errorCode));
+    const refusal = failureMessage(result.errorCode);
+    // The receipt attachment has no key, so a second press is not promised safe.
+    actionError.show(
+      action === "receipt-attach"
+        ? refusal
+        : commerceFailureText(result.errorCode, refusal)
+    );
   });
 
   onSubmit("expense-category-form", ({ data, submit }) => {

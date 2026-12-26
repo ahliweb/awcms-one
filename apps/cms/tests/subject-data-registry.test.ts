@@ -13,6 +13,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ACTOR_ROW_COLUMN_EXCEPTIONS,
   findSubjectRegistryProblems,
   parseAppRolePrivileges,
   parseForeignKeyTargets,
@@ -61,7 +62,7 @@ const SEVERANCE_ANCHOR: SubjectDataDescriptor = {
   key: "m.identities",
   tableName: "awcms_identities",
   ownerModuleKey: "m",
-  subjectColumns: [{ column: "id", references: "identity" }],
+  subjectColumns: [{ column: "id", references: "identity", kind: "subject" }],
   exportable: true,
   erasure: "anonymize",
   rationale:
@@ -90,7 +91,9 @@ const VALID: SubjectDataDescriptor = {
   key: "m.things",
   tableName: "awcms_things",
   ownerModuleKey: "m",
-  subjectColumns: [{ column: "tenant_user_id", references: "tenant_user" }],
+  subjectColumns: [
+    { column: "tenant_user_id", references: "tenant_user", kind: "subject" }
+  ],
   exportable: true,
   erasure: "severed_with_subject_row",
   rationale:
@@ -154,7 +157,11 @@ describe("the defects that fail SILENTLY at runtime", () => {
             {
               ...VALID,
               subjectColumns: [
-                { column: "created_by", references: "tenant_user" }
+                {
+                  column: "created_by",
+                  references: "tenant_user",
+                  kind: "subject"
+                }
               ]
             }
           ]
@@ -315,11 +322,42 @@ describe("`status_transition_then_purge` names a column the executor writes", ()
     expect(problems.join(" ")).toContain("revoked_at");
   });
 
-  test("accepted when it does", () => {
+  test("refused when the table has `revoked_at` but no `revoked_by_tenant_user_id` (the executor writes both, Issue #1845)", () => {
     const columns = new Map(COLUMNS);
     columns.set(
       "awcms_things",
       new Set([...COLUMNS.get("awcms_things")!, "revoked_at"])
+    );
+
+    const problems = findSubjectRegistryProblems({
+      modules: [
+        {
+          key: "m",
+          subjectData: [
+            SEVERANCE_ANCHOR,
+            { ...VALID, erasure: "status_transition_then_purge" }
+          ]
+        }
+      ],
+      columns,
+      foreignKeys: FOREIGN_KEYS,
+      appRolePrivileges: PRIVILEGES
+    });
+
+    expect(problems.map((problem) => problem.message).join(" ")).toContain(
+      "revoked_by_tenant_user_id"
+    );
+  });
+
+  test("accepted when it does", () => {
+    const columns = new Map(COLUMNS);
+    columns.set(
+      "awcms_things",
+      new Set([
+        ...COLUMNS.get("awcms_things")!,
+        "revoked_at",
+        "revoked_by_tenant_user_id"
+      ])
     );
 
     const problems = findSubjectRegistryProblems({
@@ -639,5 +677,245 @@ describe("against the real schema and the real registry", () => {
     expect(foreignKeys.get("awcms_sessions.identity_id")).toBe(
       "awcms_identities"
     );
+  });
+});
+
+describe("a descriptor that WRITES must classify its columns (Issue #1834, contract 4.22.0)", () => {
+  // The executor used to OR every column, so erasing the person who last edited
+  // a supplier overwrote the SUPPLIER's name and erasing whoever invited a
+  // colleague destroyed the colleague's login and token.
+  const WRITER: SubjectDataDescriptor = {
+    ...VALID,
+    erasure: "hard_delete"
+  };
+
+  test("a writing descriptor with an UNCLASSIFIED column is refused", () => {
+    const problems = run([
+      {
+        ...WRITER,
+        subjectColumns: [
+          { column: "tenant_user_id", references: "tenant_user" }
+        ]
+      }
+    ]);
+
+    expect(problems.join(" ")).toContain("tidak diklasifikasikan");
+    expect(problems.join(" ")).toContain("`tenant_user_id`");
+  });
+
+  test("a writing descriptor whose columns are ALL actor stamps is refused", () => {
+    const problems = run([
+      {
+        ...WRITER,
+        subjectColumns: [
+          { column: "tenant_user_id", references: "tenant_user", kind: "actor" }
+        ]
+      }
+    ]);
+
+    expect(problems.join(" ")).toContain("semua kolom subjeknya");
+  });
+
+  test("every writing mode is held to it, not only hard_delete", () => {
+    for (const erasure of [
+      "anonymize",
+      "hard_delete",
+      "status_transition_then_purge"
+    ] as const) {
+      const problems = run([
+        {
+          ...VALID,
+          erasure,
+          anonymizedColumns:
+            erasure === "anonymize" ? ["created_by"] : undefined,
+          subjectColumns: [
+            { column: "tenant_user_id", references: "tenant_user" }
+          ]
+        }
+      ]);
+
+      expect(problems.join(" ")).toContain("tidak diklasifikasikan");
+    }
+  });
+
+  test("a writing descriptor with one subject and one actor column passes, and a non-writing one needs no classification", () => {
+    expect(
+      run([
+        {
+          ...WRITER,
+          subjectColumns: [
+            {
+              column: "tenant_user_id",
+              references: "tenant_user",
+              kind: "subject"
+            },
+            { column: "identity_id", references: "identity", kind: "actor" }
+          ]
+        }
+      ])
+    ).toEqual([]);
+
+    // Since 4.23.0 a descriptor that does not write is held to it only when it
+    // is EXPORTED (below).
+    expect(
+      run([
+        {
+          ...VALID,
+          exportable: false,
+          subjectColumns: [
+            { column: "tenant_user_id", references: "tenant_user" }
+          ]
+        }
+      ])
+    ).toEqual([]);
+  });
+});
+
+describe("an EXPORTABLE descriptor must classify its columns too (Issue #1845, contract 4.23.0)", () => {
+  // An actor-only row is exported as metadata, so an unclassified column is a
+  // decision nobody made: the executor reads it as `actor` (fail-closed) and
+  // this gate keeps that from shrinking a person's own data unnoticed.
+  test("an exportable descriptor with an UNCLASSIFIED column is refused", () => {
+    const problems = run([
+      {
+        ...VALID,
+        subjectColumns: [
+          { column: "tenant_user_id", references: "tenant_user" }
+        ]
+      }
+    ]);
+
+    expect(problems.join(" ")).toContain("`exportable: true`");
+    expect(problems.join(" ")).toContain("tidak diklasifikasikan");
+  });
+
+  test("a non-exportable, non-writing descriptor is not held to it", () => {
+    expect(
+      run([
+        {
+          ...VALID,
+          exportable: false,
+          subjectColumns: [
+            { column: "tenant_user_id", references: "tenant_user" }
+          ]
+        }
+      ])
+    ).toEqual([]);
+  });
+
+  test("an `actorRowColumns` entry the table does not have is refused", () => {
+    const problems = run([{ ...VALID, actorRowColumns: ["no_such_column"] }]);
+
+    expect(problems.join(" ")).toContain("`no_such_column`");
+  });
+
+  function withColumn(column: string): string[] {
+    const columns = new Map(COLUMNS);
+    columns.set(
+      "awcms_things",
+      new Set([...COLUMNS.get("awcms_things")!, column])
+    );
+
+    return findSubjectRegistryProblems({
+      modules: [
+        {
+          key: "m",
+          subjectData: [
+            SEVERANCE_ANCHOR,
+            { ...VALID, actorRowColumns: [column] }
+          ]
+        }
+      ],
+      columns,
+      foreignKeys: FOREIGN_KEYS,
+      appRolePrivileges: PRIVILEGES
+    }).map((problem) => problem.message);
+  }
+
+  test("an `actorRowColumns` entry that is not a kind/category column, or is named like personal data, is refused", () => {
+    for (const column of [
+      "display_name",
+      "login_identifier",
+      "note",
+      "reason",
+      "token_hash",
+      "email_type_note",
+      "tenant_user_id",
+      "contact_name_type"
+    ]) {
+      expect(withColumn(column).join(" ")).toContain("bukan kolom jenis");
+    }
+  });
+
+  test("the only free-text actor-row column allowed is the machine credential's label, by EXACT key (Issue #1845)", () => {
+    // Pinned as a list: a new exception is a decision with its own record, and
+    // the next table with a `name` column must not inherit this one.
+    expect([...ACTOR_ROW_COLUMN_EXCEPTIONS.keys()]).toEqual([
+      "identity_access.machine_credentials.name"
+    ]);
+
+    const columns = new Map(COLUMNS);
+    columns.set(
+      "awcms_things",
+      new Set([...COLUMNS.get("awcms_things")!, "name", "display_name"])
+    );
+    const problemsFor = (key: string, column: string): string =>
+      findSubjectRegistryProblems({
+        modules: [
+          {
+            key: key.split(".")[0]!,
+            subjectData: [
+              SEVERANCE_ANCHOR,
+              {
+                ...VALID,
+                key,
+                ownerModuleKey: key.split(".")[0]!,
+                actorRowColumns: [column]
+              }
+            ]
+          }
+        ],
+        columns,
+        foreignKeys: FOREIGN_KEYS,
+        appRolePrivileges: PRIVILEGES
+      })
+        .map((problem) => problem.message)
+        // The anchor descriptor of this fixture belongs to another module; only
+        // what is said about `actorRowColumns` is under test here.
+        .filter((message) => message.includes("actorRowColumns"))
+        .join(" ");
+
+    // The exception names ONE descriptor and ONE column ...
+    expect(problemsFor("identity_access.machine_credentials", "name")).toBe("");
+    expect(
+      problemsFor("identity_access.machine_credentials", "display_name")
+    ).toContain("bukan kolom jenis");
+    // ... and is not inherited by another descriptor with the same column.
+    expect(problemsFor("m.things", "name")).toContain("bukan kolom jenis");
+  });
+
+  test("kind/category columns pass", () => {
+    for (const column of [
+      "profile_type",
+      "status",
+      "event_version",
+      "aggregate_id",
+      "producer_module"
+    ]) {
+      expect(withColumn(column)).toEqual([]);
+    }
+  });
+
+  test("an `actorRowColumns` entry that is also redacted is refused", () => {
+    const problems = run([
+      {
+        ...VALID,
+        redactedColumns: ["tenant_user_id"],
+        actorRowColumns: ["tenant_user_id"]
+      }
+    ]);
+
+    expect(problems.join(" ")).toContain("actorRowColumns");
+    expect(problems.join(" ")).toContain("redactedColumns");
   });
 });

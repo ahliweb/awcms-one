@@ -2,7 +2,8 @@
  * Varnish invalidation client — ADR-0042 §10.
  *
  * Sends one purge request per surrogate key. The bundled VCL turns it into
- * `ban(obj.http.Surrogate-Key ~ (^|[[:space:]])<key>([[:space:]]|$))`.
+ * `std.ban("obj.http.Surrogate-Key ~ (^|[[:space:]])<key>([[:space:]]|$)")`
+ * and answers 500 when Varnish refuses that expression (Issue #2225).
  *
  * ## Why `POST /__edge-cache-purge` and not the `BAN` method
  *
@@ -38,10 +39,11 @@
  * ## Timeouts and why failure is quiet-but-recorded
  *
  * Every send is bounded by an `AbortController`. A hung edge must not hold a
- * worker: the row's lease simply expires and another pass retries it. A failed
- * BAN is written to `last_error` rather than thrown, because the correct
- * response to "the cache did not acknowledge" is to retry, not to abort the
- * remaining invalidations in the batch.
+ * worker: the row's lease simply expires and another run retries it. A failed
+ * BAN is returned rather than thrown, and `kind` says what it means for the rows
+ * behind it: a rejected request concerns that row alone, while an unavailable
+ * Varnish or a refused token ends the sends of the run
+ * (`scripts/edge-cache-purge.ts`).
  */
 import { loadEdgeCacheConfig, type EdgeCacheConfig } from "./config";
 
@@ -65,8 +67,14 @@ export const PURGE_METHOD = "POST";
 /** Bounds one purge. Short: a healthy Varnish answers a ban in single-digit ms. */
 const PURGE_TIMEOUT_MS = 5_000;
 
+/**
+ * `rejected` is about this request, so only its row is given up. The other two
+ * hold for the next row as well: `auth` means that Varnish refused the token or
+ * the caller's address, `unavailable` that it answered 5xx or not at all.
+ */
 export type PurgeOutcome =
-  { ok: true } | { ok: false; detail: string; retryable: boolean };
+  | { ok: true }
+  | { ok: false; kind: "rejected" | "auth" | "unavailable"; detail: string };
 
 /** Injectable for tests — the real one is `globalThis.fetch`. */
 export type FetchLike = (
@@ -105,18 +113,18 @@ export async function sendEdgeCachePurge(
   if (!config.purgeEndpoint) {
     return {
       ok: false,
-      detail: "EDGE_CACHE_PURGE_ENDPOINT is not configured.",
-      // Not retryable: retrying a configuration error just burns the row's
-      // attempts until it parks in `failed`, hiding the real cause.
-      retryable: false
+      // Retrying a configuration error just burns the row's attempts until it
+      // parks in `failed`, hiding the real cause.
+      kind: "rejected",
+      detail: "EDGE_CACHE_PURGE_ENDPOINT is not configured."
     };
   }
 
   if (!SAFE_KEY.test(surrogateKey)) {
     return {
       ok: false,
-      detail: "Refusing to send a surrogate key with unsafe characters.",
-      retryable: false
+      kind: "rejected",
+      detail: "Refusing to send a surrogate key with unsafe characters."
     };
   }
 
@@ -139,22 +147,33 @@ export async function sendEdgeCachePurge(
       return { ok: true };
     }
 
-    // 4xx is a rejected request (bad token, bad key) — retrying is pointless
-    // and would mask a misconfiguration behind five identical failures. 5xx and
-    // anything else is worth another pass.
+    // The bundled VCL answers 403 to a wrong token and to a caller outside
+    // `purge_clients`. Neither says anything about the key (Issue #2248).
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        kind: "auth",
+        detail: `Varnish refused the token or the caller with status ${response.status}.`
+      };
+    }
+
+    // Any other 4xx is a rejected request, such as a bad key — retrying is
+    // pointless. 5xx is worth another run. That includes the 500 the bundled
+    // VCL answers when Varnish refuses the ban expression: the row stays out
+    // of `done` and parks in `failed` if the expression is not repaired.
     return {
       ok: false,
-      detail: `Varnish rejected the purge with status ${response.status}.`,
-      retryable: response.status >= 500
+      kind: response.status >= 500 ? "unavailable" : "rejected",
+      detail: `Varnish rejected the purge with status ${response.status}.`
     };
   } catch (error) {
     return {
       ok: false,
+      kind: "unavailable",
       detail:
         error instanceof Error && error.name === "AbortError"
           ? `Purge timed out after ${PURGE_TIMEOUT_MS}ms.`
-          : "Purge request failed before a response was received.",
-      retryable: true
+          : "Purge request failed before a response was received."
     };
   } finally {
     clearTimeout(timeout);

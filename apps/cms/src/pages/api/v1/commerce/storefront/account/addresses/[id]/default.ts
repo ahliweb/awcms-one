@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
@@ -14,6 +15,7 @@ import {
   earlyRefusalHeaders,
   withPublicCommerceTenant
 } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 /** `POST /api/v1/commerce/storefront/account/addresses/{id}/default` (Issue #91) — bearer. */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
@@ -45,7 +47,7 @@ export const POST: APIRoute = async ({
 }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:account:addresses:default:${clientIp}`,
+    `commerce:account:addresses:default:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!rateLimit.allowed) {
@@ -76,7 +78,7 @@ export const POST: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       const address = await setDefaultAccountAddress(
         tx,

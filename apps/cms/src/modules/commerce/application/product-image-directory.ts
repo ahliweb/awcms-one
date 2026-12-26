@@ -4,6 +4,7 @@ import type {
   CreateProductImageInput,
   UpdateProductImageInput
 } from "../domain/product-image-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "product_image";
@@ -155,6 +156,12 @@ export async function updateProductImage(
   input: UpdateProductImageInput,
   correlationId?: string
 ): Promise<ProductImageRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_product_images",
+    tenantId,
+    imageId
+  );
   const existingRows = (await tx`
     SELECT id, product_id, media_object_id, sort_order, alt_text
     FROM awcms_commerce_product_images

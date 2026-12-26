@@ -47,6 +47,7 @@ export const POST = defineTenantRoute<AttachReceiptInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateAttachReceiptInput),
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({
     tx,

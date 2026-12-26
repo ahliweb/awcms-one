@@ -16,12 +16,14 @@
  * strips them instead.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import CheckboxChoiceList from "../../components/CheckboxChoiceList.astro";
 import CommerceSettingsSaveBar from "../../components/CommerceSettingsSaveBar.astro";
 import CommerceStepUpDialog from "../../components/CommerceStepUpDialog.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
@@ -37,6 +39,7 @@ import {
   fetchBookingServiceTenantUserId,
   fetchCheckInRequiresSettlement
 } from "../../modules/commerce/application/booking-adapter-settings";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 import { MODULE_SETTINGS_UPDATE_GUARD } from "../../modules/module-management/application/module-settings";
 import { resolveRequestOrigin } from "../../lib/http/site-origin";
 
@@ -279,13 +282,35 @@ const COURIER_OPTIONS = [
     "Store identity, shipping, payment and promo configuration for this tenant."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-advanced-invalid={t("Advanced settings must be valid JSON.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-saved={t("Saved.")}
+    data-msg-settings-save-failed={t(
+      "Could not save store settings. Check that the logo, favicon and QRIS images are live and verified, and check the advanced JSON shape."
+    )}
+    data-msg-save-settings={t("Save store settings")}
+    data-msg-webhook-create-failed={t(
+      "Could not create the webhook endpoint. Try again."
+    )}
+    data-msg-webhook-created={t(
+      "Copy this now — it will not be shown again: {url}"
+    )}
+    data-msg-webhook-revoke-failed={t(
+      "Could not revoke that webhook endpoint. Please try again."
+    )}
+    data-msg-features-save-failed={t("Could not save features. Try again.")}
+    data-msg-save-features={t("Save features")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="settings-denied">
       {t("You do not have permission to view store settings.")}
     </p>
   )}
   {canRead && loadError && (
-    <p class="state-notice fade-in-up" id="settings-error">
+    <p class="state-notice fade-in-up" id="commerce-settings-load-error">
       {t(
         "Store settings could not be loaded right now. Please try again later."
       )}
@@ -318,7 +343,12 @@ const COURIER_OPTIONS = [
           data-errors={stepUpMessages}
           hidden
         />
-        <p id="store-settings-success" class="state-notice" hidden>
+        <p
+          id="store-settings-success"
+          class="state-notice"
+          role="status"
+          hidden
+        >
           {t("Saved.")}
         </p>
 
@@ -468,20 +498,15 @@ const COURIER_OPTIONS = [
           {t("Type to search, then pick a suggestion to fill in its id.")}
         </p>
 
-        <label for="cr-couriers">{t("Couriers to quote")}</label>
-        <select id="cr-couriers" multiple size={6}>
-          {COURIER_OPTIONS.map((option) => (
-            <option
-              value={option.value}
-              selected={courier.couriers.includes(option.value)}
-            >
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p class="cell-muted">
-          {t("Hold Ctrl/Cmd (or Shift) to select more than one courier.")}
-        </p>
+        <CheckboxChoiceList
+          name="couriers"
+          idPrefix="cr-couriers"
+          legend={t("Couriers to quote")}
+          options={COURIER_OPTIONS.map((option) => ({
+            ...option,
+            checked: courier.couriers.includes(option.value)
+          }))}
+        />
 
         <p class="form-legend">{t("Payment gateway (Midtrans)")}</p>
         <p class="cell-muted">
@@ -541,7 +566,7 @@ const COURIER_OPTIONS = [
       id="commerce-features-section"
       class="admin-create-form fade-in-up"
     >
-      <p class="form-legend">{t("Fitur")}</p>
+      <p class="form-legend">{t("Features")}</p>
       <p class="cell-muted">
         {t(
           "Turn a whole feature off for this tenant. A disabled feature's owner routes answer 409, its public/storefront routes answer 404, and its admin screen is hidden from the sidebar."
@@ -553,7 +578,12 @@ const COURIER_OPTIONS = [
         role="alert"
         hidden
       />
-      <p id="commerce-features-success" class="state-notice" hidden />
+      <p
+        id="commerce-features-success"
+        class="state-notice"
+        role="status"
+        hidden
+      />
 
       {/* "Configured" here means the toggle this settings view already
             exposes (`courier.enabled`/`gateway.enabled`) — this screen has
@@ -715,7 +745,11 @@ const COURIER_OPTIONS = [
                   </td>
                   <td data-label={t("Label")}>{endpoint.label ?? "—"}</td>
                   <td data-label={t("Created")}>
-                    {new Date(endpoint.createdAt).toLocaleString()}
+                    {formatDateTime(
+                      Astro.locals.locale,
+                      endpoint.createdAt,
+                      SALES_REPORT_TIME_ZONE
+                    )}
                   </td>
                   <td data-label={t("Status")}>
                     {endpoint.revokedAt ? t("Revoked") : t("Active")}
@@ -770,6 +804,7 @@ const COURIER_OPTIONS = [
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -818,7 +853,7 @@ const COURIER_OPTIONS = [
     try {
       advanced = JSON.parse(val("settings-advanced") || "{}");
     } catch {
-      errorBox.show("Advanced settings must be valid JSON.");
+      errorBox.show(screenText("msgAdvancedInvalid"));
       return;
     }
 
@@ -832,8 +867,10 @@ const COURIER_OPTIONS = [
         enabled: (el("cr-enabled") as HTMLInputElement).checked,
         originDestinationId: orNull(val("cr-search")),
         couriers: [
-          ...(el("cr-couriers") as HTMLSelectElement).selectedOptions
-        ].map((option) => option.value)
+          ...document.querySelectorAll<HTMLInputElement>(
+            '#cr-couriers-list input[name="couriers"]:checked'
+          )
+        ].map((box) => box.value)
       }
     };
 
@@ -849,7 +886,7 @@ const COURIER_OPTIONS = [
 
     if (submit) {
       submit.disabled = true;
-      submit.textContent = "Saving…";
+      submit.textContent = screenText("msgSaving");
     }
 
     // Turning the check-in policy off is refused with `STEP_UP_REQUIRED` and
@@ -892,20 +929,20 @@ const COURIER_OPTIONS = [
     );
 
     if (result.ok) {
-      successBox.show("Saved.");
+      successBox.show(screenText("msgSaved"));
     } else {
       errorBox.show(
         pickRefusalMessage(
           el("store-settings-error")?.dataset.errors,
           result.errorCode,
-          "Could not save store settings. Check the advanced JSON shape and try again."
+          screenText("msgSettingsSaveFailed")
         )
       );
     }
 
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Save store settings";
+      submit.textContent = screenText("msgSaveSettings");
     }
   });
 
@@ -968,12 +1005,15 @@ const COURIER_OPTIONS = [
     );
 
     if (!result.ok || !result.data?.token || !createdBox) {
-      whError.show("Could not create the webhook endpoint. Try again.");
+      whError.show(screenText("msgWebhookCreateFailed"));
       return;
     }
 
     createdBox.hidden = false;
-    createdBox.textContent = `Copy this now — it will not be shown again: ${createdBox.dataset.urlBase}/${result.data.token}`;
+    createdBox.textContent = screenText("msgWebhookCreated").replace(
+      "{url}",
+      () => `${createdBox.dataset.urlBase}/${result.data?.token}`
+    );
   });
 
   onAction(".js-revoke-webhook-endpoint", (button) => {
@@ -983,7 +1023,7 @@ const COURIER_OPTIONS = [
       button,
       whError,
       () => sendJson("DELETE", `/api/v1/commerce/webhook-endpoints/${id}`),
-      () => "Could not revoke that webhook endpoint. Please try again."
+      () => screenText("msgWebhookRevokeFailed")
     );
   });
 
@@ -1016,7 +1056,7 @@ const COURIER_OPTIONS = [
 
     if (submit) {
       submit.disabled = true;
-      submit.textContent = "Saving…";
+      submit.textContent = screenText("msgSaving");
     }
 
     const result = await sendJson(
@@ -1026,14 +1066,14 @@ const COURIER_OPTIONS = [
     );
 
     if (result.ok) {
-      featuresSuccess.show("Saved.");
+      featuresSuccess.show(screenText("msgSaved"));
     } else {
-      featuresError.show("Could not save features. Try again.");
+      featuresError.show(screenText("msgFeaturesSaveFailed"));
     }
 
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Save features";
+      submit.textContent = screenText("msgSaveFeatures");
     }
   });
 </script>

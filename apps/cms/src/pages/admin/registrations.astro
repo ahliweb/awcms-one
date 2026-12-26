@@ -17,11 +17,18 @@
  * admit anyone.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { isSelfRegistrationEnabled } from "../../lib/auth/self-registration-config";
 import { listRoles } from "../../modules/identity-access/application/access-directory";
+import { resolveGranterBoundMode } from "../../modules/identity-access/application/granter-bounds";
+import {
+  rolePickerDisabled,
+  rolePickerLabel
+} from "../../lib/ui/role-picker-note";
 import { getTranslatorFor } from "../../lib/i18n";
 import {
   listPendingRegistrations,
@@ -45,7 +52,7 @@ const screen = await loadAdminScreen({
     activityCode: "registration_requests",
     action: "read"
   },
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     const requests = await listPendingRegistrations(tx, ssr.tenantId);
@@ -54,7 +61,7 @@ const screen = await loadAdminScreen({
       activityCode: "registration_requests",
       action: "approve"
     });
-    const canReject = await can({
+    const canReject = await canShow({
       moduleKey: "identity_access",
       activityCode: "registration_requests",
       action: "reject"
@@ -67,9 +74,13 @@ const screen = await loadAdminScreen({
     // refusing it — failed in the reviewer's face for no reason they could
     // read. This is presentation only; the refusal is the endpoint's.
     const roles = canApprove
-      ? (await listRoles(tx, ssr.tenantId))
+      ? (await listRoles(tx, ssr.tenantId, ssr.tenantUserId))
           .filter((role) => !role.isSystem)
-          .map((role) => ({ id: role.id, roleCode: role.roleCode }))
+          .map((role) => ({
+            id: role.id,
+            roleCode: role.roleCode,
+            assignable: role.assignable === true
+          }))
       : [];
 
     return { requests, roles, canApprove, canReject };
@@ -88,7 +99,8 @@ const canRead = screen.state !== "denied";
 const loadError = screen.state === "error";
 const requests: PendingRegistrationView[] =
   screen.state === "allowed" ? screen.data.requests : [];
-const roles: { id: string; roleCode: string }[] =
+const boundMode = resolveGranterBoundMode();
+const roles: { id: string; roleCode: string; assignable: boolean }[] =
   screen.state === "allowed" ? screen.data.roles : [];
 const canApprove = screen.state === "allowed" && screen.data.canApprove;
 const canReject = screen.state === "allowed" && screen.data.canReject;
@@ -164,39 +176,65 @@ const columnCount = canApprove || canReject ? 4 : 3;
                   <td data-label={t("Email")}>
                     <code class="cell-code">{entry.loginIdentifierMasked}</code>
                   </td>
-                  <td data-label={t("Requested")}>{entry.requestedAt}</td>
+                  <td data-label={t("Requested")}>
+                    <AdminTime value={entry.requestedAt} />
+                  </td>
                   {columnCount === 4 && (
                     <td data-label={t("Actions")}>
-                      {canApprove && roles.length > 0 && (
-                        <select
-                          id={`role-${entry.id}`}
-                          aria-label="Role to grant on approval (optional)"
-                        >
-                          <option value="">{t("No role")}</option>
-                          {roles.map((role) => (
-                            <option value={role.id}>{role.roleCode}</option>
-                          ))}
-                        </select>
-                      )}
-                      {canApprove && (
-                        <button
-                          type="button"
-                          class="js-approve-registration"
-                          data-request-id={entry.id}
-                          data-select-id={`role-${entry.id}`}
-                        >
-                          {t("Approve")}
-                        </button>
-                      )}
-                      {canReject && (
-                        <button
-                          type="button"
-                          class="js-reject-registration"
-                          data-request-id={entry.id}
-                        >
-                          {t("Reject")}
-                        </button>
-                      )}
+                      <RowActions
+                        menuId={`registration-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: entry.displayName
+                        })}
+                        menu={canReject}
+                      >
+                        <Fragment slot="primary">
+                          {canApprove && roles.length > 0 && (
+                            <select
+                              id={`role-${entry.id}`}
+                              aria-label="Role to grant on approval (optional)"
+                            >
+                              <option value="">{t("No role")}</option>
+                              {roles.map((role) => (
+                                <option
+                                  value={role.id}
+                                  disabled={rolePickerDisabled(boundMode, role)}
+                                  aria-disabled={
+                                    rolePickerDisabled(boundMode, role)
+                                      ? "true"
+                                      : undefined
+                                  }
+                                >
+                                  {rolePickerLabel(t, boundMode, role)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {canApprove && (
+                            <button
+                              type="button"
+                              class="js-approve-registration btn-secondary admin-row-primary"
+                              data-request-id={entry.id}
+                              data-select-id={`role-${entry.id}`}
+                            >
+                              {t("Approve")}
+                            </button>
+                          )}
+                        </Fragment>
+                        {canReject && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="js-reject-registration admin-row-menu-item admin-row-menu-item--danger"
+                            data-confirm={t(
+                              "Reject this registration request? The person is not given an account."
+                            )}
+                            data-request-id={entry.id}
+                          >
+                            {t("Reject")}
+                          </button>
+                        )}
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -215,11 +253,15 @@ const columnCount = canApprove || canReject ? 4 : 3;
   // `default-src 'self'` CSP allows it. Handlers are attached via event
   // delegation so they bind whether or not any given control rendered.
   import {
+    confirmButtonAction,
     messageBox,
     mutateAndReload,
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { initRowActions } from "../../lib/ui/row-actions-client";
+
+  initRowActions();
 
   const actionError = messageBox("registrations-action-error");
 
@@ -259,6 +301,7 @@ const columnCount = canApprove || canReject ? 4 : 3;
   onAction(".js-reject-registration", async (button) => {
     const requestId = button.dataset.requestId;
     if (!requestId) return;
+    if (!(await confirmButtonAction(button))) return;
 
     await mutateAndReload(
       button,

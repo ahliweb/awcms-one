@@ -60,7 +60,12 @@ import { EMPTY_SEO_TENANT_SETTINGS } from "../../src/modules/seo-distribution/do
  * process never runs the env validator. Declaring it here is the test stating
  * the deployment it is asserting about, which is what it always meant.
  */
+const appUrlWasUnset = process.env.APP_URL === undefined;
 process.env.APP_URL ??= "https://example.com";
+// `bun test` runs every file in one process: a later one would read it too.
+afterAll(() => {
+  if (appUrlWasUnset) delete process.env.APP_URL;
+});
 
 const TENANT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const TENANT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

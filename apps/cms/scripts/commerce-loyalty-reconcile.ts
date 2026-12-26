@@ -28,6 +28,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import { reconcileLoyaltyForTenant } from "../src/modules/commerce/application/loyalty-ledger";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -47,40 +52,45 @@ async function main() {
           let ledgerBreakAccounts = 0;
           const affectedTenants: string[] = [];
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:loyalty:reconcile",
+            async (tenantId) => {
+              const report = await withTenantOrThrow(
+                sql,
+                tenantId,
+                (tx) =>
+                  reconcileLoyaltyForTenant(tx, tenantId, {
+                    repair: false,
+                    correlationId: ctx.correlationId
+                  }),
+                { workClass: "background_sync" }
+              );
 
-            const report = await withTenantOrThrow(
-              sql,
-              tenant.id,
-              (tx) =>
-                reconcileLoyaltyForTenant(tx, tenant.id, {
-                  repair: false,
-                  correlationId: ctx.correlationId
-                }),
-              { workClass: "background_sync" }
-            );
+              accountsChecked += report.accountsChecked;
+              driftedAccounts += report.drifted.length;
+              ledgerBreakAccounts += report.ledgerBreaks.length;
+              if (report.drifted.length > 0 || report.ledgerBreaks.length > 0) {
+                affectedTenants.push(tenantId);
+              }
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
-            accountsChecked += report.accountsChecked;
-            driftedAccounts += report.drifted.length;
-            ledgerBreakAccounts += report.ledgerBreaks.length;
-            if (report.drifted.length > 0 || report.ledgerBreaks.length > 0) {
-              affectedTenants.push(tenant.id);
-            }
-          }
-
-          const clean = affectedTenants.length === 0;
           return {
-            status: clean ? "success" : "partial",
+            ...tenantRunOutcome(
+              failedTenants,
+              affectedTenants.length > 0 &&
+                `Loyalty drift found in ${affectedTenants.length} tenant(s): ${affectedTenants.join(", ")}. Repair projection drift with POST /api/v1/commerce/loyalty/reconcile {"repair": true}; a ledger break needs manual review.`
+            ),
             itemCounts: {
               tenantsChecked: tenants.length,
               accountsChecked,
               driftedAccounts,
-              ledgerBreakAccounts
-            },
-            detail: clean
-              ? undefined
-              : `Loyalty drift found in ${affectedTenants.length} tenant(s): ${affectedTenants.join(", ")}. Repair projection drift with POST /api/v1/commerce/loyalty/reconcile {"repair": true}; a ledger break needs manual review.`
+              ledgerBreakAccounts,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

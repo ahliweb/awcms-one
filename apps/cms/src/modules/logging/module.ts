@@ -1,4 +1,5 @@
 import { defineModule } from "../_shared/module-contract";
+import { PLATFORM_SECTION_AUDIT } from "../_shared/platform-sidebar-sections";
 
 /**
  * Single source of truth for this module's `dataLifecycle` descriptor key,
@@ -28,6 +29,8 @@ export const loggingModule = defineModule({
     {
       labelKey: "admin.layout.nav_audit_trail",
       path: "/admin/audit-trail",
+      sectionLabelKey: PLATFORM_SECTION_AUDIT,
+      sectionScope: "shared",
       order: 60,
       requiredPermission: "logging.audit_trail.read"
     }
@@ -48,7 +51,7 @@ export const loggingModule = defineModule({
         backlog: "bounded"
       },
       purpose:
-        "Delete awcms_audit_events rows past retention (AUDIT_LOG_RETENTION_DAYS, default 730 days) for every active tenant, in bounded batches, recording each purge as its own audit event.",
+        "Delete awcms_audit_events rows past retention (AUDIT_LOG_RETENTION_DAYS, default 730 days) for every tenant (active, suspended or inactive), in bounded batches, recording each purge as its own audit event.",
       recommendedSchedule:
         "Daily, off-peak (e.g. 03:00) via cron/systemd timer. Run with --dry-run first on a database that has never been purged — the first real run's backlog is every event ever written past the cutoff.",
       environmentNotes:
@@ -71,7 +74,11 @@ export const loggingModule = defineModule({
       tableName: "awcms_audit_events",
       ownerModuleKey: "logging",
       subjectColumns: [
-        { column: "actor_tenant_user_id", references: "tenant_user" }
+        {
+          column: "actor_tenant_user_id",
+          references: "tenant_user",
+          kind: "subject"
+        }
       ],
       exportable: true,
       // The row ADR-0094 Decision 2 was written about. Deleting these would
@@ -95,7 +102,11 @@ export const loggingModule = defineModule({
       tableName: "awcms_sensitive_read_windows",
       ownerModuleKey: "logging",
       subjectColumns: [
-        { column: "actor_tenant_user_id", references: "tenant_user" }
+        {
+          column: "actor_tenant_user_id",
+          references: "tenant_user",
+          kind: "subject"
+        }
       ],
       exportable: true,
       // A stamp, like the audit trail it supports: anonymising the identity

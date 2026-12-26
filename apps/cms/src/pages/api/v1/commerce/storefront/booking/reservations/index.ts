@@ -4,6 +4,7 @@ import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import { composedBookingPort } from "../../../../../../../lib/composition/booking-port";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
@@ -95,7 +96,7 @@ const notFound = (headers: Record<string, string>) =>
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:booking:create:ip:${clientIp}`,
+    `commerce:booking:create:ip:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: RATE_LIMIT_MAX_PER_IP,
       windowMs: RATE_LIMIT_WINDOW_SEC * 1000
@@ -335,7 +336,7 @@ type ListOutcome =
 export const GET: APIRoute = async ({ request, url, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:booking:list:${clientIp}`,
+    `commerce:booking:list:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: LIST_RATE_LIMIT_MAX,
       windowMs: LIST_RATE_LIMIT_WINDOW_SEC * 1000

@@ -106,6 +106,25 @@ schedule the operator runs and records in the drill log; no figure is asserted
 here. (`deploy/backup/restore-drill.sh` reports the age of the restored backup
 as `restoreRpoSeconds`: an observation of one backup, not a policy.)
 
+### Mapping to the gate-15 restore evidence
+
+Gate 15 ([`alur-pengembangan.md`](alur-pengembangan.md) §15, evidence group C,
+[ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.md)) asks for the latest restore result. What this drill supplies, and what it
+does not:
+
+| Gate-15 item                                  | Where it comes from                                                                                                                                                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date, who ran it, backup source, environment  | the run report of `bun run ops:restore-drill` (local), or the drill log of section 5 (a real backup)                                                                                                                             |
+| **RTO, measured**                             | `measuredRtoMs` of the report, by phase                                                                                                                                                                                          |
+| Integrity checks                              | the required checks of the report                                                                                                                                                                                                |
+| **RPO, achieved**                             | **an operator input, not a drill output** (this section 3): the age of the restored backup against the policy interval, written in the drill log                                                                                 |
+| Target RPO and RTO; maximum age of the result | RPO 24 hours (hard floor 48), **RTO (provisional) 4 hours** until a production drill measures it, result at most 14 days old ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.md)) |
+
+A local drill is not production evidence (section 4). The gate-15 result for a
+release is the production drill of section 5, or the gate record says it was not
+run. Post the result as a comment on the gate-15 issue and link it from the gate
+record ([`templates/gate-record.md`](templates/gate-record.md)).
+
 ## 4. Drill log
 
 > **LOCAL.** Loopback Docker clusters on a shared developer machine
@@ -179,7 +198,15 @@ backup, encryption or role set-up). The drill never targets production itself.
 3. **Restore:** `deploy/backup/restore-postgres.sh <artifact>` (drill mode, the
    default; it verifies the manifest and decrypts first) into the scratch
    database. Start a timer at step 2 and stop it when step 6 passes: that is the
-   actual RTO of this deployment.
+   actual RTO of this deployment. **Passkey user handles:** every principal's
+   `awcms_principals.webauthn_user_handle` (`sql/551`) is the WebAuthn `user.id`
+   already stored inside each person's authenticators, and a trigger regenerates
+   it on any INSERT that fires triggers. A full `pg_restore` (schema and data)
+   does not fire it. A `pg_restore --data-only` into an existing schema without
+   `--disable-triggers`, or an `INSERT ... SELECT` import of principals into
+   another instance, rotates every handle and silently disables every
+   registered passkey (the credentials stay, but no assertion maps back to its
+   principal). Check afterwards that the handles equal the source's.
 4. **Migrate forward:** `bun run db:migrate` against the restored database to
    prove the current release applies on the restored data
    ([`production-preflight-runbook.md`](production-preflight-runbook.md)).
@@ -241,5 +268,5 @@ open.
 
 - The production drill (section 5) has not been run: it needs the operator's
   deployment and backups.
-- No production RPO is stated: it follows from the schedule the operator runs.
+- The target RPO is 24 hours (ADR-0197), which the daily schedule delivers; the RTO (provisional) of 4 hours is unmeasured until the first production drill.
 - The owner of `awcms_setup_state` decides whether it needs row-level security.

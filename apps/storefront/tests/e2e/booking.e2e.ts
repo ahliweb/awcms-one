@@ -146,10 +146,21 @@ test.describe("search and availability (/booking)", () => {
     await scan(page, "/booking with a quote");
     await noOverflow360(page, "/booking with a quote");
 
-    // Three nights: the old figures are removed immediately, then the server's new ones appear.
+    // Three nights: the old figures are removed immediately, then the server's new ones appear. The new price waits
+    // until both checks are made: it can otherwise be there before a slow test process has looked once.
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    await page.route("**/api/v1/commerce/storefront/booking/quote?**", async (route) => {
+      asked += 1;
+      await held;
+      await route.fallback();
+    });
     await page.locator("#booking-keluar").fill(day(8));
     await expect(page.locator("[data-quote-list]")).toBeHidden();
     await expect(page.locator("[data-continue]")).toBeDisabled();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    release?.();
     await expect(page.locator("[data-quote-stay]")).toContainText("3 malam");
     await expect(page.locator("[data-quote-total]")).toHaveText(RUPIAH("1.350.000"));
   });
@@ -199,7 +210,8 @@ test.describe("search and availability (/booking)", () => {
     await page.goto(`/booking?o=${OFFERING}&in=${day(10)}&out=${day(12)}&n=2`);
     await expect(page.locator("[data-continue]")).toBeEnabled();
     await page.locator("[data-continue]").click();
-    await expect(page).toHaveURL(/\/masuk\?kembali=/);
+    // Also waits until the page has loaded: a click before its script runs does nothing.
+    await page.waitForURL(/\/masuk\?kembali=/);
     expect(decodeURIComponent(new URL(page.url()).searchParams.get("kembali") ?? "")).toContain(`/booking/pesan?o=${OFFERING}`);
 
     await page.locator("#masuk-email").fill(email);
@@ -274,6 +286,167 @@ test.describe("the hold (/booking/pesan)", () => {
     await expect(page.locator("[data-hold-order]")).toHaveText(order);
     const { data } = await api<{ items: unknown[] }>("/booking/reservations", { token: sesi.token });
     expect(data.items).toHaveLength(1);
+  });
+
+  test("a price that moved between the summary and the hold is said before the shopper pays; a reload keeps the hold's own figures", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("900.000"));
+    await page.getByLabel(/Uang muka/).check();
+
+    // Somebody else took the last nights at the flash price.
+    await stubControl({ unitPrice: "500000.00" });
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-deposit]")).toHaveText(RUPIAH("300.000"));
+    await expect(page.locator("[data-hold-balance]")).toHaveText(RUPIAH("700.000"));
+    const note = page.locator("[data-hold-price-note]");
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText(RUPIAH("900.000"));
+    await expect(note).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-announce-urgent]")).toHaveText(await note.innerText());
+    await expect(page.locator("[data-announce]")).toHaveText("Kamar ditahan selama 15 menit.");
+    await scan(page, "/booking/pesan hold at another price");
+    await noOverflow360(page, "/booking/pesan hold at another price");
+
+    // The page asks for today's price again after a reload; the hold keeps the one it was made with.
+    await stubControl({ unitPrice: "600000.00" });
+    await page.reload();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-balance]")).toHaveText(RUPIAH("700.000"));
+    await expect(note).toBeHidden();
+  });
+
+  test("a hold refused because the price moved shows today's price and keeps the chosen payment", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("900.000"));
+    await page.getByLabel(/Uang muka/).check();
+
+    await stubControl({ unitPrice: "500000.00", refuseNextHold: { status: 409, code: "CART_CHANGED" } });
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-submit-error]")).toContainText("Harga atau ketersediaan berubah");
+    await expect(page.locator("[data-sum-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.getByLabel(/Uang muka/)).toBeChecked();
+
+    // The next try is held at the price the page shows by now: there is nothing to point out.
+    await page.locator("[data-submit]").click();
+    await expect(page.locator("[data-hold-total]")).toHaveText(RUPIAH("1.000.000"));
+    await expect(page.locator("[data-hold-price-note]")).toBeHidden();
+  });
+
+  test("a reload that cannot ask the server says so and keeps the hold; trying again shows it", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    const list = /\/storefront\/booking\/reservations(\?|$)/;
+    await page.route(list, (route) =>
+      route.request().method() === "GET" ? route.abort("connectionreset") : route.fallback()
+    );
+    await page.reload();
+
+    const unchecked = page.locator('[data-view="periksa"]');
+    const error = page.locator("[data-submit-error]");
+    await expect(unchecked).toBeVisible();
+    await expect(error).toBeFocused();
+    await expect(error).toContainText("Kami belum bisa memeriksa kamar yang Anda tahan.");
+    // Booking the stay again would be refused or hold a second room.
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+    await scan(page, "/booking/pesan hold not checked");
+    await noOverflow360(page, "/booking/pesan hold not checked");
+
+    await page.unroute(list);
+    await page.locator("[data-recheck]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+    await expect(error).toBeHidden();
+  });
+
+  test("a reload with a session that ended asks for a sign-in and still finds the hold afterwards", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    const list = /\/storefront\/booking\/reservations(\?|$)/;
+    await page.route(list, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 401,
+            headers: { "access-control-allow-origin": PREVIEW },
+            json: { success: false, error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } }
+          })
+        : route.fallback()
+    );
+    await page.reload();
+    await expect(page.locator('[data-view="masuk"]')).toBeVisible();
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+
+    // The next load carries a session again, as after a sign-in in this tab.
+    await page.unroute(list);
+    await page.reload();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+  });
+
+  test("a reload after the store switched booking off says so, and the hold comes back with the feature", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    const order = await page.locator("[data-hold-order]").innerText();
+
+    await stubControl({ featureOff: true });
+    await page.reload();
+    await expect(page.locator('[data-view="tidak-tersedia"]')).toBeVisible();
+    // Trying again cannot succeed while booking is switched off.
+    await expect(page.locator("[data-recheck]")).toBeHidden();
+
+    await stubControl({ featureOff: false });
+    await page.reload();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+    await expect(page.locator("[data-hold-order]")).toHaveText(order);
+  });
+
+  test("a reload with a blocked account points to the store's WhatsApp instead of another try", async ({ page }) => {
+    const sesi = await login();
+    await signedIn(page, sesi);
+    await page.goto(`/booking/pesan${stayQuery(5, 7)}`);
+    await page.getByLabel(/Transfer bank/).check();
+    await page.locator("[data-submit]").click();
+    await expect(page.locator('[data-view="tahan"]')).toBeVisible();
+
+    await page.route(/\/storefront\/booking\/reservations(\?|$)/, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 403,
+            headers: { "access-control-allow-origin": PREVIEW },
+            json: { success: false, error: { code: "ACCOUNT_BLOCKED", message: "This account is blocked." } }
+          })
+        : route.fallback()
+    );
+    await page.reload();
+
+    const error = page.locator("[data-submit-error]");
+    await expect(error).toBeFocused();
+    await expect(error).toContainText("Akun Anda tidak dapat melakukan pemesanan. Hubungi kami untuk bantuan.");
+    await expect(error.locator("[data-wa-fallback-link]")).toBeVisible();
+    await expect(page.locator("[data-recheck]")).toBeHidden();
+    await expect(page.locator('[data-view="form"]')).toBeHidden();
+    await scan(page, "/booking/pesan blocked account");
+    await noOverflow360(page, "/booking/pesan blocked account");
   });
 
   test("a hold that runs out on the page ends in the expired state, announced as an alert, with the same dates prefilled to start again", async ({ page }) => {

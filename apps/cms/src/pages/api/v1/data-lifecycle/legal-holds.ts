@@ -19,6 +19,8 @@ import {
   userIdempotencyActor
 } from "../../../../modules/_shared/idempotency";
 import {
+  LEGAL_HOLD_RETENTION_BUSY_RETRY_AFTER_SECONDS,
+  LegalHoldLockTimeoutError,
   createLegalHold,
   listLegalHolds
 } from "../../../../modules/data-lifecycle/application/legal-hold-service";
@@ -26,6 +28,8 @@ import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../lib/security/request-body-limit";
+import { bodyFieldProblem } from "../../../../modules/_shared/body-fields";
+import { parseRealInstant } from "../../../../modules/_shared/calendar-date";
 
 const IDEMPOTENCY_SCOPE = "data_lifecycle_legal_hold_create";
 
@@ -74,13 +78,15 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
   });
 };
 
-type CreateLegalHoldBody = {
-  descriptorKey?: string | null;
-  scopeDescription?: unknown;
-  reason?: unknown;
-  authorityReference?: unknown;
-  endsAt?: unknown;
-};
+const CREATE_FIELDS = {
+  descriptorKey: "string",
+  scopeDescription: "string",
+  reason: "string",
+  authorityReference: "string",
+  endsAt: "string"
+} as const;
+
+type CreateLegalHoldBody = Partial<Record<keyof typeof CREATE_FIELDS, unknown>>;
 
 /** `POST /api/v1/data-lifecycle/legal-holds` (ADR-0037) — create a legal hold. High-risk mutation: requires `Idempotency-Key`, permission-gated (`data_lifecycle.legal_hold.create`), reason-required, audited `critical`. */
 export const POST: APIRoute = async ({ request, cookies, locals }) => {
@@ -111,9 +117,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const authorityReference =
     typeof body.authorityReference === "string" ? body.authorityReference : "";
   const endsAt =
-    typeof body.endsAt === "string" && body.endsAt.length > 0
-      ? new Date(body.endsAt)
-      : null;
+    typeof body.endsAt === "string" ? parseRealInstant(body.endsAt) : null;
+  const fieldProblem = bodyFieldProblem(body, CREATE_FIELDS);
 
   const requestHash = computeRequestHash(body);
   const sql = getDatabaseClient();
@@ -121,84 +126,114 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
   const now = new Date();
   const correlationId = locals.correlationId;
 
-  return withTenant(sql, tenantId, async (tx) => {
-    const auth = await authorizeInTransaction(tx, tenantId, tokenHash, now, {
-      moduleKey: "data_lifecycle",
-      activityCode: "legal_hold",
-      action: "create"
-    });
+  try {
+    return await withTenant(sql, tenantId, async (tx) => {
+      const auth = await authorizeInTransaction(tx, tenantId, tokenHash, now, {
+        moduleKey: "data_lifecycle",
+        activityCode: "legal_hold",
+        action: "create"
+      });
 
-    if (!auth.allowed) {
-      return auth.denied;
-    }
+      if (!auth.allowed) {
+        return auth.denied;
+      }
 
-    // Allowed — so the caller is entitled to hear what is actually wrong, and
-    // the decision log now carries the row saying they were here.
-    if (!idempotencyKey) {
-      return fail(
-        400,
-        "IDEMPOTENCY_REQUIRED",
-        "Idempotency-Key header is required."
-      );
-    }
-
-    if (bodyRead.malformed) {
-      return fail(400, "VALIDATION_ERROR", "Request body must be valid JSON.");
-    }
-
-    const existingIdempotency = await findIdempotencyRecord(
-      tx,
-      tenantId,
-      IDEMPOTENCY_SCOPE,
-      idempotencyKey,
-      userIdempotencyActor(auth.context.tenantUserId)
-    );
-
-    if (existingIdempotency) {
-      if (existingIdempotency.requestHash !== requestHash) {
+      // Allowed — so the caller is entitled to hear what is actually wrong, and
+      // the decision log now carries the row saying they were here.
+      if (!idempotencyKey) {
         return fail(
-          409,
-          "IDEMPOTENCY_CONFLICT",
-          "Idempotency-Key was already used with a different request."
+          400,
+          "IDEMPOTENCY_REQUIRED",
+          "Idempotency-Key header is required."
         );
       }
-      return jsonResponse(existingIdempotency.responseBody, {
-        status: existingIdempotency.responseStatus
-      });
-    }
 
-    const result = await createLegalHold(
-      tx,
-      tenantId,
-      auth.context.tenantUserId,
-      { descriptorKey, scopeDescription, reason, authorityReference, endsAt },
-      correlationId
-    );
+      if (bodyRead.malformed) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Request body must be valid JSON."
+        );
+      }
 
-    if (!result.ok) {
+      const existingIdempotency = await findIdempotencyRecord(
+        tx,
+        tenantId,
+        IDEMPOTENCY_SCOPE,
+        idempotencyKey,
+        userIdempotencyActor(auth.context.tenantUserId)
+      );
+
+      if (existingIdempotency) {
+        if (existingIdempotency.requestHash !== requestHash) {
+          return fail(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency-Key was already used with a different request."
+          );
+        }
+        return jsonResponse(existingIdempotency.responseBody, {
+          status: existingIdempotency.responseStatus
+        });
+      }
+
+      // After the lookup: a key that has an answer gets that answer, or a 409.
+      if (fieldProblem) {
+        return fail(400, "VALIDATION_ERROR", fieldProblem);
+      }
+
+      const result = await createLegalHold(
+        tx,
+        tenantId,
+        auth.context.tenantUserId,
+        { descriptorKey, scopeDescription, reason, authorityReference, endsAt },
+        correlationId
+      );
+
+      if (!result.ok) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          result.errors
+            .map((error) => `${error.field}: ${error.message}`)
+            .join("; ")
+        );
+      }
+
+      const successResponse = ok({ legalHold: result.hold });
+      const successBody = await successResponse.clone().json();
+
+      await saveIdempotencyRecord(
+        tx,
+        tenantId,
+        IDEMPOTENCY_SCOPE,
+        idempotencyKey,
+        userIdempotencyActor(auth.context.tenantUserId),
+        requestHash,
+        200,
+        successBody
+      );
+
+      return successResponse;
+    });
+  } catch (error) {
+    // Issue #1938: creating a hold waits for the tenant's in-flight retention
+    // sweep batches. A wait that outlasts the statement timeout rolls the
+    // transaction back (no hold, no idempotency record), so tell the caller to
+    // retry rather than answering an anonymous 500.
+    if (error instanceof LegalHoldLockTimeoutError) {
       return fail(
-        400,
-        "VALIDATION_ERROR",
-        result.errors
-          .map((error) => `${error.field}: ${error.message}`)
-          .join("; ")
+        503,
+        error.code,
+        "A retention sweep of this tenant is in progress, so the legal hold was not created. Retry shortly with the same Idempotency-Key.",
+        {},
+        undefined,
+        {
+          "Retry-After": String(LEGAL_HOLD_RETENTION_BUSY_RETRY_AFTER_SECONDS)
+        }
       );
     }
 
-    const successResponse = ok({ legalHold: result.hold });
-    const successBody = await successResponse.clone().json();
-
-    await saveIdempotencyRecord(
-      tx,
-      tenantId,
-      IDEMPOTENCY_SCOPE,
-      idempotencyKey,
-      userIdempotencyActor(auth.context.tenantUserId),
-      requestHash,
-      200,
-      successBody
-    );
-
-    return successResponse;
-  });
+    throw error;
+  }
 };

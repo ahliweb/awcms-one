@@ -43,7 +43,7 @@ function fakeClient(overrides: {
 }): NewsMediaR2Client {
   return {
     presignUploadUrl: () => "https://example.test/presigned",
-    presignDownloadUrl: () => "https://example.test/presigned-get",
+    presignDownloadUrl: () => "unused",
     headObject: async () =>
       overrides.head ?? {
         ok: true,

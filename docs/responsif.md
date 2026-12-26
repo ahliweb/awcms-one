@@ -28,6 +28,15 @@ repeat(auto-fill, minmax(min(220px, 100%), 1fr));
 
 The `min(Npx, 100%)` clamp is deliberate throughout: a bare fixed track could force horizontal scroll the moment `box-sizing` rounding or a border adds a sub-pixel of width; wrapping it in `min(...,100%)` caps the track at whatever width the grid actually has, so it can never force overflow, while behaving identically to the fixed value above that point. `.container`'s `max-width: 1200px` bounds every page on large screens.
 
+## Pictures: one base rule, and a check with pictures that load (issue #753)
+
+The `width` and `height` attributes of a picture only reserve its place while it loads. `global.css` therefore says `img { max-width: 100%; height: auto; }` for every picture. Without it the `height` attribute wins over the `aspect-ratio` that a class such as `.card-image` names, and a picture without a class is as wide as its file. Until this rule existed, a picture from the media library was as tall as its file.
+
+- A class that needs a fixed box (`.toko-line-image`, `.gallery-thumbs img`) names its own `width` and `height`, which win over the base rule.
+- A picture inside a button or link that is only as wide as its content (`.ad-slot-image`) needs a width in pixels. A percentage of such a parent is 0 until the picture has loaded, and the page would jump.
+
+`apps/storefront/tests/e2e/picture-sizes.e2e.ts` opens the key pages at 360px and 1280px, answers every picture from the media library with one that loads, and fails when a visible picture has no place or another shape than its styles name. The fixtures of the other browser tests name pictures that cannot load, so those tests could not see it.
+
 ## Tap targets
 
 Every interactive control added for cart/checkout/wishlist (buttons, quantity steppers, the mobile nav toggle) carries `min-width: 44px` — verified in `global.css`, `katalog.css` (three separate declarations), matching the same 44px minimum recommended by WCAG 2.5.5 and Apple/Google's own platform guidance, applied consistently rather than only on the pages that happen to need it most.
@@ -51,6 +60,7 @@ The utility bar (`Header.astro`) and the footer's new "Kanal" column (`Footer.as
 - **The `min(Npx, 100%)` clamp's own reasoning** was read in each stylesheet's own comments/structure — still true, and now backed by the 360px check above actually exercising it.
 - **The admin screen's table** (`apps/cms/src/pages/admin/commerce.astro`) declares a `data-table--stack` class for its own responsive behaviour — belongs to `apps/cms`, not this storefront, and was not inspected further for this document.
 - **The commerce admin v2 epic (#249)'s three surfaces at 360px**, same caveat as above — `apps/cms`, not this storefront: `commerce-settings.astro`'s webhook-endpoints table (issue #244) now carries `data-table--stack` plus a scroll wrapper, matching every other admin table's own convention, so it no longer overflows; the products list's bulk-selection checkbox column (issue #247) stacks in the same layout the rest of that table already used below its breakpoint; and `CommerceSettingsSaveBar.astro` (issue #244) wraps its actions onto their own row, right-aligned, before the status text is squeezed under a comfortable touch height.
+- **Every store screen of the admin** (`apps/cms/tests/e2e/admin-commerce-screens.e2e.ts`, issue #647): a real browser opens all of them with every feature switched on, at 1440px in both themes and at 360px, and once more with a 114-character name in every list, because a list is as wide as its longest entry. Nothing may reach past the right edge, and axe may find nothing critical or serious. No `local-ci/*` leg runs the browser tests of `apps/cms`: run this one by hand after a change to a store screen.
 
 ## Two real overflow bugs the first automated run found (issue #183)
 

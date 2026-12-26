@@ -65,6 +65,10 @@ import {
   type ImportTrace
 } from "../scripts/lib/job-import-graph";
 import { stripComments } from "../scripts/lib/source-text";
+import {
+  isDescriptorFile,
+  stripEnvironmentDeclaration
+} from "../scripts/lib/module-environment";
 import { listModules } from "../src/modules";
 
 const packageScripts: Record<string, string> = JSON.parse(
@@ -87,13 +91,17 @@ beforeAll(async () => {
       traceImports(resolveTargetEntry(target, packageScripts) as string)
     );
   }
-}, 60000);
+}, 300_000);
 
 const sourceCache = new Map<string, string>();
 function strippedSource(file: string): string {
   let source = sourceCache.get(file);
   if (source === undefined) {
     source = stripComments(readFileSync(file, "utf8"));
+    // A descriptor's `environment` block NAMES variables as data (Issue #1466);
+    // every job that imports `src/modules` reaches every descriptor, so those
+    // names are not reads. Anything read outside the block still counts.
+    if (isDescriptorFile(file)) source = stripEnvironmentDeclaration(source);
     sourceCache.set(file, source);
   }
   return source;
@@ -613,7 +621,7 @@ describe("DATABASE_URL is withheld from jobs that cannot reach the app connectio
   let appTargets: string[] = [];
   beforeAll(() => {
     appTargets = appConnectionTargets(packageScripts);
-  }, 60000);
+  }, 300_000);
 
   test("no scheduled job keeps DATABASE_URL: none of them reaches an app-client call", () => {
     // Module-registry jobs that are run by hand (`entitlements:backfill`,
@@ -644,7 +652,7 @@ describe("DATABASE_URL is withheld from jobs that cannot reach the app connectio
       const offenders = (traces.get(target) as ImportTrace).files.filter(
         (file) =>
           file !== "src/lib/database/client.ts" &&
-          /\bget(Setup)?DatabaseClient\s*\(|["'`]DATABASE_URL["'`]/.test(
+          /\bget(Setup|JobApp)?DatabaseClient\s*\(|["'`]DATABASE_URL["'`]/.test(
             strippedSource(file)
           )
       );
@@ -674,6 +682,7 @@ describe("DATABASE_URL is withheld from jobs that cannot reach the app connectio
       "email:templates:seed-defaults",
       "entitlements:backfill",
       "identity-access:permissions:backfill",
+      "identity-access:sso-jit-display-name:backfill",
       "identity:mfa-collisions:preflight",
       "identity:principals:preflight",
       "db:migrate"

@@ -4,13 +4,13 @@
 
 Record for issue [#566](https://github.com/ahliweb/awcms-one/issues/566). It states which upstream resilience changes this repository carries, where they meet `commerce`, what proves each one and whether it is a go. It adds no runtime behaviour: the policy is [ADR-0059](adr/0059-third-party-outages-are-handled-per-operation-with-automatic-cross-provider-failover-off-and-commerce-owns-its-provider-state.md) (no automatic cross-provider failover, policy per operation, `commerce` keeps its own provider state) and ownership follows [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md): this is a template, so user acceptance testing and production activation stay in each consumer repository.
 
-Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` last synced to upstream `c8beaf22a`).
+Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` last synced to upstream `c8beaf22a`), and for #1411 on 23 December 2026 in the AWCMS v11.0.0 sync (upstream `dbe53752`).
 
 ## Verdict
 
 - **#1409 (single half-open probe): go.** In the tree since the `ff876138` sync, followed by `commerce`'s own provider clients and dispatchers, now with a regression suite that did not exist.
 - **#1410 (typed outcome taxonomy): go as an available contract, not adopted by `commerce`.** The file is in the tree and upstream tests it; no `commerce` code calls it, which is what ADR-0059 D3 decided. The invariant it protects (an unknown outcome never switches provider) is proven for `commerce` structurally, below.
-- **#1411 (provider-failure fault injection): no-go, not adopted yet.** The orchestrator brief assumed it was in the tree. It is not: upstream PR #1494 (commit `c0577f8c5`, with the fix of upstream #1432 and a shared Retry-After parser) was merged on 30 November 2026 and the `c8beaf22` sync was cut before it. `git cat-file -t c0577f8c5` fails in this clone and the local `awcms/main` ref is at `c8beaf22a`. It arrives with the next subtree sync, which is a separate change merged with a merge commit.
+- **#1411 (provider-failure fault injection): go, since the AWCMS v11.0.0 sync.** Upstream's suite and the three fixes it led to are in the tree. They change upstream's own adapters; `commerce` needed no edit.
 
 ## Decision matrix
 
@@ -18,7 +18,7 @@ Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` 
 | ----------------------------------------------------- | ------------------------------------------ | -------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------ | ------------------------- |
 | #1409 single half-open probe (PRs #1416, #1431)       | `ff876138` sync (merge commit `04b06225e`) | Four provider clients, two dispatchers | Type break, fixed in `commerce` (`6cbe1ba00`) | New unit suite, upstream suites, DB suites (see below)             | Go                        |
 | #1410 outcome taxonomy (PR #1426)                     | `ff876138` sync (same merge)               | None (not called by `commerce`)        | None needed                                   | Upstream `provider-outcome-contract.test.ts`; no-switch tests here | Go, available only        |
-| #1411 provider fault injection (PR #1494, with #1432) | Not in the tree                            | None yet                               | Not applicable                                | Not applicable                                                     | No-go until the next sync |
+| #1411 provider fault injection (PR #1494, with #1432) | AWCMS v11.0.0 sync                         | None (upstream's own adapters)         | None needed                                   | Upstream's fault-injection suite; `retry-after.test.ts`            | Go                        |
 
 ### #1409, the single half-open probe
 
@@ -41,10 +41,11 @@ Verified against the tree on 6 December 2026 (`main` at `fc60c2c2e`, `apps/cms` 
 
 ### #1411, provider-failure fault injection
 
-- **Upstream.** Issue closed 30 November 2026 through PR #1494 (commit `c0577f8c5`): a fault-injection suite for the upstream R2 object queue, e-mail, WhatsApp and push adapters, plus three fixes found by it (breaker refusals no longer spend a retry in the object queue, local file faults no longer open the shared R2 breaker, a shared Retry-After parser). It is not in this tree.
-- **Local integration.** None yet. It touches upstream-owned modules (object sync, e-mail contract, a library file for Retry-After) and the divergence list of `AGENTS.md` names none of them, so no conflict is expected, but that is a prediction until the sync is run. A shared Retry-After parser is a candidate for the `commerce` provider clients afterwards; nothing here adopts it.
-- **What stands in for it meanwhile.** For `commerce`-owned adapters, the new tests of this change. For upstream-owned adapters, upstream's earlier tests that are already in the tree (`provider-adapters-single-probe.test.ts`, `whatsapp-delivery.integration.test.ts`).
-- **Go / no-go.** No-go. Do not claim adoption until the next sync lands, then re-run this matrix.
+- **Upstream.** Issue closed 30 November 2026 through PR #1494 (commit `c0577f8c5`): a fault-injection suite for the upstream R2 object queue, e-mail, WhatsApp and push adapters, plus three fixes found by it (breaker refusals no longer spend a retry in the object queue, local file faults no longer open the shared R2 breaker, a shared Retry-After parser).
+- **Local integration.** None. The five changed source files belong to upstream and are byte-identical here. The parser (`apps/cms/src/lib/integration/retry-after.ts`) stays a candidate for the `commerce` provider clients, which do not read `Retry-After` from a provider today.
+- **Conflict resolution.** None: no local change touches those files.
+- **Proof.** `apps/cms/tests/integration/provider-fault-injection.integration.test.ts` (PostgreSQL) for upstream's adapters and `apps/cms/tests/retry-after.test.ts` for the parser. For `commerce`, the suites of the two sections above, run again on the new revision.
+- **Go / no-go.** Go.
 
 ## Behaviour per operation under an outage
 
@@ -81,7 +82,8 @@ The built-output checks stay where they were and run on the CI server: `profil-b
 
 - **On the work machine** (run for this change): the new unit suite `apps/cms/tests/commerce-provider-outage.test.ts` (28 tests), the new storefront test `apps/storefront/tests/profil-commerce-isolation.test.ts` (13 tests), the `apps/cms` typecheck, the `apps/storefront` check, and the document gates.
 - **Only on the CI server**: `apps/cms/tests/integration/commerce-gateway-outage.integration.test.ts` needs PostgreSQL (`local-ci/check-cms`; it skips without `DATABASE_URL`); the payment, refund and push suites named above need it too; the built-output profile checks need `astro build` (`local-ci/check-*`, `local-ci/e2e-*`). None of these was run on the work machine for this change, and no result is claimed for them here.
-- **Not done in this repository**: user acceptance testing and any production activation or provider credential, which belong to each consumer repository (ADR-0024); no SSR conversion; no subtree pull.
+- **In the AWCMS v11.0.0 sync** (23 December 2026): the suites named under #1409, #1410 and #1411, and the payment, refund and push suites, passed on the work machine, those with a database against a throwaway PostgreSQL 18.7. The build and browser legs of the three profiles run in that pull request.
+- **Not done in this repository**: user acceptance testing and any production activation or provider credential, which belong to each consumer repository (ADR-0024); no SSR conversion.
 
 ## Related
 

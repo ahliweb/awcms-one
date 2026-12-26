@@ -12,6 +12,8 @@
 
 Everything in this document was read against the revisions below. A claim is only as current as this table.
 
+**Since then:** the v11.0.0 sync replaced the private-object lineage of rows O13 to O19 by upstream's own (upstream `awcms` ADR-0186). Its two migrations are `sql/890` and `sql/891` now, and two of the test files named in row E8 are gone; the download endpoint of `media_library` is tested by upstream's `apps/cms/tests/integration/media-private-download.integration.test.ts`.
+
 | Item | Value |
 | --- | --- |
 | This repository, `main` | `73da2a40eb60a36a2a7c956f3267ff94e883a002` |

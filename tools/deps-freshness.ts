@@ -49,6 +49,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { overriddenPackage } from "../packages/gerbang/lib/lockfile.mjs";
 import { redact } from "./ci/lib/redact.ts";
 import { parseAuditExceptions } from "./ci/lib/audit-exceptions.ts";
 import {
@@ -202,7 +203,8 @@ async function collectOverrides(options: Options): Promise<Section<OverrideRow[]
     const lock = readText("bun.lock");
     const rows: OverrideRow[] = [];
 
-    for (const [name, range] of Object.entries(overrides)) {
+    for (const [key, range] of Object.entries(overrides)) {
+      const name = overriddenPackage(key);
       const body = (await fetchJson(`https://registry.npmjs.org/${name.replaceAll("/", "%2F")}/latest`, options)) as {
         version?: unknown;
       };

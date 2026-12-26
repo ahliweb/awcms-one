@@ -62,7 +62,7 @@ The model above used to be enforced only by `release:verify`, inside a job that 
 | `release-trigger` / `release-backstop` | The `v*.*.*` glob left without the `release:verify` step that constrains it.                           |
 | `changeset-frontmatter`                | A pending changeset declaring an invalid bump or a foreign package name.                               |
 
-**Six tags predate the model** — `2.9.9`, `2.12.0`, `3.0.0`, `3.1.0`, `4.3.1`, `4.5.0` — all cut by the legacy codebase's tooling before the rebuild (ADR-0024), and `3.0.0` sits on commit `b23d3308` beside `v3.0.0`: one release under two names. They are a closed, exact-name exemption list in `scripts/version-check.ts`; a seventh cannot be added without editing it. Every one of the 15 tags cut since `v5.1.0` (2026-07-16) already conforms — this gate turns that streak into an invariant.
+**Two tags predate the model** — `2.9.9` and `2.12.0` — both cut by the legacy codebase's tooling before the rebuild (ADR-0024). They are a closed, exact-name exemption list in `scripts/version-check.ts`; a third cannot be added without editing it. Ten other tags from before the rebuild were removed on 24 December 2026 (listed in [`PROJECT_STATE.md`](../PROJECT_STATE.md)). A clone from before that day still has them: remove them there with `git tag -d`, and do not run `git push --tags` from it. Every one of the 15 tags cut since `v5.1.0` (2026-07-16) already conforms — this gate turns that streak into an invariant.
 
 > **The tag rule needs tags to see.** A default `actions/checkout` is shallow and fetches none, so the rule would report `UNENFORCED` forever — green, and blind. `ci.yml`'s `quality` job therefore sets `fetch-tags: true`, and `tests/version-check.test.ts` asserts that line is still there, so it cannot be removed silently.
 
@@ -91,7 +91,7 @@ Two entry points, both converging on the same job graph:
 1. **Ancestor-of-main guard** (real releases only) — `git merge-base --is-ancestor HEAD origin/main`. As long as this repo has no branch protection rule on `main`, this guard is the workflow-level substitute for "publish only from a protected branch": a tag whose commit is not part of `origin/main`'s history is rejected before anything is built.
 2. **`bun run release:verify`** (real releases only, `scripts/release-verify.ts`) — makes sure the pushed tag matches the `vX.Y.Z` model (§0), that its version matches `package.json`, that `CHANGELOG.md` has a `## X.Y.Z` section for it (`## [X.Y.Z]` is also accepted, for hand-written sections such as the ADR-0024 jump), and that there are no unconsumed changeset files left in `.changeset/`. Most of this is now also checked at every commit by `version:check`; what stays exclusive to release time is the tag↔`package.json` comparison (there is no tag before the push) and the demand that `.changeset/` be empty (it is deliberately full between releases).
 
-   The tag being verified comes from `RELEASE_VERIFY_TAG`, which `release.yml` sets from `github.ref_name`. The local fallback resolves it with `git tag --points-at HEAD` filtered to `vX.Y.Z`, **not** `git describe --exact-match`: commit `b23d3308` carries both `3.0.0` and `v3.0.0`, and `describe` picks between them by git's internal ordering rather than by the model — reporting a pattern failure against a tag nobody chose, with nothing in the message naming the second tag as the cause.
+   The tag being verified comes from `RELEASE_VERIFY_TAG`, which `release.yml` sets from `github.ref_name`. The local fallback resolves it with `git tag --points-at HEAD` filtered to `vX.Y.Z`, **not** `git describe --exact-match`: commit `b23d3308` once carried both `3.0.0` and `v3.0.0`, and `describe` picks between two such tags by git's internal ordering rather than by the model — reporting a pattern failure against a tag nobody chose, with nothing in the message naming the second tag as the cause.
 
 3. **`bun run check`** (against a real, already-migrated Postgres service) — the full quality gate, re-verified at release time rather than trusted from a possibly stale CI result. This must be **stricter** than `ci.yml`'s `quality` job, not identical to it — make sure every step `bun run check` runs is also run by `ci.yml`'s `quality` job (e.g. `i18n:pot:check`, `config:docs:check`, `logging:lint:check`, `api:docs:check`, `repo:inventory:check`) so that this kind of drift cannot merge to `main` through a green PR and only surface on a tag push.
 
@@ -204,6 +204,15 @@ Neither Changesets nor this pipeline ever deletes or rewrites an already-publish
 - [`performance-suite.md`](performance-suite.md) — before a release that touches a critical query path or connection/work-class sizing, run the full performance lane (`bun run performance:suite -- --full`) against an isolated database (`APP_ENV=test`, never any live environment) and compare its JSON report against the previous release, per that document's §Comparing two releases/commits.
 - `.github/workflows/changesets.yml` / `.github/workflows/release.yml` — the actual workflow definitions this document describes.
 - `scripts/changeset-policy-check.ts` / `scripts/release-verify.ts` — the pure-function policy checks underpinning both workflows, unit-tested in `tests/`.
+
+## Before a release: gate-15 evidence
+
+The release is one input to gate 15 ([`alur-pengembangan.md`](alur-pengembangan.md)
+§15, [ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.md)). The supply-chain group of the evidence table is filled from this
+pipeline: both CycloneDX SBOMs, the checksums, and the provenance attestation
+verified with the commands in §Verification. The **scan pass criteria** ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.md)): a Critical or High finding blocks the release unless it has a named risk acceptor (a human account) and a deadline; remediation is Critical 7 days, High 30, Medium 90, Low best effort; an acceptance is valid 90 days; a secret finding is never accepted, rotate first.
+Record the result in the gate record
+([`templates/gate-record.md`](templates/gate-record.md)) on the gate-15 issue.
 
 ## After a release: post-release review (step 18)
 

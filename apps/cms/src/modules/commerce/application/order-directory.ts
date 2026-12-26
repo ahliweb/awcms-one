@@ -48,7 +48,11 @@ import {
 } from "./tax-adapter-directory";
 import { createHash } from "node:crypto";
 import { log } from "../../../lib/logging/logger";
-import { withTenantOrThrow } from "../../../lib/database/tenant-context";
+import { sanitizeErrorForLog } from "../../../lib/logging/error-sanitizer";
+import {
+  DatabaseBusyError,
+  withTenantOrThrow
+} from "../../../lib/database/tenant-context";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import {
@@ -117,15 +121,16 @@ import {
 import { buildCartQuote } from "./cart-quote-service";
 import {
   BookingOrderUseAdapterError,
-  orderHasBookingLink
+  orderHasBookingLink,
+  orderTookNoStock
 } from "./booking-order-guards";
 import {
   loadComponentFactsByItem,
-  lockBundleComponentStock,
   restockBundleComponentCounters,
-  quoteHasBundle,
   sellBundleLine
 } from "./bundle-directory";
+import { lockOrderCounts, lockQuotedCounts } from "./order-counts";
+import { countOrder } from "../domain/order-counts";
 import { expandBundleLines } from "../domain/bundle";
 import {
   fetchCustomerById,
@@ -871,7 +876,9 @@ export type CreateOrderOutcome =
 /**
  * Issue #380 (ADR-0045 G2/G4) - what the hold-to-order path hands the generic
  * order writer. The booking adapter owns the hold, the pre-allocated order id
- * and the link; this file owns everything an order is.
+ * and the link; this file owns everything an order is. Both functions write
+ * through the handle they are given: it is the savepoint that takes their rows
+ * back when the booking has to be priced again (ADR-0072 D8).
  */
 export type BookingOrderExtras = {
   /** G4: the order's id, allocated before the hold so Booking's `externalRef` can name it. */
@@ -882,12 +889,14 @@ export type BookingOrderExtras = {
    * success carries the hold's expiry, which becomes the order's `expires_at`.
    */
   hold: (
+    tx: Bun.TransactionSQL,
     quote: CartQuoteResult
   ) => Promise<
     { ok: true; expiresAt: Date } | { ok: false; refusal: HoldRefusal }
   >;
   /** Called after the header and every item row exist: writes the reservation link. */
   onItemsWritten: (
+    tx: Bun.TransactionSQL,
     order: { id: string; orderCode: string },
     itemIds: readonly string[]
   ) => Promise<void>;
@@ -895,6 +904,17 @@ export type BookingOrderExtras = {
 
 export type BookingOrderOutcome =
   CreateOrderOutcome | { kind: "booking_refused"; refusal: HoldRefusal };
+
+/**
+ * Somebody else took the flash-sale quantity that the price of a booking rests
+ * on, while its hold was placed (ADR-0072 D8). Carries the cart as it is now.
+ */
+class FlashPriceTakenError extends Error {
+  constructor(readonly quote: CartQuoteResult) {
+    super("The flash-sale quantity of this booking was taken.");
+    this.name = "FlashPriceTakenError";
+  }
+}
 
 export type OrderLoyaltyRefusal =
   | RedemptionRefusal
@@ -937,6 +957,10 @@ async function insertOrderWithRetryableCode(
       ? quote.downPayment.amount
       : null;
 
+  // Only a voucher that applied: its code on the order means "one use was
+  // counted", and a cancel gives that use back.
+  const voucher = quote.voucher?.valid ? quote.voucher : null;
+
   for (let attempt = 0; attempt < MAX_ORDER_CODE_ATTEMPTS; attempt += 1) {
     const orderCode = generateOrderCode(now);
     try {
@@ -953,8 +977,8 @@ async function insertOrderWithRetryableCode(
           COALESCE(${orderId}::uuid, gen_random_uuid()), ${tenantId}, ${orderCode}, ${customerId}, 'pending_payment', ${input.payment.method}, 'unpaid',
           ${quote.shipping?.method ?? input.shipping?.method ?? "self_pickup"},
           ${quote.shipping?.name ?? null}, ${quote.shipping?.cost ?? "0.00"}, ${addressJson}::jsonb,
-          ${quote.subtotal}, ${quote.discount}, ${quote.voucher?.code ?? null},
-          ${quote.voucher?.valid ? quote.voucher.discount : "0.00"},
+          ${quote.subtotal}, ${quote.discount}, ${voucher?.code ?? null},
+          ${voucher?.discount ?? "0.00"},
           ${quote.insurance.fee}, ${quote.tax.amount}, ${pricing.total},
           ${pricing.loyaltyDiscount}, ${dpAmount}, ${input.notes}, ${expiresAt}, ${affiliateId}
         )
@@ -1065,20 +1089,6 @@ async function runCreateOrder(
   // `cart_changed` - after the cache is re-read from the ledger so the fresh
   // quote tells the truth.
   const inventory = await resolveInventoryConfig(tx, tenantId);
-  if (inventory.mode === "counter") {
-    return createOrderFromCartWrite(
-      tx,
-      tenantId,
-      mediaPort,
-      input,
-      now,
-      correlationId,
-      accountCustomerId,
-      inventory,
-      extras
-    );
-  }
-
   const attempt = (db: Bun.TransactionSQL) =>
     createOrderFromCartWrite(
       db,
@@ -1091,6 +1101,10 @@ async function runCreateOrder(
       inventory,
       extras
     );
+  // A booking moves no stock, so the ledger has nothing to refuse.
+  if (extras) return writeBookingOrder(tx, attempt);
+  if (inventory.mode === "counter") return attempt(tx);
+
   const guarded = (): Promise<BookingOrderOutcome> =>
     withInventorySavepoint(tx, inventory, attempt);
 
@@ -1113,6 +1127,29 @@ async function runCreateOrder(
       return { kind: "cart_changed", quote: error.quote };
     }
     throw error;
+  }
+}
+
+/**
+ * ADR-0072 D8 - a booking is priced first, and may then wait in Booking for
+ * another one. When that one takes the flash-sale quantity the price rests on,
+ * the savepoint takes the hold back and the booking is priced once more, with
+ * what is left by then: as a rule at the normal price.
+ */
+async function writeBookingOrder(
+  tx: Bun.TransactionSQL,
+  attempt: (db: Bun.TransactionSQL) => Promise<BookingOrderOutcome>,
+  retries = 1
+): Promise<BookingOrderOutcome> {
+  try {
+    return await tx.savepoint((sp) => attempt(sp as Bun.TransactionSQL));
+  } catch (error) {
+    // tx-swallow-ok: the attempt ran in a savepoint of its own, which is rolled
+    // back together with the hold it had placed.
+    if (!(error instanceof FlashPriceTakenError)) throw error;
+    return retries > 0
+      ? writeBookingOrder(tx, attempt, retries - 1)
+      : { kind: "cart_changed", quote: error.quote };
   }
 }
 
@@ -1224,16 +1261,7 @@ async function createOrderFromCartWrite(
       },
       now
     );
-  let quote = await requote();
-  // Issue #290 (ADR-0036 D6) - `counter` mode: a bundle's components are locked
-  // (ascending id) and the cart re-quoted against the locked counts, so a sale
-  // that lost the race for the last component unit answers `cart_changed`
-  // before any row of the order exists. `ledger` mode needs neither: the
-  // ledger post is the guard.
-  if (inventory.mode === "counter" && quoteHasBundle(quote)) {
-    await lockBundleComponentStock(tx, tenantId, quote);
-    quote = await requote();
-  }
+  const quote = await requote();
 
   const paymentAvailable = quote.paymentMethods.some(
     (method) => method.method === input.payment.method && method.available
@@ -1244,14 +1272,27 @@ async function createOrderFromCartWrite(
     return { kind: "cart_changed", quote };
   }
 
-  // Issue #380 (ADR-0045 G2): the hold is placed only now - the cart is valid
-  // and nothing of the order is written yet - so a refusal from Booking is a
-  // returned value with nothing to undo.
+  // ADR-0072: the counts are locked and judged once more, so an order that came
+  // second to the last unit, quota or voucher use is told so before any row of
+  // it exists.
   let bookingExpiresAt: Date | null = null;
   if (extras) {
-    const held = await extras.hold(quote);
+    // Issue #380 (ADR-0045 G2): the hold is placed only now - the cart is valid
+    // and nothing of the order is written yet - so a refusal from Booking is a
+    // returned value with nothing to undo.
+    const held = await extras.hold(tx, quote);
     if (!held.ok) return { kind: "booking_refused", refusal: held.refusal };
     bookingExpiresAt = held.expiresAt;
+    // A booking takes no stock, its capacity is Booking's. What it can take is
+    // the quota of a flash sale, locked after Booking's rows as everywhere.
+    if (!(await lockQuotedCounts(tx, tenantId, quote, { stock: false }))) {
+      throw new FlashPriceTakenError(await requote());
+    }
+  } else {
+    const stock = inventory.mode === "counter";
+    if (!(await lockQuotedCounts(tx, tenantId, quote, { stock }))) {
+      return { kind: "cart_changed", quote: await requote() };
+    }
   }
 
   // Issue #363 (ADR-0043) - points. Prepared BEFORE any row of the order is
@@ -1409,6 +1450,7 @@ async function createOrderFromCartWrite(
 
   if (extras) {
     await extras.onItemsWritten(
+      tx,
       { id: header.id, orderCode: header.order_code },
       orderItemIds
     );
@@ -1569,7 +1611,7 @@ export async function createPaymentConfirmation(
     bankName: string | null;
     accountName: string | null;
     transferredAt: string | null;
-    proofMediaObjectId: string | null;
+    proofMediaObjectId: null;
   },
   correlationId?: string
 ): Promise<PublicOrderRecord | null> {
@@ -1748,9 +1790,13 @@ async function transitionOrderStatus(
   note: string | null,
   correlationId?: string
 ): Promise<OrderHeaderRow | null> {
+  // Locked, so that two changes of one order come one after the other: the
+  // second one sees the status the first one left, and two cancels do not give
+  // the units back twice.
   const rows = (await tx`
     SELECT status, order_code FROM awcms_commerce_orders
     WHERE tenant_id = ${tenantId} AND id = ${orderId} AND deleted_at IS NULL
+    FOR NO KEY UPDATE
   `) as { status: string; order_code: string }[];
   const current = rows[0];
   if (!current) return null;
@@ -1914,7 +1960,12 @@ async function transitionOrderStatus(
     : null;
 }
 
-/** Restocks every line of a cancelled/expired order and un-redeems its voucher, if any. */
+/**
+ * Gives back what a canceled or expired order still holds: the units that no
+ * return has dealt with, the whole quota it took from a flash sale, and the use
+ * of its voucher. The return has put a returned unit back on the shelf, or set it
+ * aside as damaged or for inspection.
+ */
 async function restockCancelledOrRefreshedOrder(
   tx: Bun.SQL,
   tenantId: string,
@@ -1923,20 +1974,27 @@ async function restockCancelledOrRefreshedOrder(
   correlationId?: string
 ): Promise<void> {
   const inventory = await resolveInventoryConfig(tx, tenantId);
-  // Issue #380: a booking order never moved product stock (capacity is
+  // Issue #380: what a booking sold never moved product stock (capacity is
   // Booking's), so there is none to put back; flash-sale counters and the
   // voucher below are restored as for any order.
-  const bookingOrder = await orderHasBookingLink(tx, tenantId, orderId);
+  const tookNoStock = await orderTookNoStock(tx, tenantId, orderId);
   const items = (await tx`
-    SELECT id, product_id, variant_id, quantity, flash_sale_id
-    FROM awcms_commerce_order_items
-    WHERE tenant_id = ${tenantId} AND order_id = ${orderId} AND deleted_at IS NULL
+    SELECT item.id, item.product_id, item.variant_id, item.quantity, item.flash_sale_id,
+           (item.quantity - COALESCE((
+             SELECT SUM(line.quantity) FROM awcms_commerce_return_lines AS line
+             WHERE line.tenant_id = item.tenant_id AND line.order_item_id = item.id
+           ), 0))::int AS units_left
+    FROM awcms_commerce_order_items AS item
+    WHERE item.tenant_id = ${tenantId} AND item.order_id = ${orderId}
+      AND item.deleted_at IS NULL
   `) as {
     id: string;
     product_id: string;
     variant_id: string | null;
     quantity: number;
     flash_sale_id: string | null;
+    /** The units that no return has dealt with. */
+    units_left: number;
   }[];
 
   // Issue #290 - a bundle line has no stock of its own: its immutable component
@@ -1947,29 +2005,51 @@ async function restockCancelledOrRefreshedOrder(
     items.map((item) => item.id)
   );
 
+  const orderRows = (await tx`
+    SELECT voucher_code FROM awcms_commerce_orders
+    WHERE tenant_id = ${tenantId} AND id = ${orderId}
+  `) as { voucher_code: string | null }[];
+  const voucherCode = orderRows[0]?.voucher_code ?? null;
+
+  await lockOrderCounts(
+    tx,
+    tenantId,
+    countOrder(
+      items.map((item) => ({
+        productId: item.product_id,
+        variantId: item.variant_id,
+        quantity: item.quantity,
+        flashSaleId: item.flash_sale_id,
+        components: bundleFacts.get(item.id)
+      })),
+      { stock: inventory.mode === "counter" && !tookNoStock, voucherCode }
+    )
+  );
+
   // Issue #282 - `ledger` mode puts the units back through the port (a
   // `sale_return`, sorted, in this transaction); `counter` mode is unchanged.
-  if (inventory.mode === "ledger" && !bookingOrder) {
+  if (inventory.mode === "ledger" && !tookNoStock) {
     await postOrderRestock(
       tx,
       tenantId,
       inventory,
       orderId,
       expandBundleLines(
-        items.map((item) => ({
-          lineId: item.id,
-          productId: item.product_id,
-          variantId: item.variant_id,
-          quantity: item.quantity
-        })),
+        items
+          .filter((item) => item.units_left > 0)
+          .map((item) => ({
+            lineId: item.id,
+            productId: item.product_id,
+            variantId: item.variant_id,
+            quantity: item.units_left
+          })),
         bundleFacts
       ),
       { actorTenantUserId, correlationId }
     );
   }
 
-  // `counter` mode: a bundle line's components go back to their own counters
-  // (ascending id, the order the sale decremented them in).
+  // `counter` mode: a bundle line's components go back to their own counters.
   if (inventory.mode === "counter" && bundleFacts.size > 0) {
     await restockBundleComponentCounters(
       tx,
@@ -1977,27 +2057,27 @@ async function restockCancelledOrRefreshedOrder(
       items
         .filter((item) => bundleFacts.has(item.id))
         .map((item) => ({
-          quantity: item.quantity,
+          quantity: item.units_left,
           components: bundleFacts.get(item.id)!
         }))
     );
   }
 
   for (const item of items) {
-    if (bookingOrder) {
+    if (tookNoStock) {
       // No product stock was taken for a booking line.
     } else if (bundleFacts.has(item.id)) {
       // The bundle line itself restocks nothing: its components did, above.
     } else if (inventory.mode === "counter" && item.variant_id) {
       await tx`
         UPDATE awcms_commerce_product_variants
-        SET stock = stock + ${item.quantity}, updated_at = now()
+        SET stock = stock + ${item.units_left}, updated_at = now()
         WHERE tenant_id = ${tenantId} AND id = ${item.variant_id}
       `;
     } else if (inventory.mode === "counter") {
       await tx`
         UPDATE awcms_commerce_products
-        SET stock = stock + ${item.quantity}, updated_at = now()
+        SET stock = stock + ${item.units_left}, updated_at = now()
         WHERE tenant_id = ${tenantId} AND id = ${item.product_id}
       `;
     }
@@ -2013,12 +2093,6 @@ async function restockCancelledOrRefreshedOrder(
       `;
     }
   }
-
-  const orderRows = (await tx`
-    SELECT voucher_code FROM awcms_commerce_orders
-    WHERE tenant_id = ${tenantId} AND id = ${orderId}
-  `) as { voucher_code: string | null }[];
-  const voucherCode = orderRows[0]?.voucher_code;
 
   if (voucherCode) {
     await tx`
@@ -2211,18 +2285,27 @@ export async function cancelUnpaidOrderForBooking(
   return "cancelled";
 }
 
-/** `commerce:orders:expire` job's own per-order call — see `scripts/commerce-orders-expire.ts`. */
+/**
+ * Expires an unpaid order and answers whether it did. An order that holds money,
+ * or that was paid, canceled or expired a moment earlier, stays as it is.
+ */
 export async function expireOrderBySystem(
   tx: Bun.TransactionSQL,
   tenantId: string,
   orderId: string,
   correlationId?: string
-): Promise<void> {
+): Promise<boolean> {
   // Issue #285 (ADR-0025): an order that already holds received money is never
   // expired — expiry restocks, and stock must not be released for an order the
   // customer part-paid. It stays `pending_payment` with its balance on the
   // outstanding-balances report for an operator to settle or cancel.
-  if (await orderHoldsSettledMoney(tx, tenantId, orderId)) return;
+  if (await orderHoldsSettledMoney(tx, tenantId, orderId)) return false;
+  // The question above has locked the order, so this status is the one it keeps.
+  const rows = (await tx`
+    SELECT status FROM awcms_commerce_orders
+    WHERE tenant_id = ${tenantId} AND id = ${orderId} AND deleted_at IS NULL
+  `) as { status: string }[];
+  if (rows[0]?.status !== "pending_payment") return false;
   await transitionOrderStatus(
     tx,
     tenantId,
@@ -2233,6 +2316,7 @@ export async function expireOrderBySystem(
     "Payment window elapsed.",
     correlationId
   );
+  return true;
 }
 
 /**
@@ -2359,16 +2443,24 @@ export async function markOrderPaidBySystem(
   return { applied: false, reason: "partially_settled" };
 }
 
-/** Every `pending_payment` order in `tenantId` whose `expires_at` has passed — the expiry job's own scan. */
+/**
+ * Every `pending_payment` order in `tenantId` whose `expires_at` has passed,
+ * oldest first, up to `limit` — the expiry job's own scan. `except` holds the
+ * orders that the same run has tried already and that are still due.
+ */
 export async function listExpirableOrderIds(
   tx: Bun.SQL,
   tenantId: string,
   now: Date,
-  limit = 500
+  {
+    limit = 500,
+    except = []
+  }: { limit?: number; except?: readonly string[] } = {}
 ): Promise<string[]> {
   const rows = (await tx`
     SELECT id FROM awcms_commerce_orders
     WHERE tenant_id = ${tenantId} AND status = 'pending_payment' AND expires_at IS NOT NULL AND expires_at <= ${now}
+      AND id <> ALL(${tx.array([...except], "uuid")}::uuid[])
       AND NOT EXISTS (
         -- Issue #285: never expire an order that holds received money.
         SELECT 1
@@ -2379,11 +2471,30 @@ export async function listExpirableOrderIds(
         GROUP BY a.order_id
         HAVING COALESCE(SUM(CASE WHEN a.kind = 'payment' THEN a.amount ELSE -a.amount END), 0) > 0
       )
-    ORDER BY expires_at ASC
+    ORDER BY expires_at, id
     LIMIT ${limit}
-    FOR UPDATE SKIP LOCKED
   `) as { id: string }[];
   return rows.map((row) => row.id);
+}
+
+/**
+ * Takes one listed order for expiry. `false` when it is no longer due, or when
+ * somebody else is working on it right now: it is left to them, and to the next
+ * run.
+ */
+async function claimExpirableOrder(
+  tx: Bun.SQL,
+  tenantId: string,
+  orderId: string,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx`
+    SELECT id FROM awcms_commerce_orders
+    WHERE tenant_id = ${tenantId} AND id = ${orderId} AND deleted_at IS NULL
+      AND status = 'pending_payment' AND expires_at <= ${now}
+    FOR UPDATE SKIP LOCKED
+  `;
+  return rows.length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2402,15 +2513,30 @@ export type OrderAdminSummary = {
 };
 
 export type OrderAdminListPage = {
-  items: OrderAdminSummary[];
+  items: (OrderAdminSummary & {
+    /** Issue #712 — reports of returned money on this order that nobody has reviewed. */
+    openMoneyBackNotices: number;
+  })[];
   nextCursor: string | null;
 };
+
+/** `EXISTS` and no parameter to switch it off, so the planner can start from the few open marks. */
+const HAS_OPEN_MONEY_BACK_SQL = `AND EXISTS (
+  SELECT 1 FROM awcms_commerce_money_back_notices n
+  WHERE n.tenant_id = o.tenant_id AND n.order_id = o.id
+    AND n.reviewed_at IS NULL
+)`;
 
 export async function listOrdersForAdmin(
   tx: Bun.SQL,
   tenantId: string,
   cursor: KeysetCursor | null,
-  filters: { status?: OrderStatus; paymentStatus?: string } = {}
+  filters: {
+    status?: OrderStatus;
+    paymentStatus?: string;
+    /** Only orders with a money back mark nobody has reviewed. */
+    moneyBackOpen?: boolean;
+  } = {}
 ): Promise<OrderAdminListPage> {
   const cursorCreatedAt = cursor?.createdAt ?? null;
   const cursorId = cursor?.id ?? null;
@@ -2420,6 +2546,11 @@ export async function listOrdersForAdmin(
   const rows = (await tx`
     SELECT o.id, o.order_code, o.status, o.payment_status, o.total, o.created_at,
            c.name AS customer_name, c.phone AS customer_phone,
+           (
+             SELECT count(*)::int FROM awcms_commerce_money_back_notices n
+             WHERE n.tenant_id = o.tenant_id AND n.order_id = o.id
+               AND n.reviewed_at IS NULL
+           ) AS open_money_back_notices,
            ${tx.unsafe(keysetCursorCreatedAtSql("o"))} AS created_at_cursor
     FROM awcms_commerce_orders o
     JOIN awcms_commerce_customers c ON c.id = o.customer_id
@@ -2427,6 +2558,7 @@ export async function listOrdersForAdmin(
       AND o.deleted_at IS NULL
       AND (${statusParam}::text IS NULL OR o.status = ${statusParam})
       AND (${paymentStatusParam}::text IS NULL OR o.payment_status = ${paymentStatusParam})
+      ${tx.unsafe(filters.moneyBackOpen ? HAS_OPEN_MONEY_BACK_SQL : "")}
       AND (
         ${cursorCreatedAt}::timestamptz IS NULL
         OR (o.created_at, o.id) < (${cursorCreatedAt}, ${cursorId})
@@ -2442,6 +2574,7 @@ export async function listOrdersForAdmin(
     created_at: Date;
     customer_name: string;
     customer_phone: string;
+    open_money_back_notices: number;
     created_at_cursor: string;
   }[];
 
@@ -2460,7 +2593,8 @@ export async function listOrdersForAdmin(
       customerName: row.customer_name,
       customerPhoneMasked: maskPhone(row.customer_phone),
       total: normalizeMoney(row.total),
-      createdAt: row.created_at.toISOString()
+      createdAt: row.created_at.toISOString(),
+      openMoneyBackNotices: row.open_money_back_notices
     })),
     nextCursor
   };
@@ -2551,74 +2685,91 @@ export async function fetchOrderDetailForAdmin(
 }
 
 // ---------------------------------------------------------------------------
-// commerce:orders:expire — the scheduled job's per-tenant work, mirroring
-// `flash-sale-directory.ts`'s `tickFlashSalesForTenant` shape (own
-// transaction via `withTenantOrThrow`, `FOR UPDATE SKIP LOCKED` batch,
-// bounded per tick, idempotent — an order already moved out of
-// `pending_payment` is simply absent from the next scan).
+// commerce:orders:expire — the scheduled job's per-tenant work: a bounded list
+// of due orders, then each of them in its own transaction (ADR-0072), so that a
+// shopper never waits for a product until the whole backlog is done. An order
+// that moved out of `pending_payment` is not taken, and not listed again. One
+// that cannot expire is tried once in a run, and the run goes on behind it: only
+// orders that did expire count towards `batchLimit`.
 // ---------------------------------------------------------------------------
 
-export type ExpireOrdersResult = { expiredCount: number; partial: boolean };
+export type ExpireOrdersResult = {
+  expiredCount: number;
+  /** Orders that should have expired and did not. They stay due. */
+  failedCount: number;
+  partial: boolean;
+};
 
 export async function expireOrdersForTenant(
   sql: Bun.SQL,
   tenantId: string,
   now: Date,
-  correlationId?: string,
-  batchLimit = 500
+  {
+    correlationId,
+    batchLimit = 500,
+    signal
+  }: { correlationId?: string; batchLimit?: number; signal?: AbortSignal } = {}
 ): Promise<ExpireOrdersResult> {
-  return withTenantOrThrow(
-    sql,
-    tenantId,
-    async (tx) => {
-      const orderIds = await listExpirableOrderIds(
-        tx,
-        tenantId,
-        now,
-        batchLimit
-      );
-      // Issue #282 - in `ledger` mode each order expires in its own savepoint:
-      // a ledger refusal on the restock (the sales location was deactivated)
-      // leaves THAT order pending for the next tick instead of aborting the
-      // whole tenant's batch.
-      const inventory = await resolveInventoryConfig(tx, tenantId);
-      let expiredCount = 0;
-      for (const orderId of orderIds) {
-        if (inventory.mode === "counter") {
-          await expireOrderBySystem(tx, tenantId, orderId, correlationId);
-          expiredCount += 1;
-          continue;
-        }
-        try {
-          await tx.savepoint((sp) =>
-            expireOrderBySystem(
-              sp as Bun.TransactionSQL,
-              tenantId,
-              orderId,
-              correlationId
-            )
-          );
-          expiredCount += 1;
-        } catch (error) {
-          if (!(error instanceof InventoryLedgerRefusedError)) throw error;
-          log(
-            "warning",
-            "Order expiry skipped: the inventory ledger refused the restock.",
-            {
-              tenantId,
-              orderId,
-              reason: error.kind
-            }
-          );
-        }
+  const inTransaction = <T>(work: (tx: Bun.TransactionSQL) => Promise<T>) =>
+    withTenantOrThrow(sql, tenantId, work, { workClass: "background_sync" });
+
+  let expiredCount = 0;
+  let failedCount = 0;
+  const stillDue: string[] = [];
+  for (;;) {
+    const orderIds = await inTransaction((tx) =>
+      listExpirableOrderIds(tx, tenantId, now, {
+        limit: batchLimit,
+        except: stillDue
+      })
+    );
+    if (orderIds.length === 0) {
+      return { expiredCount, failedCount, partial: false };
+    }
+    for (const orderId of orderIds) {
+      // The run is out of time, somebody stops it, or this shop has had its
+      // share. The next run goes on.
+      if (signal?.aborted || expiredCount >= batchLimit) {
+        return { expiredCount, failedCount, partial: true };
       }
-      return {
-        expiredCount,
-        partial: orderIds.length === batchLimit
-      };
-    },
-    { workClass: "background_sync" }
-  );
+      try {
+        const expired = await inTransaction(
+          async (tx) =>
+            (await claimExpirableOrder(tx, tenantId, orderId, now)) &&
+            (await expireOrderBySystem(tx, tenantId, orderId, correlationId))
+        );
+        if (expired) expiredCount += 1;
+        else stillDue.push(orderId);
+      } catch (error) {
+        // The database takes no work: the next order would end the same way.
+        if (error instanceof DatabaseBusyError) throw error;
+        failedCount += 1;
+        stillDue.push(orderId);
+        logFailedExpiry(error, { correlationId, tenantId, orderId });
+      }
+    }
+  }
+}
+
+function logFailedExpiry(
+  error: unknown,
+  order: { correlationId?: string; tenantId: string; orderId: string }
+): void {
+  if (error instanceof InventoryLedgerRefusedError) {
+    // Issue #282 - the inventory ledger refused the restock (the sales
+    // location was deactivated): THAT order stays pending for the next run.
+    log(
+      "warning",
+      "Order expiry skipped: the inventory ledger refused the restock.",
+      { ...order, reason: error.kind }
+    );
+    return;
+  }
+  log("error", "commerce.orders.expiry_failed", {
+    ...order,
+    moduleKey: AUDIT_MODULE_KEY,
+    error: sanitizeErrorForLog(error)
+  });
 }
 
 /** Stable, non-reversible hash used only to correlate log lines about the same phone without printing it — never sent to a client. */

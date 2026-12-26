@@ -94,6 +94,7 @@ export const POST = defineTenantRoute<CreateExpenseInput>({
       validateCreateExpenseInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireExpenseFeature(tx, tenantId);

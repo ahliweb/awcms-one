@@ -1,17 +1,9 @@
-import type { APIRoute } from "astro";
-
 import {
   fail,
   jsonResponse,
   ok
 } from "../../../../../../modules/_shared/api-response";
-import { getDatabaseClient } from "../../../../../../lib/database/client";
-import { withTenant } from "../../../../../../lib/database/tenant-context";
-import { hashSessionToken } from "../../../../../../lib/auth/session-token";
-import {
-  authorizeInTransaction,
-  resolveAuthInputs
-} from "../../../../../../modules/identity-access/application/access-guard";
+import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import {
   computeRequestHash,
   findIdempotencyRecord,
@@ -29,6 +21,8 @@ import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../../../lib/security/request-body-limit";
+import { bodyFieldProblem } from "../../../../../../modules/_shared/body-fields";
+import { parseRealInstant } from "../../../../../../modules/_shared/calendar-date";
 
 const IDEMPOTENCY_SCOPE = "identity_access_business_scope_assignment_create";
 
@@ -47,122 +41,144 @@ const SOD_RULES = collectSoDRuleDescriptors(listModules());
 // an adapter; only this composition root does (ADR-0011).
 const HIERARCHY_PORT = officeScopeHierarchyPortAdapter;
 
+const READ_GUARD = {
+  moduleKey: "identity_access",
+  activityCode: "business_scope_assignments",
+  action: "read" as const
+};
+
+const CREATE_GUARD = {
+  moduleKey: "identity_access",
+  activityCode: "business_scope_assignments",
+  action: "create" as const
+};
+
+type ListPrepared = {
+  status: "active" | "expired" | "revoked" | undefined;
+  tenantUserId: string | undefined;
+  scopeType: string | undefined;
+};
+
 /** `GET /api/v1/identity/business-scope/assignments` (Issue #180) — list this tenant's business-scope assignments, optionally filtered by `status`/`tenantUserId`/`scopeType`. */
-export const GET: APIRoute = async ({ request, cookies, url }) => {
-  const { tenantId, token } = resolveAuthInputs(request, cookies);
+export const GET = defineTenantRoute<ListPrepared>({
+  workClass: "interactive",
+  prepare: ({ url }) => {
+    const statusParam = url.searchParams.get("status");
+    const tenantUserIdParam = url.searchParams.get("tenantUserId");
+    const scopeTypeParam = url.searchParams.get("scopeType");
 
-  if (!tenantId) {
-    return fail(400, "TENANT_REQUIRED", "Tenant header is required.");
-  }
-  if (!token) {
-    return fail(401, "AUTH_REQUIRED", "Authentication required.");
-  }
-
-  const sql = getDatabaseClient();
-  const tokenHash = hashSessionToken(token);
-  const now = new Date();
-  const statusParam = url.searchParams.get("status");
-  const tenantUserIdParam = url.searchParams.get("tenantUserId");
-  const scopeTypeParam = url.searchParams.get("scopeType");
-
-  if (
-    statusParam &&
-    statusParam !== "active" &&
-    statusParam !== "expired" &&
-    statusParam !== "revoked"
-  ) {
-    return fail(
-      400,
-      "VALIDATION_ERROR",
-      'status must be "active", "expired", or "revoked".'
-    );
-  }
-
-  return withTenant(sql, tenantId, async (tx) => {
-    const auth = await authorizeInTransaction(tx, tenantId, tokenHash, now, {
-      moduleKey: "identity_access",
-      activityCode: "business_scope_assignments",
-      action: "read"
-    });
-
-    if (!auth.allowed) {
-      return auth.denied;
+    if (
+      statusParam &&
+      statusParam !== "active" &&
+      statusParam !== "expired" &&
+      statusParam !== "revoked"
+    ) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        'status must be "active", "expired", or "revoked".'
+      );
     }
 
-    const assignments = await listBusinessScopeAssignments(tx, tenantId, {
-      status: statusParam as "active" | "expired" | "revoked" | undefined,
+    return {
+      // Passed through untouched, as before the move (an absent filter reaches
+      // the service as the raw query value, not as `undefined`).
+      status: statusParam as ListPrepared["status"],
       tenantUserId: tenantUserIdParam ?? undefined,
       scopeType: scopeTypeParam ?? undefined
+    };
+  },
+  authorize: READ_GUARD,
+  handler: async ({ tx, tenantId, prepared }) => {
+    const assignments = await listBusinessScopeAssignments(tx, tenantId, {
+      status: prepared.status,
+      tenantUserId: prepared.tenantUserId,
+      scopeType: prepared.scopeType
     });
 
     return ok({ assignments });
-  });
+  }
+});
+
+const CREATE_FIELDS = {
+  tenantUserId: "string",
+  roleId: "string",
+  scopeType: "string",
+  scopeId: "string",
+  effectiveFrom: "string",
+  effectiveTo: "string",
+  isTemporary: "boolean",
+  reason: "string"
+} as const;
+
+type CreateAssignmentBody = Partial<
+  Record<keyof typeof CREATE_FIELDS, unknown>
+>;
+
+type CreatePrepared = {
+  idempotencyKey: string | null;
+  malformed: boolean;
+  fieldProblem: string | null;
+  tenantUserId: string;
+  roleId: string | null;
+  scopeType: string;
+  scopeId: string;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  isTemporary: boolean;
+  reason: string | null;
+  requestHash: string;
 };
 
-type CreateAssignmentBody = {
-  tenantUserId?: unknown;
-  roleId?: unknown;
-  scopeType?: unknown;
-  scopeId?: unknown;
-  effectiveFrom?: unknown;
-  effectiveTo?: unknown;
-  isTemporary?: unknown;
-  reason?: unknown;
-};
+/**
+ * `POST /api/v1/identity/business-scope/assignments` (Issue #180) — create a business-scope assignment. Permission-gated (`identity_access.business_scope_assignments.create`), scope validated through `BusinessScopeHierarchyPort`, self-grant denied. High-risk mutation: requires `Idempotency-Key`.
+ *
+ * ADR-0193 step 4: `sensitive_write` (it confers a scoped role). The route
+ * confers access, so it refuses every machine credential (its `create` action
+ * is inside the ADR-0092 write ceiling, so the declaration is what keeps a
+ * write-class credential out).
+ */
+export const POST = defineTenantRoute<CreatePrepared>({
+  workClass: "interactive",
+  rateLimit: { class: "sensitive_write" },
+  machineWrite: "refuse",
+  prepare: async ({ request }) => {
+    const idempotencyKey = request.headers.get("idempotency-key");
 
-/** `POST /api/v1/identity/business-scope/assignments` (Issue #180) — create a business-scope assignment. Permission-gated (`identity_access.business_scope_assignments.create`), scope validated through `BusinessScopeHierarchyPort`, self-grant denied. High-risk mutation: requires `Idempotency-Key`. */
-export const POST: APIRoute = async ({ request, cookies, locals }) => {
-  const { tenantId, token } = resolveAuthInputs(request, cookies);
+    const bodyRead = await readJsonBody<CreateAssignmentBody>(request);
 
-  if (!tenantId) {
-    return fail(400, "TENANT_REQUIRED", "Tenant header is required.");
-  }
-  if (!token) {
-    return fail(401, "AUTH_REQUIRED", "Authentication required.");
-  }
-
-  const idempotencyKey = request.headers.get("idempotency-key");
-
-  const bodyRead = await readJsonBody<CreateAssignmentBody>(request);
-
-  if (bodyRead.tooLarge) {
-    return bodyTooLargeResponse(bodyRead.limitBytes);
-  }
-
-  const body = (bodyRead.value ?? {}) as CreateAssignmentBody;
-
-  const tenantUserId =
-    typeof body.tenantUserId === "string" ? body.tenantUserId : "";
-  const roleId = typeof body.roleId === "string" ? body.roleId : null;
-  const scopeType = typeof body.scopeType === "string" ? body.scopeType : "";
-  const scopeId = typeof body.scopeId === "string" ? body.scopeId : "";
-  const effectiveFrom =
-    typeof body.effectiveFrom === "string" && body.effectiveFrom.length > 0
-      ? new Date(body.effectiveFrom)
-      : new Date();
-  const effectiveTo =
-    typeof body.effectiveTo === "string" && body.effectiveTo.length > 0
-      ? new Date(body.effectiveTo)
-      : null;
-  const isTemporary = body.isTemporary === true;
-  const reason = typeof body.reason === "string" ? body.reason : null;
-
-  const requestHash = computeRequestHash(body);
-  const sql = getDatabaseClient();
-  const tokenHash = hashSessionToken(token);
-  const now = new Date();
-  const correlationId = locals.correlationId;
-
-  return withTenant(sql, tenantId, async (tx) => {
-    const auth = await authorizeInTransaction(tx, tenantId, tokenHash, now, {
-      moduleKey: "identity_access",
-      activityCode: "business_scope_assignments",
-      action: "create"
-    });
-
-    if (!auth.allowed) {
-      return auth.denied;
+    if (bodyRead.tooLarge) {
+      return bodyTooLargeResponse(bodyRead.limitBytes);
     }
+
+    const body = (bodyRead.value ?? {}) as CreateAssignmentBody;
+
+    return {
+      idempotencyKey,
+      malformed: Boolean(bodyRead.malformed),
+      fieldProblem: bodyFieldProblem(body, CREATE_FIELDS),
+      tenantUserId:
+        typeof body.tenantUserId === "string" ? body.tenantUserId : "",
+      roleId: typeof body.roleId === "string" ? body.roleId : null,
+      scopeType: typeof body.scopeType === "string" ? body.scopeType : "",
+      scopeId: typeof body.scopeId === "string" ? body.scopeId : "",
+      effectiveFrom:
+        typeof body.effectiveFrom === "string"
+          ? parseRealInstant(body.effectiveFrom)
+          : new Date(),
+      effectiveTo:
+        typeof body.effectiveTo === "string"
+          ? parseRealInstant(body.effectiveTo)
+          : null,
+      isTemporary: body.isTemporary === true,
+      reason: typeof body.reason === "string" ? body.reason : null,
+      requestHash: computeRequestHash(body)
+    };
+  },
+  authorize: CREATE_GUARD,
+  handler: async ({ tx, tenantId, auth, prepared, now, locals }) => {
+    const correlationId = locals.correlationId;
+    const { idempotencyKey, requestHash } = prepared;
 
     // Allowed — so the caller is entitled to hear what is actually wrong, and
     // the decision log now carries the row saying they were here.
@@ -174,11 +190,11 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       );
     }
 
-    if (bodyRead.malformed) {
+    if (prepared.malformed) {
       return fail(400, "VALIDATION_ERROR", "Request body must be valid JSON.");
     }
 
-    if (!tenantUserId) {
+    if (!prepared.tenantUserId) {
       return fail(400, "VALIDATION_ERROR", "tenantUserId is required.");
     }
 
@@ -203,19 +219,24 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       });
     }
 
+    // After the lookup: a key that has an answer gets that answer, or a 409.
+    if (prepared.fieldProblem) {
+      return fail(400, "VALIDATION_ERROR", prepared.fieldProblem);
+    }
+
     const result = await createBusinessScopeAssignment(
       tx,
       tenantId,
       auth.context.tenantUserId,
       {
-        tenantUserId,
-        roleId,
-        scopeType,
-        scopeId,
-        effectiveFrom,
-        effectiveTo,
-        isTemporary,
-        reason
+        tenantUserId: prepared.tenantUserId,
+        roleId: prepared.roleId,
+        scopeType: prepared.scopeType,
+        scopeId: prepared.scopeId,
+        effectiveFrom: prepared.effectiveFrom,
+        effectiveTo: prepared.effectiveTo,
+        isTemporary: prepared.isTemporary,
+        reason: prepared.reason
       },
       { hierarchyPort: HIERARCHY_PORT, sodRules: SOD_RULES },
       now,
@@ -281,5 +302,5 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
     );
 
     return successResponse;
-  });
-};
+  }
+});

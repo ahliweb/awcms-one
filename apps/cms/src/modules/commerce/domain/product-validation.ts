@@ -1,4 +1,5 @@
 import { PRODUCT_TYPES, type ProductType } from "./product-type";
+import { normalizeOptionalText, validateOptionalText } from "./optional-text";
 import {
   validateBundleDefinitionFields,
   type BundleDefinitionFields
@@ -69,19 +70,6 @@ const MAX_SIZE_CHART_DETAILS_JSON_LENGTH = 20000;
 
 function isNonEmptyTrimmedString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
-}
-
-/**
- * Trims a caller-supplied optional text field and normalises an
- * empty/whitespace-only string to `null` — an empty string and "not set" are
- * the same intent, and storing `""` would just mean a second way to be
- * absent. `undefined` (field omitted) is left alone by the CALLER, not this
- * helper: create defaults it, update leaves it out of the patch.
- */
-function normalizeOptionalText(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 /**
@@ -655,6 +643,11 @@ export function validateCreateProductInput(
     });
   }
 
+  const description =
+    validateOptionalText(record.description, "description", errors) ?? null;
+  const digitalNote =
+    validateOptionalText(record.digitalNote, "digitalNote", errors) ?? null;
+
   const parity = validateParityFields(record, errors);
 
   // Cross-field size-chart consistency (`domain/size-chart.ts`'s
@@ -684,8 +677,8 @@ export function validateCreateProductInput(
       sku: (record.sku as string).trim(),
       name: (record.name as string).trim(),
       slug: record.slug as string,
-      description: normalizeOptionalText(record.description),
-      digitalNote: normalizeOptionalText(record.digitalNote),
+      description,
+      digitalNote,
       price: record.price as string,
       discountPercent,
       stock,
@@ -889,13 +882,19 @@ export function validateUpdateProductInput(
     }
   }
 
-  if (record.description !== undefined) {
-    value.description = normalizeOptionalText(record.description);
-  }
+  const description = validateOptionalText(
+    record.description,
+    "description",
+    errors
+  );
+  if (description !== undefined) value.description = description;
 
-  if (record.digitalNote !== undefined) {
-    value.digitalNote = normalizeOptionalText(record.digitalNote);
-  }
+  const digitalNote = validateOptionalText(
+    record.digitalNote,
+    "digitalNote",
+    errors
+  );
+  if (digitalNote !== undefined) value.digitalNote = digitalNote;
 
   if (record.label !== undefined) {
     if (

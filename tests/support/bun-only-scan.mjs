@@ -154,9 +154,9 @@ export function expand(value, vars) {
   });
 }
 
-/** True when an image tag is exactly the pin, with an optional variant suffix. */
+/** True when an image tag is exactly the pin, with an optional variant suffix and an optional sha256 digest. */
 export function isPinnedTag(tag, pin) {
-  const match = /^(\d+\.\d+\.\d+)(?:-[a-z][a-z0-9.-]*)?$/.exec(tag);
+  const match = /^(\d+\.\d+\.\d+)(?:-[a-z][a-z0-9.-]*)?(?:@sha256:[0-9a-f]{64})?$/.exec(tag);
   return match !== null && match[1] === pin;
 }
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-ux.md)
 
-<!-- i18n-source-hash: sha256:f0bf061da6de6942ae0ae5edb55072b36e871d17a122302e75fd6bfbc846e00f -->
+<!-- i18n-source-hash: sha256:a336a76061f115ca70b8e8a52bdda1f1be0293b1aef0ae4cef5ebedf514f8264 -->
 
 # UI / UX
 
@@ -143,7 +143,9 @@ Pembeli yang mengetuk **Daftar** dua kali, menekan Enter saat permintaan lambat,
 
 **Klasifikasi: formulir mana yang membawa kunci.** Operasi yang secara alami idempoten dijaga tetapi tidak diberi kunci (PUT wishlist, PATCH profil milik pemanggil sendiri, DELETE, "jadikan alamat utama", sesi gerbang pesanan yang idempoten per pesanan, konfirmasi dan berhenti berlangganan buletin, bergabung program afiliasi yang menjawab afiliasi yang sudah ada). Operasi yang membawa kunci adalah verifikasi OTP (daftar dan masuk), tambah alamat, memulai percakapan, membalas percakapan, konfirmasi pembayaran anonim, dan pembatalan pesanan anonim, selain tiga yang sudah punya (pesanan, reservasi, pembatalan reservasi). Aksi lokal murni (keranjang di `localStorage`, menyalin voucher) di luar cakupan. Tabel handler lengkap ada di PR yang memperkenalkan bagian ini dan dijaga sinkron oleh `apps/storefront/tests/kirim-tunggal-kontrak.test.ts`, yang gagal bila sebuah skrip menjangkau pemanggilan yang mengubah data tanpa mengimpor penjaga.
 
-**Yang dilakukan untuk formulir baru.** Buat penjaga sekali per formulir atau wilayah dengan `penjagaUntuk(wadah)`, letakkan permintaan di dalam `guard.jalankan(async () => ...)`, berikan `{ kunciBila: (hasil) => hasil }` bila keberhasilan mengalihkan halaman, dan buat pengelola kunci (`buatPengelolaKunci`) hanya bila mengulang permintaan itu tidak aman. Jangan menulis bendera `let submitting` lokal atau memanggil `crypto.randomUUID()` di skrip: tes kontrak sumber menolak keduanya.
+**Enter, dan skrip yang terlambat (issue #754).** Peramban mengirim formulir saat Enter ditekan walaupun tombol kirimnya berada di langkah yang masih tersembunyi. Karena itu formulir yang bertahap (`/masuk`, `/daftar`, `/checkout`) melihat langkah yang tampil lebih dulu dan melakukan hal yang sama dengan tombol langkah itu; pesanan hanya dibuat dari ringkasan. Formulir yang ditangani skrip menyebut `method="dialog"`: di luar `<dialog>` formulir itu tidak pernah mengirim dirinya sendiri. Tanpa itu, Enter sebelum skrip tiba memuat halaman yang sama dengan setiap isian di alamatnya, sehingga alamat e-mail atau nomor telepon tercatat di riwayat peramban dan log server. `apps/storefront/tests/katalog-build-smoke.test.ts` memeriksa setiap formulir hasil build, dan `apps/storefront/tests/e2e/enter-key.e2e.ts` memeriksanya di peramban.
+
+**Yang dilakukan untuk formulir baru.** Tulis `method="dialog"` padanya, kecuali formulir itu punya alamat sendiri (`action`). Buat penjaga sekali per formulir atau wilayah dengan `penjagaUntuk(wadah)`, letakkan permintaan di dalam `guard.jalankan(async () => ...)`, berikan `{ kunciBila: (hasil) => hasil }` bila keberhasilan mengalihkan halaman, dan buat pengelola kunci (`buatPengelolaKunci`) hanya bila mengulang permintaan itu tidak aman. Jangan menulis bendera `let submitting` lokal atau memanggil `crypto.randomUUID()` di skrip: tes kontrak sumber menolak keduanya.
 
 ## Belum dibangun
 
@@ -220,7 +222,7 @@ Tidak ada teks dalam sistem desain ini yang dirender di bawah `--text-xs` (12px)
 
 #### Beranda (`apps/storefront/src/profil/toko/Beranda.astro`)
 
-Slider CMS (`getActiveSliders()`) kini merender setiap slide di permukaan `.band-inverse` sebagai kartu hero: badge `.pill--success` "Slider dikelola CMS", judul/subjudul slide itu sendiri, dan dua tautan sungguhan — CTA utama ke `linkUrl` slide (jatuh ke `/produk` bila slide tidak punya satu pun) dan CTA sekunder outline ke katalog. `<a class="slider-slide">` tunggal yang dulu membungkus seluruh slide kini menjadi `<div>` dengan dua tautan sungguhan yang bisa difokus terpisah, karena satu slide bukan lagi satu target sentuh raksasa — sesuai komposisi dua-CTA milik mockup sendiri. Strip flash sale kini menjadi pita lembut amber (`--status-warning-bg`/`-fg`); kartu unggulan/rekomendasi adalah hasil desain ulang `ProductCard.astro` sendiri (bagian berikutnya).
+Slider CMS (`getActiveSliders()`) kini merender setiap slide di permukaan `.band-inverse` sebagai kartu hero: judul/subjudul slide itu sendiri dan dua tautan sungguhan — CTA utama ke `linkUrl` slide dan CTA sekunder outline ke katalog. CTA utama memakai kata-kata yang diisi staf (`buttonText`); bila kosong tulisannya "Lihat promo", ditambah judul slide untuk pembaca layar, dan slide tanpa tautan hanya punya CTA katalog (isu #752; versi pertama mencetak badge "Slider dikelola CMS", catatan dari mockup, dan selalu "Lihat produk ini"). Slide yang gambarnya sudah tidak ada di pustaka media tetap menampilkan kata-katanya. Gambar tanpa teks alternatif diberi teks kosong pada slide dan pop-up promo, karena judulnya ada di sebelahnya, dan nama produk pada kartu flash sale. `<a class="slider-slide">` tunggal yang dulu membungkus seluruh slide kini menjadi `<div>` dengan dua tautan sungguhan yang bisa difokus terpisah, karena satu slide bukan lagi satu target sentuh raksasa — sesuai komposisi dua-CTA milik mockup sendiri. Strip flash sale kini menjadi pita lembut amber (`--status-warning-bg`/`-fg`); kartu unggulan/rekomendasi adalah hasil desain ulang `ProductCard.astro` sendiri (bagian berikutnya).
 
 #### Kartu produk (`apps/storefront/src/components/katalog/ProductCard.astro`)
 
@@ -244,7 +246,7 @@ Baris pill langkah yang dekoratif dan **non-interaktif** (`<span data-step-pill>
 
 #### Pelacakan (`/pesanan`)
 
-Input telepon/kode pesanan memakai `.is-mono`. Pill status (`renderOrder` milik `pesanan-render.ts`) kini bernada sesuai status pesanan sungguhan (`pill--warning` saat menunggu pembayaran, `pill--success` setelah selesai, `pill--danger` bila dibatalkan, …) alih-alih warna tetap — renderer bersama yang sama juga dipakai tampilan detail `/akun/pesanan`, sehingga halaman itu mendapat penyesuaian nada pill status yang sama secara cuma-cuma. Pita "Bayar sekarang" tampil persis saat kondisi gateway-pending yang sudah ada (`renderPaymentSection`) bernilai benar; tidak ada yang berubah dari kondisi itu.
+Input telepon/kode pesanan memakai `.is-mono`. Pill status (`renderOrder` milik `pesanan-render.ts`) kini bernada sesuai status pesanan sungguhan (`pill--warning` saat menunggu pembayaran, `pill--success` setelah selesai, `pill--danger` bila dibatalkan, …) alih-alih warna tetap — renderer bersama yang sama juga dipakai tampilan detail `/akun/pesanan`, sehingga halaman itu mendapat penyesuaian nada pill status yang sama secara cuma-cuma. Pita "Bayar sekarang" tampil persis saat kondisi gateway-pending yang sudah ada (`renderPaymentSection`) bernilai benar; tidak ada yang berubah dari kondisi itu. Gambar QRIS toko tampil utuh dan selebar paling banyak 320px (`.qris-image`), sehingga ponsel lain dapat memindainya; sebelumnya berupa gambar kecil 68px (issue #753).
 
 #### Wishlist (`/wishlist`)
 

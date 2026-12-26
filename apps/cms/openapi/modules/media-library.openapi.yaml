@@ -25,7 +25,7 @@ paths:
       tags:
         - News Media
       summary: Create a direct-to-R2 presigned upload session for a news image
-      description: Gated by media_library.media.create. Returns a `pending_upload` metadata row plus a short-lived presigned PUT URL scoped to exactly one server-generated object key. Raw R2 credentials are never exposed to the browser. The per-image size cap defaults to 2 MiB (NEWS_MEDIA_R2_MAX_UPLOAD_BYTES overrides it); the admin media screen compresses an oversize JPEG/PNG/WebP in the browser before calling this endpoint and never re-encodes a GIF, but the server enforces the cap regardless of what the client did.
+      description: Gated by media_library.media.create. Returns a `pending_upload` metadata row plus a short-lived presigned PUT URL scoped to exactly one server-generated object key. Raw R2 credentials are never exposed to the browser. `visibility` (ADR-0186) is chosen here, once, and never changes afterwards; `private` writes the row against the separate private bucket with no `public_url` and signs the PUT with the private key pair, and a deployment without a ready private bucket answers 503 `MEDIA_PRIVATE_UNAVAILABLE` (it never falls back to the public bucket). The 503 is returned only after authorization, like every other refusal of this endpoint. There is no `Idempotency-Key` on creation. The per-image size cap defaults to 2 MiB (NEWS_MEDIA_R2_MAX_UPLOAD_BYTES overrides it); the admin media screen compresses an oversize JPEG/PNG/WebP in the browser before calling this endpoint and never re-encodes a GIF, but the server enforces the cap regardless of what the client did.
       operationId: newsMediaUploadSessionsCreate
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
@@ -56,6 +56,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "502":
           description: News media R2 storage is not configured/enabled for this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "`visibility: private` was requested but this deployment has no private bucket, or it is half-configured, or it is not separate from the public bucket or key pair (`MEDIA_PRIVATE_UNAVAILABLE`). Nothing is written."
           content:
             application/json:
               schema:
@@ -159,6 +165,12 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "502":
           description: Unable to verify the uploaded object right now (R2 provider error/circuit breaker open) — retry shortly.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "The session is `private` and this deployment's private bucket is not available (`MEDIA_PRIVATE_UNAVAILABLE`), or the row was recorded against a bucket other than the configured private one. The session stays `pending_upload`, so finalize can be retried once the operator has fixed it; a private object is never verified through the public bucket."
           content:
             application/json:
               schema:
@@ -361,68 +373,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /api/v1/media/objects/{id}/download-url:
-    get:
-      operationId: mediaObjectDownloadUrl
-      tags:
-        - News Media
-      summary: Issue a short-lived presigned GET URL for a media object (staff/ABAC path).
-      description: |
-        Issue #268 (IRMbyDUS). Gated on `media_library.media.download` (ABAC/RBAC, the standard tenant-user permission evaluator — no commerce entitlement applies here). Works for BOTH visibility classes: a `private` object is the whole point, and a `public` object may also be issued a signed URL this way (it simply has no need to, since its `publicUrl` already resolves permanently).
-
-        The TTL is bounded server-side at at most 900 seconds regardless of deployment configuration (`NEWS_MEDIA_R2_MAX_PRESIGNED_DOWNLOAD_TTL_SECONDS`).
-
-        Every issuance decision that reaches a real object is audited (`media.download`) — a soft-deleted/unverified/unknown id answers 404 with no audit row (nothing was decided, since there is no real object to decide about).
-
-        The CUSTOMER-facing, entitlement-gated sibling is `GET /api/v1/commerce/storefront/products/{productId}/download` (`commerce` module fragment).
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        "200":
-          description: A short-lived presigned GET URL.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    enum: [true]
-                  data:
-                    type: object
-                    required:
-                      - mediaObjectId
-                      - url
-                      - expiresAt
-                    properties:
-                      mediaObjectId:
-                        type: string
-                        format: uuid
-                      url:
-                        type: string
-                        format: uri
-                      expiresAt:
-                        type: string
-                        format: date-time
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "502":
-          description: Media storage is not configured for this deployment.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
   /api/v1/media/objects/{id}:
     delete:
       operationId: mediaObjectSoftDelete
@@ -479,6 +429,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     patch:
       operationId: mediaObjectRightsUpdate
       tags:
@@ -538,6 +490,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/media/objects/{id}/restore:
     post:
       operationId: mediaObjectRestore
@@ -586,6 +540,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/media/objects/{id}/purge:
     post:
       operationId: mediaObjectPurge
@@ -598,6 +554,8 @@ paths:
         **Clears the registry row, NOT the R2 bytes.** The `news-media:reconcile` job owns the bucket and has the ordering discipline for deleting from it; a second writer here would mean two processes with different ideas of what is safe to remove. Accepted, stated cost: a window where the R2 object outlives its registry row, closed by the next reconciliation tick, which sees a key with no row and treats it as an orphan-in-R2.
 
         The object must ALREADY be soft-deleted — purging a live object answers 404 rather than destroying it.
+
+        An active legal hold covering `media_library.news_media_objects` (or the whole tenant) refuses the purge with 409 `LEGAL_HOLD_ACTIVE`; the check runs in the same transaction as the delete, after the tenant's shared retention lock, and nothing is deleted.
       parameters:
         - name: id
           in: path
@@ -629,7 +587,95 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Another resource still holds a foreign key to this object (`MEDIA_OBJECT_REFERENCED` — remove the reference first), or the Idempotency-Key was reused with a different request (`IDEMPOTENCY_CONFLICT`).
+          description: Another resource still holds a foreign key to this object (`MEDIA_OBJECT_REFERENCED` — remove the reference first), an active legal hold applies to the tenant's media registry (`LEGAL_HOLD_ACTIVE`, nothing is deleted and the refusal is audited at warning), or the Idempotency-Key was reused with a different request (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/media/objects/{id}/download-url:
+    post:
+      operationId: mediaObjectDownloadUrl
+      tags:
+        - News Media
+      summary: Mint a short-lived download link for a PRIVATE media object.
+      description: |
+        Gated on `media_library.media.download` (ADR-0186), NOT on `media.read`: `read` is the metadata bar and can be held by a machine credential, whereas this mints a link that serves private bytes. The action is high-risk and no machine credential can perform it. The response is a **bearer link** — whoever holds `url` can read the object until `expiresAt`, and it cannot be revoked.
+
+        Body (optional): `{ "ttlSeconds"?: integer }`. A positive integer is honoured up to the deployment ceiling (default 900 s, and never above 900 s whatever the configuration) and LOWERED to it above that; absent, zero, negative or fractional takes the deployment default (300 s). Neither is an error, so the response states the TTL actually granted in `ttlSeconds`.
+
+        The link is signed against the **private bucket** with `response-content-disposition: attachment` and the stored `response-content-type`, both covered by the signature; a holder cannot ask for inline rendering. The response carries `Cache-Control: no-store`.
+
+        **No `Idempotency-Key`.** The call changes no resource state, and a replay mints a NEW short-lived link and a NEW audit row by design; nothing is stored for replay, so a client must not expect replay semantics. The URL is never written to a log, an audit row or the idempotency store. Each mint writes one `media.download_url.minted` audit row (object id, granted TTL, whether the request was clamped, person or machine) BEFORE the link is signed.
+
+        An id that does not exist, belongs to another tenant, is soft-deleted, or is a private object not yet `verified` all answer the same 404, with the same body. A **public** object that is `verified` or `attached` answers 409 `MEDIA_NOT_PRIVATE` (the caller already holds its `publicUrl`); a public object in any other status answers the same 404. A deployment without a configured and separate private bucket answers 503 `MEDIA_PRIVATE_UNAVAILABLE` whatever the id; it never falls back to the public bucket.
+
+        Rate limited (429, `Retry-After`) at 30 requests a minute per principal and tenant and 10 a minute per object, counted after authorization and before the lookup, so a refusal does not tell an existing id from a missing one.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaDownloadUrlRequest"
+      responses:
+        "200":
+          description: "A presigned GET for the object's bytes. The response carries `Cache-Control: no-store`."
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    $ref: "#/components/schemas/MediaDownloadUrl"
+              example:
+                success: true
+                data:
+                  url: "https://example-account.r2.cloudflarestorage.com/private-bucket/news-media/00000000-0000-4000-8000-000000000000/2026/12/00000000-0000-4000-8000-000000000001.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=example"
+                  expiresAt: "2026-12-08T01:05:00.000Z"
+                  ttlSeconds: 300
+                meta: {}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The object is PUBLIC (`MEDIA_NOT_PRIVATE`); use its `publicUrl`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: The link could not be signed after the audit row was committed (`PROVIDER_ERROR`). Retry; the failed attempt stays audited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: Private media is not available on this deployment (`MEDIA_PRIVATE_UNAVAILABLE`) — no separate private bucket and key pair is configured, or the media R2 block is off. The same answer for every id.
           content:
             application/json:
               schema:
@@ -709,6 +755,14 @@ components:
           type: string
         publicUrl:
           type: string
+          nullable: true
+          description: The object's permanent public URL, or `null` for a `private` object (ADR-0186) — a private object has no URL of any kind in the registry, only a bounded presigned link minted under `media_library.media.download`.
+        visibility:
+          type: string
+          enum:
+            - public
+            - private
+          description: ADR-0186. Chosen when the object is created and never changed. A `private` object is never `attached`, never resolved by `GET /api/v1/media/objects`, and never usable as a reference from public content.
         originalFilename:
           type: string
           nullable: true
@@ -842,6 +896,28 @@ components:
           minLength: 1
           maxLength: 500
           description: Why the object is being removed. Trimmed before length-checking, so a whitespace-only value fails as "required". Written to the audit row, which outlives the object it describes — hence the bound.
+    MediaDownloadUrlRequest:
+      type: object
+      description: Every field is optional; an empty body is valid.
+      properties:
+        ttlSeconds:
+          type: integer
+          minimum: 1
+          description: Requested lifetime in seconds. Lowered to the deployment ceiling (default 900) when above it; a missing, zero, negative or non-integer value takes the deployment default (300). Never refused.
+    MediaDownloadUrl:
+      type: object
+      required: [url, expiresAt, ttlSeconds]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: "A BEARER link to the object's bytes (a presigned GET against the private bucket, served as an attachment). Treat it as a credential: do not log, store or share it; it cannot be revoked and lapses at `expiresAt`."
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+          description: The lifetime actually granted, after the ceiling was applied.
     MediaObjectLifecycleResult:
       type: object
       description: Result of a terminal lifecycle action. `status` here is the ACTION's outcome, not the object's `status` column.
@@ -929,6 +1005,11 @@ components:
           type: string
           description: "Must be one of the deployment's configured NEWS_MEDIA_R2_ALLOWED_MIME_TYPES (default: image/jpeg, image/png, image/webp, image/gif — image/svg+xml is never allowed by default)."
           example: image/jpeg
+        visibility:
+          type: string
+          enum: [public, private]
+          default: public
+          description: "ADR-0186. The class the new object is created in, once; it cannot change afterwards (a trigger refuses it). Absent or null is `public`. `private` objects live in the separate private bucket, have no `public_url`, are never a public reference and are served only by a presigned GET minted under media_library.media.download. Any other value (including a differently-cased `Private`) is a 400, never coerced."
         byteSize:
           type: integer
           minimum: 1
@@ -943,13 +1024,6 @@ components:
         caption:
           type: string
           nullable: true
-        visibility:
-          type: string
-          enum:
-            - public
-            - private
-          default: public
-          description: "Issue #268. Defaults to `public` (a permanent `publicUrl`, exactly like every session created before this issue). `private` never gets a `publicUrl` — read only via a short-lived presigned GET, entitlement-gated for a storefront customer or media_library.media.download-gated for tenant staff."
     FinalizeNewsMediaUploadSessionRequest:
       type: object
       additionalProperties: false
@@ -967,7 +1041,6 @@ components:
         - tenantId
         - objectKey
         - publicUrl
-        - visibility
         - mimeType
         - status
         - createdAt
@@ -1011,13 +1084,13 @@ components:
           type: string
           format: uri
           nullable: true
-          description: "`null` when `visibility` is `private` — a private object never has a permanent public URL (Issue #268, FR-LIB-002). Read it only via `POST/GET .../download-url`."
+          description: The permanent public URL, or `null` for a `private` object (ADR-0186). Upload sessions create `public` objects only until a later slice.
         visibility:
           type: string
           enum:
             - public
             - private
-          description: "Issue #268. `public` objects resolve a permanent `publicUrl`. `private` objects never do — read only through a short-lived presigned GET."
+          description: ADR-0186. Set at creation, never changed.
         mimeType:
           type: string
         sizeBytes:
@@ -1059,6 +1132,7 @@ components:
       required:
         - objectId
         - objectKey
+        - visibility
         - presignedUrl
         - expiresAt
       additionalProperties: false
@@ -1066,6 +1140,10 @@ components:
         objectId:
           type: string
           format: uuid
+        visibility:
+          type: string
+          enum: [public, private]
+          description: The class the row was created in (ADR-0186). For `private` the presigned PUT is signed with the private key pair for the private bucket.
         objectKey:
           type: string
           description: Server-generated — news-media/{tenantId}/{yyyy}/{mm}/{uuid}.{ext}. Never derived from client input.

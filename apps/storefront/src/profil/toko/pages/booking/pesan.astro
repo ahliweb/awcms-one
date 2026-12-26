@@ -5,7 +5,7 @@
  * shell with one visible "view" at a time, switched by
  * `src/scripts/booking-pesan.ts`:
  *
- *   memuat -> (kosong | masuk | tidak-tersedia | form) -> menahan -> (tahan | habis)
+ *   memuat -> (kosong | masuk | tidak-tersedia | periksa | form) -> menahan -> (tahan | habis)
  *
  * The stay arrives as `?o=&r=&in=&out=&n=` (ids and plain dates, never an
  * amount). The server's quote fills the summary, the hold response carries the
@@ -101,7 +101,16 @@ const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber.replace(/\
       </div>
     </div>
 
-    <form data-view="form" data-pesan-form novalidate hidden>
+    <!-- The server did not show a hold that this tab remembers. The reason stands in the alert above. -->
+    <div data-view="periksa" hidden>
+      <p>Hal ini tidak membatalkan penahanan kamar.</p>
+      <div class="toko-actions">
+        <button type="button" class="btn btn--primary" data-recheck>Coba lagi</button>
+        <a class="btn btn--secondary" href={ROUTES.accountReservations}>Lihat reservasi saya</a>
+      </div>
+    </div>
+
+    <form method="dialog" data-view="form" data-pesan-form novalidate hidden>
       <section class="toko-section" aria-labelledby="pesan-judul-ringkasan">
         <h2 id="pesan-judul-ringkasan">Ringkasan menginap</h2>
         <dl class="booking-dl">
@@ -148,6 +157,7 @@ const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber.replace(/\
           Waktu tahan tidak dapat diperpanjang. Selesaikan pembayaran sekarang; jika waktu habis, Anda bisa memesan lagi
           dengan tanggal yang sama.
         </p>
+        <p class="toko-banner toko-banner--info" data-hold-price-note hidden></p>
         <dl class="booking-dl">
           <div><dt>Nomor pesanan</dt><dd data-hold-order></dd></div>
           <div><dt>Lama menginap</dt><dd data-hold-stay></dd></div>

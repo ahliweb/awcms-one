@@ -22,6 +22,7 @@ const UUID_PATTERN =
  */
 export const DELETE = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_WEBHOOK_ENDPOINTS_ACTIVITY_CODE,

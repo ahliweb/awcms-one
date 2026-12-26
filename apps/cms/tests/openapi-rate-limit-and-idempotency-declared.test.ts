@@ -20,42 +20,42 @@
  * sits in the mutation only) and a module such as a route-support file holds
  * both the key reader and helpers that never touch it.
  *
- * Static, no database. The policy gate of #1395 may absorb this.
+ * Static, no database. The walker is shared with the new-operation policy gate
+ * of #1395 (`scripts/api-contract-policy.ts`), which asks the same question.
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 
-import { stripComments } from "../scripts/lib/source-text";
-// awcms-one local divergence (issue #557): see the file's own docblock.
-import { COMMERCE_CONTRACT_PARITY_EXEMPTIONS as EXEMPT } from "./support/commerce-contract-parity-exemptions";
-
-/**
- * awcms-one (issue #557): `found` is the set of operations that break a rule
- * today. The exempt ones are removed from it, and an exemption that no longer
- * breaks the rule is itself a failure (the list may only shrink).
- */
-function withoutExempt(
-  found: string[],
-  exempt: readonly string[]
-): { unexpected: string[]; stale: string[] } {
-  const exemptSet = new Set(exempt);
-  const foundSet = new Set(found);
-  return {
-    unexpected: found.filter((k) => !exemptSet.has(k)),
-    stale: exempt.filter((k) => !foundSet.has(k))
-  };
-}
+import {
+  FACTORY_CHARGED,
+  FACTORY_COSTLY_WRITE,
+  FACTORY_RATE_LIMITED,
+  RATE_LIMIT_HELPER,
+  parseFile,
+  reaches,
+  routeTemplate,
+  routesDir,
+  walkTs
+} from "../scripts/lib/route-handler-graph";
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const ROUTES = path.join(ROOT, "src/pages/api/v1");
+const ROUTES = routesDir(ROOT);
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
-const LIMITER = /\b(checkRateLimit|checkSharedRateLimit|checkAuthRateLimit)\(/;
+// The call-graph walker and the limiter pattern live in
+// `scripts/lib/route-handler-graph.ts` since Issue #1395, which reuses them to
+// decide which NEW operations must declare 429.
+const LIMITER = RATE_LIMIT_HELPER;
 // A `retry-after` header counts only in a function that also builds a `429`,
 // so an unrelated `retry-after` elsewhere in a deep call graph (a provider
 // client, a queue) does not make a handler "send" it.
+const ROUTE_HELPER = {
+  test: (body: string) => /\bcheckRouteRateLimit\(/.test(body),
+  source: "check-route-rate-limit"
+};
+
 const RETRY_AFTER = {
   test: (body: string) => /retry-after/i.test(body) && /\b429\b/.test(body),
   source: "retry-after-with-429"
@@ -63,106 +63,6 @@ const RETRY_AFTER = {
 const IDEMPOTENCY_READ = /get\(\s*["']idempotency-key["']\s*\)/i;
 
 type AnyRecord = Record<string, any>;
-type Decl = { name: string; body: string };
-type Parsed = {
-  decls: Map<string, string>;
-  imports: Map<string, { file: string; name: string }>;
-};
-
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const full = path.join(dir, entry);
-    return statSync(full).isDirectory()
-      ? walk(full)
-      : full.endsWith(".ts")
-        ? [full]
-        : [];
-  });
-}
-
-function resolveImport(from: string, spec: string): string | null {
-  if (!spec.startsWith(".")) return null;
-  const base = path.resolve(path.dirname(from), spec);
-  for (const candidate of [`${base}.ts`, path.join(base, "index.ts")]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
-  }
-  return null;
-}
-
-const parsedCache = new Map<string, Parsed>();
-
-function parseFile(file: string): Parsed {
-  const cached = parsedCache.get(file);
-  if (cached) return cached;
-  const source = stripComments(readFileSync(file, "utf8"));
-  const decls = new Map<string, string>();
-  const starts: Array<{ name: string; index: number }> = [];
-  const declRe =
-    /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+(\w+)|(?:const|let|var)\s+(\w+))/gm;
-  for (const m of source.matchAll(declRe)) {
-    starts.push({ name: (m[1] ?? m[2])!, index: m.index! });
-  }
-  const list: Decl[] = starts.map((s, i) => ({
-    name: s.name,
-    body: source.slice(s.index, starts[i + 1]?.index ?? source.length)
-  }));
-  for (const d of list) decls.set(d.name, d.body);
-
-  const imports = new Map<string, { file: string; name: string }>();
-  for (const m of source.matchAll(
-    /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)"/g
-  )) {
-    const resolved = resolveImport(file, m[2]!);
-    if (!resolved) continue;
-    for (const part of m[1]!.split(",")) {
-      const cleaned = part.trim().replace(/^type\s+/, "");
-      if (!cleaned) continue;
-      const [exported, local] = cleaned.split(/\s+as\s+/);
-      imports.set((local ?? exported)!.trim(), {
-        file: resolved,
-        name: exported!.trim()
-      });
-    }
-  }
-  const parsed = { decls, imports };
-  parsedCache.set(file, parsed);
-  return parsed;
-}
-
-function reaches(
-  pattern: { test(body: string): boolean; source: string },
-  file: string,
-  name: string,
-  seen = new Set<string>()
-): boolean {
-  const key = `${pattern.source}|${file}|${name}`;
-  if (seen.has(key)) return false;
-  seen.add(key);
-  const { decls, imports } = parseFile(file);
-  const body = decls.get(name);
-  if (body === undefined) return false;
-  if (pattern.test(body)) return true;
-  for (const token of new Set(body.match(/[A-Za-z_$][\w$]*/g) ?? [])) {
-    if (token === name) continue;
-    if (decls.has(token) && reaches(pattern, file, token, seen)) return true;
-    const imported = imports.get(token);
-    if (imported && reaches(pattern, imported.file, imported.name, seen)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function routeTemplate(file: string): string {
-  return (
-    "/api/v1/" +
-    path
-      .relative(ROUTES, file)
-      .replace(/\.ts$/, "")
-      .replace(/\/index$/, "")
-      .replace(/\[([^\]]+)\]/g, "{$1}")
-  );
-}
 
 const bundle = parseYaml(
   readFileSync(path.join(ROOT, "openapi/awcms-public-api.openapi.yaml"), "utf8")
@@ -185,8 +85,8 @@ type Handler = {
 };
 
 const handlers: Handler[] = [];
-for (const file of walk(ROUTES)) {
-  const template = routeTemplate(file);
+for (const file of walkTs(ROUTES)) {
+  const template = routeTemplate(file, ROOT);
   const pathItem = bundle.paths?.[template];
   if (!pathItem) continue;
   for (const method of METHODS) {
@@ -228,38 +128,118 @@ describe("handlers are discovered per method (the checks below are not vacuous)"
 });
 
 describe("rate limiting is declared where a handler applies it (#1385, F-09)", () => {
-  const limited = handlers.filter((h) => reaches(LIMITER, h.file, h.name));
+  // A helper OR a charging route factory (ADR-0193 step 3).
+  const limited = handlers.filter((h) =>
+    reaches(FACTORY_RATE_LIMITED, h.file, h.name)
+  );
 
   test("the set of rate-limited operations is not empty", () => {
     expect(limited.length).toBeGreaterThan(40);
   });
 
-  test("every operation whose handler calls a rate-limit helper declares 429", () => {
-    const missing = limited
-      .filter((h) => !h.op.responses?.["429"])
-      .map((h) => h.key);
-    const { unexpected, stale } = withoutExempt(missing, EXEMPT.missing429);
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
-  });
-
-  test("a 429 whose handler sends Retry-After declares the header (a handler that never sends it must not claim it)", () => {
-    const wrong: string[] = [];
-    for (const h of handlers) {
-      const response = resolveRef(h.op.responses?.["429"]);
-      if (!response) continue;
-      const declares = Boolean(response.headers?.["Retry-After"]);
-      const sends = reaches(RETRY_AFTER, h.file, h.name);
-      if (sends && !declares) wrong.push(`${h.key}: sends, does not declare`);
-      if (!sends && declares) wrong.push(`${h.key}: declares, never sends`);
+  test(
+    "every operation whose handler calls a rate-limit helper declares 429",
+    { timeout: 30_000 },
+    () => {
+      const missing = limited
+        .filter((h) => !h.op.responses?.["429"])
+        .map((h) => h.key);
+      expect(missing).toEqual([]);
     }
-    const { unexpected, stale } = withoutExempt(
-      wrong,
-      EXEMPT.retryAfterUndeclared.map((k) => `${k}: sends, does not declare`)
-    );
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
-  });
+  );
+
+  test(
+    "a 429 whose handler sends Retry-After declares the header (a handler that never sends it must not claim it)",
+    { timeout: 30_000 },
+    () => {
+      const wrong: string[] = [];
+      for (const h of handlers) {
+        const response = resolveRef(h.op.responses?.["429"]);
+        if (!response) continue;
+        const declares = Boolean(response.headers?.["Retry-After"]);
+        // The charging route factories send `Retry-After` on their own 429, but
+        // that counts only where the operation documents THAT 429, i.e. references
+        // the shared `RateLimited` response. An operation with its own inline 429
+        // (a domain refusal) is pinned in the test below instead, so this check is
+        // not vacuously true for every factory route.
+        const referencesShared =
+          h.op.responses?.["429"]?.$ref ===
+          "#/components/responses/RateLimited";
+        // `checkRouteRateLimit` (ADR-0193 step 4) refuses through the same shared
+        // `fail(429, ..., { "Retry-After" })` as the factories do.
+        const sends =
+          reaches(RETRY_AFTER, h.file, h.name) ||
+          (referencesShared &&
+            (reaches(FACTORY_CHARGED, h.file, h.name) ||
+              reaches(ROUTE_HELPER, h.file, h.name)));
+        if (sends && !declares) wrong.push(`${h.key}: sends, does not declare`);
+        if (!sends && declares) wrong.push(`${h.key}: declares, never sends`);
+      }
+      expect(wrong).toEqual([]);
+    }
+  );
+
+  test(
+    "factory-charged operations with their own inline 429 are exactly the known ones",
+    { timeout: 30_000 },
+    () => {
+      // These keep a domain 429 (hold limit, pending connections) or a
+      // helper-specific one; the factory's RATE_LIMITED shares the status and is
+      // described in ADR-0193 section 8, not by a second response entry.
+      const own = handlers
+        .filter((h) => reaches(FACTORY_CHARGED, h.file, h.name))
+        .filter(
+          (h) =>
+            h.op.responses?.["429"] &&
+            h.op.responses["429"].$ref !== "#/components/responses/RateLimited"
+        )
+        .map((h) => h.key)
+        .sort();
+      expect(own).toEqual(
+        [
+          "PATCH /api/v1/auth/profile",
+          "POST /api/v1/auth/password/change",
+          "POST /api/v1/auth/preferences",
+          "POST /api/v1/booking/reservations",
+          "POST /api/v1/channel-accounts/connections/oauth/start",
+          // awcms-one: a commerce refusal with a code of its own.
+          "POST /api/v1/commerce/booking/reservations",
+          "POST /api/v1/commerce/campaigns/{id}/preview",
+          "POST /api/v1/commerce/campaigns/{id}/send",
+          "POST /api/v1/commerce/document-deliveries",
+          "POST /api/v1/commerce/orders/{id}/payments",
+          "POST /api/v1/commerce/pos/booking/lookup",
+          "POST /api/v1/commerce/pos/booking/reservations/{id}/balance-payments",
+          "POST /api/v1/commerce/pos/orders",
+          "POST /api/v1/commerce/segments/preview",
+          "POST /api/v1/crm-leads/intake",
+          "POST /api/v1/crm-leads/leads/lookup",
+          "POST /api/v1/email/senders/{accountId}/test-send",
+          "POST /api/v1/omes/ai-privacy/egress-approvals",
+          "POST /api/v1/omes/backups/{id}/restore",
+          "POST /api/v1/omes/operations",
+          "POST /api/v1/omes/servers",
+          "POST /api/v1/omes/servers/{id}/enrollment-challenges",
+          "POST /api/v1/telegram/links"
+        ].sort()
+      );
+    }
+  );
+
+  test(
+    "every operation of a costly_write factory route declares 503 (it fails closed, ADR-0193 section 6)",
+    { timeout: 30_000 },
+    () => {
+      const costly = handlers.filter((h) =>
+        reaches(FACTORY_COSTLY_WRITE, h.file, h.name)
+      );
+      expect(costly.length).toBeGreaterThan(5);
+      const missing = costly
+        .filter((h) => !h.op.responses?.["503"])
+        .map((h) => h.key);
+      expect(missing).toEqual([]);
+    }
+  );
 
   test("the shared components exist and agree with each other", () => {
     const components = bundle.components;
@@ -270,6 +250,9 @@ describe("rate limiting is declared where a handler applies it (#1385, F-09)", (
     expect(
       components.responses.RateLimitedNoRetryAfter.headers
     ).toBeUndefined();
+    expect(
+      components.responses.RateLimitUnavailable.headers["Retry-After"].$ref
+    ).toBe("#/components/headers/RetryAfter");
   });
 });
 
@@ -290,9 +273,7 @@ describe("Idempotency-Key is declared where a handler reads it (#1385, F-08)", (
     const missing = reading
       .filter((h) => !parameterRefs(h).some((r) => KEY_REFS.includes(r)))
       .map((h) => h.key);
-    const { unexpected, stale } = withoutExempt(missing, EXEMPT.keyUndeclared);
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
+    expect(missing).toEqual([]);
   });
 
   test("an operation that declares the header has a handler that reads it", () => {
@@ -300,9 +281,7 @@ describe("Idempotency-Key is declared where a handler reads it (#1385, F-08)", (
       .filter((h) => parameterRefs(h).some((r) => KEY_REFS.includes(r)))
       .filter((h) => !reaches(IDEMPOTENCY_READ, h.file, h.name))
       .map((h) => h.key);
-    const { unexpected, stale } = withoutExempt(claims, EXEMPT.keyUnread);
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
+    expect(claims).toEqual([]);
   });
 
   test("an operation that applies the key only in some cases uses the optional component", () => {

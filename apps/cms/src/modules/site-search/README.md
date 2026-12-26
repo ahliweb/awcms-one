@@ -23,13 +23,27 @@ Content modules declare **pure-data** `SearchSourceDescriptor`s in their own `mo
 - **reindex** (`reindexSearchResource`): re-extract one resource; public → upsert, no longer public → remove. The event-shaped incremental primitive.
 - **Job:** `bun run site-search:reconcile` (scheduled backbone; `--rebuild`, `--tenant=<id>`). Because `blog_content` publishes lifecycle as log lines (not real outbox events), this scheduled sweep is the deterministic backbone; the reindex primitive + a future domain-event consumer are the low-latency path once a content module emits real lifecycle events.
 
+- **Retention: the index follows its source (Issue #1697, owner decision of 6 Dec 2026).**
+  `awcms_site_search_documents` is a derived copy that can be rebuilt, so it has
+  no clock of its own and no age-based `dataLifecycle` descriptor: it is a
+  reasoned refusal declared by this module (`exemptions.boundedByDesign`). A
+  document leaves with its source row (`removeSearchResource`, the 15-minute
+  reconcile sweep, or a tenant rebuild), and the unique index keeps it to one
+  document per resource and locale. **Open decisions, recorded and not guessed:**
+  the PII verdict of `title`, `summary`, `body_text` and `tags` stays `unknown`
+  (does any registered source index text about a named person that is not
+  already public?), and documents of a `source_key` that is no longer registered
+  are reached by no sweep and are kept.
+  `tests/site-search-documents-retention.test.ts` fails if a `DELETE` keyed by age
+  appears or the public-only CHECK is loosened.
+
 ## Security spine
 
 - **Publication-state** enforced at the source→index boundary — the index holds public content only and is NEVER an authorization source.
 - **Tenant + locale isolation** — RLS FORCE + explicit `tenant_id`/`locale` predicates; `buildSearchCacheKey` refuses a key without tenant/locale/query-hash (cache-poisoning / cross-tenant defense).
 - **SQL injection** — the query is tokenized to Unicode letters/digits and always bound as ONE parameter into `to_tsquery('simple', $1)` (no operator character can survive tokenization, so neither SQL nor tsquery-operator injection is possible); descriptor identifiers are validated before interpolation.
 - **XSS** — snippets are built by `ts_headline` with non-HTML sentinels, escaped in `renderSafeSnippet`, then the sentinels become `<mark>` — content-originated markup can never survive.
-- **Anonymous abuse** — per-IP rate limits, query-length bounds, result caps.
+- **Anonymous traffic limits** — per-IP rate limits (the JSON endpoints and the server-rendered `/search` and `/blog/{tenantCode}/search` pages, each in its own bucket), query-length bounds, result caps.
 - **Public URL safety** — `:tenantCode`/`:slug`/`:id` are `encodeURIComponent`'d at index time, so no source value can inject a path segment or a scheme.
 
 ## AWCMS port adaptations (vs. awcms-micro)

@@ -265,7 +265,7 @@ export type ApplyAssignmentsResult = {
  * Writes already-validated assignments for one product or one variant. Skips an
  * assignment whose canonical value equals the stored one (so a re-apply of the
  * same data writes nothing and reports no change — what makes an import replay
- * and a re-saved form idempotent), upserts a new/changed one, and hard-deletes a
+ * and a re-saved form idempotent), upserts a new/changed one, and soft-deletes a
  * cleared one. Every statement binds the definition id; no SQL text is built
  * from a key or value.
  *
@@ -289,6 +289,15 @@ export async function applyAttributeAssignments(
   }
   if (assignments.length === 0) return { changedKeys: [] };
 
+  // The writes below touch attribute rows, not the product row, while the event
+  // is keyed on the product. Lock the product so that two writers of one product
+  // commit in the order of their event sequences.
+  await tx`
+    SELECT 1 FROM awcms_commerce_products
+    WHERE tenant_id = ${tenantId} AND id = ${target.productId}
+    FOR NO KEY UPDATE
+  `;
+
   const existingRows = (await tx`
     SELECT definition_id, value_text, value_scaled::text AS value_scaled,
            value_boolean, value_date::text AS value_date
@@ -300,22 +309,52 @@ export async function applyAttributeAssignments(
   const existingByDefinition = new Map(
     existingRows.map((row) => [row.definition_id, row])
   );
+  const stored = new Map<string, string>();
+  for (const { definitionId, key, valueType } of assignments) {
+    const existing = existingByDefinition.get(definitionId);
+    if (!existing) continue;
+    const canonical = attributeCanonicalValue(valueType, {
+      valueText: existing.value_text,
+      valueScaled: existing.value_scaled,
+      valueBoolean: existing.value_boolean,
+      valueDate: existing.value_date
+    });
+    if (canonical !== null) stored.set(key, canonical);
+  }
 
+  return writeAttributeAssignments(
+    tx,
+    tenantId,
+    actorTenantUserId,
+    { productId: target.productId, variantId },
+    assignments,
+    stored,
+    correlationId
+  );
+}
+
+/**
+ * The write half of {@link applyAttributeAssignments}, for a caller that knows
+ * what is `stored` (canonical value by attribute key). That caller also holds
+ * the lock on the product row, or has created the product in this transaction.
+ */
+export async function writeAttributeAssignments(
+  tx: Bun.SQL,
+  tenantId: string,
+  actorTenantUserId: string,
+  target: { productId: string; variantId: string | null },
+  assignments: readonly AttributeAssignment[],
+  stored: ReadonlyMap<string, string>,
+  correlationId?: string
+): Promise<ApplyAssignmentsResult> {
+  const { variantId } = target;
   const changedKeys: string[] = [];
 
   for (const assignment of assignments) {
-    const existing = existingByDefinition.get(assignment.definitionId);
-    const existingCanonical = existing
-      ? attributeCanonicalValue(assignment.valueType, {
-          valueText: existing.value_text,
-          valueScaled: existing.value_scaled,
-          valueBoolean: existing.value_boolean,
-          valueDate: existing.value_date
-        })
-      : null;
+    const existingCanonical = stored.get(assignment.key);
 
     if (assignment.value === null) {
-      if (!existing) continue;
+      if (existingCanonical === undefined) continue;
       // Clearing is a SOFT delete: the row ages out through the lifecycle
       // purge, and setting the attribute again inserts a fresh live row.
       await tx`

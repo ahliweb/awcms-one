@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:a65d2d4a8727d9576f63bbaceda09de78ed76d55fa4cb7e3c9fb31190f142716 -->
+<!-- i18n-source-hash: sha256:c00ecdf01dc57140b7f0429df8380229db7aa7e7a93afa35ebee80a48fa590d6 -->
 
 # Blog Content
 
@@ -37,6 +37,8 @@ Tujuh tabel persis sesuai doc issue #537 §Database Tables, semuanya tenant-scop
 7. **`awcms_blog_settings`** — satu baris per tenant, `tenant_id` sendiri jadi primary key (pola sama seperti `awcms_tenant_settings`, migration 002), bukan soft-deletable (dikonfigurasi, bukan dihapus).
 
 Tidak ada `GRANT` eksplisit ke `awcms_app` di migration 026 — migration 013 sudah memasang `ALTER DEFAULT PRIVILEGES` yang otomatis meng-grant tabel baru apa pun yang dibuat role pemilik (dipakai ulang oleh migration 025 untuk alasan yang sama).
+
+**Referensi sesama tenant (Issue #1640 fase 2, `sql/780`-`sql/782`).** Setiap referensi antartabel ini (`post_terms.post_id`/`term_id`, `post_institutions.post_id`/`institution_id`, `terms.parent_id`, `pages.parent_page_id`, `menu_items.menu_id`/`parent_item_id`, `ad_placements.ad_id`) punya kembaran komposit `(tenant_id, col) -> parent (tenant_id, id)`, sehingga database menolak baris yang menyebut post, term, halaman, menu, iklan, atau institusi milik tenant lain walaupun RLS terlewati (koneksi admin) atau jalur aplikasi lupa memeriksa tenant. Parent memegang `UNIQUE (tenant_id, id)`. Key ditambahkan `NOT VALID` lalu divalidasi, key satu kolom lama dipertahankan satu rilis, dan tidak ada index baru yang diperlukan. `tests/integration/tenant-scoped-composite-fk-phase2.integration.test.ts` mengunci tiap key.
 
 ## Tabel presentasi (migration `029_awcms_blog_content_presentation_schema.sql`, Issue #542)
 
@@ -134,6 +136,7 @@ Sama seperti Issue 10.1 menambah `restore`/`purge` dan sync object-queue menamba
 - Semua transisi status (submit-review/publish/schedule/archive) divalidasi via `isValidStatusTransition` (Issue #537) sebelum mutasi — transisi tidak sah → `409 INVALID_STATUS_TRANSITION`.
 - `canPurgePost(status, deletedAt)` (baru di `post-status.ts`) — purge hanya boleh untuk post yang sudah `archived` atau sudah soft-deleted; selain itu → `409 PURGE_NOT_ALLOWED`.
 - `canRestorePost(deletedAt)` — restore hanya untuk post yang sedang soft-deleted; selain itu → `404`.
+- **Legal hold (Issue #2107, #2127).** `POST .../posts|pages|institutions/{id}/purge` menanyakan guard legal hold di transaksi yang sama dengan penghapusan, setelah lock retensi tenant mode shared, dan menjawab `409 LEGAL_HOLD_ACTIVE` (tidak ada yang dihapus, penolakan diaudit pada `warning`, tidak disimpan untuk replay idempoten) selama hold berlaku. Tiap endpoint menanyakan descriptor terdaftarnya sendiri: `blog_content.blog_institutions`, `blog_content.blog_posts`, `blog_content.blog_pages` (`domain/blog-lifecycle-keys.ts`; post dan halaman adalah descriptor `delegated` tanpa sweep terjadwal, didaftarkan oleh #2127), sehingga hold bisa dicakup ke salah satunya atau ke seluruh tenant. Lihat `docs/awcms/data-lifecycle.md`.
 
 ### Sanitasi HTML
 
@@ -615,18 +618,24 @@ Field: `defaultLocale`/`defaultVisibility`/`postsPerPage`/`seoDefaultTitle`/`seo
 **Yang ADA di repo ini: satu layar, `/admin/blog`** (`src/pages/admin/blog.astro`,
 ADR-0051) — konsol siklus hidup post: daftar ber-filter (search judul, status)
 dengan pagination bernomor halaman, aksi baris publish/schedule/archive/soft-delete/
-restore/purge/submit-review, panel revisi (`?post=<id>`) dengan restore, dan form
-draft baru. Sebelas permission digerakkan dari sana; digerbangi
-`tests/admin-blog-page-contract.test.ts`.
+restore/purge/submit-review, panel revisi (`?post=<id>`) dengan restore, form
+draft baru, dan form sunting (`?edit=<id>`). Sebelas permission digerakkan dari
+sana; digerbangi `tests/admin-blog-page-contract.test.ts`.
 
-Tiga hal yang SENGAJA tidak ada di layar itu, dan bedanya penting:
+**Isi artikel di form sunting.** Editor blok membaca dan menulis `body_portable_text`
+(ADR-0100). Artikel yang belum dikonversi backfill terbuka dengan
+`content_json.blocks` yang dikonversi saat itu juga, dan simpan pertama menyimpan
+hasilnya sebagai isi kanonik (Issue #2216). Bila blok itu tidak bisa dikonversi, form
+menampilkan pemberitahuan sebagai ganti editor, dan menyimpan kolom lain tidak
+mengubah isinya. Untuk memperbaikinya, kirim `PATCH /api/v1/blog/posts/{id}` berisi
+seluruh `contentJson` yang sudah dibetulkan tanpa `bodyPortableText`; editor lalu
+bisa membukanya.
 
-- **Editor body/konten.** Menulis body post berarti permukaan rich-text/Markdown
-  plus field SEO, term, dan featured media — itu editor, bukan sudut sebuah
-  daftar. `posts.update` tetap digerakkan lewat "submit for review".
-- **`posts.export`.** Dideklarasikan descriptor dan di-seed `sql/036`, dan **tidak
-  ada satu pun endpoint yang menegakkannya**. Layar tidak bisa menggerakkan
-  permission tanpa permukaan; tombolnya akan mengirim request yang 404.
+Dua hal yang SENGAJA tidak ada di layar itu, dan bedanya penting:
+
+- **`posts.export`.** Di-seed `sql/036`, lalu dicabut `sql/089` (ADR-0058): tidak
+  pernah ada endpoint yang melakukan ekspor, jadi tidak ada yang bisa ditawarkan
+  layar.
 - **`search.read`.** Endpoint-nya ada, tapi daftar admin sudah punya pencarian
   sendiri (`ILIKE` judul, yang mentoleransi query kosong — hal yang justru
   ditolak `websearch_to_tsquery` di balik `search.read`). Dua kotak pencari

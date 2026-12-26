@@ -32,14 +32,12 @@ const GET = "get";
 /** @type {ReadonlyArray<object>} */
 export const FIXTURE_MAP = [
   // --- clean responses -------------------------------------------------------
-  { file: "products.json", kind: "response", op: { path: "/api/v1/commerce/products", method: GET, status: 200 }, bodies: whole, reason: "Public product list, matches the schema." },
   { file: "categories.json", kind: "response", op: { path: "/api/v1/commerce/categories", method: GET, status: 200 }, bodies: whole, reason: "Public category list, matches the schema." },
   { file: "site-profile-composed.json", kind: "response", op: { path: "/api/v1/site-profile/composed", method: GET, status: 200 }, bodies: whole, reason: "Composed site identity (allOf of SiteProfile and the four SEO-owned fields), matches the schema." },
   { file: "blog-pages-public.json", kind: "response", op: { path: "/api/v1/blog/pages/public", method: GET, status: 200 }, bodies: whole, reason: "Public page summaries, matches the schema." },
   { file: "ad-placements-active.json", kind: "response", op: { path: "/api/v1/news-portal/ad-placements/active", method: GET, status: 200 }, bodies: whole, reason: "Active ad slots, matches the schema." },
   { file: "sliders-active.json", kind: "response", op: { path: "/api/v1/commerce/sliders/active", method: GET, status: 200 }, bodies: whole, reason: "Active sliders (a bare array in data), matches the schema." },
   { file: "flash-sales-active.json", kind: "response", op: { path: "/api/v1/commerce/flash-sales/active", method: GET, status: 200 }, bodies: whole, reason: "Active flash sales (a bare array in data), matches the schema." },
-  { file: "vouchers-public.json", kind: "response", op: { path: "/api/v1/commerce/vouchers/public", method: GET, status: 200 }, bodies: whole, reason: "Public vouchers (a bare array in data), matches the schema." },
   { file: "testimonials-active.json", kind: "response", op: { path: "/api/v1/commerce/testimonials/active", method: GET, status: 200 }, bodies: whole, reason: "Active testimonials (a bare array in data), matches the schema." },
   { file: "popups-active.json", kind: "response", op: { path: "/api/v1/commerce/popups/active", method: GET, status: 200 }, bodies: whole, reason: "The one active popup (an object or null in data), matches the schema." },
   { file: "media-public-origin.json", kind: "response", op: { path: "/api/v1/media/public-origin", method: GET, status: 200 }, bodies: whole, reason: "Public media origin, matches the schema." },
@@ -47,7 +45,20 @@ export const FIXTURE_MAP = [
   { file: "store-settings-public.json", kind: "response", op: { path: "/api/v1/commerce/store-settings/public", method: GET, status: 200 }, bodies: whole, reason: "Public store settings, matches the schema." },
   { file: "regions-kalteng.json", kind: "response", op: { path: "/api/v1/idn-regions/regions", method: GET, status: 200 }, bodies: whole, reason: "Region list the stub filters by query before sending; judged whole, matches the schema." },
 
-  // --- declared subsets (audit F-02: four fixtures omit required fields) ----
+  // --- declared subsets (they omit required fields on purpose) ----------------
+  {
+    file: "vouchers-public.json",
+    kind: "subset",
+    op: { path: "/api/v1/commerce/vouchers/public", method: GET, status: 200 },
+    bodies: whole,
+    omittedRequired: [
+      { property: "quota", reason: "The storefront's Voucher type (apps/storefront/src/lib/awcms/pemasaran.ts) does not read it." },
+      { property: "usedCount", reason: "The storefront's Voucher type does not read it." },
+      { property: "isPublic", reason: "Every voucher of this list is public; the storefront does not read the flag." },
+      { property: "status", reason: "Every voucher of this list is active; the storefront does not read the status." }
+    ],
+    reason: "Public vouchers as the storefront consumes them; a trimmed projection, not a full record."
+  },
   {
     file: "blog-posts.json",
     kind: "subset",
@@ -109,6 +120,19 @@ export const FIXTURE_MAP = [
     reason: "Legacy redirect rules as `RawRedirect` consumes them (a declared four-field subset of SeoRedirect)."
   },
 
+  {
+    file: "products.json",
+    kind: "subset",
+    op: { path: "/api/v1/commerce/products", method: GET, status: 200 },
+    bodies: whole,
+    omittedRequired: [
+      { property: "kind", reason: "Only the bundle item carries it: RawProduct (apps/storefront/src/lib/catalog.ts) treats an absent kind as a standard product." },
+      { property: "bundlePricing", reason: "The storefront never reads it; a bundle's price arrives computed in finalPrice." },
+      { property: "bundleDiscountPercent", reason: "The storefront never reads it, for the same reason as bundlePricing." }
+    ],
+    reason: "Public product list as the storefront consumes it; the standard items leave out the bundle fields."
+  },
+
   // --- lookup tables the stub turns into responses ---------------------------
   {
     file: "media-objects.json",
@@ -140,23 +164,11 @@ export const FIXTURE_MAP = [
 ];
 
 /**
- * Known contract violations by fixtures. F-03 to F-05 and N-01 were fixed by
- * issue #554 and their entries deleted; what stays is one upstream spec gap.
- * Delete each entry in the change that fixes it; the gate fails if one
- * matches nothing.
+ * Known contract violations by fixtures: none. F-03 to F-05 and N-01 were
+ * fixed by issue #554, and the upstream spec gap N-02 (ahliweb/awcms#1498) by
+ * the AWCMS v11.0.0 sync. Delete an entry in the change that fixes it; the
+ * gate fails if one matches nothing.
+ *
+ * @type {ReadonlyArray<object>}
  */
-export const EXCEPTIONS = [
-  {
-    id: "N-02",
-    fixture: "blog-posts.json",
-    issue: "ahliweb/awcms#1498",
-    reviewBy: "2027-02-28",
-    reason:
-      "Upstream spec gap, reported as ahliweb/awcms#1498 (remove this exception at the subtree sync that brings the fix): the provider emits title, caption, durationSeconds and sourceLabel on a videoNews node (VideoNewsBlockItem in apps/cms/src/modules/_shared/rendering/video-news-block-renderer.ts, validated and rendered by blog_content) and the storefront renders them (apps/storefront/src/lib/portable-text.ts), but PortableTextNode in the OpenAPI spec lists only provider and videoId for that type. The fixture is right and the spec under-declares; no spec change is possible here (apps/cms is upstream-owned).",
-    matches: ["title", "caption", "durationSeconds", "sourceLabel"].map((property) => ({
-      keyword: "unevaluatedProperties",
-      instancePath: "^/data/posts/\\d+/bodyPortableText/\\d+$",
-      property
-    }))
-  }
-];
+export const EXCEPTIONS = [];

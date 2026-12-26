@@ -29,6 +29,8 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
+import { countOrdersWithOpenMoneyBackNotices } from "../../modules/commerce/application/money-back-notices";
 import {
   countOrdersByStatus,
   listOrdersForAdmin
@@ -43,13 +45,17 @@ import {
   commerceLabel,
   orderStatusTone
 } from "../../lib/ui/commerce-admin-labels";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const url = new URL(Astro.request.url);
-const rawStatus = url.searchParams.get("status") ?? "";
+/** Issue #712 - only orders with returned money that nobody has reviewed. One filter at a time, so it wins over a status. */
+const moneyBackOnly = url.searchParams.get("moneyBack") === "open";
+const rawStatus = moneyBackOnly ? "" : (url.searchParams.get("status") ?? "");
 const activeStatus: OrderStatus | null = (
   ORDER_STATUSES as readonly string[]
 ).includes(rawStatus)
@@ -77,7 +83,11 @@ const orderStatusMeta = {
 /** The gateway panel's own translated maps (session provider/status, event provider/outcome) — `commerce-orders/[id].astro` carries the identical shape on its own gateway panel element. */
 const gatewayLabels = {
   provider: labels.paymentGatewaySessionProvider,
-  status: labels.paymentGatewayStatus,
+  // `canceled` is only an answer to "Check status", never the status of a session.
+  status: {
+    ...labels.paymentGatewayStatus,
+    canceled: labels.moneyBackKind.cancellation
+  },
   outcome: labels.paymentEventOutcome
 };
 
@@ -91,16 +101,21 @@ const screen = await loadAdminScreen({
   },
   load: async ({ tx, can }) => {
     const page = await listOrdersForAdmin(tx, ssr.tenantId, null, {
-      status: activeStatus ?? undefined
+      status: activeStatus ?? undefined,
+      moneyBackOpen: moneyBackOnly
     });
     const statusCounts = await countOrdersByStatus(tx, ssr.tenantId);
+    const moneyBackOrders = await countOrdersWithOpenMoneyBackNotices(
+      tx,
+      ssr.tenantId
+    );
     const canUpdate = await can({
       moduleKey: "commerce",
       activityCode: "orders",
       action: "update"
     });
 
-    return { orders: page.items, statusCounts, canUpdate };
+    return { orders: page.items, statusCounts, moneyBackOrders, canUpdate };
   },
   onError: (error) => {
     logAdminPageError(
@@ -118,6 +133,8 @@ const loadError = screen.state === "error";
 const orders = screen.state === "allowed" ? screen.data.orders : [];
 const statusCounts =
   screen.state === "allowed" ? screen.data.statusCounts : null;
+const moneyBackOrders =
+  screen.state === "allowed" ? screen.data.moneyBackOrders : 0;
 const totalOrders = statusCounts
   ? Object.values(statusCounts as Record<OrderStatus, number>).reduce(
       (sum: number, n: number) => sum + n,
@@ -131,6 +148,28 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
   title={t("Orders")}
   description={t("Guest checkout orders — status, payment, and totals.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-status-failed={t(
+      "Could not update the order status. Check the transition is legal from the order's current status."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-gateway-load-failed={t("Could not load payment-gateway status.")}
+    data-msg-gateway-check-failed={t(
+      "Could not check the payment-gateway status for this order."
+    )}
+    data-msg-gateway-reported={t(
+      "Order {orderCode}: the payment provider reports “{status}”."
+    )}
+    data-msg-gateway-unknown={t(
+      "Order {orderCode}: the payment provider does not know this payment."
+    )}
+    data-msg-gateway-no-answer={t(
+      "Order {orderCode}: no answer from the payment provider. Check again later."
+    )}
+    data-msg-checking={t("Checking…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="orders-denied">
       {t("You do not have permission to view orders.")}
@@ -143,14 +182,24 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
   )}
 
   {canRead && !loadError && (
-    <p id="order-action-error" class="admin-create-error" role="alert" hidden />
+    <>
+      <p
+        id="order-action-error"
+        class="admin-create-error"
+        role="alert"
+        hidden
+      />
+      <p id="order-action-status" class="state-notice" role="status" hidden />
+    </>
   )}
 
   {canRead && !loadError && statusCounts && (
     <nav class="admin-segmented fade-in-up" aria-label={t("Filter by status")}>
       <a
         class="admin-segmented-option"
-        aria-current={activeStatus === null ? "page" : "false"}
+        aria-current={
+          activeStatus === null && !moneyBackOnly ? "page" : "false"
+        }
         href="/admin/commerce-orders"
       >
         {t("All")} ({totalOrders})
@@ -165,6 +214,15 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           {commerceLabel(labels.orderStatus, status)} ({statusCounts[status]})
         </a>
       ))}
+      {(moneyBackOnly || moneyBackOrders > 0) && (
+        <a
+          class="admin-segmented-option"
+          aria-current={moneyBackOnly ? "page" : "false"}
+          href="/admin/commerce-orders?moneyBack=open"
+        >
+          {t("Returned money to review")} ({moneyBackOrders})
+        </a>
+      )}
     </nav>
   )}
 
@@ -207,11 +265,19 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                   <span class="empty-state-icon" aria-hidden="true">
                     ◇
                   </span>
-                  <span class="empty-state-title">{t("No orders yet")}</span>
+                  <span class="empty-state-title">
+                    {moneyBackOnly
+                      ? t("Nothing to review")
+                      : t("No orders yet")}
+                  </span>
                   <span class="empty-state-text">
-                    {t(
-                      "Orders placed through the storefront will appear here."
-                    )}
+                    {moneyBackOnly
+                      ? t(
+                          "No order has returned money that waits for a review."
+                        )
+                      : t(
+                          "Orders placed through the storefront will appear here."
+                        )}
                   </span>
                 </div>
               </td>
@@ -283,14 +349,33 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       data-payment-status={order.paymentStatus}
                     >
                       {commerceLabel(labels.paymentStatus, order.paymentStatus)}
+                      {order.openMoneyBackNotices > 0 && (
+                        <>
+                          {" "}
+                          <span class="admin-status-pill" data-tone="warning">
+                            <span
+                              class="admin-status-pill-dot"
+                              aria-hidden="true"
+                            />
+                            {t("Money returned")}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td data-label={t("Total")}>{order.total}</td>
-                    <td data-label={t("Placed")}>{order.createdAt}</td>
+                    <td data-label={t("Placed")}>
+                      {formatDateTime(
+                        locale,
+                        order.createdAt,
+                        SALES_REPORT_TIME_ZONE
+                      )}
+                    </td>
                     <td data-label={t("Payment gateway")} class="stacked-block">
                       <button
                         type="button"
                         class="module-toggle order-gateway-toggle-btn"
                         data-order-id={order.id}
+                        aria-expanded="false"
                       >
                         {t("View gateway status")}
                       </button>
@@ -322,6 +407,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
                       <div
                         class="order-gateway-panel"
                         data-order-gateway-panel={order.id}
+                        data-order-code={order.orderCode}
                       >
                         <p class="order-gateway-panel-loading">
                           {t("Loading…")}
@@ -376,6 +462,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
     >
       {t("Cek status")}
     </button>
+    <p class="order-gateway-answer" role="status" hidden></p>
   </div>
   <div class="order-gateway-events">
     <h3>{t("Payment events")}</h3>
@@ -385,13 +472,23 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 </template>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
+  import { storeTime } from "../../lib/ui/commerce-time-client";
+  import { showStatusAndFocus } from "../../lib/ui/commerce-booking-client";
+  import {
+    keepCheckAnswer,
+    takeCheckAnswer
+  } from "../../lib/ui/commerce-order-check-answer";
   import {
     messageBox,
     mutateAndReload,
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import {
     confirmCommerceActionWithNote,
     readConfirmOptionsWithNote
@@ -466,14 +563,14 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           status: toStatus,
           ...(result.note ? { note: result.note } : {})
         }),
-      "Could not update the order status. Check the transition is legal from the order's current status.",
-      "Saving…"
+      screenText("msgStatusFailed"),
+      screenText("msgSaving")
     );
   });
 
   // Issue #113 — read-only gateway session + payment-events panel, plus the
   // "Cek status" scoped reconcile action, on the order list's expandable
-  // row (this module has no separate order DETAIL page, only this list).
+  // row. The order's own page shows the same panel without the action.
   type GatewaySession = {
     provider: string;
     status: string;
@@ -526,7 +623,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
       const empty = panel.querySelector<HTMLElement>(
         '[data-field="session-empty"]'
       );
-      if (empty) empty.textContent = "Could not load payment-gateway status.";
+      if (empty) empty.textContent = screenText("msgGatewayLoadFailed");
       return;
     }
 
@@ -565,7 +662,7 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           status.textContent =
             gatewayLabels.status[session.status] ?? session.status;
         }
-        if (expires) expires.textContent = session.expiresAt;
+        if (expires) expires.textContent = storeTime(session.expiresAt);
       }
       if (reconcileBtn && canUpdate) {
         reconcileBtn.hidden = false;
@@ -591,44 +688,90 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
           gatewayLabels.provider[event.provider] ?? event.provider;
         const outcomeLabel =
           gatewayLabels.outcome[event.outcome] ?? event.outcome;
-        item.textContent = `${event.receivedAt} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
+        item.textContent = `${storeTime(event.receivedAt)} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
         eventsList?.appendChild(item);
       }
     }
   }
 
-  onAction(".order-gateway-toggle-btn", async (button) => {
-    const id = button.dataset.orderId;
-    if (!id) return;
-    const row = document.querySelector<HTMLTableRowElement>(
-      `[data-order-gateway-panel-row="${id}"]`
+  const gatewayPanel = (orderId: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-order-gateway-panel="${orderId}"]`
     );
-    if (!row) return;
+
+  async function toggleGatewayPanel(orderId: string): Promise<void> {
+    const panel = gatewayPanel(orderId);
+    const row = panel?.closest("tr");
+    if (!panel || !row) return;
 
     row.hidden = !row.hidden;
-    if (!row.hidden && !loadedOrderIds.has(id)) {
-      loadedOrderIds.add(id);
-      const panel = row.querySelector<HTMLElement>(
-        `[data-order-gateway-panel="${id}"]`
-      );
-      if (panel) await renderGatewayPanel(id, panel);
+    document
+      .querySelector(`.order-gateway-toggle-btn[data-order-id="${orderId}"]`)
+      ?.setAttribute("aria-expanded", String(!row.hidden));
+    if (!row.hidden && !loadedOrderIds.has(orderId)) {
+      loadedOrderIds.add(orderId);
+      await renderGatewayPanel(orderId, panel);
+    }
+  }
+
+  onAction(".order-gateway-toggle-btn", async (button) => {
+    if (button.dataset.orderId) {
+      await toggleGatewayPanel(button.dataset.orderId);
     }
   });
 
-  onAction(".order-gateway-reconcile-btn", async (button) => {
-    const id = button.dataset.orderId;
-    if (!id) return;
+  /** `providerStatus` is `null` when no answer came. */
+  function checkSentence(orderId: string, providerStatus: string | null) {
+    const sentence =
+      providerStatus === null
+        ? screenText("msgGatewayNoAnswer")
+        : providerStatus === "unknown_reference"
+          ? screenText("msgGatewayUnknown")
+          : screenText("msgGatewayReported");
+    const status = providerStatus ?? "";
+    return sentence
+      .replace("{orderCode}", gatewayPanel(orderId)?.dataset.orderCode ?? "")
+      .replace("{status}", gatewayLabels.status[status] ?? status);
+  }
 
-    await mutateAndReload(
+  onAction(".order-gateway-reconcile-btn", async (button) => {
+    const orderId = button.dataset.orderId;
+    if (!orderId) return;
+
+    await commerceMutateAndReload(
       button,
       actionError,
-      () =>
-        commerceSend(
+      async () => {
+        const result = await commerceSend<{ providerStatus: string | null }>(
           "POST",
-          `/api/v1/commerce/orders/${id}/payment-gateway/reconcile`
-        ),
-      "Could not check the payment-gateway status for this order.",
-      "Checking…"
+          `/api/v1/commerce/orders/${orderId}/payment-gateway/reconcile`
+        );
+        if (result.data) {
+          keepCheckAnswer({
+            orderId,
+            sentence: checkSentence(orderId, result.data.providerStatus)
+          });
+        }
+        return result;
+      },
+      screenText("msgGatewayCheckFailed"),
+      screenText("msgChecking")
     );
   });
+
+  /** Says the kept answer once: in the panel of its order, opened again. */
+  async function showCheckAnswer(): Promise<void> {
+    const answer = takeCheckAnswer();
+    if (!answer) return;
+
+    await toggleGatewayPanel(answer.orderId);
+    // A filtered list may no longer hold the order.
+    showStatusAndFocus(
+      gatewayPanel(answer.orderId)?.querySelector<HTMLElement>(
+        ".order-gateway-answer"
+      ) ?? document.getElementById("order-action-status"),
+      answer.sentence
+    );
+  }
+  void showCheckAnswer();
 </script>

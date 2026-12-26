@@ -2,6 +2,8 @@
 
 # ADR-0037 — The commerce migration band is allocated gap-first, and widened upstream
 
+**Superseded in part by [ADR-0066](0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md):** D1 is closed, because a gap number is not used again, and the band of D3 is gone, because the numbers of both lineages interleave. D2 still explains why: a file placed in a gap runs in a different order on a fresh database and on an existing one.
+
 - **Status:** Accepted
 - **Date:** 5 October 2026
 - **Decision maker:** ahliweb

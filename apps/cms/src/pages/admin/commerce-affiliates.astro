@@ -15,22 +15,36 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatCurrency, formatDateTime } from "../../lib/i18n/format";
 import {
   affiliateStatusTone,
   commerceLabel,
   commissionStatusTone,
-  createCommerceLabels
+  createCommerceLabels,
+  type CommissionStatus
 } from "../../lib/ui/commerce-admin-labels";
 import {
+  fetchAffiliateFigures,
   listAffiliateCommissionsForAdmin,
   listAffiliatesForAdmin
 } from "../../modules/commerce/application/affiliate-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn, tx } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
+const money = (value: string): string =>
+  formatCurrency(locale, value, "IDR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
 
-const statusFilter = Astro.url.searchParams.get("commissionStatus") ?? "";
+const requestedStatus = Astro.url.searchParams.get("commissionStatus") ?? "";
+/** `null` shows every commission, also for a value that is no status. */
+const statusFilter = Object.hasOwn(labels.commissionStatus, requestedStatus)
+  ? (requestedStatus as CommissionStatus)
+  : null;
 
 const screen = await loadAdminScreen({
   ssr,
@@ -46,15 +60,7 @@ const screen = await loadAdminScreen({
       tx,
       ssr.tenantId,
       null,
-      {
-        status:
-          statusFilter === "pending" ||
-          statusFilter === "approved" ||
-          statusFilter === "paid" ||
-          statusFilter === "void"
-            ? statusFilter
-            : undefined
-      }
+      { status: statusFilter ?? undefined }
     );
     const canUpdateAffiliates = await can({
       moduleKey: "commerce",
@@ -73,6 +79,7 @@ const screen = await loadAdminScreen({
     });
 
     return {
+      figures: await fetchAffiliateFigures(tx, ssr.tenantId),
       affiliates: affiliatesPage.items,
       commissions: canReadCommissions ? commissionsPage.items : [],
       canUpdateAffiliates,
@@ -91,6 +98,7 @@ const screen = await loadAdminScreen({
 
 const canRead = screen.state !== "denied";
 const loadError = screen.state === "error";
+const figures = screen.state === "allowed" ? screen.data.figures : null;
 const affiliates = screen.state === "allowed" ? screen.data.affiliates : [];
 const commissions = screen.state === "allowed" ? screen.data.commissions : [];
 const canUpdateAffiliates =
@@ -99,17 +107,6 @@ const canReadCommissions =
   screen.state === "allowed" && screen.data.canReadCommissions;
 const canUpdateCommissions =
   screen.state === "allowed" && screen.data.canUpdateCommissions;
-
-const activeAffiliateCount = affiliates.filter(
-  (a) => a.status === "active"
-).length;
-const pendingCommissionCount = commissions.filter(
-  (c) => c.status === "pending"
-).length;
-const pendingCommissionTotal = commissions
-  .filter((c) => c.status === "pending")
-  .reduce((sum, c) => sum + Number(c.amount), 0)
-  .toFixed(2);
 ---
 
 <AdminLayout
@@ -118,6 +115,31 @@ const pendingCommissionTotal = commissions
     "Affiliate enrolments and their commission ledger for this store."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-suspend-failed={t(
+      "Could not suspend the affiliate. Please try again."
+    )}
+    data-msg-suspending={t("Suspending…")}
+    data-msg-activate-failed={t(
+      "Could not activate the affiliate. Please try again."
+    )}
+    data-msg-activating={t("Activating…")}
+    data-msg-rate-failed={t(
+      "Could not update the commission rate. Please try again."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-approve-failed={t(
+      "Could not approve the commission. Please try again."
+    )}
+    data-msg-approving={t("Approving…")}
+    data-msg-pay-failed={t(
+      "Could not mark the commission paid. Please try again."
+    )}
+    data-msg-void-failed={t("Could not void the commission. Please try again.")}
+    data-msg-voiding={t("Voiding…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="affiliates-denied">
       {t("You do not have permission to view affiliates.")}
@@ -138,14 +160,14 @@ const pendingCommissionTotal = commissions
     />
   )}
 
-  {canRead && !loadError && (
+  {figures && (
     <section
       class="admin-dashboard-stats fade-in-up"
       aria-label={t("Affiliate figures")}
     >
       <div class="admin-stat-card">
         <span class="admin-stat-card-label">{t("Active affiliates")}</span>
-        <span class="admin-stat-card-value">{activeAffiliateCount}</span>
+        <span class="admin-stat-card-value">{figures.activeAffiliates}</span>
       </div>
       {canReadCommissions && (
         <>
@@ -153,13 +175,17 @@ const pendingCommissionTotal = commissions
             <span class="admin-stat-card-label">
               {t("Pending commissions")}
             </span>
-            <span class="admin-stat-card-value">{pendingCommissionCount}</span>
+            <span class="admin-stat-card-value">
+              {figures.pendingCommissions}
+            </span>
           </div>
           <div class="admin-stat-card">
             <span class="admin-stat-card-label">
               {t("Pending commission total")}
             </span>
-            <span class="admin-stat-card-value">{pendingCommissionTotal}</span>
+            <span class="admin-stat-card-value">
+              {money(figures.pendingCommissionTotal)}
+            </span>
           </div>
         </>
       )}
@@ -265,7 +291,7 @@ const pendingCommissionTotal = commissions
                           class="module-toggle affiliate-suspend-btn"
                           data-affiliate-id={affiliate.id}
                         >
-                          {t("Suspend")}
+                          {tx("action", "Suspend")}
                         </button>
                       ) : (
                         <button
@@ -288,11 +314,32 @@ const pendingCommissionTotal = commissions
   )}
 
   {canRead && canReadCommissions && !loadError && (
+    <nav class="admin-segmented fade-in-up" aria-label={t("Filter by status")}>
+      <a
+        class="admin-segmented-option"
+        aria-current={statusFilter === null ? "page" : "false"}
+        href="/admin/commerce-affiliates"
+      >
+        {t("All")}
+      </a>
+      {Object.entries(labels.commissionStatus).map(([value, label]) => (
+        <a
+          class="admin-segmented-option"
+          aria-current={statusFilter === value ? "page" : "false"}
+          href={`/admin/commerce-affiliates?commissionStatus=${value}`}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+  )}
+
+  {canRead && canReadCommissions && !loadError && (
     <div
       class="data-table-scroll fade-in-up"
       role="region"
       tabindex="0"
-      aria-label={t("Affiliates")}
+      aria-label={t("Commissions")}
     >
       <table
         class="data-table data-table--stack"
@@ -305,28 +352,8 @@ const pendingCommissionTotal = commissions
         </caption>
         <thead>
           <tr>
-            <th scope="col">
-              {t("Filter by status")}
-              <form method="get" id="commission-filter-form">
-                <select
-                  name="commissionStatus"
-                  aria-label={t("Filter by status")}
-                  id="commission-status-select"
-                >
-                  <option value="" selected={statusFilter === ""}>
-                    {t("All")}
-                  </option>
-                  {Object.entries(labels.commissionStatus).map(
-                    ([value, label]) => (
-                      <option value={value} selected={statusFilter === value}>
-                        {label}
-                      </option>
-                    )
-                  )}
-                </select>
-              </form>
-            </th>
-            <th scope="col">{t("Order")}</th>
+            <th scope="col">{t("Affiliate")}</th>
+            <th scope="col">{tx("commerce", "Order")}</th>
             <th scope="col">{t("Amount")}</th>
             <th scope="col">{t("Status")}</th>
             <th scope="col">{t("Created")}</th>
@@ -361,10 +388,10 @@ const pendingCommissionTotal = commissions
                 <td data-label={t("Affiliate")}>
                   <span class="cell-code">{commission.affiliateCode}</span>
                 </td>
-                <td data-label={t("Order")}>
+                <td data-label={tx("commerce", "Order")}>
                   <span class="cell-code">{commission.orderCode}</span>
                 </td>
-                <td data-label={t("Amount")}>{commission.amount}</td>
+                <td data-label={t("Amount")}>{money(commission.amount)}</td>
                 <td data-label={t("Status")}>
                   <span
                     class="admin-status-pill"
@@ -377,7 +404,13 @@ const pendingCommissionTotal = commissions
                     {commerceLabel(labels.commissionStatus, commission.status)}
                   </span>
                 </td>
-                <td data-label={t("Created")}>{commission.createdAt}</td>
+                <td data-label={t("Created")}>
+                  {formatDateTime(
+                    locale,
+                    commission.createdAt,
+                    SALES_REPORT_TIME_ZONE
+                  )}
+                </td>
                 {canUpdateCommissions && (
                   <td data-label={t("Actions")} class="stacked-block">
                     <div class="row-actions">
@@ -404,7 +437,7 @@ const pendingCommissionTotal = commissions
                             data-confirm-label={t("Void commission")}
                             data-confirm-danger="true"
                           >
-                            {t("Void")}
+                            {tx("action", "Void")}
                           </button>
                         </>
                       )}
@@ -433,7 +466,7 @@ const pendingCommissionTotal = commissions
                             data-confirm-label={t("Void commission")}
                             data-confirm-danger="true"
                           >
-                            {t("Void")}
+                            {tx("action", "Void")}
                           </button>
                         </>
                       )}
@@ -451,13 +484,17 @@ const pendingCommissionTotal = commissions
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
     onAction,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("affiliate-action-error");
@@ -496,7 +533,7 @@ const pendingCommissionTotal = commissions
       if (!id) return;
       const confirmed = await confirmFromTrigger(button);
       if (!confirmed) return;
-      await mutateAndReload(
+      await commerceMutateAndReload(
         button,
         actionError,
         () =>
@@ -513,14 +550,14 @@ const pendingCommissionTotal = commissions
   patchAffiliate(
     ".affiliate-suspend-btn",
     () => ({ status: "suspended" }),
-    "Could not suspend the affiliate. Please try again.",
-    "Suspending…"
+    screenText("msgSuspendFailed"),
+    screenText("msgSuspending")
   );
   patchAffiliate(
     ".affiliate-activate-btn",
     () => ({ status: "active" }),
-    "Could not activate the affiliate. Please try again.",
-    "Activating…"
+    screenText("msgActivateFailed"),
+    screenText("msgActivating")
   );
   patchAffiliate(
     ".affiliate-rate-btn",
@@ -531,39 +568,26 @@ const pendingCommissionTotal = commissions
       const rate = input?.value.trim();
       return rate ? { commissionRate: rate } : null;
     },
-    "Could not update the commission rate. Please try again.",
-    "Saving…"
+    screenText("msgRateFailed"),
+    screenText("msgSaving")
   );
 
   commissionTransition(
     ".commission-approve-btn",
     "approve",
-    "Could not approve the commission. Please try again.",
-    "Approving…"
+    screenText("msgApproveFailed"),
+    screenText("msgApproving")
   );
   commissionTransition(
     ".commission-pay-btn",
     "pay",
-    "Could not mark the commission paid. Please try again.",
-    "Saving…"
+    screenText("msgPayFailed"),
+    screenText("msgSaving")
   );
   commissionTransition(
     ".commission-void-btn",
     "void",
-    "Could not void the commission. Please try again.",
-    "Voiding…"
+    screenText("msgVoidFailed"),
+    screenText("msgVoiding")
   );
-
-  document
-    .getElementById("commission-status-select")
-    ?.addEventListener("change", (event) => {
-      const select = event.currentTarget as HTMLSelectElement;
-      const url = new URL(window.location.href);
-      if (select.value) {
-        url.searchParams.set("commissionStatus", select.value);
-      } else {
-        url.searchParams.delete("commissionStatus");
-      }
-      window.location.href = url.toString();
-    });
 </script>

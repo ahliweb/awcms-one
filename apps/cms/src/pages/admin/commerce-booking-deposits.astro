@@ -333,7 +333,7 @@ const policyText = (policy: PolicyView): string => {
       <p class="booking-deposits-page-links">
         {cursor && (
           <a href="/admin/commerce-booking-deposits">{t("First page")}</a>
-        )}
+        )}{" "}
         {nextCursor && (
           <a
             href={`/admin/commerce-booking-deposits?after=${encodeURIComponent(nextCursor)}`}

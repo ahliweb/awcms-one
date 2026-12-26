@@ -56,10 +56,7 @@ export async function validateAdPlacementMediaReference(
 ): Promise<AdPlacementReferenceValidationResult> {
   const media = await fetchNewsMediaObjectById(tx, tenantId, mediaObjectId);
 
-  if (
-    !media ||
-    !isNewsMediaObjectSafeForPublicReference(media.status, media.visibility)
-  ) {
+  if (!media || !isNewsMediaObjectSafeForPublicReference(media)) {
     return {
       valid: false,
       errors: [

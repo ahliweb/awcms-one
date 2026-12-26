@@ -50,6 +50,10 @@ import {
   finaliseDocument,
   reverseDocument
 } from "../../src/modules/procurement/application/procurement-posting";
+import {
+  resolveReconciliationScope,
+  type ReconciliationScope
+} from "../../src/modules/procurement/application/procurement-reconciliation-range";
 import { reconcileDocuments } from "../../src/modules/procurement/application/procurement-reporting";
 import { createSupplier } from "../../src/modules/procurement/application/procurement-supplier-directory";
 import type { CreateDocumentInput } from "../../src/modules/procurement/domain/procurement-validation";
@@ -313,6 +317,31 @@ async function receivedDocument(
     return id;
   });
 }
+
+function scopeOf(input: {
+  documentId?: string | null;
+  from?: string | null;
+  to?: string | null;
+}): ReconciliationScope {
+  const resolved = resolveReconciliationScope(
+    {
+      documentId: input.documentId ?? null,
+      from: input.from ?? null,
+      to: input.to ?? null
+    },
+    new Date()
+  );
+
+  if (!resolved.ok) {
+    throw new Error(resolved.message);
+  }
+
+  return resolved.scope;
+}
+
+/** The default window: documents finalised in the last 31 days. */
+const WINDOW = scopeOf({});
+const forDocument = (id: string) => scopeOf({ documentId: id });
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -1085,6 +1114,162 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       );
     });
 
+    test("a draft is born UNBOUND: the runtime role cannot pin a workflow instance (real or invented) on a new draft (#1919)", async () => {
+      const actor = ACTOR_IDS.get(TENANT_A)!;
+      // A REAL instance of this tenant that names some other document: what a
+      // compromised session would pin to keep it out of every purge.
+      const realInstance = await seedApprovalInstance(TENANT_A, {
+        resourceId: crypto.randomUUID(),
+        requestedBy: actor
+      });
+      const insertAsRuntime = (
+        approvalStatus: string,
+        instanceId: string | null
+      ) =>
+        inTenant(
+          TENANT_A,
+          (tx) => tx`
+            INSERT INTO awcms_procurement_documents
+              (tenant_id, document_no, mode, supplier_id, location_id,
+               approval_status, approval_instance_id)
+            VALUES (${TENANT_A}, ${`X-${crypto.randomUUID()}`}, 'receive',
+                    ${supA}, ${locA}, ${approvalStatus}, ${instanceId})`
+        );
+
+      // The control first: the shape the application writes is accepted.
+      await insertAsRuntime("not_required", null);
+
+      for (const [status, instanceId] of [
+        // an invented instance id
+        ["not_required", crypto.randomUUID()],
+        // a real instance of the tenant
+        ["not_required", realInstance],
+        // a pending / approved approval on a real instance
+        ["pending", realInstance],
+        ["approved", realInstance]
+      ] as const) {
+        await assertRejected(
+          insertAsRuntime(status, instanceId),
+          /PROCUREMENT_APPROVAL_BAD_WORKFLOW|23514/
+        );
+      }
+
+      // A non-default approval status with no instance is refused too (the
+      // CHECK of sql/174 and the guard agree; neither lets it through).
+      await assertRejected(insertAsRuntime("pending", null), /23514/);
+
+      // Nothing pinned the instance: no document names it.
+      const pinned = (await getAdminSql()`
+        SELECT count(*)::int AS n FROM awcms_procurement_documents
+        WHERE tenant_id = ${TENANT_A} AND approval_instance_id = ${realInstance}
+      `) as { n: number }[];
+
+      expect(pinned[0]!.n).toBe(0);
+
+      // The owner is bound too: the guard is a trigger, not a privilege.
+      await assertRejected(
+        getAdminSql()`
+          INSERT INTO awcms_procurement_documents
+            (tenant_id, document_no, mode, supplier_id, location_id,
+             approval_status, approval_instance_id)
+          VALUES (${TENANT_A}, ${`X-${crypto.randomUUID()}`}, 'receive',
+                  ${supA}, ${locA}, 'not_required', ${realInstance})`,
+        /PROCUREMENT_APPROVAL_BAD_WORKFLOW|23514/
+      );
+    });
+
+    test("MUTATION: with the insert guard reverted to its pre-#1919 body, the same pin is accepted (the test above is sensitive to it)", async () => {
+      const admin = getAdminSql();
+      const original = (await admin`
+        SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p
+        WHERE p.proname = 'awcms_procurement_guard_document_insert'
+      `) as { def: string }[];
+      const instanceId = await seedApprovalInstance(TENANT_A, {
+        resourceId: crypto.randomUUID(),
+        requestedBy: ACTOR_IDS.get(TENANT_A)!
+      });
+      const pin = () =>
+        inTenant(
+          TENANT_A,
+          (tx) => tx`
+            INSERT INTO awcms_procurement_documents
+              (tenant_id, document_no, mode, supplier_id, location_id,
+               approval_instance_id)
+            VALUES (${TENANT_A}, ${`X-${crypto.randomUUID()}`}, 'receive',
+                    ${supA}, ${locA}, ${instanceId})`
+        );
+
+      await assertRejected(pin(), /PROCUREMENT_APPROVAL_BAD_WORKFLOW|23514/);
+
+      await admin.unsafe(`
+        CREATE OR REPLACE FUNCTION awcms_procurement_guard_document_insert()
+        RETURNS trigger LANGUAGE plpgsql
+        SET search_path = pg_catalog, public, pg_temp AS $$
+        BEGIN
+          IF NEW.status <> 'draft' THEN
+            RAISE EXCEPTION 'awcms_procurement: a document is created as draft, not %', NEW.status
+              USING ERRCODE = '55000';
+          END IF;
+          RETURN NEW;
+        END;
+        $$`);
+      try {
+        await pin();
+        resetDatabaseCircuitBreakerForTests();
+
+        const pinned = (await admin`
+          SELECT count(*)::int AS n FROM awcms_procurement_documents
+          WHERE tenant_id = ${TENANT_A} AND approval_instance_id = ${instanceId}
+        `) as { n: number }[];
+
+        expect(pinned[0]!.n).toBe(1);
+      } finally {
+        await admin.unsafe(original[0]!.def);
+      }
+
+      await assertRejected(pin(), /PROCUREMENT_APPROVAL_BAD_WORKFLOW|23514/);
+    });
+
+    test("a draft still binds its instance at submit (the only place), and a draft cannot move either column before that (#1919)", async () => {
+      const id = await draftDocument();
+      const actor = ACTOR_IDS.get(TENANT_A)!;
+      const instanceId = await seedApprovalInstance(TENANT_A, {
+        resourceId: id,
+        requestedBy: actor
+      });
+
+      // draft -> draft cannot bind (the update guard's allowed set).
+      await assertRejected(
+        inTenant(
+          TENANT_A,
+          (tx) => tx`
+            UPDATE awcms_procurement_documents
+            SET approval_instance_id = ${instanceId}
+            WHERE tenant_id = ${TENANT_A} AND id = ${id}`
+        ),
+        /55000|may not change/i
+      );
+
+      // draft -> submitted binds it, validated by sql/300.
+      await runtimeSubmit(id, "pending", instanceId);
+
+      const row = (await getAdminSql()`
+        SELECT status, approval_status, approval_instance_id
+        FROM awcms_procurement_documents
+        WHERE tenant_id = ${TENANT_A} AND id = ${id}
+      `) as {
+        status: string;
+        approval_status: string;
+        approval_instance_id: string;
+      }[];
+
+      expect(row[0]).toEqual({
+        status: "submitted",
+        approval_status: "pending",
+        approval_instance_id: instanceId
+      });
+    });
+
     test("the mode decides the shape: supplier modes need a supplier, location modes need two different locations", async () => {
       const admin = getAdminSql();
       const base = (
@@ -1170,6 +1355,61 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
   });
 
   describe("reconciliation against the ledger", () => {
+    test("the finalisation range bounds the scan; a single document ignores the default window (Issue #1989)", async () => {
+      const id = await receivedDocument(
+        TENANT_A,
+        receive(supA, locA, [["rg-1", "5", "2"]])
+      );
+
+      expect(
+        await inTenant(TENANT_A, (tx) =>
+          reconcileDocuments(tx, TENANT_A, WINDOW)
+        )
+      ).toMatchObject({ documentsChecked: 1, linesChecked: 1 });
+
+      // A range that ends before the document was finalised sees nothing.
+      expect(
+        await inTenant(TENANT_A, (tx) =>
+          reconcileDocuments(
+            tx,
+            TENANT_A,
+            scopeOf({ from: "2020-01-01", to: "2020-01-31" })
+          )
+        )
+      ).toMatchObject({
+        reconciled: true,
+        documentsChecked: 0,
+        linesChecked: 0,
+        range: { from: "2020-01-01", to: "2020-01-31" }
+      });
+
+      // Age the document past the default window (operator-level edit; the
+      // update guard would refuse it for the application role).
+      const admin = getAdminSql();
+
+      await admin`ALTER TABLE awcms_procurement_documents
+                  DISABLE TRIGGER awcms_procurement_documents_update_guard`;
+      try {
+        await admin`UPDATE awcms_procurement_documents
+                    SET finalised_at = now() - interval '200 days'
+                    WHERE tenant_id = ${TENANT_A} AND id = ${id}`;
+      } finally {
+        await admin`ALTER TABLE awcms_procurement_documents
+                    ENABLE TRIGGER awcms_procurement_documents_update_guard`;
+      }
+
+      expect(
+        await inTenant(TENANT_A, (tx) =>
+          reconcileDocuments(tx, TENANT_A, WINDOW)
+        )
+      ).toMatchObject({ documentsChecked: 0 });
+      expect(
+        await inTenant(TENANT_A, (tx) =>
+          reconcileDocuments(tx, TENANT_A, forDocument(id))
+        )
+      ).toMatchObject({ documentsChecked: 1, linesChecked: 1, range: null });
+    });
+
     test("a clean ledger reconciles; a movement posted outside procurement under a procurement identity is reported", async () => {
       const id = await receivedDocument(
         TENANT_A,
@@ -1177,7 +1417,7 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       );
 
       const clean = await inTenant(TENANT_A, (tx) =>
-        reconcileDocuments(tx, TENANT_A, null)
+        reconcileDocuments(tx, TENANT_A, WINDOW)
       );
       expect(clean).toMatchObject({
         reconciled: true,
@@ -1198,7 +1438,7 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       );
 
       const drifted = await inTenant(TENANT_A, (tx) =>
-        reconcileDocuments(tx, TENANT_A, null)
+        reconcileDocuments(tx, TENANT_A, WINDOW)
       );
       expect(drifted.reconciled).toBe(false);
       expect(drifted.unlinkedLedgerMovements).toBe(1);
@@ -1228,7 +1468,7 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       }
 
       const report = await inTenant(TENANT_A, (tx) =>
-        reconcileDocuments(tx, TENANT_A, id)
+        reconcileDocuments(tx, TENANT_A, forDocument(id))
       );
 
       expect(report.reconciled).toBe(false);
@@ -1289,7 +1529,7 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       }
 
       const report = await inTenant(TENANT_A, (tx) =>
-        reconcileDocuments(tx, TENANT_A, null)
+        reconcileDocuments(tx, TENANT_A, WINDOW)
       );
       expect(report).toMatchObject({
         reconciled: true,
@@ -1307,7 +1547,7 @@ suite("procurement database invariants (Issue #888, ADR-0128)", () => {
       );
 
       const other = await inTenant(TENANT_B, (tx) =>
-        reconcileDocuments(tx, TENANT_B, null)
+        reconcileDocuments(tx, TENANT_B, WINDOW)
       );
 
       expect(other).toMatchObject({

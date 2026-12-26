@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](audit-paritas-kontrak-cms-storefront.md)
 
-<!-- i18n-source-hash: sha256:40d485469b52fdf0fdd4f29870303cbe19801c23bc2b25815ad20f3f201feea1 -->
+<!-- i18n-source-hash: sha256:42ef6573bb7e515d364b0c2cb13ef824457e051dbd84ee1feec564b3d43e5735 -->
 
 # Audit paritas kontrak: CMS dan storefront, tiga profil (issue #547)
 
@@ -240,6 +240,10 @@ Ini awalnya usulan. Setelah keputusan pemilik 20 November 2026 (bagian 8.1) ia d
 Batas yang perlu diingat pembaca: perilaku berbasis database tidak dieksekusi; perbandingan fixture dan pemindaian `RATE_LIMITED` adalah pemeriksaan statis sekali pakai; audit membaca satu snapshot dan PR #530 dapat mengubahnya.
 
 ## Changelog
+
+### 2026-12-23 (N-02 diperbaiki di hulu, sinkronisasi AWCMS v11.0.0)
+
+- Hulu mendeklarasikan `title`, `caption`, `durationSeconds` dan `sourceLabel` pada `PortableTextNode` (ahliweb/awcms#1498), jadi pengecualian terakhir dihapus dan `EXCEPTIONS` di `tests/support/fixture-skema-mapa.mjs` kosong. Fixture dan storefront tidak berubah.
 
 ### 2026-11-24 (isu #557, #571, #570)
 

@@ -24,9 +24,18 @@ import {
 } from "../../../../../../modules/data-lifecycle/application/subject-data-executor";
 import {
   claimPendingErasure,
+  readPendingErasureForDecision,
   recordErasureOutcome,
-  resolveSubject
+  resolveSubject,
+  type SubjectResolution
 } from "../../../../../../modules/data-lifecycle/application/subject-request-service";
+import { descriptorsForScope } from "../../../../../../modules/data-lifecycle/domain/subject-request-scope";
+import { authorizeInTransaction } from "../../../../../../modules/identity-access/application/access-guard";
+import {
+  listLiveCredentialsCreatedBy,
+  type CreatedCredentialsReport
+} from "../../../../../../modules/identity-access/application/machine-credential-directory";
+import { isStillDueForRetentionAnonymization } from "../../../../../../modules/data-lifecycle/application/retention-anonymization";
 import {
   bodyTooLargeResponse,
   readJsonBody
@@ -54,6 +63,19 @@ import {
  * the request with its own reason and writes nothing, and both outcomes are
  * audited `critical` — a refusal to erase is as much a data-protection decision
  * as an erasure.
+ *
+ * ## What the erasure leaves live is REPORTED (Issue #1845, F-4)
+ *
+ * Erasing a person revokes the machine credentials issued TO them, not the ones
+ * they CREATED for another service account: those belong to that account, and
+ * revoking them would stop a job nobody asked to stop (owner decision of
+ * 2026-12-09). They are therefore listed in the approval's response
+ * (`credentialsCreatedBySubject`: id, name, status, created and expiry instants,
+ * never a secret; the name and instants only for a caller who ALSO holds
+ * `identity_access.machine_credentials.read`, otherwise ids and the count) and
+ * their ids in the audit row, so an administrator revokes them by hand. The
+ * stored replay body keeps ids only. The same credentials appear, as actor-stamped metadata, in the
+ * subject-access export.
  */
 const IDEMPOTENCY_SCOPE = "data_lifecycle_subject_erasure_decide";
 
@@ -125,7 +147,15 @@ export const POST = defineTenantRoute<Prepared>({
     activityCode: "subject_erasure",
     action: "approve"
   },
-  handler: async ({ tx, auth, prepared, params, tenantId, locals }) => {
+  handler: async ({
+    tx,
+    auth,
+    prepared,
+    params,
+    tenantId,
+    tokenHash,
+    locals
+  }) => {
     const requestId = params.id;
 
     if (!requestId) {
@@ -151,6 +181,70 @@ export const POST = defineTenantRoute<Prepared>({
       return jsonResponse(existing.responseBody, {
         status: existing.responseStatus
       });
+    }
+
+    // Everything that can REFUSE an approval is decided here, before the claim
+    // writes anything: a refusal returned after the claim would commit the flip
+    // (see `readPendingErasureForDecision`).
+    const pending = await readPendingErasureForDecision(
+      tx,
+      tenantId,
+      requestId
+    );
+    let resolution: SubjectResolution | null = null;
+
+    // Issue #1834 (review round 2, F-3): a sweep proposal has no maker, so the
+    // "checker is not maker" rule cannot stop the person it is about from
+    // deciding it. The ledger's CHECK (`awcms_subject_requests_sweep_decision_check`)
+    // forbids that at the database, and without this guard the refusal would
+    // surface as a 23514 and a 500 (approve AND reject). Refused here, as the
+    // 409 the operator can read, before the claim writes anything.
+    if (
+      pending &&
+      pending.origin === "retention_sweep" &&
+      pending.subjectTenantUserId === auth.context.tenantUserId
+    ) {
+      return fail(
+        409,
+        "SOD_SUBJECT_IS_CHECKER",
+        "A retention proposal about you must be decided by somebody else."
+      );
+    }
+
+    if (pending && prepared.decision === "approve") {
+      resolution = await resolveSubject(
+        tx,
+        tenantId,
+        pending.subjectTenantUserId
+      );
+
+      if (!resolution.resolved) {
+        return fail(
+          404,
+          "RESOURCE_NOT_FOUND",
+          "The subject of that request no longer exists in this tenant."
+        );
+      }
+
+      // Issue #1834. A retention proposal can sit for days, and what made the
+      // account due can stop being true meanwhile: it can be reactivated, a legal
+      // hold can reach the class, it can become the last administrator. Ask the
+      // same function the sweep asked, for this account, now. A proposal that is
+      // no longer due is refused (the checker rejects it), never executed.
+      if (
+        pending.scope === "account_class" &&
+        !(await isStillDueForRetentionAnonymization(
+          tx,
+          tenantId,
+          pending.subjectTenantUserId
+        ))
+      ) {
+        return fail(
+          409,
+          "SUBJECT_NOT_DUE",
+          "The account is no longer due for retention anonymisation (it was reactivated, is the last administrator, is under a legal hold, or has not been inactive for 90 days). Reject this request."
+        );
+      }
     }
 
     const claim = await claimPendingErasure(
@@ -192,29 +286,38 @@ export const POST = defineTenantRoute<Prepared>({
       rowsAffected: number;
     }[] = [];
     let skippedColumns: readonly string[] = [];
+    // Issue #1845 (F-4): machine credentials the erased person CREATED for
+    // another account. The erasure does not revoke them (they are that
+    // account's); the report names them so they are revoked by hand.
+    let createdCredentials: CreatedCredentialsReport = {
+      credentials: [],
+      truncated: false
+    };
+    let namesVisible = false;
     let rowsAffected = 0;
     let tablesUnanswered = 0;
 
     if (prepared.decision === "approve") {
-      const resolution = await resolveSubject(
-        tx,
-        tenantId,
-        claim.request.subjectTenantUserId
-      );
-
-      if (!resolution.resolved) {
-        // The membership disappeared between request and approval. Failing the
-        // whole transaction rolls the claim back too, so the request stays
-        // pending rather than being marked completed with nothing erased.
-        return fail(
-          404,
-          "RESOURCE_NOT_FOUND",
-          "The subject of that request no longer exists in this tenant."
+      if (!resolution?.resolved || claim.request.scope !== pending?.scope) {
+        // Not reachable: the pre-read above refused an unresolvable subject, and
+        // the claim only matches a request the pre-read saw pending, whose scope
+        // it re-reads. If either assumption ever breaks, fail closed by throwing,
+        // which (unlike returning a Response) rolls the claim back: a scope the
+        // due-check did not see must never reach the executor.
+        throw new Error(
+          "Erasure approved without a resolved subject; refusing to execute."
         );
       }
 
+      // `scope` decides which descriptors reach the executor: the whole plan for
+      // a person's own request, only the "Identitas & akun" class for a
+      // retention proposal (Issue #1834). It is read from the claimed row, the
+      // one the decision was written to.
       const plan = buildSubjectPlan(
-        collectSubjectDataDescriptors(listModules()),
+        descriptorsForScope(
+          collectSubjectDataDescriptors(listModules()),
+          claim.request.scope
+        ),
         resolution.subject
       );
       const targets = erasureTargets(plan);
@@ -228,7 +331,8 @@ export const POST = defineTenantRoute<Prepared>({
         tenantId,
         plan,
         columnTypes,
-        uniqueColumns
+        uniqueColumns,
+        { revokedByTenantUserId: auth.context.tenantUserId }
       );
 
       erasedTables = result.outcomes.map((outcome) => ({
@@ -242,6 +346,36 @@ export const POST = defineTenantRoute<Prepared>({
         0
       );
       tablesUnanswered = plan.unansweredEntries.length;
+      // After the erasure, in the same transaction: what is still live is what
+      // the erasure left behind. Ids, names and instants only.
+      createdCredentials = await listLiveCredentialsCreatedBy(
+        tx,
+        tenantId,
+        claim.request.subjectTenantUserId
+      );
+
+      // The NAMES of those credentials are the machine-credential directory's
+      // data, and approving an erasure is not the right to read that directory
+      // (audit LOW-4 of #1914). The caller sees names only when it ALSO holds
+      // `identity_access.machine_credentials.read`, decided here, in the same
+      // transaction, by the same chokepoint as every other decision (a deny is
+      // logged like any other). Otherwise: ids and the count, which is all
+      // the approver needs to know that something is left to revoke.
+      if (createdCredentials.credentials.length > 0) {
+        const readDirectory = await authorizeInTransaction(
+          tx,
+          tenantId,
+          tokenHash,
+          new Date(),
+          {
+            moduleKey: "identity_access",
+            activityCode: "machine_credentials",
+            action: "read"
+          }
+        );
+
+        namesVisible = readDirectory.allowed;
+      }
 
       await recordErasureOutcome(tx, tenantId, requestId, {
         tablesAnswered: targets.length,
@@ -268,22 +402,59 @@ export const POST = defineTenantRoute<Prepared>({
       attributes: {
         subjectTenantUserId: claim.request.subjectTenantUserId,
         requestedBy: claim.request.requestedBy,
+        // Issue #1834: what KIND of request this was and how much the approval
+        // executed. A retention proposal has no maker, so without these the
+        // audit row would not say that an erasure of the account class was
+        // decided by a person on a sweep's proposal.
+        origin: claim.request.origin,
+        scope: claim.request.scope,
         reason: prepared.reason,
         rowsAffected,
+        // Which tables were written and how many rows each (no value of any
+        // row): the evidence of WHAT the approval touched, kept in the audit
+        // trail: the idempotency record below keeps a (reduced) copy of the
+        // response, but the audit row is what a reviewer reads later.
+        erasedTables: erasedTables.map((table) => ({
+          tableName: table.tableName,
+          rowsAffected: table.rowsAffected
+        })),
         // Carried into the audit row, not just the response: a column the
         // engine could not write is the one thing a compliance reviewer would
-        // most want to find later, and the response body is not kept.
-        skippedColumns
+        // most want to find later.
+        skippedColumns,
+        // Which credentials the subject created are still live after the
+        // erasure (ids only: the audit trail never carries a name chosen by a
+        // person). The attribute names avoid
+        // the words the shared redaction masks (`credential`, `token`, ...), or
+        // the ids would print as [REDACTED].
+        stillLiveCreatedIds: createdCredentials.credentials.map(
+          (credential) => credential.id
+        ),
+        stillLiveCreatedTruncated: createdCredentials.truncated
       },
       correlationId: locals.correlationId ?? undefined
     });
 
-    const successResponse = ok({
+    // What the CALLER may see of the credentials (audit LOW-4 of #1914): names
+    // and instants only with the directory's own read permission, else ids.
+    const reportBody = (withNames: boolean) => ({
       request: { ...claim.request, rowsAffected, tablesUnanswered },
       erasedTables,
-      skippedColumns
+      skippedColumns,
+      credentialsCreatedBySubject: createdCredentials.credentials.map(
+        (credential) =>
+          withNames ? credential : ({ id: credential.id } as const)
+      ),
+      credentialsCreatedBySubjectCount: createdCredentials.credentials.length,
+      credentialsCreatedBySubjectTruncated: createdCredentials.truncated,
+      credentialsCreatedBySubjectDetail: withNames
     });
-    const successBody = await successResponse.clone().json();
+    const successResponse = ok(reportBody(namesVisible));
+    // The idempotency record is STORED and replayed, so it never holds the
+    // names: a replay by the same person after they lost the read permission
+    // must not return what they could no longer read. A replay carries ids and
+    // the count (`...Detail: false`).
+    const successBody = await ok(reportBody(false)).json();
 
     await saveIdempotencyRecord(
       tx,

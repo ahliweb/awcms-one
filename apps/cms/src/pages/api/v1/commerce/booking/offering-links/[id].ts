@@ -65,6 +65,7 @@ export const PATCH = defineTenantRoute<{ idempotencyKey: string }>({
     if (body instanceof Response) return body;
     return { idempotencyKey: key.key };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireBookingFeature(tx, tenantId);

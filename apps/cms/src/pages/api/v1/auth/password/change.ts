@@ -4,19 +4,24 @@ import {
 } from "../../../../../modules/_shared/api-response";
 import { defineSelfServiceTenantRoute } from "../../../../../modules/_shared/tenant-route";
 import { isMachineCredentialToken } from "../../../../../lib/auth/machine-credential-token";
+import { passwordFieldError } from "../../../../../lib/auth/password-policy";
 import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../../lib/security/request-body-limit";
 import {
   checkSharedRateLimit,
-  resolveClientIp
+  resolveClientIp,
+  rateLimitKeyForIp
 } from "../../../../../lib/security/rate-limit";
 import {
   hashClientIp,
   summarizeUserAgent
 } from "../../../../../lib/security/client-fingerprint";
-import { changeOwnPassword } from "../../../../../modules/identity-access/application/password-change";
+import {
+  changeOwnPassword,
+  type ChangeOwnPasswordProof
+} from "../../../../../modules/identity-access/application/password-change";
 import {
   validateCredentialChangeInput,
   type CredentialChangeInput
@@ -69,7 +74,10 @@ function authRequired(): Response {
   );
 }
 
-export const POST = defineSelfServiceTenantRoute<CredentialChangeInput>({
+export const POST = defineSelfServiceTenantRoute<
+  CredentialChangeInput,
+  ChangeOwnPasswordProof
+>({
   workClass: "interactive",
   onUnauthenticated: (reason) =>
     reason === "tenant"
@@ -89,7 +97,7 @@ export const POST = defineSelfServiceTenantRoute<CredentialChangeInput>({
 
     const clientIp = resolveClientIp(request, clientAddress);
     const rateLimit = await checkSharedRateLimit(
-      `auth-password-change:${clientIp}`,
+      `auth-password-change:${rateLimitKeyForIp(clientIp)}`,
       RATE_LIMIT
     );
 
@@ -138,15 +146,22 @@ export const POST = defineSelfServiceTenantRoute<CredentialChangeInput>({
     prepared,
     request,
     clientAddress,
-    now
+    now,
+    proof
   }) => {
     const result = await changeOwnPassword(
       tx,
       tenantId,
       tokenHash,
       prepared,
-      now
+      now,
+      proof
     );
+
+    // Issue #1962: argon2id (the verify of the current password and the hash of
+    // the new one) runs between two transactions; the factory runs it and calls
+    // this handler again with the proof.
+    if (result.outcome === "work_required") return result.work;
 
     if (result.outcome === "unauthenticated") return authRequired();
 
@@ -157,6 +172,17 @@ export const POST = defineSelfServiceTenantRoute<CredentialChangeInput>({
         "This action requires recent multi-factor verification. Complete a step-up and retry.",
         {},
         undefined,
+        NO_STORE_HEADERS
+      );
+    }
+
+    if (result.outcome === "password_rejected") {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        "newPassword does not meet the password policy.",
+        {},
+        [passwordFieldError("newPassword", result.violation, result.minLength)],
         NO_STORE_HEADERS
       );
     }

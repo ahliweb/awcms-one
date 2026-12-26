@@ -31,6 +31,58 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive substring search over `action`, `moduleKey`,
+            `resourceType`, `resourceId` and `message` (never `attributes`).
+            At most 100 characters; `%`, `_` and `\` match themselves, not as
+            wildcards. Longer text, or text containing a NUL byte, is a 400.
+            A `q` REQUIRES `from`: the text match cannot use an index, so it
+            reads every row in its time range, and a request that does not
+            state where the range starts is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: from
+          in: query
+          required: false
+          description: >-
+            Inclusive lower bound on `createdAt`: an ISO 8601 date, or a
+            date-time with a time zone. Required when `q` is given; otherwise an
+            optional filter. A value that is not a date, or is after `to`, is a
+            400.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: >-
+            Inclusive upper bound on `createdAt`, in the same format as `from`.
+            Optional.
+          schema:
+            type: string
+            format: date-time
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - info
+              - warning
+              - critical
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            An opaque cursor from a previous response's `nextCursor` (older
+            events) or `prevCursor` (newer events). A cursor that does not
+            decode is a 400, never a silent restart from the newest page.
+          schema:
+            type: string
       responses:
         "200":
           description: Audit event list.
@@ -50,6 +102,14 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/AuditEvent"
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the next (older) page, or null when this is the last.
+                      prevCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the previous (newer) page, or null on the first page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

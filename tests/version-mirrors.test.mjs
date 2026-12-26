@@ -14,7 +14,7 @@
  * package.json are only ever read.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterAll, describe, test } from "bun:test";
+import { afterAll, describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +29,9 @@ import {
   parseMirrorConfig,
   planMirrors
 } from "../packages/gerbang/lib/version-mirrors.mjs";
+
+// Three cases start the release script; one start needed 8.6 s on the busy CI server (24 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const RILIS = join(REPO_ROOT, "tools", "rilis.mjs");

@@ -203,6 +203,19 @@ export async function listReviewsForAdmin(
   return { items: rows.map(toAdminRecord), nextCursor };
 }
 
+/** How many reviews of the whole shop await moderation. */
+export async function countPendingReviews(
+  tx: Bun.SQL,
+  tenantId: string
+): Promise<number> {
+  const [row] = (await tx`
+    SELECT count(*)::int AS pending
+    FROM awcms_commerce_reviews
+    WHERE tenant_id = ${tenantId} AND deleted_at IS NULL AND status = 'pending'
+  `) as { pending: number }[];
+  return row!.pending;
+}
+
 /** Admin moderation — `PATCH /api/v1/commerce/reviews/{id}` (`publish`/`reject` only; there is no author-edit path in this increment). */
 export async function moderateReview(
   tx: Bun.SQL,

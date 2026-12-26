@@ -9,12 +9,16 @@ import {
   evaluateVoucher,
   type VoucherEvaluationReason
 } from "../domain/voucher-arithmetic";
-import type {
-  CreateVoucherInput,
-  UpdateVoucherInput,
-  VoucherStatus,
-  VoucherType
+import { assertWindowOrder, ChangeRefusedError } from "../domain/record-change";
+import {
+  canonicalVoucherCode,
+  voucherFieldsAfterChange,
+  type CreateVoucherInput,
+  type UpdateVoucherInput,
+  type VoucherStatus,
+  type VoucherType
 } from "../domain/voucher-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "voucher";
@@ -200,8 +204,16 @@ export async function updateVoucher(
   input: UpdateVoucherInput,
   correlationId?: string
 ): Promise<VoucherRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_vouchers", tenantId, voucherId);
   const existing = await fetchVoucherById(tx, tenantId, voucherId);
   if (!existing) return null;
+
+  const startsAt = input.startsAt ?? new Date(existing.startsAt);
+  const endsAt = input.endsAt ?? new Date(existing.endsAt);
+  assertWindowOrder(startsAt, endsAt);
+  const figures = voucherFieldsAfterChange(existing, input);
+  if (!figures.valid) throw new ChangeRefusedError(figures.errors);
+  const { type, value, maxDiscount } = figures.value;
 
   let rows: VoucherRow[];
 
@@ -214,15 +226,15 @@ export async function updateVoucher(
         code = ${input.code ?? existing.code},
         name = ${input.name ?? existing.name},
         description = ${input.description === undefined ? existing.description : input.description},
-        type = ${input.type ?? existing.type},
-        value = ${input.value ?? existing.value},
+        type = ${type},
+        value = ${value},
         min_order = ${input.minOrder ?? existing.minOrder},
-        max_discount = ${input.maxDiscount === undefined ? existing.maxDiscount : input.maxDiscount},
+        max_discount = ${maxDiscount},
         quota = ${input.quota ?? existing.quota},
         is_public = ${input.isPublic ?? existing.isPublic},
         status = ${input.status ?? existing.status},
-        starts_at = ${input.startsAt ?? new Date(existing.startsAt)},
-        ends_at = ${input.endsAt ?? new Date(existing.endsAt)},
+        starts_at = ${startsAt},
+        ends_at = ${endsAt},
         updated_at = now()
       WHERE tenant_id = ${tenantId} AND id = ${voucherId} AND deleted_at IS NULL
       RETURNING ${sp.unsafe(VOUCHER_COLUMNS)}
@@ -337,13 +349,11 @@ export async function validateVoucherCode(
   shippingCost: string,
   now: Date
 ): Promise<VoucherValidationOutcome> {
-  const normalizedCode = code.trim().toUpperCase();
-
   const rows = (await tx`
     SELECT ${tx.unsafe(VOUCHER_COLUMNS)}
     FROM awcms_commerce_vouchers
     WHERE tenant_id = ${tenantId}
-      AND code = ${normalizedCode}
+      AND code = ${canonicalVoucherCode(code)}
       AND deleted_at IS NULL
       AND status = 'active'
   `) as VoucherRow[];

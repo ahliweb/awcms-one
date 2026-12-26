@@ -11,9 +11,25 @@ import {
   CONTACT_POINT_KINDS,
   CONVERSION_MODES,
   HTTP_INTAKE_SOURCE_KINDS,
+  INBOUND_MESSAGE_RULE_KINDS,
+  INTAKE_RULE_SOURCE_KINDS,
   LEGAL_BASES,
   MAX_CONTACT_POINTS_PER_REQUEST,
+  EARLIEST_BUSINESS_DATE,
+  EXTENSION_FIELD_STATUSES,
+  EXTENSION_FIELD_TYPES,
   MAX_DISPLAY_NAME_LENGTH,
+  MAX_EXTENSION_ENUM_VALUES,
+  MAX_EXTENSION_NUMBER,
+  MAX_EXTENSION_VALUES_PER_REQUEST,
+  MAX_LEAD_NOTE_LENGTH,
+  PII_KEY_TOKENS,
+  SOURCE_KINDS,
+  type ExtensionFieldStatus,
+  type ExtensionFieldType,
+  type SourceKind,
+  MILESTONE_TYPE_STATUSES,
+  type MilestoneTypeStatus,
   MAX_NOTE_LENGTH,
   MAX_REASON_LENGTH,
   MAX_STAGES_PER_REVISION,
@@ -22,11 +38,17 @@ import {
   TRANSITION_GUARDS,
   type ContactPointKind,
   type ConversionMode,
-  type HttpIntakeSourceKind,
+  type InboundMessageRuleKind,
+  type IntakeRuleSourceKind,
+  type IntakeSourceKind,
+  WEBSITE_FORM_LEAD_KINDS,
+  type WebsiteFormLeadKind,
+  MACHINE_INTAKE_SOURCE_KIND,
   type LegalBasis,
   type StageCategory,
   type TransitionGuard
 } from "./crm-leads-constants";
+import { parseRealInstant } from "../../_shared/calendar-date";
 
 export type FieldError = { field: string; message: string };
 export type Validated<T> =
@@ -37,6 +59,10 @@ const UUID_PATTERN =
 const CODE_PATTERN = /^[a-z][a-z0-9_-]{1,39}$/;
 const STAGE_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 const REF_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+/** The earliest `occurredAt` of a milestone (audit L2): see `EARLIEST_BUSINESS_DATE`. */
+const EARLIEST_BUSINESS_INSTANT = new Date(
+  `${EARLIEST_BUSINESS_DATE}T00:00:00Z`
+);
 const CAMPAIGN_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 const UTM_PATTERN = /^[A-Za-z0-9._~+-]{1,100}$/;
 const PATH_PATTERN = /^\/[^?#%@\s]*$/;
@@ -46,7 +72,25 @@ const SCOPE_TYPE_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{1,63}$/;
 const PHONE_PATTERN = /^\+?[0-9]{6,20}$/;
 const PLATFORM_ID_PATTERN = /^[A-Za-z0-9._:@-]{1,128}$/;
-const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+export const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * The shapes the attribution fields of a source touch must have, exported so a
+ * second writer of touches (the website-form intake, Issue #1674) shares the
+ * ONE definition instead of re-declaring it.
+ */
+export const SOURCE_ATTRIBUTION_PATTERNS = {
+  utm: UTM_PATTERN,
+  landingPath: PATH_PATTERN,
+  referrerHost: HOST_PATTERN
+} as const;
+
+/** The lengths of the same fields on the HTTP path (`readSource`): one ceiling per field, whichever door the touch came through (audit LOW-1 of #1911). */
+export const SOURCE_ATTRIBUTION_MAX_LENGTH = {
+  utm: 100,
+  landingPath: 200,
+  referrerHost: 253
+} as const;
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
@@ -195,7 +239,18 @@ class Reader {
     return value;
   }
 
-  instant(name: string, now: Date): Date | undefined {
+  /**
+   * An ISO-8601 instant with a zone, never in the future. `options.earliest`
+   * adds a lower bound (the milestone's `occurredAt`, audit L2): without one an
+   * instant of a negative year parses fine here and PostgreSQL then refuses it
+   * as out of range, a 500. Only callers that pass it change; every other
+   * caller keeps its behaviour.
+   */
+  instant(
+    name: string,
+    now: Date,
+    options: { earliest?: Date } = {}
+  ): Date | undefined {
     const value = this.raw[name];
 
     if (value === undefined) return undefined;
@@ -205,7 +260,7 @@ class Reader {
       return undefined;
     }
 
-    const parsed = new Date(value);
+    const parsed = parseRealInstant(value);
 
     if (
       Number.isNaN(parsed.getTime()) ||
@@ -217,6 +272,17 @@ class Reader {
 
     if (parsed.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
       this.error(name, `${name} cannot be in the future.`);
+      return undefined;
+    }
+
+    if (
+      options.earliest !== undefined &&
+      parsed.getTime() < options.earliest.getTime()
+    ) {
+      this.error(
+        name,
+        `${name} cannot be before ${options.earliest.toISOString().slice(0, 10)}.`
+      );
       return undefined;
     }
 
@@ -691,7 +757,7 @@ function readContactPoints(reader: Reader, name: string): ContactPointInput[] {
 }
 
 export type SourceInput = {
-  kind: HttpIntakeSourceKind;
+  kind: IntakeSourceKind;
   externalEventId: string | null;
   channelAccountId: string | null;
   campaignRef: string | null;
@@ -707,31 +773,41 @@ export type SourceInput = {
 function readSource(
   parent: Reader,
   name: string,
-  now: Date
+  now: Date,
+  /**
+   * Machine intake (Issue #1685): the kind is a property of the ROUTE, never a
+   * claim of the caller, so `kind` is not an accepted key at all (an unknown
+   * field, like any other) and the source is `api`.
+   */
+  fixedKind?: typeof MACHINE_INTAKE_SOURCE_KIND
 ): SourceInput | undefined {
   const reader = parent.child(name, true);
 
   if (!reader) return undefined;
 
   reader.closed([
-    "kind",
+    ...(fixedKind ? [] : ["kind", "channelAccountId", "legalBasis"]),
     "externalEventId",
-    "channelAccountId",
     "campaignRef",
     "utmSource",
     "utmMedium",
     "utmCampaign",
     "landingPath",
     "referrerHost",
-    "legalBasis",
     "occurredAt"
   ]);
-  const kind = reader.oneOf("kind", HTTP_INTAKE_SOURCE_KINDS, true);
+  const kind =
+    fixedKind ?? reader.oneOf("kind", HTTP_INTAKE_SOURCE_KINDS, true);
   const externalEventId = reader.text("externalEventId", {
     max: 128,
     pattern: REF_PATTERN
   });
-  const channelAccountId = reader.uuid("channelAccountId");
+  // A machine intake names neither: the route files the source under the
+  // recording service account, and the legal basis is `not_stated` (the
+  // integration's claim is not a controller's statement, ADR-0153 section 5).
+  const channelAccountId = fixedKind
+    ? undefined
+    : reader.uuid("channelAccountId");
   const campaignRef = reader.text("campaignRef", {
     max: 64,
     pattern: CAMPAIGN_PATTERN
@@ -756,8 +832,12 @@ function readSource(
     max: 253,
     pattern: HOST_PATTERN
   });
-  const legalBasis = reader.oneOf("legalBasis", LEGAL_BASES);
-  const occurredAt = reader.instant("occurredAt", now);
+  const legalBasis = fixedKind
+    ? undefined
+    : reader.oneOf("legalBasis", LEGAL_BASES);
+  const occurredAt = reader.instant("occurredAt", now, {
+    earliest: EARLIEST_BUSINESS_INSTANT
+  });
 
   // An import or API intake is replayable only if it names its own event id
   // (ADR-0153 L4): without one, a re-uploaded row would be a second lead.
@@ -823,6 +903,127 @@ export function validateCreateLead(
     ownerTenantUserId: ownerTenantUserId ?? null,
     contactPoints,
     source: source!
+  }));
+}
+
+/**
+ * The body of a machine-credential intake (Issue #1685): the closed shape of a
+ * lead intake MINUS what only a person decides. There is no `ownerTenantUserId`
+ * (an integration does not hand a lead to a colleague: the owner is assigned by
+ * a person afterwards) and no `source.kind` (the route fixes it to `api`).
+ * `source.externalEventId` is required, because a machine caller is the one
+ * that retries: without its own event id a replayed delivery would be a second
+ * lead (ADR-0153 L4).
+ */
+export type MachineIntakeInput = Omit<CreateLeadInput, "ownerTenantUserId"> & {
+  ownerTenantUserId: null;
+};
+
+export function validateMachineIntake(
+  raw: unknown,
+  now: Date = new Date()
+): Validated<MachineIntakeInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["pipelineId", "displayName", "contactPoints", "source"]);
+  const pipelineId = reader.uuid("pipelineId", { required: true });
+  const displayName = reader.text("displayName", {
+    max: MAX_DISPLAY_NAME_LENGTH
+  });
+  const contactPoints = readContactPoints(reader, "contactPoints");
+  const source = readSource(reader, "source", now, "api");
+
+  return result(reader, () => ({
+    pipelineId: pipelineId!,
+    displayName: displayName ?? null,
+    ownerTenantUserId: null,
+    contactPoints,
+    source: source!
+  }));
+}
+
+/**
+ * The tenant's intake rule for ONE source (Issue #1674, O8): a website source
+ * (`website_form`, the kinds `lead` / `contact`) or a Telegram channel account
+ * (`inbound_message`, the kind `message` only). `enabled` defaults to FALSE and
+ * an enabled rule must state a legal basis other than `not_stated` (the database
+ * CHECKs it too). `expectedVersion` is required to change an existing rule and
+ * refused for a new one.
+ */
+export type UpsertIntakeRuleInput = {
+  sourceKind: IntakeRuleSourceKind;
+  sourceRef: string;
+  pipelineId: string;
+  kinds: (WebsiteFormLeadKind | InboundMessageRuleKind)[];
+  legalBasis: LegalBasis;
+  enabled: boolean;
+  expectedVersion: number | null;
+};
+
+export function validateUpsertIntakeRule(
+  raw: unknown
+): Validated<UpsertIntakeRuleInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed([
+    "sourceKind",
+    "sourceRef",
+    "pipelineId",
+    "kinds",
+    "legalBasis",
+    "enabled",
+    "expectedVersion"
+  ]);
+  const sourceKind = reader.oneOf("sourceKind", INTAKE_RULE_SOURCE_KINDS, true);
+  const sourceRef = reader.uuid("sourceRef", { required: true });
+  const pipelineId = reader.uuid("pipelineId", { required: true });
+  const legalBasis = reader.oneOf("legalBasis", LEGAL_BASES, true);
+  const enabled = reader.bool("enabled") ?? false;
+  const expectedVersion = reader.positiveInt("expectedVersion");
+  // The kinds a rule may name depend on its source: a website rule names the
+  // submission kinds, an inbound-message rule names `message` (and nothing else:
+  // only a message creates a lead, owner decision of 16 December 2026).
+  const allowedKinds: readonly string[] =
+    sourceKind === "inbound_message"
+      ? INBOUND_MESSAGE_RULE_KINDS
+      : WEBSITE_FORM_LEAD_KINDS;
+  const rawKinds = reader.list("kinds", {
+    required: true,
+    min: 1,
+    max: allowedKinds.length
+  });
+  const kinds: (WebsiteFormLeadKind | InboundMessageRuleKind)[] = [];
+
+  rawKinds?.forEach((value) => {
+    if (typeof value === "string" && allowedKinds.includes(value)) {
+      if (!kinds.includes(value as WebsiteFormLeadKind)) {
+        kinds.push(value as WebsiteFormLeadKind);
+      }
+    } else {
+      reader.error(
+        "kinds",
+        `Each kind must be one of: ${allowedKinds.join(", ")}.`
+      );
+    }
+  });
+
+  if (enabled && legalBasis === "not_stated") {
+    reader.error(
+      "legalBasis",
+      "An enabled rule must state a legal basis other than not_stated."
+    );
+  }
+
+  return result(reader, () => ({
+    sourceKind: sourceKind!,
+    sourceRef: sourceRef!,
+    pipelineId: pipelineId!,
+    kinds,
+    legalBasis: legalBasis!,
+    enabled,
+    expectedVersion: expectedVersion ?? null
   }));
 }
 
@@ -918,7 +1119,9 @@ export function validateMoveLead(
     pattern: STAGE_KEY_PATTERN
   });
   const reason = reader.text("reason", { max: MAX_REASON_LENGTH });
-  const occurredAt = reader.instant("occurredAt", now);
+  const occurredAt = reader.instant("occurredAt", now, {
+    earliest: EARLIEST_BUSINESS_INSTANT
+  });
 
   return result(reader, () => ({
     expectedVersion: expectedVersion!,
@@ -1058,7 +1261,9 @@ export function validateConversion(
     max: 40,
     pattern: STAGE_KEY_PATTERN
   });
-  const occurredAt = reader.instant("occurredAt", now);
+  const occurredAt = reader.instant("occurredAt", now, {
+    earliest: EARLIEST_BUSINESS_INSTANT
+  });
 
   if (mode === "authority_confirmed" && !externalCustomerRef) {
     reader.error(
@@ -1102,13 +1307,414 @@ export function validateReverseConversion(
     pattern: REF_PATTERN
   });
   const reason = reader.text("reason", { max: MAX_REASON_LENGTH });
-  const occurredAt = reader.instant("occurredAt", now);
+  const occurredAt = reader.instant("occurredAt", now, {
+    earliest: EARLIEST_BUSINESS_INSTANT
+  });
 
   return result(reader, () => ({
     evidenceRef: evidenceRef!,
     reason: reason ?? null,
     occurredAt: occurredAt ?? now
   }));
+}
+
+export type CreateMilestoneTypeInput = {
+  code: string;
+  label: string;
+  requiresEvidence: boolean;
+};
+
+/** A milestone type (Issue #1680): a tenant-chosen code and label, and whether recording it needs an evidence reference. */
+export function validateCreateMilestoneType(
+  raw: unknown
+): Validated<CreateMilestoneTypeInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["code", "label", "requiresEvidence"]);
+  const code = reader.text("code", {
+    required: true,
+    max: 40,
+    pattern: CODE_PATTERN
+  });
+  const label = reader.text("label", { required: true, max: 120 });
+  const requiresEvidence = reader.bool("requiresEvidence");
+
+  return result(reader, () => ({
+    code: code!,
+    label: label!,
+    requiresEvidence: requiresEvidence ?? false
+  }));
+}
+
+export type UpdateMilestoneTypeInput = {
+  expectedVersion: number;
+  label?: string;
+  requiresEvidence?: boolean;
+  status?: MilestoneTypeStatus;
+};
+
+/** Relabel, change the evidence flag or archive/reactivate a type; the code never changes (the closed key list refuses it). */
+export function validateUpdateMilestoneType(
+  raw: unknown
+): Validated<UpdateMilestoneTypeInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["expectedVersion", "label", "requiresEvidence", "status"]);
+  const expectedVersion = reader.positiveInt("expectedVersion", {
+    required: true
+  });
+  const label = reader.text("label", { max: 120 });
+  const requiresEvidence = reader.bool("requiresEvidence");
+  const status = reader.oneOf("status", MILESTONE_TYPE_STATUSES);
+
+  if (
+    label === undefined &&
+    requiresEvidence === undefined &&
+    status === undefined
+  ) {
+    reader.error("body", "Nothing to change.");
+  }
+
+  return result(reader, () => ({
+    expectedVersion: expectedVersion!,
+    ...(label !== undefined && label !== null ? { label } : {}),
+    ...(requiresEvidence !== undefined ? { requiresEvidence } : {}),
+    ...(status !== undefined ? { status } : {})
+  }));
+}
+
+export type RecordMilestoneInput = {
+  milestoneTypeId: string;
+  occurredAt: Date;
+  evidenceRef: string | null;
+};
+
+/** Recording a milestone on a lead (Issue #1680): its type, when it happened (never in the future), an opaque evidence reference. */
+export function validateRecordMilestone(
+  raw: unknown,
+  now: Date = new Date()
+): Validated<RecordMilestoneInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["milestoneTypeId", "occurredAt", "evidenceRef"]);
+  const milestoneTypeId = reader.uuid("milestoneTypeId", { required: true });
+  const occurredAt = reader.instant("occurredAt", now, {
+    earliest: EARLIEST_BUSINESS_INSTANT
+  });
+  const evidenceRef = reader.text("evidenceRef", {
+    max: 128,
+    pattern: REF_PATTERN
+  });
+
+  return result(reader, () => ({
+    milestoneTypeId: milestoneTypeId!,
+    occurredAt: occurredAt ?? now,
+    evidenceRef: evidenceRef ?? null
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Typed extensions (Issue #1679, ADR-0153 section 3, O9: NON-PII only).
+// ---------------------------------------------------------------------------
+
+const EXTENSION_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
+const ENUM_VALUE_PATTERN = /^[a-z0-9_-]{1,40}$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export type CreateExtensionFieldInput = {
+  key: string;
+  label: string;
+  type: ExtensionFieldType;
+  /** Enum only. */
+  enumValues: string[] | null;
+  /** The declaration's own statement; anything but `false` is refused by the route (O9). */
+  pii: boolean;
+};
+
+/**
+ * Why a declaration is refused as a PII extension (O9, fail-closed), or `null`:
+ * `declared_pii` (the declaration says so) or `likely_pii_key` (the key names
+ * personal data). The second is a heuristic for careless declarations, not a
+ * classifier; the explicit `pii: false` remains the declaration.
+ */
+export function extensionPiiRefusal(input: {
+  key: string;
+  pii: boolean;
+}): "declared_pii" | "likely_pii_key" | null {
+  if (input.pii) return "declared_pii";
+
+  const words = input.key.split("_");
+
+  return PII_KEY_TOKENS.some(
+    (token) =>
+      words.includes(token) || (token.length >= 5 && input.key.includes(token))
+  )
+    ? "likely_pii_key"
+    : null;
+}
+
+export function validateCreateExtensionField(
+  raw: unknown
+): Validated<CreateExtensionFieldInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  // No `text` type and no `maxLength` (owner decision 2026-12-07, M2): an
+  // unknown key is a validation error, so a client still sending either is told.
+  reader.closed(["key", "label", "type", "enumValues", "pii"]);
+  const key = reader.text("key", {
+    required: true,
+    max: 40,
+    pattern: EXTENSION_KEY_PATTERN
+  });
+  const label = reader.text("label", { required: true, max: 120 });
+  const type = reader.oneOf("type", EXTENSION_FIELD_TYPES, true);
+  // Required, with no default: the person declaring says it in so many words.
+  const pii = reader.bool("pii");
+
+  if (pii === undefined) reader.error("pii", "pii is required.");
+
+  let enumValues: string[] | undefined;
+
+  if (raw.enumValues !== undefined) {
+    const list = reader.list("enumValues", {
+      max: MAX_EXTENSION_ENUM_VALUES,
+      min: 1
+    });
+
+    if (list) {
+      const seen = new Set<string>();
+
+      for (const item of list) {
+        if (typeof item !== "string" || !ENUM_VALUE_PATTERN.test(item)) {
+          reader.error(
+            "enumValues",
+            "enumValues must be codes of 1 to 40 characters from a-z, 0-9, _ and -."
+          );
+          break;
+        }
+
+        if (seen.has(item)) {
+          reader.error("enumValues", "enumValues must be distinct.");
+          break;
+        }
+
+        seen.add(item);
+      }
+
+      enumValues = list as string[];
+    }
+  }
+
+  if (type === "enum" && enumValues === undefined) {
+    reader.error("enumValues", "enumValues is required for an enum field.");
+  }
+
+  if (type !== undefined && type !== "enum" && raw.enumValues !== undefined) {
+    reader.error("enumValues", "enumValues applies to an enum field only.");
+  }
+
+  return result(reader, () => ({
+    key: key!,
+    label: label!,
+    type: type!,
+    enumValues: type === "enum" ? (enumValues ?? null) : null,
+    pii: pii!
+  }));
+}
+
+export type UpdateExtensionFieldInput = {
+  expectedVersion: number;
+  label?: string;
+  status?: ExtensionFieldStatus;
+};
+
+/** Relabel or archive/reactivate; the key, type, enum values and `pii` are not fields (refused, not ignored). */
+export function validateUpdateExtensionField(
+  raw: unknown
+): Validated<UpdateExtensionFieldInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["expectedVersion", "label", "status"]);
+  const expectedVersion = reader.positiveInt("expectedVersion", {
+    required: true
+  });
+  const label = reader.text("label", { max: 120 });
+  const status = reader.oneOf("status", EXTENSION_FIELD_STATUSES);
+
+  if (label === undefined && status === undefined) {
+    reader.error("body", "Nothing to change.");
+  }
+
+  return result(reader, () => ({
+    expectedVersion: expectedVersion!,
+    ...(label !== undefined && label !== null ? { label } : {}),
+    ...(status !== undefined ? { status } : {})
+  }));
+}
+
+export type ExtensionScalar = string | number | boolean | null;
+
+export type SetExtensionValuesInput = {
+  /** Field key -> value; `null` clears. Whether each key exists and each value fits is decided against the declarations. */
+  values: Record<string, ExtensionScalar>;
+};
+
+/** The SHAPE of a set-values request: 1 to 50 keys, each a scalar or null. The declarations decide the rest. */
+export function validateSetExtensionValues(
+  raw: unknown
+): Validated<SetExtensionValuesInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["values"]);
+  const values: Record<string, ExtensionScalar> = {};
+  const holder = reader.child("values", true);
+
+  if (holder) {
+    const entries = Object.entries(
+      (raw as { values: Record<string, unknown> }).values
+    );
+
+    if (
+      entries.length === 0 ||
+      entries.length > MAX_EXTENSION_VALUES_PER_REQUEST
+    ) {
+      reader.error(
+        "values",
+        `values must hold 1 to ${MAX_EXTENSION_VALUES_PER_REQUEST} entries.`
+      );
+    }
+
+    for (const [key, value] of entries) {
+      if (!EXTENSION_KEY_PATTERN.test(key)) {
+        reader.error("values", "A key of values is malformed.");
+        break;
+      }
+
+      if (
+        value !== null &&
+        typeof value !== "string" &&
+        typeof value !== "number" &&
+        typeof value !== "boolean"
+      ) {
+        reader.error(
+          "values",
+          "A value must be a string, number, boolean or null."
+        );
+        break;
+      }
+
+      values[key] = value as ExtensionScalar;
+    }
+  }
+
+  return result(reader, () => ({ values }));
+}
+
+/** The declaration a value is checked against (what the directory reads of `awcms_crm_extension_fields`). */
+export type ExtensionFieldRule = {
+  type: ExtensionFieldType;
+  enumValues: readonly string[] | null;
+};
+
+export type CheckedExtensionValue =
+  | { ok: true; clear: true }
+  | {
+      ok: true;
+      clear: false;
+      column: "text" | "number" | "date" | "boolean";
+      value: string | number | boolean;
+    }
+  | {
+      ok: false;
+      reason:
+        | "wrong_type"
+        | "too_long"
+        | "not_in_enum"
+        | "out_of_range"
+        | "invalid_date";
+    };
+
+/** One value against its declaration. `null` clears. The reason never echoes the value. */
+export function checkExtensionValue(
+  field: ExtensionFieldRule,
+  raw: ExtensionScalar
+): CheckedExtensionValue {
+  if (raw === null) return { ok: true, clear: true };
+
+  switch (field.type) {
+    case "enum":
+      if (typeof raw !== "string") return { ok: false, reason: "wrong_type" };
+
+      return (field.enumValues ?? []).includes(raw)
+        ? { ok: true, clear: false, column: "text", value: raw }
+        : { ok: false, reason: "not_in_enum" };
+    case "number":
+      if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        return { ok: false, reason: "wrong_type" };
+      }
+
+      return Math.abs(raw) > MAX_EXTENSION_NUMBER
+        ? { ok: false, reason: "out_of_range" }
+        : { ok: true, clear: false, column: "number", value: raw };
+    case "boolean":
+      return typeof raw === "boolean"
+        ? { ok: true, clear: false, column: "boolean", value: raw }
+        : { ok: false, reason: "wrong_type" };
+    case "date": {
+      if (typeof raw !== "string") return { ok: false, reason: "wrong_type" };
+
+      if (!ISO_DATE_PATTERN.test(raw)) {
+        return { ok: false, reason: "invalid_date" };
+      }
+
+      const parsed = new Date(`${raw}T00:00:00Z`);
+
+      // Not before 1900: a year PostgreSQL cannot store (0000, 0001) must be
+      // this refusal and not a 500 from the insert (audit L2). ISO strings of
+      // one length compare in date order.
+      return !Number.isNaN(parsed.getTime()) &&
+        parsed.toISOString().slice(0, 10) === raw &&
+        raw >= EARLIEST_BUSINESS_DATE
+        ? { ok: true, clear: false, column: "date", value: raw }
+        : { ok: false, reason: "invalid_date" };
+    }
+    // A declaration of a type the closed list no longer holds (a `text` row
+    // made before it was removed, owner decision M2): it takes no value, so it
+    // can never be a way to store free text.
+    default:
+      return { ok: false, reason: "wrong_type" };
+  }
+}
+
+export type AddLeadNoteInput = { body: string };
+
+/**
+ * A staff note on a lead (Issue #1677): free text, trimmed, at most
+ * `MAX_LEAD_NOTE_LENGTH` characters, never empty. A NUL character is refused
+ * here because PostgreSQL cannot store it (it would be a 500, not a 400). The
+ * error text never echoes the note.
+ */
+export function validateAddLeadNote(raw: unknown): Validated<AddLeadNoteInput> {
+  if (!isRecord(raw)) return notAnObject();
+
+  const reader = new Reader(raw);
+  reader.closed(["body"]);
+  const body = reader.text("body", {
+    required: true,
+    max: MAX_LEAD_NOTE_LENGTH
+  });
+
+  if (typeof body === "string" && body.includes("\u0000")) {
+    reader.error("body", "body is malformed.");
+  }
+
+  return result(reader, () => ({ body: body as string }));
 }
 
 export type ExpectedVersionInput = { expectedVersion: number };
@@ -1164,6 +1770,10 @@ export type ListLeadsQuery = {
   pipelineId: string | null;
   stageCategory: StageCategory | null;
   ownerTenantUserId: string | null;
+  /** Only leads with NO owner (Issue #1673). Never together with `ownerTenantUserId`. */
+  unassigned: boolean;
+  /** Only leads whose FIRST source touch has this kind (Issue #1673). */
+  sourceKind: SourceKind | null;
   includeDeleted: boolean;
   cursor: LeadCursor | null;
   limit: number;
@@ -1173,10 +1783,75 @@ const LIST_KEYS = [
   "pipelineId",
   "stageCategory",
   "ownerTenantUserId",
+  "unassigned",
+  "sourceKind",
   "includeDeleted",
   "cursor",
   "limit"
 ];
+
+/**
+ * The filters the list and the per-stage counts share (Issue #1673): pipeline,
+ * owner (a person, or nobody) and first source. Pushed to SQL, never applied
+ * to rows already loaded. Errors never echo the value.
+ */
+function readLeadFilters(
+  params: URLSearchParams,
+  errors: FieldError[]
+): {
+  pipelineId: string | null;
+  ownerTenantUserId: string | null;
+  unassigned: boolean;
+  sourceKind: SourceKind | null;
+} {
+  const pipelineId = params.get("pipelineId");
+  const owner = params.get("ownerTenantUserId");
+  const unassigned = params.get("unassigned");
+  const sourceKind = params.get("sourceKind");
+
+  if (pipelineId !== null && !isUuid(pipelineId)) {
+    errors.push({ field: "pipelineId", message: "pipelineId must be a UUID." });
+  }
+
+  if (owner !== null && !isUuid(owner)) {
+    errors.push({
+      field: "ownerTenantUserId",
+      message: "ownerTenantUserId must be a UUID."
+    });
+  }
+
+  if (unassigned !== null && !["true", "false"].includes(unassigned)) {
+    errors.push({
+      field: "unassigned",
+      message: "unassigned must be true or false."
+    });
+  }
+
+  if (unassigned === "true" && owner !== null) {
+    errors.push({
+      field: "unassigned",
+      message:
+        "unassigned cannot be combined with ownerTenantUserId: a lead has either an owner or none."
+    });
+  }
+
+  if (
+    sourceKind !== null &&
+    !(SOURCE_KINDS as readonly string[]).includes(sourceKind)
+  ) {
+    errors.push({
+      field: "sourceKind",
+      message: `sourceKind must be one of: ${SOURCE_KINDS.join(", ")}.`
+    });
+  }
+
+  return {
+    pipelineId: pipelineId?.toLowerCase() ?? null,
+    ownerTenantUserId: owner?.toLowerCase() ?? null,
+    unassigned: unassigned === "true",
+    sourceKind: (sourceKind as SourceKind | null) ?? null
+  };
+}
 
 /** Out-of-range values are REJECTED, not clamped. */
 export function validateListLeadsQuery(
@@ -1190,16 +1865,11 @@ export function validateListLeadsQuery(
     }
   }
 
-  const pipelineId = params.get("pipelineId");
+  const filters = readLeadFilters(params, errors);
   const stageCategory = params.get("stageCategory");
-  const owner = params.get("ownerTenantUserId");
   const includeDeleted = params.get("includeDeleted");
   const rawCursor = params.get("cursor");
   const rawLimit = params.get("limit");
-
-  if (pipelineId !== null && !isUuid(pipelineId)) {
-    errors.push({ field: "pipelineId", message: "pipelineId must be a UUID." });
-  }
 
   if (
     stageCategory !== null &&
@@ -1208,13 +1878,6 @@ export function validateListLeadsQuery(
     errors.push({
       field: "stageCategory",
       message: `stageCategory must be one of: ${STAGE_CATEGORIES.join(", ")}.`
-    });
-  }
-
-  if (owner !== null && !isUuid(owner)) {
-    errors.push({
-      field: "ownerTenantUserId",
-      message: "ownerTenantUserId must be a UUID."
     });
   }
 
@@ -1242,12 +1905,102 @@ export function validateListLeadsQuery(
     : {
         valid: true,
         value: {
-          pipelineId: pipelineId?.toLowerCase() ?? null,
+          ...filters,
           stageCategory: (stageCategory as StageCategory | null) ?? null,
-          ownerTenantUserId: owner?.toLowerCase() ?? null,
           includeDeleted: includeDeleted === "true",
           cursor,
           limit
         }
       };
+}
+
+export type ExportLeadsQuery = {
+  pipelineId: string | null;
+  stageCategory: StageCategory | null;
+  ownerTenantUserId: string | null;
+  unassigned: boolean;
+  sourceKind: SourceKind | null;
+};
+
+const EXPORT_KEYS = [
+  "pipelineId",
+  "stageCategory",
+  "ownerTenantUserId",
+  "unassigned",
+  "sourceKind"
+];
+
+/**
+ * The query of `GET /leads/export` (Issue #1675): the list's filters and
+ * nothing else. There is no cursor, no limit (the cap is a constant of the
+ * module) and no `includeDeleted` (a soft-deleted lead is never exported).
+ * Unknown parameters are rejected, never ignored, so a caller who thinks a
+ * filter narrowed the file is told that it did not.
+ */
+export function validateExportLeadsQuery(
+  params: URLSearchParams
+): Validated<ExportLeadsQuery> {
+  const errors: FieldError[] = [];
+
+  for (const key of params.keys()) {
+    if (!EXPORT_KEYS.includes(key)) {
+      errors.push({ field: key, message: "Unknown query parameter." });
+    }
+  }
+
+  const filters = readLeadFilters(params, errors);
+  const stageCategory = params.get("stageCategory");
+
+  if (
+    stageCategory !== null &&
+    !STAGE_CATEGORIES.includes(stageCategory as StageCategory)
+  ) {
+    errors.push({
+      field: "stageCategory",
+      message: `stageCategory must be one of: ${STAGE_CATEGORIES.join(", ")}.`
+    });
+  }
+
+  return errors.length > 0
+    ? { valid: false, errors }
+    : {
+        valid: true,
+        value: {
+          ...filters,
+          stageCategory: (stageCategory as StageCategory | null) ?? null
+        }
+      };
+}
+
+export type StageCountsQuery = {
+  pipelineId: string | null;
+  ownerTenantUserId: string | null;
+  unassigned: boolean;
+  sourceKind: SourceKind | null;
+};
+
+const STAGE_COUNTS_KEYS = [
+  "pipelineId",
+  "ownerTenantUserId",
+  "unassigned",
+  "sourceKind"
+];
+
+/** The query of `GET /leads/stage-counts` (Issue #1673): the list's filters minus the stage category and the paging. */
+export function validateStageCountsQuery(
+  params: URLSearchParams
+): Validated<StageCountsQuery> {
+  const errors: FieldError[] = [];
+
+  for (const key of params.keys()) {
+    if (!STAGE_COUNTS_KEYS.includes(key)) {
+      errors.push({ field: key, message: "Unknown query parameter." });
+    }
+  }
+
+  const filters = readLeadFilters(params, errors);
+
+  return errors.length > 0
+    ? { valid: false, errors }
+    : { valid: true, value: filters };
 }

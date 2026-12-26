@@ -75,6 +75,9 @@
  * is the authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
+import ReasonPanel from "../../components/ReasonPanel.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -157,7 +160,7 @@ const screen = await loadAdminScreen({
     activityCode: "pages",
     action: "read"
   },
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     const listing = await listBlogPagesForAdmin(tx, ssr.tenantId, {
@@ -186,32 +189,32 @@ const screen = await loadAdminScreen({
         editingPageId && canUpdate
           ? await fetchBlogPageById(tx, ssr.tenantId, editingPageId)
           : null,
-      canCreate: await can({
+      canCreate: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "create"
       }),
-      canPublish: await can({
+      canPublish: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "publish"
       }),
-      canArchive: await can({
+      canArchive: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "archive"
       }),
-      canDelete: await can({
+      canDelete: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "delete"
       }),
-      canRestore: await can({
+      canRestore: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "restore"
       }),
-      canPurge: await can({
+      canPurge: await canShow({
         moduleKey: "blog_content",
         activityCode: "pages",
         action: "purge"
@@ -246,10 +249,6 @@ const STATUS_VARIANT: Record<string, string> = {
   published: "success",
   archived: "warning"
 };
-
-function formatTimestamp(value: Date | null): string {
-  return value ? value.toISOString() : "—";
-}
 
 /** Rebuilds the current query string with keys replaced — keeps filters across paging. */
 function linkWith(overrides: Record<string, string | null>): string {
@@ -301,9 +300,9 @@ const editingBodyText = editingPage
   <Fragment slot="page-description">
     {t(
       "Standing site content \u2014 about, contact, policies. Pages have a narrower lifecycle than posts:"
-    )}
+    )}{" "}
     <strong>{t("draft, published, archived")}</strong>
-    {t(", with no review queue and no scheduling. Posts live on")}
+    {t(", with no review queue and no scheduling. Posts live on")}{" "}
     <a href="/admin/blog">{t("the blog console")}</a>.
   </Fragment>
 
@@ -362,7 +361,9 @@ const editingBodyText = editingPage
         ))}
       </select>
 
-      <button type="submit">{t("Apply filters")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filters")}
+      </button>
 
       {/* Carried across submit, so applying a filter does not silently
             bounce the operator out of the bin. */}
@@ -372,7 +373,7 @@ const editingBodyText = editingPage
         class="quick-link"
         href={linkWith({ view: showsBin ? null : "deleted", edit: null })}
       >
-        {showsBin ? "← Back to live pages" : "View deleted pages"}
+        {showsBin ? t("← Back to live pages") : t("View deleted pages")}
       </a>
     </form>
   )}
@@ -380,7 +381,7 @@ const editingBodyText = editingPage
   {canRead && !loadError && (
     <section class="admin-section fade-in-up" aria-labelledby="page-list-title">
       <h2 class="admin-section-title" id="page-list-title">
-        {showsBin ? "Deleted pages" : "Pages"}
+        {showsBin ? t("Deleted pages") : t("Pages")}
         <span class="count-pill">{total}</span>
       </h2>
 
@@ -414,17 +415,19 @@ const editingBodyText = editingPage
                     </span>
                     <span class="empty-state-title">
                       {showsBin
-                        ? "Nothing in the bin"
+                        ? t("Nothing in the bin")
                         : hasFilters
-                          ? "No pages match these filters"
-                          : "No pages yet"}
+                          ? t("No pages match these filters")
+                          : t("No pages yet")}
                     </span>
                     <span class="empty-state-text">
                       {showsBin
-                        ? "Deleted pages appear here until they are purged."
+                        ? t("Deleted pages appear here until they are purged.")
                         : hasFilters
-                          ? "Clear or widen the filters above to see more pages."
-                          : "Create a draft below to get started."}
+                          ? t(
+                              "Clear or widen the filters above to see more pages."
+                            )
+                          : t("Create a draft below to get started.")}
                     </span>
                   </div>
                 </td>
@@ -442,7 +445,7 @@ const editingBodyText = editingPage
                     {entry.parentPageId && (
                       <span class="cell-muted">
                         {" "}
-                        · child of{" "}
+                        · {t("child of")}{" "}
                         <span class="cell-code">{entry.parentPageId}</span>
                       </span>
                     )}
@@ -464,32 +467,56 @@ const editingBodyText = editingPage
                   </td>
                   <td data-label={t("Updated")}>
                     <span class="cell-muted">
-                      {formatTimestamp(entry.updatedAt)}
+                      <AdminTime value={entry.updatedAt} />
                     </span>
                   </td>
                   {showsRowActions && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        {canUpdate && !showsBin && (
-                          <a
-                            class="quick-link"
-                            href={linkWith({ edit: entry.id })}
-                          >
-                            {t("Edit")}
-                            <span class="quick-link-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          </a>
-                        )}
+                      <RowActions
+                        menuId={`page-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: entry.title
+                        })}
+                        menu={
+                          (!showsBin &&
+                            ((canPublish && entry.status !== "published") ||
+                              (canArchive && entry.status === "published") ||
+                              canDelete)) ||
+                          (canPurge &&
+                            (showsBin || entry.status === "archived"))
+                        }
+                      >
+                        <Fragment slot="primary">
+                          {canUpdate && !showsBin && (
+                            <a
+                              class="btn btn-secondary admin-row-primary"
+                              href={linkWith({ edit: entry.id })}
+                            >
+                              {t("Edit")}
+                            </a>
+                          )}
+                          {/* Restore undoes the BIN, not `status === "archived"`
+                              (the defect #351 fixed on the post console). */}
+                          {canRestore && showsBin && (
+                            <button
+                              type="button"
+                              class="btn-secondary admin-row-primary page-restore-btn"
+                              data-page-id={entry.id}
+                            >
+                              {t("Restore")}
+                            </button>
+                          )}
+                        </Fragment>
                         {/* `transitionBlogPageStatus` matches
-                              `deleted_at IS NULL`, so a binned page has no
-                              transition to offer. */}
+                            `deleted_at IS NULL`, so a binned page has no
+                            transition to offer. */}
                         {canPublish &&
                           !showsBin &&
                           entry.status !== "published" && (
                             <button
                               type="button"
-                              class="btn-inline page-publish-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item page-publish-btn"
                               data-page-id={entry.id}
                             >
                               {t("Publish")}
@@ -500,49 +527,48 @@ const editingBodyText = editingPage
                           entry.status === "published" && (
                             <button
                               type="button"
-                              class="btn-inline page-archive-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item page-archive-btn"
                               data-page-id={entry.id}
                             >
                               {t("Archive")}
                             </button>
                           )}
-                        {/* Restore undoes the BIN. Hanging it off
-                              `status === "archived"` is the defect #351 fixed
-                              on the post console: archived is a different axis
-                              and the endpoint answers 404. */}
-                        {canRestore && showsBin && (
-                          <button
-                            type="button"
-                            class="btn-inline page-restore-btn"
-                            data-page-id={entry.id}
-                          >
-                            {t("Restore")}
-                          </button>
-                        )}
                         {canDelete && !showsBin && (
                           <button
                             type="button"
-                            class="btn-inline btn-inline--danger page-delete-btn"
-                            data-page-id={entry.id}
-                            data-page-title={entry.title}
+                            role="menuitem"
+                            class="admin-row-menu-item admin-row-menu-item--danger page-delete-btn"
+                            data-reason-title={t("Delete {label}?", {
+                              label: `"${entry.title}"`
+                            })}
+                            data-reason-description={t(
+                              'It can be restored from "{view}" until it is purged.',
+                              { view: t("View deleted pages") }
+                            )}
+                            data-reason-action={`/api/v1/blog/pages/${entry.id}`}
+                            data-reason-method="DELETE"
+                            data-reason-label={t("Delete")}
+                            data-reason-danger
                           >
                             {t("Delete")}
                           </button>
                         )}
                         {/* `canPurgePage` accepts archived OR soft-deleted,
-                              so both views can offer it. */}
+                            so both views can offer it. */}
                         {canPurge &&
                           (showsBin || entry.status === "archived") && (
                             <button
                               type="button"
-                              class="btn-inline btn-inline--danger page-purge-btn"
+                              role="menuitem"
+                              class="admin-row-menu-item admin-row-menu-item--danger page-purge-btn"
                               data-page-id={entry.id}
                               data-page-title={entry.title}
                             >
                               {t("Purge")}
                             </button>
                           )}
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -563,7 +589,7 @@ const editingBodyText = editingPage
             </a>
           )}
           <span class="cell-muted">
-            {t("Page")} {pageNumber} of {lastPage}
+            {t("Page {page} of {total}", { page: pageNumber, total: lastPage })}
           </span>
           {pageNumber < lastPage && (
             <a
@@ -699,8 +725,8 @@ const editingBodyText = editingPage
         <p class="form-legend">
           {t(
             "Creates a draft. Separate paragraphs with a blank line \u2014 each one becomes a"
-          )}
-          <code>{t("paragraph")}</code>
+          )}{" "}
+          <code>{t("paragraph")}</code>{" "}
           {t("block, the only block type this editor writes.")}
         </p>
         <p
@@ -799,6 +825,15 @@ const editingBodyText = editingPage
       </form>
     </section>
   )}
+
+  <ReasonPanel
+    cancelLabel={t("Cancel")}
+    reasonLabel={t("Reason")}
+    reasonHint={t("Recorded in the audit trail.")}
+    defaultSubmitLabel={t("Confirm")}
+    defaultBusyLabel={t("Deleting…")}
+    defaultFailureMessage={t("Could not delete the page. Please try again.")}
+  />
 </AdminLayout>
 
 <script>
@@ -806,6 +841,8 @@ const editingBodyText = editingPage
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initReasonPanel } from "../../lib/ui/reason-panel-client";
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     field,
     messageBox,
@@ -918,31 +955,6 @@ const editingBodyText = editingPage
     }
   );
 
-  onAction(".page-delete-btn", async (button) => {
-    const pageId = button.dataset.pageId;
-    if (!pageId) return;
-    const title = button.dataset.pageTitle ?? "this page";
-
-    if (
-      !(await confirmAction(
-        `Delete "${title}"? It is soft-deleted — recoverable from "View deleted pages" until it is purged.`
-      ))
-    ) {
-      return;
-    }
-
-    await mutateAndReload(
-      button,
-      actionError,
-      () =>
-        // Soft delete needs no key: the endpoint's `deleted_at IS NULL` guard
-        // makes a repeat a no-op rather than a second deletion.
-        sendJson("DELETE", `/api/v1/blog/pages/${pageId}`),
-      "Could not delete the page. Please try again.",
-      "Deleting…"
-    );
-  });
-
   onSubmit("page-edit-form", async ({ data, submit }) => {
     const idField = document.getElementById(
       "edit-page-id"
@@ -1043,4 +1055,8 @@ const editingBodyText = editingPage
       }
     );
   });
+
+  initRowActions();
+  // Delete: the API refuses one without a reason (Issue #2244).
+  initReasonPanel();
 </script>

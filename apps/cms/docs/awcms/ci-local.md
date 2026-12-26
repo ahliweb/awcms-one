@@ -41,7 +41,7 @@ Jobs run **sequentially**, cheapest first (the order below), because they share
 | `changesets`        | `changesets.yml` > `policy-check`                       | Fetch the base, `bun install --frozen-lockfile`, `bun run changesets:policy:check` with `CHANGESET_POLICY_BASE_REF=<--base>`.                                                                                                                            | git history with a merge-base  |
 | `quality`           | `ci.yml` > `quality`                                    | Fetch tags (the `version:check` gate needs them), frozen install, the **full** `bun run check` with `DATABASE_URL` blank.                                                                                                                                | —                              |
 | `integration`       | `ci.yml` > `integration-shards` (+ `integration-tests`) | Throwaway database, frozen install, `bun run db:migrate`, payroll catalog boundary, `bun test tests/integration/ --timeout 60000` (CI runs it as five `--shard=<i>/5` jobs; locally one process runs the union), then the legacy ad-hoc suite file list. | PostgreSQL superuser           |
-| `minimum-supported` | `ci.yml` > `minimum-supported`                          | On **Bun 1.3.0**: frozen install, `typecheck`, `build`, `family:conformance:check`.                                                                                                                                                                      | Bun 1.3.0 (see below)          |
+| `minimum-supported` | `ci.yml` > `minimum-supported`                          | On **Bun 1.4.0**: frozen install, `typecheck`, `build`, `family:conformance:check`, the passkey/WebAuthn tests, and the SSRF address-pin TLS contract test (`test:ssrf-pin-tls`).                                                                        | Bun 1.4.0 (see below)          |
 | `e2e`               | `ci.yml` > `e2e-smoke`                                  | Throwaway database, migrate, build, start the server, seed through `POST /api/v1/setup/initialize`, `bun run test:e2e`.                                                                                                                                  | PostgreSQL superuser, Chromium |
 
 The workflow job ids (`policy-check`, `integration-tests`, `integration-shards`,
@@ -66,14 +66,15 @@ of three results, and **a job that cannot run is never reported as `PASS`**:
 | --------- | --------------------------------------------------------------------------------------------------------- |
 | `PASS`    | Every step exited 0.                                                                                      |
 | `FAIL`    | A step failed; the detail names it and its exit code. The child's output is above the table.              |
-| `SKIPPED` | The job could not run here; the reason is in the table (no database URL, no Chromium, no Bun 1.3.0, ...). |
+| `SKIPPED` | The job could not run here; the reason is in the table (no database URL, no Chromium, no Bun 1.4.0, ...). |
 
-| Exit code | Verdict      | When                                                            |
-| --------- | ------------ | --------------------------------------------------------------- |
-| `0`       | `PASS`       | Every selected job passed (or only skips, with `--allow-skip`). |
-| `1`       | `FAIL`       | At least one job failed.                                        |
-| `2`       | `INCOMPLETE` | Nothing failed, but at least one job was skipped: not verified. |
-| `64`      | —            | Usage error (unknown job or option).                            |
+| Exit code | Verdict      | When                                                                                                                                                                |
+| --------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | `PASS`       | Every selected job passed (or only skips, with `--allow-skip`).                                                                                                     |
+| `1`       | `FAIL`       | At least one job failed.                                                                                                                                            |
+| `2`       | `INCOMPLETE` | Nothing failed, but at least one job was skipped: not verified.                                                                                                     |
+| `3`       | `STALE`      | Nothing failed, but HEAD changed (or could not be read) while the jobs ran: the evidence no longer describes the current commit. `--allow-skip` does not soften it. |
+| `64`      | —            | Usage error (unknown job or option).                                                                                                                                |
 
 So `bun run ci:local && git push` refuses to push after a skip, on purpose.
 
@@ -92,13 +93,13 @@ So `bun run ci:local && git push` refuses to push after a skip, on purpose.
   The role must be a superuser (CI's is): the migrations run
   `ALTER ROLE ... SET` on a customised setting and the integration harness
   creates roles.
-- **PostgreSQL version.** CI uses `postgres:18.6`. **16 and newer are accepted**
+- **PostgreSQL version.** CI uses `postgres:18.7`. **16 and newer are accepted**
   (the version the migrations and RLS behaviour were verified on, and what local
   containers use); the summary notes when it is not 18. **Older than 16 is
   refused** (the job is skipped with the reason). Either way the GitHub job is
   authoritative for version-specific behaviour.
-- **Bun 1.3.0** for `minimum-supported`: the `bun` on `PATH` if it is exactly
-  that version, otherwise `bunx bun@1.3.0` (the npm package carries the binary;
+- **Bun 1.4.0** for `minimum-supported`: the `bun` on `PATH` if it is exactly
+  that version, otherwise `bunx bun@1.4.0` (the npm package carries the binary;
   once cached it also works offline). It is placed first on `PATH` for that job
   only, so every nested `bun run` uses it. If neither works the job is
   **skipped**, never run on the wrong Bun. The other jobs use the `bun` on `PATH`;
@@ -155,7 +156,7 @@ parses `ci.yml` and `changesets.yml` and fails when:
 - a workflow **step** is neither mirrored nor listed under `omitted` with a
   reason, or a mirrored step's `run:` text differs from the workflow's (shell
   steps carry the workflow text **verbatim**);
-- the pinned facts diverge: the Bun versions (1.4.5 current, 1.3.0 floor), the
+- the pinned facts diverge: the Bun versions (1.4.5 current, 1.4.0 floor), the
   PostgreSQL major, the e2e environment and seed body, the default base ref.
 
 It matches shell steps by what they execute rather than by label, so renaming a
@@ -171,9 +172,7 @@ always killed).
 
 ## Not covered
 
-`keamanan.yml` (gitleaks + OpenGrep SAST, [ADR-0173](../adr/0173-static-analysis-runs-on-opengrep-with-a-pinned-copied-rule-set-and-a-shrink-only-baseline-and-codeql-is-retired.md); a full scan exceeds the
-60-second limit for CI on the owner's workstation, so it runs on GitHub-hosted
-runners; the same workflow carries an informational Betterleaks pilot job, `keamanan / pilot-betterleaks`, which is not a required check and never blocks a merge), the GitGuardian app, and `release.yml` (tag-triggered) have no
+`keamanan.yml` (gitleaks, data files in the commits of a pull request, and OpenGrep SAST, [ADR-0173](../adr/0173-static-analysis-runs-on-opengrep-with-a-pinned-copied-rule-set-and-a-shrink-only-baseline-and-codeql-is-retired.md); the same workflow carries an informational Betterleaks pilot job, `keamanan / pilot-betterleaks`, which is not a required check and never blocks a merge), the GitGuardian app, and `release.yml` (tag-triggered) have no
 local equivalent in `ci:local`. A green `ci:local` is
 necessary, not sufficient: GitHub's required checks still decide the merge.
 

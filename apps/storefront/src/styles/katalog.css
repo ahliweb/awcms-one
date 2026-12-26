@@ -421,6 +421,11 @@ dialog[data-promo-popup]::backdrop {
   padding: 1.5rem;
 }
 
+/* A tall picture leaves room for the title and the button below it. */
+.promo-popup-body img {
+  max-height: 50vh;
+}
+
 .promo-popup-close {
   min-height: 44px;
   min-width: 44px;

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0042-varnish-edge-cache-auto-activation.md)
 
-<!-- i18n-source-hash: sha256:ef10653aefe65864ca67d637580fb5e458477ce205f62b5afde38478700738fb -->
+<!-- i18n-source-hash: sha256:f6be335175559568dc3a8af3b0a4cec756170bfc113f2465dfd74d36d7c58cb5 -->
 
 # ADR-0042 — Lapisan cache tepi Varnish dengan aktivasi otomatis berbasis tekanan origin
 
@@ -58,7 +58,12 @@ Rute baru **tidak cacheable sampai seseorang mendeklarasikannya**. Lupa = aman.
 Cookie identitas dicocokkan lewat **prefix** `awcms_`, bukan daftar nama, supaya
 cookie identitas baru besok tidak diam-diam membuka lubang. Ada test yang membaca
 `ssr-session.ts` dan menegakkan bahwa nama cookie sesungguhnya masih cocok
-prefix itu.
+prefix itu. Tepat dua cookie bernama dikecualikan dari bypass karena tidak membawa
+identitas dan tidak mengubah isi yang cacheable: `awcms_locale` (hanya dibaca
+redirect pemilihan bahasa `private, no-store` ADR-0098) dan `awcms_visitor_key`
+(id anonim yang hanya dibaca beacon analitik yang tidak di-cache). Cookie
+`awcms_*` lain tetap bypass; guard TypeScript dan aturan VCL dipasangkan oleh uji
+kontrak.
 
 ### 3. Tekanan origin hanya mengubah **berapa lama**, tidak pernah **apa**
 
@@ -157,3 +162,30 @@ luar itu membuat permintaan tidak cacheable.
   justru menjawab tanpa membangunkan aplikasi.
 - **Deny-list ("cache semua kecuali `/admin`").** Persis mode kegagalan yang
   membuat cache bersama berbahaya: rute privat baru ter-cache secara default.
+
+## Adendum 2026-12-22 — ban yang ditolak kini dilaporkan (Issue #2225)
+
+Bagian Keputusan di atas menyebut handler BAN "tetap membalas `200`" saat
+Varnish menolak ekspresinya. Itu menggambarkan handler ketika dibangun dan tidak
+berlaku lagi. Handler kini memanggil `std.ban()`, yang melaporkan penolakan
+(aksi `ban()` tidak bisa), dan menjawab `500` beserta alasan dari Varnish. Klien
+purge sudah memperlakukan 5xx sebagai layak dicoba lagi, jadi baris antrean
+dicoba ulang lalu berhenti di `failed` setelah `PURGE_MAX_ATTEMPTS`.
+
+Terukur pada image 9.1.1 yang dipin, dengan spasi literal dikembalikan ke
+ekspresinya: handler menjawab
+`500 Ban refused: Regex compile error: missing closing parenthesis`, alasan yang
+sama ada di `varnishlog -g raw -i VCL_Log`, dan kedua baris antrean berhenti di
+`failed` setelah lima percobaan. Handler sebelumnya, dengan ekspresi yang sama,
+menjawab `200 Banned` padahal Varnish tidak menyimpan ban apa pun, dan kedua
+baris ditandai `done` sementara halaman lama tetap tersaji.
+
+Pada pengukuran itu satu run job menghabiskan kelima percobaannya. Sejak Issue
+#2236 jawaban pertama yang menandakan Varnish tidak tersedia mengakhiri
+pengiriman di run itu, jadi sebuah baris baru berhenti di `failed` setelah lima
+run gagal mengirimkannya.
+
+Selebihnya keputusan ini tidak berubah: kunci tetap dikirim apa adanya, charset
+tetap diperiksa di kedua sisi, dan bentuk ekspresinya tetap dipatok
+`tests/edge-cache.test.ts`, karena baris gagal baru ditemukan setelah deployment
+sedangkan tes menemukannya sebelum itu.

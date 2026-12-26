@@ -46,17 +46,17 @@ Every version the manifest declares is checked by the gate against the real sour
 
 A manifest `declared` value MUST equal the real value at the `source` it points to (the compatibility-matrix assertion). Matrix intent: exercise the **current** and **minimum-supported** versions.
 
-| Component        | Current    | Minimum-supported | Source                                                         |
-| ---------------- | ---------- | ----------------- | -------------------------------------------------------------- |
-| Bun (pin)        | `1.4.5`    | `>=1.3.0`         | `package.json` `packageManager` / `engines.bun`                |
-| Bun (CI current) | `1.4.5`    | —                 | `.github/workflows/ci.yml` job `quality` `setup-bun`           |
-| Bun (CI minimum) | —          | `1.3.0`           | `.github/workflows/ci.yml` job `minimum-supported` `setup-bun` |
-| Astro            | `^7.4.12`  | `^7.4.12`         | `package.json` `dependencies.astro`                            |
-| `@astrojs/node`  | `^11.1.13` | `^11.1.13`        | `package.json` `dependencies`                                  |
-| TypeScript       | `^7.0.2`   | `^7.0.2`          | `package.json` `devDependencies`                               |
-| PostgreSQL       | `18.6`     | `18.6`            | `.github/workflows/ci.yml` `services.postgres`                 |
+| Component        | Current   | Minimum-supported | Source                                                         |
+| ---------------- | --------- | ----------------- | -------------------------------------------------------------- |
+| Bun (pin)        | `1.4.5`   | `>=1.4.0`         | `package.json` `packageManager` / `engines.bun`                |
+| Bun (CI current) | `1.4.5`   | —                 | `.github/workflows/ci.yml` job `quality` `setup-bun`           |
+| Bun (CI minimum) | —         | `1.4.0`           | `.github/workflows/ci.yml` job `minimum-supported` `setup-bun` |
+| Astro            | `^7.5.2`  | `^7.5.2`          | `package.json` `dependencies.astro`                            |
+| `@astrojs/node`  | `^11.2.1` | `^11.2.1`         | `package.json` `dependencies`                                  |
+| TypeScript       | `^7.1.2`  | `^7.1.2`          | `package.json` `devDependencies`                               |
+| PostgreSQL       | `18.7`    | `18.7`            | `.github/workflows/ci.yml` `services.postgres`                 |
 
-Minimum-supported is **actually run**, not merely declared: the `minimum-supported` job sets up Bun `1.3.0` (== the `engines.bun` floor) then runs `bun install --frozen-lockfile` + `typecheck` + `build` (Astro SSR) + `family:conformance:check`. The gate asserts the set of CI Bun versions is EXACTLY {current, minimum} AND that `ciMinimum` == the `engines` floor — so deleting the minimum job or shifting the floor turns the gate RED. The Astro/@astrojs/node/TypeScript "minimum" == their current caret ranges, so no separate cell is needed; PostgreSQL declares only 18.6 (no separate floor). The Astro SSR runtime on Bun (the `@astrojs/node` adapter) is exercised for real by `bun run build` (in `check` AND the minimum cell) and the `e2e-smoke` job that STARTS the server (`bun ./dist/standalone-entry.mjs`) → login → SSR render; the existence of `e2e-smoke` is asserted by `tests/family-conformance-ci-parity.test.ts` (there is no standalone in-suite SSR test — a duplicate build+start+probe would just re-run e2e-smoke).
+Minimum-supported is **actually run**, not merely declared: the `minimum-supported` job sets up Bun `1.4.0` (== the `engines.bun` floor) then runs `bun install --frozen-lockfile` + `typecheck` + `build` (Astro SSR) + `family:conformance:check`. The gate asserts the set of CI Bun versions is EXACTLY {current, minimum} AND that `ciMinimum` == the `engines` floor — so deleting the minimum job or shifting the floor turns the gate RED. The Astro/@astrojs/node/TypeScript "minimum" == their current caret ranges, so no separate cell is needed; PostgreSQL declares only 18.7 (no separate floor). The Astro SSR runtime on Bun (the `@astrojs/node` adapter) is exercised for real by `bun run build` (in `check` AND the minimum cell) and the `e2e-smoke` job that STARTS the server (`bun ./dist/standalone-entry.mjs`) → login → SSR render; the existence of `e2e-smoke` is asserted by `tests/family-conformance-ci-parity.test.ts` (there is no standalone in-suite SSR test — a duplicate build+start+probe would just re-run e2e-smoke).
 
 ## 5. Intentional-divergence registry
 
@@ -71,6 +71,10 @@ Deliberate differences from a contract this repo must bind against — today tha
 | `owasp-edition-pin-owned-here`      | The OWASP/ASVS edition pin is owned here; `awcms-astro` follows it                                                                                                                                 | ADR-0068 | 2027-02-04 |
 | `coop-corp-cross-origin-isolation`  | This repo sends COOP/CORP; `awcms-astro` sends neither — CORP is explicitly REJECTED there                                                                                                         | ADR-0069 | 2027-02-04 |
 | `admin-user-surface-in-awcms-astro` | ADR-0051 **as written** says every admin screen is built here; ADR-0070 narrows it to SYSTEM screens — a **USER** admin surface (never `owner`) may live in `awcms-astro` when a site declares one | ADR-0070 | 2027-02-04 |
+
+### Upstream standards posture (not a divergence)
+
+[ADR-0198](../adr/0198-adopt-the-family-editor-and-row-action-standards-as-target-standards-with-the-current-gap-recorded.md) adopts two internal cross-portfolio standards as **target** standards, the rich-content editor (DL-203) and the admin list row actions (DL-204), and records the measured gap. They are **not** `intentionalDivergences` entries: that registry is for differences from a contract this repo owns or binds against with `awcms-astro`, and its gate (reason, owner, `reviewDate`, ADR) does not fit an upstream target. `family:conformance:check` is unchanged. The unified-security proposal (DL-202) is non-normative upstream and is **not** adopted. No compliance is claimed; the migration is unscheduled and tracked in two issues.
 
 ## 6. Gate, contract tests, and evidence report
 

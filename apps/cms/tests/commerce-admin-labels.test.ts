@@ -25,6 +25,7 @@ import {
   reportRunStatusTone,
   type CommerceLabels
 } from "../src/lib/ui/commerce-admin-labels";
+import { commerceModule } from "../src/modules/commerce/module";
 
 const idLabels = createCommerceLabels(getTranslator("id").t);
 const enLabels = createCommerceLabels(getTranslator("en").t);
@@ -46,7 +47,7 @@ const idEntries = flatten(idLabels);
 
 describe("createCommerceLabels", () => {
   test("returns a non-empty map for every enum (a vacuous pass is not a pass)", () => {
-    expect(Object.keys(idLabels).length).toBe(50);
+    expect(Object.keys(idLabels).length).toBe(53);
     for (const [, values] of Object.entries(idLabels)) {
       expect(Object.keys(values as object).length).toBeGreaterThan(0);
     }
@@ -77,6 +78,16 @@ describe("createCommerceLabels", () => {
         "cancelled",
         "expired"
       ].sort()
+    );
+  });
+
+  test("reportProjection names every reporting projection the commerce descriptor declares", () => {
+    const declared = (commerceModule.reportingProjections ?? []).map(
+      (projection) => projection.key
+    );
+    expect(declared.length).toBe(11);
+    expect(Object.keys(idLabels.reportProjection ?? {}).sort()).toEqual(
+      declared.sort()
     );
   });
 
@@ -112,6 +123,13 @@ describe("createCommerceLabels", () => {
     expect(Object.keys(idLabels.paymentGatewaySessionProvider).sort()).toEqual(
       ["midtrans", "log"].sort()
     );
+  });
+
+  test("moneyBackReportedVia tells a claim from an answer (Issue #712)", () => {
+    expect(idLabels.moneyBackReportedVia).toEqual({
+      webhook: "Pemberitahuan dari penyedia",
+      status_check: "Cek status"
+    });
   });
 
   test("webhookEndpointProvider is midtrans-only, a NARROWER union than paymentGatewaySessionProvider", () => {

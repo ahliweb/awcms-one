@@ -54,6 +54,7 @@ export const POST = defineTenantRoute<CloseSessionInput>({
       validateCloseSessionInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({
     tx,

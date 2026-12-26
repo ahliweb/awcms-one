@@ -16,20 +16,15 @@
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
 import { logScriptFailure } from "../src/lib/logging/error-log";
 import { dispatchWhatsappQueue } from "../src/modules/commerce/application/whatsapp-dispatch";
+import { iterateTenantsForJob } from "./lib/commerce-tenant-loop";
 
 const MAX_PASSES_PER_TENANT = 20;
-
-type TenantRow = { id: string };
 
 async function main() {
   const sql = getWorkerDatabaseClient();
   const correlationId = crypto.randomUUID();
 
   try {
-    const tenants = (await sql`
-      SELECT id FROM awcms_tenants WHERE status = 'active'
-    `) as TenantRow[];
-
     let totalClaimed = 0;
     let totalSent = 0;
     let totalRetried = 0;
@@ -37,9 +32,11 @@ async function main() {
     let totalDeferred = 0;
     let breakerSeenOpen = false;
 
-    for (const tenant of tenants) {
-      for (let pass = 0; pass < MAX_PASSES_PER_TENANT; pass += 1) {
-        const result = await dispatchWhatsappQueue(sql, tenant.id, {
+    const { tenants, failedTenants } = await iterateTenantsForJob(
+      sql,
+      "commerce:whatsapp:dispatch",
+      async (tenantId) => {
+        const result = await dispatchWhatsappQueue(sql, tenantId, {
           correlationId
         });
 
@@ -50,17 +47,17 @@ async function main() {
         totalDeferred += result.deferred;
         breakerSeenOpen ||= result.breakerOpen;
 
-        if (result.claimed === 0) {
-          break;
-        }
-      }
-    }
+        return { count: result.claimed };
+      },
+      { maxPasses: MAX_PASSES_PER_TENANT }
+    );
 
     console.log(
       `commerce:whatsapp:dispatch complete — correlationId=${correlationId} ` +
         `tenants=${tenants.length} claimed=${totalClaimed} sent=${totalSent} ` +
         `retried=${totalRetried} failed=${totalFailed} ` +
-        `deferred=${totalDeferred} breakerOpen=${breakerSeenOpen}`
+        `deferred=${totalDeferred} breakerOpen=${breakerSeenOpen} ` +
+        `failedTenants=${failedTenants.length}`
     );
 
     if (totalDeferred > 0 || breakerSeenOpen) {

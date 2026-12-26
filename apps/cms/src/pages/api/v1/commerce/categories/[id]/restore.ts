@@ -5,6 +5,7 @@ import {
   restoreCategory
 } from "../../../../../../modules/commerce/application/category-directory";
 import { COMMERCE_CATEGORIES_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 
 const RESTORE_GUARD = {
   moduleKey: "commerce",
@@ -22,8 +23,12 @@ export const POST = defineTenantRoute({
   authorize: RESTORE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const categoryId = params.id;
-    if (!categoryId) {
-      return fail(400, "VALIDATION_ERROR", "Category id is required.");
+    if (!isUuid(categoryId)) {
+      return fail(
+        404,
+        "RESOURCE_NOT_FOUND",
+        "Category not found or not currently soft-deleted."
+      );
     }
 
     try {

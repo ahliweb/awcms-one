@@ -51,12 +51,10 @@ const NOT_TAKEN: Reviewed[] = [
   {
     entryPoints: ["commerce:campaigns:dispatch"],
     needs: [
-      "awcms_channel_account_health INSERT",
-      "awcms_channel_account_health UPDATE",
-      "awcms_channel_accounts UPDATE"
+      "awcms_channel_accounts SELECT in publish-authorization-directory.ts#isBotPublishAuthorized"
     ],
     reason:
-      "social publishing alone reports a rejected credential; a campaign only looks up its sender"
+      "asked for a Telegram channel that borrows its bot's token; a campaign looks up a WhatsApp sender"
   },
   {
     entryPoints: ["commerce:campaigns:dispatch"],
@@ -149,10 +147,29 @@ const COLUMN_READS: Reviewed[] = [
     reason: "commerce-commission-attribution, commerce-commission-reversal"
   },
   {
+    entryPoints: ["commerce.order_paid_commission_attributor"],
+    needs: [
+      "awcms_tenant_settings SELECT in commission-attribution.ts#fetchTenantTimeZone"
+    ],
+    reason: "commerce-commission-attribution"
+  },
+  {
+    entryPoints: [
+      "commerce:campaigns:dispatch",
+      "commerce:customer-push:dispatch",
+      "commerce.customer_push_enqueuer",
+      "commerce.order_paid_loyalty_earner"
+    ],
+    needs: [
+      "awcms_module_settings SELECT in module-settings.ts#fetchSettingsRow"
+    ],
+    reason:
+      "commerce-campaign-segment-audience, commerce-customer-push-fanout, commerce-loyalty"
+  },
+  {
     entryPoints: ["commerce:campaigns:dispatch"],
     needs: [
       "awcms_channel_account_capabilities SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
-      "awcms_channel_account_health SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
       "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#createChannelAccountPortAdapter",
       "awcms_channel_accounts SELECT in channel-account-port-adapter.ts#loadSenderAccount",
       "awcms_channel_provider_connections SELECT in channel-account-port-adapter.ts#evaluateAccountForCapability",
@@ -188,7 +205,7 @@ function commands(): EntryPoint[] {
 
 /** A consumer loads its implementation inside `handle`, by relative path. */
 function consumers(scan: PrivilegeScan): EntryPoint[] {
-  const declaredIn = ["module.ts", "application/booking-adapter-consumers.ts"];
+  const declaredIn = ["module.ts", "booking-adapter-consumers.ts"];
 
   return (commerceModule.domainEventConsumers ?? []).map(
     ({ name, handle }) => ({
@@ -306,7 +323,13 @@ describe("commerce worker entry points", () => {
     const executable = executableByWorker();
 
     expect([...called]).toContain("awcms_commerce_booking_reservation_facts");
-    expect([...called].filter((name) => !executable.has(name))).toEqual([]);
+    // A campaign asks the channel account adapter for its WhatsApp sender. The
+    // social publisher uses the same adapter and reports to it through these two,
+    // as a role of its own; no commerce entry point does.
+    expect([...called].filter((name) => !executable.has(name)).sort()).toEqual([
+      "awcms_social_report_credential_rejected",
+      "awcms_social_report_telegram_channel_check"
+    ]);
   }, 60_000);
 });
 

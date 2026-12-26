@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
@@ -15,6 +16,7 @@ import {
   earlyRefusalHeaders,
   withPublicCommerceTenant
 } from "../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 /**
  * `GET /api/v1/commerce/storefront/account/conversations/{id}` (Issue #111)
@@ -39,7 +41,7 @@ const PREFLIGHT_ALLOWED_HEADERS = ["content-type", "authorization"] as const;
 export const GET: APIRoute = async ({ request, clientAddress, params }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:account:conversations:detail:${clientIp}`,
+    `commerce:account:conversations:detail:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!rateLimit.allowed) {
@@ -81,7 +83,7 @@ export const GET: APIRoute = async ({ request, clientAddress, params }) => {
       );
       if (!authOutcome.ok) return "unauthenticated";
       if (authOutcome.account.status === "blocked") return "blocked";
-      if (!conversationId) return "not_found";
+      if (!isUuid(conversationId)) return "not_found";
 
       const thread = await fetchConversationForAccount(
         tx,

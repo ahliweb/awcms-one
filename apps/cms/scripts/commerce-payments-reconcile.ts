@@ -17,7 +17,8 @@
  * It does what the webhook route does: it records a payment and moves the
  * order. `awcms_worker` must not do that, because that role runs the retention
  * engine: "the role that records payments must not be the role that can remove
- * them" (`sql/942`). So the job opens the APP client (`DATABASE_URL`), and
+ * them" (`sql/942`). So the job opens the APP client (`DATABASE_URL`, or
+ * `APP_DIRECT_DATABASE_URL` behind PgBouncer), and
  * `APP_ROLE_SCHEDULED_EXCEPTIONS` names it.
  *
  * No-op (skips every tenant, exits 0) when `COMMERCE_PAYMENT_GATEWAY` does
@@ -25,7 +26,7 @@
  * `commerce-whatsapp-dispatch.ts`'s own "disabled feature is a clean no-op"
  * shape.
  */
-import { getDatabaseClient } from "../src/lib/database/client";
+import { getJobAppDatabaseClient } from "../src/lib/database/client";
 import {
   applyJobExitCode,
   formatJobOutcomeLine,
@@ -41,9 +42,14 @@ import {
   resolvePaymentGatewayProvider,
   resolvePaymentGatewayProviderKey
 } from "../src/modules/commerce/infrastructure/payment-gateway-provider-resolver";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
-  const sql = getDatabaseClient();
+  const sql = getJobAppDatabaseClient(process.env.APP_DIRECT_DATABASE_URL);
   const cliOptions = parseJobCliArgs(process.argv.slice(2));
 
   try {
@@ -67,7 +73,8 @@ async function main() {
                 expiredOrders: 0,
                 fetchFailures: 0,
                 expiryProbeFailures: 0,
-                expiryDeferred: 0
+                expiryDeferred: 0,
+                failedTenants: 0
               },
               detail:
                 "No payment-gateway provider configured (COMMERCE_PAYMENT_GATEWAY) — nothing to reconcile."
@@ -87,7 +94,8 @@ async function main() {
                 expiredOrders: 0,
                 fetchFailures: 0,
                 expiryProbeFailures: 0,
-                expiryDeferred: 0
+                expiryDeferred: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no session was checked."
             };
@@ -101,29 +109,34 @@ async function main() {
           let totalExpiryProbeFailures = 0;
           let totalExpiryDeferred = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:payments:reconcile",
+            async (tenantId) => {
+              const tenantResult = await reconcilePendingSessionsForTenant(
+                sql,
+                tenantId,
+                new Date(),
+                provider,
+                providerKey,
+                ctx.correlationId
+              );
 
-            const tenantResult = await reconcilePendingSessionsForTenant(
-              sql,
-              tenant.id,
-              new Date(),
-              provider,
-              providerKey,
-              ctx.correlationId
-            );
+              totalChecked += tenantResult.checked;
+              totalMarkedPaid += tenantResult.markedPaid;
+              totalExpiredSessions += tenantResult.expiredSessions;
+              totalExpiredOrders += tenantResult.expiredOrders;
+              totalFetchFailures += tenantResult.fetchFailures;
+              totalExpiryProbeFailures += tenantResult.expiryProbeFailures;
+              totalExpiryDeferred += tenantResult.expiryDeferred;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
-            totalChecked += tenantResult.checked;
-            totalMarkedPaid += tenantResult.markedPaid;
-            totalExpiredSessions += tenantResult.expiredSessions;
-            totalExpiredOrders += tenantResult.expiredOrders;
-            totalFetchFailures += tenantResult.fetchFailures;
-            totalExpiryProbeFailures += tenantResult.expiryProbeFailures;
-            totalExpiryDeferred += tenantResult.expiryDeferred;
-          }
-
+          const outcome = tenantRunOutcome(failedTenants);
           return {
-            status: "success" as const,
+            status: outcome.status,
             itemCounts: {
               tenantsChecked: tenants.length,
               checked: totalChecked,
@@ -132,10 +145,12 @@ async function main() {
               expiredOrders: totalExpiredOrders,
               fetchFailures: totalFetchFailures,
               expiryProbeFailures: totalExpiryProbeFailures,
-              expiryDeferred: totalExpiryDeferred
+              expiryDeferred: totalExpiryDeferred,
+              failedTenants: failedTenants.length
             },
             detail:
               [
+                outcome.detail ?? null,
                 totalFetchFailures > 0
                   ? `${totalFetchFailures} session(s) could not be checked this tick (timeout/circuit breaker open/provider error) — left pending, retried next run.`
                   : null,

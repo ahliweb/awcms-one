@@ -65,7 +65,7 @@ export async function fetchProtectedMediaLinkForProduct(
  * entitlement gates. Upsert on the `(tenant_id, product_id)` unique index
  * (`sql/939`) — at most one link per product, by design (see that
  * migration's header on why this is a schema-level cap, not merely a
- * convention).
+ * convention). `null` when the store has no such live product (Issue #722).
  *
  * Deliberately does NOT verify `mediaObjectId` exists / is
  * `visibility: "private"` here — that check belongs to the ISSUANCE path
@@ -82,17 +82,21 @@ export async function setProtectedMediaLinkForProduct(
   productId: string,
   mediaObjectId: string,
   correlationId?: string
-): Promise<ProtectedMediaLink> {
+): Promise<ProtectedMediaLink | null> {
   const rows = (await tx`
     INSERT INTO awcms_commerce_protected_media_links
       (tenant_id, product_id, media_object_id)
-    VALUES (${tenantId}, ${productId}, ${mediaObjectId})
+    SELECT tenant_id, id, ${mediaObjectId}::uuid
+    FROM awcms_commerce_products
+    WHERE tenant_id = ${tenantId} AND id = ${productId} AND deleted_at IS NULL
     ON CONFLICT (tenant_id, product_id)
     DO UPDATE SET media_object_id = EXCLUDED.media_object_id, updated_at = now()
     RETURNING id, product_id, media_object_id, created_at, updated_at
   `) as ProtectedMediaLinkRow[];
 
-  const link = toView(rows[0]!);
+  if (!rows[0]) return null;
+
+  const link = toView(rows[0]);
 
   await recordAuditEvent(tx, {
     tenantId,

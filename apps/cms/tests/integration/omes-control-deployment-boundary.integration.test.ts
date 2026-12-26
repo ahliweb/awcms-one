@@ -22,11 +22,10 @@
  * WHAT THIS FILE IS. awcms-one adds a distinct deployment shape around the
  * synchronized module that nothing upstream tests:
  *
- *   - a flat, lexically-ordered `apps/cms/sql/*.sql` sequence in which
- *     upstream owns `001`-`899` and this repo's own `commerce` module
- *     reserves `901`-`999` (ADR-0015) — `154`-`158` landing must not collide
- *     with that reservation, and the two ranges must apply, in order, onto
- *     ONE clean database with no gap and no duplicate;
+ *   - one `apps/cms/sql/` directory that holds the migrations of upstream
+ *     and of this repo's own `commerce` module, whose numbers interleave
+ *     (ADR-0066): both must apply onto ONE clean database, each file once.
+ *     Who owns a number is `migration-lineage.test.ts`'s matter;
  *   - `compose.production.yaml`'s THREE distinct database identities
  *     (`awcms_setup`/`awcms_app`/`awcms_worker`) and `docker/postgres-init/`'s
  *     local bootstrap of them — a topology this repo's own compose files
@@ -120,56 +119,37 @@ suite(
       await resetDatabase();
     });
 
-    describe("clean-database forward-only migration sequence: upstream 154-158 alongside commerce 901-999", () => {
-      test("154-158 and the full commerce 901-934 set both exist on disk, with no numeric-prefix collision anywhere in sql/", () => {
+    describe("clean-database forward-only migration sequence: upstream 154-158 alongside commerce", () => {
+      test("154-158 and the commerce migrations both exist on disk", () => {
         const names = migrationFileNames();
-        const prefixes = new Map<string, string[]>();
 
-        for (const name of names) {
-          const match = MIGRATION_FILE_PATTERN.exec(name);
-          expect(match).not.toBeNull();
-          const prefix = match![1]!;
-          const bucket = prefixes.get(prefix) ?? [];
-          bucket.push(name);
-          prefixes.set(prefix, bucket);
+        expect(
+          names.filter((name) => !MIGRATION_FILE_PATTERN.test(name))
+        ).toEqual([]);
+
+        for (const prefix of ["154", "155", "156", "157", "158"]) {
+          expect(names.filter((name) => name.startsWith(`${prefix}_`))).toEqual(
+            [expect.stringContaining("omes_control")]
+          );
         }
 
-        // A collision would be TWO files sharing one 3-digit prefix — exactly
-        // the failure mode ADR-0015 exists to prevent between upstream's
-        // range and commerce's reserved 901-999.
-        const collisions = [...prefixes.entries()].filter(
-          ([, files]) => files.length > 1
-        );
-        expect(collisions).toEqual([]);
-
-        const omesFiles = ["154", "155", "156", "157", "158"].map(
-          (prefix) => prefixes.get(prefix)?.[0]
-        );
-        expect(omesFiles.every((name) => name?.includes("omes_control"))).toBe(
-          true
-        );
-
-        const commercePrefixes = [...prefixes.keys()]
-          .filter((p) => Number(p) >= 900)
-          .map(Number)
-          .sort((a, b) => a - b);
-        expect(commercePrefixes.length).toBeGreaterThanOrEqual(34); // 901-934
-        expect(Math.min(...commercePrefixes)).toBe(901);
+        expect(
+          names.filter((name) => name.includes("_awcms_commerce_")).length
+        ).toBeGreaterThanOrEqual(34);
       });
 
-      test("a clean database applied every 154-158 and 901-934 migration exactly once, with distinct checksums, and no gap left mid-sequence", async () => {
+      test("a clean database applied every migration on disk exactly once, with distinct checksums", async () => {
         const onDisk = migrationFileNames();
 
         const applied = (await getOwnerSql()`
           SELECT migration_name, checksum FROM awcms_schema_migrations
-          ORDER BY migration_name ASC
         `) as { migration_name: string; checksum: string }[];
 
         // setupIntegrationDatabase() already ran `bun scripts/db-migrate.ts`
         // to completion in beforeAll (a non-zero exit throws there) — this is
         // the assertion that the LEDGER agrees file-for-file, not just that
         // the process exited 0.
-        expect(applied.map((row) => row.migration_name)).toEqual(onDisk);
+        expect(applied.map((row) => row.migration_name).sort()).toEqual(onDisk);
 
         const checksums = new Set(applied.map((row) => row.checksum));
         expect(checksums.size).toBe(applied.length);
@@ -180,7 +160,7 @@ suite(
         expect(omesApplied.length).toBeGreaterThanOrEqual(5);
 
         const commerceApplied = applied.filter((row) =>
-          /^9\d\d_awcms_commerce/.test(row.migration_name)
+          row.migration_name.includes("_awcms_commerce_")
         );
         expect(commerceApplied.length).toBeGreaterThanOrEqual(34);
       });

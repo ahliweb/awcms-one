@@ -339,6 +339,14 @@ function fakePort(
       async reverseConversion() {
         calls.push("reverse");
         return { outcome: "reversed", conversionId: UUID_D };
+      },
+      async listLeadIdsLinkedToContact() {
+        calls.push("listLinked");
+        return [];
+      },
+      async listActiveContactLinks() {
+        calls.push("listActive");
+        return { links: [], next: null };
       }
     }
   };

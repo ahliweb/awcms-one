@@ -444,6 +444,7 @@ function eventFor(
     eventVersion: COMMERCE_EVENT_VERSION,
     aggregateType,
     aggregateId,
+    eventSequence: "1",
     orderKey: `${aggregateType}:${aggregateId}`,
     correlationId: null,
     causationId: null,

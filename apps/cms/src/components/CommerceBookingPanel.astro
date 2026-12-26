@@ -478,7 +478,7 @@ const reschedulePrefix = "booking-reschedule";
       >
         <h2 id={`${idBase}-title`}>{t("Override the refund")}</h2>
         <p
-          id={`${idBase}-error`}
+          id="booking-override-error"
           class="admin-create-error"
           role="alert"
           hidden
@@ -679,7 +679,7 @@ const reschedulePrefix = "booking-reschedule";
               )}
         </p>
         <p
-          id={`${reschedulePrefix}-error`}
+          id="booking-reschedule-error"
           class="admin-create-error"
           role="alert"
           hidden
@@ -843,11 +843,14 @@ const reschedulePrefix = "booking-reschedule";
   import {
     holdForNavigation,
     messageBox,
-    mutateAndReload,
     onAction,
     onSubmit
   } from "../lib/ui/admin-form-client";
-  import { commerceSend } from "../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText,
+    commerceMutateAndReload
+  } from "../lib/ui/commerce-send-client";
   import {
     buildStaffCancelBody,
     checkOverrideForm,
@@ -908,7 +911,7 @@ const reschedulePrefix = "booking-reschedule";
   onAction("#order-booking-cancel", async (button) => {
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
-    await mutateAndReload(
+    await commerceMutateAndReload(
       button,
       panelError,
       () =>
@@ -1023,7 +1026,12 @@ const reschedulePrefix = "booking-reschedule";
         () => promptStepUpCode("order-booking-stepup")
       );
       if (!outcome.ok) {
-        dialogError.show(failureMessage(outcome.errorCode));
+        dialogError.show(
+          commerceFailureText(
+            outcome.errorCode,
+            failureMessage(outcome.errorCode)
+          )
+        );
         submit.textContent = previousLabel;
         refresh(true);
         return;
@@ -1054,7 +1062,7 @@ const reschedulePrefix = "booking-reschedule";
       select instanceof HTMLSelectElement
         ? select.value
         : "guest_did_not_arrive";
-    await mutateAndReload(
+    await commerceMutateAndReload(
       button,
       panelError,
       () =>
@@ -1238,7 +1246,14 @@ const reschedulePrefix = "booking-reschedule";
       );
       if (!outcome.ok) {
         dialogError.show(
-          pickRefusalMessage(data("errors"), outcome.errorCode, data("failure"))
+          commerceFailureText(
+            outcome.errorCode,
+            pickRefusalMessage(
+              data("errors"),
+              outcome.errorCode,
+              data("failure")
+            )
+          )
         );
         submit.textContent = previousLabel;
         refresh(true);

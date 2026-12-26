@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:6a6acb22718b7c71d538d7444c771cedbd9e9f9377f600fc3542ea66f7fca343 -->
+<!-- i18n-source-hash: sha256:cbee0e7ace6af374465d2962aab5d5a6509efa646ba7e3ed4df9c7d845e92a02 -->
 
 # `commerce`
 
@@ -36,7 +36,7 @@ ulang harga di sisi server, pelacakan dan pembatalan order lewat `orderCode`
 | Depends on | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (gambar produk, slider, avatar testimoni, gambar popup, dan logo/favicon toko semuanya di-resolve lewat `MediaLibraryPort`), `module_management` (resolver tenant storefront anonim memeriksa modul ini aktif untuk tenant tersebut sebelum menjawab), `profile_identity` (penyamaran e-mail/telepon), `email` (Issue #89 — adapter `email` pada channel OTP pelanggan mengantre ke outbox `email` sendiri; dispatcher WhatsApp Issue #108 juga memakai ulang fungsi backoff murni `email/domain/email-retry.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Job        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, tiap 5 menit — menyimpan status turunan tiap sale dan memancarkan dua event flash sale); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, tiap 5 menit — mengekspirasi order belum-bayar yang melewati jendela terkonfigurasi toko, me-restock lini pesanannya, dan memancarkan `commerce.order.expired`); `commerce:whatsapp:dispatch`/`commerce:whatsapp:purge` (Issue #108 — job drain/retensi milik outbox WhatsApp sendiri); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — kedaluwarsa poin tiap jam; reconcile saldo harian hanya-baca)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-**Migrasi hidup di rentang cadangan `901`–`999`, bukan `001`–`899` milik upstream (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.id.md) di awcms-one).** Enam belas migrasi asli modul ini, bernomor 153 sampai 168, bertabrakan dengan penomoran `ahliweb/awcms` upstream sendiri begitu ia mulai memakai nomor yang sama untuk migrasinya sendiri (`sql/153_awcms_blog_institution_logo.sql`, issue #59). Keenam belasnya diberi nomor ulang jadi `sql/901_awcms_commerce_schema.sql` sampai `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql` (offset +748); migrasi commerce berikutnya adalah `917`. `tests/commerce-migrations-range.test.ts` menegakkan pemisahan ini dua arah. Basis data yang bermigrasi sebelum rename ini menjalankan `bun run db:commerce:renumber` sekali, sebelum `bun run db:migrate` berikutnya (`scripts/commerce-migrations-renumber.ts`).
+**Migrasi modul ini bernama `<nomor>_awcms_commerce_….sql`, dan yang baru mengambil nomor berikutnya di atas semua berkas di `sql/` ([ADR-0066](../../../../../docs/adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md) di awcms-one).** Nama yang menyatakan pemilik sebuah berkas: sejak AWCMS v11.0.0 nomor upstream dan nomor modul ini berselang. `tests/migration-lineage.test.ts` menjaga kedua aturan itu. Enam belas migrasi pertama bernomor 153 sampai 168 dan bertemu milik upstream sendiri (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.id.md)); kini keenam belasnya adalah `sql/901_awcms_commerce_schema.sql` sampai `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql`, dan basis data yang bermigrasi sebelum penggantian nama itu menjalankan `bun run db:commerce:renumber` sekali, sebelum `bun run db:migrate` berikutnya (`scripts/commerce-migrations-renumber.ts`).
 
 ## Apa yang ditambahkan Issue #23, dan apa yang masih peningkatan berikutnya
 
@@ -64,8 +64,8 @@ legacy. Issue #23 mengirimkan setiap field yang ditunda itu:
   `domain/size-chart.ts`, dipanggil dari validator create (terhadap nilai
   yang sudah di-default) maupun `updateProduct` (terhadap baris yang
   DIGABUNG dengan patch), dan dicerminkan sebagai `CHECK` kasar di
-  `sql/904`. `sizeChartMediaId` hanya divalidasi bentuk UUID-nya, tidak
-  diperiksa keberadaannya — lihat "Apa yang masih TIDAK diperiksa" di bawah.
+  `sql/904`. `sizeChartMediaId` diperiksa sebelum ditulis — lihat "Gambar
+  dan varian" di bawah.
 - **Form intake service**: `serviceForm` (`jsonb`,
   `domain/service-form-validation.ts`) — array deskriptor field
   `{id, type, label, required, options}` untuk form booking sebuah produk
@@ -161,6 +161,20 @@ event katalog" yang sudah diambil delete milik kategori sendiri). Satu
 `PATCH` yang mengubah field biasa maupun `status` sekaligus tetap
 mempublikasikan keduanya secara independen.
 
+## Kredensial mesin mengisi katalog dan tidak lebih
+
+Kredensial mesin kelas tulis ([ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md)) boleh membuat dan mengubah produk, varian, nilai atribut, gambar, dan kategori. Kesepuluh rute itu mendeklarasikan `machineWrite: { admit: "<alasan>" }`. Setiap rute `commerce` lain yang guard-nya `create` atau `update` mendeklarasikan `"refuse"` dan menjawab `403`, walaupun izinnya ada di cakupan kredensial itu: penjualan, uang, pengaturan, dan izin, tetapi juga berkas di balik produk berbayar dan penghapusan gambar atau varian. Impor katalog tetap di luar jangkauan, karena guard-nya aksi `import`, yang tidak pernah diberikan inti AWCMS kepada kredensial mesin. Kredensial baca-saja, misalnya token build storefront, tidak terpengaruh.
+
+`tests/commerce-machine-write.test.ts` mendaftar rute yang terbuka (keputusan pemilik 23 Desember 2026, issue #647). Membuka satu rute lagi adalah keputusan tersendiri.
+
+## Job purge menelusuri setiap tenant
+
+`commerce:customer-auth:purge`, `commerce:shipping-rates:purge`, `commerce:whatsapp:purge`, dan `commerce:customer-push:maintenance` memakai `fetchRetentionTenants`: data pribadi tenant yang ditangguhkan atau tidak aktif juga melewati jendela retensinya. Job pengiriman, kedaluwarsa, dan rekonsiliasi tetap hanya menelusuri tenant aktif.
+
+## Job terjadwal melanjutkan setelah satu tenant gagal
+
+Setiap job terjadwal modul ini melayani semua tenant dalam satu run, lewat `iterateTenantsForJob` (`scripts/lib/commerce-tenant-loop.ts`, di atas `iterateTenantsInBatches` milik inti). Bila giliran satu tenant melempar galat, tenant lain tetap mendapat gilirannya: log menyebut tenant itu beserta pesan yang sudah disamarkan, ringkasan menghitungnya di `failedTenants`, dan proses keluar dengan 1. Job baru memakai fungsi yang sama. `tests/integration/commerce-scheduled-jobs-failed-tenant.integration.test.ts` menjalankan setiap job yang deskriptornya berjadwal cron dan menggagalkan satu dari tiga tenant. Perintah yang dijalankan operator dengan tangan tetap berhenti pada galat pertama.
+
 ## Keunikan
 
 `(tenant_id, slug)` tetap unik per tabel di antara baris HIDUP; produk
@@ -194,6 +208,8 @@ Kasir lebih ketat: satu keranjang punya satu kunci, sehingga keranjang yang diub
 
 `tests/commerce-admin-request-keys.test.ts` mendaftar sumber yang mengisi header itu sendiri, masing-masing dengan alasannya, dan gagal bila ada yang lain. `tests/e2e/admin-commerce-lost-answer.e2e.ts` menghilangkan jawabannya di browser sungguhan dan menghitung apa yang tersimpan.
 
+**Bila tidak ada jawaban, layar tidak mengatakan penyimpanannya gagal (Issue #706).** Layar mengatakan bahwa perubahannya mungkin sudah tersimpan dan menekan lagi itu aman. `commerceFailureText` memilih kalimat itu, atau "Tidak ada yang dikirim" setelah Batal pada pertanyaan di atas, atau selain itu kalimat milik layar; `commerceMutateAndReload` adalah `mutateAndReload` dengan pilihan tersebut. Kedua kalimat adalah atribut data `CommerceConfirmDialog`. Permintaan tanpa kunci mempertahankan kalimatnya sendiri, karena tekanan kedua tidak dijanjikan aman untuknya. `tests/commerce-admin-request-keys.test.ts` memeriksa setiap penangan yang mengirim lewat pengirim ini. Checkout kasir dan front desk mempertahankan kalimatnya sendiri; menahan dan melanjutkan penjualan di kasir menampilkan kedua kalimat bersama itu.
+
 ## Gambar dan varian (Issue #23)
 
 `awcms_commerce_product_images` (`media_object_id NOT NULL` — baris ITU
@@ -208,22 +224,28 @@ resource dengan audiensnya sendiri.
 hidup/terverifikasi/tenant-yang-sama sebelum insert —
 `MediaLibraryPort.isMediaReferenceSafe`, kapabilitas yang sama yang
 dikonsumsi `blog_content`, disuntikkan di rute (pola composition-root: rute
-mengimpor `mediaLibraryPortAdapter`, `application/` tak pernah mengimpor
-`media_library` langsung). Response `GET` (list/detail/by-slug)
+mengimpor `mediaLibraryPortAdapter` dan menyerahkannya ke `application/`).
+Response `GET` (list/detail/by-slug)
 me-resolve setiap `mediaObjectId` gambar (dan `imageMediaObjectId` opsional
 milik sebuah varian) menjadi `publicUrl`/`imageUrl` dalam SATU panggilan
 `resolveMediaReferences` yang di-batch per response — tak pernah N+1 —
 lewat `attachProductRelations` milik `product-directory.ts`.
 
+Baris yang BOLEH menyebut gambar diperiksa dengan aturan yang sama sebelum
+ditulis (Issue #722): varian (`imageMediaObjectId`), tabel ukuran
+(`sizeChartMediaId`), testimoni, popup, dan pengaturan toko (logo, favicon,
+gambar QRIS). `assertStoreImageReference`
+(`application/store-image-reference.ts`) melempar galat, dan rute menjawab
+`400 VALIDATION_ERROR` beserta field-nya. Fungsi itu memanggil
+`isMediaReferenceSafeForTenant`, query di balik port tadi, karena ia hanya perlu
+baris registry-nya. Gambar yang sudah tersimpan tidak diperiksa ulang, sehingga
+teksnya tetap bisa diedit setelah gambarnya dihapus. Di belakangnya ada foreign
+key: sejak `sql/1080` kunci itu menyebut `tenant_id`, sehingga database sendiri
+menolak gambar milik tenant lain. Pengaturan toko berupa satu dokumen JSON dan
+tidak punya kunci seperti itu.
+
 ### Apa yang masih TIDAK diperiksa
 
-- **`sizeChartMediaId` (produk) dan `imageMediaObjectId` (varian) hanya
-  divalidasi bentuk UUID-nya** — tidak diperiksa keberadaan
-  hidup/terverifikasi seperti `mediaObjectId` sebuah baris gambar. Id yang
-  basi atau asing cukup me-resolve menjadi tanpa `publicUrl` saat render
-  (RLS tetap menjaga id lintas-tenant tak pernah me-resolve ke media tenant
-  lain); pengurangan cakupan yang disengaja, dicatat untuk #31, bukan celah
-  keamanan — setiap referensi tetap terisolasi per-tenant.
 - **Keyset pagination tetap terbatas pada `sort=newest`.**
   `?sort=price_asc`/`price_desc`/`name` mengembalikan satu halaman terbatas
   (`PRODUCT_LIST_LIMIT` = 100, `nextCursor: null`) alih-alih walk keyset
@@ -254,16 +276,48 @@ dilihat pembeli:
 **Aritmetika voucher eksak** (`domain/voucher-arithmetic.ts`): sen bulat,
 pembulatan setengah ke atas, persentase dibatasi `maxDiscount`,
 `free_shipping` berupa flag bukan nominal; `POST /vouchers/validate` tetap
-BACA. Penebusan kini milik order yang memakai kodenya (Issue #29):
+BACA. **Voucher hanya membayar barang** (keputusan pemilik 25 Desember 2026):
+potongannya tidak pernah lebih besar dari subtotal, jadi sisa nilai voucher
+tidak membayar ongkos kirim, asuransi, atau pajak. Penebusan kini milik order
+yang memakai kodenya (Issue #29):
 `application/cart-quote-service.ts` dan `application/order-directory.ts`
 sama-sama memanggil `evaluateVoucher` YANG SAMA yang dijelaskan bagian ini,
-dan hanya pembuatan order yang menambah `used_count` — di dalam transaksi
-yang sama dengan insert order, sehingga kuota voucher tak bisa oversold oleh
-dua checkout konkuren. **Status flash sale diturunkan**, tidak pernah
-dipercaya dari kolom: editor menyetel
+dan hanya pembuatan order yang menambah `used_count` - setelah ia mengunci
+voucher itu dan memeriksa kuotanya sekali lagi (ADR-0072). Order yang dibuat
+sejak itu menyimpan kodenya hanya bila voucher itu berlaku, jadi kodenya berarti
+satu pemakaian sudah dihitung, dan pembatalan mengembalikan pemakaian itu.
+**Status flash sale diturunkan**, tidak
+pernah dipercaya dari kolom: editor menyetel
 `draft`/`scheduled` dan `commerce:flash-sales:tick` menyimpan apa yang
 disiratkan `now()`, memancarkan `commerce.flash_sale.{started,ended}` pada
 transisi dan tidak pernah dua kali.
+
+**Perubahan diperiksa bersama kolom yang tersimpan** (Issue #750,
+`domain/record-change.ts`). `PATCH` boleh mengirim satu ujung jendela waktu
+saja, atau salah satu dari jenis, nilai, dan batas sebuah voucher; hasilnya
+harus tetap memenuhi aturan pembuatan. Bila tidak, jawabannya
+`400 VALIDATION_ERROR` dan tidak ada yang disimpan. Voucher yang sudah
+melanggarnya tetap bisa dinonaktifkan, karena perubahan yang tidak menyentuh
+ketiganya membiarkannya apa adanya. Flash sale berakhir yang jendelanya
+terbuka lagi, atau masih akan datang, kembali ke `scheduled`, status awal
+yang dipakai job tick untuk memulainya.
+
+**Formulir edit hanya mengirim yang diubah orangnya** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`). Orang lain, atau sebuah pesanan, bisa
+sudah mengubah isian lainnya sejak halaman dimuat, dan sebuah isian tidak
+selalu bisa memuat seluruh nilai tersimpan: isian tanggal dan jam tidak punya
+detik, dan daftar pilihan bisa berakhir sebelum pilihan yang tersimpan. Waktu
+flash sale ditampilkan menurut jam peramban, sama seperti cara peramban
+membaca isian itu kembali.
+
+**Perubahan mengunci barisnya sebelum membacanya**
+(`application/record-lock.ts`). Fungsi pembaruan membaca baris yang
+tersimpan, melengkapi yang tidak dikirim permintaan, lalu menulis semuanya.
+Tanpa kunci itu, perubahan yang belakangan dari dua perubahan pada saat yang
+sama akan mengembalikan nilai yang baru saja diganti oleh yang lain. Fungsi
+`update…` baru yang bekerja seperti ini memanggil `lockRecordForChange` lebih
+dulu; yang juga menulis stok mengambil kunci mode stok sebelumnya
+(`lockInventoryModeShared`), sesuai urutan job inventori.
 
 **Pengaturan toko adalah satu dokumen `jsonb` berversi per tenant**
 (`domain/store-settings-validation.ts`, kunci tak dikenal ditolak, `PUT`
@@ -330,16 +384,20 @@ amendemen untuk #695). Sesudah pencarian hanya `corsHeaders` yang benar.
   `freeShipping` milik voucher atau ambang gratis-ongkir toko, hanya saat
   setiap lini mengizinkan gratis ongkir) → asuransi (`max(minFee, subtotal ×
 ratePercent)`, dipaksa aktif saat ada lini yang mewajibkannya) → pajak
-  (persentase dari `subtotal − discount` pada mode `flat`; angka modul `tax` pada mode `engine`, ADR-0039) → total. `previousUnitPrice`
+  (persentase dari `subtotal − discount`, tidak pernah kurang dari nol, pada mode `flat`; angka modul `tax` pada mode `engine`, ADR-0039) → total. `previousUnitPrice`
   selalu `null` dan line-diff `"price_changed"` tak pernah dipancarkan —
   tak ada harga yang diharapkan dari klien untuk dibandingkan dalam kontrak
   ini, celah yang didokumentasikan, bukan kelalaian (header
   `domain/cart-quote.ts`).
 - **`POST /storefront/orders`** membuat order dari input quote yang sama,
-  di dalam satu transaksi: pelanggan di-cari-atau-dibuat, alamat disimpan,
-  stok dan kuota flash-sale dikurangi, `used_count` voucher ditambah,
-  `order_code` dicetak (`domain/order-code.ts`, `BJM-YYYYMMDD-XXXX`,
-  mengecualikan `0/O/1/I`), dan `commerce.order.created` dipancarkan.
+  di dalam satu transaksi: keranjang di-quote, setiap hitungan yang diambilnya
+  dikunci dan dibandingkan sekali lagi (`application/order-counts.ts`,
+  [ADR-0072](../../../../../docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.id.md);
+  hitungan yang tidak lagi cukup dijawab `409 CART_CHANGED`), pelanggan
+  di-cari-atau-dibuat, alamat disimpan, stok dan kuota flash-sale dikurangi,
+  `used_count` voucher ditambah, `order_code` dicetak (`domain/order-code.ts`,
+  `BJM-YYYYMMDD-XXXX`, mengecualikan `0/O/1/I`), dan `commerce.order.created`
+  dipancarkan.
   Idempotensinya memakai store BERSAMA (`_shared/idempotency.ts`), bukan
   kolom khusus — dengan kunci `(tenantId, "commerce.orders.create",
 idempotencyKey)` — sehingga submit yang diulang me-replay response
@@ -355,8 +413,9 @@ idempotencyKey)` — sehingga submit yang diulang me-replay response
 MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
   alasannya: belum ada kontrak upload-media untuk pemanggil anonim
   tak-terautentikasi di `media_library`) — konfirmasi pembayaran manual
-  tetap berfungsi tanpa foto; hanya jalur bukti-upload-pembeli yang
-  ditunda, dicatat untuk #31.
+  tetap berfungsi tanpa foto, dan yang menyebut `proofMediaObjectId` ditolak
+  dengan `400` (Issue #722); hanya jalur bukti-upload-pembeli yang ditunda,
+  dicatat untuk #31.
 - **Status order adalah state machine kecil** (`domain/order-status.ts`):
   `LEGAL_ORDER_STATUS_TRANSITIONS` ditambah `actorMayApplyOrderStatus`
   menentukan, per jenis aktor (customer vs. admin vs. system), transisi
@@ -369,12 +428,18 @@ MEDIA_UNAVAILABLE` (header `application/order-directory.ts` menjelaskan
   `status` milik order itu sendiri, sehingga riwayat lengkapnya tetap
   bertahan bahkan setelah order itu sendiri habis masa retensinya.
 - **`commerce:orders:expire`** (`scripts/commerce-orders-expire.ts`, tiap
-  5 menit) mendaftar order yang sudah melewati jendela expiry-nya,
-  mentransisikan masing-masing ke `expired`, me-restock lininya (termasuk
-  kuota flash-sale), dan memancarkan `commerce.order.expired` — jalur
+  5 menit) mendaftar order yang sudah melewati jendela expiry-nya dan memberi
+  masing-masing transaksinya sendiri: status `expired`, lininya di-restock
+  (termasuk kuota flash-sale), `commerce.order.expired` dipancarkan — jalur
   restock yang sama yang dipakai `cancelOrderByCustomer`, sehingga
   "cancelled" dan "expired" tak bisa berbeda dalam apa yang mereka
-  kembalikan.
+  kembalikan. Order yang berakhir dengan galat
+  (`commerce.orders.expiry_failed` di log), atau yang restock-nya ditolak
+  ledger inventori, dibiarkan untuk putaran berikutnya; yang lain tetap
+  kedaluwarsa, dan putaran itu berakhir sebagai gagal. Satu putaran
+  membuat paling banyak 500 order sebuah tenant kedaluwarsa, mulai dari yang
+  terlama; order yang tidak bisa kedaluwarsa tidak ikut dihitung, sehingga
+  tidak menahan yang sesudahnya (ADR-0072 D6).
 - **Review** di-gate pada keharusan punya order YANG SUDAH SELESAI untuk
   produk tersebut: guest tak bisa me-review produk yang tak pernah
   dibelinya. `POST /storefront/reviews` mewajibkan pasangan kredensial di
@@ -514,7 +579,7 @@ customer-account-validation.ts`) sebelum menerbitkan apa pun, sehingga
 nama/telepon yang salah bentuk menjawab `400` sebelum e-mail pernah
 terkirim — lalu selalu menerbitkan kode dan selalu meminta port
 `CustomerOtpChannel` mengirimkannya, sehingga sebuah permintaan selalu
-menjawab `202 {sent:true, expiresInSeconds:600}` yang sama apa pun yang
+menjawab `200 {sent:true, expiresInSeconds}` yang sama apa pun yang
 terjadi (aturan anti-enumerasi D2; tenant yang tak teresolusi membayar
 latensi yang sama lewat `padUnresolvedCommerceTenantLatency`).
 `verifyCustomerOtp` meruntuhkan SETIAP alasan kegagalan `consumeOtp`
@@ -845,8 +910,8 @@ melempar error).
 dalam transaksi milik PEMANGGIL sendiri, sama seperti enqueue alamat
 langsung milik `email`), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`,
 claim/send/finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(retensi baris terminal — `bun run commerce:whatsapp:purge`, `*/15 * * *
+commerce:whatsapp:dispatch`, `1-59/2 * * * *`), `whatsapp-queue-purge.ts`
+(retensi baris terminal — `bun run commerce:whatsapp:purge`, `7-59/15 * * *
 *`), `whatsapp-message-directory.ts` (baca diagnostik berpaginasi keyset).
 `COMMERCE_WHATSAPP_ENABLED=true` menggerbangi klaim, persis seperti
 `EMAIL_ENABLED` menggerbangi dispatcher email.
@@ -1154,6 +1219,13 @@ sama-sama mengimplementasikannya, di-resolve
 `infrastructure/payment-gateway-provider-resolver.ts` dari
 `COMMERCE_PAYMENT_GATEWAY` (`log` ditolak di luar non-production).
 
+Setiap permintaan klien ini, juga klien RajaOngkir dan WhatsApp, lewat
+`callProvider` di `infrastructure/provider-http.ts` (Issue #719):
+`ssrfSafeFetch` milik inti tanpa mengikuti pengalihan, jawaban paling besar
+1 MiB, dan satu batas waktu untuk seluruh panggilan. Klien penyedia baru
+melakukan hal yang sama; `tests/outbound-fetch-gate.test.ts` menolak `fetch`
+biasa.
+
 **Skema** (`sql/926`): `awcms_commerce_payment_gateway_sessions` (satu
 baris per percobaan hosted-checkout, `UNIQUE (provider, provider_ref)`),
 `awcms_commerce_payment_events` (buku besar anti-replay D2, `UNIQUE
@@ -1214,10 +1286,11 @@ segmen path `{provider}` tidak cocok ATAU tidak ada provider dikonfigurasi
 (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.verifyWebhook(...)` (signature
 salah → `401`) → `applyVerifiedWebhookEvent`, SATU transaksi
 `withTenantOrThrow`: `INSERT … ON CONFLICT (tenant_id, provider,
-event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tanpa efek
-samping) → penerapan sesuai pemetaan status. Rute ini TIDAK PERNAH
-memanggil `fetchStatus` milik provider — itu tetap urusan eksklusif job
-reconcile.
+event_key) DO NOTHING` (0 baris → `{kind: "replay"}`, `200`, tidak ada yang
+diterapkan; pembatalan transaksi berikutnya tetap disimpan dengan kunci yang
+memuat nomornya, ADR-0071 D8) → penerapan sesuai pemetaan status. Rute ini
+TIDAK PERNAH memanggil `fetchStatus` milik provider — itu tetap urusan
+eksklusif job reconcile.
 
 **Penjaga nominal** (`domain/payment-amount-guard.ts`, `sql/934`):
 `gross_amount` yang dilaporkan provider harus sama dengan `total` pesanan
@@ -1236,9 +1309,9 @@ adalah no-op, tidak pernah error). `domain/order-status.ts` mendapat edge
 `system` `pending_payment -> paid` di samping `-> expired` yang sudah ada.
 **`paid -> refunded` sengaja TIDAK PERNAH diterapkan otomatis** — tidak
 ada status pesanan `refunded` sama sekali; refund yang dilaporkan gateway
-dicatat hanya sebagai peristiwa pembayaran, dan owner me-refund secara
-manual lewat aksi admin `-> cancelled` yang sudah ada. Lihat header
-`order-status.ts` sendiri untuk alasan lengkapnya.
+membuka tanda pada pesanan, dan seseorang yang memutuskan (Issue #712,
+bagian berikutnya). Lihat header `order-status.ts` sendiri untuk alasan
+lengkapnya.
 
 **Job reconcile** `commerce:payments:reconcile`
 (`scripts/commerce-payments-reconcile.ts`, terdaftar di `jobs` milik
@@ -1264,7 +1337,10 @@ pun, dihitung sebagai `expiryDeferred`, dan run berikutnya yang bertanya
 `reconcileOneOrderPaymentSession` — varian tercakup satu-pesanan milik
 aksi admin "Cek status" (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, digerbangi `commerce.orders.update`,
-`Idempotency-Key` wajib), tidak pernah batch penuh. Job ini terhubung
+`Idempotency-Key` wajib), tidak pernah batch penuh. Fungsi itu menjawab
+hasil pengecekannya (`status`) dan, terpisah darinya, jawaban penyedia
+sendiri (`providerStatus`, `null` bila tidak ada), yang oleh daftar pesanan
+dijadikan satu kalimat (Isu #720). Job ini terhubung
 sebagai `awcms_app`, seperti rute webhook, bukan sebagai `awcms_worker`
 (Isu #683, awcms-one ADR-0067).
 
@@ -1280,6 +1356,38 @@ replay → 200 no-op, semuanya dengan provider tiruan; sebuah integration
 test terhadap Postgres nyata yang sudah dimigrasikan mencakup jalur penuh
 webhook-`paid`, replay-adalah-no-op, job reconcile dengan provider `log`,
 dan isolasi RLS lintas-tenant milik token webhook-endpoint.
+
+## Uang yang dikembalikan di penyedia pembayaran — tanda untuk ditinjau (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+Pengembalian dana yang dibuat di dasbor penyedia sendiri, chargeback, dan
+pembayaran yang dibatalkan sesudah tercatat di sini sampai ke rute webhook
+atau aksi "Cek status" sebagai laporan. Laporan itu tidak menggerakkan apa
+pun; ia membuka satu baris di `awcms_commerce_money_back_notices`
+(`sql/1078`), dan staf yang memutuskan.
+
+- `domain/midtrans-money-back.ts` membaca laporan dari body Midtrans,
+  `domain/money-back-notice.ts` memutuskan apakah itu kabar baru (murni:
+  dibandingkan dengan tanda yang sudah tercatat dan dengan yang dikembalikan
+  sistem ini sendiri), dan `application/money-back-notices.ts` adalah
+  satu-satunya penulis tabelnya.
+- `domain/payment-cancellation.ts` memutuskan apakah transaksi yang
+  dibatalkan atau ditolak adalah pembayaran yang tercatat: sesinya tercatat
+  lunas, dan nomor transaksi dari penyedia adalah nomor dalam jawaban terakhir
+  yang disimpan sesinya (`raw_status`, dibaca lewat
+  `domain/provider-answer.ts`). Pembatalan lain adalah akhir sebuah percobaan.
+- Pemanggil yang mengubah baris sesi melakukannya sebelum menulis tandanya.
+  Webhook membiarkan baris itu selama pembayarannya belum tercatat di sini.
+  Tanda mengambil kunci pesanan, yaitu kunci kedua di jalur pembayaran.
+- `buildEventKey` di `infrastructure/midtrans-provider.ts` memberi
+  pemberitahuan ini kunci sendiri. Pemberitahuan lain tetap memakai kunci lama,
+  sehingga pemberitahuan yang diulang sesudah upgrade tetap dikenali. Sebuah
+  pembatalan membawa kedua kunci, dan webhook hanya memakai kuncinya sendiri
+  untuk pembayaran yang tercatat. Pemberitahuan tentang percobaan yang belum
+  dibayar tetapi membawa kode 200 milik pembayaran memakai kunci dengan kode
+  201 atau 202, supaya tidak menghabiskan kunci pembayarannya.
+- Tanda ditutup satu kali, dengan alasan, oleh
+  `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
+  (`commerce.orders.update`).
 
 ## Toggle fitur & harga bertingkat — SUDAH DIIMPLEMENTASIKAN (Issue #118, epic #33 C9 — kontrak #106/ADR-0017 D10, ADR-0016 D6)
 
@@ -1319,6 +1427,26 @@ sama seperti token tak dikenal), kurir (pemilik
 `GET /shipping/destinations`). `pos` belum punya rute penegak — issue #116
 memasang gate itu di cabangnya sendiri, secara paralel; flag-nya sudah ada
 sekarang agar bentuk dokumen pengaturan tidak berubah lagi saat itu tiba.
+
+**Menu toko dikelompokkan menurut jenis** (issue #647).
+`domain/commerce-navigation.ts` mendaftar setiap tautan sidebar milik modul ini
+dalam urutan tampilnya di menu, masing-masing dalam satu bagian: Ringkasan,
+Katalog, Penjualan, Pelanggan dan program, Penjualan reservasi, Promosi, Pesan
+dan ulasan, Impor dan ekspor, Toko online, Administrasi. Persediaan, pengadaan,
+pajak, pemesanan, dan CRM berada di antaranya menurut `order` masing-masing.
+Layar baru menambahkan tautannya ke berkas itu, lengkap dengan bagian dan ikon.
+Labelnya masuk ke `SIDEBAR_LABELS` di `module-management/domain/sidebar-menu.ts`:
+`label` pada entri akan mengalahkan nama yang diberikan toko untuk tautan itu di
+editor menu. Bagian tanpa tautan yang terlihat tidak digambar.
+`tests/commerce-sidebar-sections.test.ts` mengunci urutannya dan membuktikan
+bahwa pengelompokan menampilkan dan menyembunyikan tautan yang persis sama
+seperti sebelumnya.
+
+Toko yang pernah menyimpan susunannya sendiri tetap memakai susunan itu.
+Posisinya mengurutkan tautan di dalam bagian, dan sebuah bagian berada di tempat
+tautan pertamanya. Menyimpan mencatat posisi 0 untuk setiap tautan yang isiannya
+tidak disentuh, sehingga bagian pada menu seperti itu tampil menurut urutan abjad
+kuncinya, bukan urutan di atas.
 
 **Navigasi admin** menyembunyikan entri sidebar Kotak Masuk/Kampanye begitu
 fiturnya nonaktif (`ModuleNavigationEntry.requiredFeature`, field baru dan
@@ -1456,10 +1584,10 @@ pelanggan yang teridentifikasi lewat telepon, dan distempel `channel =
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Skema                   | `sql/931`, `sql/932`                                                                                                                    | `orders.channel text NOT NULL DEFAULT 'storefront' CHECK IN ('storefront','pos')`; `orders.pos_cashier_tenant_user_id uuid` (stempel biasa — BUKAN FK: catatan fiskal hidup lebih lama daripada akun staf); CHECK `payment_method` di-drop dan dibuat ulang dengan `cash` ditambahkan (alasan ia `text + CHECK`, bukan `ENUM`); `(tenant_id, channel, created_at DESC)` untuk pemindaian riwayat; indeks parsial `(tenant_id, pos_cashier_tenant_user_id, created_at DESC) WHERE … IS NOT NULL` untuk filter kasir; satu seed izin `commerce.pos.create`. Tanpa tabel baru, tanpa grant worker baru.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Domain                  | `domain/pos-order-validation.ts`, `domain/commerce-order-types.ts`, `domain/phone-normalisation.ts`                                     | `PaymentMethod` += `"cash"` (di-re-export oleh `packages/kontrak`); allow-list `order-request-validation.ts` milik storefront sengaja TIDAK diperlebar. `validateCreatePosOrderInput(body, headerIdempotencyKey)`: `lines[] {productId, variantId?, quantity 1..10000}`, `customer {name?, phone?}` opsional, `payment {method: cash\|manual_qris, amountTendered}` — `amountTendered` WAJIB untuk tunai sebagai STRING `numeric(14,2)` (angka JSON ditolak), dipaksa `null` untuk QRIS. `computeChange(amountTendered, total)` mengurangkan dalam sen `bigint`, mengembalikan string (ADR-0003), melempar `InsufficientTenderError` (membawa `shortfall`) saat pembayaran kurang. `POS_WALK_IN_CUSTOMER_SENTINEL_PHONE = "+620000000000"`, `POS_WALK_IN_CUSTOMER_NAME = "Pelanggan Walk-in"`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Aplikasi                | `application/pos-directory.ts`                                                                                                          | `createPosOrder`, dalam satu savepoint: mengklaim kunci idempotensi (scope `commerce.pos.create`, hash terikat ke tenant user yang bertindak; ketidakcocokan → `IdempotencyPayloadMismatchError`) → pelanggan LEBIH DULU (tanpa telepon → baris walk-in lewat `findOrCreateCustomerByPhone` + sentinel; dengan telepon → cari-atau-buat ternormalisasi, outcome `invalid_phone` bila tidak dapat dinormalisasi; `level` pelanggan memberi harga quote, #118) → `buildCartQuote` (`self_pickup`, tanpa voucher/asuransi/alamat; hanya `canCheckout` yang memutuskan — tenant yang tidak pernah mengaktifkan self-pickup tetap bisa berjualan di konter; pengaturan pajak toko berlaku) → sisipkan pesanan (`pending_payment`/`unpaid`/`channel pos`/stempel kasir) + item, kurangi stok/kuota flash sale, baris `order_events` awal beraktor `admin`, audit `commerce.pos.sale` (tanpa PII), `commerce.order.created` (`payload.channel: "pos"`) → `applyPosOrderPaidTransition` (`order-directory.ts`, `transitionOrderStatus` bersama dengan aktor `admin`: `paid_at`, `payment_status paid`, baris `order_events` kedua, audit `update`, `commerce.order.paid` — yang dikonsumsi proyeksi #117) → `saveIdempotencyRecord` atas body 201. `listPosOrders`: keyset, `channel = 'pos'`, `dateFrom`/`dateTo` inklusif, `cashierTenantUserId`, 50/halaman. |
+| Aplikasi                | `application/pos-directory.ts`                                                                                                          | `createPosOrder`, dalam satu savepoint: mengklaim kunci idempotensi (scope `commerce.pos.create`, hash terikat ke tenant user yang bertindak; ketidakcocokan → `IdempotencyPayloadMismatchError`) → pelanggan LEBIH DULU (tanpa telepon → sentinel walk-in; dengan telepon → pemilik nomor itu, `invalid_phone` bila tidak dapat dinormalisasi; `level` yang dikenal memberi harga quote, #118) → `buildCartQuote` (`self_pickup`, tanpa voucher/asuransi/alamat; hanya `canCheckout` yang memutuskan — tenant tanpa self-pickup tetap bisa berjualan di konter; pengaturan pajak toko berlaku) → hitungan dikunci lalu dibandingkan (ADR-0072) → pelanggan yang belum dikenal dibuat → sisipkan pesanan (`pending_payment`/`unpaid`/`channel pos`/stempel kasir) + item, kurangi stok/kuota flash sale, baris `order_events` awal beraktor `admin`, audit `commerce.pos.sale` (tanpa PII), `commerce.order.created` (`payload.channel: "pos"`) → `applyPosOrderPaidTransition` (`order-directory.ts`, `transitionOrderStatus` bersama dengan aktor `admin`: `paid_at`, `payment_status paid`, baris `order_events` kedua, audit `update`, `commerce.order.paid` — yang dikonsumsi proyeksi #117) → `saveIdempotencyRecord` atas body 201. `listPosOrders`: keyset, `channel = 'pos'`, `dateFrom`/`dateTo` inklusif, `cashierTenantUserId`, 50/halaman. |
 | Pengecualian storefront | `application/order-directory.ts`                                                                                                        | `fetchOrderForTracking`, `listOrdersForAccount`, `fetchOrderForAccount` hanya melayani `channel = 'storefront'` (telepon sentinel terdokumentasi — menghormatinya pada pencarian pelacakan akan membuat setiap struk walk-in terbaca lewat kode pesanan); `createOrderFromCart` menolak telepon sentinel sebagai identitas pelanggan (`invalid_phone`). Daftar pesanan admin tetap tidak membedakan channel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Rute                    | `pages/api/v1/commerce/pos/orders/index.ts`                                                                                             | `defineTenantRoute`, kedua handler di-gate `requireCommerceFeatureForOwnerRoute(tx, tenantId, "pos")` (→ `409 FEATURE_DISABLED`). `GET` (`commerce.orders.read`): `?cursor&dateFrom&dateTo&cashier` (`YYYY-MM-DD` polos mencakup seluruh hari UTC; `cashier` harus UUID). `POST` (`commerce.pos.create`): header `Idempotency-Key` WAJIB (`400 IDEMPOTENCY_REQUIRED`), `readJsonBody`, → `201` record pesanan admin + `change`/`amountTendered`/`cashierTenantUserId`; `400 VALIDATION_ERROR` (termasuk telepon yang tidak dapat dinormalisasi), `409 IDEMPOTENCY_CONFLICT` / `CART_CHANGED` (`details.quote`) / `INSUFFICIENT_TENDER` (`details.shortfall`); penjualan yang ditolak tidak meninggalkan apa pun.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Layar admin             | `pages/admin/commerce-pos.astro`                                                                                                        | `loadAdminScreen`, entri salah-satu-dari `commerce.pos.create` (panel penjualan) / `commerce.orders.read` (tab riwayat, `?tab=history`); satu pemberitahuan "dimatikan" saat `features.pos` false. Penjualan baru: pencarian produk debounced atas `GET /api/v1/commerce/products?q=&status=active` milik owner yang sudah ada (varian ditampilkan satu per satu, stok habis dinonaktifkan), keranjang dengan kuantitas yang dapat diedit dan pratinjau subtotal dalam sen `bigint`, nama/telepon pelanggan opsional, tunai/QRIS dengan jumlah dibayar + kembalian langsung, catatan, kirim dengan satu `Idempotency-Key` per keranjang (issue #699), struk yang dapat dicetak (`@media print` mengisolasi `#pos-receipt` pada 58 mm; `change` milik SERVER yang dicetak). Riwayat: tabel SSR, filter tanggal/kasir, tautan halaman berikutnya keyset. Setiap string klien berasal dari `t()` lewat atribut `data-*`; data katalog mencapai DOM hanya lewat `textContent`.                                                                                                                                                                                                                                                                                                                                                                              |
+| Layar admin             | `pages/admin/commerce-pos.astro`                                                                                                        | `loadAdminScreen`, entri salah-satu-dari `commerce.pos.create` (panel penjualan) / `commerce.orders.read` (tab riwayat, `?tab=history`); satu pemberitahuan "dimatikan" saat `features.pos` false. Penjualan baru: pencarian produk debounced atas `GET /api/v1/commerce/products?q=&status=active` milik owner yang sudah ada (varian ditampilkan satu per satu, stok habis dinonaktifkan), keranjang dengan kuantitas yang dapat diedit dan pratinjau subtotal dalam sen `bigint`, nama/telepon pelanggan opsional, tunai/QRIS dengan jumlah dibayar + kembalian langsung, catatan, kirim dengan satu `Idempotency-Key` per keranjang (issue #699), struk yang dapat dicetak (`commerce-print.css` mencetak `#pos-receipt` sendirian, selebar paling banyak 58 mm; `change` milik SERVER yang dicetak). Riwayat: tabel SSR, filter tanggal/kasir, tautan halaman berikutnya keyset. Setiap string klien berasal dari `t()` lewat atribut `data-*`; data katalog mencapai DOM hanya lewat `textContent`.                                                                                                                                                                                                                                                                                                                                               |
 | Navigasi                | `module.ts`                                                                                                                             | `admin.layout.nav_commerce_pos` → `/admin/commerce-pos`, `requiredPermission: commerce.pos.create`, `requiredFeature: {moduleKey: "commerce", feature: "pos"}` (urutan 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Data subjek             | `module.ts` (deskriptor `commerce.orders`)                                                                                              | Bertambah `subjectColumns: [{column: "pos_cashier_tenant_user_id", references: "tenant_user"}]` (rencana subjek seorang staf menjangkau penjualan yang ia catat); erasure tetap `retain_under_obligation` (catatan fiskal; stempel me-resolve ke tidak siapa pun begitu identitas dianonimkan). Sisi PELANGGAN tetap tak terjangkau seperti sebelumnya.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Pengujian               | `tests/commerce-pos-domain.test.ts`, `tests/integration/commerce-pos.integration.test.ts`, `tests/admin-commerce-page-contract.test.ts` | Unit: setiap bentuk validasi, aritmetika kembalian berbasis string (termasuk kasus gagal IEEE-754 dan nominal dua belas digit), penolakan `cash` oleh storefront, round-trip sentinel. Integrasi (Postgres nyata): lunas seketika + stok berkurang + peristiwa/audit; riwayat vs. pengecualian jalur storefront; pemakaian ulang walk-in + harga per level; `cash`/sentinel storefront ditolak; replay idempoten, konflik payload/kasir, pembayaran kurang tidak menulis apa pun; `409 FEATURE_DISABLED`. Kontrak: halaman di-gate tepat pada dua kunci yang ditegakkan rute, mengirim dengan `Idempotency-Key`, tidak pernah menetapkan `innerHTML`, menghormati flag; entri nav mewajibkan fitur.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -1637,6 +1765,7 @@ Atribut kustom **bertipe** yang didefinisikan tenant pada produk dan varian, dif
 - **Setiap pembacaan, filter, dan pemeriksaan keunikan mengulang `deleted_at IS NULL`** pada tabel nilai; menghapus nilai adalah soft delete.
 - **Impor tidak pernah memecah validasi.** Ia memanggil `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` dan `createProduct`/`updateProduct`; jalur tulis privat yang lebih cepat akan melewati audit, event, mesin status, dan keunikan. Dry-run dan apply berbagi `planCatalogImport`.
 - **Impor tidak menerima referensi media dan tidak melakukan I/O selain database.** Kolom tak dikenal menolak file.
+- **Impor menulis per tahap** (`writePlannedRows`): tambah produk baru, `awcms_commerce_analyze_catalog()` (`sql/1083`, mulai 100 baris), selesaikan produk baru, kunci mode stok bila file mengisi stok, lalu produk lama menurut id naik, baca ulang nilai tersimpannya, lalu ubah. Jangan gabungkan tahap itu lagi menjadi satu putaran per baris: tanpa statistik baru setiap pencarian berikutnya bisa membaca seluruh katalog (isu #727), dan tanpa langkah kunci dua impor bisa saling mengunci. Bandingkan dengan nilai tersimpan hanya sesudah kunci: nilai yang dibaca sebelumnya bisa sudah usang, dan audit serta event lalu menyebut perubahan yang tidak dibuat siapa pun.
 
 ### Izin
 
@@ -1670,7 +1799,7 @@ Empat tabel (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 
 ## Akses ke konten yang dibeli - TERIMPLEMENTASI (Issue #267 dan #268; kapan terbuka dan tertutup: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.id.md))
 
-Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
+Sebuah produk bisa membawa satu berkas privat (`PUT /api/v1/commerce/products/{id}/protected-media`; `404` untuk produk yang tidak dimiliki tenant itu). Pelanggan yang masuk ke akunnya mendapat tautan berumur pendek ke berkas itu dari `GET /api/v1/commerce/storefront/products/{productId}/download` selama salah satu pesanannya memberi akses.
 
 - **Siapa yang memutuskan.** Hanya `application/commerce-entitlement-directory.ts`. Baris di `awcms_commerce_entitlements` menyatakan siapa membeli produk apa pada pesanan mana, dan pesanannya menyatakan apakah itu memberi akses sekarang. Tanyakan ke `verifyEntitlement`. Jangan membaca kolom `status` untuk mengambil keputusan: kolom itu hanya menyatakan apakah administrator mencabut barisnya. `apps/cms/tests/commerce-entitlement-domain.test.ts` gagal bila berkas lain membuat kueri ke tabel itu.
 - **Aturannya.** Akses terbuka selama pesanan lunas. Akses tertutup bila pesanan dibatalkan, dihapus, atau uangnya dikembalikan penuh, atau bila administrator mencabut barisnya. Uang muka tidak membuka apa pun. Pengembalian dana sebagian tidak menutup apa pun, begitu pula retur yang tidak mengembalikan uang: di situ administrator yang memutuskan. Yang menentukan adalah buku besar pembayaran, jadi pengembalian dana yang dilakukan di penyedia pembayaran tidak menutup apa pun sampai staf membatalkan pesanannya atau mencatat pembalikannya.
@@ -1700,11 +1829,12 @@ Lima `reportingProjections` lagi pada mekanisme laporan penjualan di atas (tanpa
 
 - **Mode.** `awcms_commerce_store_settings.inventory_mode` (`counter` bawaan | `ledger`) dan `inventory_location_id` (FK komposit ke `awcms_inventory_locations`), `sql/947`. Kolom, bukan bagian dari jsonb pengaturan; pada mode `ledger` reset pengaturan mengganti blob dan tidak pernah memberi cap `deleted_at` (purge retensi akan menghapus baris pembawa mode).
 - **Satu sambungan.** `application/commerce-inventory.ts` adalah satu-satunya berkas yang menyebut `inventoryLedgerPortAdapter` (secara lazy — rantai impor adapter mencapai registri konsumen). `resolveInventoryConfig` membaca mode di bawah kunci advisory shared; cut-over dan rollback memegang yang eksklusif. `withInventorySavepoint` menjalankan unit penggerak stok dalam savepoint pada mode `ledger` sehingga penolakan (`InventoryLedgerRefusedError`) tidak meninggalkan apa pun.
+- **Hitungan.** Sebelum sebuah pesanan menulis, `application/order-counts.ts` mengunci apa yang diambilnya, dalam satu urutan untuk semua ([ADR-0072](../../../../../docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.id.md)): pada mode `counter` produk dan variannya, pada kedua mode baris flash sale dan vouchernya. Pembatalan, kedaluwarsa, dan retur mengunci baris yang sama dalam urutan yang sama. Pembatalan hanya mengembalikan unit yang belum ditangani retur mana pun. Pada mode `ledger`, ledger menjaga stok saat penjualannya diposting. Sebuah booking hanya mengunci flash sale yang menjadi asal harganya, sesudah hold-nya dibuat: harga flash berlaku untuk semua malamnya atau tidak sama sekali (D8).
 - **Penulisan.** `createOrderFromCart` / `createPosOrder` → `sale` per baris (`commerce_order`, id pesanan, id item pesanan); `transitionOrderStatus` batal/kedaluwarsa → `sale_return` (`commerce_order_restock`); `createReturn` → `ledgerInventoryPort` (`commerce_return`, id retur, id baris retur). Diposting terurut menurut `(itemType, itemRef, baris)`; `stock` ditulis `max(0, floor(balanceAfter))`. Stok habis adalah `cart_changed` / `PosCartChangedError`; penolakan lain `409 INVENTORY_UNAVAILABLE`.
 - **Perawatan cache.** `application/commerce-inventory-cache-projector.ts`, dideklarasikan di `commerce/module.ts` `domainEventConsumers` (ADR-0134) sebagai `commerce.inventory_stock_cache_projector` pada `awcms.inventory.movement.posted`: membaca ulang `getOnHand`, bukan payload, hanya untuk lokasi penjualan dan item `commerce.*`.
 - **Cut-over.** `application/commerce-inventory-cutover.ts` + `scripts/commerce-inventory-cutover.ts` (`bun run commerce:inventory:cutover`, dry-run secara bawaan). Opening tidak ada di port, sehingga skrip (composition root) menyerahkan inti posting modul inventori sebagai callback.
 - **API operator.** `GET /api/v1/commerce/inventory`, `GET …/reconciliation`, `POST …/resync`, `POST …/rollback` (`application/commerce-inventory-reconciliation.ts`; `commerce.inventory.read` / `.configure`).
-- **Suntingan.** `assertStockWritable` di direktori produk/varian dan galat baris saat-rencana di impor CSV menolak perubahan stok pada mode `ledger` (`409 STOCK_MANAGED_BY_INVENTORY`).
+- **Suntingan.** `assertStockWritable` di direktori produk/varian dan galat baris saat-rencana di impor CSV menolak perubahan stok pada mode `ledger` (`409 STOCK_MANAGED_BY_INVENTORY`). Suntingan tanpa `stock` membiarkan hitungan yang saat itu ada di basis data; formulir produk mengirim field itu hanya bila seseorang mengubahnya (`lib/ui/commerce-row-edit.ts`).
 - **Procurement (#283).** `procurement` hulu adalah konsumennya; commerce hanya menambah konvensi, pencarian, dan pemeriksaan. Baris pengadaan yang menambah stok barang commerce memakai `itemType` `commerce.variant` (uuid varian) atau `commerce.product` (uuid produk tanpa varian aktif), satuan `unit`, di lokasi penjualan (atau di tempat lain lalu `transfer`); `GET /api/v1/commerce/inventory/items?q=` (`application/commerce-inventory-items.ts`, `commerce.inventory.read`, keyset, maks 50) menerjemahkan SKU ke rujukan itu. Penerimaan tenant `counter` tidak mengubah stok commerce - lakukan cut-over lebih dulu. Halaman pertama rekonsiliasi juga melaporkan `orphans` (`listLedgerOrphans`: saldo `commerce.*` non-nol di lokasi penjualan yang tak menunjuk unit aktif; didaftarkan lewat `InventoryLedgerPort.listBalances`, diklasifikasikan per halaman terhadap tabel commerce; pemindaian dibatasi `ORPHAN_SCAN_MAX_PAGES`, yang juga menyalakan `truncated`). Laporan penerimaan adalah proyeksi `procurement.*` hulu. Tes: `tests/integration/commerce-procurement-stock-flow.integration.test.ts`, `…/commerce-inventory-items-routes.integration.test.ts`.
 - **Tes.** `tests/commerce-inventory-domain.test.ts`, `tests/commerce-inventory-permissions.test.ts`, `tests/integration/commerce-inventory-adapter.integration.test.ts`.
 
@@ -1732,7 +1862,7 @@ Lima `reportingProjections` lagi pada mekanisme laporan penjualan di atas (tanpa
 - **Model.** Bundel adalah produk dengan `kind = 'bundle'` (`sql/953`); tanpa varian, tanpa stok sendiri (kolom ditahan di `0`; model baca melaporkan ketersediaan hitungan sebagai `stock`), bukan produk jasa, dan tidak layak flash sale. 1–20 komponennya adalah baris `awcms_commerce_bundle_components` (FK tenant komposit, RLS FORCE). **Tanpa nesting**: trigger menolak komponen yang berupa bundel dan produk komponen yang menjadi bundel, sehingga siklus tidak mungkin ada. (Jangan tertukar dengan `type = 'bundle'` dari issue #266, tipe deskriptif tanpa semantik stok.)
 - **Harga.** `bundle_pricing` `fixed` (harga produk sendiri) atau `derived` (Σ harga daftar komponen × kuantitas dikurangi `bundle_discount_percent`, half-up ke sen) — `domain/bundle.ts`, sen bilangan bulat. `finalPrice` publik bundel derived membawa harga turunan; `price` dibiarkan.
 - **Satu baris, satu snapshot.** `application/cart-quote-service.ts` melipat bundel ke snapshot produknya (`stock` = `min floor(stok komponen / kuantitas)`); bundel dijual sebagai SATU item pesanan, plus baris append-only `awcms_commerce_order_item_components` (`sql/954`: unit, teks saat terjual, `allocated_value` dibagi dengan sisa-terbesar, Σ = total baris) yang ditulis `sellBundleLine` di `application/bundle-directory.ts`.
-- **Stok.** Baris bundel tidak menggerakkan apa pun; komponennya yang bergerak. `counter`: komponen dikunci (`FOR NO KEY UPDATE`, produk lalu varian, id menaik), keranjang ditawar ulang terhadap hitungan terkunci, baru dikurangi. `ledger`: satu `sale` per komponen lewat seam ADR-0038, baris sumber `<orderItemId>:c<position>`, diurutkan bersama baris lain dalam savepoint yang sama. Batal/kedaluwarsa (`commerce_order_restock`) dan retur bundel utuh (`commerce_return`, `<returnLineId>:c<position>`) membaca snapshot, bukan definisi saat ini.
+- **Stok.** Baris bundel tidak menggerakkan apa pun; komponennya yang bergerak. `counter`: komponen dikunci dan dibandingkan seperti setiap hitungan lain dari pesanan (ADR-0072), baru dikurangi. `ledger`: satu `sale` per komponen lewat seam ADR-0038, baris sumber `<orderItemId>:c<position>`, diurutkan bersama baris lain dalam savepoint yang sama. Batal/kedaluwarsa (`commerce_order_restock`) dan retur bundel utuh (`commerce_return`, `<returnLineId>:c<position>`) membaca snapshot, bukan definisi saat ini.
 - **Pajak.** Satu baris, dipajaki menurut kategori pajak produk bundel sendiri (kelas per komponen ditunda).
 - **Admin.** Formulir produk punya sakelar Bundle, strategi harga, persen diskon, dan textarea isi `SKU x jumlah` (`lib/ui/commerce-bundle-form.ts`); `POST/PATCH /products` menerima `kind`, `bundlePricing`, `bundleDiscountPercent`, dan `bundleComponents` (id atau SKU). Tanpa izin baru. Pencarian POS dan pemindaian barcode menemukan bundel seperti produk lain; halaman produk etalase mendaftar "Isi paket".
 - **Tes.** `tests/commerce-bundles-domain.test.ts`, `tests/commerce-bundle-form.test.ts`, `tests/integration/commerce-bundles.integration.test.ts`; etalase (workspace `apps/storefront`, tes build-smoke `paket-build-smoke`).
@@ -1841,7 +1971,7 @@ Adapter menjual reservasi Booking sebagai pesanan commerce biasa. Issue #378 mem
 - **Rute** (lihat [`api.id.md`](../../../../../docs/api.id.md)): `commerce/booking/offering-links` (`GET`, `POST`), `.../{id}` (`GET`, `PATCH` = lepas) dan `commerce/products/{id}/deposit-policy` (`GET`, `PUT`), lewat `application/booking-offering-links.ts` dan `application/booking-deposit-policies.ts`. Penautan menolak offering yang terkonfirmasi tanpa pembayaran (G9), produk non-layanan, `quantityBasis` yang tidak cocok, dan tautan aktif kedua di salah satu sisi, serta membutuhkan pengguna akun layanan di bawah.
 - **Pengguna akun layanan** (G3): `awcms_commerce_store_settings.booking_service_tenant_user_id`, ditulis lewat `PUT commerce/store-settings` (`bookingServiceTenantUserId`), dibaca `application/booking-adapter-settings.ts`. `BookingPort` mewajibkan `actorTenantUserId` pada setiap tulisan; checkout tamu, pembatalan pelanggan, dan konsumen tidak punya, sehingga tenant menamai satu. NULL atau tidak aktif berarti adapter menolak (`BOOKING_SERVICE_ACTOR_NOT_CONFIGURED`).
 - **`allow_dp`** mengikuti kebijakan deposit selama `booking` aktif (D5): penulisan kebijakan mengaturnya, dan penulisan produk yang mengubahnya secara manual adalah `409 ALLOW_DP_MANAGED_BY_POLICY` (`assertAllowDpWritable` di `product-directory.ts`).
-- **Pengkabelan modul**: `module.ts` menyebar empat berkas bagian dan issue adapter berikutnya mengedit **hanya itu**: `domain/booking-adapter-permissions.ts`, `domain/booking-adapter-lifecycle.ts`, `domain/booking-adapter-navigation.ts` (kosong), dan `application/booking-adapter-consumers.ts` (lima consumer Issue #380). Booking adalah **kapabilitas** yang dikonsumsi (`capabilities.consumes`, opsional), bukan entri `dependencies`; commerce hanya mengimpor tipe `BookingPort` dari `_shared/ports/` dan membaca satu tabel Booking, sekali (`booking-offering-links.ts`, tiga kolom sebuah offering - butuh port upstream U1).
+- **Pengkabelan modul**: `module.ts` menyebar empat berkas bagian dan issue adapter berikutnya mengedit **hanya itu**: `domain/booking-adapter-permissions.ts`, `domain/booking-adapter-lifecycle.ts`, `domain/booking-adapter-navigation.ts` (kosong), dan `booking-adapter-consumers.ts` (lima consumer Issue #380). Booking adalah **kapabilitas** yang dikonsumsi (`capabilities.consumes`, opsional), bukan entri `dependencies`; commerce hanya mengimpor tipe `BookingPort` dari `_shared/ports/` dan membaca satu tabel Booking, sekali (`booking-offering-links.ts`, tiga kolom sebuah offering - butuh port upstream U1).
 - **Izin**: hanya lima kunci yang kini punya rute penegak (`commerce.booking_offering_links.{read,create,update}`, `commerce.booking_deposit_policies.{read,update}`); ``commerce.booking_reservation_links.{read,create}`bergabung di Issue #380;`tests/commerce-booking-adapter-contract.test.ts` mengunci delapan yang belum didaftarkan.
 - **Tidak ada di sini**: hold-ke-pesanan, aturan deposit di cart/quote, konsumen, kuotasi pembatalan dan refund, reschedule, no-show, check-in dengan saldo, dan semua layar.
 
@@ -1852,7 +1982,7 @@ Issue #380 memungkinkan pembeli atau staf menahan slot atau menginap di Booking 
 - **Rute** (lihat [`api.md`](../../../../../docs/api.md)): `POST commerce/storefront/booking/reservations` dan `POST commerce/booking/reservations` (hold + order + tautan dalam SATU transaksi), `GET commerce/booking/reservations/{id}`, `GET commerce/storefront/booking/reservations/{orderCode}` (milik pembeli sendiri: bearer atau telepon, satu `404` netral) dan `GET commerce/booking/reconciliation` (C-09). Izin `commerce.booking_reservation_links.{read,create}` (`sql/1041`); berkas bagian `domain/booking-adapter-permissions.ts` mendeklarasikannya.
 - **Bacaan storefront (issue #386, tanpa migrasi, tanpa izin: anonim atau bearer, di balik fitur `booking`, `no-store`, dibatasi laju):** `GET commerce/storefront/booking/offerings`, `.../availability` (`BookingPort.availability` anonim; `application/booking-storefront-reads.ts` + `domain/booking-storefront-reads.ts` membatasi input, membuat isi daftar-izin, dan melipat setiap offering yang tak dijual menjadi satu `404`), `.../quote` (malam, total, dan uang muka dari `buildCartQuote` dengan `bookingSale`) dan `GET .../reservations` (daftar milik bearer, keyset). `application/booking-storefront-reads.ts` adalah berkas ketiga yang membaca tabel Booking (hanya id resource), dikunci oleh `tests/commerce-booking-adapter-contract.test.ts`. Setiap isi reservasi membawa `serverNow`. Lihat [ADR-0045](../../../../../docs/adr/0045-booking-commerce-adapter.id.md).
 - **Kode**: `application/booking-hold-to-order.ts` (panggilannya; id turunan, kunci klien ber-namespace, penolakan sebagai nilai), dua sambungan di `application/order-directory.ts` (`createBookingOrderFromCart`, `BookingOrderExtras`), penurunan deposit di `domain/booking-deposit-calc.ts` (dipanggil `domain/cart-quote.ts`), `application/booking-reservation-reads.ts` (satu-satunya pembacaan reservasi Booking, ditambah rekonsiliasi), `application/booking-attention.ts`, `application/booking-order-guards.ts`, dan sambungan port `src/lib/composition/booking-port.ts` (commerce tidak mengimpor apa pun dari `booking`; rute atau consumer memuat port tersusun secara malas).
-- **Consumer** (`application/booking-adapter-consumers.ts`, handler di `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` dan `commerce.booking_late_payment_flagger`. Tidak satu pun membatalkan order yang memegang uang settled: ia menaikkan flag perhatian (`awcms.commerce.booking_reservation_link.attention_raised`).
+- **Consumer** (`booking-adapter-consumers.ts`, handler di `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` dan `commerce.booking_late_payment_flagger`. Tidak satu pun membatalkan order yang memegang uang settled: ia menaikkan flag perhatian (`awcms.commerce.booking_reservation_link.attention_raised`).
 - **Penjaga**: produk dengan tautan offering aktif dikutip `unavailable` di jalur biasa; order booking yang memegang uang ditolak oleh pembatalan admin generik, pembatalan pelanggan, dan pengembalian dengan `409 BOOKING_ORDER_USE_ADAPTER`.
 - **Operasional**: consumer berjalan sebagai `awcms_worker`. Consumer mengonfirmasi dan membatalkan lewat `BookingPort` (`sql/388` hulu) dan membaca reservasi lewat `awcms_commerce_booking_reservation_facts` (`sql/1077`, isu #684), karena worker tidak boleh membaca tabel reservasi Booking. Kode yang dicapai consumer tidak boleh memanggil `BookingPort.get` atau menyebut `awcms_booking_reservations`; `tests/commerce-worker-privileges.test.ts` gagal untuk tabelnya, bukan untuk port-nya.
 - **Tidak ada di sini**: pembacaan ketersediaan dan offering (U1 hulu), varian POS, pembatalan dan refund, reschedule, no-show, check-in, dan semua layar.
@@ -1922,9 +2052,9 @@ Tautan offering dapat menyebut resource Booking yang dijualnya, sehingga tenant 
 
 Di balik fitur `booking`. Hanya migrasi `sql/1045`. Spesifikasi: [alur UX booking](../../../../../docs/booking-ux-flows.id.md) bagian 11.6; rute di [`api.md`](../../../../../docs/api.id.md).
 
-- **Jadwal ulang** (`application/booking-reschedule.ts` `rescheduleBookingReservation`, `computeRescheduleQuote`; aturan murni di `domain/booking-reschedule.ts`): idempoten (`br1:<hash pihak>:<hash kunci>` ditambah `request_hash`), SATU transaksi dan satu savepoint: advisory lock, kunci pesanan (pembatalan dan jadwal ulang atas satu booking mengantre), lalu `BookingPort.reschedule`, pemeriksaan bahwa pengganti menyebut pesanan, tautan lama `superseded`, tautan baru pada pesanan dan baris yang SAMA, selisih, catatan append-only (`awcms_commerce_booking_reschedules`), baris audit, dan `awcms.commerce.booking_reservation.rescheduled`. Penolakan Booking atau pesanan tambahan yang tidak dapat dijual membatalkan savepoint dan dikembalikan sebagai nilai. Pesanan yang sudah dibayar, baris, dan alokasinya tidak pernah diedit. Selisih: lama sama = tidak ada; malam lebih banyak = PESANAN tambahan (`createBookingOrderFromCart`, kuotasi keranjang dan jalur pembayaran biasa, pembayaran penuh jatuh tempo, tanpa tautan); malam lebih sedikit = leg refund pending (`recordCancellationReturn` dengan `quantity`, `planRefundLegs`) untuk nilai kumulatif malam yang dihapus (`nightsValueCents`) yang dinilai oleh versi kebijakan ASLI dari kedatangan ASLI (`readOriginalBooking`, dipakai bersama pembatalan; `firstNightOffset` untuk `per_night`), hanya pada pesanan lunas, tidak pernah di bawah satu malam.
+- **Jadwal ulang** (`application/booking-reschedule.ts` `rescheduleBookingReservation`, `computeRescheduleQuote`; aturan murni di `domain/booking-reschedule.ts`): idempoten (`br1:<hash pihak>:<hash kunci>` ditambah `request_hash`), SATU transaksi dan satu savepoint: advisory lock, kunci pesanan (pembatalan dan jadwal ulang atas satu booking mengantre), lalu `BookingPort.reschedule`, pemeriksaan bahwa pengganti menyebut pesanan, tautan lama `superseded`, tautan baru pada pesanan dan baris yang SAMA, selisih, catatan append-only (`awcms_commerce_booking_reschedules`), baris audit, dan `awcms.commerce.booking_reservation.rescheduled`. Penolakan Booking atau pesanan tambahan yang tidak dapat dijual membatalkan savepoint dan dikembalikan sebagai nilai. Pesanan yang sudah dibayar, baris, dan alokasinya tidak pernah diedit. Selisih: lama sama = tidak ada; malam lebih banyak = PESANAN tambahan (`createBookingOrderFromCart`, kuotasi keranjang dan jalur pembayaran biasa, pembayaran penuh jatuh tempo, tanpa tautan; pesanan ini tidak mengambil stok produk, jadi pembatalan, kedaluwarsa, atau return-nya tidak mengembalikan stok, `orderTookNoStock`); malam lebih sedikit = leg refund pending (`recordCancellationReturn` dengan `quantity`, `planRefundLegs`) untuk nilai kumulatif malam yang dihapus (`nightsValueCents`) yang dinilai oleh versi kebijakan ASLI dari kedatangan ASLI (`readOriginalBooking`, dipakai bersama pembatalan; `firstNightOffset` untuk `per_night`), hanya pada pesanan lunas, tidak pernah di bawah satu malam.
 - **Tamu tidak hadir** (`application/booking-no-show.ts` `recordBookingNoShow`, `computeNoShowPreview`; `domain/booking-no-show.ts`): staf, dengan dua kunci yang diperlukan pembatalan; `BookingPort.markNoShow` (penolakan `NO_SHOW_TOO_EARLY` mempertahankan kodenya dan tidak menulis apa pun), tautan `released`, keputusan (`trigger_kind` `no_show`) dengan `retained_amount` menurut aturan `no_show_retention` dari versi kebijakan yang berlaku saat booking dibuat; tanpa leg refund - CHECK dan trigger tabel menolaknya.
-- **Consumer** (`application/booking-reschedule-consumers.ts`, dideklarasikan di `application/booking-adapter-consumers.ts`): `commerce.booking_rescheduled_link_reconciler` (jadwal ulang yang dilakukan di layar Booking sendiri dipulihkan menjadi dua referensi dan ditandai `rescheduled_externally`) dan `commerce.booking_no_show_decision_recorder` (mencatat tamu tidak hadir yang ditandai di layar Booking sebagai sistem). Keduanya tidak melakukan apa pun setelah tindakan yang sama dilakukan lewat adapter.
+- **Consumer** (`application/booking-reschedule-consumers.ts`, dideklarasikan di `booking-adapter-consumers.ts`): `commerce.booking_rescheduled_link_reconciler` (jadwal ulang yang dilakukan di layar Booking sendiri dipulihkan menjadi dua referensi dan ditandai `rescheduled_externally`) dan `commerce.booking_no_show_decision_recorder` (mencatat tamu tidak hadir yang ditandai di layar Booking sebagai sistem). Keduanya tidak melakukan apa pun setelah tindakan yang sama dilakukan lewat adapter.
 - **Rekonsiliasi** (`application/booking-reservation-reads.ts`): `booking_reference_missing`, `commerce_link_missing`, `reschedule_difference_unpaid`.
 - **Rute**: `commerce/booking/reservations/{id}/reschedule` (`POST`), `.../reschedule-quote` (`GET`), `.../no-show` (`POST`). **Layar**: panel booking (`components/CommerceBookingPanel.astro`) mendapat dialog jadwal ulang dan kontrol tamu tidak hadir; helper klien `lib/ui/commerce-booking-reschedule-client.ts`.
 - **Izin**: `commerce.booking_reservation_links.update` (kunci terakhir matriks akses; `BOOKING_ADAPTER_PENDING_PERMISSIONS` kini kosong). Tamu tidak hadir memakai dua kunci pembatalan.

@@ -40,6 +40,7 @@ import {
   validateCreateReturnInput,
   type CreateReturnInput
 } from "../../../../../../../modules/commerce/domain/returns";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 import { inventoryErrorResponse } from "../../../../../../../modules/commerce/application/commerce-inventory-http";
 
 const REFUND_CREATE_GUARD = {
@@ -58,7 +59,9 @@ export const GET = defineTenantRoute({
   handler: async ({ tx, tenantId, params }) => {
     const gate = await requireReturnsFeature(tx, tenantId);
     if (gate) return gate;
-    if (!params.id) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(params.id)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
     const orders = (await tx`
       SELECT 1 AS present FROM awcms_commerce_orders
       WHERE tenant_id = ${tenantId} AND id = ${params.id} AND deleted_at IS NULL
@@ -79,6 +82,7 @@ export const POST = defineTenantRoute<CreateReturnInput>({
       validateCreateReturnInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_RETURNS_ACTIVITY_CODE,
@@ -96,7 +100,9 @@ export const POST = defineTenantRoute<CreateReturnInput>({
   }) => {
     const gate = await requireReturnsFeature(tx, tenantId);
     if (gate) return gate;
-    if (!params.id) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(params.id)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     if (prepared.refund) {
       const refundAuth = await authorizeInTransaction(

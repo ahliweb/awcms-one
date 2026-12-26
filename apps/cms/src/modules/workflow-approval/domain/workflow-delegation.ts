@@ -1,4 +1,5 @@
 import { MAX_REASON_LENGTH } from "./reason-bounds";
+import { parseRealInstant } from "../../_shared/calendar-date";
 /**
  * Delegation/substitute-assignment domain logic (Issue #747). Pure
  * functions — `application/workflow-delegation-directory.ts` owns all
@@ -163,7 +164,7 @@ export function validateCreateDelegationRequestBody(
   if (record.effectiveFrom !== undefined) {
     if (
       typeof record.effectiveFrom !== "string" ||
-      Number.isNaN(Date.parse(record.effectiveFrom))
+      Number.isNaN(parseRealInstant(record.effectiveFrom).getTime())
     ) {
       errors.push({
         field: "effectiveFrom",
@@ -177,7 +178,7 @@ export function validateCreateDelegationRequestBody(
   if (record.effectiveTo !== undefined) {
     if (
       typeof record.effectiveTo !== "string" ||
-      Number.isNaN(Date.parse(record.effectiveTo))
+      Number.isNaN(parseRealInstant(record.effectiveTo).getTime())
     ) {
       errors.push({
         field: "effectiveTo",
@@ -196,6 +197,15 @@ export function validateCreateDelegationRequestBody(
     errors.push({
       field: "effectiveTo",
       message: "must be after effectiveFrom."
+    });
+  }
+
+  // A window that has already ended is a client error here, not a 500 from the
+  // database guard (sql/956: a delegation cannot start already ended).
+  if (effectiveTo && new Date(effectiveTo).getTime() <= Date.now()) {
+    errors.push({
+      field: "effectiveTo",
+      message: "must be in the future."
     });
   }
 

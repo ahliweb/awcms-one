@@ -11,7 +11,7 @@
  *
  * Run with `bun test`.
  */
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   checkMirrorCoverage,
   checkTranslationPair,
@@ -25,6 +25,9 @@ import {
 } from "../packages/gerbang/lib/docs-i18n-checks.mjs";
 import { DOCS_AWAITING_MIRROR } from "../packages/gerbang/check-docs-translation.mjs";
 import { removeTempTree } from "./support/temp-tree.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 // Every temp tree the stamp test creates is removed after the file (issue #593).
 const TEMP_TREES = [];

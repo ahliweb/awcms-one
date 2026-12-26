@@ -104,7 +104,8 @@ const CHANNEL_WORKER_TARGETS = [
   "whatsapp:dispatch",
   "push:dispatch",
   "telegram:dispatch",
-  "domain-events:dispatch"
+  "domain-events:dispatch",
+  "domain-events:dispatch-email"
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -314,14 +315,50 @@ describe("Dockerfile.production launches Bun in every stage that launches anythi
       .filter((i) => i.keyword === "FROM" && /^oven\/bun/.test(i.args))
       .map((i) => i.args.split(/\s+/)[0]);
     expect(bases.length).toBeGreaterThan(0);
-    for (const base of bases) expect(base).toBe(`oven/bun:${PIN}`);
+    // The `runtime` stage is the one exception to the plain pin: the distroless
+    // variant of the SAME version, by index digest (Issue #1785). Anything else
+    // — a different version, a floating variant, a missing digest — still fails.
+    const distroless = new RegExp(
+      `^oven/bun:${PIN.replaceAll(".", "\\.")}-distroless@sha256:[0-9a-f]{64}$`
+    );
+    // Every stage base is digest-pinned too (Issue #2001): the plain tag is
+    // accepted only with its `@sha256:` index digest.
+    const plain = new RegExp(
+      `^oven/bun:${PIN.replaceAll(".", "\\.")}@sha256:[0-9a-f]{64}$`
+    );
+    for (const base of bases) {
+      expect(plain.test(base ?? "") || distroless.test(base ?? "")).toBe(true);
+    }
+  });
+
+  test("`ENTRYPOINT []` is accepted (it only clears the base entrypoint); a non-bun ENTRYPOINT is not", () => {
+    const rules = (violations: Violation[]) => violations.map((v) => v.rule);
+    const ok = [
+      `FROM oven/bun:${PIN}-distroless@sha256:${"a".repeat(64)}`,
+      "ENTRYPOINT []",
+      'CMD ["bun", "./dist/x.mjs"]'
+    ].join("\n");
+    expect(scanDockerfile("Dockerfile.fx", ok, PIN)).toEqual([]);
+
+    const bad = ok.replace("ENTRYPOINT []", 'ENTRYPOINT ["node", "x.js"]');
+    expect(rules(scanDockerfile("Dockerfile.fx", bad, PIN))).toContain(
+      "launch-must-be-bun"
+    );
+    // ... and the CMD after an emptied ENTRYPOINT is still held to bun.
+    const nodeCmd = ok.replace(
+      'CMD ["bun", "./dist/x.mjs"]',
+      'CMD ["node", "x.js"]'
+    );
+    expect(rules(scanDockerfile("Dockerfile.fx", nodeCmd, PIN))).toContain(
+      "launch-must-be-bun"
+    );
   });
 });
 
 describe("the job runner launches the target through bun run", () => {
-  test("ops/run-job.sh ends in `docker run ... <image> bun run <target>`", () => {
+  test("ops/run-job.sh launches `docker run ... <image> bun run <target>`, and only then reads its status", () => {
     const source = read("ops/run-job.sh");
-    expect(source).toMatch(/"\$IMAGE" bun run "\$JOB" "\$@"\s*$/);
+    expect(source).toMatch(/"\$IMAGE" bun run "\$JOB" "\$@"\nSTATUS=\$\?/);
   });
 
   test("the runner only accepts a package script NAME, so a path can never reach `bun`'s file mode", () => {

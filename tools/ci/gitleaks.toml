@@ -7,7 +7,7 @@
 # "here is what a real private key/API key LOOKS like" strings, which the
 # test asserts get masked), a machine-generated report (graphify-out/*,
 # which quotes source identifiers that merely look high-entropy), a legacy
-# crawl-index text dump (apps/cms/data/seputarborneo-legacy/), or ordinary
+# crawl-index text dump (gone since the AWCMS v11.0.0 sync), or ordinary
 # prose whose wording happens to trip the entropy heuristic — never a real
 # credential. `bun run audit:dokumen`-style hand-editing (adding one entry
 # per finding, forever) would fight the same noise on every future prose
@@ -50,12 +50,6 @@ paths = [
   # or report line that merely looks high-entropy is not a secret.
   '''apps/cms/graphify-out/.*''',
   '''graphify-out/.*''',
-
-  # A legacy crawl-index text dump (URLs and hashes from the Wayback
-  # Machine CDX API), vendored reference data with no logic of its own —
-  # same class of exclusion as the SAST scan's own `apps/cms/data` entry
-  # (vendored reference/sample datasets).
-  '''apps/cms/data/seputarborneo-legacy/.*''',
 
   # This module's own contract fixtures deliberately name INVALID example
   # values under keys like "invalid-raw-secret-in-*" to test that a bad

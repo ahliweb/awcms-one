@@ -10,51 +10,6 @@
     "reason": "pre-existing finding at adoption 2026-11-28 (line 470); not yet triaged: fix it, or replace this reason with the triage"
   },
   {
-    "ruleId": "javascript.browser.security.insecure-document-method",
-    "path": "apps/cms/public/js/blog-preview-overlay.js",
-    "reason": "pre-existing finding at adoption 2026-11-28 (lines 6, 6); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.browser.security.insecure-innerhtml",
-    "path": "apps/cms/public/js/blog-preview-overlay.js",
-    "reason": "pre-existing finding at adoption 2026-11-28 (lines 6, 6); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.node-crypto.security.gcm-no-tag-length",
-    "path": "apps/cms/src/lib/auth/mfa-secret-crypto.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (line 79); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.node-crypto.security.gcm-no-tag-length",
-    "path": "apps/cms/src/lib/auth/sso-credential-crypto.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (line 80); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.node-crypto.security.gcm-no-tag-length",
-    "path": "apps/cms/src/lib/security/field-encryption.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (line 349); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.node-crypto.security.gcm-no-tag-length",
-    "path": "apps/cms/src/lib/security/secure-url-params.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (line 113); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.browser.security.insecure-document-method",
-    "path": "apps/cms/src/lib/ui/blog-preview-overlay.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (lines 242, 326); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.browser.security.insecure-innerhtml",
-    "path": "apps/cms/src/lib/ui/blog-preview-overlay.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (lines 242, 326); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
-    "ruleId": "javascript.node-crypto.security.gcm-no-tag-length",
-    "path": "apps/cms/src/modules/comments/domain/subscriber-crypto.ts",
-    "reason": "pre-existing finding at adoption 2026-11-28 (line 110); not yet triaged: fix it, or replace this reason with the triage"
-  },
-  {
     "ruleId": "typescript.lang.correctness.useless-ternary",
     "path": "apps/cms/src/modules/commerce/domain/returns.ts",
     "reason": "pre-existing finding at adoption 2026-11-28 (line 156); not yet triaged: fix it, or replace this reason with the triage"

@@ -25,10 +25,5 @@ export async function isMediaReferenceSafeForTenant(
 ): Promise<boolean> {
   const media = await fetchNewsMediaObjectById(tx, tenantId, mediaObjectId);
 
-  // Issue #268 (local lineage): a PRIVATE object is never a safe permanent
-  // reference, so the visibility class is part of the answer.
-  return (
-    media !== null &&
-    isNewsMediaObjectSafeForPublicReference(media.status, media.visibility)
-  );
+  return media !== null && isNewsMediaObjectSafeForPublicReference(media);
 }

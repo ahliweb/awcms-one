@@ -2,6 +2,10 @@ import { fail } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import { moveLead } from "../../../../../../modules/crm-leads/application/lead-lifecycle";
 import {
+  leadScopeActorFor,
+  refuseUnlessLeadVisible
+} from "../../../../../../modules/crm-leads/application/lead-scope";
+import {
   asUuid,
   auditCrmLeads,
   badId,
@@ -32,6 +36,10 @@ export const POST = defineTenantRoute<{
   input: MoveLeadInput;
 }>({
   workClass: "interactive",
+  machineWrite: {
+    admit:
+      "the handler refuses machine credentials with INTERACTIVE_SESSION_REQUIRED (mutationRefusal, documented in OpenAPI); a guard-level refuse would change that code (owner decision, #2184)"
+  },
   prepare: ({ request }) =>
     prepareMutation(request, (raw) => validateMoveLead(raw)),
   authorize: CRM_LEADS_GUARDS.moveLeads,
@@ -43,6 +51,14 @@ export const POST = defineTenantRoute<{
     const id = asUuid(context.params.id);
 
     if (!id) return badId();
+
+    const scopeRefusal = await refuseUnlessLeadVisible(
+      leadScopeActorFor(context),
+      CRM_LEADS_GUARDS.moveLeads,
+      id
+    );
+
+    if (scopeRefusal) return scopeRefusal;
 
     const { tx, tenantId, auth, prepared } = context;
     const tenantOff = await tenantDisabledResponse(tx, tenantId);

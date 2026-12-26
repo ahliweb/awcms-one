@@ -11,11 +11,13 @@ import {
   SliderMediaReferenceInvalidError,
   updateSlider
 } from "../../../../../modules/commerce/application/slider-directory";
+import { ChangeRefusedError } from "../../../../../modules/commerce/domain/record-change";
 import {
   validateUpdateSliderInput,
   type UpdateSliderInput
 } from "../../../../../modules/commerce/domain/slider-validation";
 import { COMMERCE_SLIDERS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -38,8 +40,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     const slider = await fetchSliderById(tx, tenantId, sliderId);
     if (!slider) return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
@@ -67,11 +70,13 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     try {
       const slider = await updateSlider(
@@ -86,9 +91,18 @@ export const PATCH = defineTenantRoute({
       if (!slider) return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
       return ok(slider);
     } catch (error) {
-      // tx-swallow-ok: SliderMediaReferenceInvalidError is raised by
-      // application code before a write, or after the directory rolled its
-      // failed statement back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: ChangeRefusedError and SliderMediaReferenceInvalidError
+      // are raised by application code before a write, so the transaction is
+      // healthy.
+      if (error instanceof ChangeRefusedError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Slider update input is invalid.",
+          {},
+          error.problems
+        );
+      }
       if (error instanceof SliderMediaReferenceInvalidError) {
         return fail(
           400,
@@ -108,8 +122,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const sliderId = params.id;
-    if (!sliderId)
-      return fail(400, "VALIDATION_ERROR", "Slider id is required.");
+    if (!isUuid(sliderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Slider not found.");
+    }
 
     const deleted = await deleteSlider(
       tx,

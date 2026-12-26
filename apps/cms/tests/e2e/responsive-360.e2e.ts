@@ -1,7 +1,8 @@
 /**
- * Every static admin screen fits a 360px-wide viewport, AND a 640px-wide one
- * (200% browser zoom on a 1280×720 desktop), AND a 768px-wide one (tablet
- * portrait), AND a 1024px-wide one.
+ * Every static admin screen fits a 320px-wide viewport (400% browser zoom on a
+ * 1280×1024 desktop), AND a 360px-wide one, AND a 640px-wide one (200% zoom on
+ * a 1280×720 desktop), AND a 768px-wide one (tablet portrait), AND a
+ * 1024px-wide one.
  *
  * ## The gap this closes
  *
@@ -59,6 +60,28 @@
  * file, and no exclusions — because the property under test is identical;
  * only the viewport differs.
  *
+ * ## 320px (400% zoom) joined for #2222
+ *
+ * 320 CSS px is the width WCAG 2.2 SC 1.4.10 (Reflow) itself names, and the
+ * sweep stopped 40px short of it. Nothing loaded an admin screen there, so the
+ * top bar sticking out of the screen at that width was found by hand: its
+ * account link has a floor of its own (avatar plus role line) and the row
+ * cannot wrap, so every screen scrolled sideways by 25px for a person with one
+ * role and by up to 125px for a person with several.
+ *
+ * It is 320×256 and not 320×640 for the reason 640×360 is not 640×640: this is
+ * a 1280×1024 desktop at 400% zoom, and a zoomed desktop is short. A person at
+ * that zoom has five lines of text in view; a second scroll direction on top
+ * of that is what the criterion exists to prevent.
+ *
+ * ## The sweep reads Indonesian
+ *
+ * A tenant made by `POST /api/v1/setup/initialize` starts with
+ * `default_locale = 'id'` (the column's default, `sql/002`), and this file sets
+ * no `awcms_locale` cookie. So every width here is the width of the Indonesian
+ * label, and a number in a failure message has to be read against that label,
+ * not against the English one in the page's source.
+ *
  * ## Why this is a sibling of `admin-screens-render.e2e.ts`, not a change to it
  *
  * That sweep already discovers every admin route and loads each one as the
@@ -71,11 +94,28 @@
  * this reason: a `support/` module has no top-level tests, so importing it
  * carries none of that risk.
  *
- * Only STATIC routes are swept. A `[param]` route has no real id to request
- * without first visiting a listing page to derive one (see how the render
- * sweep does it for `dynamicRoutes`) — duplicating that machinery here would
- * buy no new coverage of the property this file checks, since a detail page
- * uses the same layout primitives as its listing.
+ * ## Screens with an id joined for #2272, at 320px
+ *
+ * They were left out on the grounds that a detail screen uses the same layout
+ * primitives as its listing. It does not: `.admin-detail-list` is on detail
+ * screens only, and a status label in it that could not wrap made
+ * `/admin/omnichannel-inbox/[id]` 107px too wide. They are measured in
+ * Indonesian and in English, because the width of that list follows its longest
+ * label. The id comes from the listing (`findDetailAddress`).
+ *
+ * ## The cards of a table joined for #2284, and a waiting request for #2280
+ *
+ * Below 768px most admin tables show each row as a card. Every card stood 12px
+ * past its table, which the check of the page itself could not see: 12px is
+ * less than the margin of the page. And what did not fit a card was cut off, on
+ * nine screens at 320px, which does not make the page wider either.
+ * `measureCards` looks at the cards themselves.
+ *
+ * And a table that has no row yet is not on the screen at all, so
+ * `/admin/subject-requests` passed on an empty tenant while its two decision
+ * buttons were outside the window of everybody who had to press them. The
+ * request it needs is seeded (`support/e2e-erasure-request.ts`), and the last
+ * test looks at it as a person who may decide.
  *
  * ## The assertion: no sideways scroll, not a screenshot diff
  *
@@ -90,8 +130,9 @@
  *
  * A bare `false` is a useless failure message, so on overflow this also
  * collects which elements caused it — tag name, id/class if present, and the
- * measured right edge — capped at 5 so the message stays readable instead of
- * dumping the whole DOM.
+ * measured left and right edges — capped at 5 so the message stays readable
+ * instead of dumping the whole DOM. Elements inside a box that clips or
+ * scrolls sideways are left out: see `findOverflowOffenders`.
  *
  * Like the render sweep, this uses `expect.soft` per route: a hard assertion
  * would stop at the first broken screen, and the point of a fleet sweep is to
@@ -119,16 +160,32 @@
  */
 import { test, expect, type Page } from "./support/e2e-read-wave";
 
-import { discoverAdminRoutes, ADMIN_PAGES_ROOT } from "./support/admin-routes";
+import {
+  ADMIN_PAGES_ROOT,
+  discoverAdminRoutes,
+  findDetailAddress
+} from "./support/admin-routes";
 import {
   SEEDED_ACCESS_POLICY_CODE,
   seedInertAccessPolicy
 } from "./support/e2e-access-policy";
+import { provideTenant } from "./support/e2e-auth";
+import { measureCards } from "./support/e2e-cards";
+import {
+  SEEDED_ERASURE_REQUEST_ID,
+  seedErasureRequest
+} from "./support/e2e-erasure-request";
+import { seedRestrictedUser } from "./support/e2e-restricted-user";
 
 // Each viewport gets its own `test()` below via `page.setViewportSize`, rather
 // than a file-level `test.use({ viewport })`, because that API can only
 // express one fixed viewport for the whole file/describe.
 const VIEWPORTS = [
+  {
+    width: 320,
+    height: 256,
+    why: "400% zoom of 1280×1024, the width WCAG 1.4.10 names"
+  },
   {
     width: 360,
     height: 640,
@@ -164,21 +221,42 @@ const databaseUrl = process.env.DATABASE_URL;
 // the wrong reason — which is how #1237 stayed hidden.
 const seeded = Boolean(tenantId && loginIdentifier && password && databaseUrl);
 
-const routes = discoverAdminRoutes(ADMIN_PAGES_ROOT).filter(
-  (route) => !route.dynamic
-);
+const allRoutes = discoverAdminRoutes(ADMIN_PAGES_ROOT);
+const routes = allRoutes.filter((route) => !route.dynamic);
+const detailRoutes = allRoutes.filter((route) => route.dynamic);
 
-/** One element whose right edge sticks out past the viewport. */
+/**
+ * One thing that reaches past the viewport: an element's own box, or the
+ * content of a box that is itself inside the screen (`content: true`).
+ */
 type Offender = {
   tag: string;
   identity: string;
+  left: number;
   right: number;
+  content: boolean;
 };
 
 /**
  * Collect up to `MAX_REPORTED_OFFENDERS` elements whose
  * `getBoundingClientRect().right` exceeds the viewport width, so a failure
  * message names actual culprits rather than just a scrollWidth number.
+ *
+ * An element inside a box that clips or scrolls sideways is left out (Issue
+ * #2222). Its own edge is past the viewport, but it is not what widens the
+ * page: a wide table in a `.table-scroll` wrapper scrolls inside the wrapper.
+ * Before this, the first cells of such a table took every place in the list
+ * on most screens at 320px, and the element that did widen the page was not
+ * named. If the clipping box itself sticks out, it is listed in its own right.
+ *
+ * `left` is reported next to `right` because the pair gives the element's
+ * width, which says whether it is too wide or only pushed too far.
+ *
+ * Text and generated content have no element of their own. A long word in a
+ * block that fits the screen sticks out of the block, and no element's
+ * rectangle shows it: `/admin/reporting` scrolled 22px sideways at 320px with
+ * nothing in the list. So the innermost boxes whose CONTENT runs past the edge
+ * are listed too, marked `content of`.
  */
 async function findOverflowOffenders(
   page: Page,
@@ -187,24 +265,89 @@ async function findOverflowOffenders(
 ): Promise<Offender[]> {
   return page.evaluate(
     ({ viewportWidth, limit }) => {
-      const offenders: { tag: string; identity: string; right: number }[] = [];
+      const offenders: {
+        tag: string;
+        identity: string;
+        left: number;
+        right: number;
+        content: boolean;
+      }[] = [];
+      const reported: Element[] = [];
 
-      for (const el of document.querySelectorAll("body *")) {
-        if (offenders.length >= limit) break;
+      const clippedByAnAncestor = (el: Element): boolean => {
+        for (
+          let box = el.parentElement;
+          box && box !== document.body;
+          box = box.parentElement
+        ) {
+          if (getComputedStyle(box).overflowX !== "visible") return true;
+        }
 
-        const rect = el.getBoundingClientRect();
-        if (rect.right <= viewportWidth) continue;
+        return false;
+      };
 
+      const identityOf = (el: Element): string => {
         const id = el.id ? `#${el.id}` : "";
         const cls =
           typeof el.className === "string" && el.className.trim()
             ? `.${el.className.trim().split(/\s+/).join(".")}`
             : "";
 
+        return `${id}${cls}`;
+      };
+
+      for (const el of document.querySelectorAll("body *")) {
+        if (offenders.length >= limit) break;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.right <= viewportWidth) continue;
+        if (clippedByAnAncestor(el)) continue;
+
+        reported.push(el);
         offenders.push({
           tag: el.tagName.toLowerCase(),
-          identity: `${id}${cls}`,
-          right: Math.round(rect.right)
+          identity: identityOf(el),
+          left: Math.round(rect.left),
+          right: Math.round(rect.right),
+          content: false
+        });
+      }
+
+      // Boxes that fit the screen and hold something that does not. A box that
+      // holds an element already listed is left out: that element is the
+      // answer, and so is one inside a listed element.
+      const holders: { el: Element; left: number; right: number }[] = [];
+
+      for (const el of document.querySelectorAll("body *")) {
+        const style = getComputedStyle(el);
+        if (style.display === "inline" || style.overflowX !== "visible") {
+          continue;
+        }
+        if (el.scrollWidth <= el.clientWidth + 1) continue;
+
+        const rect = el.getBoundingClientRect();
+        const contentRight = rect.left + el.clientLeft + el.scrollWidth;
+        if (contentRight <= viewportWidth + 1) continue;
+        if (clippedByAnAncestor(el)) continue;
+        if (reported.some((box) => el.contains(box) || box.contains(el))) {
+          continue;
+        }
+
+        holders.push({ el, left: rect.left, right: contentRight });
+      }
+
+      for (const holder of holders) {
+        if (offenders.length >= limit) break;
+        if (holders.some((o) => o !== holder && holder.el.contains(o.el))) {
+          continue;
+        }
+
+        offenders.push({
+          tag: holder.el.tagName.toLowerCase(),
+          identity: identityOf(holder.el),
+          left: Math.round(holder.left),
+          right: Math.round(holder.right),
+          content: true
         });
       }
 
@@ -214,21 +357,93 @@ async function findOverflowOffenders(
   );
 }
 
-test.describe("every static admin screen fits its target viewport", () => {
+/**
+ * Check the cards of one page. Returns how many were measured, so that the
+ * caller can tell a clean sweep from one that looked at nothing.
+ */
+async function checkCards(
+  page: Page,
+  url: string,
+  width: number
+): Promise<number> {
+  const { measured, wrong } = await measureCards(page);
+
+  expect.soft(wrong, `${url} at ${width}px: cards that do not fit`).toEqual([]);
+
+  return measured;
+}
+
+/**
+ * Load one address and check that neither the page nor a card in it is wider
+ * than its place. Returns how many cards were measured.
+ */
+async function checkFits(
+  page: Page,
+  url: string,
+  source: string,
+  width: number
+): Promise<number> {
+  const response = await page.goto(url);
+
+  // A screen that fails to render at all is out of scope here —
+  // `admin-screens-render.e2e.ts` is what asserts status/contents. This file
+  // only has an opinion about width, and a non-200 page has no meaningful width
+  // to assert about.
+  if (response?.status() !== 200) return 0;
+
+  const scrollWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth
+  );
+
+  if (scrollWidth > width + OVERFLOW_TOLERANCE_PX) {
+    const offenders = await findOverflowOffenders(
+      page,
+      width,
+      MAX_REPORTED_OFFENDERS
+    );
+    const offenderList = offenders
+      .map(
+        (o) =>
+          `${o.content ? "content of " : ""}<${o.tag}${o.identity}> ` +
+          `left=${o.left}px right=${o.right}px`
+      )
+      .join(", ");
+
+    expect
+      .soft(
+        scrollWidth,
+        `${url} (${source}) scrolls sideways at ${width}px: ` +
+          `document.documentElement.scrollWidth is ${scrollWidth}px. ` +
+          (offenders.length > 0
+            ? `Sticking out past ${width}px: ${offenderList}.`
+            : "Nothing was found past the edge: no element's own box, " +
+              "and no box whose content runs past it.")
+      )
+      .toBeLessThanOrEqual(width + OVERFLOW_TOLERANCE_PX);
+  }
+
+  return checkCards(page, url, width);
+}
+
+// A table that renders only once a row exists cannot overflow on the empty
+// fresh database CI bootstraps. `/admin/access-policies` is the case that
+// stayed hidden that way (Issue #1237: `scrollWidth` 654px at 360px with one
+// stored policy), and `/admin/subject-requests` stayed hidden longer (Issue
+// #2280). Neither row can change another spec's expectations — their files in
+// `support/` say why — and they are written straight to the database because a
+// read-wave spec may not mutate through the app.
+test.beforeAll(async () => {
+  if (!seeded) return;
+
+  await seedInertAccessPolicy(databaseUrl!, tenantId!);
+  await seedErasureRequest(databaseUrl!, tenantId!, loginIdentifier!);
+});
+
+test.describe("every admin screen fits its target viewport", () => {
   test.skip(
     !seeded,
     "requires a seeded tenant and DATABASE_URL — CI e2e-smoke provides both"
   );
-
-  // A table that renders only once a row exists cannot overflow on the empty
-  // fresh database CI bootstraps. `/admin/access-policies` is the case that
-  // stayed hidden that way (Issue #1237: `scrollWidth` 654px at 360px with one
-  // stored policy). The row is inert — see `support/e2e-access-policy.ts` for
-  // why it cannot change another spec's expectations — and is written straight
-  // to the database because a read-wave spec may not mutate through the app.
-  test.beforeAll(async () => {
-    await seedInertAccessPolicy(databaseUrl!, tenantId!);
-  });
 
   test("the seeded policy row is on the screen the sweep is about to measure", async ({
     page
@@ -259,44 +474,94 @@ test.describe("every static admin screen fits its target viewport", () => {
       // `tests/e2e/auth.setup.ts`.
       await page.setViewportSize({ width, height });
 
+      let cards = 0;
+
       for (const route of routes) {
-        const response = await page.goto(route.url);
-        const status = response?.status() ?? 0;
+        cards += await checkFits(page, route.url, route.source, width);
+      }
 
-        // A screen that fails to render at all is out of scope here —
-        // `admin-screens-render.e2e.ts` is what asserts status/contents. This
-        // file only has an opinion about width, and a non-200 page has no
-        // meaningful width to assert about.
-        if (status !== 200) continue;
-
-        const scrollWidth = await page.evaluate(
-          () => document.documentElement.scrollWidth
-        );
-
-        if (scrollWidth <= width + OVERFLOW_TOLERANCE_PX) continue;
-
-        const offenders = await findOverflowOffenders(
-          page,
-          width,
-          MAX_REPORTED_OFFENDERS
-        );
-        const offenderList = offenders
-          .map((o) => `<${o.tag}${o.identity}> right=${o.right}px`)
-          .join(", ");
-
-        expect
-          .soft(
-            scrollWidth,
-            `${route.url} (${route.source}) scrolls sideways at ${width}px: ` +
-              `document.documentElement.scrollWidth is ${scrollWidth}px. ` +
-              (offenders.length > 0
-                ? `Elements sticking out past ${width}px: ${offenderList}.`
-                : "No single element was found past the edge — the overflow " +
-                  "may come from a combination (e.g. flex/grid children) " +
-                  "rather than one element.")
-          )
-          .toBeLessThanOrEqual(width + OVERFLOW_TOLERANCE_PX);
+      if (width < 768) {
+        expect(cards, "the sweep measured hardly any card").toBeGreaterThan(50);
       }
     });
   }
+
+  for (const locale of ["id", "en"]) {
+    test(`no admin screen with an id scrolls sideways at 320px, in "${locale}"`, async ({
+      page,
+      context,
+      baseURL
+    }) => {
+      test.setTimeout(180_000);
+      await context.addCookies([
+        { name: "awcms_locale", value: locale, url: baseURL! }
+      ]);
+      await page.setViewportSize(VIEWPORTS[0]);
+
+      for (const route of detailRoutes) {
+        const url = await findDetailAddress(page, route, allRoutes);
+
+        expect
+          .soft(url, `${route.url}: its listing links to no such screen`)
+          .toBeTruthy();
+        if (url) await checkFits(page, url, route.source, VIEWPORTS[0].width);
+      }
+    });
+  }
+});
+
+test.describe("a person who may decide an erasure request", () => {
+  test.skip(
+    !seeded,
+    "requires a seeded tenant and DATABASE_URL — CI e2e-smoke provides both"
+  );
+
+  // Somebody other than the shared owner, who never sees the two buttons, so
+  // this must not inherit the session the `read` project supplies.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("reads the request and reaches both buttons at 320px", async ({
+    page
+  }) => {
+    const { width } = VIEWPORTS[0];
+    const checker = await seedRestrictedUser(
+      databaseUrl!,
+      tenantId!,
+      "erasure-checker"
+    );
+
+    await page.goto("/login");
+    await provideTenant(page, tenantId!);
+    await page.locator("#login-identifier").fill(checker.loginIdentifier);
+    await page.locator("#password").fill(checker.password);
+    await page.locator("#login-submit").click();
+    await page.waitForURL("**/admin");
+
+    await page.setViewportSize({ width, height: 640 });
+    const url = "/admin/subject-requests";
+    const cards = await checkFits(page, url, "subject-requests.astro", width);
+
+    expect.soft(cards, "one card that waits, and one in the log").toBe(2);
+
+    const request = `[data-request-id="${SEEDED_ERASURE_REQUEST_ID}"]`;
+
+    for (const decision of ["approve", "reject"]) {
+      const button = page.locator(`${request}[data-decision="${decision}"]`);
+      const box = (await button.boundingBox())!;
+
+      expect
+        .soft(box.x, `"${decision}" starts inside the window`)
+        .toBeGreaterThanOrEqual(0);
+      expect
+        .soft(box.x + box.width, `"${decision}" ends inside the window`)
+        .toBeLessThanOrEqual(width);
+      // Nothing lies over it. A trial stops before the click itself, which
+      // would ask for a reason and then decide the request.
+      await button.click({ trial: true });
+    }
+
+    // The list of what an approval writes holds the longest words of the card.
+    await page.locator(`tr${request} summary`).click();
+    await checkCards(page, `${url} with the list open`, width);
+  });
 });

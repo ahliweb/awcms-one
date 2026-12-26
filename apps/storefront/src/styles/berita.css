@@ -438,10 +438,11 @@
 /* --- Ad slots (issue #28; the creative <img> added by issue #47 — see
    src/components/berita/IklanSlot.astro's own docblock) ------------------ */
 
+/* A fixed width, not `100%`: the button around it is as wide as its picture, so a percentage would be 0 until
+   the picture is loaded, and the page would jump. */
 .ad-slot-image {
   display: block;
-  width: 100%;
-  max-width: 300px;
+  width: 300px;
   aspect-ratio: 300 / 250;
   object-fit: contain;
   border-radius: var(--radius-sm);

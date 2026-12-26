@@ -1,4 +1,5 @@
 import { defineModule } from "../_shared/module-contract";
+import { PLATFORM_SECTION_EMAIL } from "../_shared/platform-sidebar-sections";
 
 /**
  * Lifecycle descriptor keys (Issue #468). Exported so
@@ -11,12 +12,22 @@ export const EMAIL_MESSAGES_LIFECYCLE_KEY = "email.messages";
 export const EMAIL_ATTEMPTS_LIFECYCLE_KEY = "email.delivery_attempts";
 /** Issue #1161: the quarantine of provider-reported Mailketing events (`sql/379`). */
 export const EMAIL_PROVIDER_EVENTS_LIFECYCLE_KEY = "email.provider_events";
+/** Issue #1829: the test-send recipient allowlist (`sql/468`, `sql/490`, `sql/735`). */
+export const EMAIL_TEST_RECIPIENTS_LIFECYCLE_KEY = "email.test_recipients";
 
 export const emailModule = defineModule({
   key: "email",
   name: "Email",
   version: "0.6.0",
   status: "active",
+  // Issue #1627: the test-send recipient allowlist manager on
+  // /admin/email-senders ships its own screen script. Measured on CI as the APP
+  // delta against main (425,578 B vs 424,184 B); the central budget is unchanged.
+  clientAssetAllowance: {
+    appBytes: 1_394,
+    reason:
+      "Test-send recipient allowlist manager on the email senders screen (#1627)."
+  },
   description:
     "Reusable, provider-neutral email service (ported from awcms-mini epic #492): message/recipient/attachment DTOs, an `EmailProvider` port, Mailketing configuration, the tenant-scoped schema/RLS/delivery queue (`sql/014`), the real Mailketing adapter plus a safe `log` provider, the claim/send/finalize dispatcher (`bun run email:dispatch`, dispatch-time suppression re-check), template management (CRUD + soft-delete/restore, per-category variable allowlists, i18n locale variants, admin preview) at `/api/v1/email/templates`, bulk announcement/notification workflows (`/api/v1/email/announcements`, tenant/role/explicit-user targeting, two-tier ABAC, idempotent), and admin observability/ops (`/api/v1/email/messages` queue diagnostics + cancel, `/api/v1/email/suppressions` manual suppression CRUD). Generic infrastructure — analogous to `sync_storage`'s object-storage port — for password reset, system announcements, and workflow notifications; not a domain-specific 'send a receipt' feature.",
   dependencies: ["tenant_admin", "profile_identity", "identity_access"],
@@ -66,6 +77,8 @@ export const emailModule = defineModule({
     {
       labelKey: "admin.layout.nav_email_templates",
       path: "/admin/email-templates",
+      sectionLabelKey: PLATFORM_SECTION_EMAIL,
+      sectionScope: "shared",
       order: 32,
       requiredPermission: "email.template.read"
     },
@@ -77,6 +90,8 @@ export const emailModule = defineModule({
     {
       labelKey: "admin.layout.nav_email_suppression",
       path: "/admin/email-suppression",
+      sectionLabelKey: PLATFORM_SECTION_EMAIL,
+      sectionScope: "shared",
       order: 33,
       requiredPermission: "email.suppression.read"
     },
@@ -87,8 +102,30 @@ export const emailModule = defineModule({
     {
       labelKey: "admin.layout.nav_email_senders",
       path: "/admin/email-senders",
+      sectionLabelKey: PLATFORM_SECTION_EMAIL,
+      sectionScope: "shared",
       order: 34,
       requiredPermission: "email.senders.read"
+    },
+    // Issue #1162. The outbound queue with cancel, and the Mailketing callback
+    // addresses with the provider-event quarantine. Each opens a page that
+    // exists and is gated by the key its endpoints enforce; 35 and 36 follow 34
+    // so the sidebar keeps a stable order within the email group.
+    {
+      labelKey: "admin.layout.nav_email_queue",
+      path: "/admin/email-queue",
+      sectionLabelKey: PLATFORM_SECTION_EMAIL,
+      sectionScope: "shared",
+      order: 35,
+      requiredPermission: "email.message.read"
+    },
+    {
+      labelKey: "admin.layout.nav_email_webhooks",
+      path: "/admin/email-webhooks",
+      sectionLabelKey: PLATFORM_SECTION_EMAIL,
+      sectionScope: "shared",
+      order: 36,
+      requiredPermission: "email.webhook.read"
     }
   ],
   /**
@@ -181,6 +218,22 @@ export const emailModule = defineModule({
       description:
         "Send email as a tenant-owned Mailketing sender identity (explicit sender or business scope on an announcement)"
     },
+    // Issue #1521 (`sql/468`). Enforced by POST
+    // /email/senders/{accountId}/test-send, added in the same change.
+    {
+      activityCode: "senders",
+      action: "test",
+      description:
+        "Send one fixed test email through a ready tenant-owned Mailketing sender identity to the caller's own login address or an allow-listed test recipient (high-risk, confirmed, rate-limited, audited at warning)"
+    },
+    // Issue #1627 (`sql/490`). Enforced by GET/POST /email/test-recipients and
+    // DELETE /email/test-recipients/{id}, added in the same change.
+    {
+      activityCode: "test_recipients",
+      action: "manage",
+      description:
+        "Read, add to and remove from this tenant's list of addresses a test email may be sent to (high-risk, audited at warning with the masked address only)"
+    },
     {
       activityCode: "sender_policy",
       action: "configure",
@@ -207,6 +260,23 @@ export const emailModule = defineModule({
       action: "approve",
       description:
         "Confirm a quarantined bounce or unsubscribe into the suppression list, or dismiss it (high-risk, audited at warning)"
+    },
+    {
+      // Issue #1597, ADR-0178: the realtime topic `email.delivery.progress`
+      // (REST snapshot + SSE stream), seeded by `sql/590`. Separate from
+      // `message.read` so live progress can be granted without the message
+      // list: it carries counts and message ids with their status, nothing else.
+      activityCode: "progress",
+      action: "read",
+      description:
+        "Watch the tenant's email delivery progress live (counts per status and message ids with their status; never a recipient address, a subject, a template variable, a sender, a business scope, a provider message id or an error text)"
+    }
+  ],
+  screensPending: [
+    {
+      permission: "email.progress.read",
+      reason:
+        "the live email.delivery.progress topic is enforced by GET /api/v1/email/progress and its stream; no screen consumes it yet (Issue #1597, ADR-0178)"
     }
   ],
   events: {
@@ -218,6 +288,77 @@ export const emailModule = defineModule({
       "awcms.email.message.suppressed",
       "awcms.email.message.cancelled"
     ]
+  },
+  environment: {
+    rules: [
+      // Advisory SPF/DKIM/DMARC evidence of tenant senders (Issue #1479);
+      // moved from the central RULES by Issue #1466. Read by
+      // domain/email-sender-dns.ts. The sender-verify job's own login
+      // (EMAIL_SENDERS_VERIFY_DATABASE_URL) stays central: it is a
+      // dedicated-role login.
+      { name: "EMAIL_SENDER_DNS_EVIDENCE_ENABLED", type: "bool" },
+      { name: "EMAIL_SENDER_DKIM_SELECTORS", type: "string" },
+      // Opt-in Mailketing v1 deprecation notice (Issue #1159, ADR-0151 §1);
+      // moved from the central RULES by the #1466 rebase. Read by
+      // domain/mailketing-v2-contract.ts; the warning itself stays in
+      // validate-env.ts (collectEnvWarnings).
+      { name: "EMAIL_MAILKETING_V1_DEPRECATION_NOTICE", type: "bool" },
+      // The HMAC ring that keys the hash of a recipient address stored without
+      // the address (Issue #1663, ADR-0179 section 2): `keyId:base64` pairs, the
+      // first key writes, all keys read, exactly 32 random bytes each. Held by
+      // the request role and the enqueuing jobs only (jobScoped below); read by
+      // domain/email-recipient-ring-env.ts alone, never by email:dispatch. No
+      // default and no unkeyed fallback for a new row.
+      { name: "EMAIL_RECIPIENT_HASH_KEYS", type: "string", secret: true }
+    ],
+    // The recipient-hash ring is handed ONLY to the jobs that reach it (ADR-0179
+    // section 2, amended by slice 2b); every other job stays key-free, and
+    // `jobs:env-allowlist:check` proves both directions.
+    jobScoped: [
+      {
+        name: "EMAIL_RECIPIENT_HASH_KEYS",
+        reason:
+          "the HMAC ring that keys the hash of an email recipient address, two of whose tables store no address at all (ADR-0179, ADR-0137 section 3, Issue #1663); whoever holds it can test an address against a database copy. email:dispatch, the job that SENDS, is deliberately NOT here: it compares stored hashes by equality and the cancel-on-suppress guard runs in the request transaction (ADR-0179 section 4.4)",
+        jobs: [
+          {
+            target: "crm-follow-up:dispatch",
+            reason:
+              "enqueues follow-up reminder email through the workflow notification port, which writes the keyed hash and checks the suppression list under every form"
+          },
+          {
+            target: "omnichannel-inbox:sla",
+            reason:
+              "enqueues SLA breach notices and the daily summary through the workflow notification port (keyed hash, suppression checked under every form)"
+          },
+          {
+            target: "domain-events:dispatch-email",
+            reason:
+              "runs the domain-event consumers declared requiresEmailRing (today hr_workforce's attendance-correction settler, which enqueues the requester's outcome email through the workflow notification port). domain-events:dispatch, which runs every other consumer, is deliberately NOT here (Issue #1869)"
+          },
+          // awcms-one: a name can be scoped in one descriptor only.
+          {
+            target: "commerce:campaigns:dispatch",
+            reason:
+              "enqueues the campaign e-mail through enqueueWorkerDirectAddressEmail, which writes the keyed hash and checks the suppression list under every form"
+          }
+        ]
+      }
+    ],
+    exampleFragment: `# Recipient-address hash ring (Issue #1663, ADR-0179). The \`email\` tables that
+# store a HASH of a recipient address (the outbox, the suppression list, provider
+# events and the test-recipient allow-list) key it with HMAC-SHA256 under this
+# ring. \`keyId:base64\` pairs separated by commas, exactly 32 random bytes each
+# (\`openssl rand -base64 32\`); the FIRST key writes, ALL keys read, the key id
+# is stored inside the hash so rotation needs no schema change. Never reuse a key
+# from another ring or secret (config:validate refuses it).
+# REQUIRED in production when EMAIL_ENABLED=true (config:validate fails without
+# it). No default: with no ring nothing is ever stored under an unkeyed hash;
+# enqueueing, suppression writes and the provider callback refuse (503
+# KEY_RING_UNAVAILABLE) or queue nothing. Back it up with the other rings: a lost
+# key makes a hash-only row (a suppression!) unmatchable. A key id is retired only
+# when no row (and no retained backup) still carries it (ADR-0179 section 3).
+# EMAIL_RECIPIENT_HASH_KEYS=k1:<base64 of 32 random bytes>
+`
   },
   jobs: [
     {
@@ -326,48 +467,50 @@ export const emailModule = defineModule({
       key: "email.email_messages",
       tableName: "awcms_email_messages",
       ownerModuleKey: "email",
-      subjectColumns: [{ column: "created_by", references: "tenant_user" }],
+      // `created_by` is an ACTOR stamp (Issue #1834, contract 4.22.0): the
+      // person composed or triggered the message. The recipient columns belong
+      // to the RECIPIENT, who is somebody else, so erasing the sender must not
+      // overwrite them: before this classification the erasure cleared the
+      // address and merge data of every message the person ever sent, which
+      // destroys the tenant's delivery record of third parties. The stamp stops
+      // resolving to anybody when the identity is anonymised; mail the person
+      // RECEIVED is keyed by address, not by account, and is not reachable here.
+      subjectColumns: [
+        { column: "created_by", references: "tenant_user", kind: "actor" }
+      ],
       exportable: true,
-      erasure: "anonymize",
+      erasure: "severed_with_subject_row",
       rationale:
-        "Mail this person SENT, including subject line and the merge variables behind it. Reached as their action; mail they RECEIVED is keyed by address rather than by account, so it is answered only where the address is theirs — and the address columns are cleared on erasure because they are a copy no severance reaches.",
+        "Mail this person SENT, including subject line and the merge variables behind it. Reached as their action, so it exports; it is NOT erased with them, because the recipient columns are the recipient's data and the sender's stamp severs when the identity row is anonymised. Mail they RECEIVED is keyed by address rather than by account and is not reachable from a per-tenant subject request.",
       redactedColumns: [
         "to_address",
         "to_address_hash",
         "variables",
         "variables_hash"
-      ],
+      ]
       // Same four, and `variables` is why the executor learned to empty a JSON
       // document: it is the merge data a message was rendered with, which is
       // where the recipient's own name lives, and no text sentinel fits a
       // `jsonb`. It used to be reported as "skipped" and left intact.
-      anonymizedColumns: [
-        "to_address",
-        "to_address_hash",
-        "variables",
-        "variables_hash"
-      ]
     },
     {
       key: "email.email_suppression_list",
       tableName: "awcms_email_suppression_list",
       ownerModuleKey: "email",
-      subjectColumns: [{ column: "created_by", references: "tenant_user" }],
+      // `created_by` is an ACTOR stamp (Issue #1834): the administrator who
+      // recorded the suppression. The row is the RECIPIENT's opt-out, a hash of
+      // an address plus a reason. Erasing the administrator must neither delete
+      // it nor clear its hash: either would silently re-enable mail to somebody
+      // who asked to stop receiving it, the one outcome a privacy feature must
+      // never produce. The stamp severs when the identity is anonymised.
+      subjectColumns: [
+        { column: "created_by", references: "tenant_user", kind: "actor" }
+      ],
       exportable: true,
-      // The row is a HASH of an address plus a reason. Anonymising the identity
-      // does not touch it, and deleting it would silently re-enable mail to
-      // somebody who asked to stop receiving it — the one outcome a privacy
-      // feature must never produce.
-      erasure: "anonymize",
+      erasure: "severed_with_subject_row",
       rationale:
-        "Addresses that have stopped receiving mail, and who suppressed them. A suppression is itself a privacy decision, so the record survives erasure with the actor detached; deleting it would quietly resume sending to a person who opted out.",
-      redactedColumns: ["recipient_hash"],
-      // `recipient_masked` too: a masked address is still a display of the
-      // address, and clearing the hash while leaving `a***@b***` erases the
-      // part nobody looks at. `recipient_hash` is under
-      // `(tenant_id, recipient_hash)` UNIQUE, so it takes a per-row sentinel —
-      // a person who suppressed two addresses used to abort the erasure.
-      anonymizedColumns: ["recipient_hash", "recipient_masked"]
+        "Addresses that have stopped receiving mail, and who suppressed them. A suppression is itself a privacy decision, so the record survives erasure of the administrator who recorded it, with the actor stamp severed; deleting or clearing it would quietly resume sending to a person who opted out.",
+      redactedColumns: ["recipient_hash"]
     },
     {
       key: "email.email_templates",
@@ -397,6 +540,19 @@ export const emailModule = defineModule({
         "The tenant's default email sender per business scope. Holds no recipient and no address of a person; the only person referenced is the operator who last changed it."
     },
     {
+      // Issues #1521 and #1627 (`sql/468`, `sql/490`). The test-send allowlist:
+      // a hash and a masked form of an address, plus who entered it. No address
+      // is stored.
+      key: "email.email_test_recipients",
+      tableName: "awcms_email_test_recipients",
+      ownerModuleKey: "email",
+      subjectColumns: [{ column: "created_by", references: "tenant_user" }],
+      exportable: false,
+      erasure: "severed_with_subject_row",
+      rationale:
+        "Addresses a test email may be sent to, per tenant, and who entered each. The row is a HASH and a masked display form of an address, never the address; the only person reached by account is the operator who entered it. The request role holds SELECT, INSERT and DELETE and no UPDATE (sql/468, sql/490): the management routes add and hard-delete a row, each audited with the masked address only; a row is never edited. Retention (sql/735, Issue #1829): the purge job removes a row 180 days after it was created, and never one younger than 30 days."
+    },
+    {
       // Issue #1161 (`sql/379`). Keyed by a recipient HASH bound to our own
       // message, never by account, so no per-tenant subject id reaches it; the
       // only person-shaped column is the reviewer stamp.
@@ -411,6 +567,20 @@ export const emailModule = defineModule({
       redactedColumns: ["recipient_hash", "link_hash", "dedupe_key"]
     },
     {
+      // Issue #1479 (`sql/461`). Closed codes about a DOMAIN's DNS records and
+      // the date of the check; it names no person and no address (only the
+      // sender's domain), and is overwritten by each check.
+      key: "email.email_sender_dns_evidence",
+      tableName: "awcms_email_sender_dns_evidence",
+      ownerModuleKey: "email",
+      unreachableBySubject: true,
+      subjectColumns: [],
+      exportable: false,
+      erasure: "retain_under_obligation",
+      rationale:
+        "Advisory SPF, DKIM and DMARC evidence of a tenant sender's domain: closed codes and the check date, one row per sender identity, overwritten by each check. No column names a person or stores an address or a record text; it hangs off the sender account, which answers for itself."
+    },
+    {
       key: "email.email_delivery_attempts",
       tableName: "awcms_email_delivery_attempts",
       ownerModuleKey: "email",
@@ -423,6 +593,17 @@ export const emailModule = defineModule({
       redactedColumns: ["provider_response_snippet"]
     }
   ],
+  // Issue #1689 (epic #1397, owner decision of 6 Dec 2026, class "Bukti tata
+  // kelola"): the suppression list is NOT purged by age, and says why.
+  exemptions: {
+    boundedByDesign: [
+      {
+        table: "awcms_email_suppression_list",
+        reason:
+          "ADR-0179 answer 2 / Issue #1689. NOT bounded in time, deliberately: an entry is a compliance record (an address that unsubscribed, complained or hard-bounced must never be mailed again), so deleting it by age would quietly resume mail to someone who asked to stop; the owner decided it has no cut-off. Its growth is bounded by the tenant's own recipient population rather than by traffic: the unique index (tenant_id, recipient_hash) allows ONE row per distinct address, every writer inserts ON CONFLICT DO NOTHING so a repeated bounce or complaint writes nothing, and the only way a row leaves is an administrator holding `email.suppression.delete` removing it or the subject-data erasure anonymising it in place (it is never deleted, `subjectData` severs the actor and clears the hash and masked form). The row holds no address, only a keyed hash and a masked display form. An age-based `generic` descriptor would be actively wrong: it deletes by age with no status predicate, so it would delete live opt-outs."
+      }
+    ]
+  },
   dataLifecycle: [
     {
       key: EMAIL_ATTEMPTS_LIFECYCLE_KEY,
@@ -575,6 +756,57 @@ export const emailModule = defineModule({
           "src/modules/email/application/email-queue-purge.ts#purgeEmailQueue",
         description:
           "Deletes reviewed and informational provider events older than 90 days, and pending ones older than 365, in bounded batches. Skips the step when a legal hold covers email.provider_events."
+      }
+    },
+    {
+      key: EMAIL_TEST_RECIPIENTS_LIFECYCLE_KEY,
+      tableName: "awcms_email_test_recipients",
+      ownerModuleKey: "email",
+      scope: "tenant",
+      // `created_at` is stamped by the database and clamped to its clock on
+      // insert (`sql/735`); the worker that purges holds no INSERT or UPDATE,
+      // so it cannot move the column its own floor rests on.
+      cursorColumn: "created_at",
+      retentionClass: "operational_queue",
+      retentionMinDays: 30,
+      retentionMaxDays: 365,
+      defaultRetentionDays: 180,
+      partition: {
+        eligible: false,
+        rationale:
+          "Authored by an administrator, never accumulated by traffic: the management route refuses a 26th row per tenant, so the ceiling is 25 rows times the number of tenants, and the 180-day window bounds it further. There is no history to range-scan."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "A keyed hash and a masked display form of an address an administrator allowed to receive a test email. Nothing here is worth a second, longer-lived copy: the entry is re-added by hand if still wanted."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "The row is a hash and a masked form, not a record anyone must keep, and removing it only withdraws a test-send permission (the administrator re-adds the address). A RESTRICTIVE policy and a trigger (sql/735) refuse the worker any row younger than 30 days; the request role may still remove a row of any age through the management route."
+      },
+      legalHold: {
+        applicable: true,
+        precedence: "overrides_retention"
+      },
+      requiredIndexes: [
+        {
+          columns: ["tenant_id", "created_at"],
+          purpose:
+            "awcms_email_test_recipients_retention_idx (sql/735) — the purge's own oldest-first scan."
+        }
+      ],
+      batchLimit: 5000,
+      backupRestoreNotes:
+        "Included in ordinary full-database backup/restore; no standalone archive artifact exists. A restore can bring back rows past the window: the next purge removes them. The table holds no address, only a keyed hash and a masked form.",
+      executionMode: "delegated",
+      existingAdopter: {
+        jobCommand: "bun run email:queue:purge",
+        purgeFunctionRef:
+          "src/modules/email/application/email-queue-purge.ts#purgeEmailQueue",
+        description:
+          "Deletes test-recipient allowlist rows older than 180 days in bounded batches. Skips the step when a legal hold covers email.test_recipients."
       }
     }
   ]

@@ -7,7 +7,9 @@
  * here reaches the network: the download tests serve their own bytes from
  * 127.0.0.1 and replace cosign and the signature-file fetch with stand-ins
  * (ADR-0062: the binary's cosign signature is verified, on a download and on a
- * cache hit without a matching verification record).
+ * cache hit without a matching verification record). A scan that ran out of
+ * time is not a pass (issue #748): the entries used here are copied from the
+ * reports of runs on the busy CI server.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
 import { afterAll, beforeAll, describe, test } from "bun:test";
@@ -32,11 +34,12 @@ import {
   opengrepScanArgs,
   opengrepScanEnv,
   opengrepSignatureSpec,
+  ruleFileLimitSeconds,
   sastJobs,
   sha256File,
   toolCacheDir
 } from "../tools/ci/lib/opengrep-cli.ts";
-import { normalizeRuleId, parseOpengrepReport } from "../tools/ci/lib/opengrep-json.ts";
+import { normalizeRuleId, parseOpengrepReport, scanProblem } from "../tools/ci/lib/opengrep-json.ts";
 import { checkVendoredRules, gitBlobIdNormalized, hasGithubWorkflows, loadRulesLock } from "../tools/ci/lib/sast-rules.ts";
 
 const RULES_COMMIT = "f1d2b562b414783763fd02a6ed2736eaed622efa";
@@ -478,6 +481,107 @@ describe("report parsing", () => {
 
   test("a report that is not JSON throws, so the leg fails closed", () => {
     assert.throws(() => parseOpengrepReport("not json"));
+  });
+});
+
+describe("a scan that did not finish is not a pass (issue #748)", () => {
+  const report = (errors, scanned = ["a.ts"]) => parseOpengrepReport(JSON.stringify({ results: [], errors, paths: { scanned } }));
+  const TIMED_OUT = {
+    code: 2,
+    level: "warn",
+    type: "Timeout",
+    rule_id: "tools.ci.sast.rules.javascript.lang.security.audit.detect-non-literal-fs-filename",
+    path: "apps/cms/scripts/security-readiness.ts",
+    message:
+      "Timeout when running tools.ci.sast.rules.javascript.lang.security.audit.detect-non-literal-fs-filename on apps/cms/scripts/security-readiness.ts:\n "
+  };
+  const NOT_READ = {
+    code: 3,
+    level: "warn",
+    type: "Other syntax error",
+    path: "apps/cms/tests/integration/crm-leads-scope.integration.test.ts",
+    message:
+      "Other syntax error at line apps/cms/tests/integration/crm-leads-scope.integration.test.ts:1:\n Memprof_limits.Limit_reached: token set"
+  };
+  /** The same on every machine: more time does not help, so these must not fail the leg. */
+  const UNREADABLE = [
+    { code: 3, level: "warn", type: "Syntax error", path: "tools/seed-cms.ts", message: "Syntax error at line tools/seed-cms.ts:1:\n `/** ...` was unexpected" },
+    { code: 3, level: "warn", type: "Lexical error", path: "b.ts" },
+    { code: 3, level: "warn", type: ["PartialParsing", [{ path: "c.ts" }]], path: "c.ts", message: "Syntax error at line c.ts:496:\n `\\u12` was unexpected" },
+    { code: 2, level: "warn", type: "Internal matching error", path: "d.yml", rule_id: "r", message: "Internal matching error when running r on d.yml" }
+  ];
+
+  test("a rule that ran out of time, and a file that was not read to its end, are unfinished work", () => {
+    const { unfinished, unreadable, fatalErrors } = report([TIMED_OUT, NOT_READ]);
+    assert.deepEqual(unfinished, [
+      "javascript.lang.security.audit.detect-non-literal-fs-filename @ apps/cms/scripts/security-readiness.ts",
+      "every rule @ apps/cms/tests/integration/crm-leads-scope.integration.test.ts"
+    ]);
+    assert.deepEqual(unreadable, []);
+    assert.deepEqual(fatalErrors, []);
+  });
+
+  test("what the engine cannot read however long it takes is named, not gated", () => {
+    const summary = report(UNREADABLE);
+    assert.deepEqual(summary.unreadable, ["tools/seed-cms.ts", "b.ts", "c.ts", "d.yml"]);
+    assert.deepEqual(summary.unfinished, []);
+    assert.equal(scanProblem(summary), undefined);
+    assert.deepEqual(report([UNREADABLE[0], UNREADABLE[0]]).unreadable, ["tools/seed-cms.ts"], "a file is named once");
+  });
+
+  test("a warning of a kind that is not known counts as unfinished work, and says its kind", () => {
+    const { unfinished, unreadable } = report([
+      { code: 2, level: "warn", type: "Out of memory", rule_id: "r", path: "a.ts" },
+      { code: 2, level: "warn", path: "b.ts" }
+    ]);
+    assert.deepEqual(unfinished, ["Out of memory: r @ a.ts", "unknown error: every rule @ b.ts"]);
+    assert.deepEqual(unreadable, []);
+  });
+
+  test("scanProblem accepts a complete scan and names what is wrong with any other", () => {
+    assert.equal(scanProblem(report([])), undefined);
+
+    const unfinished = scanProblem(report([TIMED_OUT, NOT_READ, ...UNREADABLE]));
+    assert.match(unfinished, /did not finish/);
+    assert.match(unfinished, /\b2\b/);
+    assert.ok(unfinished.includes("apps/cms/scripts/security-readiness.ts") && unfinished.includes("crm-leads-scope"), unfinished);
+    assert.match(unfinished, /LOCAL_CI_TIMEOUT_SCALE/);
+
+    const many = scanProblem(report(Array.from({ length: 71 }, (_, i) => ({ ...TIMED_OUT, path: `file-${i}.ts` }))));
+    assert.match(many, /\b71\b/);
+    assert.ok(many.includes("file-0.ts") && many.includes("file-2.ts") && !many.includes("file-3.ts"), "it names the first three");
+
+    assert.match(scanProblem(report([{ level: "error", type: "Rule parse error", message: "bad" }, TIMED_OUT])), /1 engine error\(s\): Rule parse error/);
+    assert.match(scanProblem(report([], [])), /scanned 0 files/);
+  });
+
+  test("a rule gets a minute per file, scaled like the budget of every step, and no file is given up or left out", () => {
+    assert.equal(ruleFileLimitSeconds({}), 60);
+    assert.equal(ruleFileLimitSeconds({ LOCAL_CI_TIMEOUT_SCALE: "3" }), 180);
+    assert.equal(ruleFileLimitSeconds({ LOCAL_CI_TIMEOUT_SCALE: "0.5" }), 30);
+    // 0 means "no limit" to the engine, so a tiny scale must not round down to it.
+    assert.equal(ruleFileLimitSeconds({ LOCAL_CI_TIMEOUT_SCALE: "0.001" }), 1);
+    assert.throws(() => ruleFileLimitSeconds({ LOCAL_CI_TIMEOUT_SCALE: "soon" }), /LOCAL_CI_TIMEOUT_SCALE/);
+
+    const args = opengrepScanArgs("/tmp/out.json", 5, { LOCAL_CI_TIMEOUT_SCALE: "2" });
+    assert.deepEqual(args.filter((a) => a.startsWith("--timeout") || a.startsWith("--max-target-bytes")), [
+      "--timeout=120",
+      "--timeout-threshold=0",
+      "--max-target-bytes=0"
+    ]);
+    assert.equal(args.at(-1), ".");
+  });
+
+  test("the leg and the baseline generator ask scanProblem before they use a finding", () => {
+    const runner = readFileSync("tools/ci/runners/security.ts", "utf8");
+    const asked = runner.indexOf("scanProblem(summary)");
+    assert.ok(asked > 0 && asked < runner.indexOf("partitionBlockingFindings(summary.findings"), "the leg uses the findings first");
+    assert.match(runner.slice(asked, asked + 120), /if \(problem\) return fail\(problem\)/);
+
+    const generator = readFileSync("tools/ci/cli/sast-baseline.ts", "utf8");
+    const refused = generator.indexOf("scanProblem(summary)");
+    assert.ok(refused > 0 && refused < generator.indexOf("buildAdoptionBaseline(summary.findings"), "the generator uses the findings first");
+    assert.match(generator.slice(refused, refused + 160), /if \(problem\) \{[\s\S]*return 2;/);
   });
 });
 

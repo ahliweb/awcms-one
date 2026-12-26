@@ -9,6 +9,10 @@
  * parser this module uses for exact arithmetic (ADR-0003) — rather than a
  * second hand-rolled copy. `discount` is always returned to 2 decimal
  * places, HALF-UP, same rounding rule `computeFinalPrice` uses.
+ *
+ * A voucher pays for the goods only: `discount` is never more than the
+ * subtotal, so what is left of its value does not pay for the shipping, the
+ * insurance or the tax (owner's decision of 25 December 2026).
  */
 import { fromCents, toCents } from "./price-calculation";
 import type { VoucherType } from "./voucher-validation";
@@ -64,25 +68,22 @@ export function evaluateVoucher(
     return { valid: true, discount: "0.00", freeShipping: true };
   }
 
-  if (voucher.type === "nominal") {
-    return {
-      valid: true,
-      discount: fromCents(toCents(voucher.value)),
-      freeShipping: false
-    };
-  }
+  // For a percentage, `value` is scaled the same way a money string is (two
+  // fractional digits), so `toCents("10.00")` yields `1000n` meaning "10.00%";
+  // dividing by `10000n` (not `100n`) undoes that extra scale factor. HALF-UP,
+  // same `+ half-of-divisor` trick `computeFinalPrice` uses.
+  const valueCents = toCents(voucher.value);
+  let discountCents =
+    voucher.type === "nominal"
+      ? valueCents
+      : (subtotalCents * valueCents + 5000n) / 10000n;
 
-  // percentage — `value` is a percentage scaled the same way a money string
-  // is (two fractional digits), so `toCents("10.00")` yields `1000n` meaning
-  // "10.00%"; dividing by `10000n` (not `100n`) undoes that extra scale
-  // factor. HALF-UP, same `+ half-of-divisor` trick `computeFinalPrice` uses.
-  const percentScaled = toCents(voucher.value);
-  let discountCents = (subtotalCents * percentScaled + 5000n) / 10000n;
-
-  if (voucher.maxDiscount !== null) {
+  if (voucher.type === "percentage" && voucher.maxDiscount !== null) {
     const capCents = toCents(voucher.maxDiscount);
     if (discountCents > capCents) discountCents = capCents;
   }
+
+  if (discountCents > subtotalCents) discountCents = subtotalCents;
 
   return {
     valid: true,

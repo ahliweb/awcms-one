@@ -235,16 +235,17 @@
 .btn-inline:hover {
   color: var(--color-primary-on-soft);
   background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
 }
 
+/* This button has no background of its own, so it is read on whatever it
+   stands on. `--color-danger` passes on a surface only: on the page itself it
+   measures 4.4999:1. */
 .btn-inline.btn-inline--danger {
-  color: var(--color-danger);
+  color: var(--color-danger-on-soft);
 }
 
 .btn-inline.btn-inline--danger:hover {
-  background: var(--color-surface-2);
-  color: var(--color-danger-strong);
+  background: var(--color-danger-soft);
 }
 
 .btn-inline:disabled {
@@ -258,6 +259,13 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
+}
+
+/* A link in these rows is larger than its words and puts them in its top left
+   corner. A button puts them in its middle. */
+:is(.admin-form-actions, .row-actions) > .btn-inline {
+  align-content: center;
+  text-align: center;
 }
 
 /* ==================================================================== */
@@ -348,26 +356,13 @@
   white-space: pre-line;
 }
 
-/* On small screens, when a table opts into the card/stack layout, drop the
-   scroll wrapper's frame so we don't nest a border around the cards. */
 @media (max-width: 767.98px) {
-  .data-table-scroll:has(.data-table--stack) {
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    overflow: visible;
-  }
-
   /* A stacked cell that holds a full-width control (input/select) or a row of
      buttons reads better as label-on-top than as a squeezed right column. */
   .data-table--stack td.stacked-block {
     flex-direction: column;
     align-items: stretch;
     text-align: left;
-  }
-
-  .data-table--stack td.stacked-block::before {
-    margin-bottom: var(--sp-1);
   }
 
   .data-table--stack td.stacked-block .row-actions {
@@ -385,8 +380,15 @@
     width: 100%;
   }
 
-  .data-table td .btn-inline {
+  .data-table td .btn-inline,
+  .data-table td .admin-row-primary {
     width: auto;
+  }
+
+  /* The primary may be a link (`<a class="btn ...">`), which the button rule
+     above does not reach. */
+  .data-table td .admin-row-primary {
+    min-height: 44px;
   }
 }
 
@@ -600,9 +602,6 @@
 }
 
 .term-option {
-  display: flex;
-  gap: var(--space-1, 0.25rem);
-  align-items: center;
   padding: 0.125rem 0;
 }
 
@@ -812,22 +811,44 @@ a.admin-segmented-option {
   padding: var(--sp-4);
 }
 
-/* ---- /admin/commerce-reports — CSS-only "Per product"/"Per category" tab
-   switch (a `sr-only` radio pair + `.admin-segmented-option` labels; no JS,
-   same pattern `AdminLayout.astro`'s own sidebar drawer uses). */
-#sales-tab-product:checked + label,
-#sales-tab-category:checked + label {
+/* ---- /admin/commerce-reports — "Per product" / "Per category" without a
+   script: a hidden radio button in each label. */
+label.admin-segmented-option {
+  position: relative;
+}
+
+/* On the line of its words, where a screen reader's touch finds both. */
+label.admin-segmented-option input {
+  top: 50%;
+  left: 0;
+}
+
+label.admin-segmented-option:has(:checked) {
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-xs);
 }
 
-#sales-tab-category:checked ~ #sales-by-product {
+label.admin-segmented-option:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.admin-segmented:has(#sales-tab-category:checked) ~ #sales-by-product,
+.admin-segmented:has(#sales-tab-product:checked) ~ #sales-by-category {
   display: none;
 }
 
-#sales-tab-product:checked ~ #sales-by-category {
-  display: none;
+/* A form, a fieldset, a list and a label around a list do not get narrower than
+   their content unless they are told to: one long product or sale name in a list
+   pushed a store screen past a phone's edge. */
+.admin-main :is(form, fieldset) {
+  min-width: 0;
+}
+
+.admin-main select,
+.admin-main label:has(> select) {
+  max-width: 100%;
 }
 
 /* ---- Marketing tab strip (flash-sales / vouchers / sliders / popup /
@@ -853,6 +874,12 @@ a.admin-segmented-option {
   color: inherit;
   font-size: inherit;
   cursor: pointer;
+}
+
+/* `admin.css` moves every checkbox in a form down to the first line of its
+   words. This one lies under the painted switch and has to cover all of it. */
+.admin-create-form .admin-feature-toggle-row .admin-toggle input {
+  margin: 0;
 }
 
 /* The painted track lies over the invisible checkbox. Without this, a click on
@@ -896,6 +923,11 @@ a.admin-segmented-option {
   margin: 0 0 var(--sp-3);
 }
 
+/* A reason is free text, and a payment reference is one long word. */
+.admin-order-return-totals dd {
+  overflow-wrap: anywhere;
+}
+
 .returns-wizard {
   overflow-y: auto;
   max-width: min(52rem, 100vw);
@@ -929,6 +961,20 @@ a.admin-segmented-option {
   overflow-wrap: anywhere;
 }
 
+/* On a phone the longest label took two thirds of the width, and a value of one
+   short date needed three lines. The labels now get less than half, or what
+   their longest word needs if that is more (Issue #2272). */
+@media (max-width: 767.98px) {
+  .admin-detail-list {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  }
+}
+
+.admin-reveal-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .admin-code-block {
   margin: 0 0 var(--sp-4, 1rem);
   padding: var(--sp-3, 0.75rem);
@@ -939,12 +985,6 @@ a.admin-segmented-option {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: var(--fs-sm);
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2, 0.5rem);
 }
 
 /* Structured tax-definition editor (Issue #901) and the procurement document
@@ -970,29 +1010,12 @@ a.admin-segmented-option {
   max-width: 100%;
 }
 
-/* The follow-up rule editor (Issue #1165): the same stacked fieldsets, plus
-   checkboxes that stay checkbox-sized and a textarea that fits a 360px column. */
+/* The follow-up rule editor (Issue #1165): the same stacked fieldsets, plus a
+   textarea that fits a 360px column. */
 .rule-editor textarea {
   display: block;
   width: 100%;
   max-width: 100%;
-}
-
-.rule-editor .checkbox-label {
-  display: flex;
-}
-
-.rule-editor input[type="checkbox"] {
-  display: inline-block;
-  width: auto;
-}
-
-/* Inside `.admin-create-form` every button is a solid primary one, so the
-   remove buttons take the solid danger pair the form's own error banner uses
-   (`.admin-create-error`) rather than red text on a blue fill. */
-:is(.tax-editor, .line-editor) .btn-inline.btn-inline--danger {
-  background: var(--color-danger-strong);
-  color: var(--color-primary-contrast);
 }
 
 /* The booking admin tables (Issue #385, `docs/booking-ux-flows.md` 11.7): below
@@ -1059,4 +1082,58 @@ a.admin-segmented-option {
 
 .channel-account-link {
   overflow-wrap: anywhere;
+}
+
+/* Issue #1634 — the social-publishing screens. A caption is shown exactly as it
+   will be published, so its line breaks are kept and a long unbroken word or
+   address wraps instead of widening a 360px page (the detail list already wraps
+   its values); the same holds for a failure code in a table cell. A chosen-account row may carry a long name
+   and a reason, so it wraps rather than overflows. */
+.social-caption {
+  white-space: pre-wrap;
+}
+
+#social-publication-jobs-table td,
+#social-rules-table td,
+#social-publishing-accounts label,
+#social-publishing-accounts span {
+  overflow-wrap: anywhere;
+}
+
+/* ==================================================================== */
+/* Pipeline editor rows (Issue #1670) — stage and edge rows, 360px safe  */
+/* ==================================================================== */
+.pipeline-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each row wraps onto as many lines as the width needs: no horizontal scroll at 360px. */
+.pipeline-editor-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+  padding: var(--sp-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.pipeline-editor-row [hidden] {
+  display: none;
+}
+
+.pipeline-editor-guards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.pipeline-editor-row[data-required],
+.pipeline-editor-migration[data-required] {
+  border-color: var(--color-border-strong);
 }

@@ -24,7 +24,7 @@
  *      docblock for why that is a STRONGER guarantee than a fake server
  *      would give).
  */
-import { describe, test } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -43,6 +43,9 @@ import {
   validateAuthors,
   scanForPii
 } from "../tools/lib/seed-profil.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SEED_DATA_ROOT = join(ROOT, "tools", "seed-data");
@@ -221,6 +224,44 @@ describe("no-PII sweep — profile seeds only (contoh:borneojek-mart is real, do
       });
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// The scan itself: a digest is not a phone number.
+// ---------------------------------------------------------------------------
+
+describe("scanForPii - the digits of a digest are not a phone number", () => {
+  // The fingerprint of a generated `apps/cms/ops/awcms-jobs.env-global`. By chance eleven of its
+  // digits look like a phone number, as in about one SHA-256 value in a hundred.
+  const digest = "d65654430fcba227fa82a2f7255ec78f23ba58282c174be08567559357bb7c69";
+
+  test("a fingerprint, an image digest and a commit id are not reported", () => {
+    for (const text of [
+      `# awcms-jobs-env-fingerprint: ${digest}`,
+      `FROM oven/bun:1.4.5@sha256:${digest}`,
+      `# pinned to ${digest.slice(24)}`,
+      digest.toUpperCase(),
+    ]) {
+      assert.deepEqual(scanForPii(text).phones, [], text);
+    }
+  });
+
+  test("a number is still reported, also beside a digest or attached to a word", () => {
+    for (const [text, expected] of [
+      ["Hubungi 081234567890.", "081234567890"],
+      ["wa.me/6281234567890", "6281234567890"],
+      ["WA081234567890", "081234567890"],
+      ["cafe081234567890", "081234567890"],
+      [`${digest} 081234567890`, "081234567890"],
+      [`081234567890 ${digest}`, "081234567890"],
+    ]) {
+      assert.deepEqual(scanForPii(text).phones.map((phone) => phone.trim()), [expected], text);
+    }
+  });
+
+  test("a long run of digits alone is no digest", () => {
+    assert.equal(scanForPii("081234567890".repeat(4)).phones.length > 0, true);
+  });
 });
 
 // ---------------------------------------------------------------------------

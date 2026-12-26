@@ -55,6 +55,8 @@ import {
 } from "../../src/modules/commerce/infrastructure/rajaongkir-provider";
 import { createSuppression } from "../../src/modules/whatsapp-delivery/application/whatsapp-consent-directory";
 import { WHATSAPP_CIRCUIT_BREAKER_KEY } from "../../src/modules/whatsapp-delivery/domain/whatsapp-config";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
+import { restoreProcessEnv } from "../support/restore-process-env";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -143,6 +145,7 @@ async function attemptCount(): Promise<number> {
 function legacyEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return {
     ...process.env,
+    ...LOCAL_PROVIDER_ENV,
     COMMERCE_WHATSAPP_ENABLED: "true",
     COMMERCE_WHATSAPP_PROVIDER: "fonnte",
     COMMERCE_FONNTE_TOKEN: "test-token",
@@ -218,7 +221,7 @@ suite(
     }, 30000);
 
     afterEach(() => {
-      process.env = { ...ORIGINAL_ENV };
+      restoreProcessEnv(ORIGINAL_ENV);
       resetProviderCircuitBreakersForTests();
     });
 
@@ -446,7 +449,7 @@ suite(
     }, 30000);
 
     afterEach(() => {
-      process.env = { ...ORIGINAL_ENV };
+      restoreProcessEnv(ORIGINAL_ENV);
       resetProviderCircuitBreakersForTests();
     });
 
@@ -760,7 +763,9 @@ suite("commerce courier lookups under an outage (Issue #566)", () => {
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl: `http://127.0.0.1:${server.port}`,
-        timeoutMs: 500
+        // Every quote that reaches the service waits for its answer.
+        timeoutMs: 10_000,
+        env: LOCAL_PROVIDER_ENV
       });
       const params = { ...RATE_PARAMS, couriers: ["jne"] };
 

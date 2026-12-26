@@ -33,6 +33,7 @@ import { channelSenderCredentialAdapter } from "../src/modules/channel-accounts/
 import { snapshotSecretDecryptCounts } from "../src/modules/channel-accounts/application/secret-store";
 import {
   MAILKETING_V2_UNVERIFIED_WARNING,
+  mailketingV1DeprecationNotice,
   isMailketingV2Verified
 } from "../src/modules/email/domain/mailketing-v2-contract";
 import { dispatchEmailQueue } from "../src/modules/email/application/email-dispatch";
@@ -69,6 +70,7 @@ async function main() {
     let totalSuppressed = 0;
     let totalUncertain = 0;
     let totalMisconfigured = 0;
+    let totalCredentialRejected = 0;
     let totalSenderHeld = 0;
     let totalSenderLanesSkipped = 0;
     let breakerSeenOpen = false;
@@ -89,6 +91,7 @@ async function main() {
         totalSuppressed += result.suppressed;
         totalUncertain += result.uncertain;
         totalMisconfigured += result.misconfigured;
+        totalCredentialRejected += result.credentialRejected;
         totalSenderHeld += result.senderHeld;
         totalSenderLanesSkipped += result.senderLanesSkipped;
         breakerSeenOpen ||= result.breakerOpen;
@@ -120,6 +123,7 @@ async function main() {
         `retried=${totalRetried} failed=${totalFailed} ` +
         `deferred=${totalDeferred} suppressed=${totalSuppressed} ` +
         `uncertain=${totalUncertain} misconfigured=${totalMisconfigured} ` +
+        `credentialRejected=${totalCredentialRejected} ` +
         `senderHeld=${totalSenderHeld} senderLanesSkipped=${totalSenderLanesSkipped} ` +
         // A count per tenant and purpose, never a value: a compromised worker
         // enumerating credentials shows up as a rate nobody scheduled.
@@ -138,12 +142,28 @@ async function main() {
       process.exitCode = 1;
     }
 
+    if (totalCredentialRejected > 0) {
+      // Terminal for those messages (no retry), but only an operator can fix
+      // the credential: loud error and non-zero exit, like a configuration error.
+      console.error(
+        `email:dispatch CREDENTIAL REJECTED — the provider rejected the API token for ${totalCredentialRejected} message(s) (HTTP 401); ` +
+          "they failed without retry. Rotate or correct the token, then run `bun run email:provider:health`."
+      );
+      process.exitCode = 1;
+    }
+
     if (
       process.env.EMAIL_PROVIDER === "mailketing" &&
       process.env.EMAIL_MAILKETING_API_VERSION?.trim() === "v2" &&
       !isMailketingV2Verified(process.env)
     ) {
       console.warn(`email:dispatch — ${MAILKETING_V2_UNVERIFIED_WARNING}`);
+    }
+
+    const v1Notice = mailketingV1DeprecationNotice(process.env);
+
+    if (v1Notice !== null) {
+      console.warn(`email:dispatch — ${v1Notice}`);
     }
 
     // Issue #1412: an uncertain outcome (the provider may have accepted it) is

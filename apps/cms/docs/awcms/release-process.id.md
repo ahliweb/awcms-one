@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](release-process.md)
 
-<!-- i18n-source-hash: sha256:dbde85da5a7287577b0aa8210c0f156cfef4db3e61225ca02099d960f031861a -->
+<!-- i18n-source-hash: sha256:89b896493915c0d0d6bcb90dec6e053c77cc82471e59ea4910c71b918976b2be -->
 
 # Release Process — Changesets, SBOM, Signing, Provenance
 
@@ -64,7 +64,7 @@ Model di atas dulu hanya ditegakkan `release:verify`, di dalam job yang berjalan
 | `release-trigger` / `release-backstop` | Glob `v*.*.*` ditinggalkan tanpa step `release:verify` yang membatasinya.                                    |
 | `changeset-frontmatter`                | Changeset pending yang mendeklarasikan bump tak valid atau nama paket asing.                                 |
 
-**Enam tag mendahului model ini** — `2.9.9`, `2.12.0`, `3.0.0`, `3.1.0`, `4.3.1`, `4.5.0` — semuanya dipotong tooling basis kode lama sebelum rebuild (ADR-0024), dan `3.0.0` duduk di commit `b23d3308` berdampingan dengan `v3.0.0`: satu rilis dengan dua nama. Mereka adalah daftar pengecualian bernama-persis yang TERTUTUP di `scripts/version-check.ts`; yang ketujuh tidak bisa muncul tanpa seseorang menyuntingnya. Ke-15 tag yang dipotong sejak `v5.1.0` (16 Juli 2026) semuanya sudah patuh — gerbang ini mengubah rentetan itu menjadi invarian.
+**Dua tag mendahului model ini** — `2.9.9` dan `2.12.0` — keduanya dipotong tooling basis kode lama sebelum rebuild (ADR-0024). Mereka adalah daftar pengecualian bernama-persis yang TERTUTUP di `scripts/version-check.ts`; yang ketiga tidak bisa muncul tanpa seseorang menyuntingnya. Sepuluh tag lain dari masa sebelum rebuild dihapus pada 24 Desember 2026 (daftarnya di [`PROJECT_STATE.id.md`](../PROJECT_STATE.id.md)). Clone yang dibuat sebelum hari itu masih menyimpannya: hapus di sana dengan `git tag -d`, dan jangan menjalankan `git push --tags` darinya. Ke-15 tag yang dipotong sejak `v5.1.0` (16 Juli 2026) semuanya sudah patuh — gerbang ini mengubah rentetan itu menjadi invarian.
 
 > **Aturan tag butuh tag untuk bisa melihat.** `actions/checkout` default itu shallow dan tidak mengambil satu tag pun, sehingga aturan itu akan melapor `UNENFORCED` selamanya — hijau, dan buta. Karena itu job `quality` di `ci.yml` menyetel `fetch-tags: true`, dan `tests/version-check.test.ts` menegaskan baris itu masih ada agar tidak bisa dihapus diam-diam.
 
@@ -93,7 +93,7 @@ Dua entry point, keduanya konvergen ke job graph yang sama:
 1. **Ancestor-of-main guard** (rilis nyata saja) — `git merge-base --is-ancestor HEAD origin/main`. Selama repo ini belum punya branch protection rule di `main`, guard ini adalah pengganti level-workflow untuk "publish hanya dari branch terproteksi": tag yang commit-nya bukan bagian dari riwayat `origin/main` ditolak sebelum apa pun dibangun.
 2. **`bun run release:verify`** (rilis nyata saja, `scripts/release-verify.ts`) — memastikan tag yang di-push cocok model `vX.Y.Z` (§0), bahwa versinya cocok dengan `package.json`, bahwa `CHANGELOG.md` punya section `## X.Y.Z` untuknya (`## [X.Y.Z]` juga diterima, untuk section tulisan tangan seperti lompatan ADR-0024), dan tidak ada berkas changeset yang belum terkonsumsi di `.changeset/`. Sebagian besar ini kini juga diperiksa di setiap commit oleh `version:check`; yang tetap eksklusif milik release time adalah perbandingan tag↔`package.json` (belum ada tag sebelum push) dan tuntutan agar `.changeset/` kosong (ia memang sengaja penuh di antara rilis).
 
-   Tag yang diverifikasi datang dari `RELEASE_VERIFY_TAG`, yang diset `release.yml` dari `github.ref_name`. Fallback lokalnya memakai `git tag --points-at HEAD` yang difilter ke `vX.Y.Z`, **bukan** `git describe --exact-match`: commit `b23d3308` memikul `3.0.0` sekaligus `v3.0.0`, dan `describe` memilih di antara keduanya menurut urutan internal git, bukan menurut model — melaporkan kegagalan pola atas tag yang tidak dipilih siapa pun, tanpa satu pun bagian pesannya menyebut tag kedua sebagai sebabnya.
+   Tag yang diverifikasi datang dari `RELEASE_VERIFY_TAG`, yang diset `release.yml` dari `github.ref_name`. Fallback lokalnya memakai `git tag --points-at HEAD` yang difilter ke `vX.Y.Z`, **bukan** `git describe --exact-match`: commit `b23d3308` dulu memikul `3.0.0` sekaligus `v3.0.0`, dan `describe` memilih di antara dua tag seperti itu menurut urutan internal git, bukan menurut model — melaporkan kegagalan pola atas tag yang tidak dipilih siapa pun, tanpa satu pun bagian pesannya menyebut tag kedua sebagai sebabnya.
 
 3. **`bun run check`** (terhadap Postgres service nyata yang sudah dimigrasi) — quality gate penuh, diverifikasi ulang saat release time, bukan dipercaya dari hasil CI yang mungkin sudah basi. Ini harus **lebih ketat** daripada `quality` job milik `ci.yml`, bukan identik dengannya — pastikan setiap step yang dijalankan `bun run check` juga dijalankan `ci.yml`'s `quality` job (mis. `i18n:pot:check`, `config:docs:check`, `logging:lint:check`, `api:docs:check`, `repo:inventory:check`) agar drift semacam ini tidak bisa merge ke `main` lewat PR hijau dan baru muncul saat tag-push.
 
@@ -208,6 +208,14 @@ Baik Changesets maupun pipeline ini tidak pernah menghapus atau menulis ulang ve
 - [`performance-suite.md`](performance-suite.md) — sebelum rilis yang menyentuh jalur query kritikal atau sizing koneksi/work-class, jalankan performance lane penuh (`bun run performance:suite -- --full`) terhadap database terisolasi (`APP_ENV=test`, bukan environment hidup mana pun) dan bandingkan laporan JSON-nya dengan rilis sebelumnya, sesuai §Comparing two releases/commits dokumen itu.
 - `.github/workflows/changesets.yml` / `.github/workflows/release.yml` — definisi workflow aktual yang dideskripsikan dokumen ini.
 - `scripts/changeset-policy-check.ts` / `scripts/release-verify.ts` — pure-function policy check yang melandasi kedua workflow, diuji unit di `tests/`.
+
+## Sebelum rilis: bukti gerbang 15
+
+Rilis adalah satu masukan gerbang 15 ([`alur-pengembangan.md`](alur-pengembangan.id.md)
+§15, [ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.id.md)). Kelompok rantai pasok pada tabel bukti diisi dari pipeline ini: kedua
+SBOM CycloneDX, checksum, dan atestasi provenance yang diverifikasi dengan perintah
+di §Verification. **Kriteria lulus pemindaian** ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.id.md)): temuan Critical atau High memblokir rilis kecuali punya penerima risiko bernama (akun manusia) dan tenggat; remediasi Critical 7 hari, High 30, Medium 90, Low upaya terbaik; penerimaan berlaku 90 hari; temuan rahasia tidak pernah diterima, rotasi dulu. Catat hasilnya di berita acara gerbang
+([`templates/gate-record.md`](templates/gate-record.id.md)) pada issue gerbang 15.
 
 ## Sesudah rilis: post-release review (langkah 18)
 

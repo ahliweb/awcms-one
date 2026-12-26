@@ -2451,6 +2451,7 @@
       "post": {
         "operationId": "analyticsCollect",
         "security": [],
+        "x-awcms-session-free": "The reader beacon. Rate-limited per IP in the handler; a session would defeat its purpose.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CorrelationId"
@@ -3005,6 +3006,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3014,6 +3019,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3022,8 +3031,10 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -3053,6 +3064,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3089,6 +3104,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3213,6 +3232,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3222,6 +3245,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3230,8 +3257,10 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -3261,6 +3290,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3335,6 +3368,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3344,6 +3381,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3409,6 +3449,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3418,9 +3462,18 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "address"
+                      ],
                       "properties": {
                         "address": {
                           "$ref": "#/components/schemas/CommerceAccountAddress"
+                        },
+                        "replayed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         }
                       }
                     }
@@ -3441,7 +3494,19 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3517,7 +3582,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/CommerceAccountAddressRequest"
               }
             }
           }
@@ -3528,6 +3593,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3537,6 +3606,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "address"
+                      ],
                       "properties": {
                         "address": {
                           "$ref": "#/components/schemas/CommerceAccountAddress"
@@ -3560,8 +3632,20 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3594,6 +3678,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3603,6 +3691,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "address"
+                      ],
                       "properties": {
                         "address": {
                           "$ref": "#/components/schemas/CommerceAccountAddress"
@@ -3622,6 +3713,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -3646,6 +3740,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3655,11 +3753,14 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "affiliate"
+                      ],
                       "properties": {
                         "affiliate": {
                           "oneOf": [
                             {
-                              "$ref": "#/components/schemas/Affiliate"
+                              "$ref": "#/components/schemas/CommerceAccountAffiliate"
                             },
                             {
                               "type": "null"
@@ -3682,6 +3783,9 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -3700,6 +3804,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3709,9 +3817,12 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "affiliate"
+                      ],
                       "properties": {
                         "affiliate": {
-                          "$ref": "#/components/schemas/Affiliate"
+                          "$ref": "#/components/schemas/CommerceAccountAffiliate"
                         }
                       }
                     }
@@ -3728,6 +3839,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "content": {
@@ -3768,6 +3882,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3777,16 +3895,22 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/AffiliateCommission"
+                            "$ref": "#/components/schemas/CommerceAccountAffiliateCommission"
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -3794,6 +3918,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "content": {
@@ -3803,6 +3930,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3834,6 +3964,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3843,6 +3977,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items",
+                        "nextCursor"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -3851,8 +3989,10 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -3860,6 +4000,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "content": {
@@ -3869,6 +4012,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -3919,6 +4068,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -3928,12 +4081,22 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "conversation",
+                        "message"
+                      ],
                       "properties": {
                         "conversation": {
                           "$ref": "#/components/schemas/CommerceConversation"
                         },
                         "message": {
                           "$ref": "#/components/schemas/CommerceConversationMessage"
+                        },
+                        "replayed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         }
                       }
                     }
@@ -3954,7 +4117,22 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4005,6 +4183,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4014,6 +4196,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "conversation",
+                        "messages"
+                      ],
                       "properties": {
                         "conversation": {
                           "$ref": "#/components/schemas/CommerceConversation"
@@ -4039,6 +4225,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "content": {
@@ -4103,6 +4292,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4112,9 +4305,18 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "message"
+                      ],
                       "properties": {
                         "message": {
                           "$ref": "#/components/schemas/CommerceConversationMessage"
+                        },
+                        "replayed": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         }
                       }
                     }
@@ -4135,6 +4337,9 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -4145,6 +4350,15 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4225,6 +4439,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4234,27 +4452,51 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "balance",
+                        "redemption",
+                        "program",
+                        "history"
+                      ],
                       "properties": {
                         "balance": {
                           "type": "integer",
                           "format": "int64"
                         },
                         "redemption": {
-                          "nullable": true,
-                          "type": "object",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "rupiahPerPoint",
+                            "maxGoodsPercent"
+                          ],
                           "properties": {
                             "rupiahPerPoint": {
                               "type": "integer"
                             },
                             "maxGoodsPercent": {
-                              "type": "integer",
-                              "nullable": true
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
                             }
                           }
                         },
                         "program": {
-                          "nullable": true,
-                          "type": "object",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "name",
+                            "earnUnitAmount",
+                            "earnPointsPerUnit",
+                            "minOrderAmount",
+                            "maxPointsPerOrder",
+                            "expiryDays"
+                          ],
                           "properties": {
                             "name": {
                               "type": "string"
@@ -4269,17 +4511,25 @@
                               "type": "string"
                             },
                             "maxPointsPerOrder": {
-                              "type": "integer",
-                              "nullable": true
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
                             },
                             "expiryDays": {
-                              "type": "integer",
-                              "nullable": true
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
                             }
                           }
                         },
                         "history": {
                           "type": "object",
+                          "required": [
+                            "items",
+                            "nextCursor"
+                          ],
                           "properties": {
                             "items": {
                               "type": "array",
@@ -4288,8 +4538,10 @@
                               }
                             },
                             "nextCursor": {
-                              "type": "string",
-                              "nullable": true
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           }
                         }
@@ -4350,6 +4602,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4359,6 +4615,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "account"
+                      ],
                       "properties": {
                         "account": {
                           "$ref": "#/components/schemas/CustomerAccount"
@@ -4403,9 +4662,6 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "name"
-                ],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -4424,6 +4680,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4433,6 +4693,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "account"
+                      ],
                       "properties": {
                         "account": {
                           "$ref": "#/components/schemas/CustomerAccount"
@@ -4457,6 +4720,15 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4621,11 +4893,15 @@
           }
         },
         "responses": {
-          "202": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4635,6 +4911,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "sent",
+                        "expiresInSeconds"
+                      ],
                       "properties": {
                         "sent": {
                           "type": "boolean",
@@ -4644,9 +4924,8 @@
                         },
                         "expiresInSeconds": {
                           "type": "integer",
-                          "enum": [
-                            600
-                          ]
+                          "minimum": 1,
+                          "maximum": 600
                         }
                       }
                     }
@@ -4659,6 +4938,15 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4709,6 +4997,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4718,6 +5010,11 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "token",
+                        "expiresAt",
+                        "account"
+                      ],
                       "properties": {
                         "token": {
                           "type": "string"
@@ -4760,6 +5057,9 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -4770,6 +5070,15 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4833,6 +5142,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4842,6 +5155,12 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "erased",
+                        "replayed",
+                        "requestId",
+                        "summary"
+                      ],
                       "properties": {
                         "erased": {
                           "type": "boolean"
@@ -4882,6 +5201,15 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4940,6 +5268,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4949,6 +5281,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "bundle"
+                      ],
                       "properties": {
                         "bundle": {
                           "$ref": "#/components/schemas/CommerceCustomerSubjectExportBundle"
@@ -4970,6 +5305,15 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -5031,6 +5375,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5040,6 +5388,10 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "sent",
+                        "expiresInSeconds"
+                      ],
                       "properties": {
                         "sent": {
                           "type": "boolean"
@@ -5058,6 +5410,15 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -5107,6 +5468,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5116,6 +5481,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "preferences"
+                      ],
                       "properties": {
                         "preferences": {
                           "type": "array",
@@ -5249,6 +5617,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5478,6 +5850,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5487,6 +5863,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -5510,6 +5889,9 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -5530,6 +5912,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5539,6 +5925,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -5561,6 +5950,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -5587,8 +5979,7 @@
                   "productIds": {
                     "type": "array",
                     "items": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   }
                 }
@@ -5602,6 +5993,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -5611,6 +6006,9 @@
                     },
                     "data": {
                       "type": "object",
+                      "required": [
+                        "items"
+                      ],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -5637,7 +6035,19 @@
               }
             }
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7025,7 +7435,8 @@
                     "type": "string"
                   },
                   "productId": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "rating": {
                     "type": "integer",
@@ -7112,6 +7523,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -7148,6 +7563,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -7488,6 +7907,7 @@
       "post": {
         "operationId": "newsletterConfirm",
         "security": [],
+        "x-awcms-session-free": "Carries the confirmation token from that email.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7532,6 +7952,7 @@
       "post": {
         "operationId": "newsletterSubscribe",
         "security": [],
+        "x-awcms-session-free": "A reader subscribes; confirmation is by email.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7582,6 +8003,7 @@
       "post": {
         "operationId": "newsletterUnsubscribe",
         "security": [],
+        "x-awcms-session-free": "Must work from an email link, for someone who may never have had an account.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7858,6 +8280,16 @@
     "schemas": {
       "AccountReview": {
         "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "productName",
+          "orderCode",
+          "rating",
+          "body",
+          "status",
+          "createdAt"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -7885,84 +8317,6 @@
               "pending",
               "published",
               "rejected"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "Affiliate": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "string"
-          },
-          "customerId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "customerName": {
-            "type": "string"
-          },
-          "commissionRate": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "suspended"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "AffiliateCommission": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "affiliateId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "affiliateCode": {
-            "type": "string"
-          },
-          "orderId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "orderCode": {
-            "type": "string"
-          },
-          "baseAmount": {
-            "type": "string"
-          },
-          "rate": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "paid",
-              "void"
             ]
           },
           "createdAt": {
@@ -8620,6 +8974,22 @@
       },
       "CommerceAccountAddress": {
         "type": "object",
+        "required": [
+          "id",
+          "label",
+          "recipientName",
+          "phone",
+          "provinceCode",
+          "provinceName",
+          "cityCode",
+          "cityName",
+          "districtCode",
+          "districtName",
+          "postalCode",
+          "street",
+          "notes",
+          "isDefault"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -8659,8 +9029,10 @@
             "type": "string"
           },
           "notes": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "isDefault": {
             "type": "boolean"
@@ -8739,17 +9111,108 @@
             "maxLength": 1000
           },
           "latitude": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "longitude": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "notes": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 1000
+          }
+        }
+      },
+      "CommerceAccountAffiliate": {
+        "type": "object",
+        "required": [
+          "code",
+          "commissionRate",
+          "status",
+          "link",
+          "stats"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "commissionRate": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended"
+            ]
+          },
+          "link": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object",
+            "required": [
+              "referredOrders",
+              "pendingAmount",
+              "approvedAmount",
+              "paidAmount"
+            ],
+            "properties": {
+              "referredOrders": {
+                "type": "integer"
+              },
+              "pendingAmount": {
+                "type": "string"
+              },
+              "approvedAmount": {
+                "type": "string"
+              },
+              "paidAmount": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "CommerceAccountAffiliateCommission": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderCode",
+          "amount",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderCode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "paid",
+              "void"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
           }
         }
       },
@@ -8759,7 +9222,9 @@
           "key",
           "label",
           "valueType",
-          "value"
+          "value",
+          "labels",
+          "valueLabel"
         ],
         "properties": {
           "key": {
@@ -8792,8 +9257,10 @@
             ]
           },
           "valueLabel": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -9096,8 +9563,10 @@
             ]
           },
           "discountPercent": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "components": {
             "type": "array",
@@ -9129,20 +9598,26 @@
             "format": "uuid"
           },
           "variantId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "sku": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
           },
           "variantName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "quantity": {
             "type": "integer"
@@ -9153,10 +9628,12 @@
         "type": "object",
         "properties": {
           "productId": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           "variantId": {
             "type": "string",
+            "format": "uuid",
             "nullable": true
           },
           "quantity": {
@@ -9472,15 +9949,25 @@
       },
       "CommerceCategory": {
         "type": "object",
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "slug",
+          "icon",
+          "productCount"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "name": {
             "type": "string"
@@ -9489,8 +9976,10 @@
             "type": "string"
           },
           "icon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "productCount": {
             "type": "integer"
@@ -9499,6 +9988,13 @@
       },
       "CommerceConversation": {
         "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "status",
+          "lastMessageAt",
+          "unreadForCustomer"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -9545,6 +10041,12 @@
       },
       "CommerceConversationMessage": {
         "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "body",
+          "createdAt"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -9652,6 +10154,11 @@
       },
       "CommerceCustomerErasureSummary": {
         "type": "object",
+        "required": [
+          "deleted",
+          "anonymised",
+          "retained"
+        ],
         "properties": {
           "deleted": {
             "type": "object",
@@ -9663,6 +10170,11 @@
           },
           "retained": {
             "type": "object",
+            "required": [
+              "sections",
+              "orders",
+              "notice"
+            ],
             "properties": {
               "sections": {
                 "type": "array",
@@ -9697,8 +10209,10 @@
             "type": "boolean"
           },
           "reason": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "push_not_configured",
               "origin_not_supported",
@@ -9706,8 +10220,10 @@
             ]
           },
           "applicationServerKey": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "transports": {
             "type": "array",
@@ -9768,8 +10284,10 @@
             "type": "string"
           },
           "userAgentSummary": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string",
@@ -9778,9 +10296,11 @@
             ]
           },
           "lastSuccessAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "registeredAt": {
             "type": "string",
@@ -9809,12 +10329,16 @@
             "type": "boolean"
           },
           "consentTextVersion": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "consentTextLocale": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "id",
               "en",
@@ -9822,14 +10346,18 @@
             ]
           },
           "grantedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "revokedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -9932,8 +10460,10 @@
             }
           },
           "expirationTime": {
-            "type": "number",
-            "nullable": true
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "consent": {
             "type": "object",
@@ -9967,6 +10497,10 @@
       },
       "CommerceCustomerPushSubscribeResult": {
         "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
         "properties": {
           "success": {
             "type": "boolean",
@@ -9976,6 +10510,10 @@
           },
           "data": {
             "type": "object",
+            "required": [
+              "device",
+              "preferences"
+            ],
             "properties": {
               "device": {
                 "$ref": "#/components/schemas/CommerceCustomerPushDevice"
@@ -9999,7 +10537,8 @@
           "sections",
           "truncated",
           "unanswered",
-          "retention"
+          "retention",
+          "push"
         ],
         "properties": {
           "version": {
@@ -10024,8 +10563,10 @@
             }
           },
           "push": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": true
           },
           "truncated": {
@@ -10067,6 +10608,15 @@
       },
       "CommerceFlashSalePublic": {
         "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "startsAt",
+          "endsAt",
+          "status",
+          "products"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10097,15 +10647,27 @@
             "type": "array",
             "items": {
               "type": "object",
+              "required": [
+                "productId",
+                "variantId",
+                "salePrice",
+                "originalPrice",
+                "quota",
+                "sold",
+                "sortOrder",
+                "product"
+              ],
               "properties": {
                 "productId": {
                   "type": "string",
                   "format": "uuid"
                 },
                 "variantId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "nullable": true
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
                 },
                 "salePrice": {
                   "type": "string"
@@ -10124,6 +10686,12 @@
                 },
                 "product": {
                   "type": "object",
+                  "required": [
+                    "id",
+                    "slug",
+                    "name",
+                    "image"
+                  ],
                   "properties": {
                     "id": {
                       "type": "string",
@@ -10137,14 +10705,22 @@
                     },
                     "image": {
                       "type": "object",
+                      "required": [
+                        "url",
+                        "alt"
+                      ],
                       "properties": {
                         "url": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "alt": {
-                          "type": "string",
-                          "nullable": true
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     }
@@ -10372,6 +10948,17 @@
       },
       "CommercePopupPublic": {
         "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "image",
+          "linkUrl",
+          "buttonText",
+          "frequency",
+          "startsAt",
+          "endsAt"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10381,29 +10968,43 @@
             "type": "string"
           },
           "body": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "image": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "url",
+              "alt"
+            ],
             "properties": {
               "url": {
                 "type": "string"
               },
               "alt": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
           "linkUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "buttonText": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "frequency": {
             "type": "string",
@@ -10414,28 +11015,82 @@
             ]
           },
           "startsAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "endsAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
       "CommerceProduct": {
         "type": "object",
+        "required": [
+          "id",
+          "categoryId",
+          "type",
+          "sku",
+          "name",
+          "slug",
+          "description",
+          "digitalNote",
+          "price",
+          "discountPercent",
+          "stock",
+          "status",
+          "label",
+          "labelColor",
+          "priceLevel2",
+          "priceLevel3",
+          "priceLevel4",
+          "minPurchase",
+          "weightGrams",
+          "manualRating",
+          "manualSoldCount",
+          "withInsurance",
+          "insuranceRequired",
+          "insuranceFee",
+          "promoBannerShow",
+          "promoBannerTitle",
+          "promoBannerSubtitle",
+          "promoBannerBadge",
+          "promoBannerIcon",
+          "promoBannerColor",
+          "sizeChartType",
+          "sizeChartMediaId",
+          "sizeChartDetails",
+          "serviceForm",
+          "subscriptionPeriod",
+          "allowDp",
+          "allowFreeShipping",
+          "variantAttributes",
+          "isFeatured",
+          "isRecommended",
+          "finalPrice",
+          "averageRating",
+          "soldCount",
+          "kind",
+          "bundlePricing",
+          "bundleDiscountPercent"
+        ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "categoryId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "type": {
             "type": "string",
@@ -10461,12 +11116,16 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "digitalNote": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "price": {
             "type": "string"
@@ -10487,24 +11146,34 @@
             ]
           },
           "label": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "labelColor": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel2": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel3": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel4": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "minPurchase": {
             "type": "integer"
@@ -10513,8 +11182,10 @@
             "type": "integer"
           },
           "manualRating": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "manualSoldCount": {
             "type": "integer"
@@ -10526,31 +11197,43 @@
             "type": "boolean"
           },
           "insuranceFee": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerShow": {
             "type": "boolean"
           },
           "promoBannerTitle": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerSubtitle": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerBadge": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerIcon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "promoBannerColor": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sizeChartType": {
             "type": "string",
@@ -10561,33 +11244,53 @@
             ]
           },
           "sizeChartMediaId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "sizeChartImageUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sizeChartDetails": {
-            "type": "object",
-            "nullable": true
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "serviceForm": {
-            "type": "array",
-            "nullable": true,
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/CommerceServiceFormField"
             }
           },
           "subscriptionPeriod": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "day",
               "week",
               "month",
-              "year"
+              "year",
+              null
             ]
           },
           "allowDp": {
@@ -10597,8 +11300,10 @@
             "type": "boolean"
           },
           "variantAttributes": {
-            "type": "array",
-            "nullable": true,
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "$ref": "#/components/schemas/CommerceVariantAttributeGroup"
             }
@@ -10613,8 +11318,10 @@
             "type": "string"
           },
           "averageRating": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "soldCount": {
             "type": "integer"
@@ -10634,8 +11341,10 @@
             ]
           },
           "bundleDiscountPercent": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "bundle": {
             "oneOf": [
@@ -10669,6 +11378,13 @@
       },
       "CommerceProductImage": {
         "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "mediaObjectId",
+          "altText",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10683,12 +11399,16 @@
             "format": "uuid"
           },
           "publicUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "altText": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sortOrder": {
             "type": "integer"
@@ -10697,6 +11417,22 @@
       },
       "CommerceProductVariant": {
         "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "name",
+          "value",
+          "colorHex",
+          "imageMediaObjectId",
+          "sku",
+          "price",
+          "priceLevel2",
+          "priceLevel3",
+          "priceLevel4",
+          "stock",
+          "weightGrams",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10713,37 +11449,53 @@
             "type": "string"
           },
           "colorHex": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "imageMediaObjectId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "imageUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sku": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "price": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel2": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel3": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priceLevel4": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "stock": {
             "type": "integer"
@@ -10791,11 +11543,13 @@
             "type": "boolean"
           },
           "options": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
-            },
-            "nullable": true
+            }
           }
         }
       },
@@ -10845,6 +11599,15 @@
       },
       "CommerceSliderPublic": {
         "type": "object",
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "image",
+          "linkUrl",
+          "buttonText",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -10854,37 +11617,57 @@
             "type": "string"
           },
           "subtitle": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "image": {
             "type": "object",
+            "required": [
+              "url",
+              "alt",
+              "width",
+              "height"
+            ],
             "properties": {
               "url": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "alt": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "width": {
-                "type": "integer",
-                "nullable": true
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "height": {
-                "type": "integer",
-                "nullable": true
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             }
           },
           "linkUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "buttonText": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sortOrder": {
             "type": "integer"
@@ -11508,6 +12291,15 @@
       },
       "CommerceTestimonialPublic": {
         "type": "object",
+        "required": [
+          "id",
+          "authorName",
+          "authorRole",
+          "body",
+          "rating",
+          "avatar",
+          "sortOrder"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -11517,8 +12309,10 @@
             "type": "string"
           },
           "authorRole": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "body": {
             "type": "string"
@@ -11527,15 +12321,23 @@
             "type": "integer"
           },
           "avatar": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "url",
+              "alt"
+            ],
             "properties": {
               "url": {
                 "type": "string"
               },
               "alt": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -11566,8 +12368,10 @@
                   "type": "string"
                 },
                 "description": {
-                  "type": "string",
-                  "nullable": true
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }
@@ -11576,6 +12380,22 @@
       },
       "CommerceVoucher": {
         "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "type",
+          "value",
+          "minOrder",
+          "maxDiscount",
+          "quota",
+          "usedCount",
+          "isPublic",
+          "status",
+          "startsAt",
+          "endsAt"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -11588,8 +12408,10 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": {
             "type": "string",
@@ -11606,8 +12428,10 @@
             "type": "string"
           },
           "maxDiscount": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "quota": {
             "type": "integer"
@@ -11667,6 +12491,16 @@
       },
       "CustomerAccount": {
         "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "level",
+          "createdAt",
+          "historyFrom",
+          "marketingConsent"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -11699,6 +12533,14 @@
       },
       "CustomerLoyaltyHistoryItem": {
         "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "points",
+          "balanceAfter",
+          "expiresAt",
+          "createdAt"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -11724,9 +12566,11 @@
             "format": "int64"
           },
           "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "createdAt": {
             "type": "string",
@@ -11836,6 +12680,22 @@
             "type": "string",
             "nullable": true,
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
+          },
+          "challengeId": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "challengeAnswer": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "challengeToken": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "turnstileToken": {
+            "type": "string",
+            "maxLength": 4096
           }
         }
       },
@@ -12006,6 +12866,21 @@
             "type": "string"
           },
           "videoId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "thumbnailMediaObjectId": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "sourceLabel": {
             "type": "string"
           }
         }
@@ -12425,6 +13300,14 @@
       },
       "WishlistItem": {
         "type": "object",
+        "required": [
+          "productId",
+          "slug",
+          "name",
+          "price",
+          "image",
+          "addedAt"
+        ],
         "properties": {
           "productId": {
             "type": "string",
@@ -12440,8 +13323,14 @@
             "type": "string"
           },
           "image": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "url",
+              "alt"
+            ],
             "properties": {
               "url": {
                 "type": "string"

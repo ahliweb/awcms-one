@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
@@ -48,7 +49,7 @@ type Outcome =
 export const GET: APIRoute = async ({ request, url, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:account:entitlements:check:${clientIp}`,
+    `commerce:account:entitlements:check:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!rateLimit.allowed) {

@@ -11,6 +11,7 @@ import {
   saveAffiliateCommissionRate,
   saveStoreSettings
 } from "../../../../../modules/commerce/application/store-settings-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   auditCheckInPolicyChange,
   fetchBookingServiceTenantUserId,
@@ -187,6 +188,7 @@ export const PUT = defineTenantRoute({
       checkinRequiresSettlement: rawCheckIn
     };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, tokenHash, now }) => {
     // Checked BEFORE any write: a returned 4xx after a write would commit it.
@@ -232,13 +234,29 @@ export const PUT = defineTenantRoute({
       }
       checkInPolicyChange = { from, to, stepUpAt };
     }
-    const saved = await saveStoreSettings(
-      tx,
-      tenantId,
-      auth.context.tenantUserId,
-      prepared.settings,
-      locals.correlationId
-    );
+    let saved: StoreSettingsData;
+    try {
+      saved = await saveStoreSettings(
+        tx,
+        tenantId,
+        auth.context.tenantUserId,
+        prepared.settings,
+        locals.correlationId
+      );
+    } catch (error) {
+      // tx-swallow-ok: StoreImageReferenceInvalidError is thrown before any
+      // write, so the transaction is healthy.
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Store settings input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
+      throw error;
+    }
     await saveAffiliateCommissionRate(
       tx,
       tenantId,
@@ -291,6 +309,7 @@ export const PUT = defineTenantRoute({
  */
 export const DELETE = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, locals }) => {
     await resetStoreSettings(

@@ -55,7 +55,8 @@ export function resolveWhatsappProvider(
     return createFonnteWhatsappProvider({
       token,
       baseUrl: env.COMMERCE_FONNTE_API_BASE_URL,
-      timeoutMs
+      timeoutMs,
+      env
     });
   }
 
@@ -75,7 +76,8 @@ export function resolveWhatsappProvider(
     phoneNumberId,
     otpTemplateName: env.COMMERCE_META_WA_OTP_TEMPLATE,
     baseUrl: env.COMMERCE_META_WA_API_BASE_URL,
-    timeoutMs
+    timeoutMs,
+    env
   });
 }
 

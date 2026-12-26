@@ -23,7 +23,7 @@ import { recordAuditEvent } from "../../../../../modules/logging/application/aud
  */
 export const GET = defineTenantRoute<SalesReportRange>({
   workClass: "reporting",
-  prepare: prepareOperationalRange,
+  prepare: ({ url }) => prepareOperationalRange(url),
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_REPORT_BOOKING_REVENUE_ACTIVITY_CODE,

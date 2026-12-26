@@ -14,7 +14,11 @@ import {
   selectAdsForRotation,
   type AdRotationCandidate
 } from "../domain/ad-placement-rotation";
-import { isNewsMediaObjectSafeForPublicReference } from "../../media-library/application/media-object-directory";
+import {
+  isNewsMediaObjectSafeForPublicReference,
+  type NewsMediaObjectStatus,
+  type NewsMediaVisibility
+} from "../../media-library/application/media-object-directory";
 
 /**
  * Read/write query module for `awcms_news_portal_ad_placements`
@@ -85,7 +89,7 @@ type AdPlacementRow = {
   media_public_url: string | null;
   media_alt_text: string | null;
   media_status: string | null;
-  /** Issue #268 — `null` only when the LEFT JOIN found no live media object (same nullability as `media_status`). */
+  /** ADR-0186: a LEFT JOIN with no match yields null, which is "not referenceable". */
   media_visibility: string | null;
   link_url: string | null;
   rotation_mode: AdRotationMode;
@@ -115,14 +119,10 @@ function toView(row: AdPlacementRow): AdPlacementView {
     mediaPubliclyReferenceable:
       row.media_status !== null &&
       row.media_visibility !== null &&
-      isNewsMediaObjectSafeForPublicReference(
-        row.media_status as Parameters<
-          typeof isNewsMediaObjectSafeForPublicReference
-        >[0],
-        row.media_visibility as Parameters<
-          typeof isNewsMediaObjectSafeForPublicReference
-        >[1]
-      ),
+      isNewsMediaObjectSafeForPublicReference({
+        status: row.media_status as NewsMediaObjectStatus,
+        visibility: row.media_visibility as NewsMediaVisibility
+      }),
     linkUrl: row.link_url,
     rotationMode: row.rotation_mode,
     priority: row.priority,
@@ -461,14 +461,10 @@ export async function listActiveAdPlacementsForRendering(
 
   return rows
     .filter((row) =>
-      isNewsMediaObjectSafeForPublicReference(
-        row.media_status as Parameters<
-          typeof isNewsMediaObjectSafeForPublicReference
-        >[0],
-        row.media_visibility as Parameters<
-          typeof isNewsMediaObjectSafeForPublicReference
-        >[1]
-      )
+      isNewsMediaObjectSafeForPublicReference({
+        status: row.media_status as NewsMediaObjectStatus,
+        visibility: row.media_visibility as NewsMediaVisibility
+      })
     )
     .map((row) => ({
       id: row.id,

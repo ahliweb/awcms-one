@@ -1,10 +1,11 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](edge-cache-architecture.md)
 
-<!-- i18n-source-hash: sha256:2136684a7fd4f1b567fff2e7bea7252a6e6351a8fc6f7ca61e62682b58b1c55d -->
+<!-- i18n-source-hash: sha256:422a86d6c21e98ab8112ee17dc5b0f8bd244d819c353b441056599287ca67e7c -->
 
 # Arsitektur cache tepi (Varnish)
 
 > Keputusan: [ADR-0042](../adr/0042-varnish-edge-cache-auto-activation.md).
+> Seri image dan batas dukungannya: [ADR-0199](../adr/0199-varnish-moves-to-the-9-1-lts-series-because-7-5-no-longer-receives-security-fixes.id.md).
 > Kode: [`src/lib/edge-cache/`](../../src/lib/edge-cache/),
 > [`infra/varnish/`](../../infra/varnish/), migrasi `sql/068`.
 
@@ -39,9 +40,12 @@ Menyalakan salah satu sisi saja tidak berbahaya, tetapi juga tidak berguna.
    `docker compose -f docker-compose.yml -f infra/varnish/docker-compose.varnish.yml up -d`.
 
 `EDGE_CACHE_PURGE_TOKEN` container **wajib sama persis** dengan milik aplikasi.
-Beda = setiap purge ditolak 403 secara senyap dan situs menyajikan konten basi
-sambil terlihat sehat. `bun run security:readiness` melaporkan endpoint-tanpa-token
-sebagai temuan **critical** justru karena kegagalan ini tidak berisik.
+Bila berbeda, Varnish menjawab setiap purge dengan 403. Situs terlihat sehat
+sambil menyajikan konten basi; satu-satunya tanda adalah job purge, yang keluar
+dengan kode 1 di setiap run yang punya kiriman. Purge menunggu di antrean dan
+terkirim setelah tokennya sama. `bun run security:readiness` melaporkan endpoint
+tanpa token sebagai temuan **critical**, karena di situsnya sendiri tidak terlihat
+apa-apa.
 
 > **Verifikasi dengan `X-Cache`, jangan percaya exit code.** Seluruh jalur ini
 > punya kebiasaan gagal sambil melaporkan sukses. Tiga bug nyata terbukti begitu
@@ -136,6 +140,27 @@ Modul konten memanggil `enqueueEdgeCachePurge(tx, tenantId, scopes, reason)`
 **di transaksi konten yang sama** (pola outbox ADR-0006). Pengirimannya dikerjakan
 worker dengan lease + retry.
 
+Pengiriman bisa gagal dengan tiga cara, dan worker memperlakukannya berbeda:
+
+- **401 atau 403**: Varnish menolak token, atau alamat asal panggilan job
+  (`purge_clients` di VCL). Itu soal konfigurasi, jadi berlaku untuk semua baris.
+  Run berhenti mengirim, untuk semua tenant, dan semua baris yang sudah diklaim
+  kembali ke `pending` tanpa dihitung (Issue #2248).
+- **4xx lain**: permintaannya sendiri yang salah, misalnya key-nya. Barisnya
+  langsung berhenti di `failed` dan run lanjut ke baris berikutnya.
+- **5xx, timeout, atau koneksi ditolak**: Varnish sedang tidak tersedia, untuk
+  baris ini dan juga baris berikutnya. Run berhenti mengirim, untuk semua tenant.
+  Baris yang sudah dicoba kembali ke `pending` dengan satu percobaan dihitung;
+  baris lain yang sudah diklaim kembali tanpa dihitung (Issue #2236).
+
+Jadi satu gangguan memakai satu percobaan per run, dan sebuah baris baru berhenti
+di `failed` setelah lima run gagal mengirimkannya. Token yang ditolak tidak
+memakai percobaan, berapa lama pun berlangsung. Baris ringkasan melaporkan
+penghentian itu sebagai `varnishHalt=unavailable` atau `varnishHalt=auth`, dengan
+jumlah baris yang dikembalikan di `varnishReleased`. Job keluar dengan kode 1 bila
+token ditolak dan 0 untuk dua kegagalan lain, jadi pantau juga baris ringkasan itu
+dan baris `failed`, tidak hanya kode keluarnya.
+
 Protokol kabel: **`POST /__edge-cache-purge`** dengan header
 `X-Edge-Purge-Token` + `X-Edge-Purge-Key`. VCL juga tetap menerima method `BAN`
 asli, jadi `curl -X BAN` tetap jalan untuk operator; aplikasi **tidak bisa**
@@ -155,7 +180,12 @@ terulang pada lapisan berikutnya bila tidak diingat.
 1. **Spasi literal di ekspresi ban.** `(^| )key( |$)` — Varnish memecah ekspresi
    ban pada whitespace, jadi jumlah token salah dan setiap ban ditolak
    `Wrong number of arguments`. Handler tetap membalas 200. Perbaikan:
-   `(^|[[:space:]])key([[:space:]]|$)`.
+   `(^|[[:space:]])key([[:space:]]|$)`. Sejak Issue #2225 handler memanggil
+   `std.ban()` dan menjawab 500 bila Varnish menolak ekspresinya, jadi baris
+   antrean dicoba ulang di run berikutnya lalu berhenti di `failed`; alasan dari Varnish ada di
+   jawabannya dan di `varnishlog -g raw -i VCL_Log`. Untuk kesalahan ini,
+   9.1.1 yang dipin berbunyi `Regex compile error: missing closing parenthesis`,
+   bukan kalimat versi 7.5 di atas.
 2. **Method `BAN` tidak pernah terkirim.** Bun mengirimkan method non-standar
    sebagai `GET` (`fetch` maupun `node:http`, diverifikasi 1.3.14 lewat
    `varnishlog -i ReqMethod`). Setiap purge jatuh ke origin dan 404.

@@ -27,10 +27,31 @@ import {
   runJob,
   writeJobTelemetry
 } from "../src/lib/jobs/job-runner";
+import {
+  emailRecipientRingPreflightRefusal,
+  installEmailRecipientRingFromEnv
+} from "../src/modules/email/domain/email-recipient-ring-env";
 import { runCrmFollowUpDispatch } from "../src/modules/crm-follow-up/application/follow-up-dispatch";
-import { createEmailWorkflowNotificationAdapter } from "../src/modules/email/application/workflow-notification-port-adapter";
+import { createCrmFollowUpDispatchComposition } from "./lib/crm-follow-up-dispatch-composition";
+
+// Composition root (ADR-0179 section 2, amended by slice 2b): this process
+// enqueues e-mail through the workflow port, which hashes the recipient under
+// EMAIL_RECIPIENT_HASH_KEYS, so it installs the ring source itself.
+installEmailRecipientRingFromEnv();
 
 async function main() {
+  // Preflight (audit M-2 of #1828): with email on and no usable ring the enqueue
+  // answers "queued: 0", which this job's callers read as "handled" and consume
+  // their pending work. Refuse BEFORE any statement; the work stays pending.
+  const refusal = emailRecipientRingPreflightRefusal("crm-follow-up:dispatch");
+
+  if (refusal !== null) {
+    console.error(refusal);
+    process.exitCode = 1;
+
+    return;
+  }
+
   const sql = getWorkerDatabaseClient();
   const cliOptions = parseJobCliArgs(process.argv.slice(2));
 
@@ -39,18 +60,21 @@ async function main() {
       {
         name: "crm-follow-up:dispatch",
         description:
-          "Escalates overdue follow-up tasks and hands due staff notices to the e-mail outbox through the workflow_notification port, after re-checking the task, the lead's stop signals, the recipient, working hours and the hourly cap. Database-only: no provider call.",
+          "First stops the staff cadence of a lead whose linked contact withdrew consent or blocked the sender (a sweep of the consent envelope in the event log, ADR-0187), then escalates overdue follow-up tasks and hands due staff notices to the e-mail outbox through the workflow_notification port, after re-checking the task, the lead's stop signals, the recipient, working hours and the hourly cap. Database-only: no provider call.",
         handler: async (ctx) => {
+          const composition = createCrmFollowUpDispatchComposition();
           const run = await runCrmFollowUpDispatch(
             sql,
             ctx,
-            createEmailWorkflowNotificationAdapter()
+            composition.port,
+            composition.contactStop
           );
           const hitPassLimit = run.tenantsHitPassLimit.length > 0;
 
           console.log(
             `crm-follow-up:dispatch complete -- correlationId=${ctx.correlationId} ` +
-              `tenants=${run.tenantsChecked} escalated=${run.totals.escalated} ` +
+              `tenants=${run.tenantsChecked} stopped=${run.totals.stopped} ` +
+              `stopFailed=${run.totals.stopFailed} escalated=${run.totals.escalated} ` +
               `enqueued=${run.totals.enqueued} cancelled=${run.totals.cancelled} ` +
               `suppressed=${run.totals.suppressed} deferred=${run.totals.deferred} ` +
               `failed=${run.totals.failed} failedTenants=${run.failedTenants.length}` +
@@ -62,7 +86,10 @@ async function main() {
 
           return {
             status:
-              hitPassLimit || run.aborted || run.failedTenants.length > 0
+              hitPassLimit ||
+              run.aborted ||
+              run.failedTenants.length > 0 ||
+              run.totals.stopFailed > 0
                 ? "partial"
                 : "success",
             itemCounts: {

@@ -12,6 +12,8 @@ import type {
   CreateSliderInput,
   UpdateSliderInput
 } from "../domain/slider-validation";
+import { assertWindowOrder, instantAfterChange } from "../domain/record-change";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "slider";
@@ -179,6 +181,7 @@ export async function updateSlider(
   mediaPort: MediaLibraryPort,
   correlationId?: string
 ): Promise<SliderRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_sliders", tenantId, sliderId);
   const existing = await fetchSliderById(tx, tenantId, sliderId);
   if (!existing) return null;
 
@@ -191,6 +194,10 @@ export async function updateSlider(
     if (!safe) throw new SliderMediaReferenceInvalidError();
   }
 
+  const startsAt = instantAfterChange(input.startsAt, existing.startsAt);
+  const endsAt = instantAfterChange(input.endsAt, existing.endsAt);
+  assertWindowOrder(startsAt, endsAt);
+
   const rows = (await tx`
     UPDATE awcms_commerce_sliders
     SET
@@ -201,8 +208,8 @@ export async function updateSlider(
       button_text = ${input.buttonText === undefined ? existing.buttonText : input.buttonText},
       sort_order = ${input.sortOrder ?? existing.sortOrder},
       is_active = ${input.isActive ?? existing.isActive},
-      starts_at = ${input.startsAt === undefined ? (existing.startsAt ? new Date(existing.startsAt) : null) : input.startsAt},
-      ends_at = ${input.endsAt === undefined ? (existing.endsAt ? new Date(existing.endsAt) : null) : input.endsAt},
+      starts_at = ${startsAt},
+      ends_at = ${endsAt},
       updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${sliderId} AND deleted_at IS NULL
     RETURNING ${tx.unsafe(SLIDER_COLUMNS)}

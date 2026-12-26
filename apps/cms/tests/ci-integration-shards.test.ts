@@ -14,6 +14,7 @@
  * Pure: a YAML parse of ci.yml, no database.
  */
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 import { describe, expect, test } from "bun:test";
 import { parse } from "yaml";
@@ -169,5 +170,65 @@ describe("once-only steps run exactly once, on shard 1", () => {
     expect(occurrences.length).toBe(1);
     expect(occurrences[0]!.if).toBe("matrix.shard == 1");
     expect(shardJob.steps).toContain(occurrences[0]!);
+  });
+});
+
+describe("real-Redis suites (Issue #1540)", () => {
+  const [, shardJob] = shardJobs[0]!;
+  const step = shardJob.steps.find((s) =>
+    s.name?.startsWith("Real-Redis rate-limit suites")
+  );
+
+  test("run in exactly one shard, never skipped silently", () => {
+    expect(step).toBeDefined();
+    expect(step!.if).toBe("matrix.shard == 1");
+    expect(step!.run).toContain("REQUIRE_REDIS_TEST=1");
+    expect(step!.run).toContain("shared-rate-limit-redis");
+  });
+
+  test("Redis uses the shipped restricted ACL, default user off", () => {
+    expect(step!.run).toContain("user default off");
+    expect(step!.run).toContain("+@read +@write -@dangerous");
+    expect(step!.run).not.toMatch(/\+@all|allcommands|nopass/);
+  });
+
+  test("no literal password: it is generated per run", () => {
+    expect(step!.run).toContain("openssl rand");
+    expect(step!.run).toContain("::add-mask::");
+  });
+
+  // A test that skips without a Redis is green everywhere else. One of them
+  // read its address from a variable that no pipeline sets, so it never ran.
+  // This finds them by a variable that has REDIS and TEST in its name.
+  test("the step runs every test that needs a Redis, with the variables it reads", () => {
+    const needing = [...new Bun.Glob("{tests,tools}/**/*.test.ts").scanSync()]
+      .filter((file) => !import.meta.path.endsWith(file))
+      .map((file) => ({
+        name: basename(file, ".test.ts"),
+        variables: readFileSync(file, "utf8").match(
+          /\b\w*(REDIS\w*TEST|TEST\w*REDIS)\w*\b/g
+        )
+      }))
+      .filter(({ variables }) => variables !== null);
+    const [, selected] = /^\s*bun test (.+) --timeout/m.exec(step!.run!)!;
+
+    expect(needing.map(({ name }) => name).sort()).toEqual(
+      selected!.split(" ").sort()
+    );
+
+    for (const variable of needing.flatMap(({ variables }) => variables)) {
+      expect(step!.run).toContain(`export ${variable}=`);
+    }
+  }, 60_000);
+});
+
+describe("two-process effective-instances Redis case (Issue #1705)", () => {
+  test("runs in the ACL-restricted Redis step", () => {
+    const [, shardJob] = shardJobs[0]!;
+    const step = shardJob.steps.find((s) =>
+      s.name?.startsWith("Real-Redis rate-limit suites")
+    );
+
+    expect(step!.run).toContain("rate-limit-effective-instances");
   });
 });

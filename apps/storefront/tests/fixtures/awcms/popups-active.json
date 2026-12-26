@@ -1,10 +1,10 @@
 {
   "id": "79000000-0000-4000-8000-000000000001",
   "title": "Promo Spesial Minggu Ini",
-  "body": "Dapatkan diskon hingga 20% untuk semua produk kopi.",
+  "body": null,
   "image": {
     "url": "https://cms.example.test/media/popup-promo.jpg",
-    "alt": "Banner promo kopi"
+    "alt": null
   },
   "linkUrl": "/kategori/kebutuhan-pokok",
   "buttonText": "Lihat Promo",

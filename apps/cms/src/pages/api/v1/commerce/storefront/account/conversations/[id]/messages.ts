@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../../lib/security/env-thresholds";
@@ -15,6 +16,7 @@ import { requireCustomerSession } from "../../../../../../../../modules/commerce
 import { fetchCommerceFeatures } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
 import { validateConversationMessageInput } from "../../../../../../../../modules/commerce/domain/conversation-validation";
 import { commerceIdempotentPreflightHeaders } from "../../../../../../../../modules/commerce/domain/commerce-cors";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 import {
   postCustomerMessageIdempotent,
   type PostMessageIdempotentOutcome
@@ -82,7 +84,7 @@ export const POST: APIRoute = async ({
 }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:account:conversations:messages:${clientIp}`,
+    `commerce:account:conversations:messages:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!ipLimit.allowed) {
@@ -123,7 +125,7 @@ export const POST: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!conversationId) return { kind: "not_found" };
+      if (!isUuid(conversationId)) return { kind: "not_found" };
       if (!validation.valid) {
         return { kind: "validation_error", errors: validation.errors };
       }

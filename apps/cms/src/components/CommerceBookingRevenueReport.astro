@@ -169,7 +169,7 @@ function formatAge(seconds: number | null): string {
                 <td data-label={t("Gross")}>{money(day.gross)}</td>
                 <td data-label={t("Discounts")}>{money(day.discounts)}</td>
                 <td data-label={t("Refunds")}>
-                  {money(day.refunds)}
+                  {money(day.refunds)}{" "}
                   {Number(day.refunds) > 0 && (
                     <small class="muted">
                       {t(
@@ -193,14 +193,14 @@ function formatAge(seconds: number | null): string {
                         <small class="muted">
                           {t("Tax {amount}", { amount: money(day.tax) })}
                         </small>
-                      )}
+                      )}{" "}
                       {hasValue(day.shipping) && (
                         <small class="muted">
                           {t("Shipping {amount}", {
                             amount: money(day.shipping)
                           })}
                         </small>
-                      )}
+                      )}{" "}
                       {hasValue(day.insurance) && (
                         <small class="muted">
                           {t("Insurance {amount}", {

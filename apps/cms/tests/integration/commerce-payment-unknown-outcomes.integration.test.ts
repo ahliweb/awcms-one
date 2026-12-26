@@ -71,6 +71,7 @@ import type { CreateOrderInput } from "../../src/modules/commerce/domain/order-r
 import type { CreateProductInput } from "../../src/modules/commerce/domain/product-validation";
 import { mediaLibraryPortAdapter } from "../../src/modules/media-library/application/media-library-port-adapter";
 import { FakePaymentGateway } from "../support/fake-payment-gateway";
+import { LOCAL_PROVIDER_ENV } from "../support/local-provider-env";
 import {
   getAdminSql,
   getRuntimeSql,
@@ -316,6 +317,31 @@ function reconcile(
     gateway,
     PROVIDER_KEY,
     "uo-correlation"
+  );
+}
+
+/** The admin's "check status" on one order. */
+function checkStatus(
+  orderId: string,
+  gateway: FakePaymentGateway,
+  tenantId = TENANT_A
+) {
+  return reconcileOneOrderPaymentSession(
+    getRuntimeSql(),
+    tenantId,
+    orderId,
+    gateway,
+    PROVIDER_KEY
+  );
+}
+
+/** The time of the payment page is over. */
+async function endSessionTime(sessionId: string): Promise<void> {
+  await inTenant(
+    TENANT_A,
+    (tx) =>
+      tx`UPDATE awcms_commerce_payment_gateway_sessions
+         SET expires_at = now() - interval '1 minute' WHERE id = ${sessionId}`
   );
 }
 
@@ -957,6 +983,18 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(wrong.markedPaid).toBe(0);
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
       expect((await orderRow(orderId)).status).toBe("pending_payment");
+      // Whoever looks into it finds both amounts (Issue #721).
+      expect(
+        await inTenant(
+          TENANT_A,
+          (tx) => tx`
+            SELECT payload->>'gross_amount' AS reported
+            FROM awcms_commerce_payment_events
+            WHERE order_id = ${orderId}
+            ORDER BY received_at
+          `
+        )
+      ).toEqual([{ reported: "1.00" }, { reported: "9999.00" }]);
 
       gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
       const right = await reconcile(gateway);
@@ -1032,7 +1070,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(failed).toEqual({ outcome: "checked", status: "pending" });
+      expect(failed).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: null
+      });
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
       const ok = await reconcileOneOrderPaymentSession(
         getRuntimeSql(),
@@ -1041,7 +1083,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(ok.status).toBe("paid");
+      expect(ok).toEqual({
+        outcome: "checked",
+        status: "paid",
+        providerStatus: "paid"
+      });
       expect(succeededCredits(await legs(orderId))).toHaveLength(1);
     });
 
@@ -1067,6 +1113,45 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       expect(tick.expiredOrders).toBe(0);
       expect(tick.expiryProbeFailures).toBe(0);
       expect(await transitionsTo(orderId, "paid")).toBe(1);
+    });
+
+    test("K4 a payment page that ends on an order that holds money ends alone, and no door says that the order expired (Issue #740)", async () => {
+      const gateway = new FakePaymentGateway();
+      const partPaid = async () => {
+        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+        const { providerRef } = await createdSession(orderCode, gateway);
+        await payCash(orderId, "4000.00");
+        gateway.setProviderStatus(providerRef, "expired");
+        return { orderId, providerRef };
+      };
+
+      // The provider's notice, the provider's answer to a question, and the last
+      // look at a page that is past its own end.
+      const noticed = await partPaid();
+      const notice = await webhook(noticed.providerRef, "expired");
+      const asked = await partPaid();
+      await ageSessions(TENANT_A);
+      const answer = await reconcile(gateway);
+      const seenLast = await partPaid();
+      await ageSessions(TENANT_A);
+      const lastLook = await reconcile(gateway, LATER);
+      expect({
+        notice,
+        answer: { orders: answer.expiredOrders },
+        lastLook: {
+          sessions: lastLook.expiredSessions,
+          orders: lastLook.expiredOrders
+        }
+      }).toEqual({
+        notice: { kind: "applied", orderAffected: false },
+        answer: { orders: 0 },
+        lastLook: { sessions: 1, orders: 0 }
+      });
+
+      for (const { orderId } of [noticed, asked, seenLast]) {
+        expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
+        expect((await orderRow(orderId)).status).toBe("pending_payment");
+      }
     });
 
     test("R3 a last-look probe the provider never answers expires the session but leaves the order pending_payment, and the order can start again (Issue #567, ADR-0059 D2)", async () => {
@@ -1118,7 +1203,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(checked).toEqual({ outcome: "checked", status: "paid" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "paid",
+        providerStatus: "paid"
+      });
       expect(gateway.calls.fetchStatus).toContain(session.providerRef);
       expect(succeededCredits(await legs(orderId))).toHaveLength(1);
       expect((await orderRow(orderId)).status).toBe("paid");
@@ -1145,7 +1234,11 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
       );
       // The session IS expired, so that is what the operator is told; the
       // order is what the unknown outcome protects.
-      expect(checked).toEqual({ outcome: "checked", status: "expired" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "expired",
+        providerStatus: null
+      });
       expect((await sessionsOf(orderId))[0]!.status).toBe("expired");
       expect((await orderRow(orderId)).status).toBe("pending_payment");
       expect(succeededCredits(await legs(orderId))).toHaveLength(0);
@@ -1195,10 +1288,53 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
         gateway,
         PROVIDER_KEY
       );
-      expect(checked).toEqual({ outcome: "checked", status: "pending" });
+      expect(checked).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: null
+      });
       expect((await sessionsOf(orderId))[0]!.status).toBe("pending");
       expect((await orderRow(orderId)).status).toBe("pending_payment");
     });
+
+    test("R8 the admin path keeps the provider's own word apart from what the store does with it", async () => {
+      const gateway = new FakePaymentGateway();
+      const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+      const session = await createdSession(orderCode, gateway);
+
+      expect(await checkStatus(orderId, gateway)).toEqual({
+        outcome: "checked",
+        status: "pending",
+        providerStatus: "pending"
+      });
+
+      await endSessionTime(session.id);
+      expect(await checkStatus(orderId, gateway)).toEqual({
+        outcome: "checked",
+        status: "expired",
+        providerStatus: "pending"
+      });
+    });
+
+    for (const fault of ["http500", "not_sent"] as const) {
+      test(`R9 a paid order stays paid in the answer when the provider gives none (${fault})`, async () => {
+        const gateway = new FakePaymentGateway();
+        const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
+        const session = await createdSession(orderCode, gateway);
+        gateway.setProviderStatus(session.providerRef, "paid", "10000.00");
+        await checkStatus(orderId, gateway);
+        await endSessionTime(session.id);
+        gateway.script("fetchStatus", fault);
+
+        expect(await checkStatus(orderId, gateway)).toEqual({
+          outcome: "checked",
+          status: "paid",
+          providerStatus: null
+        });
+        expect((await sessionsOf(orderId))[0]!.status).toBe("paid");
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+    }
   });
 
   // =========================================================================
@@ -1306,9 +1442,17 @@ suite("commerce payment unknown outcomes (Issue #564)", () => {
 suite(
   "commerce payment unknown outcomes - the real Midtrans adapter (Issue #564)",
   () => {
+    /** For a call that waits for an answer; a loaded CI host must not cut it off. */
+    const ANSWER_TIMEOUT_MS = 10_000;
+    /**
+     * Only for the case that wants the call to run out of time. The request has
+     * to arrive before the client gives up, also on a busy server.
+     */
+    const SHORT_TIMEOUT_MS = 3_000;
+
     type Behaviour =
       | { kind: "ok" }
-      | { kind: "slow_accept"; delayMs: number }
+      | { kind: "slow_accept" }
       | { kind: "status"; status: number }
       | { kind: "malformed" };
 
@@ -1319,13 +1463,29 @@ suite(
     let statusApi: "unknown" | "down" | "settled" = "unknown";
     let asked: string[] = [];
 
-    function adapter(timeoutMs = 150) {
+    /** Holds the late answer back until the test releases it. */
+    function hold() {
+      let release!: () => void;
+      let markAnswered!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+      });
+      return { released, release, answered, markAnswered };
+    }
+
+    let held = hold();
+
+    function adapter(timeoutMs = ANSWER_TIMEOUT_MS) {
       return createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
         snapBaseUrl: `http://127.0.0.1:${server.port}`,
         statusBaseUrl: `http://127.0.0.1:${server.port}`,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
     }
 
@@ -1371,7 +1531,8 @@ suite(
           if (mode.kind === "slow_accept") {
             // The provider ACCEPTS (records the session) and answers late.
             accepted.push(orderId);
-            await new Promise((r) => setTimeout(r, mode.delayMs));
+            await held.released;
+            held.markAnswered();
             return Response.json({
               token: "tok",
               redirect_url: "https://pay.example.test/x"
@@ -1410,19 +1571,22 @@ suite(
 
     afterEach(() => {
       behaviour = { kind: "ok" };
+      held.release();
     });
 
     test("H1 a timeout does not abort the remote call: the provider accepted AFTER the caller gave up, and the caller stored nothing", async () => {
-      behaviour = { kind: "slow_accept", delayMs: 400 };
+      behaviour = { kind: "slow_accept" };
+      held = hold();
       const { orderCode, orderId } = await placeOrder(TENANT_A, "gateway");
 
-      const outcome = await create(orderCode, adapter(100));
+      const outcome = await create(orderCode, adapter(SHORT_TIMEOUT_MS));
       expect(outcome.kind).toBe("gateway_unavailable");
       // timeout != no provider side effect: the stub recorded the session.
       expect(accepted).toEqual([`${orderCode}-1`]);
       expect(await sessionsOf(orderId)).toEqual([]);
       expect(await legs(orderId)).toEqual([]);
-      await new Promise((r) => setTimeout(r, 450));
+      held.release();
+      await held.answered;
       expect(accepted).toEqual([`${orderCode}-1`]);
     });
 

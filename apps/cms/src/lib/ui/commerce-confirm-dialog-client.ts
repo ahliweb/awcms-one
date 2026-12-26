@@ -369,14 +369,22 @@ export function confirmCommerceAction(
 }
 
 /**
+ * The words the dialog carries for `commerce-send-client.ts` (issues #699 and
+ * #706), or `undefined` on a page without the dialog.
+ */
+export function senderWords(): DOMStringMap | undefined {
+  return typeof document === "undefined"
+    ? undefined
+    : document.getElementById(DEFAULT_DIALOG_ID)?.dataset;
+}
+
+/**
  * Asks whether a request that equals an earlier, unanswered one is a new one
  * (issue #699). `commerce-send-client.ts` calls it on behalf of every screen, so
  * the words are the dialog's own. Cancel has the focus: it changes nothing.
  */
 export function confirmNewRequest(): Promise<boolean> {
-  const words = isDialogSupported()
-    ? document.getElementById(DEFAULT_DIALOG_ID)?.dataset
-    : undefined;
+  const words = senderWords();
   return confirmCommerceAction({
     title: words?.repeatTitle,
     message: words?.repeatMessage ?? "",

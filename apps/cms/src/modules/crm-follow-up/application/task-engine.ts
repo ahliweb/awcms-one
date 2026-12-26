@@ -17,14 +17,34 @@
  *
  * A task is unique on (tenant, rule, source event): a redelivered event hits
  * `ON CONFLICT DO NOTHING` and creates nothing. A notification is unique on
- * (task, kind, recipient). A lead-event stop is unique on (source event, kind).
+ * (task, kind, recipient). An event-sourced stop is unique on (source event,
+ * kind, lead): one inbound event naming several leads writes one row per lead.
+ *
+ * ## Ordering of an inbound stop (ADR-0187 section 4, owner decision 8 Dec 2026)
+ *
+ * A stop sourced from an inbound event carries that event's `event_sequence`
+ * (the monotone INSERTION-order counter of `awcms_domain_events`, never a
+ * clock; insertion order is not commit order, see sql/970 for the narrow window
+ * that leaves). A task carries the sequence of the lead event that created it,
+ * and the EARLIEST of a lead's tasks is the START OF ITS CADENCE. A stop is
+ * permanent from that start: it applies to every task and every later trigger
+ * event of the lead. A reply ordered BEFORE the start (the message that created
+ * the lead) never applies and, when the start is already known, is not recorded
+ * at all.
+ *
+ * The predicate lives in ONE place, the database function
+ * `awcms_crm_follow_up_stop_applies` (sql/970): the task insert guard calls it
+ * and so does `leadStopApplies` below (creation, dispatch re-check and
+ * simulation), so there is no second copy to drift.
  */
 import { log } from "../../../lib/logging/logger";
+import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
   CRM_FOLLOW_UP_MODULE_KEY,
   LIVE_TASK_STATUSES,
   type NotificationKind,
   type StopKind,
+  type StopSource,
   type TaskOutcome,
   type TaskStatus,
   type TriggerKind
@@ -56,18 +76,41 @@ export async function lockLead(
   `;
 }
 
-export async function leadHasStopSignal(
+/**
+ * Does the lead's ACTIVELY linked contact have an opt-out in force, for ANY
+ * purpose? (ADR-0187 slice S3, owner decision of 9 December 2026.) ONE SQL
+ * function states it (`sql/972`), shared with the stop predicate.
+ */
+export async function contactConsentHolds(
   tx: Sql,
   tenantId: string,
   leadId: string
 ): Promise<boolean> {
   const rows = (await tx`
-    SELECT 1 AS present FROM awcms_crm_follow_up_stop_signals
-    WHERE tenant_id = ${tenantId} AND lead_id = ${leadId}
-    LIMIT 1
-  `) as { present: number }[];
+    SELECT awcms_crm_follow_up_contact_opted_out(
+      ${tenantId}::uuid, ${leadId}::uuid) AS held
+  `) as { held: boolean }[];
 
-  return rows.length > 0;
+  return rows[0]?.held === true;
+}
+
+export async function leadStopApplies(
+  tx: Sql,
+  tenantId: string,
+  leadId: string,
+  /**
+   * The task about to be created (its source event's sequence, null = unknown),
+   * or null for a lead whose tasks already exist (dispatch re-check, simulation).
+   */
+  candidate: { sequence: string | null } | null
+): Promise<boolean> {
+  const rows = (await tx`
+    SELECT awcms_crm_follow_up_stop_applies(
+      ${tenantId}::uuid, ${leadId}::uuid, ${candidate !== null},
+      ${candidate?.sequence ?? null}::bigint) AS applies
+  `) as { applies: boolean }[];
+
+  return rows[0]?.applies === true;
 }
 
 /** True only for an ACTIVE user of this tenant. A revoked assignee is never one. */
@@ -195,6 +238,12 @@ async function scheduleAssigneeNotices(
 
 export type TriggerOutcome = {
   stopped: boolean;
+  /**
+   * An ACTIVE opt-out of the lead's linked contact held the cadence (ADR-0187
+   * slice S3): no task was created. Not a stop: a later opt-in that leaves no
+   * purpose opted out lets the next trigger event start a cadence.
+   */
+  held?: boolean;
   created: string[];
   skipped: {
     ruleId: string;
@@ -211,12 +260,35 @@ export async function createTasksForTrigger(
   tenantId: string,
   facts: TriggerFacts,
   sourceEventId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  sourceEventSequence: string | null = null
 ): Promise<TriggerOutcome> {
   await lockLead(tx, tenantId, facts.leadId);
 
-  if (await leadHasStopSignal(tx, tenantId, facts.leadId)) {
+  if (
+    await leadStopApplies(tx, tenantId, facts.leadId, {
+      sequence: sourceEventSequence
+    })
+  ) {
     return { stopped: true, created: [], skipped: [] };
+  }
+
+  // An opt-out IN FORCE holds a cadence that would start now (ADR-0187 slice
+  // S3). Audited once per trigger event, without the contact or the lead's name.
+  if (await contactConsentHolds(tx, tenantId, facts.leadId)) {
+    await recordAuditEvent(tx, {
+      tenantId,
+      moduleKey: CRM_FOLLOW_UP_MODULE_KEY,
+      action: "crm_follow_up.cadence.held",
+      resourceType: "crm_follow_up_lead",
+      resourceId: facts.leadId,
+      severity: "warning",
+      message:
+        "A follow-up cadence was not started: the linked contact has an opt-out in force.",
+      attributes: { kind: "consent_withdrawn", sourceEventId }
+    });
+
+    return { stopped: false, held: true, created: [], skipped: [] };
   }
 
   const revisions = await fetchActiveRevisionsForTrigger(
@@ -243,6 +315,7 @@ export async function createTasksForTrigger(
           tenantId,
           facts,
           sourceEventId,
+          sourceEventSequence,
           revision,
           now
         )
@@ -279,6 +352,7 @@ async function createTaskForRule(
   tenantId: string,
   facts: TriggerFacts,
   sourceEventId: string,
+  sourceEventSequence: string | null,
   revision: { ruleId: string; revisionId: string; definition: RuleDefinition },
   now: Date
 ): Promise<
@@ -301,10 +375,11 @@ async function createTaskForRule(
   const inserted = (await tx`
     INSERT INTO awcms_crm_follow_up_tasks
       (tenant_id, lead_id, rule_id, rule_revision_id, source_event_id,
-       trigger_kind, title, assignee_mode, assignee_tenant_user_id, due_at,
-       escalate_at)
+       source_event_sequence, trigger_kind, title, assignee_mode,
+       assignee_tenant_user_id, due_at, escalate_at)
     VALUES (${tenantId}, ${facts.leadId}, ${revision.ruleId},
-            ${revision.revisionId}, ${sourceEventId}, ${facts.kind},
+            ${revision.revisionId}, ${sourceEventId},
+            ${sourceEventSequence}::bigint, ${facts.kind},
             ${revision.definition.taskTitle},
             ${revision.definition.assignee.mode}, ${assignee}, ${plan.dueAt},
             ${plan.escalateAt})
@@ -366,8 +441,13 @@ async function cancelPendingNotifications(
 export type StopInput = {
   leadId: string;
   kind: StopKind;
-  source: "lead_event" | "staff";
+  source: StopSource;
   sourceEventId: string | null;
+  /**
+   * The `event_sequence` of the source event, as a positive decimal string;
+   * REQUIRED for `inbound_event` and null for the other sources (sql/970 CHECK).
+   */
+  sourceEventSequence?: string | null;
   recordedBy: string | null;
   occurredAt: Date;
 };
@@ -387,6 +467,11 @@ export type StopOutcome = {
    * outbox before the stop: reported, never claimed to be recalled.
    */
   alreadyEnqueuedNotifications: number;
+  /**
+   * An inbound reply ordered BEFORE the start of the lead's cadence (the message
+   * that created the lead): nothing was recorded, nothing cancelled, no audit.
+   */
+  ignored: boolean;
 };
 
 /**
@@ -400,15 +485,36 @@ export async function recordStopSignal(
 ): Promise<StopOutcome> {
   await lockLead(tx, tenantId, input.leadId);
 
+  const sequence = input.sourceEventSequence ?? null;
+
+  if (input.source === "inbound_event" && sequence !== null) {
+    const before = (await tx`
+      SELECT awcms_crm_follow_up_reply_precedes_cadence(
+        ${tenantId}::uuid, ${input.leadId}::uuid, ${sequence}::bigint) AS before
+    `) as { before: boolean }[];
+
+    if (before[0]?.before === true) {
+      return {
+        signalId: null,
+        replayed: false,
+        ignored: true,
+        cancelledTaskIds: [],
+        cancelledNotifications: 0,
+        alreadyEnqueuedNotifications: 0
+      };
+    }
+  }
+
   const inserted = (
     input.sourceEventId !== null
       ? await tx`
           INSERT INTO awcms_crm_follow_up_stop_signals
-            (tenant_id, lead_id, kind, source, source_event_id, recorded_by,
-             occurred_at)
+            (tenant_id, lead_id, kind, source, source_event_id,
+             source_event_sequence, recorded_by, occurred_at)
           VALUES (${tenantId}, ${input.leadId}, ${input.kind}, ${input.source},
-                  ${input.sourceEventId}, ${input.recordedBy}, ${input.occurredAt})
-          ON CONFLICT (tenant_id, source_event_id, kind)
+                  ${input.sourceEventId}, ${sequence}::bigint,
+                  ${input.recordedBy}, ${input.occurredAt})
+          ON CONFLICT (tenant_id, source_event_id, kind, lead_id)
             WHERE source_event_id IS NOT NULL
             DO NOTHING
           RETURNING id`
@@ -428,6 +534,7 @@ export async function recordStopSignal(
     return {
       signalId: null,
       replayed: true,
+      ignored: false,
       cancelledTaskIds: [],
       cancelledNotifications: 0,
       alreadyEnqueuedNotifications: 0
@@ -482,6 +589,7 @@ export async function recordStopSignal(
   return {
     signalId,
     replayed: false,
+    ignored: false,
     cancelledTaskIds: taskIds,
     cancelledNotifications,
     alreadyEnqueuedNotifications: Number(enqueued[0]?.n ?? 0)

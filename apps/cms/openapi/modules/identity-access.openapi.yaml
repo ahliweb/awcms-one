@@ -95,6 +95,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/abac/policies/{id}:
     patch:
       operationId: updateAbacPolicy
@@ -148,6 +150,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/assignments:
     post:
       operationId: createRoleAssignment
@@ -209,6 +213,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and grants as before). `enforce`
+                    covers every ADR-0191 section 1 path plus role restore
+                    since step 3b (business-scope assignment is not yet
+                    bounded, ADR-0191 Q5); read the impact report (step 4, not
+                    yet available) before enabling it. The granter holds less, tenant-wide, than the grant confers.
+                    The response names no permission key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteRoleAssignment
       tags:
@@ -258,6 +281,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/evaluate:
     post:
       operationId: accessEvaluate
@@ -364,6 +389,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/policies/simulate:
     post:
       operationId: accessSimulateAbacPolicy
@@ -397,6 +424,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/policies/{id}:
     parameters:
       - name: id
@@ -441,7 +470,7 @@ paths:
       tags:
         - Identity & Access
       summary: Replace a dynamic ABAC (DSL) policy (high-risk; audit-logged; only valid DSL is stored).
-      description: Validates the condition DSL fail-closed before any write. Gated on `identity_access.abac_policies.configure`. 404 when the policy does not exist; 409 on a policyCode collision.
+      description: Validates the condition DSL fail-closed before any write. A policy from GET cannot be sent back as it is, because its `id`, `isDslManaged`, `createdAt` and `updatedAt` are refused. Gated on `identity_access.abac_policies.configure`. 404 when the policy does not exist; 409 on a policyCode collision.
       requestBody:
         required: true
         content:
@@ -479,6 +508,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/policies/{id}/enable:
     parameters:
       - name: id
@@ -518,6 +549,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/policies/{id}/disable:
     parameters:
       - name: id
@@ -557,6 +590,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/machine-credentials:
     get:
       operationId: accessListMachineCredentials
@@ -646,6 +681,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/machine-credentials/{id}/revoke:
     parameters:
       - name: id
@@ -689,6 +726,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/login:
     post:
       operationId: postAuthLogin
@@ -768,6 +807,20 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many login attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before any password is checked, identically for a
+            known and an unknown identifier, and never counted as a failed
+            attempt), or `DATABASE_BUSY` when the database refuses new work.
+            Retry after the `Retry-After` seconds.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -1127,6 +1180,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before the password is checked or hashed and nothing
+            is written), or `DATABASE_BUSY` when the database refuses new work.
+            Retry after the `Retry-After` seconds.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/auth/mfa/totp/enroll/verify:
     post:
       operationId: postAuthMfaEnrollVerify
@@ -1342,6 +1408,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "500":
+          description: The recovery-code pepper ring (AUTH_MFA_RECOVERY_PEPPER_KEYS) is missing or invalid (misconfigured); nothing changed and the existing recovery codes still work.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/auth/mfa/step-up:
     post:
       operationId: postAuthMfaStepUp
@@ -1452,6 +1524,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/mfa/policy:
     get:
       operationId: getAuthMfaPolicy
@@ -1616,7 +1690,10 @@ paths:
         revoked. Every rejection — unknown token, expired, already used, the
         identity deactivated since issue, or password login disabled for it —
         returns the same `PASSWORD_RESET_INVALID` error, so the endpoint cannot
-        be used to fingerprint the state of a token.
+        be used to fingerprint the state of a token. A live token whose new
+        password breaks the password policy (Issue #1961) answers
+        `400 VALIDATION_ERROR` instead and is NOT spent, so the same link can be
+        retried; that answer is only reachable by someone who holds a live token.
       security: []
       parameters:
         - name: X-AWCMS-Tenant-ID
@@ -1641,6 +1718,16 @@ paths:
                 newPassword:
                   type: string
                   minLength: 8
+                  maxLength: 128
+                  description: >-
+                    Issue #1961 — at most 128 characters, refused before anything is hashed. The minimum
+                    is 12 characters unless the account has multi-factor authentication enrolled, in which
+                    case it is 8; the account is known only once the token is redeemed, so the schema
+                    states the lower bound and the server applies the one that fits. Also refused: a
+                    password equal to the account's login identifier (case-insensitive) and one in the
+                    bundled list of common passwords (local, no external lookup). A refusal answers
+                    `400 VALIDATION_ERROR` with a `details` entry for `newPassword`, never echoes the
+                    value, and does NOT spend the token.
                 turnstileToken:
                   type: string
                   description: >-
@@ -1686,6 +1773,19 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "429":
           description: Too many password reset attempts from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before the new password is hashed; the link is not
+            spent and stays usable), or `DATABASE_BUSY` when the database
+            refuses new work. Retry after the `Retry-After` seconds.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -1747,7 +1847,16 @@ paths:
                 newPassword:
                   type: string
                   minLength: 8
-                  description: Must differ from currentPassword — an unchanged password is refused as a validation error, never answered as a no-op success.
+                  maxLength: 128
+                  description: >-
+                    Must differ from currentPassword — an unchanged password is refused as a validation error, never
+                    answered as a no-op success. Issue #1961 — at most 128 characters. The minimum is 12 characters unless
+                    the account has multi-factor authentication enrolled, in which case it is 8, so the schema states the
+                    lower bound and the server applies the one that fits. Also refused: a password equal to the account's
+                    login identifier (case-insensitive) and one in the bundled list of common passwords (local, no
+                    external lookup). The policy is applied after `currentPassword` is verified; a refusal answers
+                    `400 VALIDATION_ERROR` with a `details` entry for `newPassword`, never echoes the value, and replaces
+                    nothing.
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
       responses:
@@ -1799,6 +1908,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before the password is checked or hashed and nothing
+            is written), or `DATABASE_BUSY` when the database refuses new work.
+            Retry after the `Retry-After` seconds.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/auth/register:
     post:
       operationId: postAuthRegister
@@ -1834,6 +1956,12 @@ paths:
                 displayName:
                   type: string
                   maxLength: 120
+                  description: >-
+                    Issue #1922 — held to the shared display-name rule:
+                    invisible and bidirectional characters are removed, a
+                    letter or digit must remain, and a value containing `@`
+                    (or a lookalike) is a `400 VALIDATION_ERROR` that never
+                    echoes the value.
                 loginIdentifier:
                   type: string
                   maxLength: 320
@@ -2013,6 +2141,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and proceeds as before). A chosen role confers more than the reviewer holds tenant-wide.
+                    The response names no permission key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/registration-requests/{id}/reject:
     post:
       operationId: rejectRegistrationRequest
@@ -2053,6 +2196,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/assignments:
     get:
       operationId: listBusinessScopeAssignments
@@ -2134,6 +2279,7 @@ paths:
                 - tenantUserId
                 - scopeType
                 - scopeId
+              additionalProperties: false
               properties:
                 tenantUserId:
                   type: string
@@ -2151,12 +2297,14 @@ paths:
                 effectiveFrom:
                   type: string
                   format: date-time
+                  nullable: true
                 effectiveTo:
                   type: string
                   format: date-time
                   nullable: true
                 isTemporary:
                   type: boolean
+                  nullable: true
                 reason:
                   type: string
                   nullable: true
@@ -2191,6 +2339,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/assignments/{id}/revoke:
     post:
       operationId: revokeBusinessScopeAssignment
@@ -2253,6 +2403,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/conflicts:
     get:
       operationId: listSoDConflictEvaluations
@@ -2399,6 +2551,7 @@ paths:
                 - subjectTenantUserId
                 - justification
                 - effectiveTo
+              additionalProperties: false
               properties:
                 ruleKey:
                   type: string
@@ -2419,6 +2572,7 @@ paths:
                 effectiveFrom:
                   type: string
                   format: date-time
+                  nullable: true
                 effectiveTo:
                   type: string
                   format: date-time
@@ -2451,6 +2605,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/partners/{partnerTenantId}/status:
     patch:
       operationId: setPartnerRegistryStatus
@@ -2530,6 +2686,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/exceptions/{id}/approve:
     post:
       operationId: approveSoDConflictException
@@ -2602,6 +2760,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/exceptions/{id}/reject:
     post:
       operationId: rejectSoDConflictException
@@ -2661,6 +2821,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/identity/business-scope/exceptions/{id}/revoke:
     post:
       operationId: revokeSoDConflictException
@@ -2722,12 +2884,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/roles:
     get:
       operationId: listRoles
       tags:
         - Identity & Access
       summary: List the current tenant's (non-deleted) roles with a permission count.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive substring search over `roleCode` and `roleName`.
+            At most 100 characters; `%`, `_` and `\` match themselves, not as
+            wildcards. Longer text, or text containing a NUL byte, is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            An opaque cursor from a previous response's `nextCursor` (later
+            codes) or `prevCursor` (earlier codes). A cursor that does not
+            decode is a 400, never a silent restart from the first page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: The tenant's roles (limit 100), each with a permission count.
@@ -2747,6 +2938,29 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Role"
+                          type: object
+                          properties:
+                            assignable:
+                              type: boolean
+                              description: >-
+                                Whether the calling user may hand this role to
+                                someone else (ADR-0191): false for a system
+                                role, and false when the role confers a
+                                permission outside the caller's tenant-wide
+                                holdings (a caller holding the `owner` system
+                                role is bounded by what the tenant may hold).
+                                Advisory, computed in every
+                                `IDENTITY_ACCESS_GRANTER_BOUND_MODE` mode: in
+                                `report` or `off` the server still accepts a
+                                grant marked false.
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the next (later codes) page, or null when this is the last.
+                      prevCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the previous (earlier codes) page, or null on the first page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2799,6 +3013,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/roles/{id}:
     patch:
       operationId: updateRole
@@ -2845,6 +3061,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteRole
       tags:
@@ -2901,6 +3119,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/roles/{id}/permissions:
     post:
       operationId: grantRolePermission
@@ -2961,6 +3181,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and grants as before). `enforce`
+                    covers every ADR-0191 section 1 path plus role restore
+                    since step 3b (business-scope assignment is not yet
+                    bounded, ADR-0191 Q5); read the impact report (step 4, not
+                    yet available) before enabling it. The granter does not hold the permission being added tenant-wide.
+                    The response names no permission key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: revokeRolePermission
       tags:
@@ -3014,6 +3253,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/roles/{id}/restore:
     post:
       operationId: restoreRole
@@ -3055,12 +3296,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 amendment)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and restores as before). The
+                    restorer does not hold, tenant-wide, every permission of
+                    the role being restored. The response names no permission
+                    key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/users:
     get:
       operationId: listTenantUsers
       tags:
         - Identity & Access
       summary: List the current tenant's users with their assigned role codes (login identifiers masked).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Matches in exactly two ways: a case-insensitive substring of the
+            profile display name, or the WHOLE login identifier exactly (after
+            trim and lower-casing). Never a substring or prefix of the login
+            identifier. At most 100 characters; `%`, `_` and `\` match
+            themselves, not as wildcards. Longer text, or text containing a NUL
+            byte, is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - active
+              - inactive
+        - name: role
+          in: query
+          required: false
+          description: Only users holding this active role code.
+          schema:
+            type: string
+            maxLength: 100
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - identifier
+              - status
+              - name
+            default: identifier
+        - name: dir
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: asc
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            An opaque cursor from a previous response's `nextCursor` or
+            `prevCursor`, valid for the same `sort`, `dir` and filters. It
+            carries only an anchor user id. A cursor that does not decode is a
+            400, never a silent restart from the first page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
           description: The tenant's users (limit 100), with masked login identifiers and assigned role codes.
@@ -3080,6 +3403,14 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/TenantUserMasked"
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the next page in the chosen order, or null when this is the last.
+                      prevCursor:
+                        type: string
+                        nullable: true
+                        description: Cursor for the previous page, or null on the first page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -3148,6 +3479,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/users/{id}/sessions:
     get:
       operationId: listTenantUserSessions
@@ -3259,6 +3592,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/session-handoff/issue:
     post:
       operationId: issueSessionHandoffCode
@@ -3305,7 +3640,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
-          $ref: "#/components/responses/RateLimitedNoRetryAfter"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/session-handoff/redeem:
     post:
       operationId: redeemSessionHandoffCode
@@ -3489,9 +3824,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [displayName]
               properties:
                 displayName:
+                  description: >-
+                    Issue #1908 — OPTIONAL: absent leaves the name unchanged
+                    (at least one of `displayName` and `publicBylineName` must
+                    be sent, otherwise `400`). When present it is refused with
+                    `400 VALIDATION_ERROR` (one fixed message, the value is
+                    never echoed) unless it is a visible name: control,
+                    bidirectional and other invisible characters are removed, at
+                    least one letter or digit must remain, and a value
+                    containing `@` or a Unicode lookalike of it is rejected.
+                    The length ceiling counts code points. The stored value is
+                    the normalised form.
                   type: string
                   minLength: 1
                   maxLength: 200
@@ -3502,6 +3847,19 @@ paths:
                     string) clears it, a string sets it. Absence cannot mean
                     "clear" — a PATCH that saved only a display name would
                     delete the byline every time.
+
+                    Issue #1922 — the byline is PUBLIC, so bidirectional
+                    override and other invisible characters are removed from
+                    what is stored, a value made only of them is refused, and
+                    a value shaped like an email address (`name@domain.tld`,
+                    including fullwidth lookalikes of `@` and the ideographic
+                    full stop as the domain dot) is refused with
+                    `400 VALIDATION_ERROR` (one fixed message, the value is
+                    never echoed). A handle such as `@budi` is allowed. Every
+                    control character (C0, DEL and C1) is refused, and so is a
+                    value with no visible character left after the invisible
+                    ones are removed (only joiners, variation selectors,
+                    combining marks, U+2800 or Hangul fillers).
 
                     There is no administrative sibling for this field on
                     purpose: an editor who could set somebody else's byline
@@ -3534,6 +3892,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many profile updates from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3702,6 +4063,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many preference updates from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -3809,10 +4173,13 @@ paths:
 
         It changes no credential and clears no lockout counter: ending stray
         sessions proves nothing new about the password, and folding the two
-        together would make session hygiene a lockout-reset oracle. Not audited —
-        `awcms_audit_events` records what administrators do to OTHER people; the
-        paired admin endpoint under /api/v1/users/{id}/sessions/revoke-all writes
-        that entry.
+        together would make session hygiene a lockout-reset oracle.
+
+        Audited (#1643): every call writes one `identity_access` /
+        `own_sessions.revoked_all` audit entry in the same transaction as the
+        revocation, also when nothing else was live. The entry carries the
+        revoked session ids (at most 100) and the exact count only — never a
+        token, token hash, IP or User-Agent.
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
       responses:
@@ -3838,6 +4205,106 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           description: Too many revocation requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/auth/sessions/end-everywhere:
+    post:
+      operationId: endOwnSessionsEverywhere
+      tags:
+        - Identity & Access
+      summary: End every session of the caller in every tenant, except this one (self-service, no permission).
+      description: >-
+        Issue #1644. Ends every live session of the calling person in every
+        tenant they belong to, except the session making the request, without
+        changing the credential: the person's credential epoch is advanced (so
+        every other session is refused from its next request in every tenant),
+        the calling session is re-stamped, and in each tenant the ended sessions
+        are stamped revoked and one `identity_access` /
+        `own_sessions.ended_everywhere` audit entry is written (counts only).
+
+        Self-service: the subject is the session bearer and the route takes no
+        parameter that could name anybody else. When the caller has an enrolled
+        second factor, a fresh step-up is required (`403 STEP_UP_REQUIRED`
+        otherwise; ADR-0058); without one, `currentPassword` must be sent and is
+        verified (`400 PASSWORD_REQUIRED` / `400 INVALID_CREDENTIALS`, `429`
+        when locked, `403 REAUTHENTICATION_REQUIRED` for a session with no
+        password to present). Pending tenant-selection tokens are cleared. `Idempotency-Key` is required; a
+        repeat with the same key replays the first answer. The response is one
+        count across all tenants: no tenant id, name or number of memberships
+        is returned.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                currentPassword:
+                  type: string
+                  description: Required when the caller has no enrolled second factor.
+      responses:
+        "200":
+          description: How many sessions were ended across every tenant. Zero means there were none.
+          content:
+            application/json:
+              example:
+                {
+                  "success": true,
+                  "data": { "revokedCount": 1 },
+                  "meta": { "correlationId": "example", "requestId": "example" }
+                }
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    type: object
+                    required: [revokedCount]
+                    properties:
+                      revokedCount:
+                        type: integer
+                        minimum: 0
+                  meta:
+                    $ref: "#/components/schemas/ApiMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The Idempotency-Key was already used with a different request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Too many revocation requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before the password is checked or hashed and nothing
+            is written), or `DATABASE_BUSY` when the database refuses new work.
+            Retry after the `Retry-After` seconds.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -4231,6 +4698,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           description: The credential encryption key is not configured (SSO_MISCONFIGURED).
           content:
@@ -4333,6 +4802,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           description: The credential encryption key is not configured (SSO_MISCONFIGURED).
           content:
@@ -4390,6 +4861,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/sso-policy:
     get:
       operationId: getSsoPolicy
@@ -4572,6 +5045,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/user-groups/{id}:
     get:
       operationId: listUserGroupMembers
@@ -4681,6 +5156,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/user-groups/members:
     post:
       operationId: addUserGroupMember
@@ -4729,11 +5206,31 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The group is directory-managed (GROUP_EXTERNALLY_MANAGED).
+          description: >-
+            `GROUP_EXTERNALLY_MANAGED` - the group is directory-managed; or
+            `SELF_ASSIGN_DENIED` - the target is the acting tenant user and the
+            group holds at least one unrevoked, unexpired role grant (including one on a soft-deleted role or one not yet in effect). Adding yourself to a group
+            that holds no role is allowed. Refused before the write; another
+            holder of `identity_access.user_groups.assign` adds the member.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and proceeds as before). Adding ANOTHER person: the group holds a role that confers more than the actor holds tenant-wide. The self-add refusal above is not switched.
+                    The response names no permission key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: removeUserGroupMember
       tags:
@@ -4781,6 +5278,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/invitations:
     get:
       operationId: listInvitations
@@ -4803,6 +5302,26 @@ paths:
           schema:
             type: string
             enum: [pending, accepted, revoked, expired]
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive substring search over the invitee's display name
+            and the role codes the invitation carries. It never matches the
+            address (the list shows that masked, and searching it would undo the
+            masking). At most 100 characters; `%`, `_` and `\` match
+            themselves. Longer text, or text containing a NUL byte, is a 400.
+          schema:
+            type: string
+            maxLength: 100
+        - name: limit
+          in: query
+          required: false
+          description: Rows per page; defaults to 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
         - name: cursor
           in: query
           required: false
@@ -4895,6 +5414,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  description: >-
+                    Returned only when `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is
+                    `enforce` (the default `report` records the audit event
+                    `grant_bound_would_refuse` and proceeds as before). A named role confers more than the inviter holds tenant-wide.
+                    The response names no permission key.
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/invitations/{id}/revoke:
     post:
       operationId: revokeInvitation
@@ -4959,6 +5493,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/invitations/{id}/resend:
     post:
       operationId: resendInvitation
@@ -5016,11 +5552,26 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The resend ceiling has been reached (INVITATION_RESEND_LIMIT).
+          description: >-
+            The resend ceiling has been reached (INVITATION_RESEND_LIMIT), or
+            the invitation's roles exceed what the resender holds
+            (ROLE_NOT_WITHIN_HOLDINGS, only when
+            `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is `enforce`; ADR-0191
+            amendment 2).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 amendment 2)
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/auth/invitations/{token}:
     get:
       operationId: getAuthInvitationPreview
@@ -5129,11 +5680,22 @@ paths:
               properties:
                 password:
                   type: string
-                  minLength: 8
+                  minLength: 12
+                  maxLength: 128
+                  description: >-
+                    Issue #1961 — 12 to 128 characters (the new account has no multi-factor authentication yet, so
+                    the stricter minimum applies). Also refused: a password equal to the invited login identifier
+                    (case-insensitive) and one in the bundled list of common passwords (local, no external lookup).
+                    A refusal answers `400 VALIDATION_ERROR` with a `details` entry for `password`, never echoes the
+                    value, and does NOT spend the invitation.
                 displayName:
                   type: string
                   maxLength: 120
-                  description: Lets the invitee correct the name the inviter typed for them. Omitted, the inviter's version stands.
+                  description: >-
+                    Lets the invitee correct the name the inviter typed for them. Omitted, the inviter's version stands.
+                    Issue #1922 — held to the shared display-name rule: invisible and bidirectional characters are
+                    removed, a letter or digit must remain, and a value containing `@` (or a lookalike) is a
+                    `400 VALIDATION_ERROR` that never echoes the value.
                 turnstileToken:
                   type: string
                 challengeId:
@@ -5183,6 +5745,19 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Rate limited (RATE_LIMITED). Carries `retry-after`.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: >-
+            Busy (Issue #1962). `AUTH_BUSY` when the password-hashing gate is
+            full (answered before the password is checked or hashed and nothing
+            is written), or `DATABASE_BUSY` when the database refuses new work.
+            Retry after the `Retry-After` seconds.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -5284,6 +5859,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/partner-engagements/{id}:
     delete:
       operationId: severPartnerEngagement
@@ -5333,6 +5910,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/delegated-grants:
     get:
       operationId: listDelegatedGrants
@@ -5448,6 +6027,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "409":
+          description: >-
+            `ROLE_NOT_WITHIN_HOLDINGS` - the role confers more than the
+            approver holds tenant-wide (ADR-0191 section 1; returned only when
+            `IDENTITY_ACCESS_GRANTER_BOUND_MODE` is `enforce`). The response
+            names no permission key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                roleNotWithinHoldings:
+                  summary: ROLE_NOT_WITHIN_HOLDINGS (ADR-0191 section 1)
+                  value:
+                    success: false
+                    error:
+                      code: ROLE_NOT_WITHIN_HOLDINGS
+                      message: The role confers more than you hold.
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/access/delegated-grants/{id}:
     delete:
       operationId: revokeDelegatedAccess
@@ -5497,6 +6096,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/partners:
     get:
       operationId: listRegisteredPartners
@@ -5604,6 +6205,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/partner/tenants:
     get:
       operationId: listManagedTenants
@@ -5811,6 +6414,10 @@ components:
         displayName:
           type: string
           maxLength: 120
+          description: >-
+            Issue #1922 — the shared display-name rule: invisible and bidirectional characters are removed, a
+            letter or digit must remain, and a value containing `@` (or a lookalike) is a
+            `400 VALIDATION_ERROR` that never echoes the value.
         roleIds:
           type: array
           maxItems: 20
@@ -6340,6 +6947,7 @@ components:
         - policyCode
         - effect
         - conditions
+      additionalProperties: false
       properties:
         policyCode:
           type: string
@@ -6375,6 +6983,7 @@ components:
           $ref: "#/components/schemas/AbacDslPolicyConditions"
         isActive:
           type: boolean
+          nullable: true
           description: On create only — author enabled immediately. Defaults to false (author, then enable).
     AbacSimulationRequest:
       type: object
@@ -6795,6 +7404,12 @@ components:
         displayName:
           type: string
           maxLength: 160
+          description: >-
+            Issue #1940 — control, bidirectional and other invisible characters
+            are removed, at least one visible character must remain, and a
+            value shaped like an email address (also with a Unicode lookalike
+            of `@`) is a `400 VALIDATION_ERROR` with one fixed message that
+            never echoes the value. An `@` elsewhere is accepted.
     ManagedTenant:
       type: object
       description: >-

@@ -21,18 +21,22 @@
  *   2. No embedded credentials in the URL (`user:pass@host`).
  *   3. DNS-resolve the host and reject if ANY resolved A/AAAA address is in a
  *      blocked range (private/loopback/link-local/ULA/CGNAT/metadata/multicast/
- *      reserved, plus IPv4-mapped/NAT64 IPv6 that embed a blocked v4). An IP
+ *      reserved, plus IPv4-mapped/NAT64/6to4/Teredo IPv6 that embed a blocked v4;
+ *      6to4 and Teredo are decoded and the local NAT64 prefix is blocked outright
+ *      since #2110). An IP
  *      literal host is validated directly. This closes "issuer_url points at an
  *      internal address" and, by validating BEFORE connecting, the primary DNS
- *      shape of a rebinding attack. (Residual: a name that flips to an internal
- *      IP in the window between this resolve and the socket connect cannot be
- *      closed without a low-level connect-time pin, which Bun's `fetch` does not
- *      expose — documented as an accepted residual in ADR-0028. The real bound
- *      is NOT the positive discovery/JWKS cache TTL (1 hour, and it never fills
- *      on a rebind — a rebound response fails the issuer/shape parse), but the
- *      30-second NEGATIVE-result cache plus the per-`${tenantId}:${providerKey}`
- *      circuit breaker in `generic-oidc-client.ts`, which throttle repeated
- *      probing of a target that keeps failing.)
+ *      shape of a rebinding attack. (A name that flips to an internal IP in the
+ *      window between this resolve and the socket connect is closed by layer 7,
+ *      which is ON by default since Issue #2048; it stays an accepted residual
+ *      only for a caller that opts out with `pinResolvedAddress: false`, and
+ *      every such opt-out carries a written reason beside it. History in
+ *      ADR-0028. Where a call is not pinned, the real bound is NOT the positive
+ *      discovery/JWKS cache TTL (1 hour, and it never fills on a rebind — a
+ *      rebound response fails the issuer/shape parse), but the 30-second
+ *      NEGATIVE-result cache plus the per-`${tenantId}:${providerKey}` circuit
+ *      breaker in `generic-oidc-client.ts`, which throttle repeated probing of
+ *      a target that keeps failing.)
  *   4. Redirects are followed MANUALLY, re-validating every hop's URL through
  *      the same guard, capped at `maxRedirects` — a 30x to an internal URL is
  *      blocked exactly like a direct one.
@@ -41,6 +45,20 @@
  *   6. Credential headers (`Authorization`, `Cookie`, `Proxy-Authorization`,
  *      plus any the caller names in `credentialHeaders`) are NOT re-sent to a
  *      different origin on a redirect (Issue #1242) — see `ssrfSafeFetch`.
+ *   7. Address pinning, DEFAULT ON (`pinResolvedAddress`, Issue #2048): the
+ *      connection goes to the address that layer 3 validated, with the original
+ *      name kept for the `Host` header and for TLS server-name verification, so
+ *      a second DNS answer cannot redirect the connect. It applies to EVERY hop
+ *      (each redirect target is validated and pinned afresh). Pass
+ *      `pinResolvedAddress: false` only with a written reason in a comment on
+ *      the line above (`tests/ssrf-pin-opt-out-guard.test.ts` enforces this).
+ *      Not pinned, by construction: an IP-literal host and an allow-listed
+ *      insecure host (both are already the address that gets dialled).
+ *      Operational notes: one address is dialled (IPv4 preferred), so there is
+ *      no connect-time failover to the other records; and behind an HTTP(S)
+ *      proxy that `fetch` honors from the environment, the proxy receives the
+ *      IP, not the name, so a `NO_PROXY` entry written as a hostname no longer
+ *      matches a pinned request (this repo configures no egress proxy).
  */
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -88,6 +106,18 @@ export type SsrfFetchOptions = {
    * shortened. Omitted: the defaults only. Issue #1242.
    */
   credentialHeaders?: string[];
+  /**
+   * Connect to the address that was validated instead of letting `fetch`
+   * resolve the name again. The URL host is replaced by that address (IPv4
+   * preferred), `Host` carries the original authority, and TLS verifies the
+   * certificate against the original name (`tls.serverName`). Applies to every
+   * hop. A host that is already an IP literal, or an explicitly allow-listed
+   * insecure host, is fetched as given. Default `true` (Issue #2048); `false`
+   * is an opt-out that needs a written reason at the call site.
+   */
+  pinResolvedAddress?: boolean;
+  /** DNS resolver override, for tests. Defaults to the system resolver. */
+  resolver?: (host: string) => Promise<string[]>;
 };
 
 const DEFAULT_MAX_REDIRECTS = 3;
@@ -309,8 +339,9 @@ function ipv6Groups(ip: string): number[] | null {
 /**
  * True when an IPv6 address is NOT globally routable: unspecified, loopback,
  * ULA (fc00::/7), link-local (fe80::/10), multicast (ff00::/8), documentation,
- * and — crucially — IPv4-mapped (::ffff:0:0/96), NAT64 (64:ff9b::/96), and the
- * deprecated IPv4-compatible form (::a.b.c.d, ::/96) that embed an IPv4 address,
+ * and — crucially — IPv4-mapped (::ffff:0:0/96), NAT64 (64:ff9b::/96), 6to4 (2002::/16), Teredo (2001::/32), and the
+ * deprecated IPv4-compatible form (::a.b.c.d, ::/96) that embed an IPv4 address (the local-use NAT64 64:ff9b:1::/48 is blocked
+ * outright),
  * whose embedded v4 is re-checked against `isBlockedIpv4` (a bypass otherwise:
  * `::ffff:169.254.169.254`, `::169.254.169.254`).
  */
@@ -362,6 +393,38 @@ export function isBlockedIpv6(ip: string): boolean {
     return isBlockedIpv4(embedded);
   }
 
+  // Translation prefixes that carry an IPv4 address (Issue #2110). The
+  // embedded v4 is decoded and re-checked against `isBlockedIpv4`; an embedded
+  // PUBLIC v4 keeps its previous (allowed) treatment (6to4 and Teredo).
+  const octets = (hi: number, lo: number): string =>
+    `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  const g2 = groups[2]!;
+  const g3 = groups[3]!;
+
+  // Local-use NAT64 64:ff9b:1::/48 (RFC 8215): blocked outright. It is not
+  // globally routable, and the embedded v4 position depends on the operator's
+  // chosen prefix length (/32../96, RFC 6052), which cannot be told from the
+  // address, so decoding would miss operator layouts other than the one
+  // assumed. This deliberately over-blocks a public v4 behind this prefix.
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0x1) {
+    return true;
+  }
+
+  // 6to4 2002::/16 (RFC 3056): v4 in bits 16-47.
+  if (g0 === 0x2002) {
+    return isBlockedIpv4(octets(g1, g2));
+  }
+
+  // Teredo 2001::/32 (RFC 4380): server v4 in bits 32-63, client v4 in the
+  // last 32 bits, obfuscated by XOR 0xffff. Either one blocked blocks the
+  // address (fail closed). 2001:db8::/32 is a different prefix (g1 != 0).
+  if (g0 === 0x2001 && g1 === 0) {
+    return (
+      isBlockedIpv4(octets(g2, g3)) ||
+      isBlockedIpv4(octets(g6 ^ 0xffff, g7 ^ 0xffff))
+    );
+  }
+
   // fc00::/7 ULA
   if ((g0 & 0xfe00) === 0xfc00) {
     return true;
@@ -396,7 +459,12 @@ export function isBlockedAddress(ip: string): boolean {
 }
 
 export type UrlValidation =
-  { ok: true } | { ok: false; reason: SsrfDenyReason };
+  | {
+      ok: true;
+      /** The address every resolved record was validated against, set only when the host was a name that DNS resolved. IPv4 first. */
+      resolvedAddress?: string;
+    }
+  | { ok: false; reason: SsrfDenyReason };
 
 /**
  * Validates a single outbound URL: scheme, no embedded credentials, and every
@@ -459,7 +527,47 @@ export async function validateOutboundUrl(
     return { ok: false, reason: "blocked_address" };
   }
 
-  return { ok: true };
+  const resolvedAddress =
+    addresses.find((address) => isIP(address) === 4) ?? addresses[0];
+
+  return { ok: true, resolvedAddress };
+}
+
+/**
+ * The request target for one hop when the connection is pinned to a validated
+ * address: the URL with the address as host, the `Host` header naming the
+ * original authority, and the TLS server name of the original host.
+ *
+ * Exported for `tests/ssrf-pin-tls.test.ts`, which sends exactly this target to
+ * a real TLS server. It depends on `fetch` verifying the certificate against
+ * `tls.serverName` rather than the dialled IP: Bun 1.3.0 ignores the option,
+ * 1.4.0 honors it, hence the `engines.bun` floor (ADR-0192).
+ */
+export function pinnedTarget(
+  rawUrl: string,
+  address: string,
+  headers: Record<string, string> | undefined
+): {
+  url: string;
+  headers: Record<string, string>;
+  serverName: string;
+} {
+  const original = new URL(rawUrl);
+  const pinned = new URL(rawUrl);
+
+  pinned.hostname = isIP(address) === 6 ? `[${address}]` : address;
+
+  const withoutHost = Object.fromEntries(
+    Object.entries(headers ?? {}).filter(
+      ([name]) => name.trim().toLowerCase() !== "host"
+    )
+  );
+
+  return {
+    url: pinned.toString(),
+    headers: { ...withoutHost, Host: original.host },
+    serverName: original.hostname
+  };
 }
 
 async function defaultResolver(host: string): Promise<string[]> {
@@ -578,18 +686,28 @@ export async function ssrfSafeFetch(
 
   try {
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
-      const validation = await validateOutboundUrl(currentUrl, env);
+      const validation = await validateOutboundUrl(
+        currentUrl,
+        env,
+        options.resolver
+      );
 
       if (!validation.ok) {
         return { ok: false, reason: validation.reason };
       }
 
+      const pinned =
+        options.pinResolvedAddress !== false && validation.resolvedAddress
+          ? pinnedTarget(currentUrl, validation.resolvedAddress, currentHeaders)
+          : null;
+
       let response: Response;
 
       try {
-        response = await fetch(currentUrl, {
+        response = await fetch(pinned ? pinned.url : currentUrl, {
           method: currentMethod,
-          headers: currentHeaders,
+          headers: pinned ? pinned.headers : currentHeaders,
+          ...(pinned ? { tls: { serverName: pinned.serverName } } : {}),
           // `fetch` accepts a `Uint8Array` at runtime; the ambient `BodyInit`
           // in this TypeScript lib does not list `ArrayBufferView`, so the cast
           // is a gap in the type, not a widening of what is sent.

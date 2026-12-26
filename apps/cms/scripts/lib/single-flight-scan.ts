@@ -80,6 +80,9 @@ const REQUEST_SEEDS = [
   "sendJsonRequest",
   "sendJsonForData",
   "sendJsonWithFieldErrors",
+  // awcms-one (sync v11): the text sibling of `sendJsonRequest`. Its method is
+  // an argument, so `mutatingFetch` cannot see it from the callee either.
+  "sendTextRequest",
   "mutateAndReload"
 ];
 

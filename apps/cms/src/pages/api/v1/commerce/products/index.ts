@@ -18,6 +18,7 @@ import {
   ProductCategoryNotFoundError,
   type ProductListFilters
 } from "../../../../../modules/commerce/application/product-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateCreateProductInput,
   type CreateProductInput
@@ -221,6 +222,10 @@ export const POST = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     try {
@@ -234,13 +239,14 @@ export const POST = defineTenantRoute({
       return created(product);
     } catch (error) {
       // tx-swallow-ok: ProductCategoryNotFoundError,
+      // StoreImageReferenceInvalidError,
       // DuplicateProductSlugError, DuplicateProductSkuError,
       // BundleDefinitionInvalidError, InventoryLedgerRefusedError are raised
       // by application code before a write, or after the directory rolled its
       // failed statement back to a savepoint, so the transaction is healthy.
       // All branches are caught INSIDE the transaction: none of these is a
-      // `Bun.SQL.PostgresError`. `ProductCategoryNotFoundError` is raised
-      // before `createProduct` touches anything, and the two duplicate errors
+      // `Bun.SQL.PostgresError`. The first two are raised before
+      // `createProduct` touches anything, and the two duplicate errors
       // are thrown after the directory ran the failing INSERT in a savepoint
       // and rolled it back, so the transaction is still usable.
       if (error instanceof ProductCategoryNotFoundError) {
@@ -250,6 +256,16 @@ export const POST = defineTenantRoute({
           "Product creation input is invalid.",
           {},
           [{ field: "categoryId", message: error.message }]
+        );
+      }
+
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product creation input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
         );
       }
 

@@ -142,7 +142,7 @@ async function seedPrincipal(
 async function stepUp(who: Principal) {
   await getHandlerAdminSql()`
     UPDATE awcms_sessions
-    SET assurance_level = 'aal2', stepped_up_at = now(), last_authenticated_at = now()
+    SET assurance_level = 'aal2', stepped_up_method = 'totp', stepped_up_at = now(), last_authenticated_at = now()
     WHERE token_hash = ${hashSessionToken(who.token)}
   `;
 }
@@ -253,14 +253,18 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
     await seedTenant(TENANT_A, "tenant-a");
   });
 
-  const run = (name: string, fn: () => Promise<void>) =>
-    test(name, async () => {
-      if (!handlerReady) {
-        console.warn(`[skip] ${name}: handler database is not migrated.`);
-        return;
-      }
-      await fn();
-    });
+  const run = (name: string, fn: () => Promise<void>, budgetMs?: number) =>
+    test(
+      name,
+      async () => {
+        if (!handlerReady) {
+          console.warn(`[skip] ${name}: handler database is not migrated.`);
+          return;
+        }
+        await fn();
+      },
+      budgetMs
+    );
 
   // -------------------------------------------------------------------------
   describe("permissions", () => {
@@ -714,6 +718,9 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
 
   // -------------------------------------------------------------------------
   describe("the CLI", () => {
+    // One test starts up to five processes of its own: on a busy host that takes
+    // longer than the 60 s that `check-cms` allows a test.
+    const CLI_BUDGET_MS = 300_000;
     const cli = async (...args: string[]) => {
       const processHandle = Bun.spawn(
         ["bun", "scripts/commerce-whatsapp-cutover.ts", ...args],
@@ -796,19 +803,24 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         expect(await auditActions(TENANT_A)).toContain(
           "whatsapp_mode.flip_forced"
         );
-      }
+      },
+      CLI_BUDGET_MS
     );
 
-    run("--status prints the mode and both queues", async () => {
-      const result = await cli("--tenant", TENANT_A, "--status");
+    run(
+      "--status prints the mode and both queues",
+      async () => {
+        const result = await cli("--tenant", TENANT_A, "--status");
 
-      expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        mode: "legacy",
-        queues: { legacy: { nonTerminal: 0 }, upstream: { nonTerminal: 0 } },
-        flip: { to: "upstream" }
-      });
-    });
+        expect(result.exitCode).toBe(0);
+        expect(JSON.parse(result.stdout)).toMatchObject({
+          mode: "legacy",
+          queues: { legacy: { nonTerminal: 0 }, upstream: { nonTerminal: 0 } },
+          flip: { to: "upstream" }
+        });
+      },
+      CLI_BUDGET_MS
+    );
 
     run(
       "--dry-run writes nothing; a real run needs --ack-warnings, then flips, prints the evidence and audits without an actor",
@@ -903,7 +915,8 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         );
         expect(again.exitCode).toBe(0);
         expect(JSON.parse(again.stdout).outcome).toBe("unchanged");
-      }
+      },
+      CLI_BUDGET_MS
     );
 
     run(
@@ -938,7 +951,8 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         expect(evidence.refusal?.code).toBe("DRAIN_PENDING");
         expect(evidence.queues.legacy.nonTerminal).toBe(1);
         expect(await modeOf(TENANT_A)).toBe("legacy");
-      }
+      },
+      CLI_BUDGET_MS
     );
 
     run(
@@ -984,7 +998,8 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         );
         expect(JSON.parse(result.stdout).outcome).toBe("flipped");
         expect(await auditActions(TENANT_A)).toEqual(["whatsapp_mode.flip"]);
-      }
+      },
+      CLI_BUDGET_MS
     );
 
     run(
@@ -1021,7 +1036,8 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         expect(await auditActions(TENANT_A)).toEqual([
           "whatsapp_mode.flip_refused"
         ]);
-      }
+      },
+      CLI_BUDGET_MS
     );
 
     run(
@@ -1039,7 +1055,8 @@ suite("the WhatsApp mode route and CLI (Issue #393)", () => {
         );
         expect(missing.exitCode).toBe(2);
         expect(missing.stderr).toContain("does not exist");
-      }
+      },
+      CLI_BUDGET_MS
     );
   });
 });

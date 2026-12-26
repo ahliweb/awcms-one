@@ -15,6 +15,7 @@ import {
   type UpdateCategoryInput
 } from "../../../../../modules/commerce/domain/category-validation";
 import { COMMERCE_CATEGORIES_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -38,8 +39,8 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const categoryId = params.id;
-    if (!categoryId) {
-      return fail(400, "VALIDATION_ERROR", "Category id is required.");
+    if (!isUuid(categoryId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Category not found.");
     }
 
     const category = await fetchCategoryById(tx, tenantId, categoryId);
@@ -71,11 +72,15 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const categoryId = params.id;
-    if (!categoryId) {
-      return fail(400, "VALIDATION_ERROR", "Category id is required.");
+    if (!isUuid(categoryId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Category not found.");
     }
 
     try {
@@ -118,8 +123,8 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const categoryId = params.id;
-    if (!categoryId) {
-      return fail(400, "VALIDATION_ERROR", "Category id is required.");
+    if (!isUuid(categoryId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Category not found.");
     }
 
     const deleted = await deleteCategory(

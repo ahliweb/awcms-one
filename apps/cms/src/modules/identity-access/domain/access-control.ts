@@ -59,6 +59,8 @@ export type TenantContext = {
    * only and can never carry a machine bearer.
    */
   viaMachineCredential?: boolean;
+  /** Set together with `viaMachineCredential`: the credential that authenticated the request (an id, never the token). */
+  machineCredentialId?: string;
   correlationId?: string;
 };
 
@@ -98,9 +100,20 @@ export type AccessAction =
   | "rebuild"
   | "analyze"
   | "export"
-  // Catalog bulk import (Issue #291): the dry-run/apply of a product CSV. A
-  // bulk catalog write, high-risk like `export` is for the bulk read.
+  // Bulk write (Issue #1746): `import` is the write-side counterpart of
+  // `export`. A bulk create/overwrite from an uploaded file deserves the same
+  // weight as a bulk read (high-risk). `commerce` seeds it for the catalog CSV
+  // import (awcms-one issue #291).
   | "import"
+  // Anonymising erasure of a data subject's record (Issue #1868): irreversible,
+  // so it is high-risk and its permissions may declare `requiresMfaEnrolment`
+  // (ADR-0141). Distinct from `delete`, which is a reversible soft delete.
+  | "anonymize"
+  // Data subject ACCESS export of one record outside the per-member subject
+  // registry (Issue #1684, `crm_leads.leads.subject_export`): a disclosure of
+  // one prospect's whole record, so it is high-risk and its permission declares
+  // `requiresMfaEnrolment` (ADR-0141). Distinct from the bulk `export`.
+  | "subject_export"
   // MFA administration (Issue #184): `reset` disables another user's factor
   // (high-risk); `configure` sets the tenant MFA enforcement policy.
   | "reset"
@@ -178,14 +191,10 @@ export type AccessAction =
   // self-attest it cleared for publication. Classified HIGH-RISK below: see
   // that Set's own comment for why.
   | "adjudicate_rights"
-  // Media library (Issue #268, `sql/881`): `download` issues a short-lived
-  // presigned GET URL for a media object (public or private). Deliberately
-  // NOT high-risk: it neither deletes nor irreversibly changes any data —
-  // the URL itself expires within `NEWS_MEDIA_R2_MAX_PRESIGNED_DOWNLOAD_TTL_SECONDS`
-  // regardless of this classification, and every issuance is unconditionally
-  // audited (`media.download`, `media-download-audit.ts`) independent of
-  // whether `isHighRiskAction` says yes — same "classification is metadata,
-  // not the audit/idempotency gate itself" posture `verify` above documents.
+  // Media library (ADR-0186, Issue #1745, `sql/891`): `download` mints a
+  // short-lived bearer link to the bytes of a PRIVATE media object. Distinct
+  // from `read` (the metadata bar, satisfiable by a machine credential on a
+  // public-facing surface). HIGH-RISK below.
   | "download"
   // Customer campaigns (Issue #114, contract #106 ADR-0017 D9): `send`
   // gates `POST .../campaigns/{id}/send` AND `.../cancel` — one verb, one
@@ -268,7 +277,12 @@ export type AccessAction =
   // `release`/`cancel` for accruals reuse existing members; `cancel` is the
   // design's void.)
   | "pay"
-  | "accrue";
+  | "accrue"
+  // Email test send (`email`, Issue #1521, `sql/468`): `test` makes the provider
+  // send one fixed message AS a tenant sender, which spends the tenant's credit
+  // and speaks as its brand. HIGH-RISK below (the action-time SoD check becomes
+  // available), and a different power from `senders.use` (choosing a sender).
+  | "test";
 
 export type AccessRequest = {
   moduleKey: string;
@@ -396,7 +410,12 @@ const HIGH_RISK_ACTIONS: ReadonlySet<AccessAction> = new Set([
   "revoke",
   "rebuild",
   "export",
+  // `import` — the bulk-write counterpart of `export` (Issue #1746).
   "import",
+  // Issue #1868: irreversible erasure of personal data.
+  "anonymize",
+  // Issue #1684: a disclosure of one person's whole record.
+  "subject_export",
   "archive",
   // Data lifecycle (ADR-0037): releasing a legal hold removes a data-protection
   // safeguard — see the `AccessAction` union's own comment for `release`.
@@ -411,6 +430,10 @@ const HIGH_RISK_ACTIONS: ReadonlySet<AccessAction> = new Set([
   // e.g. "the same subject may not both edit routine credit fields and
   // adjudicate rights" — without a second code change.
   "adjudicate_rights",
+  // Media library (ADR-0186): a bearer link that serves private bytes; a leaked
+  // link is valid until its TTL ends and cannot be revoked. Marking it makes
+  // the action-time SoD check available without a second code change.
+  "download",
   // Customer campaigns (Issue #114): reaches real customer inboxes/phones.
   "send",
   // OMES Control Center (Issue ahliweb/omes#198): `register` enrolls a new
@@ -442,7 +465,9 @@ const HIGH_RISK_ACTIONS: ReadonlySet<AccessAction> = new Set([
   "override",
   // HR commission (ADR-0132): recording a payment is a financial posting.
   "pay",
-  "accrue"
+  "accrue",
+  // Email (Issue #1521): a real provider send as the tenant's brand.
+  "test"
 ]);
 
 export function isHighRiskAction(action: AccessAction): boolean {

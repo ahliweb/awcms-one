@@ -50,9 +50,22 @@ export const GET = defineTenantRoute({
   **NEVER add a line to that list.**
 - Migrating an old route: one module per PR, no behaviour change, remove its line
   from the list.
-- **Admin screens cannot be migrated yet:** the `defineAdminScreen` helper does not exist yet (it is
-  Wave 1 of #423). Until it lands, do not add an `/admin/*` screen
-  that opens its own transaction — the gate will reject it, and that is deliberate.
+- **`machineWrite` is MANDATORY on a route whose guard can be `create` or `update`**
+  (ADR-0092 as amended by ADR-0193, Issue #2184). The factory passes the client
+  address, so an undeclared route would ADMIT a write-class machine credential
+  (ADR-0092) inside its CIDR. Write `machineWrite: "refuse"` (no machine
+  credential at all: refused for every action, `read` included; a deny row with
+  `machine_credential_write_forbidden`, `403 ACCESS_DENIED`, nothing charged by the
+  rate limiter) for administrative routes and for any route whose guard can
+  resolve to `read` next to a write, or `machineWrite: { admit: "<reason>" }` for
+  plain business data that write credentials are meant to maintain. A route that
+  declares neither refuses every non-read action. A function-form `authorize`
+  with `"refuse"` also needs `authorizeUnprepared` (the guard an invalid body is
+  decided on). A hand-rolled `viaMachineCredential` check in the handler is not
+  the way (it records an allow and has already charged). Use
+  `defineTenantRoute({ ... })` as a direct call: an alias, a namespace member or a
+  re-export is a gate failure. `api:tenant-route:check` fails a missing, needless
+  or unreadable declaration.
 
 ## Rules
 
@@ -62,6 +75,10 @@ export const GET = defineTenantRoute({
    **Public tenant-scoped routes** (no session/header — e.g. public blog pages, RSS, sitemap) resolve the tenant through the `tenantCode` path segment (`/<prefix>/{tenantCode}/...`), **not** a subdomain — see ADR-0009 (`docs/adr/0009-public-tenant-scoped-routes.md`) for the full reasoning (subdomains need wildcard DNS/TLS, which conflicts with the default LAN-first topology). Real examples already exist in this base: the `blog_content` public routes (`src/pages/blog/[tenantCode]/**`, Issue #540) are the first consumer, with `site_search` and the `seo_distribution` discovery routes following. Some `seo_distribution` discovery routes are already host-resolved (not path) — follow the module, do not generalise one pattern to everything.
 4. Check access with `awcms-abac-guard` (default deny).
 5. Validate every input (UUID, enum, length, numeric range, unknown field).
+   Check a date with `isRealDate()`. Read a time with `parseRealInstant()`,
+   after checking that the text is ISO 8601 with a zone (both functions are in
+   `src/modules/_shared/calendar-date.ts`). `new Date()` alone reads 30 February
+   as 2 March, and a time without a zone in the zone of the server (Issue #2293).
    Read the body through `readJsonBody`/`readTextBody`/`readFormBody`
    (`src/lib/security/request-body-limit.ts`, Issue #686) —
    **never** call `request.json()`/`.text()`/`.formData()`

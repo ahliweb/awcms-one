@@ -46,6 +46,7 @@ type Prepared = {
  * credential in the body is not recoverable from the idempotency table.
  */
 export const PUT = defineTenantRoute<Prepared>({
+  rateLimit: { class: "sensitive_write" },
   workClass: "interactive",
   prepare: async ({ request, params }) => {
     const id = asUuid(params.id);
@@ -128,7 +129,10 @@ export const PUT = defineTenantRoute<Prepared>({
             cipherVersion: result.version,
             // An unofficial-provider device goes back to `pending` and must be
             // attested again (Issue #1142, audit M2).
-            accountDemoted: result.demoted
+            accountDemoted: result.demoted,
+            // Issue #1712: a replaced bot token withdraws the bot's "may
+            // publish" marker; a person must authorise the bot again.
+            publishMarkerCleared: result.publishAuthorizationCleared
           }
         });
 

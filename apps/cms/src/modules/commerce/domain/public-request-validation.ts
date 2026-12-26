@@ -8,6 +8,7 @@
  */
 import type { ValidationError } from "./address-validation";
 import type { CartQuoteLineInput, CartQuoteShippingInput } from "./cart-quote";
+import { optionalId, requiredId } from "./request-ids";
 
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -26,28 +27,8 @@ function validateLine(
   prefix: string,
   errors: ValidationError[]
 ): CartQuoteLineInput {
-  const productId =
-    typeof record.productId === "string" && record.productId.trim().length > 0
-      ? record.productId.trim()
-      : (() => {
-          errors.push({
-            field: `${prefix}.productId`,
-            message: `${prefix}.productId is required.`
-          });
-          return "";
-        })();
-
-  let variantId: string | null = null;
-  if (record.variantId !== undefined && record.variantId !== null) {
-    if (typeof record.variantId !== "string") {
-      errors.push({
-        field: `${prefix}.variantId`,
-        message: `${prefix}.variantId must be a string, or null.`
-      });
-    } else {
-      variantId = record.variantId;
-    }
-  }
+  const productId = requiredId(record.productId, `${prefix}.productId`, errors);
+  const variantId = optionalId(record.variantId, `${prefix}.variantId`, errors);
 
   let quantity = 0;
   if (
@@ -216,7 +197,8 @@ export type PaymentConfirmationRequestInput = {
   bankName: string | null;
   accountName: string | null;
   transferredAt: string | null;
-  proofMediaObjectId: string | null;
+  /** Always `null` until a shopper can upload a proof image. */
+  proofMediaObjectId: null;
 };
 
 const MONEY_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
@@ -267,10 +249,19 @@ export function validatePaymentConfirmationInput(
       : null;
   const transferredAt =
     typeof record.transferredAt === "string" ? record.transferredAt : null;
-  const proofMediaObjectId =
-    typeof record.proofMediaObjectId === "string"
-      ? record.proofMediaObjectId
-      : null;
+
+  // Issue #722: nobody can upload a proof image yet, so a number here is that of
+  // a picture of the shop. The media clean-up would then keep that picture.
+  if (
+    record.proofMediaObjectId !== undefined &&
+    record.proofMediaObjectId !== null
+  ) {
+    errors.push({
+      field: "proofMediaObjectId",
+      message:
+        "proofMediaObjectId must be null: a proof image cannot be uploaded yet."
+    });
+  }
 
   if (errors.length > 0) return { valid: false, errors };
   return {
@@ -282,7 +273,7 @@ export function validatePaymentConfirmationInput(
       bankName,
       accountName,
       transferredAt,
-      proofMediaObjectId
+      proofMediaObjectId: null
     }
   };
 }
@@ -345,16 +336,7 @@ export function validateCreateReviewInput(
           return "";
         })();
 
-  const productId =
-    typeof record.productId === "string" && record.productId.trim().length > 0
-      ? record.productId.trim()
-      : (() => {
-          errors.push({
-            field: "productId",
-            message: "productId is required."
-          });
-          return "";
-        })();
+  const productId = requiredId(record.productId, "productId", errors);
 
   let rating = 0;
   if (

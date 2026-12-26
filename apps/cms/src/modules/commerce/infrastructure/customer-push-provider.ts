@@ -27,11 +27,13 @@ import {
 } from "../../push-delivery/domain/push-payload-format";
 import { resolvePushSendTimeoutMs } from "../../push-delivery/domain/push-config";
 import { parseVapidConfig } from "../../push-delivery/domain/vapid-config";
+import { resolveWebPushHostSuffixes } from "../../push-delivery/domain/web-push-service-hosts";
 import {
   defaultPushHttpClient,
   type PushHttpClient
 } from "../../push-delivery/infrastructure/push-http-client";
 import { createWebPushProvider } from "../../push-delivery/infrastructure/web-push-provider";
+import { withCustomerPushHosts } from "../domain/customer-push-endpoint";
 import type { PushUrgency } from "../domain/customer-push-policy";
 
 export type CustomerPushProviderSpec = {
@@ -77,6 +79,12 @@ export function createCustomerPushProviderFactory(
   const base = options.http ?? defaultPushHttpClient;
   const timeoutMs = resolvePushSendTimeoutMs(env);
   const payloadFormat = resolvePushPayloadFormat(env);
+  // The adapter checks the host only when it uses its own HTTP client. This one
+  // always wraps the client (`Urgency`), so it hands the host list over itself.
+  // A caller that injects `http` (a test) makes no outbound call.
+  const allowedHostSuffixes = options.http
+    ? undefined
+    : resolveWebPushHostSuffixes(withCustomerPushHosts(env));
 
   return (spec) =>
     createWebPushProvider({
@@ -87,6 +95,7 @@ export function createCustomerPushProviderFactory(
       // `null` for a non-https origin (a development loopback), which keeps the
       // legacy payload; the service worker resolves the fixed path itself.
       publicOrigin: resolvePushPublicOrigin(spec.storefrontOrigin),
+      allowedHostSuffixes,
       http: withUrgencyHeader(base, spec.urgency)
     });
 }

@@ -20,6 +20,7 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
@@ -34,12 +35,16 @@ import {
   fetchSegment,
   listSegments
 } from "../../modules/commerce/application/segment-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
+import { isUuid } from "../../modules/commerce/domain/register";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
-const selectedId = Astro.url.searchParams.get("id");
+const idParam = Astro.url.searchParams.get("id");
+const selectedId = isUuid(idParam) ? idParam : null;
 
 const screen = await loadAdminScreen({
   ssr,
@@ -124,6 +129,24 @@ const selectedSegmentName =
     "Consent-gated mass e-mail/WhatsApp campaigns to your customers."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the campaign. Please try again."
+    )}
+    data-msg-creating={t("Creating…")}
+    data-msg-save-failed={t("Could not save the campaign. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-recipient-count={t("{count} recipient(s)")}
+    data-msg-preview-failed={t("Could not preview the audience.")}
+    data-msg-send-failed={t("Could not send the campaign. Please try again.")}
+    data-msg-sending={t("Sending…")}
+    data-msg-cancel-failed={t(
+      "Could not cancel the campaign. Please try again."
+    )}
+    data-msg-cancelling={t("Cancelling…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="campaigns-denied">
       {t("You do not have permission to view campaigns.")}
@@ -145,36 +168,44 @@ const selectedSegmentName =
   )}
 
   {canRead && !loadError && canUpdate && (
-    <form id="campaign-create-form" class="admin-panel fade-in-up">
-      <h2>{t("New campaign")}</h2>
-      <label for="campaign-create-channel">{t("Channel")}</label>
-      <select id="campaign-create-channel" name="channel" required>
-        <option value="email">{t("E-mail")}</option>
-        <option value="whatsapp">{t("WhatsApp")}</option>
-      </select>
+    <form id="campaign-create-form" class="admin-panel admin-form fade-in-up">
+      <h2 class="form-legend">{t("New campaign")}</h2>
+      <div class="admin-field">
+        <label for="campaign-create-channel">{t("Channel")}</label>
+        <select id="campaign-create-channel" name="channel" required>
+          <option value="email">{t("E-mail")}</option>
+          <option value="whatsapp">{t("WhatsApp")}</option>
+        </select>
+      </div>
 
-      <label for="campaign-create-subject">{t("Subject (e-mail only)")}</label>
-      <input
-        type="text"
-        id="campaign-create-subject"
-        name="subject"
-        maxlength={200}
-      />
+      <div class="admin-field">
+        <label for="campaign-create-subject">
+          {t("Subject (e-mail only)")}
+        </label>
+        <input
+          type="text"
+          id="campaign-create-subject"
+          name="subject"
+          maxlength={200}
+        />
+      </div>
 
-      <label for="campaign-create-body">{t("Message")}</label>
-      <textarea
-        id="campaign-create-body"
-        name="body"
-        rows={5}
-        maxlength={4000}
-        required
-        placeholder={t(
-          "Use {{name}} and {{storeName}} — the only variables the message may interpolate."
-        )}
-      />
+      <div class="admin-field">
+        <label for="campaign-create-body">{t("Message")}</label>
+        <textarea
+          id="campaign-create-body"
+          name="body"
+          rows={5}
+          maxlength={4000}
+          required
+          placeholder={t(
+            "Use {{name}} and {{storeName}} — the only variables the message may interpolate."
+          )}
+        />
+      </div>
 
       {segmentChoices.length > 0 && (
-        <div>
+        <div class="admin-field">
           <label for="campaign-create-segment">
             {t("Audience: customer segment")}
           </label>
@@ -202,17 +233,19 @@ const selectedSegmentName =
 
       <fieldset>
         <legend>{t("Audience: customer levels (all if none checked)")}</legend>
-        {[1, 2, 3, 4].map((level) => (
-          <label class="inline-checkbox">
-            <input
-              type="checkbox"
-              name="level"
-              value={level}
-              class="campaign-audience-level"
-            />
-            {level}
-          </label>
-        ))}
+        <div class="row-actions">
+          {[1, 2, 3, 4].map((level) => (
+            <label>
+              <input
+                type="checkbox"
+                name="level"
+                value={level}
+                class="campaign-audience-level"
+              />
+              {level}
+            </label>
+          ))}
+        </div>
       </fieldset>
 
       <div class="row-actions">
@@ -229,7 +262,7 @@ const selectedSegmentName =
         class="data-table-scroll"
         role="region"
         tabindex="0"
-        aria-label={t("New campaign")}
+        aria-label={t("Campaigns")}
       >
         <table
           class="data-table data-table--stack"
@@ -247,7 +280,7 @@ const selectedSegmentName =
               <th scope="col">{t("Recipients")}</th>
               <th scope="col">{t("Sent")}</th>
               <th scope="col">{t("Created")}</th>
-              <th scope="col">{t("Open")}</th>
+              <th scope="col">{t("Actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -291,8 +324,14 @@ const selectedSegmentName =
                       ? t("Fewer than 5")
                       : (campaign.sentCount ?? "—")}
                   </td>
-                  <td data-label={t("Created")}>{campaign.createdAt}</td>
-                  <td data-label={t("Open")}>
+                  <td data-label={t("Created")}>
+                    {formatDateTime(
+                      locale,
+                      campaign.createdAt,
+                      SALES_REPORT_TIME_ZONE
+                    )}
+                  </td>
+                  <td data-label={t("Actions")}>
                     <a href={`/admin/commerce-campaigns?id=${campaign.id}`}>
                       {t("View")}
                     </a>
@@ -326,32 +365,44 @@ const selectedSegmentName =
               <strong>{t("Segment")}:</strong>{" "}
               {selectedSegmentName ?? t("(segment)")} · v
               {selected.segment.version} · <strong>{t("Evaluated at")}:</strong>{" "}
-              {selected.segment.asOf ?? t("(not sent yet)")}
+              {selected.segment.asOf
+                ? formatDateTime(
+                    locale,
+                    selected.segment.asOf,
+                    SALES_REPORT_TIME_ZONE
+                  )
+                : t("(not sent yet)")}
             </p>
           )}
 
           {canUpdate && selected.status === "draft" ? (
-            <form id="campaign-edit-form" data-campaign-id={selected.id}>
-              <label for="campaign-edit-subject">
-                {t("Subject (e-mail only)")}
-              </label>
-              <input
-                type="text"
-                id="campaign-edit-subject"
-                name="subject"
-                maxlength={200}
-                value={selected.subject ?? ""}
-              />
-              <label for="campaign-edit-body">{t("Message")}</label>
-              <textarea
-                id="campaign-edit-body"
-                name="body"
-                rows={5}
-                maxlength={4000}
-                required
-              >
-                  {selected.body}
-                </textarea>
+            <form
+              id="campaign-edit-form"
+              class="admin-form"
+              data-campaign-id={selected.id}
+            >
+              <div class="admin-field">
+                <label for="campaign-edit-subject">
+                  {t("Subject (e-mail only)")}
+                </label>
+                <input
+                  type="text"
+                  id="campaign-edit-subject"
+                  name="subject"
+                  maxlength={200}
+                  value={selected.subject ?? ""}
+                />
+              </div>
+              <div class="admin-field">
+                <label for="campaign-edit-body">{t("Message")}</label>
+                <textarea
+                  id="campaign-edit-body"
+                  name="body"
+                  rows={5}
+                  maxlength={4000}
+                  required
+                >{selected.body}</textarea>
+              </div>
               <div class="row-actions">
                 <button
                   type="submit"
@@ -448,6 +499,7 @@ const selectedSegmentName =
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -457,7 +509,10 @@ const selectedSegmentName =
     sendJson,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const actionError = messageBox("campaigns-action-error");
@@ -488,8 +543,8 @@ const selectedSegmentName =
           audience: { levels, hasAccount: null, lastOrderSince: null },
           ...(segmentId.length > 0 ? { segmentId } : {})
         }),
-      "Could not create the campaign. Please try again.",
-      "Creating…"
+      screenText("msgCreateFailed"),
+      screenText("msgCreating")
     );
   });
 
@@ -506,8 +561,8 @@ const selectedSegmentName =
           subject: subjectRaw.length > 0 ? subjectRaw : null,
           body: field(data, "body")
         }),
-      "Could not save the campaign. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -528,7 +583,10 @@ const selectedSegmentName =
         // A segment campaign under five is withheld, not printed as a number.
         result.textContent = response.data?.suppressed
           ? (labels.labelSuppressed ?? "")
-          : `${response.data?.recipientCount ?? 0} recipient(s)`;
+          : screenText("msgRecipientCount").replace(
+              "{count}",
+              String(response.data?.recipientCount ?? 0)
+            );
       } else if (response.errorCode === "SEGMENT_EVALUATION_BUSY") {
         result.textContent = labels.labelBusy ?? "";
       } else if (response.errorCode === "SEGMENT_TOO_EXPENSIVE") {
@@ -538,7 +596,7 @@ const selectedSegmentName =
       } else if (response.errorCode === "ACCESS_DENIED") {
         result.textContent = labels.labelDenied ?? "";
       } else {
-        result.textContent = "Could not preview the audience.";
+        result.textContent = screenText("msgPreviewFailed");
       }
     }
   });
@@ -549,12 +607,12 @@ const selectedSegmentName =
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       button,
       actionError,
       () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/send`),
-      "Could not send the campaign. Please try again.",
-      "Sending…"
+      screenText("msgSendFailed"),
+      screenText("msgSending")
     );
   });
 
@@ -564,12 +622,12 @@ const selectedSegmentName =
     const confirmed = await confirmFromTrigger(button);
     if (!confirmed) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       button,
       actionError,
       () => commerceSend("POST", `/api/v1/commerce/campaigns/${id}/cancel`),
-      "Could not cancel the campaign. Please try again.",
-      "Cancelling…"
+      screenText("msgCancelFailed"),
+      screenText("msgCancelling")
     );
   });
 </script>

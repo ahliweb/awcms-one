@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   alasanTidakBisaBatal,
+  balanceAfterDeposit,
   bandingkanUang,
   barisUang,
   BOOKING_AKTIF_KEY,
@@ -38,6 +39,7 @@ import {
   pengumumanAmbang,
   periksaTanggal,
   pesanGalatBooking,
+  priceChangeNote,
   sidikPermintaan,
   sisaDetik,
   statusEfektif,
@@ -489,6 +491,21 @@ describe("money strings are compared and display-subtracted exactly, never as fl
     expect(uangDitahan("0.10", "0.30")).toBe("0.00");
     expect(uangDitahan("0.30", "0.10")).toBe("0.20");
     expect(uangDitahan("abc", "1.00")).toBeNull();
+  });
+
+  test("the balance after the deposit comes from the hold's own total and deposit, and null for a malformed figure", () => {
+    expect(balanceAfterDeposit({ total: "1000000.00", deposit: "300000.00" })).toBe("700000.00");
+    expect(balanceAfterDeposit({ total: "1000000.00", deposit: "1000000.00" })).toBe("0.00");
+    expect(balanceAfterDeposit({ total: "1000000.00" })).toBeNull();
+    expect(balanceAfterDeposit({ total: "gratis", deposit: "1.00" })).toBeNull();
+  });
+
+  test("a hold that costs something else than the page had shown names both totals; the same total says nothing", () => {
+    expect(priceChangeNote("900000.00", "1000000.00", rupiah)).toBe(
+      "Harganya berubah: total semula Rp900000.00, sekarang Rp1000000.00. Jika Anda tidak jadi memesan, kamar dilepas sendiri saat waktunya habis."
+    );
+    expect(priceChangeNote("900000.00", "900000.0", rupiah)).toBeNull();
+    expect(priceChangeNote("900000.00", "gratis", rupiah)).toBeNull();
   });
 
   test("percentages are the server's, trimmed for reading", () => {

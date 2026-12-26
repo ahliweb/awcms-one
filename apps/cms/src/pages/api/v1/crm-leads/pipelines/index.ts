@@ -1,6 +1,10 @@
 import { fail, ok } from "../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../modules/_shared/tenant-route";
 import {
+  leadScopeActorFor,
+  refuseUnlessPipelineCreateAllowed
+} from "../../../../../modules/crm-leads/application/lead-scope";
+import {
   createPipeline,
   listPipelines
 } from "../../../../../modules/crm-leads/application/pipeline-directory";
@@ -11,6 +15,7 @@ import {
   prepareMutation,
   runIdempotent
 } from "../../../../../modules/crm-leads/application/route-support";
+import { officeScopeHierarchyPortAdapter } from "../../../../../modules/tenant-admin/application/office-scope-hierarchy-port-adapter";
 import { CRM_LEADS_GUARDS } from "../../../../../modules/crm-leads/domain/crm-leads-constants";
 import {
   validateCreatePipeline,
@@ -50,6 +55,43 @@ export const POST = defineTenantRoute<{
 
     const { tx, tenantId, auth, prepared } = context;
     const actor = auth.context.tenantUserId;
+
+    // A pipeline's scope is what confines its leads (ADR-0181 section 1), so a
+    // caller confined to a business scope may only create a pipeline inside a
+    // scope it covers (Issue #2153): a tenant-wide pipeline, or one of an
+    // uncovered scope, is refused with the uniform `403 ACCESS_DENIED`. This is
+    // decided BEFORE the scope is resolved below, so a confined caller cannot
+    // probe which offices exist, and before the idempotent runner, so a replay
+    // is refused too. A tenant-wide caller is not asked anything.
+    const confined = await refuseUnlessPipelineCreateAllowed(
+      leadScopeActorFor(context),
+      CRM_LEADS_GUARDS.configurePipelines,
+      prepared.input.scope
+    );
+
+    if (confined) return confined;
+
+    // A pipeline's scope is what confines its leads (ADR-0181 section 1), so a
+    // scope the hierarchy port cannot resolve is refused when the pipeline is
+    // created: a pipeline of an unresolvable scope would hold leads that no
+    // confined person can ever see. Answered before the idempotent runner, so
+    // a refusal is never stored for replay.
+    if (prepared.input.scope) {
+      const resolution = await officeScopeHierarchyPortAdapter.resolveScope(
+        tx,
+        tenantId,
+        prepared.input.scope.type,
+        prepared.input.scope.id
+      );
+
+      if (!resolution.resolved) {
+        return fail(
+          422,
+          "SCOPE_UNRESOLVED",
+          "The business scope does not exist in this tenant."
+        );
+      }
+    }
 
     return runIdempotent(
       tx,

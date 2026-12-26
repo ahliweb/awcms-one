@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempTree } from "./support/temp-tree.mjs";
@@ -17,6 +17,10 @@ import { fileURLToPath } from "node:url";
  * `awcms_setup`/`postgres`), postgres publishes no host port, and the
  * storefront build never takes `AWCMS_API_TOKEN` as a build ARG.
  */
+
+// The routing cases start bash several times each; two of them took 4.7 s and
+// more than 5 s on the busy CI server (24 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const COMPOSE_PATH = join(REPO_ROOT, "compose.production.yaml");
@@ -324,9 +328,9 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   const SCRIPT = join(REPO_ROOT, "ops", "run-job-compose.sh");
   const UPSTREAM = join(REPO_ROOT, "apps", "cms", "ops", "run-job.sh");
 
-  // These tests spawn bash once per crontab target (40+); a loaded CI host
-  // takes longer than bun:test's 5 s default to get through the loop.
-  const ROUTE_LOOP_TIMEOUT_MS = 120_000;
+  // Two tests spawn bash once per crontab target (40+); on the busy CI server
+  // one loop took 40 s (24 December 2026).
+  const ROUTE_LOOP_TIMEOUT_MS = 600_000;
 
   function route(job, upstream = UPSTREAM) {
     const r = spawnSync("bash", [SCRIPT, job], {
@@ -423,15 +427,22 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // itself needs no change — membership is read from the generated block.
     // 1 December 2026 (`c8beaf22` sync): `payroll:catalog-boundary:job`
     // joined the two dispatchers that arrived with `f476fdbb`.
+    // The v11.0.0 sync: `email:senders:verify` left the app role for a role of
+    // its own; the two social token jobs and `workflow:purge` are new. (The
+    // crontab ships the last one commented out; the parser reads it anyway.)
     const dedicated = new Set(dedicatedTargets());
     expect(
       crontabTargets()
         .filter((t) => dedicated.has(t))
         .sort(),
     ).toEqual([
+      "email:senders:verify",
       "payroll:catalog-boundary:job",
       "social-publishing:dispatch",
+      "social-publishing:token-exchange",
+      "social-publishing:token-refresh",
       "telegram-engagement:dispatch",
+      "workflow:purge",
     ]);
   });
 
@@ -439,10 +450,11 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
     // If upstream schedules another job that reaches the app client, this
     // fails: confirm the compose wiring (docs/deployment.md "Which job runs
     // under which database role") and extend the list on purpose.
-    // 14 November 2026 sync: upstream scheduled `email:senders:verify` (ADR-0162,
-    // hourly) and `omnichannel-inbox:sla` (ADR-0160) as named app-role exceptions
-    // (`APP_ROLE_SCHEDULED_EXCEPTIONS` in apps/cms/scripts/jobs-env-allowlist.ts);
-    // the wrapper routes both to `jobs-app` by itself.
+    // 14 November 2026 sync: upstream scheduled `omnichannel-inbox:sla`
+    // (ADR-0160) as a named app-role exception (`APP_ROLE_SCHEDULED_EXCEPTIONS`
+    // in apps/cms/scripts/jobs-env-allowlist.ts); the wrapper routes it to
+    // `jobs-app` by itself. The v11.0.0 sync added
+    // `channel-accounts:oauth-state:sweep`.
     // 22 December 2026 (issue #683, ADR-0067): `commerce:payments:reconcile`
     // records payments, which `awcms_worker` must not.
     const app = new Set(appTargets());
@@ -451,8 +463,8 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
         .filter((t) => app.has(t))
         .sort(),
     ).toEqual([
+      "channel-accounts:oauth-state:sweep",
       "commerce:payments:reconcile",
-      "email:senders:verify",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla",
     ]);
@@ -461,6 +473,13 @@ describe("ops/run-job-compose.sh — job to database-role routing", () => {
   test("fails closed: a missing or garbled classification, an operator-only target and a path-shaped target all refuse", () => {
     const dir = mkdtempSync(join(tmpdir(), "run-job-compose-"));
     TEMP_TREES.push(dir);
+    // The wrapper reads these two files from beside run-job.sh.
+    for (const file of ["awcms-jobs.env-global", "awcms-jobs.env-scoped"]) {
+      copyFileSync(
+        join(REPO_ROOT, "apps", "cms", "ops", file),
+        join(dir, file),
+      );
+    }
     const noBlock = join(dir, "no-block.sh");
     writeFileSync(
       noBlock,

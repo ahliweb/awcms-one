@@ -15,6 +15,7 @@ import {
 import { postStoreReply } from "../../../../../../modules/commerce/application/conversation-directory";
 import { validateConversationMessageInput } from "../../../../../../modules/commerce/domain/conversation-validation";
 import { COMMERCE_CONVERSATIONS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 import { claimIdempotencyKey } from "../../../../../../modules/commerce/application/idempotency-claim";
 
@@ -63,6 +64,7 @@ export const POST = defineTenantRoute<Prepared>({
 
     return { idempotencyKey, body: validation.value.body };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(
@@ -73,8 +75,8 @@ export const POST = defineTenantRoute<Prepared>({
     if (gate) return gate;
 
     const conversationId = params.id;
-    if (!conversationId) {
-      return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(conversationId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Conversation not found.");
     }
 
     const requestHash = computeRequestHash({

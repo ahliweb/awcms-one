@@ -37,6 +37,13 @@
  * money, and that is a later issue. The adapter never auto-cancels an order that
  * holds money and never auto-refunds; the attention flag is the work queue.
  *
+ * ## Lock order
+ *
+ * Every handler locks the order row right after it found the link, before it
+ * calls Booking: the same order (order, then reservation, then link) as a staff
+ * or customer cancel. The attention event is keyed on the order, so the lock is
+ * also what keeps two such events in the order of their sequences.
+ *
  * ## Who Booking sees (G3)
  *
  * A call into the port passes the tenant's service-account user; with none
@@ -54,7 +61,10 @@ import {
   cancelUnpaidOrderForBooking,
   expireOrderBySystem
 } from "./order-directory";
-import { orderHoldsSettledMoney } from "./payment-allocation-directory";
+import {
+  lockOrderForSettlement,
+  orderHoldsSettledMoney
+} from "./payment-allocation-directory";
 
 type LinkRef = {
   id: string;
@@ -109,6 +119,22 @@ async function activeLinkForReservation(
     : null;
 }
 
+/**
+ * The active link with its order locked. It is read again under the lock: a staff
+ * reschedule that held the lock has replaced the link meanwhile, and judging the
+ * old reservation would raise a false flag.
+ */
+async function lockActiveLink(
+  tx: Bun.SQL,
+  tenantId: string,
+  read: () => Promise<LinkRef | null>
+): Promise<LinkRef | null> {
+  const found = await read();
+  if (!found) return null;
+  await lockOrderForSettlement(tx, tenantId, found.orderId);
+  return read();
+}
+
 function flag(
   tx: Bun.SQL,
   tenantId: string,
@@ -147,7 +173,9 @@ export async function confirmReservationForPaidOrder(
   orderId: string,
   correlationId: string
 ): Promise<ConfirmOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
 
   const by = "commerce.booking_order_paid_confirmer";
@@ -224,7 +252,9 @@ export async function closeOrderForEndedReservation(
   how: "expired" | "cancelled",
   correlationId: string
 ): Promise<CancellerOutcome> {
-  const link = await activeLinkForReservation(tx, tenantId, reservationId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForReservation(tx, tenantId, reservationId)
+  );
   if (!link) return "not_a_booking_order";
 
   const by =
@@ -285,7 +315,9 @@ export async function releaseHoldForClosedOrder(
   orderId: string,
   correlationId: string
 ): Promise<ReleaseOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
 
   const status = await readBookingReservationStatus(
@@ -351,7 +383,9 @@ export async function flagPaymentOnDeadReservation(
   orderId: string,
   correlationId: string
 ): Promise<LatePaymentOutcome> {
-  const link = await activeLinkForOrder(tx, tenantId, orderId);
+  const link = await lockActiveLink(tx, tenantId, () =>
+    activeLinkForOrder(tx, tenantId, orderId)
+  );
   if (!link) return "not_a_booking_order";
 
   const status = await readBookingReservationStatus(

@@ -42,10 +42,10 @@ import { normalizeRegionRow } from "../src/modules/idn-admin-regions/domain/regi
 import { parseWilayahDump } from "../src/modules/idn-admin-regions/domain/wilayah-dump-parser";
 import {
   FIXTURE_REGION_ROWS,
-  readFixture,
   stageSources,
   type StageOptions
 } from "./fixtures/idn-population/stage-sources";
+import { AREA_DUMP, POPULATION_DUMP } from "./fixtures/idn-population/dumps";
 
 const FIXTURE_REGIONS = new Map<string, RegionFact>(
   FIXTURE_REGION_ROWS.map((row) => [
@@ -105,17 +105,14 @@ function fixtureRegionDataset(
 describe("parseValueDump", () => {
   test("reads the fixture dumps: header, DDL and split INSERT statements", async () => {
     const population = parseValueDump(
-      await readFixture("wilayah_penduduk.sql"),
+      POPULATION_DUMP,
       POPULATION_DUMP_EXPECTATION
     );
     expect(population.unparsed).toEqual([]);
     expect(population.tuples).toHaveLength(5);
     expect(population.insertStatementCount).toBe(1);
 
-    const area = parseValueDump(
-      await readFixture("wilayah_luas.sql"),
-      AREA_DUMP_EXPECTATION
-    );
+    const area = parseValueDump(AREA_DUMP, AREA_DUMP_EXPECTATION);
     expect(area.unparsed).toEqual([]);
     expect(area.tuples).toHaveLength(4);
     expect(area.insertStatementCount).toBe(2);
@@ -222,10 +219,7 @@ describe("typed rows", () => {
 
 describe("buildPopulationFigures", () => {
   test("the fixture maps cleanly: four figures per region, the national row checked and skipped", async () => {
-    const result = figuresOf(
-      await readFixture("wilayah_penduduk.sql"),
-      await readFixture("wilayah_luas.sql")
-    );
+    const result = figuresOf(POPULATION_DUMP, AREA_DUMP);
     expect(result.errors).toEqual([]);
     expect(result.report.rowCount).toBe(16);
     expect(result.report.countsByDimension).toEqual({
@@ -285,11 +279,8 @@ describe("buildPopulationFigures", () => {
 
   test("pria + wanita must equal total, exactly", async () => {
     const result = figuresOf(
-      (await readFixture("wilayah_penduduk.sql")).replace(
-        "'160','140','300'",
-        "'160','141','300'"
-      ),
-      await readFixture("wilayah_luas.sql")
+      POPULATION_DUMP.replace("'160','140','300'", "'160','141','300'"),
+      AREA_DUMP
     );
     expect(result.errors.join("\n")).toMatch(
       /line 31: sex_sum failed for 62\.01 .*pria 160 \+ wanita 141 = 301, total 300/
@@ -297,11 +288,11 @@ describe("buildPopulationFigures", () => {
   });
 
   test("an unknown kode is an error, and a duplicate is named by line", async () => {
-    const population = (await readFixture("wilayah_penduduk.sql")).replace(
+    const population = POPULATION_DUMP.replace(
       "('62.71','Kota Uji Dua','260','240','500');",
       "('62.71','Kota Uji Dua','260','240','500'),\n('62.99','Kota Hilang','1','1','2'),\n('62.01','Kabupaten Uji Satu','160','140','300');"
     );
-    const result = figuresOf(population, await readFixture("wilayah_luas.sql"));
+    const result = figuresOf(population, AREA_DUMP);
     const errors = result.errors.join("\n");
     expect(errors).toMatch(
       /kode "62\.99" \("Kota Hilang"\) is not a province or regency\/city of the active region dataset/
@@ -314,29 +305,21 @@ describe("buildPopulationFigures", () => {
   });
 
   test("the float-truncation repair needs the witness name, and never shadows a literal code", async () => {
-    const wrongName = (await readFixture("wilayah_luas.sql")).replace(
+    const wrongName = AREA_DUMP.replace(
       "('62.1','Kabupaten Uji Sepuluh',40.064)",
       "('62.1','Kabupaten Lain',40.064)"
     );
-    expect(
-      figuresOf(
-        await readFixture("wilayah_penduduk.sql"),
-        wrongName
-      ).errors.join()
-    ).toMatch(
+    expect(figuresOf(POPULATION_DUMP, wrongName).errors.join()).toMatch(
       /the name "Kabupaten Lain" does not match 62\.10's official name/
     );
 
-    const collision = (await readFixture("wilayah_luas.sql")).replace(
+    const collision = AREA_DUMP.replace(
       "('62.71','Kota Uji Dua',13.0);",
       "('62.71','Kota Uji Dua',13.0),\n('62.10','Kabupaten Uji Sepuluh',40.064);"
     );
-    expect(
-      figuresOf(
-        await readFixture("wilayah_penduduk.sql"),
-        collision
-      ).errors.join()
-    ).toMatch(/62\.10 also appears literally in the same file/);
+    expect(figuresOf(POPULATION_DUMP, collision).errors.join()).toMatch(
+      /62\.10 also appears literally in the same file/
+    );
 
     expect(floatTruncationCandidate("11.1")).toBe("11.10");
     expect(floatTruncationCandidate("31.0")).toBe("31");
@@ -345,26 +328,15 @@ describe("buildPopulationFigures", () => {
   });
 
   test("an area is positive with at most three decimals; it is never rounded", async () => {
-    const fourDecimals = (await readFixture("wilayah_luas.sql")).replace(
-      "13.0",
-      "13.0001"
-    );
-    expect(
-      figuresOf(
-        await readFixture("wilayah_penduduk.sql"),
-        fourDecimals
-      ).errors.join()
-    ).toMatch(
+    const fourDecimals = AREA_DUMP.replace("13.0", "13.0001");
+    expect(figuresOf(POPULATION_DUMP, fourDecimals).errors.join()).toMatch(
       /luas 13\.0001 for 62\.71 must be a positive number with at most three decimals/
     );
 
-    const zero = (await readFixture("wilayah_luas.sql")).replace(
-      "13.0",
-      "0.000"
+    const zero = AREA_DUMP.replace("13.0", "0.000");
+    expect(figuresOf(POPULATION_DUMP, zero).errors.join()).toMatch(
+      /luas for 62\.71 must be greater than zero/
     );
-    expect(
-      figuresOf(await readFixture("wilayah_penduduk.sql"), zero).errors.join()
-    ).toMatch(/luas for 62\.71 must be greater than zero/);
 
     expect(areaToThousandths("1851.615")).toBe(1851615n);
     expect(areaToThousandths("125.0")).toBe(125000n);
@@ -372,37 +344,32 @@ describe("buildPopulationFigures", () => {
   });
 
   test("children must add up to their province, and provinces to the national row", async () => {
-    const population = (await readFixture("wilayah_penduduk.sql")).replace(
+    const population = POPULATION_DUMP.replace(
       "('0','INDONESIA','520','480','1000')",
       "('0','INDONESIA','521','480','1001')"
     );
-    const area = (await readFixture("wilayah_luas.sql")).replace(
-      "153.564",
-      "153.565"
-    );
+    const area = AREA_DUMP.replace("153.564", "153.565");
     const errors = figuresOf(population, area).errors.join("\n");
     expect(errors).toMatch(/national_sum failed: the provinces add up to 1000/);
     expect(errors).toMatch(
       /children_sum_area failed for province 62: its regencies\/cities add up to 153\.564 km2, the province row says 153\.565 km2/
     );
 
-    const child = (await readFixture("wilayah_penduduk.sql")).replace(
+    const child = POPULATION_DUMP.replace(
       "'260','240','500'",
       "'261','240','501'"
     );
-    expect(
-      figuresOf(child, await readFixture("wilayah_luas.sql")).errors.join()
-    ).toMatch(/children_sum_population failed for province 62/);
+    expect(figuresOf(child, AREA_DUMP).errors.join()).toMatch(
+      /children_sum_population failed for province 62/
+    );
   });
 
   test("every level-1/2 region of the active dataset needs a figure in both files", async () => {
     const regions = new Map(FIXTURE_REGIONS);
     regions.set("62.72", { level: 2, name: "Kota Uji Tiga" });
-    const errors = figuresOf(
-      await readFixture("wilayah_penduduk.sql"),
-      await readFixture("wilayah_luas.sql"),
-      regions
-    ).errors.join("\n");
+    const errors = figuresOf(POPULATION_DUMP, AREA_DUMP, regions).errors.join(
+      "\n"
+    );
     expect(errors).toMatch(
       /region 62\.72 \("Kota Uji Tiga"\) of the active region dataset has no population row/
     );
@@ -455,7 +422,7 @@ describe("readPopulationSources and planPopulationImport", () => {
   });
 
   test("a header that no longer cites the decree, or a manifest that does not mark the file, is refused", async () => {
-    const population = (await readFixture("wilayah_penduduk.sql")).replace(
+    const population = POPULATION_DUMP.replace(
       "No 300.2.2-2138 Tahun 2025",
       "No 300.2.2-9999 Tahun 2026"
     );

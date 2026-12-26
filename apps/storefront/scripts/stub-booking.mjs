@@ -67,14 +67,18 @@ export function createBookingStub(deps) {
     // Issue #387 - the cancellation policy levers. `percentOverride` replaces the policy window's share for every
     // later quote; `driftAfterQuote` switches it AFTER the next quote is served (so the confirm-time quote and the
     // cancel see different figures); `noPolicy` resolves no policy at all; `settleRefund` makes the ledger show a
-    // recorded refund as returned; `refuseNext*` answers the next quote / cancel call with a chosen refusal.
+    // recorded refund as returned; `refuseNext*` answers the next quote / cancel / hold call with a chosen refusal.
     percentOverride: null,
     driftAfterQuote: null,
     noPolicy: false,
     settleRefund: false,
     refuseNextQuote: null,
-    refuseNextCancel: null
+    refuseNextCancel: null,
+    refuseNextHold: null,
+    // The price of a night from now on: a test moves it between the quote and the hold.
+    unitPrice: null
   };
+  const unitPrice = () => control.unitPrice ?? CONFIG.offering.unitPrice;
   /** orderCode -> reservation. */
   const reservations = new Map();
   /** namespaced idempotency key -> { fingerprint, orderCode }. */
@@ -88,7 +92,7 @@ export function createBookingStub(deps) {
     name: CONFIG.offering.name,
     slug: CONFIG.offering.slug,
     image: null,
-    unitPrice: CONFIG.offering.unitPrice,
+    unitPrice: unitPrice(),
     minNights: CONFIG.offering.minNights,
     maxNights: CONFIG.offering.maxNights,
     minParty: CONFIG.offering.minParty,
@@ -262,7 +266,7 @@ export function createBookingStub(deps) {
       if (errors.length > 0) return envelopeError(400, "VALIDATION_ERROR", "Invalid quote request.", errors, headers);
       if (url.searchParams.get("offeringId") !== CONFIG.offering.offeringId) return notFound(headers);
 
-      const totalCents = toCents(CONFIG.offering.unitPrice) * BigInt(range.nights);
+      const totalCents = toCents(unitPrice()) * BigInt(range.nights);
       const depositCents = (totalCents * BigInt(CONFIG.depositPercent) + 50n) / 100n;
       const settings = storeSettings();
       return envelope(
@@ -272,7 +276,7 @@ export function createBookingStub(deps) {
           nights: range.nights,
           quantity: range.nights,
           product: { name: CONFIG.offering.name, slug: CONFIG.offering.slug, image: null },
-          unitPrice: CONFIG.offering.unitPrice,
+          unitPrice: unitPrice(),
           subtotal: fromCents(totalCents),
           tax: { active: false, percent: 0, amount: "0.00" },
           total: fromCents(totalCents),
@@ -531,10 +535,12 @@ export function createBookingStub(deps) {
     if (freeUnits(body.resourceId, range.from, range.to) === 0) {
       return envelopeError(409, "SLOT_UNAVAILABLE", "Booking refused the request (SLOT_UNAVAILABLE).", undefined, headers);
     }
+    const forced = takeRefusal("refuseNextHold", headers);
+    if (forced) return forced;
 
     sequence += 1;
     const orderCode = generateOrderCode();
-    const totalCents = toCents(CONFIG.offering.unitPrice) * BigInt(range.nights);
+    const totalCents = toCents(unitPrice()) * BigInt(range.nights);
     const depositCents = (totalCents * BigInt(CONFIG.depositPercent) + 50n) / 100n;
     const now = new Date();
     const holdExpiresAt = new Date(now.getTime() + control.holdSeconds * 1000).toISOString();
@@ -561,7 +567,7 @@ export function createBookingStub(deps) {
           variantName: null,
           sku: "BOOKING",
           quantity: range.nights,
-          unitPrice: CONFIG.offering.unitPrice,
+          unitPrice: unitPrice(),
           lineTotal: fromCents(totalCents),
           image: null,
           serviceFormValues: null
@@ -639,9 +645,10 @@ export function createBookingStub(deps) {
     for (const key of ["noPolicy", "settleRefund"]) {
       if (typeof body[key] === "boolean") control[key] = body[key];
     }
-    for (const key of ["refuseNextQuote", "refuseNextCancel"]) {
+    for (const key of ["refuseNextQuote", "refuseNextCancel", "refuseNextHold"]) {
       if (key in body) control[key] = body[key] && typeof body[key].code === "string" ? body[key] : null;
     }
+    if ("unitPrice" in body) control.unitPrice = typeof body.unitPrice === "string" ? body.unitPrice : null;
     if (body.expireAll === true) {
       for (const reservation of reservations.values()) {
         if (reservation.status === "held") reservation.holdExpiresAt = new Date(Date.now() - 1000).toISOString();
@@ -658,6 +665,8 @@ export function createBookingStub(deps) {
       control.settleRefund = false;
       control.refuseNextQuote = null;
       control.refuseNextCancel = null;
+      control.refuseNextHold = null;
+      control.unitPrice = null;
     }
     return Response.json({ success: true, data: { ...control, reservations: reservations.size } });
   }

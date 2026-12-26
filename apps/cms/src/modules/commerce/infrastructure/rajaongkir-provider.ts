@@ -2,10 +2,11 @@
  * RajaOngkir (Komerce API v2) adapter (Issue #107, contract #106's D4) — the
  * first real `ShippingRateProvider` implementation
  * (`../domain/shipping-rate-provider.ts`). Same shape
- * `email/infrastructure/mailketing-provider.ts` already follows: `withTimeout`
- * + `getProviderCircuitBreaker` live HERE, in the adapter, not in the
- * application layer, so `application/shipping-rate-directory.ts` only ever
- * calls a plain `ShippingRateProvider` method and never has to know it is
+ * `email/infrastructure/mailketing-provider.ts` already follows: the time limit
+ * (here through `provider-http.ts`) and `getProviderCircuitBreaker` live in the
+ * adapter, not in the application layer, so
+ * `application/shipping-rate-directory.ts` only ever calls a plain
+ * `ShippingRateProvider` method and never has to know it is
  * timeout/breaker-guarded.
  *
  * ## Wire shape (Komerce API v2, base `https://rajaongkir.komerce.id/api/v1`)
@@ -27,19 +28,19 @@
  * ## What counts toward the circuit breaker
  *
  * Only statements about the SERVICE — a network error, a timeout, a non-2xx
- * status, an unparseable body — never "this district has no destination
+ * status, a body that is not JSON — never "this district has no destination
  * match" or "this courier has no service to this destination", both of
  * which are ordinary, expected `[]`/partial results from a provider that is
  * working fine (same rule `mailketing-provider.ts`'s header already states
  * for the sibling email port).
  */
 import { getProviderCircuitBreaker } from "../../../lib/database/circuit-breaker";
-import { withTimeout } from "../../../lib/integration/timeout";
 import type {
   ShippingDestinationCandidate,
   ShippingRate,
   ShippingRateProvider
 } from "../domain/shipping-rate-provider";
+import { callProvider, type ProviderRequest } from "./provider-http";
 
 const PROVIDER_KEY = "commerce-rajaongkir";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -51,6 +52,8 @@ export type RajaOngkirProviderConfig = {
   /** Override for tests/dev only — never request input (SSRF-safe). */
   baseUrl?: string;
   timeoutMs?: number;
+  /** See `ProviderCallSettings`. */
+  env?: NodeJS.ProcessEnv;
 };
 
 type DestinationSearchResponse = {
@@ -97,10 +100,11 @@ export function createRajaOngkirProvider(
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const breaker = getProviderCircuitBreaker(PROVIDER_KEY);
 
-  async function guardedFetch(
+  async function guardedFetch<Answer>(
     label: string,
-    request: () => Promise<Response>
-  ): Promise<Response> {
+    url: string,
+    request: ProviderRequest
+  ): Promise<Answer> {
     const now = new Date();
 
     // awcms-one (the ff876138 sync, upstream #1409/#1416): `canAttempt` was removed from
@@ -117,21 +121,28 @@ export function createRajaOngkirProvider(
     }
 
     try {
-      const response = await withTimeout(request(), timeoutMs, label);
+      const response = await callProvider(label, url, request, {
+        timeoutMs,
+        env: config.env
+      });
 
       if (!response.ok) {
-        breaker.recordFailure(new Date());
         throw new ShippingProviderCallFailedError(
           `RajaOngkir responded ${response.status} for "${label}".`
         );
       }
 
-      breaker.recordSuccess(new Date());
-      return response;
-    } catch (error) {
-      if (!(error instanceof ShippingProviderCallFailedError)) {
-        breaker.recordFailure(new Date());
+      const body = (await response.json().catch(() => null)) as Answer | null;
+      if (body === null) {
+        throw new ShippingProviderCallFailedError(
+          `RajaOngkir returned an unparseable body for "${label}".`
+        );
       }
+
+      breaker.recordSuccess(new Date());
+      return body;
+    } catch (error) {
+      breaker.recordFailure(new Date());
       throw error;
     } finally {
       permit.release();
@@ -146,18 +157,11 @@ export function createRajaOngkirProvider(
       url.searchParams.set("search", query);
       url.searchParams.set("limit", String(DESTINATION_SEARCH_LIMIT));
 
-      const response = await guardedFetch("rajaongkir.searchDestination", () =>
-        fetch(url, { headers: { key: config.apiKey } })
+      const body = await guardedFetch<DestinationSearchResponse>(
+        "rajaongkir.searchDestination",
+        url.toString(),
+        { headers: { key: config.apiKey } }
       );
-
-      let body: DestinationSearchResponse;
-      try {
-        body = (await response.json()) as DestinationSearchResponse;
-      } catch {
-        throw new ShippingProviderCallFailedError(
-          "RajaOngkir destination search returned an unparseable body."
-        );
-      }
 
       return (body.data ?? [])
         .filter((entry) => entry.id !== undefined && entry.id !== null)
@@ -187,25 +191,18 @@ export function createRajaOngkirProvider(
         courier: params.couriers.join(":")
       });
 
-      const response = await guardedFetch("rajaongkir.calculateCost", () =>
-        fetch(`${baseUrl}/calculate/domestic-cost`, {
+      const body = await guardedFetch<CalculateCostResponse>(
+        "rajaongkir.calculateCost",
+        `${baseUrl}/calculate/domestic-cost`,
+        {
           method: "POST",
           headers: {
             key: config.apiKey,
             "content-type": "application/x-www-form-urlencoded"
           },
-          body: formData
-        })
+          body: formData.toString()
+        }
       );
-
-      let body: CalculateCostResponse;
-      try {
-        body = (await response.json()) as CalculateCostResponse;
-      } catch {
-        throw new ShippingProviderCallFailedError(
-          "RajaOngkir calculate-cost returned an unparseable body."
-        );
-      }
 
       return (body.data ?? [])
         .filter((entry) => entry.code && entry.service)

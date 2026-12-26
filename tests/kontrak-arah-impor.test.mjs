@@ -34,13 +34,16 @@
  *
  * Run with `bun test`.
  */
-import { test, describe } from "bun:test";
+import { describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const CMS_ROOT = "apps/cms/src";
+
+// Reads every source file of `apps/cms`: 6 to 15 seconds on the busy CI server (24 December 2026).
+setDefaultTimeout(120_000);
 
 /** Extensions that can carry an import/re-export specifier in this repo. */
 const SCANNED_EXTENSIONS = new Set([".ts", ".tsx", ".astro"]);

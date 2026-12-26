@@ -17,8 +17,8 @@
  *     does, never a bespoke download route: the artifact is written by the
  *     same generator, checksummed, and served by the same download endpoint
  *     that re-checks RBAC/ABAC and refuses an expired file;
- *   - the most recent export runs of the three projections with their
- *     download links (`reporting.exports.read`).
+ *   - the ten most recent export runs of the reports on this screen, with
+ *     their download links (`reporting.exports.read`).
  *
  * The date range is a plain GET form (works without JavaScript, ships no
  * bundle for the filter itself) validated by the same
@@ -35,7 +35,11 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
-import { formatCurrency, formatNumber } from "../../lib/i18n/format";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatNumber
+} from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels,
@@ -54,8 +58,7 @@ import {
 import {
   SALES_BY_CATEGORY_PROJECTION_KEY,
   SALES_BY_PRODUCT_PROJECTION_KEY,
-  SALES_DAILY_PROJECTION_KEY,
-  SALES_REPORT_PROJECTION_KEYS
+  SALES_DAILY_PROJECTION_KEY
 } from "../../modules/commerce/domain/sales-report-keys";
 import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 import {
@@ -69,18 +72,7 @@ import {
 import { fetchBookingPipeline } from "../../modules/commerce/application/booking-pipeline";
 import { fetchBookingCashRefundReport } from "../../modules/commerce/application/booking-cash-view";
 import { fetchBookingRevenueReport } from "../../modules/commerce/application/booking-revenue-report";
-import { BOOKING_REVENUE_PROJECTION_KEY } from "../../modules/commerce/domain/booking-revenue";
 import { fetchRetentionReport } from "../../modules/commerce/application/retention-report-directory";
-import { RETENTION_PROJECTION_KEY } from "../../modules/commerce/domain/retention";
-import {
-  OPERATIONAL_REPORT_PROJECTION_KEYS,
-  POS_CASH_UP_VARIANCE_PROJECTION_KEY,
-  POS_EXPENSE_DAILY_PROJECTION_KEY,
-  POS_LOYALTY_DAILY_PROJECTION_KEY,
-  POS_RETURNS_DAILY_PROJECTION_KEY,
-  POS_STORED_VALUE_DAILY_PROJECTION_KEY,
-  POS_TENDER_DAILY_PROJECTION_KEY
-} from "../../modules/commerce/domain/operational-report-keys";
 import {
   listOutstandingBalances,
   listTenderMix,
@@ -118,12 +110,9 @@ const PRODUCT_LIMIT = 50;
 // The sales projections and the POS operational ones share this screen's
 // freshness and export-run panels; each projection is still listed only when
 // its own `requiredPermission` is held (projection-directory filters on it).
-const REPORT_PROJECTION_KEYS: readonly string[] = [
-  ...SALES_REPORT_PROJECTION_KEYS,
-  ...OPERATIONAL_REPORT_PROJECTION_KEYS,
-  RETENTION_PROJECTION_KEY,
-  BOOKING_REVENUE_PROJECTION_KEY
-];
+const REPORT_PROJECTION_KEYS: readonly string[] = Object.keys(
+  labels.reportProjection
+);
 const OUTSTANDING_LIMIT = 50;
 
 const screen = await loadAdminScreen({
@@ -185,61 +174,73 @@ const screen = await loadAdminScreen({
       activityCode: "report_tenders",
       action: "read"
     });
-    const canExportTenders = await can({
-      moduleKey: "commerce",
-      activityCode: "report_tenders",
-      action: "export"
-    });
+    const canExportTenders =
+      canReadTenders &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_tenders",
+        action: "export"
+      }));
     const canReadCashUps = await can({
       moduleKey: "commerce",
       activityCode: "report_cash_ups",
       action: "read"
     });
-    const canExportCashUps = await can({
-      moduleKey: "commerce",
-      activityCode: "report_cash_ups",
-      action: "export"
-    });
+    const canExportCashUps =
+      canReadCashUps &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_cash_ups",
+        action: "export"
+      }));
     const canReadExpenses = await can({
       moduleKey: "commerce",
       activityCode: "report_expenses",
       action: "read"
     });
-    const canExportExpenses = await can({
-      moduleKey: "commerce",
-      activityCode: "report_expenses",
-      action: "export"
-    });
+    const canExportExpenses =
+      canReadExpenses &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_expenses",
+        action: "export"
+      }));
     const canReadLoyalty = await can({
       moduleKey: "commerce",
       activityCode: "report_loyalty",
       action: "read"
     });
-    const canExportLoyalty = await can({
-      moduleKey: "commerce",
-      activityCode: "report_loyalty",
-      action: "export"
-    });
+    const canExportLoyalty =
+      canReadLoyalty &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_loyalty",
+        action: "export"
+      }));
     const canReadStoredValue = await can({
       moduleKey: "commerce",
       activityCode: "report_stored_value",
       action: "read"
     });
-    const canExportStoredValue = await can({
-      moduleKey: "commerce",
-      activityCode: "report_stored_value",
-      action: "export"
-    });
+    const canExportStoredValue =
+      canReadStoredValue &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_stored_value",
+        action: "export"
+      }));
     const canReadReturns = await can({
       moduleKey: "commerce",
       activityCode: "report_returns",
       action: "read"
     });
-    const canExportReturns = await can({
-      moduleKey: "commerce",
-      activityCode: "report_returns",
-      action: "export"
-    });
+    const canExportReturns =
+      canReadReturns &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_returns",
+        action: "export"
+      }));
     const operational = {
       tenders: canReadTenders
         ? await fetchTenderReport(tx, ssr.tenantId, range)
@@ -276,11 +277,13 @@ const screen = await loadAdminScreen({
       activityCode: "report_retention",
       action: "read"
     });
-    const canExportRetention = await can({
-      moduleKey: "commerce",
-      activityCode: "report_retention",
-      action: "export"
-    });
+    const canExportRetention =
+      canReadRetention &&
+      (await can({
+        moduleKey: "commerce",
+        activityCode: "report_retention",
+        action: "export"
+      }));
     const retention = canReadRetention
       ? {
           report: await fetchRetentionReport(tx, ssr.tenantId, { months: 12 }),
@@ -387,19 +390,6 @@ const totals = daily.reduce(
   { ordersPaid: 0, gross: 0, discount: 0, shipping: 0, net: 0 }
 );
 
-const PROJECTION_LABELS: Record<string, string> = {
-  [SALES_DAILY_PROJECTION_KEY]: t("Sales by day"),
-  [SALES_BY_PRODUCT_PROJECTION_KEY]: t("Sales by product"),
-  [SALES_BY_CATEGORY_PROJECTION_KEY]: t("Sales by category"),
-  [POS_TENDER_DAILY_PROJECTION_KEY]: t("Tender mix by register"),
-  [POS_CASH_UP_VARIANCE_PROJECTION_KEY]: t("Cash-up variance"),
-  [POS_EXPENSE_DAILY_PROJECTION_KEY]: t("Expenses by category"),
-  [POS_LOYALTY_DAILY_PROJECTION_KEY]: t("Loyalty points"),
-  [POS_STORED_VALUE_DAILY_PROJECTION_KEY]: t("Stored-value liability"),
-  [POS_RETURNS_DAILY_PROJECTION_KEY]: t("Returns and refunds"),
-  [BOOKING_REVENUE_PROJECTION_KEY]: t("Booking revenue")
-};
-
 function formatAge(ageSeconds: number | null): string {
   if (ageSeconds === null) return t("never updated");
   if (ageSeconds < 90) return t("{n}s ago", { n: Math.round(ageSeconds) });
@@ -413,11 +403,6 @@ function formatAge(ageSeconds: number | null): string {
 function isExpired(run: ExportRunRow): boolean {
   return run.expiresAt !== null && run.expiresAt.getTime() <= Date.now();
 }
-
-function formatTimestamp(value: Date | string | null): string {
-  if (value === null) return "—";
-  return typeof value === "string" ? value : value.toISOString();
-}
 ---
 
 <AdminLayout
@@ -426,6 +411,14 @@ function formatTimestamp(value: Date | string | null): string {
     "Paid sales by day, product and category, from the reporting projections over the order event log. A cancellation or refund of a paid order is subtracted from the day it was paid on."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-export-failed={t(
+      "Could not generate the export. Please try again."
+    )}
+    data-msg-exporting={t("Exporting…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="commerce-reports-denied">
       {t("You do not have permission to view sales reports.")}
@@ -457,12 +450,12 @@ function formatTimestamp(value: Date | string | null): string {
         )}
 
         <label for="sales-from">
-          {t("From")}
+          {t("Date from")}
           <input type="date" id="sales-from" name="from" value={range.from} />
         </label>
 
         <label for="sales-to">
-          {t("To")}
+          {t("Date to")}
           <input type="date" id="sales-to" name="to" value={range.to} />
         </label>
 
@@ -516,7 +509,7 @@ function formatTimestamp(value: Date | string | null): string {
             {projections.map((projection) => (
               <article class="admin-panel" data-projection-key={projection.key}>
                 <h3>
-                  {PROJECTION_LABELS[projection.key] ?? projection.key}
+                  {commerceLabel(labels.reportProjection, projection.key)}
                   <span
                     class="admin-status-pill"
                     data-tone={
@@ -645,32 +638,30 @@ function formatTimestamp(value: Date | string | null): string {
         </div>
       </section>
 
-      {/* CSS-only tab switch (no JS, same "checkbox/radio + label" pattern
-            `AdminLayout.astro`'s own sidebar drawer already uses for a
-            no-script interactive control) between the two sections below —
-            a `sr-only` radio pair driving `~` sibling visibility. */}
+      {/* Works without a script: the checked radio button hides the other
+            section below (`admin-screens.css`). */}
       <div
         class="admin-segmented fade-in-up"
         role="radiogroup"
         aria-label={t("Report breakdown")}
       >
-        <input
-          type="radio"
-          name="sales-report-tab"
-          id="sales-tab-product"
-          class="sr-only"
-          checked
-        />
-        <label class="admin-segmented-option" for="sales-tab-product">
+        <label class="admin-segmented-option">
+          <input
+            type="radio"
+            name="sales-report-tab"
+            id="sales-tab-product"
+            class="sr-only"
+            checked
+          />
           {t("Per product")}
         </label>
-        <input
-          type="radio"
-          name="sales-report-tab"
-          id="sales-tab-category"
-          class="sr-only"
-        />
-        <label class="admin-segmented-option" for="sales-tab-category">
+        <label class="admin-segmented-option">
+          <input
+            type="radio"
+            name="sales-report-tab"
+            id="sales-tab-category"
+            class="sr-only"
+          />
           {t("Per category")}
         </label>
       </div>
@@ -1024,7 +1015,7 @@ function formatTimestamp(value: Date | string | null): string {
             {t("Recent CSV exports")}
             <span class="count-pill">{exportRuns.length}</span>
           </h2>
-          <p class="page-description">
+          <p class="admin-card-hint">
             {t(
               "Each export is the full projection (every day, not just the range shown), written and checksummed by the reporting export mechanism. Downloads re-check your permission and refuse an expired file."
             )}{" "}
@@ -1043,7 +1034,9 @@ function formatTimestamp(value: Date | string | null): string {
               id="sales-export-runs-table"
             >
               <caption>
-                {t("Export runs of the three sales projections.")}
+                {t(
+                  "The ten most recent exports of the reports on this screen."
+                )}
               </caption>
               <thead>
                 <tr>
@@ -1076,8 +1069,10 @@ function formatTimestamp(value: Date | string | null): string {
                   exportRuns.map((run) => (
                     <tr data-export-run={run.id}>
                       <td data-label={t("Report")}>
-                        {PROJECTION_LABELS[run.projectionKey] ??
-                          run.projectionKey}
+                        {commerceLabel(
+                          labels.reportProjection,
+                          run.projectionKey
+                        )}
                       </td>
                       <td data-label={t("Format")}>
                         <span class="cell-code">{run.format}</span>
@@ -1100,7 +1095,11 @@ function formatTimestamp(value: Date | string | null): string {
                       <td data-label={t("Rows")}>{count(run.rowCount)}</td>
                       <td data-label={t("Generated")}>
                         <span class="cell-muted">
-                          {formatTimestamp(run.createdAt)}
+                          {formatDateTime(
+                            locale,
+                            run.createdAt,
+                            SALES_REPORT_TIME_ZONE
+                          )}
                         </span>
                       </td>
                       <td data-label={t("Artifact")}>
@@ -1133,6 +1132,7 @@ function formatTimestamp(value: Date | string | null): string {
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   // The import is load-bearing for CSP (`default-src 'self'`, no
   // `'unsafe-inline'`): it forces an external `/_astro/*.js` bundle.
   import {
@@ -1160,8 +1160,8 @@ function formatTimestamp(value: Date | string | null): string {
           // Fresh per click: reusing one key would replay the first response.
           { "Idempotency-Key": newKey() }
         ),
-      "Could not generate the export. Please try again.",
-      "Exporting…"
+      screenText("msgExportFailed"),
+      screenText("msgExporting")
     );
   });
 </script>

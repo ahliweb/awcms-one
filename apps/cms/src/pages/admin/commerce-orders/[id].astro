@@ -42,17 +42,23 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import CommerceConfirmDialog from "../../../components/CommerceConfirmDialog.astro";
 import CommerceBookingPanel from "../../../components/CommerceBookingPanel.astro";
+import CommerceMoneyBackPanel from "../../../components/CommerceMoneyBackPanel.astro";
 import CommerceReturnsPanel from "../../../components/CommerceReturnsPanel.astro";
 import ReasonPanel from "../../../components/ReasonPanel.astro";
 import "../../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../../lib/logging/error-log";
 import { getTranslatorFor } from "../../../lib/i18n";
+import { formatDateTime } from "../../../lib/i18n/format";
 import {
   loadBookingOrderPanel,
   type BookingOrderPanel
 } from "../../../modules/commerce/application/booking-order-panel";
 import { fetchCommerceFeatures } from "../../../modules/commerce/application/commerce-feature-gate";
+import {
+  listMoneyBackNoticesForOrder,
+  type MoneyBackNoticeRecord
+} from "../../../modules/commerce/application/money-back-notices";
 import {
   fetchOrderDetailForAdmin,
   toAdminOrderRecord
@@ -62,6 +68,7 @@ import {
   type OrderPaymentSummary
 } from "../../../modules/commerce/application/payment-allocation-directory";
 import { toCents } from "../../../modules/commerce/domain/price-calculation";
+import { isUuid } from "../../../modules/commerce/domain/register";
 import { findOpenSessionForCashier } from "../../../modules/commerce/application/register-session-directory";
 import {
   listReturnableLines,
@@ -76,9 +83,11 @@ import {
   commerceLabel,
   orderStatusTone
 } from "../../../lib/ui/commerce-admin-labels";
+import { SALES_REPORT_TIME_ZONE } from "../../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn, tx } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const orderId = Astro.params.id ?? "";
@@ -94,6 +103,12 @@ const ORDER_READ = {
   moduleKey: "commerce",
   activityCode: "orders",
   action: "read"
+} as const;
+/** Issue #712 - closing a mark for returned money; the panel asks it, the route decides. */
+const ORDER_UPDATE = {
+  moduleKey: "commerce",
+  activityCode: "orders",
+  action: "update"
 } as const;
 /** Issue #285 — the payments panel's three permissions, each claimed here (and enforced by the routes the panel calls). */
 const PAYMENTS_READ = {
@@ -226,7 +241,7 @@ const screen = await loadAdminScreen({
     // `storedValue` feature is on (the payments route refuses them otherwise).
     const storedValueEnabled = (await fetchCommerceFeatures(tx, ssr.tenantId))
       .storedValue;
-    if (!orderId || !canReadOrder) {
+    if (!isUuid(orderId) || !canReadOrder) {
       return {
         order: null,
         canReadOrder,
@@ -237,7 +252,9 @@ const screen = await loadAdminScreen({
         payments: null as OrderPaymentSummary | null,
         drawer: null as { sessionId: string; registerCode: string } | null,
         returnsPanel: NO_RETURNS,
-        bookingPanel: null as BookingOrderPanel | null
+        bookingPanel: null as BookingOrderPanel | null,
+        moneyBack: [] as MoneyBackNoticeRecord[],
+        canReviewMoneyBack: false
       };
     }
     const detail = await fetchOrderDetailForAdmin(
@@ -257,7 +274,9 @@ const screen = await loadAdminScreen({
         payments: null as OrderPaymentSummary | null,
         drawer: null as { sessionId: string; registerCode: string } | null,
         returnsPanel: NO_RETURNS,
-        bookingPanel: null as BookingOrderPanel | null
+        bookingPanel: null as BookingOrderPanel | null,
+        moneyBack: [] as MoneyBackNoticeRecord[],
+        canReviewMoneyBack: false
       };
     }
     const record = await toAdminOrderRecord(tx, ssr.tenantId, detail);
@@ -298,6 +317,11 @@ const screen = await loadAdminScreen({
             canReadDecision: await can(BOOKING_DECISIONS_READ)
           })
         : null;
+    const moneyBack = await listMoneyBackNoticesForOrder(
+      tx,
+      ssr.tenantId,
+      orderId
+    );
     return {
       order: record,
       canReadOrder,
@@ -308,7 +332,9 @@ const screen = await loadAdminScreen({
       payments,
       drawer,
       returnsPanel,
-      bookingPanel
+      bookingPanel,
+      moneyBack,
+      canReviewMoneyBack: moneyBack.length > 0 && (await can(ORDER_UPDATE))
     };
   },
   onError: (error) => {
@@ -359,6 +385,11 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   title={t("Order detail")}
   description={t("Lines, totals, and the order's own status timeline.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-gateway-load-failed={t("Could not load payment-gateway status.")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="order-detail-denied">
       {t("You do not have permission to view this order.")}
@@ -396,14 +427,23 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
         </span>
       </p>
 
+      {screen.state === "allowed" && screen.data.moneyBack.length > 0 && (
+        <CommerceMoneyBackPanel
+          locale={Astro.locals.locale}
+          orderId={orderId}
+          notices={screen.data.moneyBack}
+          canReview={screen.data.canReviewMoneyBack}
+        />
+      )}
+
       <div class="admin-order-detail-grid">
         <div class="admin-order-detail-panel">
-          <h2 class="admin-dashboard-panel-title">{t("Lines")}</h2>
+          <h2 class="admin-dashboard-panel-title">{t("Order lines")}</h2>
           <div
             class="data-table-scroll"
             role="region"
             tabindex="0"
-            aria-label={t("Lines")}
+            aria-label={t("Order lines")}
           >
             <table class="data-table data-table--stack">
               <caption class="sr-only">{t("Order lines")}</caption>
@@ -561,7 +601,13 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                   payments.settlement.settledAt && (
                     <li>
                       <span>{t("Fully settled on")}</span>
-                      <span>{payments.settlement.settledAt}</span>
+                      <span>
+                        {formatDateTime(
+                          locale,
+                          payments.settlement.settledAt,
+                          SALES_REPORT_TIME_ZONE
+                        )}
+                      </span>
                     </li>
                   )}
               </ul>
@@ -617,7 +663,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                               <span class="cell-muted">
                                 {" "}
                                 ({t("Tendered")} {leg.tenderedAmount},{" "}
-                                {t("Change")} {leg.changeAmount})
+                                {tx("commerce", "Change")} {leg.changeAmount})
                               </span>
                             )}
                           </td>
@@ -627,7 +673,13 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                               leg.status
                             )}
                           </td>
-                          <td data-label={t("Recorded")}>{leg.createdAt}</td>
+                          <td data-label={t("Recorded")}>
+                            {formatDateTime(
+                              locale,
+                              leg.createdAt,
+                              SALES_REPORT_TIME_ZONE
+                            )}
+                          </td>
                           <td data-label={t("Note")}>{leg.note ?? "—"}</td>
                         </tr>
                       ))}
@@ -870,7 +922,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
                     {commerceLabel(labels.orderStatus, entry.status)}
                   </div>
                   <div class="admin-timeline-meta">
-                    {entry.at}
+                    {formatDateTime(locale, entry.at, SALES_REPORT_TIME_ZONE)}
                     {entry.note && <> &mdash; {entry.note}</>}
                   </div>
                 </li>
@@ -885,7 +937,6 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   <ReasonPanel
     cancelLabel={t("Cancel")}
     reasonLabel={t("Reason")}
-    reasonHint={t("Stored with the refund and recorded in the audit log.")}
     defaultSubmitLabel={t("Confirm")}
     defaultFailureMessage={t("Could not save this action. Please try again.")}
   />
@@ -923,7 +974,10 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     messageBox,
     onSubmit
   } from "../../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../../lib/ui/commerce-send-client";
 
   const panel = document.getElementById("order-payments");
   const orderIdForPayments = panel?.dataset.orderId ?? "";
@@ -942,7 +996,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
       STORED_VALUE_LOOKUP_THROTTLED: m("msgSvThrottled"),
       REGISTER_SESSION_CLOSING: m("msgClosing")
     };
-    return map[code ?? ""] ?? m("msgGeneric");
+    return commerceFailureText(code, map[code ?? ""] ?? m("msgGeneric"));
   }
 
   const paymentError = messageBox("order-payment-error");
@@ -1055,6 +1109,8 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
   // `commerce-orders.astro`'s inline panel calls, so there is one gateway
   // rendering implementation to keep correct, not two — this page just
   // shows it expanded by default instead of behind a toggle.
+  import { screenText } from "../../../lib/ui/commerce-screen-text-client";
+  import { storeTime } from "../../../lib/ui/commerce-time-client";
   import { messageBox } from "../../../lib/ui/admin-form-client";
 
   const fetchError = messageBox("order-gateway-fetch-error");
@@ -1103,7 +1159,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     panel.appendChild(template.content.cloneNode(true));
 
     if (!payload) {
-      fetchError.show("Could not load payment-gateway status.");
+      fetchError.show(screenText("msgGatewayLoadFailed"));
       return;
     }
 
@@ -1137,7 +1193,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
           status.textContent =
             gatewayLabels.status[session.status] ?? session.status;
         }
-        if (expires) expires.textContent = session.expiresAt;
+        if (expires) expires.textContent = storeTime(session.expiresAt);
       }
     }
 
@@ -1164,7 +1220,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
           gatewayLabels.provider[event.provider] ?? event.provider;
         const outcomeLabel =
           gatewayLabels.outcome[event.outcome] ?? event.outcome;
-        item.textContent = `${event.receivedAt} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
+        item.textContent = `${storeTime(event.receivedAt)} — ${providerLabel} — ${outcomeLabel} (${event.eventKey})`;
         eventsList?.appendChild(item);
       }
     }

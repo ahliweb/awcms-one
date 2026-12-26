@@ -51,6 +51,7 @@ export const POST = defineTenantRoute<CreateRegisterInput>({
   workClass: "interactive",
   prepare: ({ request }) =>
     readValidatedBody(request, validateCreateRegisterInput),
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals }) => {
     const gate = await requireRegisterFeature(tx, tenantId);

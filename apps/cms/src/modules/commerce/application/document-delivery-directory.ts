@@ -64,10 +64,15 @@ import {
 } from "../../email/application/email-template-directory";
 import type { DefaultEmailTemplate } from "../../email/domain/email-default-templates";
 import { fetchSuppressedRecipientHashes } from "../../email/application/suppression-directory";
+import {
+  buildEmailRecipientHashes,
+  matchesAnyRecipientForm,
+  requireEmailRecipientRing
+} from "../../email/domain/email-recipient-hash";
 import { purposeForEmailCategory } from "../../email/domain/email-sender";
 import {
-  hashIdentifierValue,
-  maskIdentifierValue
+  maskIdentifierValue,
+  normalizeIdentifierValue
 } from "../../profile-identity/domain/identifier";
 import {
   COMMERCE_DOCUMENT_AGGREGATE_TYPE,
@@ -581,14 +586,20 @@ async function enqueueEmail(
     if (!result.enqueued) {
       // Same purpose the enqueue itself used (Issue #1161): a document is
       // `transactional`, which a marketing opt-out does not hold back.
+      const hashes = buildEmailRecipientHashes(
+        tenantId,
+        normalizeIdentifierValue("email", address),
+        requireEmailRecipientRing()
+      );
       const suppressed = await fetchSuppressedRecipientHashes(
         tx,
         tenantId,
-        purposeForEmailCategory(DOCUMENT_DELIVERY_EMAIL_TEMPLATE_KEY)
+        purposeForEmailCategory(DOCUMENT_DELIVERY_EMAIL_TEMPLATE_KEY),
+        hashes.all
       );
       return {
         enqueued: false,
-        reason: suppressed.has(hashIdentifierValue(address))
+        reason: matchesAnyRecipientForm(suppressed, hashes)
           ? "RECIPIENT_SUPPRESSED"
           : "TEMPLATE_UNAVAILABLE"
       };

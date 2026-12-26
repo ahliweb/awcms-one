@@ -1,4 +1,7 @@
-import { verifyPassword } from "../../../lib/auth/password";
+import {
+  verifyPassword,
+  type PasswordHashCallOptions
+} from "../../../lib/auth/password";
 import { log } from "../../../lib/logging/logger";
 import type { LoginDenyReason } from "../domain/login-policy";
 
@@ -28,7 +31,11 @@ import type { LoginDenyReason } from "../domain/login-policy";
  * `maxFailedAttempts` of `0` would lock every account on its first attempt,
  * and a TTL of `0` mints already-expired sessions.
  */
-export function parsePositiveIntEnv(name: string, fallback: number): number {
+export function parsePositiveIntEnv(
+  name: string,
+  fallback: number,
+  max?: number
+): number {
   const raw = process.env[name];
 
   if (raw === undefined || raw.trim() === "") {
@@ -37,8 +44,13 @@ export function parsePositiveIntEnv(name: string, fallback: number): number {
 
   const parsed = Number(raw);
 
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed <= 0) {
-    warnOnce(name, raw, fallback);
+  if (
+    !Number.isFinite(parsed) ||
+    !Number.isInteger(parsed) ||
+    parsed <= 0 ||
+    (max !== undefined && parsed > max)
+  ) {
+    warnOnce(name, raw, fallback, max);
     return fallback;
   }
 
@@ -53,7 +65,12 @@ export function parsePositiveIntEnv(name: string, fallback: number): number {
  */
 const warnedEnvValues = new Set<string>();
 
-function warnOnce(name: string, raw: string, fallback: number): void {
+function warnOnce(
+  name: string,
+  raw: string,
+  fallback: number,
+  max?: number
+): void {
   const dedupeKey = `${name}=${raw}`;
 
   if (warnedEnvValues.has(dedupeKey)) {
@@ -69,7 +86,10 @@ function warnOnce(name: string, raw: string, fallback: number): void {
     envVar: name,
     value: raw,
     fallback,
-    reason: "not a positive integer — falling back to the default"
+    reason:
+      max === undefined
+        ? "not a positive integer — falling back to the default"
+        : `not a positive integer <= ${max} — falling back to the default`
   });
 }
 
@@ -81,6 +101,18 @@ export function resetLoginPolicyEnvWarningsForTests(): void {
 export const DEFAULT_MAX_FAILED_ATTEMPTS = 5;
 export const DEFAULT_LOCKOUT_MINUTES = 15;
 export const DEFAULT_SESSION_TTL_MIN = 120;
+/**
+ * Ceiling of `AUTH_SESSION_TTL_MIN`: 7 days (#1837 F2). The 30-day purge of a
+ * session row counts from `expires_at` (#1833), so the longest a revoked
+ * session's token hash, pseudonymised IP and browser label can stay stored is
+ * this ceiling plus 30 days. Without a ceiling an operator could set a value
+ * that makes that figure unbounded, or pushes `expires_at` so far out that
+ * the row is never purged. `bun run config:validate` refuses a larger value
+ * at start-up (`scripts/lib/env-rules.ts`, pinned to this constant by a
+ * test); at runtime a larger value falls back to the default with a warning,
+ * the same reading as the idle-timeout variables.
+ */
+export const MAX_SESSION_TTL_MIN = 7 * 24 * 60;
 export const DEFAULT_RATE_LIMIT_MAX_ATTEMPTS = 20;
 export const DEFAULT_RATE_LIMIT_WINDOW_SEC = 60;
 
@@ -106,7 +138,8 @@ export function resolveLoginPolicyConfig(): LoginPolicyConfig {
     lockoutMinutes: DEFAULT_LOCKOUT_MINUTES,
     sessionTtlMin: parsePositiveIntEnv(
       "AUTH_SESSION_TTL_MIN",
-      DEFAULT_SESSION_TTL_MIN
+      DEFAULT_SESSION_TTL_MIN,
+      MAX_SESSION_TTL_MIN
     ),
     rateLimitMaxAttempts: parsePositiveIntEnv(
       "AUTH_LOGIN_RATE_LIMIT_MAX",
@@ -131,10 +164,11 @@ export function resolveLoginPolicyConfig(): LoginPolicyConfig {
  * and nothing is audited as suspicious.
  *
  * Hardcoded rather than computed at boot so the parameters can never drift
- * from the ones a stored hash actually uses (`Bun.password.hash` defaults:
- * argon2id, v=19, m=65536, t=2, p=1 — identical to what `hashPassword` in
- * `src/lib/auth/password.ts` produces for a real credential, which is what
- * makes the two paths cost the same). Publishing this value in a public repo
+ * from the ones a stored hash actually uses (`PASSWORD_HASH_OPTIONS` in
+ * `src/lib/auth/password.ts`: argon2id, v=19, m=65536, t=2, p=1 — identical to
+ * what `hashPassword` produces for a real credential, which is what makes the
+ * two paths cost the same; `tests/password-hash-parameters.test.ts` fails when
+ * they drift). Publishing this value in a public repo
  * is harmless by construction: it is a hash of a fixed string, guards no
  * account, and the whole point is that verifying against it always fails.
  */
@@ -154,14 +188,17 @@ const DUMMY_PASSWORD_HASH =
  */
 export async function verifyPasswordOrDummy(
   password: string,
-  passwordHash: string | undefined
+  passwordHash: string | undefined,
+  options?: PasswordHashCallOptions
 ): Promise<boolean> {
+  // Both branches go through the same `auth_hash` gate (Issue #1962), so a
+  // saturated gate refuses a known and an unknown identifier alike.
   if (passwordHash === undefined) {
-    await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    await verifyPassword(password, DUMMY_PASSWORD_HASH, options);
     return false;
   }
 
-  return verifyPassword(password, passwordHash);
+  return verifyPassword(password, passwordHash, options);
 }
 
 export type LoginDenyResponse = {

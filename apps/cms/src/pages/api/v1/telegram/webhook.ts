@@ -68,6 +68,15 @@ import { TELEGRAM_MODULE_KEY } from "../../../../modules/telegram-delivery/domai
 const SECRET_HEADER = "x-telegram-bot-api-secret-token";
 
 /**
+ * The per-address buckets (`telegram-webhook-denied:` before the secret check,
+ * `telegram-webhook:` for the address allowance) are what stand between a flood
+ * and the database, so a Redis outage counts them in-process (per instance)
+ * instead of failing open (ADR-0186 section 6). The per-chat bucket keeps the
+ * default: it is a fairness control, not a boundary.
+ */
+const PER_ADDRESS_BUCKET_DEPS = { onBackendError: "local" as const };
+
+/**
  * Every refusal is the repo's standard error envelope with a GENERIC code and
  * sentence: it says no more than the status line already did (no hint of which
  * check failed, which header, which setting), and it keeps the contract gate's
@@ -101,7 +110,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     // database, and a guess cannot be spread across instances to get around it.
     const throttle = await checkSharedRateLimit(
       `telegram-webhook-denied:${client}`,
-      { maxAttempts: 30, windowMs: 60_000 }
+      { maxAttempts: 30, windowMs: 60_000 },
+      Date.now(),
+      PER_ADDRESS_BUCKET_DEPS
     );
 
     return throttle.allowed
@@ -150,8 +161,15 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
           process.env.TELEGRAM_WEBHOOK_SECRET ?? ""
         );
 
+  // The charge instant: a refund must land in the window it was charged in.
+  const chatChargedAt = Date.now();
+
   if (chatBucketKey !== null) {
-    const chatLimit = await checkSharedRateLimit(chatBucketKey, chatBucket);
+    const chatLimit = await checkSharedRateLimit(
+      chatBucketKey,
+      chatBucket,
+      chatChargedAt
+    );
 
     if (!chatLimit.allowed) {
       recordWebhookRejection("chat_rate_limited");
@@ -166,10 +184,15 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     }
   }
 
-  const limit = await checkSharedRateLimit(`telegram-webhook:${client}`, {
-    maxAttempts: resolveTelegramWebhookRatePerMinute(),
-    windowMs: 60_000
-  });
+  const limit = await checkSharedRateLimit(
+    `telegram-webhook:${client}`,
+    {
+      maxAttempts: resolveTelegramWebhookRatePerMinute(),
+      windowMs: 60_000
+    },
+    Date.now(),
+    PER_ADDRESS_BUCKET_DEPS
+  );
 
   if (!limit.allowed) {
     recordWebhookRejection("rate_limited");
@@ -178,7 +201,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     // work, so give it back: otherwise the retries burn the chat's allowance
     // and a later `/start` is dropped with no PIN (audit L1).
     if (chatBucketKey !== null) {
-      await refundSharedRateLimit(chatBucketKey, chatBucket);
+      await refundSharedRateLimit(chatBucketKey, chatBucket, chatChargedAt);
     }
 
     return refuse(429, "RATE_LIMITED", "Too many requests.", {

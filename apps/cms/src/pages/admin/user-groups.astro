@@ -20,6 +20,7 @@
  * authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -40,24 +41,24 @@ const screen = await loadAdminScreen({
     activityCode: "user_groups",
     action: "read"
   },
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     // One transaction, one awaited query at a time — concurrent queries on a
     // single transaction connection leak it.
     const groups = await listUserGroups(tx, ssr.tenantId);
 
     return {
       groups,
-      canCreate: await can({
+      canCreate: await canShow({
         moduleKey: "identity_access",
         activityCode: "user_groups",
         action: "create"
       }),
-      canUpdate: await can({
+      canUpdate: await canShow({
         moduleKey: "identity_access",
         activityCode: "user_groups",
         action: "update"
       }),
-      canAssign: await can({
+      canAssign: await canShow({
         moduleKey: "identity_access",
         activityCode: "user_groups",
         action: "assign"
@@ -182,8 +183,8 @@ const colCount = canMutate ? 6 : 5;
                   <span class="empty-state-title">{t("No groups yet")}</span>
                   <span class="empty-state-text">
                     {canCreate
-                      ? "Create the first group using the form above."
-                      : "Groups defined for this tenant will appear here."}
+                      ? t("Create the first group using the form above.")
+                      : t("Groups defined for this tenant will appear here.")}
                   </span>
                 </div>
               </td>
@@ -196,7 +197,7 @@ const colCount = canMutate ? 6 : 5;
                 </td>
                 <td data-label={t("Name")}>{group.groupName}</td>
                 <td data-label={t("Source")}>
-                  {group.source === "scim" ? "Directory" : "Local"}
+                  {group.source === "scim" ? t("Directory") : t("Local")}
                 </td>
                 <td data-label={t("Members")}>{group.memberCount}</td>
                 <td data-label={t("Roles held")}>{group.roleCount}</td>
@@ -207,20 +208,31 @@ const colCount = canMutate ? 6 : 5;
                         {t("Managed externally")}
                       </span>
                     ) : (
-                      <>
-                        {canUpdate && (
-                          <button
-                            type="button"
-                            data-action="rename"
-                            data-group-id={group.id}
-                            data-group-name={group.groupName}
-                          >
-                            {t("Rename")}
-                          </button>
-                        )}
+                      <RowActions
+                        menuId={`user-group-menu-${group.id}`}
+                        label={t("More actions for {name}", {
+                          name: group.groupName
+                        })}
+                        menu={canAssign}
+                      >
+                        <Fragment slot="primary">
+                          {canUpdate && (
+                            <button
+                              class="btn-secondary admin-row-primary"
+                              type="button"
+                              data-action="rename"
+                              data-group-id={group.id}
+                              data-group-name={group.groupName}
+                            >
+                              {t("Rename")}
+                            </button>
+                          )}
+                        </Fragment>
                         {canAssign && (
                           <button
+                            class="admin-row-menu-item"
                             type="button"
+                            role="menuitem"
                             data-action="add-member"
                             data-group-id={group.id}
                           >
@@ -229,14 +241,19 @@ const colCount = canMutate ? 6 : 5;
                         )}
                         {canAssign && group.memberCount > 0 && (
                           <button
+                            class="admin-row-menu-item admin-row-menu-item--danger"
                             type="button"
+                            role="menuitem"
                             data-action="remove-member"
+                            data-confirm={t(
+                              "Remove this user from the group? Their access through the group ends."
+                            )}
                             data-group-id={group.id}
                           >
                             {t("Remove member")}
                           </button>
                         )}
-                      </>
+                      </RowActions>
                     )}
                   </td>
                 )}
@@ -256,6 +273,7 @@ const colCount = canMutate ? 6 : 5;
   // targets. The import forces Astro to bundle this EXTERNAL — an import-free
   // script would be inlined, and inline scripts are blocked by this app's CSP.
   import {
+    confirmButtonAction,
     field,
     messageBox,
     mutateAndReload,
@@ -263,6 +281,9 @@ const colCount = canMutate ? 6 : 5;
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
+  import { initRowActions } from "../../lib/ui/row-actions-client";
+
+  initRowActions();
 
   const actionError = messageBox("user-groups-action-error");
   const createError = messageBox("user-group-create-error");
@@ -315,6 +336,8 @@ const colCount = canMutate ? 6 : 5;
           : "Tenant user id to remove"
       );
       if (tenantUserId === null || tenantUserId.trim().length === 0) return;
+      if (action === "remove-member" && !(await confirmButtonAction(button)))
+        return;
 
       await mutateAndReload(
         button,

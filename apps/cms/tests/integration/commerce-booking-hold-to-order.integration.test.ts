@@ -39,6 +39,7 @@ import {
 } from "bun:test";
 
 import { composedBookingPort } from "../../src/lib/composition/booking-port";
+import type { BookingPort } from "../../src/modules/_shared/ports/booking-port";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import {
   createBookingReservation,
@@ -82,6 +83,11 @@ import {
 } from "../../src/modules/booking/application/booking-hold-expiry";
 import { mediaLibraryPortAdapter } from "../../src/modules/media-library/application/media-library-port-adapter";
 import {
+  nightsSold,
+  startFlashSale,
+  untilSomebodyWaitsFor
+} from "./booking-adapter-fixtures";
+import {
   getAdminSql,
   getRuntimeSql,
   getWorkerRoleSql,
@@ -99,6 +105,7 @@ const STAFF = "38000000-0380-4000-8000-0000000000b1";
 const STAFF_2 = "38000000-0380-4000-8000-0000000000b2";
 const STAFF_B = "38000000-0380-4000-8000-0000000000b3";
 const PRICE = "500000.00";
+const FLASH_PRICE = "400000.00";
 const GUEST_PHONE = "081311112222";
 
 function inTenant<T>(
@@ -284,37 +291,43 @@ function guestActor(phoneKey = "guest-key-1"): BookingRequestActor {
 let keySeq = 0;
 const nextKey = () => `k380-${(keySeq += 1)}`;
 
-async function book(
+type BookOptions = {
+  actor?: BookingRequestActor;
+  req?: Partial<BookingReservationRequest>;
+  key?: string;
+  tenantId?: string;
+  accountCustomerId?: string;
+  port?: BookingPort;
+};
+
+async function reserve(
+  tx: Bun.TransactionSQL,
   fx: Fixture,
-  options: {
-    actor?: BookingRequestActor;
-    req?: Partial<BookingReservationRequest>;
-    key?: string;
-    tenantId?: string;
-    accountCustomerId?: string;
-  } = {}
+  options: BookOptions = {}
 ): Promise<HoldToOrderResult> {
-  const tenantId = options.tenantId ?? TENANT_A;
-  return inTenant(
-    async (tx) =>
-      createBookingReservation(
-        tx,
-        {
-          tenantId,
-          actor: options.actor ?? STAFF_ACTOR,
-          accountCustomerId: options.accountCustomerId,
-          correlationId: crypto.randomUUID(),
-          port: await composedBookingPort(),
-          mediaPort: mediaLibraryPortAdapter
-        },
-        request(fx, options.req),
-        options.key ?? nextKey()
-      ),
-    tenantId
+  return createBookingReservation(
+    tx,
+    {
+      tenantId: options.tenantId ?? TENANT_A,
+      actor: options.actor ?? STAFF_ACTOR,
+      accountCustomerId: options.accountCustomerId,
+      correlationId: crypto.randomUUID(),
+      port: options.port ?? (await composedBookingPort()),
+      mediaPort: mediaLibraryPortAdapter
+    },
+    request(fx, options.req),
+    options.key ?? nextKey()
   );
 }
 
-async function created(fx: Fixture, options: Parameters<typeof book>[1] = {}) {
+function book(
+  fx: Fixture,
+  options: BookOptions = {}
+): Promise<HoldToOrderResult> {
+  return inTenant((tx) => reserve(tx, fx, options), options.tenantId);
+}
+
+async function created(fx: Fixture, options: BookOptions = {}) {
   const result = await book(fx, options);
   if (result.kind !== "created") {
     throw new Error(`expected created, got ${JSON.stringify(result)}`);
@@ -339,6 +352,24 @@ async function orderRow(orderId: string) {
     order_code: string;
   }[];
   return rows[0]!;
+}
+
+const flashSale = (productId: string, quota: number): Promise<void> =>
+  startFlashSale(getAdminSql(), TENANT_A, productId, {
+    price: FLASH_PRICE,
+    quota
+  });
+
+/** The total of a booking's order, and whether its line has the flash price. */
+async function priceOf(result: HoldToOrderResult) {
+  if (result.kind !== "created") return result;
+  const rows = (await getAdminSql()`
+    SELECT o.total, i.flash_sale_id IS NOT NULL AS flash
+    FROM awcms_commerce_orders o
+    JOIN awcms_commerce_order_items i ON i.order_id = o.id
+    WHERE o.id = ${result.view.orderId}
+  `) as { total: string; flash: boolean }[];
+  return `${rows[0]!.total} ${rows[0]!.flash ? "flash" : "normal"}`;
 }
 
 async function linkRow(reservationId: string) {
@@ -594,6 +625,110 @@ suite(
         WHERE reservation_id = ${view.reservationId} ORDER BY seq LIMIT 1
       `) as { actor_user_id: string | null }[];
         expect(rows[0]?.actor_user_id).toBe(STAFF);
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    describe("a flash sale (ADR-0072 D8)", () => {
+      const ONE_NIGHT = { stay: { checkInDate: D(20), checkOutDate: D(21) } };
+
+      test("a booking has the flash price while the quota covers every night, then the normal price", async () => {
+        const fx = await newFixture(TENANT_A, STAFF, { capacity: 2 });
+        await flashSale(fx.productId, 3);
+
+        expect(await priceOf(await book(fx))).toBe("800000.00 flash");
+        // One night is left and two are asked for: no split price.
+        expect(await priceOf(await book(fx))).toBe("1000000.00 normal");
+        expect(await priceOf(await book(fx, { req: ONE_NIGHT }))).toBe(
+          "400000.00 flash"
+        );
+        expect(await priceOf(await book(fx, { req: ONE_NIGHT }))).toBe(
+          "500000.00 normal"
+        );
+        expect(await nightsSold(fx.productId)).toBe(3);
+      });
+
+      test("a canceled booking gives back only the nights it had at the flash price", async () => {
+        const fx = await newFixture(TENANT_A, STAFF, { capacity: 2 });
+        await flashSale(fx.productId, 2);
+        const flash = await created(fx);
+        const normal = await created(fx);
+        expect(await nightsSold(fx.productId)).toBe(2);
+
+        for (const [view, left] of [
+          [normal, 2],
+          [flash, 0]
+        ] as const) {
+          await inTenant((tx) =>
+            updateOrderStatusByAdmin(
+              tx,
+              TENANT_A,
+              STAFF,
+              view.orderId,
+              "cancelled",
+              "changed my mind"
+            )
+          );
+          expect(await nightsSold(fx.productId)).toBe(left);
+        }
+      });
+
+      test("two bookings at the same moment for the last nights are both made, one at each price", async () => {
+        const fx = await newFixture(TENANT_A, STAFF, { capacity: 2 });
+        await flashSale(fx.productId, 2);
+
+        // The second is priced while the first has not committed, and then
+        // waits in Booking until it has.
+        const second = Promise.withResolvers<HoldToOrderResult>();
+        const first = await inTenant(async (tx) => {
+          const result = await reserve(tx, fx);
+          book(fx).then(second.resolve, second.reject);
+          await untilSomebodyWaitsFor(tx);
+          return result;
+        });
+
+        expect(await priceOf(first)).toBe("800000.00 flash");
+        expect(await priceOf(await second.promise)).toBe("1000000.00 normal");
+        expect(await nightsSold(fx.productId)).toBe(2);
+        expect(await counts()).toEqual({
+          orders: 2,
+          links: 2,
+          reservations: 2
+        });
+      });
+
+      test("a booking that loses its price twice is told that the cart changed, and leaves nothing behind", async () => {
+        const fx = await newFixture();
+        await flashSale(fx.productId, 2);
+
+        // Each time the hold is placed, another flash sale takes the place of
+        // the one the booking was priced with.
+        let holds = 0;
+        const real = await composedBookingPort();
+        const port: BookingPort = {
+          ...real,
+          hold: async (tx, input) => {
+            holds += 1;
+            await getAdminSql()`
+              UPDATE awcms_commerce_flash_sale_products SET deleted_at = now()
+              WHERE product_id = ${fx.productId} AND deleted_at IS NULL
+            `;
+            await flashSale(fx.productId, 2);
+            return real.hold(tx, input);
+          }
+        };
+
+        expect(await book(fx, { port })).toMatchObject({
+          kind: "refused",
+          refusal: { code: "CART_CHANGED", quote: { total: "800000.00" } }
+        });
+        expect(holds).toBe(2);
+        expect(await counts()).toEqual({
+          orders: 0,
+          links: 0,
+          reservations: 0
+        });
+        expect(await nightsSold(fx.productId)).toBe(0);
       });
     });
 
@@ -876,7 +1011,8 @@ suite(
         // effect-once marker stops it; the handler itself is a no-op as well.
         const expired = (await getAdminSql()`
         SELECT id, event_type, event_version, aggregate_type, aggregate_id,
-               order_key, correlation_id, causation_id, producer_module,
+               order_key, event_sequence, correlation_id, causation_id,
+               producer_module,
                payload, occurred_at, recorded_at
         FROM awcms_domain_events
         WHERE aggregate_id = ${view.reservationId}
@@ -890,6 +1026,7 @@ suite(
           eventVersion: row.event_version as string,
           aggregateType: row.aggregate_type as string,
           aggregateId: row.aggregate_id as string,
+          eventSequence: String(row.event_sequence),
           orderKey: row.order_key as string,
           correlationId: row.correlation_id as string | null,
           causationId: row.causation_id as string | null,

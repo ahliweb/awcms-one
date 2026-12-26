@@ -49,7 +49,7 @@
  * 'process.exit(process.versions.bun ? 0 : 1)'`) needs a Docker daemon and is
  * out of scope here.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,9 @@ import {
   shebangViolations,
   tokensOf
 } from "./support/bun-only-scan.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const read = (rel) => readFileSync(join(REPO_ROOT, rel), "utf8");
@@ -372,6 +375,16 @@ describe("the scanner itself: positives are caught, false positives are not", ()
     expect(pinViolations("f", "FROM oven/bun:1.4.3-slim\n", FIXTURE_PIN).length).toBe(1);
     expect(pinViolations("f", "FROM oven/bun:9.9.9-slim AS runtime\n", FIXTURE_PIN)).toEqual([]);
     expect(pinViolations("f", "FROM oven/bun\n", FIXTURE_PIN).length).toBe(1);
+  });
+
+  test("bun-pin: a digest beside the pin is accepted, and does not hide a wrong tag", () => {
+    const digest = `@sha256:${"0a".repeat(32)}`;
+    const count = (tag) => pinViolations("f", `FROM oven/bun:${tag}\n`, FIXTURE_PIN).length;
+    expect(count(`9.9.9-distroless${digest}`)).toBe(0);
+    expect(count(`9.9.9${digest}`)).toBe(0);
+    expect(count(`1.4.3-distroless${digest}`)).toBe(1);
+    expect(count(`latest${digest}`)).toBe(1);
+    expect(count("9.9.9-distroless@sha256:0a0a")).toBe(1);
   });
 
   test("bun-pin: a floating ARG default is resolved, and a wrong one is caught", () => {

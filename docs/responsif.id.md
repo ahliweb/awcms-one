@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](responsif.md)
 
-<!-- i18n-source-hash: sha256:c1aac834bdbe9c47d036e229b2c4b44690eb1ac5a8eb3205507b382c688cb275 -->
+<!-- i18n-source-hash: sha256:d91869690afc340722fbac45e1bab9cf2c5ad8d44c12d898711fee7f1d0ba56c -->
 
 # Desain responsif
 
@@ -30,6 +30,15 @@ repeat(auto-fill, minmax(min(220px, 100%), 1fr));
 
 Clamp `min(Npx, 100%)` disengaja di mana-mana: track tetap polos bisa memaksa scroll horizontal begitu pembulatan `box-sizing` atau border menambah sub-pixel lebar; membungkusnya dalam `min(...,100%)` membatasi track pada lebar apa pun yang benar-benar dimiliki grid, sehingga tidak pernah bisa memaksa overflow, sambil berperilaku identik dengan nilai tetap di atas titik itu. `max-width: 1200px` milik `.container` membatasi setiap halaman di layar besar.
 
+## Gambar: satu aturan dasar, dan pemeriksaan dengan gambar yang termuat (issue #753)
+
+Atribut `width` dan `height` sebuah gambar hanya menyediakan tempatnya selama gambar dimuat. Karena itu `global.css` menulis `img { max-width: 100%; height: auto; }` untuk setiap gambar. Tanpa aturan itu atribut `height` menang atas `aspect-ratio` yang disebut kelas seperti `.card-image`, dan gambar tanpa kelas selebar berkasnya. Sebelum aturan ini ada, gambar dari pustaka media setinggi berkasnya.
+
+- Kelas yang membutuhkan kotak tetap (`.toko-line-image`, `.gallery-thumbs img`) menyebut `width` dan `height` sendiri, dan keduanya menang atas aturan dasar.
+- Gambar di dalam tombol atau tautan yang hanya selebar isinya (`.ad-slot-image`) membutuhkan lebar dalam piksel. Persentase dari induk seperti itu bernilai 0 sampai gambar termuat, sehingga halaman akan melompat.
+
+`apps/storefront/tests/e2e/picture-sizes.e2e.ts` membuka halaman kunci pada 360px dan 1280px, menjawab setiap gambar dari pustaka media dengan gambar yang termuat, dan gagal bila gambar yang terlihat tidak punya tempat atau bentuknya berbeda dari yang disebut gayanya. Fixture uji peramban lain menyebut gambar yang tidak bisa dimuat, sehingga uji itu tidak dapat melihatnya.
+
 ## Target sentuh
 
 Setiap kontrol interaktif yang ditambahkan untuk keranjang/checkout/wishlist (tombol, stepper kuantitas, toggle nav mobile) membawa `min-width: 44px` — terverifikasi di `global.css`, `katalog.css` (tiga deklarasi terpisah), sesuai minimum 44px yang sama yang direkomendasikan WCAG 2.5.5 dan panduan platform Apple/Google sendiri, diterapkan secara konsisten alih-alih hanya pada halaman yang kebetulan paling membutuhkannya.
@@ -53,6 +62,7 @@ Utility bar (`Header.astro`) dan kolom "Kanal" baru pada footer (`Footer.astro`)
 - **Penalaran `min(Npx, 100%)` clamp sendiri** dibaca dari komentar/struktur masing-masing stylesheet sendiri — masih benar, dan kini didukung pemeriksaan 360px di atas yang sungguh menjalankannya.
 - **Tabel layar admin** (`apps/cms/src/pages/admin/commerce.astro`) mendeklarasikan kelas `data-table--stack` untuk perilaku responsifnya sendiri — milik `apps/cms`, bukan storefront ini, dan tidak diperiksa lebih lanjut untuk dokumen ini.
 - **Tiga permukaan epic commerce admin v2 (#249) pada 360px**, caveat yang sama seperti di atas — `apps/cms`, bukan storefront ini: tabel webhook-endpoints milik `commerce-settings.astro` (issue #244) kini membawa `data-table--stack` plus pembungkus scroll, mengikuti konvensi tabel admin lain yang sudah ada, sehingga tidak lagi overflow; kolom checkbox seleksi-massal daftar produk (issue #247) stack dalam layout yang sama yang sudah dipakai sisa tabel itu di bawah breakpoint-nya; dan `CommerceSettingsSaveBar.astro` (issue #244) membungkus aksinya ke barisnya sendiri, rata-kanan, sebelum teks status disqueeze di bawah tinggi sentuh yang nyaman.
+- **Setiap layar toko di admin** (`apps/cms/tests/e2e/admin-commerce-screens.e2e.ts`, issue #647): browser nyata membuka semuanya dengan semua fitur dinyalakan, pada 1440px di kedua tema dan pada 360px, lalu sekali lagi dengan nama 114 karakter di setiap daftar pilihan, karena daftar pilihan selebar isinya yang terpanjang. Tidak ada yang boleh melewati tepi kanan, dan axe tidak boleh menemukan temuan kritis atau serius. Tidak ada leg `local-ci/*` yang menjalankan uji browser milik `apps/cms`: jalankan yang ini dengan tangan setelah mengubah layar toko.
 
 ## Dua bug overflow sungguhan yang ditemukan jalankan otomatis pertama (issue #183)
 

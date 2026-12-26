@@ -137,6 +137,7 @@ export async function stepUp(who: Principal, ageMs = 0): Promise<void> {
   await getHandlerAdminSql()`
     UPDATE awcms_sessions
     SET assurance_level = 'aal2',
+        stepped_up_method = 'totp',
         stepped_up_at = ${new Date(Date.now() - ageMs)},
         last_authenticated_at = ${new Date(Date.now() - ageMs)}
     WHERE token_hash = ${hashSessionToken(who.token)}

@@ -767,6 +767,38 @@ export async function listAffiliateCommissionsForAdmin(
   return { items, nextCursor };
 }
 
+export type AffiliateFigures = {
+  activeAffiliates: number;
+  pendingCommissions: number;
+  pendingCommissionTotal: string;
+};
+
+/** The figures above the two staff lists. They count every row; a list holds one page of its filter. */
+export async function fetchAffiliateFigures(
+  tx: Bun.SQL,
+  tenantId: string
+): Promise<AffiliateFigures> {
+  const [row] = (await tx`
+    SELECT
+      (SELECT count(*)::int FROM awcms_commerce_affiliates
+        WHERE tenant_id = ${tenantId} AND deleted_at IS NULL
+          AND status = 'active') AS active_affiliates,
+      count(*)::int AS pending_commissions,
+      COALESCE(sum(amount), 0) AS pending_total
+    FROM awcms_commerce_affiliate_commissions
+    WHERE tenant_id = ${tenantId} AND status = 'pending'
+  `) as {
+    active_affiliates: number;
+    pending_commissions: number;
+    pending_total: string;
+  }[];
+  return {
+    activeAffiliates: row!.active_affiliates,
+    pendingCommissions: row!.pending_commissions,
+    pendingCommissionTotal: normalizeMoney(row!.pending_total)
+  };
+}
+
 export class InvalidCommissionTransitionError extends Error {
   constructor(from: string, to: string) {
     super(`Commission cannot move from "${from}" to "${to}".`);

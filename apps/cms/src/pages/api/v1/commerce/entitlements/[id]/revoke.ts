@@ -2,6 +2,7 @@ import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { defineTenantRoute } from "../../../../../../modules/_shared/tenant-route";
 import { revokeEntitlementByAdmin } from "../../../../../../modules/commerce/application/commerce-entitlement-directory";
 import { COMMERCE_ENTITLEMENTS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 
 /**
  * `POST /api/v1/commerce/entitlements/{id}/revoke` (Issue #267, IRMbyDUS) —
@@ -19,10 +20,13 @@ const UPDATE_GUARD = {
 
 export const POST = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params }) => {
     const entitlementId = params.id;
-    if (!entitlementId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(entitlementId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Entitlement not found.");
+    }
 
     const result = await revokeEntitlementByAdmin(
       tx,

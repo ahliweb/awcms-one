@@ -237,7 +237,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "idn_admin_regions", activityCode: "dataset", action: "read" },
     { moduleKey: "idn_admin_regions", activityCode: "region", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const canReadDatasets = entry[0]!;
     const canReadRegions = entry[1]!;
 
@@ -365,12 +365,12 @@ const screen = await loadAdminScreen({
       compare,
       compareFromCode,
       compareToCode,
-      canActivate: await can({
+      canActivate: await canShow({
         moduleKey: "idn_admin_regions",
         activityCode: "dataset",
         action: "configure"
       }),
-      canRollback: await can({
+      canRollback: await canShow({
         moduleKey: "idn_admin_regions",
         activityCode: "dataset",
         action: "restore"
@@ -504,7 +504,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
         <div class="admin-stat-card">
           <span class="admin-stat-card-label">{t("Active version")}</span>
           <span class="admin-stat-card-value admin-stat-card-value--mono">
-            {activeDataset ? activeDataset.datasetCode : "none"}
+            {activeDataset ? activeDataset.datasetCode : t("none")}
           </span>
           {activeDataset && (
             <span class="admin-stat-card-caption">
@@ -535,8 +535,8 @@ const numberFormatter = new Intl.NumberFormat("en-US");
           </span>
           <span class="admin-stat-card-caption">
             {tenancyMode === "single"
-              ? "one active tenant"
-              : "serving more than one tenant"}
+              ? t("one active tenant")
+              : t("serving more than one tenant")}
           </span>
         </div>
       </div>
@@ -550,7 +550,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
             fragment spliced into its middle. The tenant code is not always
             resolvable, and a single `{code}` msgid would render "platform
             tenant () —" when it is not. */}
-      <p class="page-description">
+      <p class="admin-card-hint">
         {platformTenantCode
           ? t(
               "Changing the served version affects every tenant, so it can only be done from the platform tenant ({code}) — not from this one. Your role carries the permission; the action is refused because of where it is being made, not who is making it.",
@@ -566,10 +566,14 @@ const numberFormatter = new Intl.NumberFormat("en-US");
   {(canActivate || canRollback) && (
     <section class="admin-section fade-in-up" id="idn-regions-actions">
       <h2 class="admin-section-title">{t("Serve a different version")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {tenancyMode === "multi"
-          ? "This deployment serves more than one tenant. A change here reaches all of them at once."
-          : "This deployment currently has one tenant, but the data is platform-wide: the same change would reach every tenant added later."}
+          ? t(
+              "This deployment serves more than one tenant. A change here reaches all of them at once."
+            )
+          : t(
+              "This deployment currently has one tenant, but the data is platform-wide: the same change would reach every tenant added later."
+            )}
       </p>
       {canRollback && (
         <div class="admin-toolbar">
@@ -582,7 +586,9 @@ const numberFormatter = new Intl.NumberFormat("en-US");
             {t("Roll back to previous version")}
           </button>
           {!hasPreviousDataset && (
-            <span class="cell-muted">No superseded version to return to.</span>
+            <span class="cell-muted">
+              {t("No superseded version to return to.")}
+            </span>
           )}
         </div>
       )}
@@ -758,7 +764,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
   {canReadDatasets && (
     <section class="admin-section fade-in-up" id="idn-regions-compare">
       <h2 class="admin-section-title">{t("Compare dataset versions")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "See exactly what changes before you activate a version: per-tier counts on both sides, codes added, codes removed, and regions whose name changed. Defaults to the active version against the one being considered."
         )}
@@ -805,7 +811,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
       </form>
 
       {datasets.length < 2 && (
-        <p class="page-description">
+        <p class="admin-card-hint">
           {t(
             "Import at least two versions to compare them — there is nothing to compare a single version against."
           )}
@@ -813,13 +819,13 @@ const numberFormatter = new Intl.NumberFormat("en-US");
       )}
 
       {datasets.length >= 2 && !compare && (
-        <p class="page-description">
+        <p class="admin-card-hint">
           {t("Choose two versions above to see what differs between them.")}
         </p>
       )}
 
       {compare && compare.sameVersion && (
-        <p class="page-description" id="idn-regions-compare-same-version">
+        <p class="admin-card-hint" id="idn-regions-compare-same-version">
           {t("{from} and {to} are the same version — nothing differs.", {
             from: compare.fromCode,
             to: compare.toCode
@@ -970,7 +976,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
               </table>
             </div>
             {page.nextCursor && (
-              <p class="page-description">
+              <p class="admin-card-hint">
                 <a
                   class="quick-link"
                   href={regionQueryLink({ [after]: page.nextCursor })}
@@ -987,20 +993,20 @@ const numberFormatter = new Intl.NumberFormat("en-US");
   {canReadDatasets && (
     <section class="admin-section fade-in-up" id="idn-regions-caveat">
       <h2 class="admin-section-title">{t("What this data is, and is not")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {IDN_ADMIN_REGIONS_PROVENANCE.officialReferenceCaveat}
       </p>
-      <p class="page-description">
-        {t("New versions arrive by deploy, not from this screen:")}
-        <code>{t("bun run idn-regions:import -- --commit")}</code>
+      <p class="admin-card-hint">
+        {t("New versions arrive by deploy, not from this screen:")}{" "}
+        <code>{t("bun run idn-regions:import -- --commit")}</code>{" "}
         {t(
           "That command runs in the awcms-jobs image ({image}), not in the application container serving this page.",
           { image: "ghcr.io/ahliweb/awcms-jobs" }
-        )}
+        )}{" "}
         {t(
           "It parses the dump vendored in the repository. Importing never activates \u2014 a new version lands as"
-        )}
-        <span class="cell-code">{t("validated")}</span>
+        )}{" "}
+        <span class="cell-code">{t("validated")}</span>{" "}
         {t("and is served only when someone chooses it here.")}
       </p>
     </section>
@@ -1010,7 +1016,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
     <>
       <section class="admin-section fade-in-up" id="idn-regions-browser-filter">
         <h2 class="admin-section-title">{t("Browse regions")}</h2>
-        <p class="page-description">
+        <p class="admin-card-hint">
           {t(
             "Drill down by tier — province, regency/city, district, village — or search by name. Pages are 50 rows at a time."
           )}
@@ -1085,7 +1091,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
         </form>
 
         {parentRegion?.region && (
-          <p class="page-description" id="idn-regions-browser-breadcrumb">
+          <p class="admin-card-hint" id="idn-regions-browser-breadcrumb">
             {t("Browsing children of: {path}", {
               path: parentRegion.region.fullPathName ?? parentRegion.region.name
             })}{" "}
@@ -1197,26 +1203,28 @@ const numberFormatter = new Intl.NumberFormat("en-US");
                       {regionTierLabel(region.level)}
                     </td>
                     <td data-label={t("Action")}>
-                      {region.level < 4 && (
+                      <div class="row-actions">
+                        {region.level < 4 && (
+                          <a
+                            class="btn-inline"
+                            href={regionQueryLink({
+                              level: String(region.level + 1),
+                              parentCode: region.code,
+                              search: null,
+                              after: null,
+                              code: null
+                            })}
+                          >
+                            {t("Browse children")}
+                          </a>
+                        )}
                         <a
                           class="btn-inline"
-                          href={regionQueryLink({
-                            level: String(region.level + 1),
-                            parentCode: region.code,
-                            search: null,
-                            after: null,
-                            code: null
-                          })}
+                          href={regionQueryLink({ code: region.code })}
                         >
-                          {t("Browse children")}
+                          {t("View path")}
                         </a>
-                      )}{" "}
-                      <a
-                        class="btn-inline"
-                        href={regionQueryLink({ code: region.code })}
-                      >
-                        {t("View path")}
-                      </a>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1226,7 +1234,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
         )}
 
         {regionReason === null && regionPage.nextCursor && (
-          <p class="page-description" id="idn-regions-browser-next">
+          <p class="admin-card-hint" id="idn-regions-browser-next">
             <a
               class="quick-link"
               href={regionQueryLink({ after: regionPage.nextCursor })}
@@ -1276,7 +1284,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
               </a>
             </>
           ) : (
-            <p class="page-description">
+            <p class="admin-card-hint">
               {selectedRegion?.reason === "no_active_dataset"
                 ? t("No region dataset has been activated yet.")
                 : t("Region {code} was not found in this dataset.", {

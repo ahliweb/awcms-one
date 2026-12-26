@@ -33,6 +33,15 @@
  * the place to decide who may hold a session.
  */
 import { hashInviteToken } from "../../../lib/auth/invitation-token";
+import {
+  hashNewPassword,
+  type HashedPassword
+} from "../../../lib/auth/password";
+import { OutsideTransactionWork } from "../../../lib/auth/outside-transaction-work";
+import {
+  validateNewPassword,
+  type PasswordViolation
+} from "../../../lib/auth/password-policy";
 import { evaluateInvitation } from "../domain/invitation-policy";
 import { materializeMembership } from "./membership-materialization";
 import type { InvitationDenyReason } from "../domain/invitation-policy";
@@ -56,9 +65,25 @@ export type AcceptInvitationResult =
       grantedRoleCodes: string[];
     }
   | { outcome: "invalid"; reason: InvitationDenyReason }
+  /**
+   * The invitation is live but the chosen password breaks the password policy.
+   * Nothing was written and the invitation is NOT spent.
+   */
+  | {
+      outcome: "password_rejected";
+      violation: PasswordViolation;
+      minLength: number;
+    }
   | { outcome: "identifier_taken" }
   | { outcome: "unknown_role" }
-  | { outcome: "system_role"; roleCodes: string[] };
+  | { outcome: "system_role"; roleCodes: string[] }
+  /**
+   * First pass only (Issue #1962): the invitation is live and the password
+   * passes the policy, so the account can be created. Hash the password with
+   * `work` — with NO transaction open — and call again with the result.
+   * Nothing was written.
+   */
+  | { outcome: "hash_required"; work: OutsideTransactionWork<HashedPassword> };
 
 type InvitationRow = {
   id: string;
@@ -162,7 +187,14 @@ export async function acceptInvitation(
   tenantId: string,
   rawToken: string,
   input: { password: string; displayName?: string },
-  now: Date
+  now: Date,
+  /**
+   * Omitted in pass 1; in pass 2 the password hashed outside the transaction,
+   * bound to the plaintext it was made from. Every check below runs again in
+   * pass 2 against the invitation row locked `FOR UPDATE`, so an invitation
+   * accepted, revoked or expired while the hash ran is refused as usual.
+   */
+  hashed?: HashedPassword
 ): Promise<AcceptInvitationResult> {
   const row = await findInvitation(tx, tenantId, rawToken, true);
   const evaluation = evaluateInvitation(
@@ -176,6 +208,40 @@ export async function acceptInvitation(
 
   const invitation = row!;
 
+  // Issue #1961: the shared password policy, applied here because the
+  // invitation is what names the login identifier the password must differ
+  // from. The account does not exist yet, so it has no MFA factor and the
+  // stricter minimum applies. Refused before any write and before the hash.
+  const policy = validateNewPassword(input.password, {
+    mfaEnrolled: false,
+    loginIdentifier: invitation.login_identifier
+  });
+
+  if (!policy.valid) {
+    return {
+      outcome: "password_rejected",
+      violation: policy.violation,
+      minLength: policy.minLength
+    };
+  }
+
+  // The hash runs between two transactions (Issue #1962), and only for an
+  // invitation that is live and a password that passed the policy, so a garbage
+  // token or a refused password costs no argon2id.
+  if (!hashed) {
+    return {
+      outcome: "hash_required",
+      work: new OutsideTransactionWork((signal) =>
+        hashNewPassword(input.password, { signal })
+      )
+    };
+  }
+
+  // A hash made for any other string is never stored.
+  if (hashed.plaintext !== input.password) {
+    return { outcome: "invalid", reason: "not_found" };
+  }
+
   const roleRows = (await tx`
     SELECT role_id FROM awcms_invitation_policies
     WHERE tenant_id = ${tenantId} AND invitation_id = ${invitation.id}
@@ -186,7 +252,7 @@ export async function acceptInvitation(
     // The invitee may correct the name the inviter typed for them; if they do
     // not, the inviter's version stands.
     displayName: input.displayName ?? invitation.display_name,
-    password: input.password,
+    passwordHash: hashed.hash,
     // Accepting through a link sent to that mailbox IS proof of control, so an
     // ordinary acceptance verifies the profile. `skip_email_confirmation`
     // matters for the OTHER direction — it is what let the invitation be issued

@@ -1,7 +1,7 @@
 {
   "name": "awcms-one",
   "type": "module",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "description": "awcms-one — the borneojek-mart commerce platform on the AWCMS stack. Bun workspace root: apps/storefront is the public Astro storefront, apps/cms is ahliweb/awcms embedded via git subtree, packages/config and packages/gerbang are the shared presets and audit gates, packages/kontrak carries the type-only DTO contract the storefront imports from the CMS.",
   "homepage": "https://mart.borneojek.com",
@@ -79,12 +79,13 @@
     "ajv": "^8.20.0"
   },
   "overrides": {
+    "@astrojs/compiler-rs": "0.5.2",
     "css-what": ">=8.1.0",
     "domutils": ">=4.1.0",
     "semver": ">=7.8.6",
     "sharp": "^0.35.5",
     "shell-quote": "^1.12.0",
-    "smol-toml": "^1.9.0",
-    "source-map-js": "^1.2.2"
+    "smol-toml@<1.9.0": "^1.9.0",
+    "source-map-js@<1.2.2": "^1.2.2"
   }
 }

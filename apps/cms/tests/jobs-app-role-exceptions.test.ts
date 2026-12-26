@@ -2,7 +2,7 @@
  * Scheduled jobs that run as `awcms_app` are a NAMED, REASONED list (ADR-0162).
  *
  * Issue #1132 withholds `DATABASE_URL` from every crontab job; four jobs keep
- * it on purpose (ADR-0147, ADR-0160, ADR-0162 and awcms-one ADR-0067). The list
+ * it on purpose (ADR-0147, ADR-0148, ADR-0160 and awcms-one ADR-0067). The list
  * lives in `APP_ROLE_SCHEDULED_EXCEPTIONS`, and this file holds it to the real
  * crontab in both directions, then proves with mutated inputs that each direction
  * fails when it should (a control without a test that goes red when broken is
@@ -51,7 +51,7 @@ function appClientFiles(target: string): string[] {
 let keepers: Set<string>;
 beforeAll(() => {
   keepers = new Set(appConnectionTargets(packageScripts));
-}, 60000);
+}, 300_000);
 
 const run = (
   exceptions: Parameters<typeof validateAppRoleExceptions>[0],
@@ -61,9 +61,10 @@ const run = (
 describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
   test("the real list matches the real crontab in both directions", () => {
     expect(run(APP_ROLE_SCHEDULED_EXCEPTIONS)).toEqual([]);
+    // `email:senders:verify` left this list for its own role (#1479, ADR-0162 O1).
     expect(APP_ROLE_SCHEDULED_EXCEPTIONS.map((e) => e.target).sort()).toEqual([
+      "channel-accounts:oauth-state:sweep",
       "commerce:payments:reconcile",
-      "email:senders:verify",
       "hr-commission:intents:post",
       "omnichannel-inbox:sla"
     ]);
@@ -77,7 +78,7 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
 
     expect(line).toBeDefined();
     expect(line).toMatch(
-      /^0 \* \* \* \* \/usr\/bin\/flock -n \S+ \S+ email:senders:verify /
+      /^0 \* \* \* \* AWCMS_JOB_INTERVAL_SECONDS=\d+ \/usr\/bin\/flock -n -E \d+ \S+ \S+ email:senders:verify /
     );
   });
 
@@ -146,7 +147,7 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
       packageScripts
     );
 
-    expect(derived).toContain("email:senders:verify");
+    expect(derived).toContain("omnichannel-inbox:sla");
     // a target with no entry point is never listed
     expect(
       appRoleTargetsWithoutWorkerClient(
@@ -158,11 +159,11 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
 
   test("MUTANT: a scheduled job that keeps DATABASE_URL and is not listed turns it red", () => {
     const withoutOne = APP_ROLE_SCHEDULED_EXCEPTIONS.filter(
-      (e) => e.target !== "email:senders:verify"
+      (e) => e.target !== "omnichannel-inbox:sla"
     );
 
     expect(run(withoutOne).join("\n")).toContain(
-      "email:senders:verify is scheduled and keeps DATABASE_URL"
+      "omnichannel-inbox:sla is scheduled and keeps DATABASE_URL"
     );
     // ...and the same for a job that is not an exception today: pretend one more
     // crontab job keeps the credential.
@@ -210,9 +211,9 @@ describe("APP_ROLE_SCHEDULED_EXCEPTIONS", () => {
     expect(
       run(
         APP_ROLE_SCHEDULED_EXCEPTIONS,
-        scheduled.filter((t) => t !== "email:senders:verify")
+        scheduled.filter((t) => t !== "omnichannel-inbox:sla")
       ).join("\n")
-    ).toContain("email:senders:verify: listed but not on the crontab");
+    ).toContain("omnichannel-inbox:sla: listed but not on the crontab");
   });
 
   test("MUTANT: a duplicate entry or a wrong entrypoint turns it red", () => {

@@ -29,8 +29,17 @@ import {
 } from "../src/lib/database/circuit-breaker";
 import { createLogPaymentGatewayProvider } from "../src/modules/commerce/infrastructure/log-payment-gateway-provider";
 import { createMidtransProvider } from "../src/modules/commerce/infrastructure/midtrans-provider";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
-type Shape = "http404" | "ok200_body404" | "ok200_settlement" | "http500";
+type Shape =
+  | "http404"
+  | "ok200_body404"
+  | "ok200_settlement"
+  | "ok200_no_status"
+  | "http500";
+
+/** Every call here waits for an answer; a loaded CI host must not cut it off. */
+const ANSWER_TIMEOUT_MS = 10_000;
 
 let server: ReturnType<typeof Bun.serve>;
 let shape: Shape = "http404";
@@ -52,6 +61,8 @@ beforeAll(() => {
           return Response.json(NOT_FOUND_BODY, { status: 200 });
         case "http500":
           return Response.json({ status_code: "500" }, { status: 500 });
+        case "ok200_no_status":
+          return Response.json({ status_code: "500" });
         case "ok200_settlement":
           return Response.json({
             status_code: "200",
@@ -77,7 +88,8 @@ function midtrans() {
     isProduction: false,
     snapBaseUrl: `http://127.0.0.1:${server.port}`,
     statusBaseUrl: `http://127.0.0.1:${server.port}`,
-    timeoutMs: 500
+    timeoutMs: ANSWER_TIMEOUT_MS,
+    env: LOCAL_PROVIDER_ENV
   });
 }
 
@@ -124,6 +136,13 @@ describe("fetchStatus reports an unknown reference (Issue #569)", () => {
     }
     expect(threw).toBeGreaterThan(0);
     expect(openedAfter).toBeGreaterThan(0);
+  });
+
+  test("an answer that names no transaction status does not read as an unpaid payment", async () => {
+    shape = "ok200_no_status";
+    await expect(midtrans().fetchStatus("ORD-1-1")).rejects.toThrow(
+      "named no transaction status"
+    );
   });
 
   test("a real status still maps as before", async () => {

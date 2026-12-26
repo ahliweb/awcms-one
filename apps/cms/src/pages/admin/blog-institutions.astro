@@ -32,6 +32,8 @@
  * is the authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -75,34 +77,34 @@ const screen = await loadAdminScreen({
     activityCode: "institutions",
     action: "read"
   },
-  load: async ({ tx, can }) => ({
+  load: async ({ tx, can, canShow }) => ({
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     institutions: await listInstitutions(tx, ssr.tenantId, {
       branch: branchFilter,
       deleted: showDeleted
     }),
-    canCreate: await can({
+    canCreate: await canShow({
       moduleKey: "blog_content",
       activityCode: "institutions",
       action: "create"
     }),
-    canUpdate: await can({
+    canUpdate: await canShow({
       moduleKey: "blog_content",
       activityCode: "institutions",
       action: "update"
     }),
-    canDelete: await can({
+    canDelete: await canShow({
       moduleKey: "blog_content",
       activityCode: "institutions",
       action: "delete"
     }),
-    canRestore: await can({
+    canRestore: await canShow({
       moduleKey: "blog_content",
       activityCode: "institutions",
       action: "restore"
     }),
-    canPurge: await can({
+    canPurge: await canShow({
       moduleKey: "blog_content",
       activityCode: "institutions",
       action: "purge"
@@ -128,10 +130,6 @@ const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 const canDelete = screen.state === "allowed" && screen.data.canDelete;
 const canRestore = screen.state === "allowed" && screen.data.canRestore;
 const canPurge = screen.state === "allowed" && screen.data.canPurge;
-
-function formatTimestamp(value: Date | null): string {
-  return value ? value.toISOString() : "—";
-}
 
 /** Rebuilds the current query string with keys replaced — keeps the filters across links. */
 function linkWith(overrides: Record<string, string | null>): string {
@@ -178,7 +176,7 @@ const hasFilter = branchFilter !== undefined;
     </p>
   )}
 
-  <p class="form-error" id="institution-action-error" hidden></p>
+  <p class="form-error" id="institution-action-error" role="alert" hidden></p>
 
   {canRead && !loadError && (
     <form
@@ -208,7 +206,9 @@ const hasFilter = branchFilter !== undefined;
         </option>
       </select>
 
-      <button type="submit">{t("Apply filter")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filter")}
+      </button>
     </form>
   )}
 
@@ -266,17 +266,21 @@ const hasFilter = branchFilter !== undefined;
                     </span>
                     <span class="empty-state-title">
                       {showDeleted
-                        ? "No deleted institutions"
+                        ? t("No deleted institutions")
                         : hasFilter
-                          ? "No institutions in this branch"
-                          : "No institutions yet"}
+                          ? t("No institutions in this branch")
+                          : t("No institutions yet")}
                     </span>
                     <span class="empty-state-text">
                       {showDeleted
-                        ? "Nothing to restore."
+                        ? t("Nothing to restore.")
                         : hasFilter
-                          ? "Clear the filter above to see every institution."
-                          : "Create one below to start filing articles against a body."}
+                          ? t(
+                              "Clear the filter above to see every institution."
+                            )
+                          : t(
+                              "Create one below to start filing articles against a body."
+                            )}
                     </span>
                   </div>
                 </td>
@@ -325,64 +329,63 @@ const hasFilter = branchFilter !== undefined;
                   </td>
                   <td data-label={t("Updated")}>
                     <span class="cell-muted">
-                      {formatTimestamp(entry.updatedAt)}
+                      <AdminTime value={entry.updatedAt} />
                     </span>
                   </td>
                   {showsRowActions && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        {showDeleted ? (
-                          <>
-                            {canRestore && (
+                      <RowActions
+                        menuId={`institution-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: entry.name
+                        })}
+                        menu={showDeleted ? canPurge : canDelete}
+                      >
+                        <Fragment slot="primary">
+                          {showDeleted
+                            ? canRestore && (
+                                <button
+                                  type="button"
+                                  class="btn-secondary admin-row-primary institution-restore-btn"
+                                  data-institution-id={entry.id}
+                                  data-institution-name={entry.name}
+                                >
+                                  {t("Restore")}
+                                </button>
+                              )
+                            : canUpdate && (
+                                <a
+                                  class="btn btn-secondary admin-row-primary"
+                                  href={linkWith({ edit: entry.id })}
+                                >
+                                  {t("Edit")}
+                                </a>
+                              )}
+                        </Fragment>
+                        {showDeleted
+                          ? canPurge && (
                               <button
                                 type="button"
-                                class="btn-inline institution-restore-btn"
-                                data-institution-id={entry.id}
-                                data-institution-name={entry.name}
-                              >
-                                {t("Restore")}
-                              </button>
-                            )}
-                            {canPurge && (
-                              <button
-                                type="button"
-                                class="btn-inline institution-purge-btn"
+                                role="menuitem"
+                                class="admin-row-menu-item admin-row-menu-item--danger institution-purge-btn"
                                 data-institution-id={entry.id}
                                 data-institution-name={entry.name}
                               >
                                 {t("Purge")}
                               </button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {canUpdate && (
-                              <a
-                                class="quick-link"
-                                href={linkWith({ edit: entry.id })}
-                              >
-                                {t("Edit")}
-                                <span
-                                  class="quick-link-arrow"
-                                  aria-hidden="true"
-                                >
-                                  →
-                                </span>
-                              </a>
-                            )}
-                            {canDelete && (
+                            )
+                          : canDelete && (
                               <button
                                 type="button"
-                                class="btn-inline institution-delete-btn"
+                                role="menuitem"
+                                class="admin-row-menu-item admin-row-menu-item--danger institution-delete-btn"
                                 data-institution-id={entry.id}
                                 data-institution-name={entry.name}
                               >
                                 {t("Delete")}
                               </button>
                             )}
-                          </>
-                        )}
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -403,7 +406,7 @@ const hasFilter = branchFilter !== undefined;
         {t("Edit institution")}
       </h2>
 
-      <p class="form-error" id="institution-edit-error" hidden />
+      <p class="form-error" id="institution-edit-error" role="alert" hidden />
 
       <form id="institution-edit-form" class="admin-form">
         <input type="hidden" id="edit-institution-id" value={editing.id} />
@@ -491,8 +494,10 @@ const hasFilter = branchFilter !== undefined;
           />
         </div>
 
-        <div class="form-actions">
-          <button type="submit">{t("Save institution")}</button>
+        <div class="admin-form-actions">
+          <button class="btn-primary" type="submit">
+            {t("Save institution")}
+          </button>
           <a class="btn-inline" href={linkWith({ edit: null })}>
             {t("Cancel")}
           </a>
@@ -510,7 +515,7 @@ const hasFilter = branchFilter !== undefined;
         {t("Add institution")}
       </h2>
 
-      <p class="form-error" id="institution-create-error" hidden />
+      <p class="form-error" id="institution-create-error" role="alert" hidden />
 
       <form id="institution-create-form" class="admin-form">
         <div class="form-row">
@@ -556,8 +561,10 @@ const hasFilter = branchFilter !== undefined;
           />
         </div>
 
-        <div class="form-actions">
-          <button type="submit">{t("Create institution")}</button>
+        <div class="admin-form-actions">
+          <button class="btn-primary" type="submit">
+            {t("Create institution")}
+          </button>
         </div>
       </form>
     </section>
@@ -569,6 +576,7 @@ const hasFilter = branchFilter !== undefined;
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     blankToNull,
     field,
@@ -723,4 +731,6 @@ const hasFilter = branchFilter !== undefined;
       "Creating…"
     );
   });
+
+  initRowActions();
 </script>

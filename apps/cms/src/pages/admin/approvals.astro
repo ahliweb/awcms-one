@@ -54,6 +54,7 @@
  * - the module key is `workflow`, not `workflow_approval` (the directory name).
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -157,7 +158,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "workflow", activityCode: "approval", action: "read" },
     { moduleKey: "workflow", activityCode: "delegation", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [readInbox = false, readDelegations = false] = entry;
 
     // One transaction, one awaited query at a time. Concurrent queries on a
@@ -197,32 +198,32 @@ const screen = await loadAdminScreen({
       delegations: readDelegations
         ? await listWorkflowDelegations(tx, ssr.tenantId)
         : [],
-      canDecide: await can({
+      canDecide: await canShow({
         moduleKey: "workflow",
         activityCode: "approval",
         action: "approve"
       }),
-      canReassign: await can({
+      canReassign: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "reassign"
       }),
-      canCancel: await can({
+      canCancel: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "cancel"
       }),
-      canForceDecide: await can({
+      canForceDecide: await canShow({
         moduleKey: "workflow",
         activityCode: "recovery",
         action: "force_decide"
       }),
-      canCreateDelegation: await can({
+      canCreateDelegation: await canShow({
         moduleKey: "workflow",
         activityCode: "delegation",
         action: "create"
       }),
-      canRevokeDelegation: await can({
+      canRevokeDelegation: await canShow({
         moduleKey: "workflow",
         activityCode: "delegation",
         action: "revoke"
@@ -262,16 +263,6 @@ const canCreateDelegation =
 const canRevokeDelegation =
   screen.state === "allowed" && screen.data.canRevokeDelegation;
 
-function formatTimestamp(value: Date | string | null): string {
-  if (value === null) return "—";
-  return typeof value === "string" ? value : value.toISOString();
-}
-
-/** `<time datetime>` needs a real ISO string, never the "—" placeholder. */
-function isoTimestamp(value: Date | string): string {
-  return typeof value === "string" ? value : value.toISOString();
-}
-
 /** Rebuilds the current query string with one key replaced — keeps filters across paging. */
 function linkWith(overrides: Record<string, string | null>): string {
   const params = new URLSearchParams(Astro.url.search);
@@ -302,7 +293,7 @@ const selectedTask = selectedInstanceId
   <Fragment slot="page-description">
     {t(
       "Tasks awaiting a decision, the history behind them, and the delegations that let someone else decide on your behalf. Overdue tasks are escalated by"
-    )}
+    )}{" "}
     <code>{t("workflow:escalations:dispatch")}</code>
     {t("; escalation notifies, it never decides.")}
   </Fragment>
@@ -381,7 +372,9 @@ const selectedTask = selectedInstanceId
         {t("Overdue only")}
       </label>
 
-      <button type="submit">{t("Apply filters")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filters")}
+      </button>
     </form>
   )}
 
@@ -425,13 +418,17 @@ const selectedTask = selectedInstanceId
                     </span>
                     <span class="empty-state-title">
                       {hasFilters
-                        ? "No tasks match these filters"
-                        : "Nothing awaiting a decision"}
+                        ? t("No tasks match these filters")
+                        : t("Nothing awaiting a decision")}
                     </span>
                     <span class="empty-state-text">
                       {hasFilters
-                        ? "Clear or widen the filters above to see more tasks."
-                        : "Tasks appear here when a module starts a workflow instance."}
+                        ? t(
+                            "Clear or widen the filters above to see more tasks."
+                          )
+                        : t(
+                            "Tasks appear here when a module starts a workflow instance."
+                          )}
                     </span>
                   </div>
                 </td>
@@ -445,7 +442,7 @@ const selectedTask = selectedInstanceId
                   </td>
                   <td data-label={t("Resource")}>
                     <span class="cell-code">{task.resourceType}</span>
-                    <span class="cell-muted"> · {task.resourceId}</span>
+                    <span class="cell-muted"> · {task.resourceId}</span>{" "}
                     <a
                       class="quick-link"
                       href={linkWith({
@@ -467,7 +464,7 @@ const selectedTask = selectedInstanceId
                   </td>
                   <td data-label={t("Due")}>
                     <span class="cell-muted">
-                      {formatTimestamp(task.dueAt)}
+                      <AdminTime value={task.dueAt} />
                     </span>
                     {task.overdue && (
                       <span class="admin-status-pill" data-tone="warning">
@@ -576,7 +573,7 @@ const selectedTask = selectedInstanceId
         {t("Instance history")}
         <span class="count-pill">{history.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         <span class="cell-code">{selectedInstanceId}</span>
         {selectedTask && (
           <span class="cell-muted">
@@ -630,9 +627,7 @@ const selectedTask = selectedInstanceId
                 </span>
               </div>
               <div class="admin-timeline-meta">
-                <time datetime={isoTimestamp(entry.createdAt)}>
-                  {formatTimestamp(entry.createdAt)}
-                </time>
+                <AdminTime value={entry.createdAt} />
                 {" \u00b7 "}
                 {entry.actorTenantUserId ?? "—"}
               </div>
@@ -666,7 +661,7 @@ const selectedTask = selectedInstanceId
         {t("Delegations")}
         <span class="count-pill">{delegations.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "A delegation lets the delegate decide on the delegator's behalf while it is in effect. It never widens what the delegate may decide beyond the delegator's own eligibility."
         )}
@@ -723,18 +718,18 @@ const selectedTask = selectedInstanceId
                   </td>
                   <td data-label={t("Scope")}>
                     <span class="cell-muted">
-                      {row.workflow_key ?? "any workflow"} ·{" "}
-                      {row.resource_type ?? "any resource"}
+                      {row.workflow_key ?? t("any workflow")} ·{" "}
+                      {row.resource_type ?? t("any resource")}
                     </span>
                   </td>
                   <td data-label={t("From")}>
                     <span class="cell-muted">
-                      {formatTimestamp(row.effective_from)}
+                      <AdminTime value={row.effective_from} />
                     </span>
                   </td>
                   <td data-label={t("To")}>
                     <span class="cell-muted">
-                      {formatTimestamp(row.effective_to)}
+                      <AdminTime value={row.effective_to} />
                     </span>
                   </td>
                   <td data-label={t("Status")} data-status={row.status}>

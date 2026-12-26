@@ -1,6 +1,9 @@
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { assertAllowDpWritable } from "./booking-deposit-policies";
-import { assertStockWritable } from "./commerce-inventory";
+import {
+  assertStockWritable,
+  lockInventoryModeShared
+} from "./commerce-inventory";
 import {
   applyBundleDefinition,
   attachBundles,
@@ -56,6 +59,8 @@ import {
   listLiveProductVariantsByProductIds,
   type ProductVariantRow
 } from "./product-variant-directory";
+import { assertStoreImageReference } from "./store-image-reference";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "product";
@@ -675,6 +680,12 @@ export async function createProduct(
     const category = await fetchCategoryById(tx, tenantId, input.categoryId);
     if (!category) throw new ProductCategoryNotFoundError();
   }
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "sizeChartMediaId",
+    input.sizeChartMediaId
+  );
 
   // Issue #282 (ADR-0038 D6) - in `ledger` mode a new product starts at zero;
   // opening stock is a ledger movement, not a column.
@@ -800,6 +811,8 @@ export async function createProduct(
  *   legal transition from the product's current status.
  * @throws {InvalidSizeChartFieldsError} the MERGED next state (existing row
  *   patched by `input`) fails `reconcileSizeChart`'s cross-field rule.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show the new
+ *   `sizeChartMediaId`.
  * @throws {DuplicateProductSlugError} `slug` is set and already taken.
  * @throws {DuplicateProductSkuError} `sku` is set and already taken.
  */
@@ -811,6 +824,9 @@ export async function updateProduct(
   input: UpdateProductInput,
   correlationId?: string
 ): Promise<ProductRecord | null> {
+  // An inventory job locks the stock mode first and the products after it.
+  if (input.stock !== undefined) await lockInventoryModeShared(tx, tenantId);
+  await lockRecordForChange(tx, "awcms_commerce_products", tenantId, productId);
   // The ADMIN fetch (includes `costPrice`) so the `COALESCE`-by-hand pattern
   // below can preserve it on a patch that never mentions it — `costPrice` is
   // absent from the public `ProductRecord`, but the UPDATE still has to
@@ -885,6 +901,13 @@ export async function updateProduct(
   if (!sizeChart.valid) {
     throw new InvalidSizeChartFieldsError(sizeChart.errors);
   }
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "sizeChartMediaId",
+    sizeChart.value.sizeChartMediaId,
+    existing.sizeChartMediaId
+  );
 
   // Issue #282 (ADR-0038 D6) - refused in `ledger` mode when it would CHANGE the count.
   await assertStockWritable(tx, tenantId, input.stock, existing.stock);
@@ -908,7 +931,7 @@ export async function updateProduct(
         digital_note = ${input.digitalNote === undefined ? existing.digitalNote : input.digitalNote},
         price = ${input.price ?? existing.price},
         discount_percent = ${input.discountPercent ?? existing.discountPercent},
-        stock = ${input.stock ?? existing.stock},
+        stock = COALESCE(${input.stock ?? null}::integer, stock),
         status = ${nextStatus},
         label = ${input.label === undefined ? existing.label : input.label},
         label_color = ${input.labelColor === undefined ? existing.labelColor : input.labelColor},

@@ -64,6 +64,24 @@ const showActions = canUpdate || canDelete;
   title={t("Testimonials")}
   description={t("Customer quotes shown on the storefront's testimonial wall.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the testimonial. Please try again."
+    )}
+    data-msg-create-refused={t(
+      "Could not create the testimonial. Check the avatar media object id is a live, verified image."
+    )}
+    data-msg-save-failed={t(
+      "Could not save the testimonial. Please try again."
+    )}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the testimonial. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="testimonials" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="testimonials-denied">
@@ -92,6 +110,7 @@ const showActions = canUpdate || canDelete;
         name="authorName"
         type="text"
         required
+        maxlength="200"
         autocomplete="off"
       />
 
@@ -100,12 +119,19 @@ const showActions = canUpdate || canDelete;
         id="testimonial-authorRole"
         name="authorRole"
         type="text"
+        maxlength="100"
         autocomplete="off"
         placeholder="Pelanggan"
       />
 
       <label for="testimonial-body">{t("Quote")}</label>
-      <textarea id="testimonial-body" name="body" required rows="3" />
+      <textarea
+        id="testimonial-body"
+        name="body"
+        required
+        rows="3"
+        maxlength="2000"
+      />
 
       <label for="testimonial-rating">{t("Rating (1-5)")}</label>
       <input
@@ -323,6 +349,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -351,7 +378,10 @@ const showActions = canUpdate || canDelete;
           sortOrder: integerValue("testimonial-sortOrder", 0),
           isActive: checkboxChecked("testimonial-isActive", true)
         }),
-      "Could not create the testimonial. Please try again."
+      (errorCode) =>
+        errorCode === "VALIDATION_ERROR"
+          ? screenText("msgCreateRefused")
+          : screenText("msgCreateFailed")
     );
   });
 
@@ -389,8 +419,8 @@ const showActions = canUpdate || canDelete;
           rating,
           isActive
         }),
-      "Could not save the testimonial. Please try again.",
-      "Saving…"
+      screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -404,8 +434,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/testimonials/${id}`),
-      "Could not delete the testimonial. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

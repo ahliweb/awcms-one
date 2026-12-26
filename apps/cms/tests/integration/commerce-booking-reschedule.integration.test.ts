@@ -47,7 +47,14 @@ import {
   type RescheduleResult
 } from "../../src/modules/commerce/application/booking-reschedule";
 import { loadBookingOrderPanel } from "../../src/modules/commerce/application/booking-order-panel";
+import { runCommerceInventoryCutover } from "../../src/modules/commerce/application/commerce-inventory-cutover";
+import {
+  expireOrdersForTenant,
+  updateOrderStatusByAdmin
+} from "../../src/modules/commerce/application/order-directory";
+import { createReturn } from "../../src/modules/commerce/application/return-directory";
 import { recordBookingNoShow } from "../../src/modules/commerce/application/booking-no-show";
+import { confirmReservationForPaidOrder } from "../../src/modules/commerce/application/booking-order-consumers";
 import { setProductDepositPolicy } from "../../src/modules/commerce/application/booking-deposit-policies";
 import { reconcileBookingOrders } from "../../src/modules/commerce/application/booking-reservation-reads";
 import { fetchReservationLinkByReservationId } from "../../src/modules/commerce/application/booking-reservation-links";
@@ -56,15 +63,20 @@ import {
   type RescheduleRequest
 } from "../../src/modules/commerce/domain/booking-reschedule";
 import { mediaLibraryPortAdapter } from "../../src/modules/media-library/application/media-library-port-adapter";
+import { postOpeningThroughInventory } from "../../scripts/commerce-inventory-cutover";
 import {
   createAdapterFixtures,
   D,
   HOUR,
-  PRICE
+  nightsSold,
+  PRICE,
+  startFlashSale,
+  untilSomebodyWaitsFor
 } from "./booking-adapter-fixtures";
 import {
   getAdminSql,
   getAppRoleSql,
+  getWorkerRoleSql,
   integrationEnabled,
   resetDatabase,
   setupIntegrationDatabase,
@@ -80,6 +92,7 @@ const MANAGER = "38200000-0382-4000-8000-0000000000b2";
 const SERVICE = "38200000-0382-4000-8000-0000000000b3";
 const STAFF_B = "38200000-0382-4000-8000-0000000000b4";
 const SERVICE_B = "38200000-0382-4000-8000-0000000000b5";
+const LOCATION = "38200000-0382-4000-8000-0000000000c1";
 
 const fx = createAdapterFixtures({
   tenantA: TENANT_A,
@@ -128,6 +141,8 @@ async function resched(
     tenantId?: string;
     staffId?: string;
     canPlanRefund?: boolean;
+    /** Runs when everything is written and nothing is committed yet. */
+    beforeCommit?: (tx: Bun.TransactionSQL) => Promise<void>;
   } = {}
 ): Promise<RescheduleResult> {
   const tenantId = options.tenantId ?? TENANT_A;
@@ -138,7 +153,7 @@ async function resched(
       reservationId
     );
     if (!link) throw new Error("no link");
-    return rescheduleBookingReservation(
+    const result = await rescheduleBookingReservation(
       tx,
       {
         tenantId,
@@ -160,6 +175,8 @@ async function resched(
         }
       }
     );
+    await options.beforeCommit?.(tx);
+    return result;
   }, tenantId);
 }
 
@@ -203,6 +220,34 @@ async function countRows(table: string, tenantId = TENANT_A): Promise<number> {
     `SELECT count(*)::int AS n FROM ${table} WHERE tenant_id = '${tenantId}'`
   )) as { n: number }[];
   return rows[0]!.n;
+}
+
+/** Moves the store to the inventory ledger, with today's counts as the opening balance. */
+async function useLedger(): Promise<void> {
+  await getAdminSql()`
+    INSERT INTO awcms_inventory_locations (id, tenant_id, code, name, status)
+    VALUES (${LOCATION}, ${TENANT_A}, 'sales', 'sales', 'active')
+  `;
+  await inTenant((tx) =>
+    runCommerceInventoryCutover(
+      tx,
+      TENANT_A,
+      LOCATION,
+      postOpeningThroughInventory,
+      "r382-ledger"
+    )
+  );
+}
+
+/** What the store says about the stock of a product: its number, and every movement of the ledger. */
+async function stockFacts(productId: string) {
+  const rows = (await getAdminSql()`
+    SELECT p.stock,
+           (SELECT count(*)::int FROM awcms_inventory_movements AS m
+            WHERE m.tenant_id = p.tenant_id AND m.item_ref = p.id::text) AS movements
+    FROM awcms_commerce_products AS p WHERE p.id = ${productId}
+  `) as { stock: number; movements: number }[];
+  return { stock: Number(rows[0]!.stock), movements: rows[0]!.movements };
 }
 
 suite("booking reschedule (Issue #382)", () => {
@@ -533,6 +578,63 @@ suite("booking reschedule (Issue #382)", () => {
       expect(done.record.pricedAmount).toBe("700000.00");
     });
 
+    test("an extra night has the flash price while the quota covers it, then the normal price (ADR-0072 D8)", async () => {
+      const f = await newFixture();
+      const first = await bookedAndPaid(f);
+      const second = await bookedAndPaid(f, { startDay: 30 });
+      await startFlashSale(getAdminSql(), TENANT_A, f.productId, {
+        price: "400000.00",
+        quota: 1
+      });
+
+      for (const [view, day, price] of [
+        [first, 20, "400000.00"],
+        [second, 40, PRICE]
+      ] as const) {
+        const done = moved(
+          await resched(view.reservationId, {
+            stay: { checkInDate: D(day), checkOutDate: D(day + 3) }
+          })
+        );
+        expect(done.supplementOrder!.total).toBe(price);
+        expect(done.record.pricedAmount).toBe(price);
+      }
+      expect(await nightsSold(f.productId)).toBe(1);
+    });
+
+    test("a flash price that is taken while the extra night is sold ends the reschedule, and nothing has moved", async () => {
+      const f = await newFixture();
+      const view = await bookedAndPaid(f);
+      const before = await frozen(view.orderId);
+      await startFlashSale(getAdminSql(), TENANT_A, f.productId, {
+        price: "400000.00",
+        quota: 1
+      });
+
+      // Another order takes the last night, and commits once the reschedule waits for it.
+      const result = Promise.withResolvers<RescheduleResult>();
+      await getAdminSql().begin(async (tx) => {
+        await tx`
+          UPDATE awcms_commerce_flash_sale_products SET sold = 1
+          WHERE product_id = ${f.productId}
+        `;
+        resched(view.reservationId, {
+          stay: { checkInDate: D(20), checkOutDate: D(23) }
+        }).then(result.resolve, result.reject);
+        await untilSomebodyWaitsFor(tx);
+      });
+
+      expect(await result.promise).toEqual({
+        kind: "refused",
+        refusal: { code: "SUPPLEMENT_UNAVAILABLE" }
+      });
+      expect(await frozen(view.orderId)).toBe(before);
+      expect(await reservationStatus(view.reservationId)).toBe("confirmed");
+      expect(await links(view.orderId)).toHaveLength(1);
+      expect(await countRows("awcms_commerce_orders")).toBe(1);
+      expect(await nightsSold(f.productId)).toBe(1);
+    });
+
     test("a supplement that cannot be sold rolls the whole reschedule back (original on both sides)", async () => {
       const f = await newFixture();
       const view = await bookedAndPaid(f);
@@ -601,6 +703,103 @@ suite("booking reschedule (Issue #382)", () => {
       });
       expect(await orderStatus(supplementId)).toBe("cancelled");
     });
+
+    // Booking holds the capacity of a night. The extra order took no unit of the
+    // product's stock, so no way out of that order may put one back.
+    for (const mode of ["counter", "ledger"] as const) {
+      describe(`the extra order leaves the product's stock alone (${mode})`, () => {
+        /** A paid stay that got one more night, sold on an order of its own. */
+        async function extraNight() {
+          const f = await newFixture();
+          await getAdminSql()`
+            UPDATE awcms_commerce_products SET stock = 7 WHERE id = ${f.productId}
+          `;
+          if (mode === "ledger") await useLedger();
+          const view = await bookedAndPaid(f);
+          const done = moved(
+            await resched(view.reservationId, {
+              stay: { checkInDate: D(20), checkOutDate: D(23) }
+            })
+          );
+          const before = await stockFacts(f.productId);
+          expect(before).toEqual({
+            stock: 7,
+            movements: mode === "ledger" ? 1 : 0
+          });
+          return {
+            productId: f.productId,
+            orderId: done.supplementOrder!.orderId,
+            before
+          };
+        }
+
+        test("when nobody pays and it expires", async () => {
+          const { productId, orderId, before } = await extraNight();
+          const result = await expireOrdersForTenant(
+            getWorkerRoleSql(),
+            TENANT_A,
+            new Date(Date.now() + 60 * 24 * HOUR)
+          );
+          expect(result).toMatchObject({ expiredCount: 1, failedCount: 0 });
+          expect(await orderStatus(orderId)).toBe("expired");
+          expect(await stockFacts(productId)).toEqual(before);
+        });
+
+        test("when staff cancel it", async () => {
+          const { productId, orderId, before } = await extraNight();
+          await inTenant((tx) =>
+            updateOrderStatusByAdmin(
+              tx,
+              TENANT_A,
+              STAFF,
+              orderId,
+              "cancelled",
+              null
+            )
+          );
+          expect(await orderStatus(orderId)).toBe("cancelled");
+          expect(await stockFacts(productId)).toEqual(before);
+        });
+
+        test("when it was paid and staff take the night back, whatever they say about the goods", async () => {
+          const { productId, orderId, before } = await extraNight();
+          await pay(orderId, PRICE);
+          const items = (await getAdminSql()`
+            SELECT id FROM awcms_commerce_order_items WHERE order_id = ${orderId}
+          `) as { id: string }[];
+          const outcome = await inTenant((tx) =>
+            createReturn(
+              tx,
+              TENANT_A,
+              STAFF,
+              orderId,
+              {
+                idempotencyKey: crypto.randomUUID(),
+                kind: "return",
+                lines: [
+                  {
+                    orderItemId: items[0]!.id,
+                    quantity: 1,
+                    reason: "changed_mind",
+                    disposition: "restock",
+                    note: null
+                  }
+                ],
+                note: null,
+                refund: null,
+                exchangeOrderId: null
+              },
+              new Date()
+            )
+          );
+          if (outcome.kind !== "created") throw new Error(outcome.kind);
+          expect(outcome.body.return.lines).toMatchObject([
+            { quantity: 1, disposition: "not_applicable" }
+          ]);
+          expect(await stockFacts(productId)).toEqual(before);
+        });
+      });
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1090,6 +1289,38 @@ suite("booking reschedule (Issue #382)", () => {
         (l) => l.status === "active"
       );
       expect(live.length).toBe(reschedWon ? 1 : 0);
+    });
+
+    test("a consumer that waited for a reschedule judges the new reservation, not the replaced one", async () => {
+      const f = await newFixture();
+      const view = await bookedAndPaid(f);
+      let consumer: Promise<string> | undefined;
+      moved(
+        await resched(
+          view.reservationId,
+          { stay: { checkInDate: D(20), checkOutDate: D(22) } },
+          {
+            beforeCommit: async (rescheduling) => {
+              consumer = inTenant((tx) =>
+                confirmReservationForPaidOrder(
+                  tx,
+                  TENANT_A,
+                  view.orderId,
+                  crypto.randomUUID()
+                )
+              );
+              await untilSomebodyWaitsFor(rescheduling);
+            }
+          }
+        )
+      );
+
+      expect(await consumer).toBe("already_confirmed");
+      const flagged = (await getAdminSql()`
+        SELECT attention_reason FROM awcms_commerce_booking_reservation_links
+        WHERE order_id = ${view.orderId} AND attention_reason IS NOT NULL
+      `) as { attention_reason: string }[];
+      expect(flagged).toEqual([]);
     });
 
     test("two concurrent requests under one key produce one record", async () => {

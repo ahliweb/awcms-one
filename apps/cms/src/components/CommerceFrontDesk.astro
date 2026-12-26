@@ -84,7 +84,7 @@ const {
   canReadAudit,
   tenantShortcuts
 } = Astro.props as Props;
-const { t } = getTranslatorFor(locale);
+const { t, tx } = getTranslatorFor(locale);
 const bookingLabels = createBookingCancellationLabels(t);
 const intlTag = LOCALE_INTL_TAG[locale ?? "en"];
 
@@ -398,7 +398,7 @@ const noSession = registerEnabled && sessions.length === 0;
       <dd id="fd-service"></dd>
       <dt>{t("Stay")}</dt>
       <dd id="fd-stay"></dd>
-      <dt>{t("Order")}</dt>
+      <dt>{tx("commerce", "Order")}</dt>
       <dd>
         <a
           class="quick-link"

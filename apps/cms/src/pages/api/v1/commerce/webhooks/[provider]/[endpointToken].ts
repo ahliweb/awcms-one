@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../lib/security/env-thresholds";
@@ -76,7 +77,7 @@ export const POST: APIRoute = async ({ params, request, clientAddress }) => {
 
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:webhooks:${clientIp}`,
+    `commerce:webhooks:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!rateLimit.allowed) {
@@ -156,6 +157,10 @@ export const POST: APIRoute = async ({ params, request, clientAddress }) => {
     providerRef: verifyResult.providerRef,
     status: verifyResult.status,
     grossAmount: webhookInput.grossAmount,
+    ...(verifyResult.moneyBack ? { moneyBack: verifyResult.moneyBack } : {}),
+    ...(verifyResult.cancellation
+      ? { cancellation: verifyResult.cancellation }
+      : {}),
     payload: bodyRead.value
   });
 

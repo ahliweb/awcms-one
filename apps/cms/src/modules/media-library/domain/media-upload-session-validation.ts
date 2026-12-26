@@ -14,15 +14,7 @@
  * (`markNewsMediaObjectUploaded`) — the client's claimed `byteSize` here is
  * only an early, cheap rejection of an obviously-oversized request before
  * any presigned URL is even generated.
- *
- * `visibility` (Issue #268, IRMbyDUS) — optional, defaults to `"public"`
- * (every session created before this issue was, structurally, exactly
- * this). This is the ONLY place a `"private"` object can be created through
- * this module's own HTTP surface — without it, the private visibility class
- * would exist in the schema/domain layer with no way to ever instantiate one
- * outside a test fixture.
  */
-import { isMediaVisibility, type MediaVisibility } from "./media-visibility";
 
 export type ValidationError = {
   field: string;
@@ -31,13 +23,24 @@ export type ValidationError = {
 
 const MAX_TEXT_FIELD_LENGTH = 500;
 
+/**
+ * ADR-0186 section 4: the visibility class a new object is created in. It is a
+ * property of the NEW object and never changes afterwards (`sql/892`). Declared
+ * here, not imported from the directory, so this pure validation file stays free
+ * of the application layer.
+ */
+export const NEWS_MEDIA_UPLOAD_VISIBILITIES = ["public", "private"] as const;
+export type NewsMediaUploadVisibility =
+  (typeof NEWS_MEDIA_UPLOAD_VISIBILITIES)[number];
+
 export type CreateNewsMediaUploadSessionInput = {
   mimeType: string;
   byteSize: number;
+  /** Absent in the request means `public`: every client written before ADR-0186 keeps its behaviour. */
+  visibility: NewsMediaUploadVisibility;
   originalFilename: string | null;
   altText: string | null;
   caption: string | null;
-  visibility: MediaVisibility;
 };
 
 export type CreateNewsMediaUploadSessionValidationResult =
@@ -121,6 +124,27 @@ export function validateCreateNewsMediaUploadSessionInput(
     }
   }
 
+  // ADR-0186: only the two classes the registry's CHECK admits, spelled exactly.
+  // Absent or null is `public` (the pre-ADR-0186 contract); anything else that is
+  // not one of the two strings is refused rather than coerced, so a typo such as
+  // "Private" can never silently create a PUBLIC object.
+  let visibility: NewsMediaUploadVisibility = "public";
+  if (body.visibility !== undefined && body.visibility !== null) {
+    if (
+      typeof body.visibility === "string" &&
+      (NEWS_MEDIA_UPLOAD_VISIBILITIES as readonly string[]).includes(
+        body.visibility
+      )
+    ) {
+      visibility = body.visibility as NewsMediaUploadVisibility;
+    } else {
+      errors.push({
+        field: "visibility",
+        message: `visibility must be one of: ${NEWS_MEDIA_UPLOAD_VISIBILITIES.join(", ")}.`
+      });
+    }
+  }
+
   const originalFilename = validateOptionalText(
     body.originalFilename,
     "originalFilename",
@@ -128,18 +152,6 @@ export function validateCreateNewsMediaUploadSessionInput(
   );
   const altText = validateOptionalText(body.altText, "altText", errors);
   const caption = validateOptionalText(body.caption, "caption", errors);
-
-  let visibility: MediaVisibility = "public";
-  if (body.visibility !== undefined) {
-    if (!isMediaVisibility(body.visibility)) {
-      errors.push({
-        field: "visibility",
-        message: 'visibility must be "public" or "private".'
-      });
-    } else {
-      visibility = body.visibility;
-    }
-  }
 
   if (errors.length > 0) {
     return { valid: false, errors };
@@ -150,10 +162,10 @@ export function validateCreateNewsMediaUploadSessionInput(
     value: {
       mimeType,
       byteSize,
+      visibility,
       originalFilename,
       altText,
-      caption,
-      visibility
+      caption
     }
   };
 }

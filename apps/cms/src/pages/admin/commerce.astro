@@ -42,8 +42,12 @@ import {
   type ProductImageDTO,
   type ProductVariantDTO
 } from "../../modules/commerce/application/product-directory";
-import { listCategories } from "../../modules/commerce/application/category-directory";
+import {
+  fetchCategoryNames,
+  listCategories
+} from "../../modules/commerce/application/category-directory";
 import { PRODUCT_TYPES } from "../../modules/commerce/domain/product-type";
+import { isUuid } from "../../modules/commerce/domain/register";
 import {
   isProductStatus,
   PRODUCT_STATUSES,
@@ -126,7 +130,8 @@ const attributeOperatorLabels = {
 } satisfies Record<(typeof ATTRIBUTE_FILTER_OPERATORS)[number], string>;
 
 const url = new URL(Astro.request.url);
-const filterCategoryId = url.searchParams.get("categoryId") ?? "";
+const categoryIdParam = url.searchParams.get("categoryId");
+const filterCategoryId = isUuid(categoryIdParam) ? categoryIdParam : "";
 const filterStatus = url.searchParams.get("status") ?? "";
 const filterQuery = url.searchParams.get("q") ?? "";
 const filterFeatured = url.searchParams.get("featured") === "true";
@@ -240,6 +245,20 @@ const screen = await loadAdminScreen({
     });
 
     const categoryPage = await listCategories(tx, ssr.tenantId, null, {});
+    // The choices are the newest categories only. A product in an older one
+    // must still show it, otherwise its form would say that it has none.
+    const listedCategories = new Set(categoryPage.items.map(({ id }) => id));
+    const olderCategories = canUpdate
+      ? await fetchCategoryNames(tx, ssr.tenantId, [
+          ...new Set(
+            page.items.flatMap(({ categoryId }) =>
+              categoryId && !listedCategories.has(categoryId)
+                ? [categoryId]
+                : []
+            )
+          )
+        ])
+      : [];
     const deleted = canRestore
       ? await listDeletedProductsForAdmin(tx, ssr.tenantId)
       : [];
@@ -259,6 +278,7 @@ const screen = await loadAdminScreen({
       canExport,
       products: withRelations,
       categories: categoryPage.items,
+      olderCategories,
       deleted,
       mediaOptions,
       statusCounts,
@@ -279,6 +299,8 @@ const canRead = screen.state !== "denied";
 const loadError = screen.state === "error";
 const products = screen.state === "allowed" ? screen.data.products : [];
 const categories = screen.state === "allowed" ? screen.data.categories : [];
+const olderCategories =
+  screen.state === "allowed" ? screen.data.olderCategories : [];
 const deletedProducts = screen.state === "allowed" ? screen.data.deleted : [];
 const mediaOptions = screen.state === "allowed" ? screen.data.mediaOptions : [];
 const statusCounts =
@@ -331,6 +353,45 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
     "The tenant's product catalog: filters, full create/edit, images, variants, status, soft delete and restore."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-advanced-invalid-or-blank={t(
+      "Advanced fields must be valid JSON (an object), or left blank."
+    )}
+    data-msg-create-failed={t(
+      "Could not create the product. Check the required fields and try again."
+    )}
+    data-msg-delete-failed={t(
+      "Could not delete the product. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+    data-msg-restore-conflict={t(
+      "Cannot restore: another product already uses this slug or SKU."
+    )}
+    data-msg-restore-failed={t(
+      "Could not restore the product. Please try again."
+    )}
+    data-msg-restoring={t("Restoring…")}
+    data-msg-advanced-invalid={t(
+      "Advanced fields must be valid JSON (an object)."
+    )}
+    data-msg-save-failed={t("Could not save the product. Please try again.")}
+    data-msg-nothing-changed={t("Nothing to change.")}
+    data-msg-image-add-failed={t(
+      "Could not add the image. Make sure a media object is selected."
+    )}
+    data-msg-image-remove-failed={t(
+      "Could not remove the image. Please try again."
+    )}
+    data-msg-removing={t("Removing…")}
+    data-msg-variant-add-failed={t(
+      "Could not add the variant. Please try again."
+    )}
+    data-msg-variant-remove-failed={t(
+      "Could not remove the variant. Please try again."
+    )}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="commerce-denied">
       {t("You do not have permission to view products.")}
@@ -897,6 +958,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 
                         <form
                           class="admin-create-form product-edit-form"
+                          autocomplete="off"
                           data-product-id={product.id}
                         >
                           <p
@@ -933,7 +995,12 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             <option value="" selected={!product.categoryId}>
                               {t("None")}
                             </option>
-                            {categories.map((category) => (
+                            {[
+                              ...olderCategories.filter(
+                                ({ id }) => id === product.categoryId
+                              ),
+                              ...categories
+                            ].map((category) => (
                               <option
                                 value={category.id}
                                 selected={category.id === product.categoryId}
@@ -1102,9 +1169,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                           <textarea
                             id={`product-${product.id}-description`}
                             name="description"
-                          >
-                              {product.description ?? ""}
-                            </textarea>
+                          >{product.description ?? ""}</textarea>
                           <label>
                             <input
                               type="checkbox"
@@ -1130,9 +1195,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             id={`product-${product.id}-advancedFields`}
                             name="advancedFields"
                             rows="6"
-                          >
-                              {advancedFieldsJson(product)}
-                            </textarea>
+                          >{advancedFieldsJson(product)}</textarea>
                           <button type="submit">{t("Save")}</button>
                         </form>
 
@@ -1194,7 +1257,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                   <img
                                     src={image.publicUrl}
                                     alt={image.altText ?? ""}
-                                    style="max-height:48px;vertical-align:middle;margin-right:8px;"
+                                    class="product-image-thumb"
                                   />
                                 ) : (
                                   <span>{t("(unresolved image)")}</span>
@@ -1439,6 +1502,11 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 </AdminLayout>
 
 <style>
+  /* A fieldset is as wide as its widest option text unless told otherwise. */
+  .admin-fieldset {
+    min-width: 0;
+  }
+
   /*
    * Issue #247 — the checkbox column is CSS-hidden until
    * `commerce-products-bulk-client.ts` actually runs (adds
@@ -1456,6 +1524,13 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
     display: table-cell;
   }
 
+  .product-image-thumb {
+    display: inline-block;
+    max-height: 48px;
+    margin-right: var(--sp-2);
+    vertical-align: middle;
+  }
+
   .bulk-select-col input[type="checkbox"] {
     width: 20px;
     height: 20px;
@@ -1464,6 +1539,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
 </style>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -1477,6 +1553,14 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   import { initCommerceProductsBulk } from "../../lib/ui/commerce-products-bulk-client";
   import { collectAttributeValues } from "../../lib/ui/commerce-attributes-client";
   import { parseBundleLines } from "../../lib/ui/commerce-bundle-form";
+  import {
+    changedCheck,
+    changedChoice,
+    changedFields,
+    changedKeys,
+    changedNumber,
+    changedText
+  } from "../../lib/ui/commerce-row-edit";
 
   /**
    * Issue #290 - the bundle part of the create/edit body: only `kind` for a
@@ -1524,9 +1608,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   onSubmit("product-create-form", async ({ form, data, submit }) => {
     const advanced = parseAdvancedFields(field(data, "advancedFields"));
     if (advanced === null) {
-      createError.show(
-        "Advanced fields must be valid JSON (an object), or left blank."
-      );
+      createError.show(screenText("msgAdvancedInvalidOrBlank"));
       return;
     }
     const bundle = bundleBody(form, data);
@@ -1557,7 +1639,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           ...advanced,
           ...bundle
         }),
-      "Could not create the product. Check the required fields and try again."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -1573,8 +1655,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/products/${id}`),
-      "Could not delete the product. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 
@@ -1589,9 +1671,9 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
       (errorCode) =>
         errorCode === "PRODUCT_SLUG_ALREADY_EXISTS" ||
         errorCode === "PRODUCT_SKU_ALREADY_EXISTS"
-          ? "Cannot restore: another product already uses this slug or SKU."
-          : "Could not restore the product. Please try again.",
-      "Restoring…"
+          ? screenText("msgRestoreConflict")
+          : screenText("msgRestoreFailed"),
+      screenText("msgRestoring")
     );
   });
 
@@ -1599,41 +1681,61 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
     const id = form.dataset.productId;
     if (!id) return;
     const rowError = messageBox(`product-edit-error-${id}`);
+    const input = (name: string) =>
+      form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    const choice = (name: string) =>
+      form.querySelector<HTMLSelectElement>(`[name="${name}"]`);
+    /** An emptied field clears the stored value. */
+    const orNull = (value: string | undefined) => (value === "" ? null : value);
 
     const advanced = parseAdvancedFields(field(data, "advancedFields"));
     if (advanced === null) {
-      rowError.show("Advanced fields must be valid JSON (an object).");
+      rowError.show(screenText("msgAdvancedInvalid"));
       return;
     }
-    const bundle = bundleBody(form, data);
+    // The server checks a bundle as a whole, so its fields travel together.
+    const bundleChange = changedFields({
+      kind: changedCheck(input("kind")),
+      pricing: changedChoice(choice("bundlePricing")),
+      discount: changedText(input("bundleDiscountPercent")),
+      components: changedText(input("bundleComponents"))
+    });
+    const bundle = bundleChange ? bundleBody(form, data) : {};
     if (typeof bundle === "string") {
       rowError.show(bundle);
+      return;
+    }
+    const change = changedFields({
+      name: changedText(input("name")),
+      slug: changedText(input("slug")),
+      categoryId: orNull(changedChoice(choice("categoryId"))),
+      type: changedChoice(choice("type")),
+      price: changedText(input("price")),
+      discountPercent: changedNumber(input("discountPercent")),
+      stock: changedNumber(input("stock")),
+      status: changedChoice(choice("status")),
+      minPurchase: changedNumber(input("minPurchase"), 1),
+      weightGrams: changedNumber(input("weightGrams")),
+      description: orNull(changedText(input("description"))),
+      isFeatured: changedCheck(input("isFeatured")),
+      isRecommended: changedCheck(input("isRecommended")),
+      taxCategoryCode: orNull(changedText(input("taxCategoryCode"))),
+      ...changedKeys(
+        parseAdvancedFields(input("advancedFields")?.defaultValue ?? ""),
+        advanced
+      ),
+      ...bundle
+    });
+    if (!change) {
+      rowError.show(screenText("msgNothingChanged"));
       return;
     }
 
     await mutateAndReload(
       submit,
       rowError,
-      () =>
-        sendJson("PATCH", `/api/v1/commerce/products/${id}`, {
-          name: field(data, "name"),
-          slug: field(data, "slug"),
-          categoryId: field(data, "categoryId") || null,
-          type: field(data, "type"),
-          price: field(data, "price"),
-          discountPercent: Number(field(data, "discountPercent") || "0"),
-          stock: Number(field(data, "stock") || "0"),
-          status: field(data, "status"),
-          minPurchase: Number(field(data, "minPurchase") || "1"),
-          weightGrams: Number(field(data, "weightGrams") || "0"),
-          description: field(data, "description") || null,
-          isFeatured: data.get("isFeatured") !== null,
-          isRecommended: data.get("isRecommended") !== null,
-          taxCategoryCode: field(data, "taxCategoryCode") || null,
-          ...advanced,
-          ...bundle
-        }),
-      "Could not save the product. Please try again."
+      () => sendJson("PATCH", `/api/v1/commerce/products/${id}`, change),
+      screenText("msgSaveFailed")
     );
   });
 
@@ -1650,7 +1752,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           altText: field(data, "altText") || null,
           sortOrder: Number(field(data, "sortOrder") || "0")
         }),
-      "Could not add the image. Make sure a media object is selected."
+      screenText("msgImageAddFailed")
     );
   });
 
@@ -1667,8 +1769,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           "DELETE",
           `/api/v1/commerce/products/${productId}/images/${imageId}`
         ),
-      "Could not remove the image. Please try again.",
-      "Removing…"
+      screenText("msgImageRemoveFailed"),
+      screenText("msgRemoving")
     );
   });
 
@@ -1687,7 +1789,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           price: field(data, "price") || null,
           stock: Number(field(data, "stock") || "0")
         }),
-      "Could not add the variant. Please try again."
+      screenText("msgVariantAddFailed")
     );
   });
 
@@ -1704,8 +1806,8 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
           "DELETE",
           `/api/v1/commerce/products/${productId}/variants/${variantId}`
         ),
-      "Could not remove the variant. Please try again.",
-      "Removing…"
+      screenText("msgVariantRemoveFailed"),
+      screenText("msgRemoving")
     );
   });
 

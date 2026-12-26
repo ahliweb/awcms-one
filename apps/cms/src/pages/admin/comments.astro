@@ -29,6 +29,7 @@
  * screen to be the one place it gets interpreted.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -82,7 +83,7 @@ const screen = await loadAdminScreen({
     activityCode: "moderation",
     action: "read"
   },
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     const queue = await listModerationQueue(tx, ssr.tenantId, {
@@ -92,22 +93,22 @@ const screen = await loadAdminScreen({
 
     return {
       items: queue.items,
-      canApprove: await can({
+      canApprove: await canShow({
         moduleKey: "comments",
         activityCode: "moderation",
         action: "approve"
       }),
-      canReject: await can({
+      canReject: await canShow({
         moduleKey: "comments",
         activityCode: "moderation",
         action: "reject"
       }),
-      canArchive: await can({
+      canArchive: await canShow({
         moduleKey: "comments",
         activityCode: "moderation",
         action: "archive"
       }),
-      canRestore: await can({
+      canRestore: await canShow({
         moduleKey: "comments",
         activityCode: "moderation",
         action: "restore"
@@ -143,16 +144,11 @@ const canRestore = screen.state === "allowed" && screen.data.canRestore;
 // `commerce.astro`'s predicate-parity pattern per the matrix) — the UI check is
 // a rendering convenience only; the endpoint re-checks on every call.
 const canBulkModerate = canApprove || canReject;
-
-function formatTimestamp(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
-}
 ---
 
 <AdminLayout title={t("Moderation queue")}>
   <h1>{t("Comment moderation")}</h1>
-  <p class="page-description">
+  <p class="admin-card-hint">
     {t(
       "Review comments submitted against published content. Every decision here is audited with its reason code and re-checked against your permissions on the server."
     )}
@@ -165,9 +161,8 @@ function formatTimestamp(value: string): string {
       id="comments-denied"
     >
       <p>
-        <strong>{t("Access denied.")}</strong>
-        {t("You do not have the")}
-        <code>{t("comments.moderation.read")}</code>
+        <strong>{t("Access denied.")}</strong> {t("You do not have the")}{" "}
+        <code>{t("comments.moderation.read")}</code>{" "}
         {t("permission for this tenant.")}
       </p>
     </div>
@@ -236,17 +231,29 @@ function formatTimestamp(value: string): string {
           />
           <span class="admin-bulk-bar-actions">
             {canApprove && (
-              <button type="button" data-bulk-action="approve">
+              <button
+                class="btn-secondary"
+                type="button"
+                data-bulk-action="approve"
+              >
                 {t("Approve")}
               </button>
             )}
             {canReject && (
-              <button type="button" data-bulk-action="reject">
+              <button
+                class="btn-secondary"
+                type="button"
+                data-bulk-action="reject"
+              >
                 {t("Reject")}
               </button>
             )}
             {canReject && (
-              <button type="button" data-bulk-action="spam">
+              <button
+                class="btn-secondary"
+                type="button"
+                data-bulk-action="spam"
+              >
                 {t("Spam")}
               </button>
             )}
@@ -300,7 +307,7 @@ function formatTimestamp(value: string): string {
                   )}
                   <td class="cell-body">{item.bodyText}</td>
                   <td>
-                    <span>{item.authorDisplayName ?? "Anonymous"}</span>
+                    <span>{item.authorDisplayName ?? t("Anonymous")}</span>
                     {item.authorEmailMasked && (
                       <>
                         <br />
@@ -324,33 +331,51 @@ function formatTimestamp(value: string): string {
                   </td>
                   <td>{item.reportCount}</td>
                   <td>
-                    <time datetime={item.createdAt}>
-                      {formatTimestamp(item.createdAt)}
-                    </time>
+                    <AdminTime value={item.createdAt} />
                   </td>
                   <td class="cell-actions">
                     {canApprove && item.status !== "approved" && (
-                      <button type="button" data-action="approve">
+                      <button
+                        class="btn-inline"
+                        type="button"
+                        data-action="approve"
+                      >
                         {t("Approve")}
                       </button>
                     )}
                     {canReject && item.status !== "rejected" && (
-                      <button type="button" data-action="reject">
+                      <button
+                        class="btn-inline btn-inline--danger"
+                        type="button"
+                        data-action="reject"
+                      >
                         {t("Reject")}
                       </button>
                     )}
                     {canReject && item.status !== "spam" && (
-                      <button type="button" data-action="spam">
+                      <button
+                        class="btn-inline btn-inline--danger"
+                        type="button"
+                        data-action="spam"
+                      >
                         {t("Spam")}
                       </button>
                     )}
                     {canArchive && item.status === "approved" && (
-                      <button type="button" data-action="archive">
+                      <button
+                        class="btn-inline"
+                        type="button"
+                        data-action="archive"
+                      >
                         {t("Archive")}
                       </button>
                     )}
                     {canRestore && item.status !== "pending" && (
-                      <button type="button" data-action="restore">
+                      <button
+                        class="btn-inline"
+                        type="button"
+                        data-action="restore"
+                      >
                         {t("Restore")}
                       </button>
                     )}

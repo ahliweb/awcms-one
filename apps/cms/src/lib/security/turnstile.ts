@@ -30,6 +30,7 @@
  * database", "sebelum password verification mahal").
  */
 import { getProviderCircuitBreaker } from "../database/circuit-breaker";
+import { recordProviderHttpStatusClass } from "../observability/provider-http-class";
 import { log } from "../logging/logger";
 import { isFullOnlineSecurityActive } from "../auth/online-security-config";
 
@@ -323,6 +324,10 @@ export async function verifyTurnstileToken(
       signal: controller.signal
     });
 
+    // Observability only (#1412): closed status class, never throws, no
+    // effect on the verdict below.
+    recordProviderHttpStatusClass(PROVIDER_KEY, response.status);
+
     const rawBody = await readCappedText(response, maxBytes);
     let body: SiteverifyResponse | undefined;
 
@@ -589,6 +594,8 @@ export type TurnstileEnforcementResult =
 export type EnforceTurnstileOptions = {
   /** The per-endpoint action the token must match (see `LOGIN_TURNSTILE_ACTION`/`SETUP_TURNSTILE_ACTION`). */
   action: string;
+  /** The hostname this token must be solved on, when the caller (not the deployment) knows it (a per-source public intake, Issue #1477). Absent or blank: `TURNSTILE_EXPECTED_HOSTNAME`. */
+  hostname?: string;
   env?: NodeJS.ProcessEnv;
   now?: Date;
 };
@@ -623,7 +630,8 @@ export async function enforceTurnstileIfRequired(
   }
 
   const config = resolveTurnstileConfig(env);
-  const expectedHostname = env.TURNSTILE_EXPECTED_HOSTNAME?.trim();
+  const expectedHostname =
+    options.hostname?.trim() || env.TURNSTILE_EXPECTED_HOSTNAME?.trim();
 
   // Misconfigured (enabled but no secret / no expected hostname): fail closed
   // rather than silently skipping verification or skipping the hostname check.

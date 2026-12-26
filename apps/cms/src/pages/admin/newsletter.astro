@@ -89,7 +89,7 @@ const screen = await loadAdminScreen({
     activityCode: "subscribers",
     action: "read"
   },
-  load: async ({ tx, can }) => ({
+  load: async ({ tx, can, canShow }) => ({
     // One transaction, one awaited query at a time — concurrent queries on a
     // single transaction connection leak it.
     page: await listSubscribers(
@@ -99,7 +99,7 @@ const screen = await loadAdminScreen({
       cursor ?? undefined
     ),
     counts: await countSubscribersByStatus(tx, ssr.tenantId),
-    canConfigure: await can({
+    canConfigure: await canShow({
       moduleKey: "newsletter",
       activityCode: "subscribers",
       action: "configure"
@@ -166,8 +166,6 @@ const columnCount = canConfigure ? 6 : 5;
       {t("The subscriber list could not be loaded. Please try again.")}
     </p>
   )}
-
-  <p class="form-error" id="newsletter-action-error" hidden></p>
 
   {canRead && !loadError && (
     <section class="admin-section fade-in-up" aria-label="Subscriber summary">
@@ -286,7 +284,7 @@ const columnCount = canConfigure ? 6 : 5;
                       <>
                         <span class="cell-muted">
                           {formatTimestamp(item.suppressedAt)}
-                        </span>
+                        </span>{" "}
                         <span
                           class="cell-muted"
                           set:text={item.suppressionReason ?? ""}

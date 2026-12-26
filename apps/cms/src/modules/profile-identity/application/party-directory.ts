@@ -195,6 +195,9 @@ export async function updateParty(
   return record;
 }
 
+/** The most link removals a profile delete audits one by one (the rest are counted). */
+const MAX_AUDITED_LINK_REMOVALS = 50;
+
 export async function softDeleteParty(
   tx: Bun.SQL,
   tenantId: string,
@@ -212,6 +215,57 @@ export async function softDeleteParty(
 
   if (rows.length === 0) return false;
 
+  // The entity links of a retired profile end with it (Issue #1678). A link
+  // (for example a CRM lead's) is a profile referrer for `sql/940`, so a kept
+  // link would hold the profile out of its 90-day anonymisation for as long as
+  // the other record lives, silently overriding the human decision to delete.
+  // A restore does not bring a link back: it was verified against a profile
+  // that was live then, and must be recorded again.
+  const links = (await tx`
+    DELETE FROM awcms_profile_entity_links
+    WHERE tenant_id = ${tenantId} AND profile_id = ${profileId}
+    RETURNING id, module_key, entity_type, entity_id, method, provenance_ref,
+              linked_by, created_at
+  `) as {
+    id: string;
+    module_key: string;
+    entity_type: string;
+    entity_id: string;
+    method: string | null;
+    provenance_ref: string | null;
+    linked_by: string | null;
+    created_at: Date;
+  }[];
+
+  // One audit row per removed link, ids and codes only (never a name), so the
+  // facts of each link survive its removal. Bounded: a profile with more links
+  // than the cap audits the first ones, and the delete row carries the total
+  // and how many were not audited one by one.
+  for (const link of links.slice(0, MAX_AUDITED_LINK_REMOVALS)) {
+    await recordAuditEvent(tx, {
+      tenantId,
+      actorTenantUserId,
+      moduleKey: AUDIT_MODULE_KEY,
+      action: "entity_link.remove",
+      resourceType: "profile_entity_link",
+      resourceId: link.id,
+      severity: "warning",
+      message: "A profile entity link ended with its profile.",
+      attributes: {
+        profileId,
+        linkedModuleKey: link.module_key,
+        entityType: link.entity_type,
+        entityId: link.entity_id,
+        method: link.method,
+        evidenceId: link.provenance_ref,
+        linkedBy: link.linked_by,
+        linkedAt: link.created_at.toISOString(),
+        reason: "profile_deleted"
+      },
+      correlationId
+    });
+  }
+
   await recordAuditEvent(tx, {
     tenantId,
     actorTenantUserId,
@@ -221,7 +275,14 @@ export async function softDeleteParty(
     resourceId: profileId,
     severity: "warning",
     message: "Profile soft-deleted.",
-    attributes: { reason },
+    attributes: {
+      reason,
+      entityLinksRemoved: links.length,
+      entityLinksNotAudited: Math.max(
+        0,
+        links.length - MAX_AUDITED_LINK_REMOVALS
+      )
+    },
     correlationId
   });
 
@@ -254,6 +315,24 @@ export async function softDeleteParty(
  * — so a deleted profile's identifiers stayed live and there is nothing to
  * re-insert.
  */
+/**
+ * Restoring a profile whose names were anonymised (Issue #1843, ADR-0188).
+ *
+ * The autonomous 90-day job overwrites `display_name` and `legal_name` of a
+ * profile that stayed soft-deleted. That cannot be undone, and a restore would
+ * bring back a LIVE profile called "[erased]" that every screen then shows.
+ * The restore is refused with this stable code (the route answers 409
+ * `PROFILE_ANONYMIZED`) instead.
+ */
+export class ProfileAnonymizedError extends Error {
+  readonly code = "PROFILE_ANONYMIZED";
+
+  constructor() {
+    super("The profile was anonymised and cannot be restored.");
+    this.name = "ProfileAnonymizedError";
+  }
+}
+
 export async function restoreParty(
   tx: Bun.SQL,
   tenantId: string,
@@ -267,12 +346,23 @@ export async function restoreParty(
         restored_at = now(), restored_by = ${actorTenantUserId},
         updated_by = ${actorTenantUserId}, updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${profileId} AND deleted_at IS NOT NULL
+      AND display_name IS DISTINCT FROM '[erased]'
     RETURNING id, tenant_id, profile_type, display_name, legal_name, status,
       verification_status, risk_level, merged_into_profile_id, created_at, updated_at,
       created_by, updated_by, deleted_at, deleted_by, delete_reason, restored_at, restored_by
   `) as PartyRow[];
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    const erased = await tx`
+      SELECT 1 FROM awcms_profiles
+      WHERE tenant_id = ${tenantId} AND id = ${profileId}
+        AND deleted_at IS NOT NULL AND display_name = '[erased]'
+    `;
+
+    if (erased.length > 0) throw new ProfileAnonymizedError();
+
+    return null;
+  }
 
   const record = toRecord(rows[0]!);
 

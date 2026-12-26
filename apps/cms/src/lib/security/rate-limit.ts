@@ -1,4 +1,5 @@
 import { log } from "../logging/logger";
+import { effectiveInstanceCount } from "../server/app-process-count";
 import { getRedisClient, withRedisCommandTimeout } from "../redis/client";
 import { buildRedisKey } from "../redis/config";
 
@@ -51,7 +52,22 @@ export type RateLimitConfig = {
 };
 
 export type RateLimitResult =
-  { allowed: true } | { allowed: false; retryAfterSec: number };
+  | { allowed: true }
+  | {
+      allowed: false;
+      retryAfterSec: number;
+      /**
+       * Set only by `onBackendError: "deny"` (ADR-0193): the refusal does NOT
+       * mean the caller exceeded a budget, it means the shared counter could
+       * not be consulted and the caller asked for fail-closed. A caller that
+       * answers `429` for every `allowed: false` would blame the client for
+       * an outage; it must answer `503` instead.
+       */
+      unavailable?: true;
+    };
+
+/** The `Retry-After` of an `unavailable` refusal: short, because Redis may be back within seconds. */
+export const RATE_LIMIT_UNAVAILABLE_RETRY_AFTER_SEC = 5;
 
 /**
  * `windowMs` is stored per bucket, not read from the caller's config, because
@@ -316,16 +332,104 @@ export function resolveClientIp(
 }
 
 /**
- * Instances the deployment declares (`APP_INSTANCE_COUNT`, default 1). A
- * malformed or sub-1 value reads as 1 here; `config:validate` is what rejects
- * it, so a typo cannot make the limiter look multi-instance by accident.
+ * The bucket identity of a client address for per-source limiters.
+ *
+ * An IPv6 subscriber is routinely handed a whole /64, so a limiter keyed on the
+ * full address gives one host 2^64 buckets. IPv6 is therefore keyed on its /64
+ * prefix, written in a fixed form (`2001:0db8:0000:0000::/64`) so that every
+ * spelling of the same prefix lands in one bucket. IPv4 is keyed on the address
+ * itself, and an IPv4-mapped IPv6 address (`::ffff:a.b.c.d` or its hex form) on
+ * the IPv4 it carries. Anything that does not parse as an address, such as
+ * `unknown`, is returned lower-cased and otherwise unchanged.
+ *
+ * Use it only where the value becomes a limiter key. Audit rows and hashes keep
+ * the full address from `resolveClientIp`. Pure; never throws.
+ */
+export function rateLimitKeyForIp(address: string): string {
+  const raw = address
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+
+  if (!raw.includes(":")) return raw;
+
+  // A zone id is not part of the address.
+  const bare = raw.split("%")[0]!;
+  const groups = parseIpv6Groups(bare);
+
+  if (!groups) return raw;
+
+  const isMapped =
+    groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
+
+  if (isMapped) {
+    const high = groups[6]!;
+    const low = groups[7]!;
+
+    return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+  }
+
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16).padStart(4, "0"))
+    .join(":")}::/64`;
+}
+
+/** Eight 16-bit groups of an IPv6 literal, or null when it is malformed. */
+function parseIpv6Groups(address: string): number[] | null {
+  let text = address;
+  let tailV4: number[] = [];
+
+  // A trailing dotted quad (`::ffff:1.2.3.4`) stands for the last two groups.
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+
+  if (dotted) {
+    const octets = dotted.slice(2).map((part) => Number.parseInt(part, 10));
+
+    if (octets.some((octet) => octet > 255)) return null;
+
+    tailV4 = [(octets[0]! << 8) | octets[1]!, (octets[2]! << 8) | octets[3]!];
+    text = `${dotted[1]!}0:0`;
+  }
+
+  const halves = text.split("::");
+
+  if (halves.length > 2) return null;
+
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+
+  if (halves.length === 1 ? head.length !== 8 : missing < 1) return null;
+
+  const parts =
+    halves.length === 1
+      ? head
+      : [...head, ...Array.from({ length: missing }, () => "0"), ...tail];
+
+  if (parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+
+  const groups = parts.map((part) => Number.parseInt(part, 16));
+
+  if (tailV4.length === 2) {
+    groups[6] = tailV4[0]!;
+    groups[7] = tailV4[1]!;
+  }
+
+  return groups;
+}
+
+/**
+ * Independent counters the deployment declares: replicas
+ * (`APP_INSTANCE_COUNT`, default 1) x processes per replica
+ * (`APP_PROCESS_COUNT`, default 1; ADR-0172, #1503). A malformed or sub-1 value
+ * reads as 1 here; `config:validate` is what rejects it, so a typo cannot make
+ * the limiter look multi-instance by accident.
  */
 export function declaredInstanceCount(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): number {
-  const parsed = Number.parseInt(env.APP_INSTANCE_COUNT?.trim() ?? "", 10);
-
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+  return effectiveInstanceCount(env);
 }
 
 let warnedMultiInstanceWithoutRedis = false;
@@ -342,7 +446,7 @@ function warnIfMultiInstanceWithoutRedis(): void {
   log("error", "security.rate_limit.multi_instance_without_redis", {
     instances,
     reason:
-      "APP_INSTANCE_COUNT > 1 but Redis is not configured: each instance counts its own window, so every rate limit is effectively multiplied by the instance count. Set REDIS_ENABLED=true and REDIS_URL (ADR-0066, #1285)."
+      "APP_INSTANCE_COUNT x APP_PROCESS_COUNT > 1 but Redis is not configured: each instance counts its own window, so every rate limit is effectively multiplied by the instance count. Set REDIS_ENABLED=true and REDIS_URL (ADR-0066, #1285)."
   });
 }
 
@@ -355,8 +459,9 @@ export function resetMultiInstanceWarningForTests(): void {
  * Shared, cross-instance rate limit backed by Redis — ADR-0066.
  *
  * Fixed window, same semantics as `checkRateLimit`: `INCR` the window's counter
- * and set its TTL on first use, so the key expires by itself and no sweeper is
- * needed.
+ * with its TTL created in the same batch (`SET NX PX` then `INCR`), so the key
+ * expires by itself and no sweeper is needed. The in-process fallback anchors a
+ * window at the FIRST hit; this shared one anchors it at `epoch / windowMs`.
  *
  * Returns the in-process result when Redis is not configured, and **allows**
  * when Redis is configured but failing — see this file's header for why that
@@ -369,6 +474,30 @@ export async function checkSharedRateLimit(
   deps: {
     client?: { send(command: string, args: string[]): Promise<unknown> } | null;
     buildKey?: (raw: string) => string;
+    /**
+     * What to do when Redis is configured but the call fails (ADR-0186 section 6,
+     * audit MEDIUM-2).
+     *
+     * - `"allow"` (default): fail OPEN, exactly as before. The login path relies
+     *   on this (see the file header), and no existing caller changes.
+     * - `"local"`: fall back to the IN-PROCESS counter (`checkRateLimit`) instead
+     *   of allowing. Per-instance rather than shared, so with N replicas the
+     *   effective limit is N x the configured one, but it is never "no limit":
+     *   for an endpoint whose only brake on a bearer-link mint is this limiter, an
+     *   attacker who can make Redis unreachable must not also lose the limit.
+     * - `"deny"` (ADR-0193): fail CLOSED. Returns `{ allowed: false, unavailable:
+     *   true }` so the caller can answer `503` rather than `429`. For a route
+     *   whose every call spends at an external provider, where an unmetered
+     *   Redis outage would be an unmetered bill.
+     */
+    onBackendError?: "allow" | "local" | "deny";
+    /**
+     * Called once when the shared backend failed and `onBackendError` decided
+     * the outcome instead (any of the three modes). Lets a caller count the
+     * degraded state without parsing the result. Must not throw; a throw is
+     * swallowed.
+     */
+    onBackendFailure?: () => void;
   } = {}
 ): Promise<RateLimitResult> {
   const client = deps.client === undefined ? getRedisClient() : deps.client;
@@ -390,17 +519,54 @@ export async function checkSharedRateLimit(
   const redisKey = (deps.buildKey ?? defaultRateLimitKey)(`${key}:${window}`);
 
   try {
-    const count = Number(
-      await withRedisCommandTimeout(
-        client.send("INCR", [redisKey]) as Promise<unknown>,
-        RATE_LIMIT_COMMAND_TIMEOUT_MS,
-        "rate-limit INCR"
-      )
+    // `SET key 0 NX PX <window>` and `INCR key` go out in the SAME tick, so the
+    // client's auto-pipelining writes them as one batch that the server runs in
+    // order. The SET is a single command that creates the key WITH its TTL (and
+    // does nothing if the key already exists), so a new counter is born with a
+    // lifetime (Issue #1540), with no separate expiry round trip. Later hits
+    // find the key and the SET is a no-op, so a steady client cannot slide the
+    // window. Keys written by an earlier release are not touched: they keep
+    // counting and are covered by the inspection note in the docs.
+    //
+    // Plain `@write` commands, deliberately: the ACL this repo ships
+    // (`+@read +@write -@dangerous`) grants neither EVAL nor MULTI, so either
+    // would fail every call and silently turn the limiter off (fail open).
+    // Widening that ACL is an operations change that needs its own review.
+    const seed = withRedisCommandTimeout(
+      client.send("SET", [
+        redisKey,
+        "0",
+        "NX",
+        "PX",
+        String(config.windowMs)
+      ]) as Promise<unknown>,
+      RATE_LIMIT_COMMAND_TIMEOUT_MS,
+      "rate-limit SET"
     );
+    const incr = withRedisCommandTimeout(
+      client.send("INCR", [redisKey]) as Promise<unknown>,
+      RATE_LIMIT_COMMAND_TIMEOUT_MS,
+      "rate-limit INCR"
+    );
+    // Neither promise may go unhandled if the other rejects first.
+    const seeded = seed.then(
+      (reply) => reply === "OK",
+      () => false
+    );
+    incr.catch(() => undefined);
+    const count = Number(await incr);
+    const bornWithTtl = await seeded;
 
-    if (count === 1) {
-      // First hit in this window — bound the key's lifetime. A failure here
-      // only means the key lingers one extra window; it never over-counts.
+    if (!Number.isFinite(count)) {
+      // Not a counter we can trust: allow, as every other failure here does
+      // (or count locally / refuse, for a caller that asked for that).
+      return backendFailed(key, config, now, deps);
+    }
+
+    if (!bornWithTtl && count === 1) {
+      // The key expired between the SET and the INCR (or the SET failed), so
+      // this INCR created it bare. Bound it with the plain form. Best effort,
+      // never over-counts.
       await withRedisCommandTimeout(
         client.send("PEXPIRE", [
           redisKey,
@@ -425,11 +591,45 @@ export async function checkSharedRateLimit(
 
     return { allowed: true };
   } catch {
-    // Fail OPEN. See the header: the DB-enforced per-identity lockout is
-    // unaffected by a Redis outage, and failing closed here would make an
-    // outage an attacker-triggerable lockout of every user.
-    return { allowed: true };
+    return backendFailed(key, config, now, deps);
   }
+}
+
+/**
+ * What a failed shared backend turns into, by the caller's `onBackendError`.
+ *
+ * The default is fail OPEN. See the header: the DB-enforced per-identity
+ * lockout is unaffected by a Redis outage, and failing closed on the login path
+ * would make an outage an attacker-triggerable lockout of every user.
+ */
+function backendFailed(
+  key: string,
+  config: RateLimitConfig,
+  now: number,
+  deps: {
+    onBackendError?: "allow" | "local" | "deny";
+    onBackendFailure?: () => void;
+  }
+): RateLimitResult {
+  try {
+    deps.onBackendFailure?.();
+  } catch {
+    // A broken observer must not change the limiter's answer.
+  }
+
+  if (deps.onBackendError === "deny") {
+    return {
+      allowed: false,
+      retryAfterSec: RATE_LIMIT_UNAVAILABLE_RETRY_AFTER_SEC,
+      unavailable: true
+    };
+  }
+
+  if (deps.onBackendError === "local") {
+    return checkRateLimit(key, config, now);
+  }
+
+  return { allowed: true };
 }
 
 /**
@@ -451,6 +651,14 @@ function defaultRateLimitKey(raw: string): string {
  * any work). Best effort and never below zero: it only ever makes the limiter
  * MORE permissive by one request the caller itself rejected, and a Redis failure
  * is swallowed exactly as in the check (fail open).
+ *
+ * `now` MUST be the instant the unit was CHARGED. The window is part of the
+ * key, so a refund computed from the refund-time clock would, across a window
+ * boundary, land in the NEXT window and hand out an allowance that window
+ * never charged (Issue #1540). The refund never creates a key and never leaves
+ * a counter below zero. Two refunds of one charge while other charges stand
+ * cannot be told apart without a per-charge token, so callers refund each
+ * charge at most once (every current caller does).
  */
 export async function refundSharedRateLimit(
   key: string,
@@ -459,20 +667,17 @@ export async function refundSharedRateLimit(
   deps: {
     client?: { send(command: string, args: string[]): Promise<unknown> } | null;
     buildKey?: (raw: string) => string;
+    /**
+     * Must match the `onBackendError` the CHARGE used: with `"local"` a Redis
+     * failure refunds the in-process bucket the charge fell back to.
+     */
+    onBackendError?: "allow" | "local";
   } = {}
 ): Promise<void> {
   const client = deps.client === undefined ? getRedisClient() : deps.client;
 
   if (!client) {
-    const existing = buckets.get(key);
-
-    if (
-      existing &&
-      now - existing.windowStart < config.windowMs &&
-      existing.count > 0
-    ) {
-      existing.count -= 1;
-    }
+    refundLocalBucket(key, config, now);
 
     return;
   }
@@ -481,12 +686,73 @@ export async function refundSharedRateLimit(
   const redisKey = (deps.buildKey ?? defaultRateLimitKey)(`${key}:${window}`);
 
   try {
-    await withRedisCommandTimeout(
+    // Refunds never create a key and never leave a counter below zero: only a
+    // counter that already exists and is above zero is decremented (Issue
+    // #1540). Plain read/write commands only (see the check for why no script).
+    const current = await withRedisCommandTimeout(
+      client.send("GET", [redisKey]) as Promise<unknown>,
+      RATE_LIMIT_COMMAND_TIMEOUT_MS,
+      "rate-limit GET"
+    );
+
+    if (current === null || current === undefined || Number(current) <= 0) {
+      return;
+    }
+
+    const decr = withRedisCommandTimeout(
       client.send("DECR", [redisKey]) as Promise<unknown>,
       RATE_LIMIT_COMMAND_TIMEOUT_MS,
       "rate-limit DECR"
     );
+    const after = Number(await decr);
+
+    if (after < 0) {
+      // Lost a race: another refund, or the key expiring between the read and
+      // the write (which makes DECR create it at -1), took it below zero. Put
+      // the unit back so the counter never rests under zero, and give the key
+      // the remaining window so a re-created key is never left without a TTL.
+      await withRedisCommandTimeout(
+        client.send("INCR", [redisKey]) as Promise<unknown>,
+        RATE_LIMIT_COMMAND_TIMEOUT_MS,
+        "rate-limit INCR"
+      );
+      await withRedisCommandTimeout(
+        client.send("PEXPIRE", [
+          redisKey,
+          String(config.windowMs - (now - window * config.windowMs)),
+          "NX"
+        ]) as Promise<unknown>,
+        RATE_LIMIT_COMMAND_TIMEOUT_MS,
+        "rate-limit PEXPIRE"
+      ).catch(() => undefined);
+    }
   } catch {
-    // Fail open, as the check does.
+    // Fail open, as the check does, unless the check counted LOCALLY for this
+    // key (`onBackendError: "local"`): then the unit it charged lives in the
+    // in-process bucket, so hand it back there or a verified request would
+    // keep spending an allowance it was meant to earn back.
+    if (deps.onBackendError === "local") {
+      refundLocalBucket(key, config, now);
+    }
+  }
+}
+
+/** Hands one unit back to the in-process bucket (never below zero, never across windows). */
+function refundLocalBucket(
+  key: string,
+  config: RateLimitConfig,
+  now: number
+): void {
+  const existing = buckets.get(key);
+
+  // `existing.windowStart <= now`: a bucket whose window began AFTER the
+  // charge belongs to a newer window than the one being refunded.
+  if (
+    existing &&
+    existing.windowStart <= now &&
+    now - existing.windowStart < config.windowMs &&
+    existing.count > 0
+  ) {
+    existing.count -= 1;
   }
 }

@@ -2,6 +2,338 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
+## [0.25.0] — 2026-12-25
+
+### A scheduled store job goes on with the other tenants when one fails
+
+A scheduled job of the store serves all tenants in one run. Eleven of the twelve stopped at the first tenant whose work failed, so the tenants after it got no expired orders, no messages, no payment check and no clean-up until that tenant worked again (issue #715).
+
+- The run now goes on with the next tenant, prints which one failed and why, and ends with exit code 1. The next run takes up what was missed. This follows what upstream `awcms` did for the jobs of the core.
+- `commerce:customer-push:dispatch` already went on, but since the update to AWCMS v11 it ended as a success when a tenant had failed. It now ends with exit code 1 too.
+- The summary of each job has a new number, `failedTenants`.
+- **For an operator:** exit code 1 no longer means that the whole run stopped. `docs/deployment.md`, "Scheduled jobs", says how to read it.
+- The commands that an operator starts by hand still stop at the first error.
+
+### The store menu is grouped by kind
+
+The admin sidebar listed up to thirty store links in one block. They now stand in ten sections that can be folded: Overview, Catalog, Sales, Customers and programs, Booking sales, Promotion, Messages and reviews, Import and export, Storefront, Administration. Inventory, procurement, tax, booking and CRM keep their own blocks between them.
+
+- **No link was added, removed or moved to another address**, and every permission and feature switch hides the same links as before. A section without a visible link is not drawn.
+- **Links that looked alike have their own icon now**, for example the overview, product categories, product attributes, loyalty, affiliates, reviews and the promo popup.
+- **A shop that saved its own arrangement** under Sidebar menu keeps its names, hidden links and positions, so it sees the sections but not the new order. "Reset to default" gives the new order and discards what was saved.
+
+Part of issue #647, on top of the sections that AWCMS v11 brings to the sidebar.
+
+### Staff see when a payment was refunded, charged back or canceled at the payment provider
+
+A refund made in the payment provider's own dashboard was lost here. Midtrans reports it with the same order and the same status code as the payment itself, so the webhook took the report for a repeat of the payment notice and dropped it. The order stayed paid, and nobody was told ([issue #712](https://github.com/ahliweb/awcms-one/issues/712)).
+
+- The report now puts a mark on the order. The mark shows the amount the provider returned so far next to the amount recorded here. The dashboard counts the orders that wait for a review, and the order list can show only those.
+- The mark moves nothing. The order, its payments, stock, points, commissions and downloads stay as they are until a person decides. Closing the mark takes a reason and can be done once.
+- A refund that was ordered here opens no mark, and the same refund reported again opens no second one.
+- A chargeback puts a mark on the order as well, and so does a payment that the provider cancels or denies after it was recorded as paid here. Before, the first was read as an open payment, and the second stood only in the audit log. An attempt that was denied before another one paid opens no mark.
+- A payment is no longer taken for a repeat when an earlier notice about it, sent while it was still open, carried the status code of a payment. Midtrans's documentation shows that code for an open DANA or ShopeePay payment. It also writes the status of that payment in capitals, which are read now as well.
+- A mark that came with a notice is a claim until the provider confirms it. `docs/cms.md` lists the steps, also for a report that the provider does not know.
+- New for API clients: `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`, the filter `moneyBack=open` and the count `openMoneyBackNotices` on the order list, and `moneyBackNotices` on the order detail.
+- **Do this once after the upgrade.** Earlier reports do not come back by themselves. Compare the provider's list of refunds, chargebacks and canceled payments with the orders, and press "Check status" on each order it names (in the order list, under "View gateway status").
+- One migration, `sql/1078`. [ADR-0071](docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md) records the decision and its limits.
+
+### A commerce admin screen says that no answer came, not that saving failed
+
+When the answer to a request got lost, most commerce admin screens said that saving had failed, although the change could already be saved. Since issue #699 a second press is safe, so the advice to try again was right and the first sentence could be wrong (issue #706).
+
+- A screen that sends a request with an `Idempotency-Key` now says that the server did not answer, that the change may already be saved, and that pressing again without changes carries it out only once. English and Indonesian.
+- After Cancel on "Send it again as a new request?" it says that nothing was sent.
+- This includes parking and resuming a sale at the counter.
+- Refusals from the server keep their sentences. So do requests without a key, the checkout of the counter and the front desk, which already said that no answer came.
+- `commerceFailureText` and `commerceMutateAndReload` in `commerce-send-client.ts` are the two entry points for a new screen; a source test fails on a sending handler that uses neither.
+
+### Expense receipts and paid downloads need the private media bucket
+
+Private files of `commerce` are now served from AWCMS v11's private bucket only ([ADR-0068](docs/adr/0068-private-files-of-commerce-live-in-the-private-bucket-and-are-refused-until-they-are-moved.md), [#268](https://github.com/ahliweb/awcms-one/issues/268)). Files stored so far are in the public bucket and are refused with `409` until they are moved.
+
+- Before the upgrade, create the bucket and set `NEWS_MEDIA_R2_PRIVATE_BUCKET`, `NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID` and `NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY`. Without them private files can be neither uploaded nor opened.
+- After it, run the new command `bun run commerce:private-media:relocate --commit`. It checks every copy, removes the public original and can be run again. Without `--commit` it only reports. A file that differs from its record stays public until you deal with it; "Private files" in the upgrade guide says how.
+- The link to a receipt or a paid product always saves the file, and its answer is not cached. A receipt whose file is in the trash is now refused with `409` instead of `404`.
+- The button on the expenses screen reads "Download receipt". For a file that is not available the screen says so instead of advising another try.
+
+### Store admin screens show the shop's time, count the whole shop and fit a phone
+
+Found by measuring all 32 store screens in a browser with real rows on 23 December 2026 (issue #647, step 4).
+
+- **Times.** Orders, returns, reviews, campaigns, segments, the inbox, the counter and its receipt, WhatsApp, affiliates, the dashboard, export runs and webhook endpoints showed raw timestamps, or the time of the server or the browser. They show the shop's time now, in the language of the screen.
+- **Dashboard.** Today begins at midnight in the shop. It used to begin at 07:00, because the database counts in UTC. "Revenue today" adds up the orders that were paid today and not canceled since, as the sales report does. It used to add up every order placed today, also unpaid and canceled ones. The numbers under "Needs attention" count the whole shop and no longer stop at 100 reviews, 50 threads or 100 commissions.
+- **Expenses.** Today's date in the form is the shop's. Between midnight and 07:00 the form used to propose yesterday and refuse today.
+- **Affiliates.** The figures count the whole shop. They used to count the rows of the visible page, so the filter "Paid" made the pending commissions read 0. The filter stands above the table, and amounts carry their currency.
+- **Words, in Indonesian.** An order reads "Pesanan" instead of "Urutan" on the counter receipt, the front desk, documents and affiliates. The button that voids a commission reads "Batalkan" instead of "Dibatalkan". The column with the buttons reads "Tindakan" instead of "Terbuka" on segments, campaigns and the inbox. At the counter, the button that changes a keyboard shortcut reads "Ubah" instead of "Kembalian". The cash register column of the reports reads "Register" instead of "Daftarkan", the button that suspends an affiliate "Tangguhkan" instead of "Suspensi", and a date range ends with "Tanggal sampai" instead of "Ke".
+- **Words on the core's screens, in Indonesian.** The store's translation of a few shared words also showed there. A stock change reads "Perubahan" instead of "Kembalian", a goods receipt "Penerimaan" instead of "Struk", and the lines of a purchase order or a tax rule "Baris" instead of "Baris file" or "Baris pesanan".
+- **Words, in English.** The switches for whole features in the store settings stand under "Features" instead of "Fitur", and a voucher of a set amount is a "Fixed amount" instead of "Nominal".
+- **Loyalty.** Points redeemed, expired or reversed read 0 instead of -0 while there are none.
+- **Sales report.** The switch between "Per product" and "Per category" shows one table at a time, and keyboard focus on it is visible. It used to change only its own color, with both tables always on the page.
+- **Small screens.** The product list no longer scrolls sideways at 360 pixels, nor a new quotation with a long product name, nor the flash sales with a long sale name, nor the catalog import at 320. In the forms for segments and campaigns every label stands above its field.
+- **Report names.** On the sales reports screen, the freshness card of the customer retention report showed the technical key `commerce.customer_retention`, which made the page wider than a 1440-pixel window. It shows the report name now, and so does the table of CSV exports. The caption of that table says what it lists: the ten most recent exports of the reports on the screen, not only of the three sales reports.
+- **Filter links** on expenses, documents, registers and stored value are larger and have enough contrast in the dark theme.
+
+### A reload during a short network fault no longer hides the room a shopper holds
+
+The reservation page remembers the room that this browser tab holds, so a reload shows the countdown and the payment button again. When the server could not be asked at that moment, the page forgot the room and showed the booking form. A second booking was then refused, because the shopper held the last room already, or it held a second room.
+
+- The page now says that it could not check the room, keeps it, and offers "Coba lagi" and a link to the shopper's reservations. A blocked account gets the store's WhatsApp link instead of "Coba lagi".
+- While booking is switched off, the page says that booking is not available. The tab still remembers the room.
+- After a session that ended, the page asks for a sign-in and shows the room again afterwards.
+
+### Sync `apps/cms` to AWCMS v11.0.0
+
+The embedded `apps/cms` moves from upstream `c8beaf22` (AWCMS v10.12.0) to `bba905ea` (AWCMS v11.0.0), 530 upstream commits. **Read "Upgrading to the release that brings AWCMS v11.0.0" in [`docs/deployment.md`](docs/deployment.md) before you deploy:** the release needs new keys before it starts and new logins for scheduled jobs after the migration. Once the migration has run, the only way back is a backup.
+
+- **Migrations.** The numbers of upstream and of this repository interleave now, and the name says who owns a file ([ADR-0066](docs/adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md)). Upstream adopted two migrations of this repository under new numbers. `tools/deploy/deploy-production.sh` renames their two ledger rows itself; by hand, run `bun run db:adopted-migrations:rename` before `db:migrate`.
+- **Scheduled jobs.** Ten are new. Four more delete or anonymize old rows for good and ship commented out until you have read a dry run. `email:senders:verify` needs a login of its own. With `compose.production.yaml` a job no longer sees the secrets of other jobs or of the web application, and its log names what is hidden; the two social token jobs read theirs from a file on the host.
+- **Media clean-up.** Upstream now deletes a trashed media file when nothing refers to it. `commerce` registers its own references (`sql/1076`), so a product image, a receipt, a proof of payment or the QRIS image in use stays.
+- **Sessions and passwords.** A staff session ends after 12 hours without activity, or 60 minutes with MFA. A new password needs 12 characters, or 8 with MFA.
+- **API.** Five changes under `/api/v1/` that a client may notice are listed in the upgrade guide.
+- **Machine credentials.** A credential that may write (`awcms` ADR-0092) writes the catalog only: products, variants, attribute values, images and categories. Until now its permissions and its address range decided alone, so it could also write sales, vouchers and settings. Those routes answer `403` now.
+- **Rate limit for staff.** The writes of each staff member are counted now. The limiter starts in `report` mode, which logs and refuses nothing. The contract declares the `429` that 136 staff writes of `commerce` can answer once you switch it to `enforce`.
+- **Rate limit for shoppers.** An IPv6 client is counted by its `/64` network.
+- **Contract repair.** `PUT /api/v1/commerce/stored-value/programs/{kind}` lists its responses again. The document had lost them in October 2026; the endpoint did not change.
+- **Admin screens.** Error messages are readable in the dark theme, and a screen reader announces messages that it used to skip. Checkboxes stand beside their words, and main buttons look like main buttons. Delete on the lists of posts and pages works: the API had refused every request, because the screen sent no reason.
+- **Edge cache.** When Varnish refuses the purge token, `edge-cache:purge` keeps its queue and exits 1. It used to drop the queue and exit 0.
+- **Images.** The CMS runtime image has no shell any more.
+- **Toolchain.** Astro 7.5.2, TypeScript 7.1.2, Playwright 1.66.1 and prettier 3.10.3. Bun stays at 1.4.5.
+
+### `local-ci/security` audits every lockfile, also the one of the CMS production image
+
+`apps/cms/Dockerfile.production` installs from `apps/cms/bun.lock`. `bun audit` never read that file here: inside the workspace it reads the root `bun.lock`, whatever directory it starts in. Three moderate advisories in `css-what` stood in it until the sync to AWCMS v11, and no required check showed them. The OSV scan of the same leg does read both files, but it blocks only high and critical advisories that have a fix.
+
+- The leg now runs `bun audit --audit-level=low` once for each tracked `bun.lock`, with the same dated exceptions. A lockfile below the root is audited on a copy outside the workspace (`tools/ci/lib/lockfile-audit.ts`, issue #723).
+- **A new advisory that only the lockfile of `apps/cms` contains now blocks every pull request.** [`docs/alur-kerja-pengembangan.md`](docs/alur-kerja-pengembangan.md) says what to do then.
+
+### A large catalog import stays fast in every shop
+
+An import of products from a CSV file could take many times longer than needed, and stop at the time limit of 120 seconds without a result. It happened in a shop that was empty or small before, and with products that had just been added in bulk (issue #727).
+
+- The import now tells the database how many products there are, once it has added the new ones. The time per row no longer depends on what was in the shop before.
+- Two imports that change the same products in a different order now run one after the other. One of them could end with an internal error. An import that waits too long for a product now applies nothing and asks to try again.
+- A product that is deleted while the import is running stops the import, and the message names the row. Before, its attributes were saved to the deleted product.
+- A file may contain only `sku` and attribute columns, as the import screen says. Such rows were refused with "Provide at least one field to update.".
+- An order for a product that the file changes still waits until the import has finished, which can be too long with a large file. The import now finishes its new products first, so that an order no longer waits for those as well.
+- **For an operator:** one migration, `sql/1083`. It needs no action. If the log shows `commerce.catalog_import.statistics_not_refreshed` or `commerce.catalog_import.statistics_skipped`, the import was applied, but it may have been slow. The second one appears when two large imports run at the same moment: start them one after the other.
+
+### "Check status" says what the payment provider answered
+
+The button "Check status" in the order list asked the payment provider and then only loaded the page again. Nobody could tell what the provider had said, or whether it had answered at all (issue #720).
+
+- The screen now says it in one sentence, in English and Indonesian: the status the provider reports, that the provider does not know this payment, or that no answer came. The panel of that order opens again and holds the sentence. When the order has left a filtered list, the sentence stands above the list.
+- `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` answers one field more, `providerStatus`: the provider's own answer, or `null` when there was none. `status` no longer says `expired` for a payment that is still paid.
+- A reply of Midtrans that names no transaction status counts as no answer. Until now it counted as "not paid yet", and once the time of the payment page was over, the order expired with it.
+- **For an operator:** no setting and no migration. When you check the orders of a refund report, press the button again later on each order for which no answer came.
+
+### A canceled payment is marked also when its cancellation came first after a denied attempt
+
+Midtrans may report that a payment was canceled before it reports the payment itself. The order is then marked for a review as soon as the payment is recorded. This did not work when an earlier attempt on the same payment page had been denied: both notices look alike to the webhook, so the cancellation was dropped as a repeat, and the order stayed paid without a mark ([issue #712](https://github.com/ahliweb/awcms-one/issues/712)).
+
+- The cancellation is now kept with its transaction number, and the payment is compared with it when it arrives. Until then nothing changes on the order.
+- No setting, no migration, and nothing to do for an operator. [ADR-0071](docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md) (D8) describes the rule.
+
+### Two orders at the same moment no longer end in an error, and a cancel gives its units back once
+
+When two shoppers ordered the last unit at the same moment, the second one got an internal error instead of the message that the cart changed. Orders with the same products in a different order could stop each other, and so could a cancel or a return. When an order was canceled twice at the same moment, its units came back twice (issue #740).
+
+- An order, online or at the till, now locks the stock and the quotas it takes from before it writes anything, and compares them once more. Whoever comes second is told that the cart changed. The rule is in [ADR-0072](docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.md).
+- An order is canceled once or expires once, and gives its stock, flash-sale quota and voucher use back once. A cancel after a return gives back only what was not returned; before, the returned units came back to the stock again.
+- The same product on two lines of a cart, or alone and inside a bundle, is counted together. For a flash sale, the cart shows the smaller one of the quota that is left and the stock.
+- The expiry job gives each order its own transaction, so a shopper no longer waits for the whole run. One order that ends with an error no longer stops the others: the job logs it, goes on, and ends as failed. It now also ends as failed when the inventory ledger refuses to take units back. Orders that cannot expire no longer use up a run: the job goes on behind them.
+- The payment reconciliation no longer counts an order as expired that stayed open because it holds money.
+- Saving a product no longer writes back the stock that was shown when the page was opened. The form sends the number only when somebody changed it.
+- **API:** `voucherCode` of an order is `null` when the voucher did not apply, and the cart and the order show the code in upper case. Changing a product or a variant without `stock` keeps the count that the database has at that moment.
+- No migration and no new setting.
+
+### An image or a product that the store does not have is refused with a clear answer
+
+A popup, a testimonial, a size chart, a variant and the store settings (logo, favicon, QRIS image) were saved with an image that the store could not show, for example one that was never verified. For the first four, an image number that does not exist was answered with an internal error (issue #722).
+
+- Such an image is now refused before anything is saved. The API answers `400` and names the field, and the screens for the popup, the testimonials and the store settings say what to check. An image that is already saved is not checked again, so a text can still be edited after its image was deleted.
+- Linking a protected file answers `404` when the store does not have the product, for example because it was deleted.
+- A shopper's payment report that names a proof image is refused with `400`, because a proof image cannot be uploaded yet. Before, any number was stored and counted as a use of that picture, and a text that is not a number was answered with an internal error. The storefront never sends one. Numbers stored earlier stay as they are.
+- The database now checks by itself that 49 references between the store's tables stay inside one tenant.
+- **For an operator:** four migrations, `sql/1079` to `sql/1082`. The third one stops when an old row names another tenant's record. Look for such rows before the upgrade: [`docs/deployment.md`](docs/deployment.md) has one query for all 49 references and says what to do with a hit.
+
+### What a payment provider answered can be read field by field in the database
+
+The store keeps each notice and each status answer of a payment provider for a person who looks into a payment. The two columns held it as one JSON string, so a query such as `payload->>'transaction_status'` found nothing (issue #721).
+
+- `payload` of `awcms_commerce_payment_events` and `raw_status` of `awcms_commerce_payment_gateway_sessions` now hold the JSON object itself.
+- A notice with a character that PostgreSQL's `jsonb` refuses is still accepted. The character is stored as U+FFFD.
+- **For an operator:** no migration, and old rows stay as they are. `(payload #>> '{}')::jsonb->>'transaction_status'` reads both forms. See [`docs/skema-basis-data.md`](docs/skema-basis-data.md).
+
+### Calls to Midtrans, RajaOngkir, Fonnte and Meta refuse a redirect and end at their time limit
+
+The store now sends these calls through the core's guard for outgoing requests (issue #719).
+
+- The time limit covers the whole answer, and the connection is closed when it is reached. Until now the limit ended with the first part of the answer, so an answer that stopped halfway could hold a payment, a courier quote or a scheduled job open.
+- A redirect is refused. Until now it was followed, and some kinds of redirect sent the customer's data on to the new address.
+- A call that is refused or cut off counts like any other failed call. The outcome of a payment or a refund is then unknown, as before.
+- An answer from Midtrans or RajaOngkir that is not JSON, for example an error page, counts as a failed call too. After five failed calls in a row the store pauses its calls to that service for 30 seconds.
+- **For an operator:** before the upgrade, check that the addresses of these services are public and use `https`. A `COMMERCE_…_BASE_URL` setting that points at a service on your own network stops working in production. If your server sends its requests through a proxy, the proxy now sees an IP address instead of the name of the service, so a proxy that only lets named hosts through refuses the calls. See [`docs/deployment.md`](docs/deployment.md).
+
+### The security leg fails when the code scanner runs out of time
+
+On a busy CI server `local-ci/security` could pass although OpenGrep had not finished: the engine drops a rule after five seconds on a file, only warns about it and exits 0. In a trial run on 24 December 2026 it dropped a rule 71 times, in 53 files, and did not read ten files at all. The leg passed (issue #748).
+
+- Each rule now has a minute per file, times `LOCAL_CI_TIMEOUT_SCALE`. No file is given up, and none is left out for its size.
+- The leg, and the command that writes the adoption baseline, refuse a scan with work that ran out of time, or with a warning of a kind that is not known, and name the first three cases.
+- The result line of the leg says how many files the engine cannot read in full. That was so before and is not gated.
+- **For a repository made from this template:** on a slow or busy machine the leg can now fail where it passed before. Repeat it when the machine is calmer, or raise `LOCAL_CI_TIMEOUT_SCALE`.
+
+### The scheduled jobs reach only the columns they need on four tables of the core
+
+Four migrations of the store had given the database role of the scheduled jobs a right on a whole table where the job needs some of its columns. The core and the store's own tables already go by column (issue #725).
+
+- `sql/1084` narrows the rights of `awcms_worker`: the time zone of a tenant without its feature flags, the settings of the modules without the name of the last editor, the reversal of a tax record without its number and creation time, and a new e-mail template without its HTML body and its active switch.
+- The worker still reads the settings of every module of the tenant it works for. A column list cannot name rows.
+- A new test asks the database for the refused columns, and the check `security:readiness` compares the column lists with the database in both directions.
+- **For an operator:** one migration. It needs no action, and jobs of the previous version keep working after it, because they use the same columns.
+
+### The browser checks run in a network of their own
+
+A browser drops the requests that wait for a connection when an address appears on the host or goes away, and every container that starts or stops on the CI server does that. A storefront test could then fail although the application was right (issue #756).
+
+- **The `local-ci/e2e-*` legs** run Playwright, the stub and the storefront in a network that holds nothing of the host. It needs Linux with `unshare` and `ip`, and a kernel that lets a user make a network. Elsewhere the tests run in the network of the host as before, and the result line of the leg says so and names the reason.
+- **Derived repositories** need to do nothing. A browser test that calls the internet fails in such a network, so it has to use the stub.
+
+### Saving a row in the store admin changes only what was edited
+
+Three edit forms of the store admin sent every field back, also the ones that nobody had touched (issue #749). A change was also checked less strictly than a creation (issue #750), and a voucher worth more than the goods broke the tax and the down payment of the cart (issue #751).
+
+- **Flash sales.** The form shows the start and the end in the time zone of the browser. Until now it showed them in UTC and read them back as local time, so in Jakarta every save moved the window seven hours earlier. The form of a running or ended sale shows its real status; until now it showed "Draft" and saved that. Staff who may only read see the times in Jakarta time instead of the raw UTC text.
+- **Products.** The form sends only what was edited. Until now a save brought back the stock, the price and every other value that had changed since the form was opened, and it replaced the contents of a bundle even when nobody had edited them. A product in a category that is not among the newest 100 shows that category and keeps it; until now it showed "None" and lost the category.
+- **Two changes at the same moment** of the same record both stay. Until now the later one could bring back what the first had just replaced, for example the block of a customer. This covers products with their variants and images, categories, attributes, customers, vouchers, flash sales with their products, sliders, popups, testimonials and loyalty programs. A catalog import that sets a stock now waits for a running inventory job; until now the two could block each other, and one of them failed.
+- **Saving without a change** sends nothing and says so. A refused value names its reason. A page that is opened again with the Back button shows what is stored, not what was typed there before (checked in Chromium).
+- **API.** A `PATCH` of a flash sale, voucher, slider or popup is checked together with the stored fields. A percentage voucher above 100 answers `400 VALIDATION_ERROR` instead of being stored, and one end of a window that would turn it around answers `400` instead of `500`. A voucher that already breaks a rule can still be switched off. An ended flash sale with a new end goes back to `scheduled`, from which the scheduled job starts it.
+- **Tax and down payment.** A voucher worth more than the goods leaves a flat tax of `0.00`, and the down payment is never less than zero. Until now both amounts could be broken text, and the order failed.
+- **After the update,** look once at the window of every scheduled or running flash sale and at products without a category: an earlier save may have changed them.
+
+### The quota of a flash sale decides the price of a booking
+
+A room or a time slot can still be booked when its flash sale is used up, at the normal price (issue #740).
+
+- While the quota that is left covers every night, the booking has the flash price and takes its nights from the quota. Otherwise all of its nights have the normal price; a price is never split. Nights that a change of dates adds are priced the same way. The rule is D8 of [ADR-0072](docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.md).
+- When two bookings meet and the quota covers only one of them, both are made, one of them at the normal price.
+- The storefront compares the total of the held room with the one it had shown. When they differ, it names both before the shopper pays. What a deposit leaves to pay now comes from the held booking too, not from the earlier quote.
+- When a hold is refused because the price changed, the page shows the new price and keeps the chosen payment method.
+- **API:** no new field. `settlement.total` of a new reservation can differ from an earlier quote; a client should show it before the shopper pays.
+- No migration and no new setting.
+
+### The store API contract says what the server does
+
+175 operations of the store now declare which fields every answer carries, show one example answer each, and state `null` where it can occur, so generated types and mocks match the server (issue #724). They cover the catalog, marketing, loyalty, stored value, customers, the shopper account, reports and expenses.
+
+**Two answers of the API changed:**
+
+- A product whose `description` or `digitalNote` is neither a text nor `null` is refused with `400`. The server read such a value as "no text": a change emptied the stored one without saying so.
+- A saved address whose `notes` is neither a text nor `null`, or is longer than 1,000 characters, is refused with `400`. It used to be saved without them, or cut.
+
+**The contract changed where it said something else than the server does:**
+
+- **Catalog.** `subscriptionPeriod` and `symbology` may be `null`, and `sizeChartDetails` may be an array of rows, in a request as well. Changing an attribute no longer asks for `key` and `valueType`, which the server refuses. Adding a variant needs `name` and `value`. `bundleDiscountPercent` and the `percent` of a deposit policy may be a JSON number as well as a text. Protected media must have the status `verified`.
+- **Marketing.** The products of a flash sale come as `{ items }`, not as a bare array, and never with a `404`. A running sale does not refuse changes. A flash-sale product needs `quota`, a voucher change accepts `code` and `type`, and a testimonial needs no `rating`.
+- **Loyalty and customers.** The customer list can answer `400`, the `reason` of an erasure may be `null`, the setting of a point's value offers no unknown field, and the bounds of a point change are stated.
+- **Shopper account.** Asking for a sign-in code answers `200`, not `202`, and `expiresInSeconds` is less than 600 when a request repeats one inside the resend window. The affiliate operations have shapes of their own, the profile change requires no field, and the missing `400`, `403`, `404` and `413` answers are declared.
+- **Reports and expenses.** The CSV files show their header line, `decision` and the `note` of a decision may be `null`, the query parameters name their defaults and bounds, and an oversized expense body is declared as `413`.
+- **Everywhere here.** A change without any field is no longer offered where the server always refuses it.
+
+**For a client that generates types:** four schemas are new, `CommerceAttributeDefinitionUpdateInput`, `CommerceProductVariantCreateInput`, `CommerceAccountAffiliate` and `CommerceAccountAffiliateCommission`.
+
+### Extra nights of a booking no longer change a product's stock
+
+When staff add nights to a booking, the extra nights are sold on an order of their own. That order takes nothing from the stock of the product, because Booking holds the capacity. Still, the stock went up by the number of nights when the order was canceled, expired or taken back.
+
+- None of these changes the stock any more, with the plain stock number and with the inventory ledger.
+- A return of such a night is recorded with "Not applicable (service)" for the goods, whatever was chosen. The money goes back as before.
+- The API contract now names the two values that a stored return can have and a request cannot send: the kind `cancellation` and, for the goods of a line, `not_applicable`.
+- **For a shop that uses Booking:** the stock of a service product can be too high from earlier extra nights. It never decides what can be booked. Correct it once if you use the number for something else.
+
+### A store request with an id that is no UUID is refused as what it is
+
+70 operations of the store API handed an id from the request to the database without looking at its form, and the database refused it. The API answered as for a failure on the server, and four admin screens said "could not be loaded right now" for the whole page (issue #755).
+
+- **In the address** (66 operations). Such an id is answered with `404` and the sentence for an unknown id. The loyalty programs, the loyalty accounts and the product download keep their `400`, which names the value, and removing a wishlist entry keeps its `204`.
+- **In the body** (cart quote, order, sale at the till, review). The product or the variant of a line, or the product of a review, is refused with `400 VALIDATION_ERROR` and the name of the field.
+- **Admin.** The order screen says that the order was not found. The campaigns, the inbox and the product list appear with nothing opened or filtered.
+- **Contract.** `DELETE /api/v1/commerce/products/{id}/protected-media` names the `404`. The ids of those four bodies are declared as `format: uuid`.
+
+### Receipts and barcode labels print complete
+
+Some styles of the store admin never reached what they were written for, because a script adds the element, a ready-made picture brings it, or the security policy of the admin refuses a `style` attribute (issues #758 and #759).
+
+- **Receipt.** The till printed the header, the column names and the totals, but no product and no payment. Every product and every payment is on the paper now, with the amounts on the right. The receipt starts at the top of the paper; until now about 6 cm stayed blank above it, two blank pages followed, and the text was printed at two thirds of its size. A long word in a product name breaks instead of pushing the amount past the edge of the 58 mm paper. It has been like this since v0.7.0.
+- **Barcode labels.** The labels were printed without their bars and on the second page, and the label size that was filled in had no effect. They have their bars now, start at the top of the first page and have the size that was asked for. It has been like this since v0.15.0. A preview without labels prints the screen with its message, not an empty sheet.
+- **Catalog import.** The report puts each problem of a row on a line of its own and tints a row that has one. Until now, several problems of a row ran together in one line. It has been like this since v0.15.0.
+- **Product pictures.** The small pictures in the product form are at most 48 px high. Until now, they were as large as the form allowed. It has been like this since v0.3.0.
+
+### A voucher pays for the goods only
+
+A voucher of a fixed amount took its whole value off the order. When it was worth more than the goods, the rest paid for the shipping and the insurance as well (issue #773). The owner decided on 25 December 2026 that a voucher pays for the goods only.
+
+- **Example.** Goods of Rp30.000, shipping of Rp20.000 and a voucher of Rp50.000: the discount is now Rp30.000 and the shopper pays the shipping. Until now there was nothing left to pay.
+- **The same rule everywhere:** in the cart, in the order and in `POST /api/v1/commerce/vouchers/validate`. A voucher for free shipping works as before.
+- **Orders that exist** keep their amounts.
+
+### Two security floors no longer hold a package back
+
+The root `overrides` kept `smol-toml` at 1.9.0 and `source-map-js` at 1.2.2, although Astro asks for 1.9.1 and PostCSS for 1.3.0. Bun replaces every request with such an entry, also a newer one (issue #757).
+
+- **Dependencies.** The two entries name the unsafe versions in their key, for example `"smol-toml@<1.9.0"`. The lockfile installs `smol-toml` 1.9.1 and `source-map-js` 1.3.0.
+- **Check.** `bun run check:lockfile` fails when `bun.lock` installs a package below what one of its users asks for. An entry with one exact version stays allowed.
+- **Lockfile format.** Bun writes `lockfileVersion` 3 for such keys.
+
+### The preview of a customer segment is up to twice as fast
+
+The preview of a segment shows how many customers match and the first ten of them. It applied the rule to every customer twice, once for the count and once for the names (issue #608).
+
+- It now does so once. In a shop with 100,000 customers and 90,000 bookings the heaviest rule went from 1.8 to 0.9 seconds on the same data. A rule that reads nothing but the customer record was fast before and takes a few milliseconds more. The count and the ten customers are the same as before.
+- The limit of 5 seconds now holds for the count and the names together. A rule that exceeds it is still refused as too expensive.
+- **For an operator:** no migration.
+
+### Storefront: the words that staff entered, pictures in the right size, and an Enter key that follows the visible step
+
+Staff may leave some fields of a slide, a promo popup and a picture empty. The storefront treated those fields as always filled (issue #752). The size of its pictures was wrong as soon as they loaded (issue #753), which no test showed, because the pictures of the test data cannot be loaded. And the Enter key did not follow the steps of a form (issue #754).
+
+- A slide's button shows the text that staff entered. Until now every button said "Lihat produk ini", also when the link led to a category or to the flash sale. Without a text it says "Lihat promo", and a slide without a link shows only "Lihat katalog".
+- The remark "Slider dikelola CMS", which was meant for the makers of the site, is gone from every slide.
+- A picture without an alternative text no longer lets a screen reader read out its address: a flash-sale card uses the product's name, and a slide and the popup mark the picture as decoration, because their title says the same.
+- A slide whose picture is no longer in the media library shows its words without a broken picture, and a popup without a text has no empty paragraph.
+- Pictures from the media library have the shape that the design gives them. They used to be as tall as their file: the main picture of an article, 900 px tall, was also 900 px tall on a phone that shows it 320 px wide.
+- The promo popup shows its whole picture, and its title and button are in view. The picture used to be cut off and pushed them out of the visible part.
+- The QRIS code of an order is up to 320 px wide instead of 68 px, so that another phone can scan it.
+- Checkout: Enter in the voucher field shows the summary with the total. It used to place the order at once. Enter in the contact step goes to the address, which it used to skip.
+- Sign-in and registration: Enter in the first step asks for the code. It used to do nothing that the shopper could see.
+- A form does nothing until its script has arrived and keeps what was typed. Enter used to load the page again with every field in its address, so an e-mail address or a phone number could reach the browser's history and the server's log.
+- **For a derived repository:** a form of your own that a script handles needs `method="dialog"`, unless it has an `action`. A test over the built pages names the forms without it.
+- **For a derived repository:** `apps/storefront/src/styles/global.css` now holds `img { max-width: 100%; height: auto; }`. A style of your own that relied on the `height` attribute of a picture has to name the height itself.
+- **For a derived repository:** the types `Slider`, `FlashSaleProductEntry`, `Testimonial`, `Popup` and `StoreLogo` in `apps/storefront/src/lib/awcms/pemasaran.ts` now name `null` for these fields, as the CMS always could answer it. A page of your own that reads them has to handle it.
+
+### Sync `apps/cms` with twenty more upstream commits
+
+The embedded `apps/cms` moves from upstream `bba905ea` to `056f5ecd`, AWCMS v11.0.0 still. It brings no migration.
+
+- **Failures.** A request that fails on the server answers `500`, or `503` while the database refuses new work. It used to answer `404`, as if the address did not exist.
+- **Schedules.** Saving an ad or a homepage section no longer moves its schedule. Check yours once: schedules that earlier saves moved are not corrected.
+- **Times and dates.** The admin shows a time as a date with its zone, not the way the database stores it. A date or time that does not exist is refused.
+- **Refused input.** Access policies, the redirect import, business-scope assignments and exceptions, and legal holds refuse a field of the wrong type or one they do not know.
+- **Phones.** Tables and detail screens of the admin fit a window of 320 px.
+- **Scheduled jobs.** A job that takes a lock now asks the server whether it is a PgBouncer, so an unusual port or host name no longer hides one. Only a PgBouncer that is told to accept `statement_timeout` stays unseen.
+- **Contract.** `GET /api/v1/commerce/entitlements` no longer lists a `limit`, which it never read.
+
+The upgrade guide in [`docs/deployment.md`](docs/deployment.md) names what a client of the API may notice.
+
+### The WhatsApp legacy path is still here; v0.26.0 is the last release that can remove it
+
+Commerce's own WhatsApp outbox, the legacy path beside the upstream queue, was planned to go in v0.25.0. This release still carries it, because the derived products have not yet stated that their shops no longer use it. [ADR-0070](docs/adr/0070-the-commerce-whatsapp-legacy-path-backstop-moves-to-v0-26-0.md) allows one more minor release: the removal lands in v0.26.0 at the latest.
+
+- **Nothing changes for a shop.** `legacy` stays the default until the removal release.
+- **What a derived product does now:** switch each shop to the upstream queue (runbook in [`docs/deployment.md`](docs/deployment.md)), keep the output of `bun run commerce:whatsapp:cutover --tenant <tenant-uuid> --status`, and state the result on [#394](https://github.com/ahliweb/awcms-one/issues/394). The removal release deletes that command.
+- **A shop that sends through Meta** stays on the last release that carries the path until [#675](https://github.com/ahliweb/awcms-one/issues/675) is done.
+
 ## [0.24.0] — 2026-12-23
 
 ### local-ci/check-cms runs upstream's second database suite

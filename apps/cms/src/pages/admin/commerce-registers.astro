@@ -347,6 +347,7 @@ const cashierLabel = (id: string): string =>
           aria-label={t("Filter sessions by status")}
         >
           <a
+            class="admin-segmented-option"
             href={filterHref(null)}
             aria-current={statusFilter === null ? "page" : undefined}
           >
@@ -354,6 +355,7 @@ const cashierLabel = (id: string): string =>
           </a>
           {REGISTER_SESSION_STATUSES.map((status) => (
             <a
+              class="admin-segmented-option"
               href={filterHref(status)}
               aria-current={statusFilter === status ? "page" : undefined}
             >
@@ -684,7 +686,10 @@ const cashierLabel = (id: string): string =>
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../lib/ui/commerce-send-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
 
   const root = document.getElementById("registers-root");
@@ -716,11 +721,14 @@ const cashierLabel = (id: string): string =>
       }
       if (submit) submit.disabled = false;
       openError.show(
-        result.errorCode === "REGISTER_SESSION_ALREADY_OPEN"
-          ? msg("msgAlreadyOpen")
-          : result.errorCode === "REGISTER_INACTIVE"
-            ? msg("msgInactive")
-            : msg("msgOpenFailed")
+        commerceFailureText(
+          result.errorCode,
+          result.errorCode === "REGISTER_SESSION_ALREADY_OPEN"
+            ? msg("msgAlreadyOpen")
+            : result.errorCode === "REGISTER_INACTIVE"
+              ? msg("msgInactive")
+              : msg("msgOpenFailed")
+        )
       );
     })();
   });

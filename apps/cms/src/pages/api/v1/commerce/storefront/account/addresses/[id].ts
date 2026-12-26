@@ -3,6 +3,7 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
@@ -20,6 +21,7 @@ import {
   withPublicCommerceTenant
 } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
 import { validateAccountAddressInput } from "../../../../../../../modules/commerce/domain/address-validation";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 /**
  * `PATCH`/`DELETE /api/v1/commerce/storefront/account/addresses/{id}`
@@ -56,7 +58,7 @@ async function rateLimited(
 ): Promise<Response | null> {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:account:addresses:mutate:${clientIp}`,
+    `commerce:account:addresses:mutate:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (rateLimit.allowed) return null;
@@ -101,7 +103,7 @@ export const PATCH: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       if (!validation.valid) {
         return { kind: "validation_error", errors: validation.errors };
@@ -146,7 +148,7 @@ export const DELETE: APIRoute = async ({
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
-      if (!addressId) return { kind: "not_found" };
+      if (!isUuid(addressId)) return { kind: "not_found" };
 
       const deleted = await deleteAccountAddress(
         tx,

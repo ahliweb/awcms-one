@@ -41,6 +41,7 @@ const UPDATE_GUARD = {
 
 export const GET = defineTenantRoute({
   workClass: "interactive",
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, params, url, now }) => {
     const gate = await requireBookingFeature(tx, tenantId);

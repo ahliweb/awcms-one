@@ -58,30 +58,51 @@ engine be driven from a fixture registry in tests.
    per-IP rate limits. All fail closed: with a timing floor configured, a
    missing measurement counts as too fast, so stripping the token is not a
    bypass.
-5. **Minimized PII.** Author email is stored only as a sha256 hash plus a masked
-   form, never raw. IP and user-agent are tenant-salted hashes. Subscription
-   addresses are AES-256-GCM encrypted under their own key; with no key
-   configured, an unresolvable sentinel is stored rather than plaintext.
+5. **Minimized PII.** Only the MASKED form of an author email is stored, never
+   the address and, since ADR-0179 slice 3 (Issue #1663), no hash of it either:
+   nothing ever read `author_email_hash`, so new rows leave it `NULL` (the
+   column is dropped at the v11.0.0 contract step; the retention sweep and the
+   subject erasure still null a legacy value). The duplicate fingerprint no
+   longer embeds the typed address: it keys on the account, or the hashed IP of
+   an anonymous commenter. IP and user-agent are tenant-salted hashes.
+   Subscription addresses are AES-256-GCM encrypted under their own key; with no
+   key configured, an unresolvable sentinel is stored rather than plaintext. The
+   de-duplication key of a reply subscription is an HMAC-SHA256 under the
+   `COMMENTS_EMAIL_HASH_KEYS` ring (`keyId:hex`, purpose
+   `comments.subscriber_email`, tenant-bound; the first key writes, every key
+   matches); with no usable ring NO subscription is recorded and nothing is ever
+   stored under an unkeyed hash. A subscription written before the change
+   (`sha256:...`) is still matched and is rewritten under the active key when the
+   same address subscribes again (upgrade on touch); reply subscriptions are
+   never confirmed by this repository's code and `comments:retention` deletes an
+   unconfirmed one after seven days, so legacy rows leave on their own and no
+   bulk re-hash job exists.
 6. **Tenant isolation.** All seven tables carry `ENABLE` **and** `FORCE` RLS.
    `ENABLE` alone is inert while the app connects as table owner.
+   Beyond RLS, the database itself refuses a row that names another tenant's
+   thread or comment: every reference between the comments tables (`thread_id`,
+   `parent_id`, `comment_id`) has a composite twin
+   `(tenant_id, col) -> parent (tenant_id, id)` (Issue #1640 phase 2,
+   `sql/780`-`sql/782`), added `NOT VALID` and then validated. The
+   single-column keys stay for one release and are dropped by a follow-up.
 
 ## Layout
 
-| Path                                         | What lives there                                                     |
-| -------------------------------------------- | -------------------------------------------------------------------- |
-| `domain/comment-sanitization.ts`             | The escape-then-autolink renderer. The security spine.               |
-| `domain/comment-policy.ts`                   | Accept/reject plus initial status, from policy mode and author kind. |
-| `domain/comment-status.ts`                   | The moderation state machine and its legal transitions.              |
-| `domain/comment-thread.ts`                   | Bounded-depth tree builder, hard cap 4.                              |
-| `domain/comment-settings.ts`                 | Shape, defaults, validation. Bounds mirror the sql/066 CHECKs.       |
-| `domain/anti-abuse.ts`                       | Honeypot, timing floor, blocked terms, duplicate fingerprint.        |
-| `domain/timing-token.ts`                     | HMAC-signed render-time token.                                       |
-| `domain/subscriber-crypto.ts`                | AES-256-GCM for notification recipients.                             |
-| `domain/commentable-resource-registry.ts`    | Aggregate + validate the contributed descriptors.                    |
-| `application/commentable-resource-engine.ts` | Parameterized publication query; URL resolution.                     |
-| `application/comment-service.ts`             | Submit, list, edit, report, delete-request.                          |
-| `application/comment-moderation.ts`          | Queue and the moderator transitions.                                 |
-| `application/comment-retention.ts`           | Anonymization sweep and unconfirmed-subscription purge.              |
+| Path                                         | What lives there                                                                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain/comment-sanitization.ts`             | The escape-then-autolink renderer. The security spine.                                                                                    |
+| `domain/comment-policy.ts`                   | Accept/reject plus initial status, from policy mode and author kind.                                                                      |
+| `domain/comment-status.ts`                   | The moderation state machine and its legal transitions.                                                                                   |
+| `domain/comment-thread.ts`                   | Bounded-depth tree builder, hard cap 4.                                                                                                   |
+| `domain/comment-settings.ts`                 | Shape, defaults, validation. Bounds mirror the sql/066 CHECKs.                                                                            |
+| `domain/anti-abuse.ts`                       | Honeypot, timing floor, blocked terms, duplicate fingerprint.                                                                             |
+| `domain/timing-token.ts`                     | HMAC-signed render-time token.                                                                                                            |
+| `domain/subscriber-crypto.ts`                | AES-256-GCM for notification recipients.                                                                                                  |
+| `domain/commentable-resource-registry.ts`    | Aggregate + validate the contributed descriptors.                                                                                         |
+| `application/commentable-resource-engine.ts` | Parameterized publication query; URL resolution.                                                                                          |
+| `application/comment-service.ts`             | Submit, list, edit, report, delete-request.                                                                                               |
+| `application/comment-moderation.ts`          | Queue and the moderator transitions.                                                                                                      |
+| `application/comment-retention.ts`           | Anonymization sweep, unconfirmed-subscription purge and abuse-report retention (anonymise at 90 days, delete at 395 days after resolved). |
 
 ## Operations
 
@@ -92,16 +113,87 @@ engine be driven from a fixture registry in tests.
   aged comments **in place** (never deletes: the append-only moderation history
   must keep pointing at a row), appends an `anonymize` moderation event, and
   deletes unconfirmed reply subscriptions. Skips any tenant under an active
-  legal hold on `comments.comments`.
+  legal hold on `comments.comments`. Also ages abuse reports, see below.
+
+## Retention of abuse reports (enforced, Issue #1933)
+
+`awcms_comments_reports` follows the **telemetry** class (owner decisions of
+2026-12-09 and 2026-12-10, Issues #1690 and #1933, epic #1397). The two stages
+count from different days:
+
+- **90 days after the report was created**, in **any status** (an `open` report
+  included), the reporter address hash is replaced by `anonymized:<uuid>` and the
+  free text `detail` is emptied (`NULL`). The reason, status and reported
+  comment stay as moderation evidence;
+- **395 days (13 months) after the report was resolved** (`status` `reviewed` or
+  `dismissed`) the row is deleted. A report that is still `open` is **never
+  deleted**, whatever its age.
+
+`bun run comments:retention` runs both passes (delete first, so a report old
+enough to go is not rewritten), per tenant, in bounded batches, skipping a tenant
+under an active legal hold on `comments.reports` (or tenant-wide). The windows
+are the owner's numbers, not settings (`domain/report-retention-windows.ts`).
+
+- **The clocks.** Anonymisation counts from `created_at`, which the worker
+  cannot write. Deletion counts from `resolved_at` (`sql/985`): the database
+  stamps it when `status` becomes `reviewed` or `dismissed` and ignores a value a
+  statement supplies, so no writer can back-date it; re-opening clears it, and a
+  CHECK keeps the stamp present if and only if the report is resolved. Reports
+  already resolved before the migration start their deletion clock at the
+  migration (their real decision time was never recorded), so they are deleted
+  later than the rule, never earlier.
+- **First run after deploy.** The first `comments:retention` run after the
+  migration anonymises every report created more than 90 days ago, whatever its
+  status. After that, the same address can report the same comment and reason
+  again: duplicate suppression by address holds only inside the 90 days.
+- **A failing report pass** for one tenant is logged, makes the run exit with a
+  non-zero code, and stops neither the comment passes nor the other tenants.
+- **The replacement is not `NULL` or a constant.** `reporter_ip_hash` is `NOT
+NULL` and part of the unique dedup index, so each anonymised row gets its own
+  `anonymized:<uuid>` (one-way, and it can never be mistaken for a real
+  `sha256:` hash). An anonymised row no longer represents a reporter, so it
+  never suppresses a new report; a report still inside the window keeps blocking
+  duplicates from the same address.
+- **The database binds the role that runs it.** `awcms_worker` reads five
+  columns, writes only `reporter_ip_hash` and `detail` (and only in one
+  statement that anonymises a whole report created 90 days ago, with the exact
+  `anonymized:<uuid>` shape), and may delete only a report resolved for 395 days
+  (a RESTRICTIVE policy on the positive list `reviewed`, `dismissed`). `security:readiness` pins the policy and both triggers
+  exactly and probes them on back-dated rows. The legal hold itself is checked by
+  the application, not the database.
+- **The descriptor** `comments.reports` is `delegated` to this job, and the table
+  left the legacy ledger (`TABLES_PREDATING_THE_RULE`) in the same change.
+
+`reporter_email_hash` is always `NULL` (no writer passes a value any more: the
+parameter was removed by ADR-0179 slice 3) and the column is dropped at the
+v11.0.0 contract step.
+
+## Retention of abuse reports (decided, not yet enforced)
+
+`awcms_comments_reports` follows the **telemetry** class (owner decision of
+2026-12-09, Issue #1690, epic #1397): `reporter_ip_hash` is anonymised after 90
+days and the row is deleted 13 months after the report is resolved. Open
+reports are never aged out. **None of this runs today**: no code deletes or
+anonymises a report row, `awcms_worker` holds no grant on the table, and the
+table has no resolution timestamp to count from. The table therefore stays on
+the legacy ledger (`TABLES_PREDATING_THE_RULE`) with no `dataLifecycle`
+descriptor until Issue #1933 builds the path. `reporter_email_hash` is always
+`NULL` (no writer passes a value any more: the parameter was removed by ADR-0179
+slice 3) and the column is dropped at the v11.0.0 contract step.
 
 ## Configuration
 
-Both secrets are optional and both degrade safely, which is why
+All three secrets are optional and all degrade safely, which is why
 `security:readiness` reports them as warnings rather than critical findings —
 see `.env.example` for the full text.
 
 - `COMMENTS_SUBSCRIBER_ENCRYPTION_KEY` — 32 bytes base64. Unset means
   reply notifications cannot be sent; no plaintext address is ever written.
+- `COMMENTS_EMAIL_HASH_KEYS` — a ring of `keyId:base64` pairs, exactly 32 random
+  bytes each (`openssl rand -base64 32`; `k1:<base64>`), separate from every
+  other key. Unset means no reply subscription is recorded (fail closed); the
+  rest of the module is unaffected. A key id is retired only when no
+  `subscriber_email_hash` row (and no retained backup) still carries it.
 - `COMMENTS_TIMING_SECRET` — unset means a per-process random key, so tokens do
   not survive a restart and the visitor is asked to resubmit.
 - `COMMENTS_RETENTION_DAYS` — default 365.

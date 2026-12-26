@@ -190,6 +190,7 @@ describe("small validators", () => {
   test("isCalendarDate rejects impossible dates", () => {
     expect(isCalendarDate("2026-02-28")).toBe(true);
     expect(isCalendarDate("2026-02-30")).toBe(false);
+    expect(isCalendarDate("2026-13-01")).toBe(false);
     expect(isCalendarDate("2026-2-3")).toBe(false);
     expect(isCalendarDate("1900-01-01")).toBe(true);
     expect(isCalendarDate("2200-12-31")).toBe(true);
@@ -239,6 +240,7 @@ describe("the descriptor", () => {
       "awcms_hr_geolocation_settings",
       "awcms_hr_shift_assignments",
       "awcms_hr_shift_templates",
+      "awcms_hr_workforce_group_aggregates",
       "awcms_hr_workforce_settings"
     ]);
     expect(subject.sort()).toEqual([

@@ -41,7 +41,7 @@ Project-level Claude Code skills for AWCMS. Each skill encodes the standards fro
 > The family today is two repos, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (public pages + the USER admin surface, ADR-0070). **CORRECTION:** the previous version claimed this
 > implementation was "only the Sprint 1–2 foundation" with four modules — that has **not
-> been true for a long time**. This repo has **41 registered modules** and `sql/001–sql/432` plus the `commerce` module's own reserved `sql/901` through `sql/999`;
+> been true for a long time**. This repo has **41 registered modules** and `sql/001–sql/1075` (upstream files and the `commerce` module's own `*_awcms_commerce_*` files, which share some numbers from `sql/920` up);
 > see [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) for the real list.
 > A skill whose body still marks itself "READ-ONLY" stays that way — that is
 > per-skill, not a statement about the repo as a whole.
@@ -120,13 +120,14 @@ Project-level Claude Code skills for AWCMS. Each skill encodes the standards fro
 
 The skills below are **improvement** skills — they assess & raise the quality of artifacts that already exist, rather than building them from scratch. Use them after a feature works, during an audit, or ahead of go-live.
 
-| Skill                      | When to use                                                                               | Docs source                          |
-| -------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------ |
-| `awcms-ux-review`          | Audit & raise the quality of existing UI/UX (usability, a11y AA, i18n)                    | 14, 15, 19                           |
-| `awcms-performance`        | Application & database performance tuning (query, index, pagination, pool)                | 16, 07                               |
-| `awcms-edge-cache`         | Auto-activating Varnish edge cache layer: cacheable surfaces, surrogate keys, purge queue | ADR-0042, edge-cache-architecture.md |
-| `awcms-integration`        | Backend & external integration hardening (outbox, retry, webhook, contracts)              | 16, 05, 10                           |
-| `awcms-security-hardening` | Standards-based security audit (OWASP Top 10, ASVS, ISO 27001)                            | 20, 10, 13                           |
+| Skill                      | When to use                                                                                                                                                                                                | Docs source                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `awcms-ux-review`          | Audit & raise the quality of existing UI/UX (usability, a11y AA, i18n)                                                                                                                                     | 14, 15, 19                           |
+| `aw-ai-quality-review`     | **Mandatory (ADR-0195)** at flow steps 4, 11.1 and 12 for interface, public-copy and prototype work: evidence-first review and the Delivery record in the PR body; backend-only work writes a reasoned N/A | 14, 15, ai-quality-adoption.md       |
+| `awcms-performance`        | Application & database performance tuning (query, index, pagination, pool)                                                                                                                                 | 16, 07                               |
+| `awcms-edge-cache`         | Auto-activating Varnish edge cache layer: cacheable surfaces, surrogate keys, purge queue                                                                                                                  | ADR-0042, edge-cache-architecture.md |
+| `awcms-integration`        | Backend & external integration hardening (outbox, retry, webhook, contracts)                                                                                                                               | 16, 05, 10                           |
+| `awcms-security-hardening` | Standards-based security audit (OWASP Top 10, ASVS, ISO 27001)                                                                                                                                             | 20, 10, 13                           |
 
 ## Maintenance/tooling catalog
 
@@ -248,13 +249,15 @@ flowchart TD
 
 Besides skills, **subagents** are available for delegating full pieces of work:
 
-| Agent                    | Role                                                   | Tools     | Model / effort    |
-| ------------------------ | ------------------------------------------------------ | --------- | ----------------- |
-| `awcms-coder`            | End-to-end issue implementation (Master Prompt doc 12) | All       | Sonnet / `medium` |
-| `awcms-reviewer`         | Review a PR/diff against the DoD (read-only)           | Read-only | Sonnet / `high`   |
-| `awcms-security-auditor` | Module security audit, go-live verdict (read-only)     | Read-only | Opus / `high`     |
-| `pelaksana-sederhana`    | Simple, mechanical, low-risk sub-tasks                 | All       | Haiku / `low`     |
-| `pelaksana-kritis`       | Critical sub-tasks (only under a Fable orchestrator)   | All       | Opus / `high`     |
+| Agent                    | Role                                                                        | Tools     | Model / effort                         |
+| ------------------------ | --------------------------------------------------------------------------- | --------- | -------------------------------------- |
+| `awcms-coder`            | End-to-end issue implementation (Master Prompt doc 12)                      | All       | Sonnet / `medium`                      |
+| `awcms-reviewer`         | Review a PR/diff against the DoD (read-only)                                | Read-only | Sonnet / `high`                        |
+| `awcms-security-auditor` | Module security audit, go-live verdict (read-only)                          | Read-only | Opus / `high`                          |
+| `pelaksana-sederhana`    | Simple, mechanical, low-risk sub-tasks                                      | All       | Haiku / `low`                          |
+| `pelaksana-kompleks`     | Complex sub-tasks that are not a whole issue                                | All       | Sonnet / `medium`                      |
+| `pelaksana-kritis`       | Critical sub-tasks (only under an Opus or higher orchestrator)              | All       | Opus / `high`                          |
+| `peninjau-senior`        | Reviews the plan and the final diff, one tier above the session (read-only) | Read-only | Opus / `high` by default; set per call |
 
 Usage pattern: `awcms-coder` works the issue → `awcms-reviewer` reviews it → sensitive modules are audited by `awcms-security-auditor`.
 

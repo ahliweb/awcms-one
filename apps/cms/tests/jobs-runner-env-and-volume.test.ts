@@ -44,9 +44,18 @@ import {
 
 /** Jobs that run as their own database role and receive no shared login (Issues #1146, #1156). */
 const DEDICATED_ROLE_JOBS = new Set([
+  // Issue #1683: the contact-point rekey runs as awcms_crm_lead_rekey.
+  "crm-leads:contacts:rekey",
+  "email:senders:verify",
   "payroll:catalog-boundary:job",
   "social-publishing:dispatch",
-  "telegram-engagement:dispatch"
+  // ADR-0174 slice S2: the token exchange runs as awcms_social_token.
+  "social-publishing:token-exchange",
+  // ADR-0174 slice S3: the token refresh runs as the same role.
+  "social-publishing:token-refresh",
+  "telegram-engagement:dispatch",
+  // Issue #1818, ADR-0185 S3: the workflow purge runs as awcms_workflow_purge.
+  "workflow:purge"
 ]);
 
 const RUNNER = "ops/run-job.sh";
@@ -58,11 +67,15 @@ async function runnerSource(): Promise<string> {
 
 const SCOPED = "ops/awcms-jobs.env-scoped";
 
+/** The runner's environment read, exactly as written in `ops/run-job.sh`. */
+const ENV_READ =
+  "docker inspect --type container --format '{{range .Config.Env}}{{println .}}{{end}}' \"$APP\"";
+
 /**
  * The runner's OWN selection block, lifted out of `ops/run-job.sh` by its
  * markers and executed: from reading the allow-list and the job-scoped file
- * through to the `> "$ENVFILE"` redirect. Only `docker exec "$APP" printenv` is
- * replaced by a fixture, so what is tested is the shipped shell, not a copy of
+ * through to the `> "$ENVFILE"` redirect. Only the `docker inspect ... "$APP"`
+ * environment read (Issue #1785) is replaced by a fixture, so what is tested is the shipped shell, not a copy of
  * it (a copy is how a test and the script drift apart).
  */
 async function runSelection(
@@ -75,10 +88,12 @@ async function runSelection(
   const end = source.indexOf('> "$ENVFILE"', start);
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
+  // A silent no-op `.replace` would run the REAL docker against the fixture.
+  expect(source.slice(start, end)).toContain(ENV_READ);
 
   const block = source
     .slice(start, end)
-    .replace('docker exec "$APP" printenv', "printf '%s\\n' \"$FIXTURE_ENV\"");
+    .replace(ENV_READ, "printf '%s\\n' \"$FIXTURE_ENV\"");
 
   const script = `
 set -euo pipefail
@@ -378,7 +393,7 @@ describe("the allow-list carries what the scanner used to miss", () => {
     expect(
       [...(await collectJobEnvNames())].filter((n) => !names.has(n))
     ).toEqual([]);
-  }, 60000);
+  }, 300_000);
 });
 
 // Issue #1120. One global list reached ~40 job containers, so a secret only a few
@@ -541,7 +556,7 @@ describe("job-scoped secrets reach only the jobs that read them", () => {
     expect(fpOf(global)).toBe(
       `# awcms-jobs-env-fingerprint: ${envFingerprint(await collectJobEnvNames(), scopedPairs())}`
     );
-  }, 60000);
+  }, 300_000);
 
   test("a matching pair runs", async () => {
     const dir = scratch({
@@ -797,7 +812,8 @@ describe("DATABASE_URL is withheld from jobs that never open the app connection 
       "telegram:chat:rekey",
       "blog:legacy:import",
       "entitlements:backfill",
-      "identity-access:permissions:backfill"
+      "identity-access:permissions:backfill",
+      "identity-access:sso-jit-display-name:backfill"
     ]) {
       const { lines, exitCode } = await runSelection(
         [APP, WORKER].join("\n"),
@@ -873,7 +889,7 @@ describe("DATABASE_URL is withheld from jobs that never open the app connection 
       )
     );
 
-    expect(NO_WORKER_JOBS.has("email:senders:verify")).toBe(true);
+    expect(NO_WORKER_JOBS.has("omnichannel-inbox:sla")).toBe(true);
 
     for (const job of scheduled) {
       const { lines, exitCode } = await runSelection(
@@ -956,9 +972,9 @@ describe("DATABASE_URL is withheld from jobs that never open the app connection 
     );
     // The generated runner block names exactly the derived list.
     expect(renderRunnerDedicatedRoles(derived.targets)).toContain(
-      "telegram-engagement:dispatch)"
+      "workflow:purge)"
     );
-  }, 120_000);
+  }, 300_000);
 
   test("only the exact name is withheld: a lookalike and the worker URL itself are untouched", async () => {
     const selected = await selectEnv(

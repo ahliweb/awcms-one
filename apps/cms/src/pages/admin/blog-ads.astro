@@ -41,6 +41,8 @@
  * the authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -76,7 +78,7 @@ const screen = await loadAdminScreen({
     activityCode: "ad_placements",
     action: "read"
   },
-  load: async ({ tx, can }) => ({
+  load: async ({ tx, can, canShow }) => ({
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     placements: await listAdPlacements(tx, ssr.tenantId),
@@ -86,7 +88,7 @@ const screen = await loadAdminScreen({
         pageSize: REFERENCE_POST_PAGE_SIZE
       })
     ).items,
-    canConfigure: await can({
+    canConfigure: await canShow({
       moduleKey: "blog_content",
       activityCode: "ad_placements",
       action: "configure"
@@ -128,18 +130,6 @@ const bySlot = AD_PLACEMENT_KEYS.map((key) => ({
 }));
 
 const filledSlots = bySlot.filter((slot) => slot.placements.length > 0).length;
-
-/** `datetime-local` wants `YYYY-MM-DDTHH:mm`; the column is `timestamptz`. */
-function toLocalInputValue(value: Date | null): string {
-  return value ? value.toISOString().slice(0, 16) : "";
-}
-
-function formatWindow(placement: AdPlacementView): string {
-  if (!placement.startsAt && !placement.endsAt) return "—";
-  const from = placement.startsAt ? placement.startsAt.toISOString() : "…";
-  const to = placement.endsAt ? placement.endsAt.toISOString() : "…";
-  return `${from} → ${to}`;
-}
 ---
 
 <AdminLayout
@@ -160,7 +150,7 @@ function formatWindow(placement: AdPlacementView): string {
     </p>
   )}
 
-  <p class="form-error" id="ad-action-error" hidden></p>
+  <p class="form-error" id="ad-action-error" role="alert" hidden></p>
 
   {canRead && !loadError && (
     <section class="admin-section fade-in-up" aria-labelledby="ads-list-title">
@@ -280,29 +270,44 @@ function formatWindow(placement: AdPlacementView): string {
                       </span>
                     </td>
                     <td data-label={t("Schedule")}>
-                      <span class="cell-muted">{formatWindow(placement)}</span>
+                      <span class="cell-muted">
+                        {placement.startsAt || placement.endsAt ? (
+                          <>
+                            <AdminTime value={placement.startsAt} none="…" />
+                            {" → "}
+                            <AdminTime value={placement.endsAt} none="…" />
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </span>
                     </td>
                     {canConfigure && (
                       <td data-label={t("Actions")}>
-                        <div class="row-actions">
-                          <a
-                            class="quick-link"
-                            href={`/admin/blog-ads?edit=${placement.id}`}
-                          >
-                            {t("Edit")}
-                            <span class="quick-link-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          </a>
+                        <RowActions
+                          menuId={`ad-menu-${placement.id}`}
+                          label={t("More actions for {name}", {
+                            name: placement.name
+                          })}
+                        >
+                          <Fragment slot="primary">
+                            <a
+                              class="btn btn-secondary admin-row-primary"
+                              href={`/admin/blog-ads?edit=${placement.id}`}
+                            >
+                              {t("Edit")}
+                            </a>
+                          </Fragment>
                           <button
                             type="button"
-                            class="btn-inline ad-delete-btn"
+                            role="menuitem"
+                            class="admin-row-menu-item admin-row-menu-item--danger ad-delete-btn"
                             data-ad-id={placement.id}
                             data-ad-name={placement.name}
                           >
                             {t("Delete")}
                           </button>
-                        </div>
+                        </RowActions>
                       </td>
                     )}
                   </tr>
@@ -321,7 +326,7 @@ function formatWindow(placement: AdPlacementView): string {
         {editing ? t("Edit placement") : t("Book a placement")}
       </h2>
 
-      <p class="form-error" id="ad-form-error" hidden />
+      <p class="form-error" id="ad-form-error" role="alert" hidden />
 
       <form id="ad-placement-form" class="admin-form">
         <input type="hidden" id="ad-id" value={editing ? editing.id : ""} />
@@ -522,13 +527,15 @@ function formatWindow(placement: AdPlacementView): string {
         </div>
 
         <div class="form-row">
-          <label for="ad-active">{t("Active")}</label>
-          <input
-            id="ad-active"
-            name="isActive"
-            type="checkbox"
-            checked={editing ? editing.isActive : true}
-          />
+          <label for="ad-active">
+            <input
+              id="ad-active"
+              name="isActive"
+              type="checkbox"
+              checked={editing ? editing.isActive : true}
+            />
+            {t("Active")}
+          </label>
         </div>
 
         <div class="form-row">
@@ -537,7 +544,7 @@ function formatWindow(placement: AdPlacementView): string {
             id="ad-starts-at"
             name="startsAt"
             type="datetime-local"
-            value={toLocalInputValue(editing?.startsAt ?? null)}
+            data-instant={editing?.startsAt?.toISOString()}
           />
         </div>
 
@@ -547,7 +554,7 @@ function formatWindow(placement: AdPlacementView): string {
             id="ad-ends-at"
             name="endsAt"
             type="datetime-local"
-            value={toLocalInputValue(editing?.endsAt ?? null)}
+            data-instant={editing?.endsAt?.toISOString()}
           />
           <p class="form-hint">
             {t(
@@ -556,8 +563,8 @@ function formatWindow(placement: AdPlacementView): string {
           </p>
         </div>
 
-        <div class="form-actions">
-          <button type="submit">
+        <div class="admin-form-actions">
+          <button class="btn-primary" type="submit">
             {editing ? t("Save placement") : t("Create placement")}
           </button>
           {editing && (
@@ -634,6 +641,7 @@ function formatWindow(placement: AdPlacementView): string {
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     blankToNull,
     checkboxChecked,
@@ -645,7 +653,8 @@ function formatWindow(placement: AdPlacementView): string {
     mutateAndReload,
     onAction,
     onSubmit,
-    sendJson
+    sendJson,
+    showStoredDateTimes
   } from "../../lib/ui/admin-form-client";
   import { confirmAction } from "../../lib/ui/confirm-dialog-client";
   import { wireMediaPickers } from "../../lib/ui/media-picker-client";
@@ -655,6 +664,7 @@ function formatWindow(placement: AdPlacementView): string {
 
   const BASE = "/api/v1/news-portal/ad-placements";
 
+  showStoredDateTimes();
   wireMediaPickers("No image attached.");
 
   onAction(".ad-delete-btn", async (button) => {
@@ -737,4 +747,6 @@ function formatWindow(placement: AdPlacementView): string {
       adId ? "Saving…" : "Booking…"
     );
   });
+
+  initRowActions();
 </script>

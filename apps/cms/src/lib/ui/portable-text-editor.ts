@@ -69,8 +69,16 @@ function escapeHtmlText(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * The entities a browser writes into the text of `innerHTML`, back to their
+ * characters. `&nbsp;` is one of them: browsers write U+00A0 that way, and they
+ * put U+00A0 into a `contenteditable` themselves for a double or final space.
+ * It stays U+00A0 here, because this is the author's text coming back, not the
+ * filler that `legacy-html-conversion.ts` turns into a plain space.
+ */
 function decodeEntities(value: string): string {
   return value
+    .replace(/&nbsp;/g, "\u00a0")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
@@ -115,6 +123,56 @@ export function blockToEditableHtml(block: PortableTextBlock): string {
       return html;
     })
     .join("");
+}
+
+/** The slice of `Document` {@link blockToEditableNodes} needs (a fake satisfies it in tests). */
+export type EditableNodeFactory = {
+  createElement(tag: string): Element;
+  createTextNode(text: string): Node;
+};
+
+/**
+ * The same content as {@link blockToEditableHtml}, built as DOM NODES instead of
+ * a string (Issue #1746 follow-up): the preview overlay installs it with
+ * `replaceChildren`, so no `innerHTML` assignment is needed anywhere in the
+ * bundle. Text goes in through `createTextNode` and the annotation key through
+ * `setAttribute`, so nothing the article carries is ever parsed as markup, by
+ * construction rather than by an escaper.
+ */
+export function blockToEditableNodes(
+  block: PortableTextBlock,
+  factory: EditableNodeFactory
+): Node[] {
+  if (!Array.isArray(block.children)) {
+    return [];
+  }
+
+  return block.children.map((span) => {
+    const marks = Array.isArray(span.marks) ? span.marks : [];
+
+    let node: Node = factory.createTextNode(span.text ?? "");
+    let annotationKey: string | null = null;
+
+    for (const mark of marks) {
+      const tag = DECORATOR_TAG_BY_MARK[mark];
+      if (tag) {
+        const wrapper = factory.createElement(tag);
+        wrapper.appendChild(node);
+        node = wrapper;
+      } else {
+        annotationKey = mark;
+      }
+    }
+
+    if (annotationKey) {
+      const anchor = factory.createElement("a");
+      anchor.setAttribute("data-mark", annotationKey);
+      anchor.appendChild(node);
+      node = anchor;
+    }
+
+    return node;
+  });
 }
 
 type ParsedSpan = { text: string; marks: string[] };

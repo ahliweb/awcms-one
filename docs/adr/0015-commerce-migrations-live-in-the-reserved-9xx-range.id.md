@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0015-commerce-migrations-live-in-the-reserved-9xx-range.md)
 
-<!-- i18n-source-hash: sha256:408cf0a4f502db4cc677cd027e6808ea2f5b3e5ec9872ec998b5c99fb5ca91c6 -->
+<!-- i18n-source-hash: sha256:d7bb82c1b2dc5d631cd0092293538200aeeb32e7766d697d140420e9dcc03441 -->
 
 # ADR-0015 — Migrasi commerce hidup di rentang cadangan `9xx`
+
+**Digantikan sebagian oleh [ADR-0066](0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md):** upstream v11.0.0 menomori migrasinya sendiri sampai `1001`, sehingga rentang tidak lagi menyatakan pemilik sebuah berkas. Namanya yang menyatakan, migrasi lokal baru mengambil nomor berikutnya di atas semua berkas, dan `migration-lineage.test.ts` menggantikan uji rentang. Penomoran ulang enam belas berkas pertama dan `db:commerce:renumber` tetap berlaku.
 
 - **Status:** Diterima
 - **Tanggal:** 18 September 2026

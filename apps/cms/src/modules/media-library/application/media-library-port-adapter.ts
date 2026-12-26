@@ -99,8 +99,14 @@ export const mediaLibraryPortAdapter: MediaLibraryPort = {
     );
 
     for (const media of mediaObjects) {
+      // ADR-0186 section 7: the predicate takes the row's status AND
+      // visibility, so a private object never resolves here, and the
+      // `publicUrl !== null` half is the type's own reminder (a private row
+      // has no URL; the DTO's `publicUrl` stays a non-null string because
+      // only public objects reach it).
       if (
-        isNewsMediaObjectSafeForPublicReference(media.status, media.visibility)
+        isNewsMediaObjectSafeForPublicReference(media) &&
+        media.publicUrl !== null
       ) {
         // Issue #782 — the credit/rights fields are gated separately from the
         // safe-to-reference check above: a `verified`/`attached` OBJECT (the
@@ -108,16 +114,10 @@ export const mediaLibraryPortAdapter: MediaLibraryPort = {
         // RIGHTS (a human cleared the credit for publication). See
         // `resolvePublicMediaRightsFields` for why an unadjudicated claim
         // fails closed to `null` rather than being passed through.
-        //
-        // Issue #268 — `isNewsMediaObjectSafeForPublicReference` now ALSO
-        // requires `visibility === "public"`, and `sql/880`'s CHECK
-        // constraint guarantees a public object's `publicUrl` is never null
-        // — the non-null assertion below is that DB-enforced invariant, not
-        // an unchecked assumption.
         const rights = resolvePublicMediaRightsFields(media);
 
         resolved.set(media.id, {
-          publicUrl: media.publicUrl!,
+          publicUrl: media.publicUrl,
           altText: media.altText,
           mimeType: media.mimeType,
           width: media.width,

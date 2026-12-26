@@ -14,7 +14,7 @@
  * the file).
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -26,6 +26,9 @@ import {
   isInstructionFile,
   splitTableRow
 } from "../packages/gerbang/lib/instruksi-agen.mjs";
+
+// Each case builds a git tree and starts the gate; one took 3.1 s on the busy CI server (24 December 2026).
+setDefaultTimeout(60_000);
 
 const SCRIPT = resolve("packages/gerbang/check-agent-instructions.mjs");
 

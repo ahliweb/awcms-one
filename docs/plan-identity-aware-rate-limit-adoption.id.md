@@ -1,10 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](plan-identity-aware-rate-limit-adoption.md)
 
-<!-- i18n-source-hash: sha256:5edcbc48e4a75684266485d5b0ae82a6b4cbbba412021bf9787f8a9e65adc43e -->
+<!-- i18n-source-hash: sha256:807f2608a40e99d657a622445b009d67dd5204320db19913d49efe321108df3a -->
 
 # Rencana: mengadopsi rate limiting sadar-identitas dari upstream, beserta regresi profilnya (issue #600)
 
 Ini rencana, bukan adopsi. Tidak ada runtime yang berubah: tidak ada perubahan di bawah `apps/cms/src/**`, tidak ada migrasi, tidak ada tambalan pada limiter, tidak ada gerbang baru dan tidak ada ADR baru. Dokumen ini mencatat apa yang harus benar sebelum template ini mengambil pekerjaan rate limit dari upstream, bagaimana cara mengambilnya, apa yang harus diuji saat itu, dan apa yang belum diketahui. [Issue #600](https://github.com/ahliweb/awcms-one/issues/600) sendiri menyatakannya: "no changes to runtime now".
+
+**Sejak 23 Desember 2026** koreksinya dan limiter sadar-identitas yang pertama sudah ada di sini, dibawa sinkron AWCMS v11.0.0. [Bagian 11](#11-catatan-sinkron-awcms-v1100-23-desember-2026) mencatat apa yang tiba dan apa yang ditunjukkan kasus-kasus regresinya.
 
 Setiap pernyataan diberi tanda:
 
@@ -356,3 +358,31 @@ Leg berat tidak muat di mesin kerja kontributor; tempatnya di runner tepercaya, 
 - [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (kepemilikan template-only), [ADR-0058](adr/0058-contract-parity-fixtures-with-schema-check-consumer-slice-at-the-root-and-generic-gaps-go-upstream.md) (celah kontrak generik dilaporkan ke upstream), [ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) (sesi bearer pelanggan), [ADR-0018](adr/0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.md) (profil dan `template:init`).
 - [`AGENTS.md`](../AGENTS.md), [`status.md`](status.md), [`template.md`](template.md), [`pengujian.md`](pengujian.md).
 - [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585) (kode status 429); [OWASP API Security 2023, API4 Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/).
+
+## 11. Catatan: sinkron AWCMS v11.0.0 (23 Desember 2026)
+
+Bagian 1 sampai 9 tetap seperti ditulis pada 2 Desember 2026. Bagian ini mencatat apa yang dibawa sinkron ke upstream `dbe53752` dan apa yang ditunjukkan kasus-kasus bagian 5.
+
+### 11.1 Apa yang tiba
+
+- **Koreksinya (separuh A).** #1503 dan #1540 ada di revisi yang disinkronkan, dan upstream sudah menutup keduanya. `rate-limit.ts` tetap berkas upstream, byte demi byte. Satu berkas `commerce` berubah: `booking-pos.ts` menyebut saat penagihan ketika mengembalikan satu unit, karena jendela hitungnya kini bagian dari kunci.
+- **Limiter sadar-identitas yang pertama (separuh B).** Upstream menerima `awcms` ADR-0193 pada 17 Desember 2026, dan limiternya ada di revisi ini: pabrik rute menghitung penulisan tiap anggota staf, dan tiap kredensial mesin, secara terpisah. Butir 3 sampai 5 bagian 3 belum terpenuhi. Limiter itu tetap ikut karena menjadi bagian dari pabrik rute upstream, dan ia tidak mengubah jawaban apa pun: ia mulai dalam mode `report`, yang mencatat apa yang akan ditolaknya (`ROUTE_RATE_LIMIT_MODE`). Rute storefront tidak tercakup dan tetap dihitung seperti di bagian 2.3.
+- **Tanpa daftar pengecualian.** Setiap penulisan staf di kontrak `commerce` kini mendeklarasikan `429` limiter itu. Berkas pengecualian yang disebut di bagian 2.5 dan 4 dihapus.
+- **Belum ada:** tag rilis upstream (yang terbaru v10.12.0) dan penerimaan #1508, yang masih terbuka walaupun tes dua prosesnya ada di revisi ini.
+
+### 11.2 Apa yang ditunjukkan kasus-kasusnya
+
+`apps/cms/tests/integration/commerce-rate-limits.integration.test.ts` menjalankan handler rute yang sebenarnya terhadap PostgreSQL yang sudah dimigrasi. R1 sampai R3 berjalan dua kali, dihitung di dalam proses dan dihitung di Redis. Redis-nya tiruan kecil di dalam tes, supaya bisa macet dan kembali.
+
+- **R1, satu alamat: sesuai prediksi.** Dua puluh pembeli di balik satu alamat berbagi satu jatah per rute. Permintaan berikutnya ditolak, juga pada daftar pesanan pembeli yang sudah masuk. Entri yang ditambahkan klien ke `X-Forwarded-For` tidak mengubah apa pun, dan alamat kedua tidak terdampak. Klien IPv6 dihitung menurut jaringan `/64`-nya, sama seperti di inti: kuncinya melewati `rateLimitKeyForIp`.
+- **R2, dua toko: jatahnya dipakai bersama.** Alamat yang menghabiskannya di satu toko ditolak di toko berikutnya. Penolakan itu tidak menyebut apa pun tentang toko pertama, dan permintaan yang diterima hanya membaca tokonya sendiri. Apakah jatah itu memang semestinya dipakai bersama masih belum diputuskan. Pencarian kartu hadiah dan saldo toko tetap terpisah per anggota staf (`apps/cms/tests/integration/commerce-stored-value.integration.test.ts`).
+- **R3, waktu tunggu: benar.** `Retry-After` berada di dalam jendelanya dan percobaan sesudahnya diterima. Pada run pertama, penolakan dari rute storefront tidak membawa header CORS sehingga browser tidak bisa membacanya. Cacat itu lebih tua dari sinkron ini; [issue #695](https://github.com/ahliweb/awcms-one/issues/695) memperbaikinya, dan `apps/cms/tests/commerce-storefront-early-answers.test.ts` menjaganya untuk setiap rute storefront.
+- **R4, Redis padam: toko tetap buka.** Saat Redis menolak koneksi, keranjang, pesanan, dan proses masuk tetap selesai. Saat Redis macet, permintaan lolos setelah timeout perintah, dan penghitungan berlanjut ketika Redis menjawab lagi. Kode sekali pakai punya penghitung percobaan sendiri di PostgreSQL, jadi penebakan tetap berakhir. Satu kalimat R4 keliru: `security:readiness` tidak memeriksa Redis; `bun run redis:health` di `apps/cms` yang melaporkan pemadamannya.
+- **R6, dua proses: tes upstream.** `shared-rate-limit-redis`, `rate-limit-effective-instances`, dan `two-process-coherence` lolos terhadap Redis 8.12.2 sungguhan dengan aturan akses dari pipeline upstream. `local-ci/check-cms` tidak punya Redis dan melewati kasus Redis-nya.
+- **R5, R7, dan R8 tidak termasuk catatan ini.** R7 dan R8 berjalan di leg storefront dan template pada setiap pull request. R5 belum punya tes.
+
+### 11.3 Apa yang masih terbuka
+
+- Jatah tersendiri untuk pembeli yang sudah masuk memerlukan issue berlingkup jelas setelah Gate 9 (bagian 3, butir 5).
+- Belum ada rute `commerce` yang menyebut kelas batasnya. Karena itu pengiriman kampanye dihitung sebagai penulisan biasa (120 per menit), bukan penulisan yang berbiaya (10 per menit). Tentukan kelasnya sebelum menyetel `ROUTE_RATE_LIMIT_MODE=enforce`.
+- Dari bagian 9, butir 4 (teramati, R2), 5 (mode `report`), 8 (satu suntingan), dan 12 (proses masuk, R4) sudah terjawab. Butir 1 dan 2 terjawab untuk rute staf saja.

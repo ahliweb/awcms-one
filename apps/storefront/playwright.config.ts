@@ -18,7 +18,10 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: "**/*.e2e.ts",
   globalSetup: "./tests/e2e/global-setup.ts",
-  timeout: 30_000,
+  // The CI server also does other work. While it was busy, tests that take a few seconds on a quiet machine
+  // needed more than the default 30 s, and closing the window counts against the limit as well.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -35,9 +38,10 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PREVIEW_PORT}`,
     headless: true,
+    // No video: the trace of a failed test already shows every step with a picture and the page's markup, and a
+    // video has to be encoded for every test, also for those that pass.
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
     // Fallback for a host with no root (per this repo's own `playwright`
     // skill): point at the system Chrome instead of a downloaded revision.
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE

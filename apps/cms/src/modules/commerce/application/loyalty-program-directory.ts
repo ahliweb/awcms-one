@@ -29,6 +29,7 @@ import type {
   LoyaltyProgramPatch
 } from "../domain/loyalty-validation";
 import { normalizeMoney } from "../domain/price-calculation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "commerce_loyalty_program";
@@ -266,6 +267,12 @@ export async function updateLoyaltyProgram(
   patch: LoyaltyProgramPatch,
   correlationId?: string
 ): Promise<UpdateProgramResult> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_loyalty_programs",
+    tenantId,
+    programId
+  );
   const existing = await fetchLoyaltyProgram(tx, tenantId, programId);
   if (!existing) return { kind: "not_found" };
   if (existing.status !== "draft") return { kind: "not_draft" };

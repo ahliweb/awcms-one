@@ -64,6 +64,52 @@ export type Fixture = {
 export const D = (day: number): string =>
   new Date(Date.now() + (60 + day) * 86_400_000).toISOString().slice(0, 10);
 
+/** A flash sale of `quota` nights of a product at `price` that runs now. */
+export async function startFlashSale(
+  admin: Bun.SQL,
+  tenantId: string,
+  productId: string,
+  sale: { price: string; quota: number }
+): Promise<void> {
+  const rows = (await admin`
+    INSERT INTO awcms_commerce_flash_sales
+      (tenant_id, name, slug, starts_at, ends_at, status)
+    VALUES (${tenantId}, 'Kilat', ${`kilat-${crypto.randomUUID()}`},
+            now() - interval '1 hour', now() + interval '1 day', 'active')
+    RETURNING id
+  `) as { id: string }[];
+  await admin`
+    INSERT INTO awcms_commerce_flash_sale_products
+      (tenant_id, flash_sale_id, product_id, sale_price, quota)
+    VALUES (${tenantId}, ${rows[0]!.id}, ${productId}, ${sale.price}, ${sale.quota})
+  `;
+}
+
+/** The nights the running flash sale of a product has sold. */
+export async function nightsSold(productId: string): Promise<number> {
+  const rows = (await getAdminSql()`
+    SELECT sold FROM awcms_commerce_flash_sale_products
+    WHERE product_id = ${productId} AND deleted_at IS NULL
+  `) as { sold: number }[];
+  return rows[0]!.sold;
+}
+
+/** Resolves once another connection waits for a lock that the transaction `holder` has. */
+export async function untilSomebodyWaitsFor(holder: Bun.SQL): Promise<void> {
+  const own = (await holder`SELECT pg_backend_pid() AS pid`) as {
+    pid: number;
+  }[];
+  for (let look = 0; look < 1200; look += 1) {
+    const rows = (await getAdminSql()`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE ${own[0]!.pid}::int = ANY(pg_blocking_pids(pid))
+    `) as { n: number }[];
+    if (rows[0]!.n > 0) return;
+    await Bun.sleep(25);
+  }
+  throw new Error("nobody waited for the holder's lock within 30 s");
+}
+
 export function createAdapterFixtures(config: AdapterFixtureConfig) {
   const { tenantA, tenantB, staff, manager } = config;
   let fixtureSeq = 0;

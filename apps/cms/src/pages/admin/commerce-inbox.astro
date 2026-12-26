@@ -15,6 +15,7 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
@@ -23,14 +24,18 @@ import {
   fetchConversationForAdmin,
   listConversationsForAdmin
 } from "../../modules/commerce/application/conversation-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
+import { isUuid } from "../../modules/commerce/domain/register";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const statusParam = Astro.url.searchParams.get("status");
 const unreadParam = Astro.url.searchParams.get("unread");
-const selectedId = Astro.url.searchParams.get("id");
+const idParam = Astro.url.searchParams.get("id");
+const selectedId = isUuid(idParam) ? idParam : null;
 
 const statusFilter =
   statusParam === "open" || statusParam === "closed" ? statusParam : undefined;
@@ -101,6 +106,14 @@ function filterHref(next: { status?: string; unread?: string }): string {
     "Customer conversations with the store — reply, close, and reopen threads."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-send-failed={t("Could not send the reply. Please try again.")}
+    data-msg-sending={t("Sending…")}
+    data-msg-status-failed={t("Could not update the conversation status.")}
+    data-msg-saving={t("Saving…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="inbox-denied">
       {t("You do not have permission to view the inbox.")}
@@ -173,7 +186,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
                 <th scope="col">{t("Subject")}</th>
                 <th scope="col">{t("Status")}</th>
                 <th scope="col">{t("Last message")}</th>
-                <th scope="col">{t("Open")}</th>
+                <th scope="col">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -222,9 +235,13 @@ function filterHref(next: { status?: string; unread?: string }): string {
                       </span>
                     </td>
                     <td data-label={t("Last message")}>
-                      {conversation.lastMessageAt}
+                      {formatDateTime(
+                        locale,
+                        conversation.lastMessageAt,
+                        SALES_REPORT_TIME_ZONE
+                      )}
                     </td>
-                    <td data-label={t("Open")}>
+                    <td data-label={t("Actions")}>
                       <a href={`/admin/commerce-inbox?id=${conversation.id}`}>
                         {t("View")}
                       </a>
@@ -269,7 +286,12 @@ function filterHref(next: { status?: string; unread?: string }): string {
                       {message.sender === "customer"
                         ? t("Customer")
                         : t("Store")}{" "}
-                      · {message.createdAt}
+                      ·{" "}
+                      {formatDateTime(
+                        locale,
+                        message.createdAt,
+                        SALES_REPORT_TIME_ZONE
+                      )}
                     </p>
                     <p>{message.body}</p>
                   </li>
@@ -324,6 +346,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     field,
     messageBox,
@@ -332,7 +355,10 @@ function filterHref(next: { status?: string; unread?: string }): string {
     onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
 
   const actionError = messageBox("inbox-action-error");
 
@@ -340,15 +366,15 @@ function filterHref(next: { status?: string; unread?: string }): string {
     const id = form.dataset.conversationId;
     if (!id) return;
 
-    return mutateAndReload(
+    return commerceMutateAndReload(
       submit,
       actionError,
       () =>
         commerceSend("POST", `/api/v1/commerce/conversations/${id}/messages`, {
           body: field(data, "body")
         }),
-      "Could not send the reply. Please try again.",
-      "Sending…"
+      screenText("msgSendFailed"),
+      screenText("msgSending")
     );
   });
 
@@ -362,8 +388,8 @@ function filterHref(next: { status?: string; unread?: string }): string {
       actionError,
       () =>
         sendJson("PATCH", `/api/v1/commerce/conversations/${id}`, { status }),
-      "Could not update the conversation status.",
-      "Saving…"
+      screenText("msgStatusFailed"),
+      screenText("msgSaving")
     );
   });
 </script>

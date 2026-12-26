@@ -17,7 +17,13 @@
  * Fixtures are never live traffic: nothing here reaches a network.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterEach, describe as bunDescribe, expect, test } from "bun:test";
+import {
+  afterEach,
+  describe as bunDescribe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import {
   copyFileSync,
   existsSync,
@@ -34,6 +40,10 @@ import { dirname, join, relative } from "node:path";
 import { gitRunOrThrow } from "../packages/gerbang/lib/git.mjs";
 import { scanForPii } from "../tools/lib/seed-profil.mjs";
 import { main } from "../tools/template-init/run.mjs";
+
+// Also for `afterEach`, which removes a copy of the whole repository. One case needed 92 s and its
+// clean-up more than the default 5 s on the busy CI server (24 December 2026).
+setDefaultTimeout(300_000);
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname;
 const PROFILES = ["toko", "berita", "landing"];
@@ -285,7 +295,7 @@ describe("template:init leaves every profile provider-neutral", () => {
             `${file} carries a phone number after init`,
           ).toEqual([]);
         }
-      }, 120000);
+      });
     }
   }
 });

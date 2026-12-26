@@ -60,6 +60,7 @@ export type ProviderEntry = {
 export const PROVIDER_HOSTS: readonly string[] = [
   "graph.facebook.com",
   "graph.instagram.com",
+  "api.instagram.com",
   "api.telegram.org",
   "api.mailketing.co.id",
   "fcm.googleapis.com",
@@ -86,7 +87,7 @@ export const WARN_DAYS = 14;
 export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
   {
     id: "meta-graph-facebook-pages",
-    hosts: ["graph.facebook.com", "graph.instagram.com"],
+    hosts: ["graph.facebook.com"],
     provider: "Meta Graph API",
     surface:
       "Facebook Pages publishing (`/{page-id}/feed`, `/{page-id}/photos`)",
@@ -107,6 +108,34 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
     maxAgeDays: 90,
     owner: "maintainer",
     note: "Graph versions are supported for a limited window and then silently upgraded by Meta; read the versions page, not only the changelog."
+  },
+  {
+    id: "meta-instagram-login",
+    hosts: ["graph.instagram.com", "api.instagram.com"],
+    provider: "Meta Instagram API with Instagram Login",
+    surface:
+      "Instagram Professional publishing (`/me`, `/{ig-id}/media`, `/{ig-id}/media_publish`), code exchange, long-lived token exchange and refresh (Issue #1147; off by default, locked outside non-production until Meta app review, ADR-0174 Q10)",
+    status: "active",
+    usedVersion: "Graph API v27.0 on graph.instagram.com",
+    changelogUrl: "https://developers.facebook.com/docs/graph-api/changelog",
+    pins: [
+      {
+        file: "src/modules/social-publishing/infrastructure/instagram-graph.ts",
+        literal: 'INSTAGRAM_GRAPH_API_VERSION = "v27.0"'
+      }
+    ],
+    files: [
+      "src/modules/social-publishing/infrastructure/instagram-graph.ts",
+      "src/modules/social-publishing/infrastructure/instagram-publishing-adapter.ts",
+      "src/modules/social-publishing/infrastructure/instagram-token-exchange.ts",
+      "src/modules/social-publishing/infrastructure/instagram-token-refresh.ts",
+      "src/modules/social-publishing/module.ts"
+    ],
+    recordedOn: "2026-12-09",
+    lastReview: null,
+    maxAgeDays: 90,
+    owner: "maintainer",
+    note: "Read from developers.facebook.com on 2026-12-09 (Instagram API with Instagram Login). The version v27.0 is the one the Instagram Login examples use; Meta versions the Graph API, so re-verify before the production gate is lifted. The refresh and long-lived exchange endpoints carry the token in the query, the only documented form."
   },
   {
     id: "meta-whatsapp-cloud",
@@ -137,7 +166,7 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
     id: "telegram-bot-api",
     hosts: ["api.telegram.org"],
     provider: "Telegram Bot API",
-    surface: "Bot API methods (delivery and engagement)",
+    surface: "Bot API methods (delivery, engagement and channel publishing)",
     status: "active",
     usedVersion: "Bot API (unversioned: the host serves the current API)",
     changelogUrl: "https://core.telegram.org/bots/api-changelog",
@@ -147,7 +176,9 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
         literal: 'TELEGRAM_API_HOST = "api.telegram.org"'
       },
       {
-        file: "src/modules/telegram-engagement/infrastructure/bot-api-client.ts",
+        // Issue #1157: the customer-side URL builder moved here, shared by
+        // `telegram_engagement` and `social_publishing`.
+        file: "src/modules/_shared/telegram-bot-api.ts",
         literal: 'TELEGRAM_API_HOST = "api.telegram.org"'
       }
     ],
@@ -156,6 +187,8 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
       "src/modules/telegram-delivery/domain/telegram-redaction.ts",
       "src/modules/telegram-delivery/infrastructure/telegram-http-client.ts",
       "src/modules/telegram-delivery/module.ts",
+      "src/modules/_shared/telegram-bot-api.ts",
+      "src/modules/social-publishing/infrastructure/telegram-channel-adapter.ts",
       "src/modules/telegram-engagement/infrastructure/bot-api-client.ts",
       "src/modules/telegram-engagement/module.ts"
     ],
@@ -222,6 +255,7 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
     files: [
       "src/modules/push-delivery/domain/fcm-credentials.ts",
       "src/modules/push-delivery/domain/push-endpoint.ts",
+      "src/modules/push-delivery/domain/web-push-service-hosts.ts",
       "src/modules/push-delivery/domain/web-push-error-mapping.ts",
       // awcms-one: commerce's customer push recognises the same endpoint host.
       "src/modules/commerce/domain/customer-push-endpoint.ts"
@@ -320,10 +354,7 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
     files: [
       "src/lib/security/security-headers.ts",
       "src/lib/security/turnstile.ts",
-      "src/pages/forgot-password.astro",
-      "src/pages/reset-password.astro",
-      "src/pages/login.astro",
-      "src/pages/register.astro"
+      "src/modules/identity-access/infrastructure/turnstile-challenge-provider.ts"
     ],
     recordedOn: "2026-11-14",
     lastReview: null,

@@ -3,30 +3,26 @@ import type { APIRoute } from "astro";
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
+import { log } from "../../../../../../../lib/logging/logger";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
 import { verifyEntitlement } from "../../../../../../../modules/commerce/application/commerce-entitlement-directory";
 import { fetchProtectedMediaLinkForProduct } from "../../../../../../../modules/commerce/application/protected-media-directory";
 import { requireCustomerSession } from "../../../../../../../modules/commerce/application/customer-session-auth";
+import {
+  recordMediaDownloadIssuance,
+  signPrivateMediaLink
+} from "../../../../../../../modules/commerce/application/private-media-download";
 import { commercePreflightResponse } from "../../../../../../../modules/commerce/application/public-commerce-preflight";
 import {
   earlyRefusalHeaders,
   withPublicCommerceTenant
 } from "../../../../../../../modules/commerce/application/public-commerce-tenant";
-import {
-  fetchNewsMediaObjectById,
-  isMediaObjectDownloadable
-} from "../../../../../../../modules/media-library/application/media-object-directory";
-import { recordMediaDownloadIssuance } from "../../../../../../../modules/media-library/application/media-download-audit";
-import { createNewsMediaR2Client } from "../../../../../../../modules/media-library/infrastructure/media-r2-client";
-import {
-  boundPresignedDownloadTtlSeconds,
-  findMissingNewsMediaR2Vars,
-  type NewsMediaR2Config,
-  resolveNewsMediaR2Config
-} from "../../../../../../../modules/media-library/domain/media-r2-config";
+import { resolvePrivateDownloadTarget } from "../../../../../../../modules/media-library/application/media-private-download";
+import { resolveReadyPrivateMediaConfig } from "../../../../../../../modules/media-library/domain/private-media-readiness";
 
 /**
  * `GET /api/v1/commerce/storefront/products/{productId}/download` (Issue
@@ -56,7 +52,7 @@ import {
  * `account.status === "blocked"`). This route follows that established,
  * already-reviewed precedent rather than inventing a parallel ABAC system
  * for an identity type this codebase does not model that way. The STAFF/
- * tenant-user side of this same issue (`GET /api/v1/media/objects/{id}/
+ * tenant-user side of this same issue (`POST /api/v1/media/objects/{id}/
  * download-url`, `media_library`) is where the real ABAC evaluator applies
  * (`media_library.media.download`) — see that route's own header.
  *
@@ -76,14 +72,21 @@ import {
  * never a broken link, never a URL of any kind (Issue #268's own acceptance
  * criteria).
  *
+ * ## The file
+ *
+ * After the entitlement, `media_library`'s own rule decides whether the object
+ * may be served (`resolvePrivateDownloadTarget`: private, verified and recorded
+ * in the private bucket). Anything else is a fault of the deployment and answers
+ * `409`: the log line names the object, so an operator can see which file was not
+ * moved after an upgrade. There is no fallback to the public bucket. Both this
+ * answer and the `502` of a deployment without private storage come after the
+ * entitlement check, so nobody else learns about them.
+ *
  * ## Audit
  *
- * `media.download` is recorded on EVERY issuance decision that reaches a
- * real, correctly-configured link (`recordMediaDownloadIssuance`) — success
- * AND entitlement-denial alike. A request for a product with NO protected-
- * media link, or whose link points at a misconfigured (non-private/not-
- * downloadable) object, is a plain `404`/`409` with no audit row: there is
- * no real download decision to record, only a configuration gap.
+ * `media.download` is recorded for every decision about a customer: a link that
+ * was issued and a missing entitlement alike. The two faults above decide nothing
+ * about the customer and leave no row.
  */
 const RATE_LIMIT_MAX = parsePositiveIntSetting(
   process.env.COMMERCE_STOREFRONT_RATE_LIMIT_MAX,
@@ -105,15 +108,20 @@ type Outcome =
   | { kind: "blocked" }
   | { kind: "validation_error" }
   | { kind: "no_protected_content" }
-  | { kind: "misconfigured" }
   | { kind: "entitlement_required" }
   | { kind: "provider_error" }
-  | { kind: "issue"; mediaObjectId: string; objectKey: string };
+  | { kind: "misconfigured" }
+  | {
+      kind: "issue";
+      mediaObjectId: string;
+      objectKey: string;
+      mimeType: string;
+    };
 
 export const GET: APIRoute = async ({ request, params, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const rateLimit = await checkSharedRateLimit(
-    `commerce:storefront:products:download:${clientIp}`,
+    `commerce:storefront:products:download:${rateLimitKeyForIp(clientIp)}`,
     { maxAttempts: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_SEC * 1000 }
   );
   if (!rateLimit.allowed) {
@@ -135,14 +143,7 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
 
   const sql = getDatabaseClient();
   const correlationId = crypto.randomUUID();
-  // Read here (env only, no network/credential use) so the tx callback below
-  // can hold the 502 refusal until AFTER entitlement is decided — an
-  // unauthenticated/non-entitled caller must not learn whether this
-  // deployment even has R2 configured, same probing-prevention discipline as
-  // the staff-facing sibling route.
-  const config: NewsMediaR2Config = resolveNewsMediaR2Config();
-  const providerReady =
-    config.enabled && findMissingNewsMediaR2Vars().length === 0;
+  const storage = resolveReadyPrivateMediaConfig();
 
   const { result, corsHeaders } = await withPublicCommerceTenant(
     sql,
@@ -164,24 +165,12 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       );
       if (!link) return { kind: "no_protected_content" };
 
-      const media = await fetchNewsMediaObjectById(
-        tx,
-        tenant.tenantId,
-        link.mediaObjectId
-      );
-
-      // Fail-closed: a link pointing at a non-private or non-downloadable
-      // object is a deployment misconfiguration (see `protected-media-
-      // directory.ts`'s header — the issuance path re-verifies this live,
-      // deliberately, rather than trusting the link's write-time state),
-      // never silently served either as a public reference or a signed URL.
-      if (
-        !media ||
-        media.visibility !== "private" ||
-        !isMediaObjectDownloadable(media.status)
-      ) {
-        return { kind: "misconfigured" };
-      }
+      const { mediaObjectId } = link;
+      const decision = {
+        tenantId: tenant.tenantId,
+        mediaObjectId,
+        correlationId
+      };
 
       const entitlement = await verifyEntitlement(
         tx,
@@ -189,37 +178,39 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
         authOutcome.account.customerId,
         productId
       );
-
       if (!entitlement) {
         await recordMediaDownloadIssuance(tx, {
-          tenantId: tenant.tenantId,
-          mediaObjectId: media.id,
-          objectKey: media.objectKey,
-          outcome: "denied_entitlement_required",
-          correlationId
+          ...decision,
+          outcome: "denied_entitlement_required"
         });
         return { kind: "entitlement_required" };
       }
 
-      if (!providerReady) {
-        // Not audited as an "issuance" — nothing was decided about THIS
-        // caller's entitlement question; the deployment itself cannot serve
-        // any download right now, for anyone.
-        return { kind: "provider_error" };
+      if (!storage) return { kind: "provider_error" };
+
+      const file = await resolvePrivateDownloadTarget(
+        tx,
+        tenant.tenantId,
+        mediaObjectId,
+        storage.config.bucket
+      );
+      if (file.kind !== "eligible") {
+        log("warning", "commerce.protected_media.unavailable", {
+          correlationId,
+          tenantId: tenant.tenantId,
+          moduleKey: "commerce",
+          objectId: mediaObjectId
+        });
+        return { kind: "misconfigured" };
       }
 
-      await recordMediaDownloadIssuance(tx, {
-        tenantId: tenant.tenantId,
-        mediaObjectId: media.id,
-        objectKey: media.objectKey,
-        outcome: "issued",
-        correlationId
-      });
+      await recordMediaDownloadIssuance(tx, { ...decision, outcome: "issued" });
 
       return {
         kind: "issue",
-        mediaObjectId: media.id,
-        objectKey: media.objectKey
+        mediaObjectId,
+        objectKey: file.objectKey,
+        mimeType: file.mimeType
       };
     }
   );
@@ -264,16 +255,6 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       corsHeaders
     );
   }
-  if (result.kind === "misconfigured") {
-    return fail(
-      409,
-      "RESOURCE_MISCONFIGURED",
-      "This product's protected content is not currently available.",
-      {},
-      undefined,
-      corsHeaders
-    );
-  }
   if (result.kind === "entitlement_required") {
     // Never a URL of any kind on this path — Issue #268's own acceptance
     // criteria ("if entitlement is missing, return 403 — never a broken
@@ -287,46 +268,36 @@ export const GET: APIRoute = async ({ request, params, clientAddress }) => {
       corsHeaders
     );
   }
-  if (result.kind === "provider_error") {
+
+  if (result.kind === "misconfigured") {
+    return fail(
+      409,
+      "RESOURCE_MISCONFIGURED",
+      "This product's protected content is not currently available.",
+      {},
+      undefined,
+      corsHeaders
+    );
+  }
+  if (result.kind === "provider_error" || !storage) {
     return fail(
       502,
       "PROVIDER_ERROR",
-      "Media storage is not configured for this deployment.",
+      "Private media storage is not configured for this deployment.",
       {},
       undefined,
       corsHeaders
     );
   }
 
-  // Outside the transaction (ADR-0006) — `presignDownloadUrl` is a pure,
-  // local HMAC signature computation, kept out of `withPublicCommerceTenant`'s
-  // transaction anyway, same discipline as every other R2 call in this repo.
-  const r2Client = createNewsMediaR2Client({
-    accountId: config.accountId,
-    accessKeyId: config.accessKeyId,
-    secretAccessKey: config.secretAccessKey,
-    bucket: config.bucket
-  });
-
-  const boundedTtlSeconds = boundPresignedDownloadTtlSeconds(
-    config.presignedDownloadTtlSeconds
-  );
-
-  const url = r2Client.presignDownloadUrl({
-    objectKey: result.objectKey,
-    ttlSeconds: boundedTtlSeconds
-  });
-
-  const expiresAt = new Date(Date.now() + boundedTtlSeconds * 1000);
-
+  // Signed after the commit: no link exists before its audit row does.
   return ok(
     {
       mediaObjectId: result.mediaObjectId,
-      url,
-      expiresAt: expiresAt.toISOString()
+      ...signPrivateMediaLink(storage, result)
     },
     {},
-    corsHeaders
+    { ...corsHeaders, "cache-control": "no-store" }
   );
 };
 

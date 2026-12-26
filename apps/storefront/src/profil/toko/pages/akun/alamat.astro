@@ -105,7 +105,7 @@ const SIDENAV_ACTIVE = "alamat";
 
           <div class="akun-card" data-alamat-form-wrap hidden>
             <h2 data-alamat-form-title>Tambah Alamat</h2>
-            <form data-alamat-form>
+            <form method="dialog" data-alamat-form>
               <div class="toko-field">
                 <label for="alamat-label" class="field-label">Label (mis. Rumah, Kantor)</label>
                 <input type="text" id="alamat-label" name="label" required />
@@ -162,7 +162,7 @@ const SIDENAV_ACTIVE = "alamat";
 
               <div class="toko-field">
                 <label for="alamat-notes" class="field-label">Catatan (opsional)</label>
-                <input type="text" id="alamat-notes" name="notes" />
+                <input type="text" id="alamat-notes" name="notes" maxlength="1000" />
               </div>
 
               <div class="toko-field">

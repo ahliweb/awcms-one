@@ -3,7 +3,7 @@
  * (Issue #430, ADR-0048 sections 5.3 and 5.7). Internal worker entrypoint, not
  * exposed over HTTP, run on a schedule (`module.ts`'s `jobs` descriptor).
  *
- * For every active tenant: revokes the customer push devices of ended sessions and
+ * For every tenant, whatever its status (upstream issue #1939): revokes the customer push devices of ended sessions and
  * blocked accounts (destroying their stored credentials), then purges tombstoned
  * devices, terminal messages and attempts past the 30-day retention window
  * (`application/customer-push-maintenance.ts`). It does not depend on the
@@ -20,8 +20,13 @@ import {
   runJob,
   writeJobTelemetry
 } from "../src/lib/jobs/job-runner";
-import { fetchActiveTenants } from "../src/lib/jobs/batching";
+import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { purgeCustomerPushForTenant } from "../src/modules/commerce/application/customer-push-maintenance";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -32,9 +37,9 @@ async function main() {
       {
         name: "commerce:customer-push:maintenance",
         description:
-          "Revokes customer push devices of ended sessions and blocked accounts, and purges tombstones, terminal messages and attempts past retention, in every active tenant.",
+          "Revokes customer push devices of ended sessions and blocked accounts, and purges tombstones, terminal messages and attempts past retention, in every tenant.",
         handler: async (ctx) => {
-          const tenants = await fetchActiveTenants(sql);
+          const tenants = await fetchRetentionTenants(sql);
 
           if (ctx.dryRun) {
             return {
@@ -46,7 +51,8 @@ async function main() {
                 sweptAccountBlocked: 0,
                 purgedDevices: 0,
                 purgedMessages: 0,
-                purgedAttempts: 0
+                purgedAttempts: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no row was changed or deleted."
             };
@@ -61,26 +67,34 @@ async function main() {
             purgedAttempts: 0
           };
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:customer-push:maintenance",
+            async (tenantId) => {
+              const tenantResult = await purgeCustomerPushForTenant(
+                sql,
+                tenantId,
+                { now: new Date() }
+              );
 
-            const tenantResult = await purgeCustomerPushForTenant(
-              sql,
-              tenant.id,
-              { now: new Date() }
-            );
-
-            totals.expiredMessages += tenantResult.expiredMessages;
-            totals.sweptSessionEnded += tenantResult.sweptSessionEnded;
-            totals.sweptAccountBlocked += tenantResult.sweptAccountBlocked;
-            totals.purgedDevices += tenantResult.purgedDevices;
-            totals.purgedMessages += tenantResult.purgedMessages;
-            totals.purgedAttempts += tenantResult.purgedAttempts;
-          }
+              totals.expiredMessages += tenantResult.expiredMessages;
+              totals.sweptSessionEnded += tenantResult.sweptSessionEnded;
+              totals.sweptAccountBlocked += tenantResult.sweptAccountBlocked;
+              totals.purgedDevices += tenantResult.purgedDevices;
+              totals.purgedMessages += tenantResult.purgedMessages;
+              totals.purgedAttempts += tenantResult.purgedAttempts;
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: "success" as const,
-            itemCounts: { tenantsChecked: tenants.length, ...totals }
+            ...tenantRunOutcome(failedTenants),
+            itemCounts: {
+              tenantsChecked: tenants.length,
+              ...totals,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

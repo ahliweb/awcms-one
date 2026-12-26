@@ -8,6 +8,7 @@ import type {
   CreateCategoryInput,
   UpdateCategoryInput
 } from "../domain/category-validation";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "category";
@@ -166,6 +167,26 @@ export async function fetchCategoryById(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+/**
+ * The names of live categories by id, for a form that must show the category a
+ * row already has although {@link listCategories}'s first page does not reach it.
+ */
+export async function fetchCategoryNames(
+  tx: Bun.SQL,
+  tenantId: string,
+  categoryIds: readonly string[]
+): Promise<{ id: string; name: string }[]> {
+  if (categoryIds.length === 0) return [];
+
+  return (await tx`
+    SELECT id, name
+    FROM awcms_commerce_categories
+    WHERE tenant_id = ${tenantId}
+      AND deleted_at IS NULL
+      AND id = ANY(${tx.array([...categoryIds], "uuid")}::uuid[])
+  `) as { id: string; name: string }[];
+}
+
 /** Fetches a category regardless of `deleted_at` — `restoreCategory`'s own lookup, and nothing else. */
 async function fetchCategoryRowIncludingDeleted(
   tx: Bun.SQL,
@@ -271,6 +292,12 @@ export async function updateCategory(
   input: UpdateCategoryInput,
   correlationId?: string
 ): Promise<CategoryRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_categories",
+    tenantId,
+    categoryId
+  );
   const existing = await fetchCategoryById(tx, tenantId, categoryId);
   if (!existing) return null;
 

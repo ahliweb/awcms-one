@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   allocateBundleValue,
   buildBundleSnapshot,
-  componentLockOrder,
   componentSourceLine,
   computeBundleAvailability,
   computeDerivedBundlePrice,
@@ -428,20 +427,5 @@ describe("source line ids and line expansion (D6)", () => {
     ).map((entry) => entry.line.lineId);
     // A (L1:c2, L2) before C (L1:c1), whatever order the lines were built in.
     expect(sorted).toEqual(["L1:c2", "L2", "L1:c1"]);
-  });
-
-  test("counter-mode lock order is products then variants, ascending id", () => {
-    expect(
-      componentLockOrder([
-        { productId: C, variantId: V1 },
-        { productId: B, variantId: null },
-        { productId: A, variantId: null },
-        { productId: B, variantId: null }
-      ])
-    ).toEqual([
-      { kind: "product", id: A },
-      { kind: "product", id: B },
-      { kind: "variant", id: V1 }
-    ]);
   });
 });

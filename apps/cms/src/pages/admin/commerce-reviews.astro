@@ -6,14 +6,17 @@ import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
+import { formatDateTime } from "../../lib/i18n/format";
 import {
   commerceLabel,
   createCommerceLabels
 } from "../../lib/ui/commerce-admin-labels";
 import { listReviewsForAdmin } from "../../modules/commerce/application/review-directory";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const screen = await loadAdminScreen({
@@ -62,6 +65,18 @@ const showActions = canUpdate || canDelete;
     "Product reviews left by customers after a completed order — moderate before they publish."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-publish-failed={t(
+      "Could not publish the review. Please try again."
+    )}
+    data-msg-publishing={t("Publishing…")}
+    data-msg-reject-failed={t("Could not reject the review. Please try again.")}
+    data-msg-rejecting={t("Rejecting…")}
+    data-msg-delete-failed={t("Could not delete the review. Please try again.")}
+    data-msg-deleting={t("Deleting…")}
+  />
   {!canRead && (
     <p class="state-notice fade-in-up" id="reviews-denied">
       {t("You do not have permission to view reviews.")}
@@ -135,7 +150,13 @@ const showActions = canUpdate || canDelete;
                     {commerceLabel(labels.reviewStatus, review.status)}
                   </span>
                 </td>
-                <td data-label={t("Submitted")}>{review.createdAt}</td>
+                <td data-label={t("Submitted")}>
+                  {formatDateTime(
+                    locale,
+                    review.createdAt,
+                    SALES_REPORT_TIME_ZONE
+                  )}
+                </td>
                 {showActions && (
                   <td data-label={t("Actions")} class="stacked-block">
                     <div class="row-actions">
@@ -186,6 +207,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     messageBox,
     mutateAndReload,
@@ -207,8 +229,8 @@ const showActions = canUpdate || canDelete;
         sendJson("PATCH", `/api/v1/commerce/reviews/${id}`, {
           status: "published"
         }),
-      "Could not publish the review. Please try again.",
-      "Publishing…"
+      screenText("msgPublishFailed"),
+      screenText("msgPublishing")
     );
   });
 
@@ -223,8 +245,8 @@ const showActions = canUpdate || canDelete;
         sendJson("PATCH", `/api/v1/commerce/reviews/${id}`, {
           status: "rejected"
         }),
-      "Could not reject the review. Please try again.",
-      "Rejecting…"
+      screenText("msgRejectFailed"),
+      screenText("msgRejecting")
     );
   });
 
@@ -238,8 +260,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/reviews/${id}`),
-      "Could not delete the review. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

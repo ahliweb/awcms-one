@@ -119,7 +119,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "data_lifecycle", activityCode: "plan", action: "analyze" },
     { moduleKey: "data_lifecycle", activityCode: "runs", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [
       readRegistry = false,
       readHolds = false,
@@ -138,7 +138,7 @@ const screen = await loadAdminScreen({
       readRuns,
       holds: readHolds ? await listLegalHolds(tx, ssr.tenantId) : [],
       runs: readRuns ? await listLifecycleRuns(tx, ssr.tenantId) : [],
-      canReleaseHold: await can({
+      canReleaseHold: await canShow({
         moduleKey: "data_lifecycle",
         activityCode: "legal_hold",
         action: "release"
@@ -226,8 +226,8 @@ const hasTenantWideHold = holds.some(
   <Fragment slot="page-description">
     {t(
       "Retention, archive and purge for the high-volume tables each module declares \u2014 plus the legal holds that override them. Real archive and purge run only as the scheduled"
-    )}
-    <code>{t("data-lifecycle:archive-purge")}</code>
+    )}{" "}
+    <code>{t("data-lifecycle:archive-purge")}</code>{" "}
     {t("job; this screen plans, records and holds, it never deletes.")}
   </Fragment>
 
@@ -289,11 +289,10 @@ const hasTenantWideHold = holds.some(
         {t("Lifecycle registry")}
         <span class="count-pill">{registryRows.length}</span>
       </h2>
-      <p class="page-description">
-        {t("Declared by each owning module in its own")}
+      <p class="admin-card-hint">
+        {t("Declared by each owning module in its own")}{" "}
         <code>{t("module.ts")}</code>
-        {t(", or \u2014 for a table owned by")}
-        <code>{t("src/lib/")}</code>
+        {t(", or \u2014 for a table owned by")} <code>{t("src/lib/")}</code>{" "}
         {t(
           "infrastructure with no module to declare it \u2014 in the infrastructure registry (ADR-0076). Code, not tenant configuration. Nothing here reveals row contents or live counts."
         )}
@@ -331,7 +330,7 @@ const hasTenantWideHold = holds.some(
                   <span class="cell-code">{descriptor.tableName}</span>
                 </td>
                 <td data-label={t("Owner")}>
-                  <span class="cell-code">{owner}</span>
+                  <span class="cell-code">{owner}</span>{" "}
                   {ownerKind === "infrastructure" && (
                     <span class="cell-muted">{t("(infrastructure)")}</span>
                   )}
@@ -349,7 +348,7 @@ const hasTenantWideHold = holds.some(
                 <td data-label={t("Archive")}>
                   {descriptor.archive.archivable
                     ? descriptor.archive.format
-                    : "no"}
+                    : t("no")}
                 </td>
                 <td data-label={t("Deletion")}>{descriptor.deletion.mode}</td>
                 <td data-label={t("Legal hold")}>
@@ -373,7 +372,7 @@ const hasTenantWideHold = holds.some(
   {canPlan && (
     <section class="admin-section fade-in-up" id="data-lifecycle-plan">
       <h2 class="admin-section-title">{t("Dry-run plan")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "Counts what a purge WOULD do for one tenant-scoped table, right now. Read-only by construction: it writes nothing, not even a run record, and an active legal hold is applied before anything is reported purgeable."
         )}
@@ -472,7 +471,7 @@ const hasTenantWideHold = holds.some(
   {canCreateHold && (
     <section class="admin-section fade-in-up" id="data-lifecycle-create-hold">
       <h2 class="admin-section-title">{t("Place a legal hold")}</h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "A hold overrides ordinary retention and purge and cannot be bypassed by tenant policy. Leave the table unset for a tenant-wide hold that covers every registered table. Both the reason and the authority reference are recorded as the evidence that later justifies withholding this data."
         )}
@@ -661,7 +660,7 @@ const hasTenantWideHold = holds.some(
         {t("Run history")}
         <span class="count-pill">{runs.length}</span>
       </h2>
-      <p class="page-description">
+      <p class="admin-card-hint">
         {t(
           "Aggregate counts only \u2014 what the scheduled job planned, archived or purged, and when. This history is itself retention evidence."
         )}

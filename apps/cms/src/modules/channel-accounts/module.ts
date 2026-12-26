@@ -18,6 +18,7 @@ import {
   CAPABILITIES_ACTIVITY_CODE,
   CHANNEL_ACCOUNTS_MODULE_KEY,
   CREDENTIALS_ACTIVITY_CODE,
+  PUBLISH_AUTHORIZATIONS_ACTIVITY_CODE,
   RISK_ACKNOWLEDGEMENTS_ACTIVITY_CODE,
   WEBHOOKS_ACTIVITY_CODE
 } from "./domain/channel-accounts-constants";
@@ -56,6 +57,17 @@ export const channelAccountsModule = defineModule({
    * is true, and the screen says so instead of listing nothing.
    */
   status: "active",
+  // Issue #1154: the registration form's related lists (a parent account, an
+  // active provider authorisation, a business scope) in the ONE browser module
+  // of this module's write forms. Estimated, not measured on the built bundle
+  // (an Astro build is over the 60 s local CI limit): the minified module grew
+  // 971 B (11,454 -> 12,425, `bun build --minify`), plus the usual 140 B margin.
+  // CI re-measures; if it differs, adjust this figure to the measured delta.
+  clientAssetAllowance: {
+    appBytes: 1_111,
+    reason:
+      "Registration form related lists: show the parent or authorisation list for the chosen account type and send the business scope (#1154)."
+  },
   description:
     "Provider-neutral, tenant-scoped multi-account registry and credential control plane (Issue #1140, ADR-0148 capability C1): connected external accounts (WhatsApp WABA phone numbers and StarSender devices, Pages, profiles, channels, bots, Mailketing ESP logins and their sender identities) unique per live (provider, external id) ACROSS tenants; a brand is a business scope (no new ABAC attribute); provider connections for OAuth 2.0 (single-use state bound to tenant and person, S256 PKCE where offered, fixed server-side redirect URI, verified callback leaving a durable hand-off, server-side refresh lease with bounded backoff, revocation that erases ciphertext and revokes the bound accounts), API tokens, bot tokens and device keys; per-account capability that is FAIL-CLOSED (a missing row is denied, a granted row needs evidence, and the code mirror of the provider matrix v1, held equal to docs/awcms/omnichannel-foundation.md section 3 by a test, has the last word on every use; LinkedIn member data is barred outright); credentials only as `awcms_channel_secrets` references, AES-256-GCM through the shared field-encryption helper behind a `SecretStorePort`, written through a separately grantable, MFA-gated, step-up, idempotent, warning-audited write-only endpoint and never returned, logged, evented or audited; webhook subscription metadata (a provider with no verifiable authentication is status-class only, by CHECK); health; and per-account assignments additive to RBAC/ABAC. It SENDS NOTHING and calls no provider: adapters, the token exchange and dispatch are later issues (#1141-#1152); the operator screen (accounts, connections, capability evidence, health, disconnect, credential replacement, default sender) is /admin/channel-accounts (#1154). Off by default (CHANNEL_ACCOUNTS_ENABLED) and needs CHANNEL_SECRETS_ENCRYPTION_KEYS to store a credential.",
   dependencies: ["tenant_admin", "identity_access", "logging"],
@@ -129,6 +141,12 @@ export const channelAccountsModule = defineModule({
       description:
         "Create or rotate the signed webhook subscription of a Meta WhatsApp number (app secret stored write-only, callback token shown once; high-risk, audited at warning)"
     },
+    {
+      activityCode: PUBLISH_AUTHORIZATIONS_ACTIVITY_CODE,
+      action: "configure",
+      description:
+        "Authorise (or withdraw the authorisation of) a connected Telegram bot to let its publishing channels borrow its token; the social publishing dispatcher can decrypt only the token of a bot that carries this marker (high-risk, step-up, audited at warning)"
+    },
     // PLATFORM-scoped (ADR-0053, ADR-0170 option C): releasing a claim ends
     // ANOTHER tenant's account, so it is excluded from the catalogue every
     // tenant owner receives and the chokepoint refuses it unless the acting
@@ -150,9 +168,29 @@ export const channelAccountsModule = defineModule({
       path: "/admin/channel-accounts",
       order: 83,
       requiredPermission: "channel_accounts.accounts.read"
+    },
+    // PLATFORM-scoped (ADR-0051, ADR-0170 option C, #1215): the operator's
+    // dispute screen. Gated on the platform permission, so a tenant role never
+    // sees the entry; the page is real in this same change.
+    {
+      labelKey: "admin.layout.nav_channel_account_claims",
+      path: "/admin/channel-account-claims",
+      order: 84,
+      requiredPermission: "channel_accounts.account_claims.revoke"
     }
   ],
   jobs: [
+    {
+      command: "bun run channel-accounts:oauth-state:sweep",
+      schedule: { mode: "cron", expression: "17 * * * *", backlog: "bounded" },
+      purpose:
+        "For every active tenant, delete expired OAuth authorisation states (with their PKCE verifier ciphertext) and fail `pending` provider connections whose code was never exchanged within a day (erasing the hand-off ciphertext), in bounded per-tenant passes (Issue #1215 N2). Until now this ran only when the same tenant started another flow. A failure in one tenant never stops the others.",
+      recommendedSchedule:
+        "Hourly via cron/systemd timer; a tenant with a backlog beyond the pass bound is finished by the next run.",
+      environmentNotes:
+        "Pure PostgreSQL operation, run as `awcms_app` (DATABASE_URL): no worker role holds any privilege on the channel tables. It decrypts nothing and needs no key ring. Runs even while CHANNEL_ACCOUNTS_ENABLED is off. No network egress. Safe in offline/LAN deployments.",
+      safeInOfflineLan: true
+    },
     {
       command: "bun run channel-accounts:secrets:rekey",
       schedule: {
@@ -224,8 +262,12 @@ export const channelAccountsModule = defineModule({
       tableName: "awcms_channel_account_assignments",
       ownerModuleKey: CHANNEL_ACCOUNTS_MODULE_KEY,
       subjectColumns: [
-        { column: "tenant_user_id", references: "tenant_user" },
-        { column: "created_by", references: "tenant_user" }
+        {
+          column: "tenant_user_id",
+          references: "tenant_user",
+          kind: "subject"
+        },
+        { column: "created_by", references: "tenant_user", kind: "actor" }
       ],
       exportable: true,
       erasure: "hard_delete",

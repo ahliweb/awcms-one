@@ -360,6 +360,8 @@ describe("no CSV writer in src/ keeps its own copy of the rule", () => {
       "declares the format type",
     "src/modules/data-lifecycle/domain/subject-data-plan.ts": "prose only",
     "src/modules/_shared/module-contract.ts": "declares the format type",
+    "src/lib/ui/admin-form-client.ts":
+      "sends a caller-built text/csv request body (#1746); writes no cells",
     "src/lib/i18n/catalogs/id.generated.ts": "generated catalogue",
     // awcms-one (issue #377): the `commerce` transports and the importer. Each
     // names CSV (a content type, a file name, a parser) without writing a
@@ -407,6 +409,11 @@ describe("no CSV writer in src/ keeps its own copy of the rule", () => {
 
   const HELPER_FILE = "src/lib/security/csv-formula.ts";
 
+  // awcms-one (sync v11): the scan reads every source file, commerce included.
+  // It takes about 0.6 s on an idle machine, but the first, cold pass on a busy
+  // one ran into Bun's 5 s default. No assertion depends on this budget.
+  const SCAN_BUDGET_MS = 60_000;
+
   const files = listFilesRecursive("src", {
     extensions: [".ts", ".astro"],
     relativeTo: REPO_ROOT
@@ -416,62 +423,74 @@ describe("no CSV writer in src/ keeps its own copy of the rule", () => {
     return stripComments(await readFile(path.join(REPO_ROOT, file), "utf8"));
   }
 
-  test("the scan finds the two known writers structurally (so it is not vacuous)", async () => {
-    const writers: string[] = [];
+  test(
+    "the scan finds the two known writers structurally (so it is not vacuous)",
+    async () => {
+      const writers: string[] = [];
 
-    for (const file of files) {
-      if (joinsCellsIntoLines(await codeOf(file))) writers.push(file);
-    }
-
-    expect(writers).toContain(
-      "src/modules/reporting/infrastructure/local-export-adapter.ts"
-    );
-    expect(writers).toContain(
-      "src/modules/data-lifecycle/infrastructure/local-archive-adapter.ts"
-    );
-  });
-
-  test("every comma-joined cell row in src/ passes each cell through the helper", async () => {
-    const offenders: string[] = [];
-
-    for (const file of files) {
-      if (file === HELPER_FILE) continue;
-
-      const code = await codeOf(file);
-
-      if (Object.hasOwn(COMMA_JOINS_THAT_ARE_NOT_CSV, file)) continue;
-      if (!joinsCellsIntoLines(code)) continue;
-
-      for (const problem of findUnguardedCsvJoins(code)) {
-        offenders.push(`${file}: ${problem}`);
-      }
-    }
-
-    expect(offenders).toEqual([]);
-  });
-
-  test("a file that names a CSV writer or serves text/csv, and is not listed, uses the helper and has no escape of its own", async () => {
-    const offenders: string[] = [];
-
-    for (const file of files) {
-      if (file === HELPER_FILE || Object.hasOwn(NOT_WRITERS, file)) continue;
-
-      const code = await codeOf(file);
-      if (!namesCsvWriter(code)) continue;
-
-      if (!/\b(?:csvCellForWrite|neutralizeCsvFormula)\s*\(/.test(code)) {
-        offenders.push(
-          `${file}: names a CSV writer but never CALLS the shared helper`
-        );
+      for (const file of files) {
+        if (joinsCellsIntoLines(await codeOf(file))) writers.push(file);
       }
 
-      if (/function\s+csvEscape\s*\(/.test(code)) {
-        offenders.push(`${file}: defines its own csvEscape`);
-      }
-    }
+      expect(writers).toContain(
+        "src/modules/reporting/infrastructure/local-export-adapter.ts"
+      );
+      expect(writers).toContain(
+        "src/modules/data-lifecycle/infrastructure/local-archive-adapter.ts"
+      );
+    },
+    SCAN_BUDGET_MS
+  );
 
-    expect(offenders).toEqual([]);
-  });
+  test(
+    "every comma-joined cell row in src/ passes each cell through the helper",
+    async () => {
+      const offenders: string[] = [];
+
+      for (const file of files) {
+        if (file === HELPER_FILE) continue;
+
+        const code = await codeOf(file);
+
+        if (Object.hasOwn(COMMA_JOINS_THAT_ARE_NOT_CSV, file)) continue;
+        if (!joinsCellsIntoLines(code)) continue;
+
+        for (const problem of findUnguardedCsvJoins(code)) {
+          offenders.push(`${file}: ${problem}`);
+        }
+      }
+
+      expect(offenders).toEqual([]);
+    },
+    SCAN_BUDGET_MS
+  );
+
+  test(
+    "a file that names a CSV writer or serves text/csv, and is not listed, uses the helper and has no escape of its own",
+    async () => {
+      const offenders: string[] = [];
+
+      for (const file of files) {
+        if (file === HELPER_FILE || Object.hasOwn(NOT_WRITERS, file)) continue;
+
+        const code = await codeOf(file);
+        if (!namesCsvWriter(code)) continue;
+
+        if (!/\b(?:csvCellForWrite|neutralizeCsvFormula)\s*\(/.test(code)) {
+          offenders.push(
+            `${file}: names a CSV writer but never CALLS the shared helper`
+          );
+        }
+
+        if (/function\s+csvEscape\s*\(/.test(code)) {
+          offenders.push(`${file}: defines its own csvEscape`);
+        }
+      }
+
+      expect(offenders).toEqual([]);
+    },
+    SCAN_BUDGET_MS
+  );
 
   test("every exemption is still a file that exists and still has no structural writer", async () => {
     for (const file of Object.keys(NOT_WRITERS)) {

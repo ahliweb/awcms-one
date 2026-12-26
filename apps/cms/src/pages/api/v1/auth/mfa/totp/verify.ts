@@ -2,7 +2,10 @@ import type { APIRoute } from "astro";
 
 import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { getDatabaseClient } from "../../../../../../lib/database/client";
-import { withTenant } from "../../../../../../lib/database/tenant-context";
+import {
+  withTenant,
+  normalizeTenantId
+} from "../../../../../../lib/database/tenant-context";
 import { TENANT_COOKIE_NAME } from "../../../../../../lib/auth/ssr-session";
 import { resolveClientIp } from "../../../../../../lib/security/rate-limit";
 import { checkAuthRateLimit } from "../../../../../../lib/security/auth-rate-limit";
@@ -49,10 +52,11 @@ export const POST: APIRoute = async ({
   clientAddress,
   locals
 }) => {
-  const tenantId =
+  const tenantId = normalizeTenantId(
     request.headers.get("x-awcms-tenant-id") ??
-    cookies.get(TENANT_COOKIE_NAME)?.value ??
-    null;
+      cookies.get(TENANT_COOKIE_NAME)?.value ??
+      null
+  );
 
   if (!tenantId) {
     return fail(400, "TENANT_REQUIRED", "Tenant header is required.");
@@ -170,7 +174,9 @@ export const POST: APIRoute = async ({
     const created = await createSessionWithAssurance(tx, {
       tenantId,
       identityId,
-      assuranceLevel: "aal2",
+      // TOTP or recovery code, whichever actually matched (ADR-0168 A2).
+      // The factor was verified in this request: the step-up instant is now.
+      assurance: { level: "aal2", proof: result.proof, steppedUpAt: now },
       ttlMin: policy.sessionTtlMin,
       now,
       issue: {
@@ -192,6 +198,10 @@ export const POST: APIRoute = async ({
       message: "MFA challenge verified; aal2 session created.",
       attributes: {
         method: "mfa",
+        // Which factor actually matched (ADR-0168 A2) — the same value the new
+        // session stores in `stepped_up_method`. `method` keeps its existing
+        // meaning (how the login was completed) for anyone already querying it.
+        stepUpMethod: result.proof.method,
         ipHash: hashClientIp(clientIp),
         userAgent: summarizeUserAgent(request)
       },

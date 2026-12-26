@@ -20,6 +20,12 @@ import {
 } from "bun:test";
 
 import {
+  restoreOnPageShow,
+  type MessageBox
+} from "../src/lib/ui/admin-form-client";
+import {
+  commerceFailureText,
+  commerceMutateAndReload,
   commerceRequest,
   commerceSend,
   isOutcomeUnknown
@@ -293,5 +299,124 @@ describe("isOutcomeUnknown: the work may be saved although no answer came", () =
       expect(isOutcomeUnknown({ ok: false, errorCode })).toBe(false);
     }
     expect(isOutcomeUnknown({ ok: true, errorCode: null })).toBe(false);
+  });
+});
+
+/** The two sentences `CommerceConfirmDialog.astro` renders (issue #706). */
+const SENTENCES = {
+  sendUnanswered: "No answer came.",
+  sendNotSent: "Nothing was sent."
+};
+
+/** A page that has the confirm dialog, without a DOM: only what is read. */
+function putDialogOnThePage(): void {
+  globalThis.document = {
+    getElementById: (id: string) =>
+      id === "commerce-confirm-dialog" ? { dataset: SENTENCES } : null
+  } as unknown as Document;
+}
+
+describe("commerceFailureText: which sentence a failed send shows", () => {
+  const realDocument = globalThis.document;
+  beforeEach(putDialogOnThePage);
+  afterEach(() => void (globalThis.document = realDocument));
+
+  test("a dropped connection and a reply without an envelope say that no answer came", async () => {
+    steps = ["save-and-hang-up", "save-behind-a-proxy-page"];
+    for (const path of ["/text-lost", "/text-proxy"]) {
+      const { errorCode } = await send(path, {});
+      expect(commerceFailureText(errorCode, "Could not save.")).toBe(
+        "No answer came."
+      );
+    }
+  });
+
+  test("a press that was not sent says so", () => {
+    expect(commerceFailureText("NOT_SENT", "Could not save.")).toBe(
+      "Nothing was sent."
+    );
+  });
+
+  test("a coded refusal keeps the sentence of the screen", async () => {
+    steps = ["busy"];
+    const { errorCode } = await send("/text-busy", {});
+    expect(commerceFailureText(errorCode, "Could not save.")).toBe(
+      "Could not save."
+    );
+  });
+
+  test("a page without the dialog keeps the sentence of the screen", () => {
+    globalThis.document = {
+      getElementById: () => null
+    } as unknown as Document;
+    for (const errorCode of [null, "NETWORK_ERROR", "NOT_SENT"]) {
+      expect(commerceFailureText(errorCode, "Could not save.")).toBe(
+        "Could not save."
+      );
+    }
+  });
+});
+
+describe("commerceMutateAndReload", () => {
+  const realDocument = globalThis.document;
+  const realWindow = globalThis.window;
+  let reloads = 0;
+  let shown: string[] = [];
+  const box: MessageBox = {
+    show: (message) => void shown.push(message),
+    clear: () => {}
+  };
+  const button = () =>
+    ({ disabled: false, textContent: "Save" }) as HTMLButtonElement;
+
+  beforeEach(() => {
+    reloads = 0;
+    shown = [];
+    putDialogOnThePage();
+    globalThis.window = {
+      addEventListener: () => {},
+      location: { reload: () => void (reloads += 1) }
+    } as unknown as Window & typeof globalThis;
+  });
+  afterEach(() => {
+    // The success path holds the page for the navigation; let go of it again.
+    restoreOnPageShow({ persisted: true });
+    globalThis.document = realDocument;
+    globalThis.window = realWindow;
+  });
+
+  test("an unanswered request shows the sentence and unlocks the button; the next press reloads", async () => {
+    steps = ["save-and-hang-up"];
+    const control = button();
+    const press = () =>
+      commerceMutateAndReload(
+        control,
+        box,
+        () => send("/reload", { item: "coffee" }),
+        "Could not save.",
+        "Saving"
+      );
+
+    await press();
+    expect(shown).toEqual(["No answer came."]);
+    expect([control.disabled, control.textContent]).toEqual([false, "Save"]);
+    expect(reloads).toBe(0);
+
+    await press();
+    expect(reloads).toBe(1);
+    expect(shown).toHaveLength(1);
+    expect(saved).toHaveLength(1);
+  });
+
+  test("a coded refusal shows what the screen says for that code", async () => {
+    steps = ["busy"];
+    await commerceMutateAndReload(
+      button(),
+      box,
+      () => send("/reload-busy", {}),
+      (code) => `Refused: ${code}`
+    );
+    expect(shown).toEqual(["Refused: SERVICE_BUSY"]);
+    expect(reloads).toBe(0);
   });
 });

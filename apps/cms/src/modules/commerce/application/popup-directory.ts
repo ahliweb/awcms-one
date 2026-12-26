@@ -5,11 +5,14 @@ import {
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
 import type { MediaLibraryPort } from "../../_shared/ports/media-library-port";
+import { assertStoreImageReference } from "./store-image-reference";
 import type {
   CreatePopupInput,
   PopupFrequency,
   UpdatePopupInput
 } from "../domain/popup-validation";
+import { assertWindowOrder, instantAfterChange } from "../domain/record-change";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "popup";
@@ -122,7 +125,10 @@ export async function fetchPopupById(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
-/** @throws {PopupAlreadyActiveError} `input.isActive` is `true` and another live popup already is. */
+/**
+ * @throws {PopupAlreadyActiveError} `input.isActive` is `true` and another live popup already is.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show `input.mediaObjectId`.
+ */
 export async function createPopup(
   tx: Bun.TransactionSQL,
   tenantId: string,
@@ -130,6 +136,13 @@ export async function createPopup(
   input: CreatePopupInput,
   correlationId?: string
 ): Promise<PopupRecord> {
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "mediaObjectId",
+    input.mediaObjectId
+  );
+
   let rows: PopupRow[];
 
   try {
@@ -175,7 +188,10 @@ export async function createPopup(
   return record;
 }
 
-/** @throws {PopupAlreadyActiveError} the update would set `isActive: true` while another live popup already is. */
+/**
+ * @throws {PopupAlreadyActiveError} the update would set `isActive: true` while another live popup already is.
+ * @throws {StoreImageReferenceInvalidError} the store cannot show the new `input.mediaObjectId`.
+ */
 export async function updatePopup(
   tx: Bun.TransactionSQL,
   tenantId: string,
@@ -184,8 +200,21 @@ export async function updatePopup(
   input: UpdatePopupInput,
   correlationId?: string
 ): Promise<PopupRecord | null> {
+  await lockRecordForChange(tx, "awcms_commerce_popups", tenantId, popupId);
   const existing = await fetchPopupById(tx, tenantId, popupId);
   if (!existing) return null;
+
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "mediaObjectId",
+    input.mediaObjectId,
+    existing.mediaObjectId
+  );
+
+  const startsAt = instantAfterChange(input.startsAt, existing.startsAt);
+  const endsAt = instantAfterChange(input.endsAt, existing.endsAt);
+  assertWindowOrder(startsAt, endsAt);
 
   let rows: PopupRow[];
 
@@ -202,8 +231,8 @@ export async function updatePopup(
         button_text = ${input.buttonText === undefined ? existing.buttonText : input.buttonText},
         frequency = ${input.frequency ?? existing.frequency},
         is_active = ${input.isActive ?? existing.isActive},
-        starts_at = ${input.startsAt === undefined ? (existing.startsAt ? new Date(existing.startsAt) : null) : input.startsAt},
-        ends_at = ${input.endsAt === undefined ? (existing.endsAt ? new Date(existing.endsAt) : null) : input.endsAt},
+        starts_at = ${startsAt},
+        ends_at = ${endsAt},
         updated_at = now()
       WHERE tenant_id = ${tenantId} AND id = ${popupId} AND deleted_at IS NULL
       RETURNING ${sp.unsafe(POPUP_COLUMNS)}

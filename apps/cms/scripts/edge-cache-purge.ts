@@ -12,11 +12,34 @@
  *
  * ## Exit behaviour
  *
- * A send failure is recorded on the row and the pass continues: one unreachable
- * key must not strand the rest of the batch. The job only reports failure for a
- * fault that prevents it running at all. That means a green exit does NOT imply
- * every invalidation landed — the `failed` count in the summary line is what
- * says that.
+ * A request that Varnish REJECTS (a 4xx other than 401 and 403) parks its row and
+ * the pass continues: one bad row must not strand the rest of the batch. The job
+ * only reports failure for a fault that prevents it running at all and for a
+ * credential that Varnish or the CDN refuses. That means a green exit does NOT
+ * imply every invalidation landed — the `failed` count in the summary line is
+ * what says that.
+ *
+ * ## An outage spends one attempt per run (Issue #2236)
+ *
+ * A 5xx, a timeout or a refused connection says something about Varnish, not
+ * about the row, and it holds for the next row as well. So the first one stops
+ * the sends for the rest of the run, for every tenant (`varnishHalt`). The row
+ * that was sent goes back to `pending` with its attempt counted; the claimed
+ * rows behind it are released without one. The attempt is counted so that an
+ * endpoint that never recovers still parks rows in `failed`, one at a time,
+ * where an operator sees them.
+ *
+ * Without the stop, the next pass of the same run claimed the row again, and an
+ * outage of a few seconds parked every waiting row: five attempts, one run.
+ *
+ * ## A refused token spends none (Issue #2248)
+ *
+ * Varnish answers 403 when its `EDGE_CACHE_PURGE_TOKEN` differs from ours, for
+ * instance halfway through a rotation, and when we call from an address outside
+ * `purge_clients`. That is configuration, not a verdict on any row. The run stops
+ * as it does for an outage, but every claimed row goes back uncounted, the one
+ * that was sent included, and the job exits 1. The queue waits until the
+ * configuration is repaired; nothing sends a `failed` row again.
  *
  * ## Retention (ADR-0076)
  *
@@ -107,6 +130,8 @@ async function main(): Promise<void> {
 
   let sent = 0;
   let failed = 0;
+  let varnishReleased = 0;
+  let varnishHalt: "auth" | "unavailable" | null = null;
   let prunedCompleted = 0;
   let prunedFailed = 0;
   let heldTenants = 0;
@@ -118,7 +143,7 @@ async function main(): Promise<void> {
 
     for (const tenant of tenants) {
       for (let pass = 0; pass < MAX_PASSES_PER_TENANT; pass += 1) {
-        if (cdnHalt !== null) {
+        if (varnishHalt !== null || cdnHalt !== null) {
           break;
         }
 
@@ -141,7 +166,7 @@ async function main(): Promise<void> {
 
         const varnishOk: typeof claimed = [];
 
-        for (const row of claimed) {
+        for (const [index, row] of claimed.entries()) {
           const outcome = await sendEdgeCachePurge(row.surrogate_key, {
             config
           });
@@ -152,28 +177,62 @@ async function main(): Promise<void> {
             continue;
           }
 
+          // The rows behind a stop were never sent, so they keep their attempt.
+          const untried =
+            outcome.ok || outcome.kind === "rejected"
+              ? []
+              : claimed.slice(index + 1);
+
           // Each outcome is committed on its own so a crash mid-batch loses at
           // most one row's status, not the whole pass's progress.
           await withTenantOrThrow(
             sql,
             tenant.id,
-            (tx) =>
-              outcome.ok
-                ? markEdgeCachePurgeDone(tx, row.id, new Date())
-                : markEdgeCachePurgeFailed(
-                    tx,
-                    row.id,
-                    outcome.detail,
-                    new Date(),
-                    !outcome.retryable
-                  ),
+            async (tx) => {
+              const stamp = new Date();
+
+              if (outcome.ok) {
+                await markEdgeCachePurgeDone(tx, row.id, stamp);
+
+                return;
+              }
+
+              if (outcome.kind === "auth") {
+                await releaseEdgeCachePurge(tx, row.id, outcome.detail, stamp);
+              } else {
+                await markEdgeCachePurgeFailed(
+                  tx,
+                  row.id,
+                  outcome.detail,
+                  stamp,
+                  outcome.kind === "rejected"
+                );
+              }
+
+              for (const item of untried) {
+                await releaseEdgeCachePurge(
+                  tx,
+                  item.id,
+                  `Varnish purge paused (${outcome.kind}); will retry.`,
+                  stamp
+                );
+              }
+            },
             { workClass: "background_sync" }
           );
 
           if (outcome.ok) {
             sent += 1;
-          } else {
-            failed += 1;
+            continue;
+          }
+
+          if (outcome.kind === "auth") varnishReleased += 1;
+          else failed += 1;
+
+          if (outcome.kind !== "rejected") {
+            varnishReleased += untried.length;
+            varnishHalt = outcome.kind;
+            break;
           }
         }
 
@@ -250,7 +309,10 @@ async function main(): Promise<void> {
     console.log(
       `edge-cache:purge complete — correlationId=${correlationId} ` +
         `mode=${config.mode} tenants=${tenants.length} ` +
-        `sent=${sent} failed=${failed} prunedCompleted=${prunedCompleted} ` +
+        `sent=${sent} failed=${failed} ` +
+        `varnishReleased=${varnishReleased} ` +
+        `varnishHalt=${varnishHalt ?? "none"} ` +
+        `prunedCompleted=${prunedCompleted} ` +
         `prunedFailed=${prunedFailed} legalHoldTenants=${heldTenants} ` +
         `cdn=${cdn.enabled ? "on" : "off"} cdnPurged=${cdnPurged} ` +
         `cdnFailed=${cdnFailed} cdnReleased=${cdnReleased} ` +
@@ -271,7 +333,7 @@ async function main(): Promise<void> {
       }
     }
 
-    if (cdnHalt === "auth") {
+    if (varnishHalt === "auth" || cdnHalt === "auth") {
       process.exitCode = 1;
     }
   } catch (error) {

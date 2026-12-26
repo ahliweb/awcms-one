@@ -847,6 +847,13 @@ channels:
       header; the body is not kept upstream (ADR-0150 section 1). A replayed or
       duplicate update publishes nothing. The intended consumer is the
       cross-channel inbox (#1164) and the downstream CRM adapter (awcms-one #460).
+      Consumer (Issue #1674): `crm_leads.inbound_message_intake`, which turns the
+      first QUALIFYING `message` of a contact (after the rule was enabled) into a
+      lead only under the tenant's enabled `inbound_message` intake rule for the
+      channel account, after a database function confirms the receipt exists and
+      the contact is still started with no opt-out in the consent ledger; a
+      `command` (`/start`) or a `membership` update never creates a lead. It
+      reads ids and kinds only.
   awcms.telegram_engagement.consent.changed:
     address: awcms.telegram_engagement.consent.changed
     messages:
@@ -926,8 +933,15 @@ channels:
         $ref: "#/components/messages/DomainEvent"
     description: >-
       A lead was created through an intake path, in the transaction that
-      stored it (ADR-0153, Issue #1166). Producer:
-      `crm-leads/application/lead-directory.ts`'s `createLead`. The envelope
+      stored it (ADR-0153, Issue #1166). Producers:
+      `crm-leads/application/lead-directory.ts`'s `createLead` (manual, import,
+      api) and, for a lead the event dispatcher makes under a tenant intake rule
+      (Issue #1674), the consumers `crm-leads/application/website-form-intake-consumer.ts`
+      (source kind `website_form`) and
+      `crm-leads/application/inbound-message-intake-consumer.ts` (source kind
+      `inbound_message`: the channel-account reference is the Telegram bot, the
+      lead is made from the contact's first qualifying message and carries no contact
+      point). The envelope
       `payload` is `CrmLeadCreated`: opaque lead, pipeline, revision and
       first-touch ids, the initial stage key and closed category, the source
       kind with opaque channel-account and campaign references, the KINDS of
@@ -1355,7 +1369,8 @@ channels:
       `orderId`, `kind`, `lines` (`orderItemId`, `quantity`, `reason`,
       `disposition`, `refundAmount`), `goodsGross`, `discountShare`,
       `shippingRefund`, `taxRefund`, `refundTotal` - never a name, phone or
-      free-text note.
+      free-text note. A `disposition` is `not_applicable` when the line took
+      nothing from the stock (a night of a booking).
   awcms.commerce.refund.settled:
     address: awcms.commerce.refund.settled
     messages:
@@ -1483,31 +1498,45 @@ channels:
       `targetId`, `docNumber`, `channel`, `status` (`queued` or `not_enqueued`),
       `failureReason` - never a recipient or message content; the provider
       outcome lives in the outbox, not in this event.
+  awcms.crm_leads.lead.consent_changed:
+    address: awcms.crm_leads.lead.consent_changed
+    messages:
+      DomainEvent:
+        $ref: "#/components/messages/DomainEvent"
+    description: >-
+      The consent authority changed or cleared the OPAQUE consent reference
+      of a lead (Issue #1676, ADR-0153 N3). Producer:
+      `consent-reference-directory.ts`'s `recordLeadConsentReference`, reached
+      only through the `lead_consent_reference` port (no HTTP route, job or
+      consumer writes a reference). Payload `CrmLeadConsentChanged`: the lead
+      id, the reference (null when cleared), the authority's code and its
+      change id; never a consent status, a purpose, a channel, a name, a
+      contact value or a note. A replay, a stale change and a re-statement of
+      the same reference publish nothing. A reference is NOT a consent: a
+      consumer asks the authority, with the reference, when it needs the
+      answer (ADR-0153 L11).
+  awcms.omnichannel_inbox.conversation.contact_replied:
+    address: awcms.omnichannel_inbox.conversation.contact_replied
+    messages:
+      DomainEvent:
+        $ref: "#/components/messages/DomainEvent"
+    description: >-
+      A verified INBOUND from a contact was applied to a conversation of the
+      omnichannel inbox projection (ADR-0187 section 2, Issue #1485 O2).
+      Producer (since slice S2): the inbox projector CONSUMER
+      (`omnichannel_inbox.conversation_projector`), right after it applies a
+      verified Telegram inbound; never on a rebuild, a sweep or a replayed
+      delivery, never for a membership update, a consent change, a website
+      submission (it names no channel account) or withdrawal, a staff response,
+      an outbound echo or a notice. Payload
+      `OmnichannelInboxContactReplied`: ids only, never a body, a name, a
+      Telegram id or a contact value. The aggregate is the conversation, so one
+      conversation's events keep their order. Consumer: `crm_follow_up`
+      (`crm_follow_up.contact_signals`), which resolves the contact to the leads
+      actively linked to it and stops their staff cadence; the inbox itself
+      learns no lead (it is a System module, ADR-0013). Where no consumer is
+      active the event costs one outbox row.
 operations:
-  publishCommerceQuotationAccepted:
-    action: send
-    channel:
-      $ref: "#/channels/awcms.commerce.quotation.accepted"
-    messages:
-      - $ref: "#/channels/awcms.commerce.quotation.accepted/messages/DomainEvent"
-  publishCommerceQuotationConverted:
-    action: send
-    channel:
-      $ref: "#/channels/awcms.commerce.quotation.converted"
-    messages:
-      - $ref: "#/channels/awcms.commerce.quotation.converted/messages/DomainEvent"
-  publishCommerceWorkOrderStatusChanged:
-    action: send
-    channel:
-      $ref: "#/channels/awcms.commerce.work_order.status_changed"
-    messages:
-      - $ref: "#/channels/awcms.commerce.work_order.status_changed/messages/DomainEvent"
-  publishCommerceDocumentIssued:
-    action: send
-    channel:
-      $ref: "#/channels/awcms.commerce.document.issued"
-    messages:
-      - $ref: "#/channels/awcms.commerce.document.issued/messages/DomainEvent"
   publishDomainEventRuntimeSampleRecorded:
     action: send
     channel:
@@ -2216,6 +2245,42 @@ operations:
       $ref: "#/channels/awcms.commerce.conversation.store_replied"
     messages:
       - $ref: "#/channels/awcms.commerce.conversation.store_replied/messages/DomainEvent"
+  publishCrmLeadConsentChanged:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.crm_leads.lead.consent_changed"
+    messages:
+      - $ref: "#/channels/awcms.crm_leads.lead.consent_changed/messages/DomainEvent"
+  publishOmnichannelInboxContactReplied:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.omnichannel_inbox.conversation.contact_replied"
+    messages:
+      - $ref: "#/channels/awcms.omnichannel_inbox.conversation.contact_replied/messages/DomainEvent"
+  publishCommerceQuotationAccepted:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.commerce.quotation.accepted"
+    messages:
+      - $ref: "#/channels/awcms.commerce.quotation.accepted/messages/DomainEvent"
+  publishCommerceQuotationConverted:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.commerce.quotation.converted"
+    messages:
+      - $ref: "#/channels/awcms.commerce.quotation.converted/messages/DomainEvent"
+  publishCommerceWorkOrderStatusChanged:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.commerce.work_order.status_changed"
+    messages:
+      - $ref: "#/channels/awcms.commerce.work_order.status_changed/messages/DomainEvent"
+  publishCommerceDocumentIssued:
+    action: send
+    channel:
+      $ref: "#/channels/awcms.commerce.document.issued"
+    messages:
+      - $ref: "#/channels/awcms.commerce.document.issued/messages/DomainEvent"
 components:
   messages:
     DomainEvent:
@@ -2745,3 +2810,66 @@ components:
         toStageKey: { type: string }
         toCategory: { type: string, enum: [lost, disqualified] }
         occurredAt: { type: string, format: date-time }
+    CrmLeadConsentChanged:
+      type: object
+      description: >-
+        The `payload` of `awcms.crm_leads.lead.consent_changed`, eventVersion
+        1.0. `reference` is the OPAQUE id the consent authority issued (null
+        when it cleared the reference): it is not a consent status and
+        `crm_leads` derives none from it.
+      required:
+        [
+          contractVersion,
+          leadId,
+          reference,
+          authorityKey,
+          changeRef,
+          occurredAt,
+          recordedAt,
+          privacyClass
+        ]
+      properties:
+        contractVersion: { type: string, enum: ["1"] }
+        privacyClass: { type: string, enum: [pseudonymous] }
+        leadId: { type: string, format: uuid }
+        reference:
+          type: string
+          nullable: true
+          pattern: "^[A-Za-z0-9._:-]{1,128}$"
+        authorityKey: { type: string, pattern: "^[a-z][a-z0-9_.-]{1,62}$" }
+        changeRef: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" }
+        occurredAt: { type: string, format: date-time }
+        recordedAt: { type: string, format: date-time }
+    OmnichannelInboxContactReplied:
+      type: object
+      description: >-
+        The `payload` of `awcms.omnichannel_inbox.conversation.contact_replied`,
+        eventVersion 1.0, contractVersion 1. Ids only: `contactRef` is the
+        opaque reference the source event already carries (the account-scoped
+        Telegram contact id or the website submission id), never a Telegram id,
+        a name, an address or a message.
+      required:
+        [
+          contractVersion,
+          sourceKind,
+          channelAccountId,
+          contactRef,
+          sourceEventId,
+          inboundAt,
+          privacyClass
+        ]
+      properties:
+        contractVersion: { type: string, enum: ["1"] }
+        privacyClass: { type: string, enum: [pseudonymous] }
+        sourceKind: { type: string, enum: [telegram, website] }
+        channelAccountId: { type: string, format: uuid }
+        contactRef:
+          type: string
+          pattern: "^[A-Za-z0-9._:-]{1,128}$"
+        sourceEventId:
+          type: string
+          format: uuid
+          description: >-
+            The inbound envelope event this was derived from. The consumer orders
+            the stop by THAT event's `event_sequence`, never by this event's.
+        inboundAt: { type: string, format: date-time }

@@ -46,6 +46,10 @@ type PostPrepared = { id: string; input: AddIdentifierInput };
  */
 export const POST = defineTenantRoute<PostPrepared>({
   workClass: "interactive",
+  machineWrite: {
+    admit:
+      "procurement documents and supplier master data; ADR-0092 write credentials are meant for ERP integrations"
+  },
   prepare: async ({ request, params }) => {
     const id = asUuid(params.id);
 
@@ -75,6 +79,12 @@ export const POST = defineTenantRoute<PostPrepared>({
         return created(result.acknowledgement);
       case "supplier_not_found":
         return fail(404, "RESOURCE_NOT_FOUND", "Supplier not found.");
+      case "protection_unconfigured":
+        return fail(
+          503,
+          "IDENTIFIER_PROTECTION_UNCONFIGURED",
+          "Identifier protection keys are not configured on this deployment."
+        );
       case "supplier_deleted":
         return fail(
           409,

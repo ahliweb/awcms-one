@@ -269,7 +269,7 @@ const errorMessages = JSON.stringify({
             <dd>
               <span class="cell-code">
                 {active.approvedByTenantUserId ?? "—"}
-              </span>
+              </span>{" "}
               &middot; {dateText(active.activatedAt)}
             </dd>
           </dl>
@@ -685,6 +685,7 @@ const errorMessages = JSON.stringify({
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+    min-width: 0;
   }
 
   .booking-policy-row {
@@ -722,7 +723,6 @@ const errorMessages = JSON.stringify({
   import {
     field,
     messageBox,
-    mutateAndReload,
     onAction,
     onSubmit
   } from "../../lib/ui/admin-form-client";
@@ -732,7 +732,11 @@ const errorMessages = JSON.stringify({
     type WindowRowInput
   } from "../../lib/ui/commerce-booking-refund-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
-  import { commerceSend } from "../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText,
+    commerceMutateAndReload
+  } from "../../lib/ui/commerce-send-client";
   import {
     promptStepUpCode,
     sendWithStepUp
@@ -824,10 +828,13 @@ const errorMessages = JSON.stringify({
     const result = await commerceSend("POST", BASE, built.body);
     if (!result.ok) {
       formError.show(
-        pickRefusalMessage(
-          form.dataset.errors,
+        commerceFailureText(
           result.errorCode,
-          form.dataset.failure ?? ""
+          pickRefusalMessage(
+            form.dataset.errors,
+            result.errorCode,
+            form.dataset.failure ?? ""
+          )
         )
       );
       if (submit) {
@@ -845,7 +852,7 @@ const errorMessages = JSON.stringify({
       if (!id) return;
       const confirmed = await confirmFromTrigger(button);
       if (!confirmed) return;
-      await mutateAndReload(
+      await commerceMutateAndReload(
         button,
         actionError,
         () =>

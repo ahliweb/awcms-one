@@ -239,6 +239,10 @@ Limits the reader should keep in mind: database-backed behaviour was not execute
 
 ## Changelog
 
+### 2026-12-23 (N-02 fixed upstream, AWCMS v11.0.0 sync)
+
+- Upstream declared `title`, `caption`, `durationSeconds` and `sourceLabel` on `PortableTextNode` (ahliweb/awcms#1498), so the last exception is deleted and `EXCEPTIONS` in `tests/support/fixture-skema-mapa.mjs` is empty. The fixture and the storefront did not change.
+
 ### 2026-11-24 (issues #557, #571, #570)
 
 - #571 declared the request bodies of the payment-proof upload-session and finalize operations and a real schema for the saved-address create; `REQUEST_BODY_UNDECLARED` is now empty.

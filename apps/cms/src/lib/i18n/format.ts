@@ -71,9 +71,8 @@ export function formatNumber(
  * missing translation, that is a wrong statement about money.
  *
  * Amounts arrive from Postgres `numeric` columns as STRINGS (this repo stores
- * money as `numeric`, never float), so a string is accepted and parsed here
- * rather than forcing every call site to coerce and risk losing precision on the
- * way in.
+ * money as `numeric`, never float). Pass those strings directly to Intl so
+ * currency rounding uses the original decimal digits.
  */
 export function formatCurrency(
   locale: Locale,
@@ -81,17 +80,13 @@ export function formatCurrency(
   currency: string,
   options: Intl.NumberFormatOptions = {}
 ): string {
-  const numeric = typeof value === "string" ? Number(value) : value;
-
-  // A non-numeric string would render as `NaN` on the screen. Showing the raw
-  // value is worse than useless for money, so this states the problem instead.
-  if (!Number.isFinite(numeric)) return "—";
+  if (!Number.isFinite(Number(value))) return "—";
 
   return numberFormatter(locale, {
     style: "currency",
     currency,
     ...options
-  }).format(numeric);
+  }).format(value as number | `${number}`);
 }
 
 /**
@@ -133,4 +128,21 @@ export function formatDate(
     timeStyle: undefined,
     ...options
   });
+}
+
+/**
+ * A stored time as the admin shows it: "23 Dec 2026, 03:41 UTC". The zone is
+ * written, because the reader cannot tell it from the time alone.
+ *
+ * Use `AdminTime.astro` where the time stands on its own, and this for one
+ * inside a translated sentence.
+ */
+export function formatUtcDateTime(
+  locale: Locale,
+  value: Date | string,
+  options: Intl.DateTimeFormatOptions = {}
+): string {
+  const text = formatDateTime(locale, value, "UTC", options);
+
+  return text === "—" ? text : `${text} UTC`;
 }

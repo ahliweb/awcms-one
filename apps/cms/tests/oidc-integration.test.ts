@@ -16,6 +16,9 @@
  *    (should stay RED-on-mutation, i.e. the assertion fails).
  *  - Drop the `aud` membership check → "rejects a wrong-audience ID token"
  *    stops rejecting.
+ *  - Make `consumeSsoOAuthRequest` look the row up by `hashOAuthState(rawState)`
+ *    again (ignoring the browser binding) → "a callback from a browser that did
+ *    not start the flow is refused…" stops refusing.
  *  - Drop the `AND provider_id = ${providerId}` / tenant predicate from
  *    `consumeSsoOAuthRequest` → "cross-tenant state substitution is denied"
  *    stops denying.
@@ -273,8 +276,13 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
     providerId: string,
     purpose: "login" | "link",
     identityId: string | null
-  ): Promise<{ state: string; nonce: string; stateParam: string }> {
-    const { state, nonce } = await tx(tenantId, (t) =>
+  ): Promise<{
+    state: string;
+    nonce: string;
+    stateParam: string;
+    browserBinding: string;
+  }> {
+    const { state, nonce, browserBinding } = await tx(tenantId, (t) =>
       createSsoOAuthRequest(t, {
         tenantId,
         providerId,
@@ -285,7 +293,12 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
         now: new Date()
       })
     );
-    return { state, nonce, stateParam: buildOAuthStateParam(tenantId, state) };
+    return {
+      state,
+      nonce,
+      stateParam: buildOAuthStateParam(tenantId, state),
+      browserBinding
+    };
   }
 
   test("explicit link then login yields an opaque session bound to the identity", async () => {
@@ -309,7 +322,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
       link.stateParam,
       "auth-code",
       env(),
-      new Date()
+      new Date(),
+      link.browserBinding
     );
     expect(linkResult.outcome).toBe("linked");
 
@@ -332,13 +346,88 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
       login.stateParam,
       "auth-code",
       env(),
-      new Date()
+      new Date(),
+      login.browserBinding
     );
     expect(loginResult.outcome).toBe("session_ready");
     if (loginResult.outcome === "session_ready") {
       expect(loginResult.identityId).toBe(identityId);
       expect(loginResult.provisioned).toBe(false);
     }
+  });
+
+  test("JIT provisioning names the profile from the verified token's name claims, never the email (Issue #1901)", async () => {
+    resetGenericOidcCachesForTests();
+    const tenantId = await createTenant();
+    const { tenantUserId } = await createIdentity(
+      tenantId,
+      "admin@corp.example"
+    );
+    const providerId = await createProvider(tenantId, tenantUserId, "okta");
+    await sql`
+      UPDATE awcms_auth_providers
+      SET allowed_email_domains = '["corp.example"]'::jsonb
+      WHERE id = ${providerId}
+    `;
+    await sql`
+      INSERT INTO awcms_tenant_auth_policies
+        (tenant_id, sso_enabled, jit_provisioning_enabled)
+      VALUES (${tenantId}, true, true)
+      ON CONFLICT (tenant_id) DO UPDATE SET jit_provisioning_enabled = true
+    `;
+
+    async function jitLogin(
+      email: string,
+      over: Record<string, unknown>
+    ): Promise<string> {
+      const subject = "sub-" + randomBytes(6).toString("hex");
+      const req = await startRequest(tenantId, providerId, "login", null);
+      currentIdToken = await signer1.sign(
+        idTokenClaims(subject, req.nonce, email, over)
+      );
+      const result = await completeTenantSsoCallback(
+        sql,
+        "okta",
+        req.stateParam,
+        "auth-code",
+        env(),
+        new Date(),
+        req.browserBinding
+      );
+      expect(result.outcome).toBe("session_ready");
+      if (result.outcome !== "session_ready") {
+        throw new Error("JIT login did not provision");
+      }
+      expect(result.provisioned).toBe(true);
+      const rows = (await sql`
+        SELECT p.display_name FROM awcms_profiles p
+        JOIN awcms_identities i ON i.profile_id = p.id
+        WHERE i.id = ${result.identityId}
+      `) as { display_name: string }[];
+      return rows[0]!.display_name;
+    }
+
+    expect(await jitLogin("ada@corp.example", { name: "Ada Lovelace" })).toBe(
+      "Ada Lovelace"
+    );
+    expect(
+      await jitLogin("grace@corp.example", {
+        given_name: "Grace",
+        family_name: "Hopper"
+      })
+    ).toBe("Grace Hopper");
+    // No name claim, and a name claim that is the address: neither is stored.
+    expect(await jitLogin("alan@corp.example", {})).toBe("SSO user");
+    expect(
+      await jitLogin("linus@corp.example", { name: "linus@corp.example" })
+    ).toBe("SSO user");
+
+    const leaked = (await sql`
+      SELECT count(*)::int AS n FROM awcms_profiles
+      WHERE tenant_id = ${tenantId} AND display_name ILIKE '%@corp.example%'
+        AND display_name <> 'admin@corp.example'
+    `) as { n: number }[];
+    expect(leaked[0]!.n).toBe(0);
   });
 
   test("two concurrent provider creates with the same key yield exactly one created + one duplicate (never 500)", async () => {
@@ -410,7 +499,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
         link.stateParam,
         "auth-code",
         env(),
-        new Date()
+        new Date(),
+        link.browserBinding
       );
       if (i === 0) {
         expect(result.outcome).toBe("linked");
@@ -446,12 +536,71 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
       substituted,
       "auth-code",
       env(),
-      new Date()
+      new Date(),
+      start.browserBinding
     );
     expect(result.outcome).toBe("error");
     if (result.outcome === "error") {
       expect(result.code).toBe("SSO_OAUTH_STATE_INVALID");
     }
+  });
+
+  test("a callback from a browser that did not start the flow is refused and does not consume the request", async () => {
+    resetGenericOidcCachesForTests();
+    const tenantId = await createTenant();
+    const { identityId, tenantUserId } = await createIdentity(
+      tenantId,
+      "carol@corp.example"
+    );
+    const providerId = await createProvider(tenantId, tenantUserId, "okta");
+    const subject = "sub-" + randomBytes(6).toString("hex");
+
+    const link = await startRequest(tenantId, providerId, "link", identityId);
+    currentIdToken = await signer1.sign(
+      idTokenClaims(subject, link.nonce, "carol@corp.example")
+    );
+    await completeTenantSsoCallback(
+      sql,
+      "okta",
+      link.stateParam,
+      "auth-code",
+      env(),
+      new Date(),
+      link.browserBinding
+    );
+
+    const login = await startRequest(tenantId, providerId, "login", null);
+    currentIdToken = await signer1.sign(
+      idTokenClaims(subject, login.nonce, "carol@corp.example")
+    );
+
+    for (const foreignBinding of [null, "", "another-browsers-binding"]) {
+      const result = await completeTenantSsoCallback(
+        sql,
+        "okta",
+        login.stateParam,
+        "auth-code",
+        env(),
+        new Date(),
+        foreignBinding
+      );
+      expect(result.outcome).toBe("error");
+      if (result.outcome === "error") {
+        expect(result.code).toBe("SSO_OAUTH_STATE_INVALID");
+      }
+    }
+
+    // The refusals found no row, so they left the request usable for the browser that started it.
+    const own = await completeTenantSsoCallback(
+      sql,
+      "okta",
+      login.stateParam,
+      "auth-code",
+      env(),
+      new Date(),
+      login.browserBinding
+    );
+    expect(own.outcome).toBe("session_ready");
   });
 
   test("rejects a wrong-nonce, wrong-issuer, wrong-audience, and tampered ID token", async () => {
@@ -475,7 +624,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
       link.stateParam,
       "c",
       env(),
-      new Date()
+      new Date(),
+      link.browserBinding
     );
 
     async function loginWith(
@@ -491,7 +641,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
         login.stateParam,
         "auth-code",
         env(),
-        new Date()
+        new Date(),
+        login.browserBinding
       );
       return r.outcome === "error" ? r.code : r.outcome;
     }
@@ -557,7 +708,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
           link.stateParam,
           "c",
           env(),
-          new Date()
+          new Date(),
+          link.browserBinding
         )
       ).outcome
     ).toBe("linked"); // caches discovery + JWKS (k1 only)
@@ -577,7 +729,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
           login1.stateParam,
           "c",
           env(),
-          new Date()
+          new Date(),
+          login1.browserBinding
         )
       ).outcome
     ).toBe("error");
@@ -596,7 +749,8 @@ describeOrSkip("tenant SSO (real PostgreSQL + fake OIDC provider)", () => {
           login2.stateParam,
           "c",
           env(),
-          new Date()
+          new Date(),
+          login2.browserBinding
         )
       ).outcome
     ).toBe("session_ready");

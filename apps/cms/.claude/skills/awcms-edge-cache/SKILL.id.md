@@ -5,7 +5,7 @@ description: Lapisan cache tepi Varnish SUDAH ADA di repo ini (ADR-0042; `src/li
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:bd5fe5eb1aa80dada4ab33ef7bdb3fb24159d92d147d8169c696503a6c21c215 -->
+<!-- i18n-source-hash: sha256:e28122e59c5da09e30ee6c4722609ecf9f0b9e24a3e99b68151128b886c24786 -->
 
 # AWCMS — Edge cache (Varnish)
 
@@ -120,19 +120,41 @@ deployment menunjuk langsung ke Varnish lewat jaringan internal (`http://<varnis
   Varnish memecah ekspresi ban pada whitespace menjadi
   `<field> <operator> <argument>`. Bentuk pertama yang dikirim, `(^| )key( |$)`,
   punya spasi di dalam regex → jumlah token salah → ban ditolak
-  `Wrong number of arguments`. Yang membuatnya berbahaya: handler BAN tetap
+  (`Wrong number of arguments` di Varnish 7.5; di 9.1.1 yang dipin,
+  `std.ban_error()` berbunyi `Regex compile error: missing closing parenthesis`,
+  dan itulah teks yang dicari di log). Yang dulu membuatnya berbahaya: handler BAN tetap
   membalas **200**, jadi `sendEdgeCachePurge` mencatat sukses, baris antrean
   ditandai selesai, dan konten tetap basi sampai TTL habis. Tidak ada test,
   log, atau metrik yang merah. Ditemukan hanya dengan memasang Varnish di depan
-  staging dan melihat `X-Cache` tetap `HIT` sesudah purge. Bentuk benar:
+  staging dan melihat `X-Cache` tetap `HIT` sesudah purge. Sejak Issue #2225
+  handler memanggil `std.ban()` dan menjawab **500** beserta alasan dari Varnish
+  bila ekspresinya ditolak, jadi barisnya dicoba ulang lalu berhenti di `failed`.
+  Jangan kembali ke aksi `ban()`: ia tidak bisa melaporkan penolakan. Bentuk benar:
   `(^|[[:space:]])key([[:space:]]|$)`. **Mengutip regex tidak menolong** —
-  pemecahan token terjadi sebelum penanganan kutip (diverifikasi di Varnish 7.5).
+  pemecahan token terjadi sebelum penanganan kutip (diverifikasi di Varnish 7.5 dan 9.1.1).
   Dijaga `tests/edge-cache.test.ts` yang membaca `infra/varnish/default.vcl`
   langsung; unit test murni tidak bisa menangkap ini karena ekspresi dibangun
   di VCL, bukan di TypeScript.
+- **Mengklaim lagi di run yang sama bukan percobaan ulang** (Issue #2236). Job
+  mengklaim sampai tidak ada lagi yang `pending`, sedangkan baris yang gagal
+  kembali ke `pending`, jadi satu run dulu mengklaim baris yang sama lima kali:
+  gangguan selama satu run membuat semua baris yang menunggu berhenti di
+  `failed`, dan tidak ada yang mengantrekannya lagi. Kini 5xx, timeout, atau
+  koneksi ditolak yang pertama menghentikan pengiriman di sisa run, untuk semua
+  tenant, dan hanya baris yang sudah dicoba yang kehilangan satu percobaan. Token
+  atau alamat pemanggil yang ditolak (401, 403) juga menghentikan run, tidak
+  memakai percobaan, dan membuat job keluar dengan kode 1 (Issue #2248), karena
+  itu tidak menyangkut key-nya. 4xx lain tetap langsung menghentikan barisnya di
+  `failed`. Saat menambah langkah yang bisa gagal, pisahkan kegagalan yang
+  menyangkut barisnya dari kegagalan layanan di belakangnya, dan hentikan run
+  untuk jenis kedua. Dijaga
+  `tests/integration/edge-cache-purge-job.integration.test.ts`, yang menjalankan
+  job sungguhan terhadap server yang gagal; tes atas fungsi antrean saja atau
+  kliennya saja tetap hijau.
 - **`varnishcache/varnish` bukan repository Docker Hub.** Compose overlay awal
   menamainya dan gagal `pull access denied` bagi siapa pun yang mencoba
-  memakainya. Image yang benar: `varnish:7.5` (Docker Official Image).
+  memakainya. Image yang benar adalah Docker Official Image `varnish`; versinya
+  di-pin di `infra/varnish/docker-compose.varnish.yml` (9.1 LTS, ADR-0199).
 - **`/blog/{code}/search` adalah TIGA segmen** sehingga cocok dengan pola
   `blog-post` — padahal dokumentasi menyatakan surface query-driven dikecualikan.
   Ditangkap oleh probe gate, bukan oleh review. Sub-rute reserved baru di bawah

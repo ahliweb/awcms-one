@@ -12,6 +12,7 @@
  * applies to projections applies here too).
  */
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
+import { toPersistedErrorText } from "../../_shared/redaction";
 import type { ProjectionDescriptor } from "../../_shared/module-contract";
 import {
   findPayrollTables,
@@ -31,7 +32,7 @@ import {
 
 const DEFAULT_EXPORT_RETENTION_DAYS = 7;
 
-function resolveExportRootPath(env: NodeJS.ProcessEnv): string {
+export function resolveExportRootPath(env: NodeJS.ProcessEnv): string {
   return env.REPORTING_EXPORT_ROOT_PATH ?? "./var/reporting-exports";
 }
 
@@ -160,7 +161,7 @@ export async function generateProjectionExport(
       })
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = toPersistedErrorText(error);
 
     return withTenantOrThrow(sql, input.tenantId, (tx) =>
       recordExportRun(tx, input.tenantId, {

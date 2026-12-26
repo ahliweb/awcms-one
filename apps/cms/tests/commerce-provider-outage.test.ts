@@ -19,8 +19,9 @@
  * test sleeps for the 30 s open window.
  *
  * What is proven, per client:
- *   - five consecutive 5xx answers, five timeouts and five connection errors
- *     each open the breaker, and the next call never reaches the wire;
+ *   - five consecutive 5xx answers, five timeouts, five connection errors and
+ *     five answers that are not JSON each open the breaker, and the next call
+ *     never reaches the wire;
  *   - in `half_open`, N concurrent calls put exactly ONE request on the wire,
  *     the rest are refused, and a good probe closes the breaker;
  *   - a probe that fails re-opens it and admits nobody;
@@ -54,18 +55,18 @@ import {
   resolveWhatsappProvider
 } from "../src/modules/commerce/infrastructure/whatsapp-provider-resolver";
 import { parseDockerfile } from "./support/bun-only-launch-scan";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 /** `DEFAULT_PROVIDER_FAILURE_THRESHOLD` of `circuit-breaker.ts`. */
 const THRESHOLD = 5;
 /** Longer than the 30 s default open window, so the breaker is half_open now. */
 const LONG_AGO_MS = 60_000;
 const BATCH = 6;
-const CLIENT_TIMEOUT_MS = 60;
-// The concurrent half-open test HOLDS its single probe on purpose while the other
-// callers decide. With the 60 ms client timeout above, a loaded CI host can hold
-// it past the timeout, turning the probe into a failure that tests nothing about
-// concurrency. That probe gets a budget well beyond any hold.
-const HELD_PROBE_TIMEOUT_MS = 10_000;
+// A client that waits for an answer, held probe included, gets far more time
+// than a loaded CI host can need to carry the request there and back.
+const ANSWER_TIMEOUT_MS = 10_000;
+/** Only for the cases that want the call to run out of time. */
+const SHORT_TIMEOUT_MS = 60;
 
 type Seam = {
   baseUrl: string;
@@ -154,7 +155,7 @@ afterEach(() => {
   resetProviderCircuitBreakersForTests();
 });
 
-async function waitFor(condition: () => boolean, ms = 1000): Promise<void> {
+async function waitFor(condition: () => boolean, ms = 10_000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!condition() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -201,11 +202,12 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-fonnte",
     okBody: { status: true, id: "m1" },
     noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createFonnteWhatsappProvider({
         token: "test-token",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -223,12 +225,13 @@ const CLIENTS: Client[] = [
     breakerKey: "commerce-whatsapp-meta",
     okBody: { messages: [{ id: "wamid.1" }] },
     noVerdictStatus: 400,
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createMetaWhatsappProvider({
         token: "test-token",
         phoneNumberId: "1234567890",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -248,13 +251,14 @@ const CLIENTS: Client[] = [
       token: "tok-1",
       redirect_url: "https://app.sandbox.midtrans.com/snap/v1/x"
     },
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createMidtransProvider({
         serverKey: "SB-Mid-server-test",
         isProduction: false,
         snapBaseUrl: baseUrl,
         statusBaseUrl: baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -280,11 +284,12 @@ const CLIENTS: Client[] = [
         { name: "JNE", code: "jne", service: "REG", cost: 12000, etd: "2-3" }
       ]
     },
-    build: (baseUrl, timeoutMs = CLIENT_TIMEOUT_MS) => {
+    build: (baseUrl, timeoutMs = ANSWER_TIMEOUT_MS) => {
       const provider = createRajaOngkirProvider({
         apiKey: "test-key",
         baseUrl,
-        timeoutMs
+        timeoutMs,
+        env: LOCAL_PROVIDER_ENV
       });
 
       return {
@@ -329,8 +334,8 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
 
   test("five timeouts open the breaker the same way", async () => {
     const seam = startSeam(client.okBody);
-    seam.respond({ kind: "slow", ms: CLIENT_TIMEOUT_MS * 4 });
-    const { call } = client.build(seam.baseUrl);
+    seam.respond({ kind: "slow", ms: SHORT_TIMEOUT_MS * 4 });
+    const { call } = client.build(seam.baseUrl, SHORT_TIMEOUT_MS);
 
     for (let i = 0; i < THRESHOLD; i += 1) {
       expect(await call()).toBe("failed");
@@ -341,6 +346,22 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
     const before = seam.hits();
     expect(await call()).toBe("refused");
     expect(seam.hits()).toBe(before);
+  });
+
+  test("five answers that are not JSON open the breaker, whatever their status says", async () => {
+    const seam = startSeam(client.okBody);
+    seam.respond({ kind: "status", status: 200, body: "<html>" });
+    const { call } = client.build(seam.baseUrl);
+
+    for (let i = 0; i < THRESHOLD; i += 1) {
+      expect(await call()).toBe("failed");
+    }
+    expect(
+      getProviderCircuitBreaker(client.breakerKey).getState(new Date())
+    ).toBe("open");
+
+    expect(await call()).toBe("refused");
+    expect(seam.hits()).toBe(THRESHOLD);
   });
 
   test("five connection errors open the breaker, and the open breaker makes no further attempt", async () => {
@@ -363,7 +384,7 @@ describe.each(CLIENTS)("$name under an outage (Issue #566)", (client) => {
     expect(breaker.getState(new Date())).toBe("half_open");
 
     const release = seam.hold();
-    const { call } = client.build(seam.baseUrl, HELD_PROBE_TIMEOUT_MS);
+    const { call } = client.build(seam.baseUrl);
     const pending = Array.from({ length: BATCH }, () => call());
 
     await waitFor(() => seam.hits() >= 1);
@@ -427,6 +448,31 @@ describe.each(CLIENTS.filter((client) => client.noVerdictStatus !== undefined))(
 );
 
 describe("Midtrans: one breaker for every operation of the gateway (Issue #566)", () => {
+  test("a JSON answer that lacks what the caller needs leaves the breaker closed: it can belong to one order", async () => {
+    const seam = startSeam({ status_message: "no payment page" });
+    const provider = createMidtransProvider({
+      serverKey: "SB-Mid-server-test",
+      isProduction: false,
+      snapBaseUrl: seam.baseUrl,
+      timeoutMs: ANSWER_TIMEOUT_MS,
+      env: LOCAL_PROVIDER_ENV
+    });
+
+    for (let i = 0; i <= THRESHOLD; i += 1) {
+      await expect(
+        provider.createSession({
+          orderCode: "ORD-ODD-ANSWER",
+          attempt: i + 1,
+          grossAmount: "1000.00",
+          customerName: "Budi",
+          customerPhone: "+6281234567890",
+          customerEmail: null
+        })
+      ).rejects.toThrow("is missing token/redirect_url");
+    }
+    expect(seam.hits()).toBe(THRESHOLD + 1);
+  });
+
   test("the breaker that createSession opened also refuses fetchStatus and refund, and none of them reaches the wire", async () => {
     const seam = startSeam({});
     seam.respond({ kind: "status", status: 500 });
@@ -435,7 +481,8 @@ describe("Midtrans: one breaker for every operation of the gateway (Issue #566)"
       isProduction: false,
       snapBaseUrl: seam.baseUrl,
       statusBaseUrl: seam.baseUrl,
-      timeoutMs: CLIENT_TIMEOUT_MS
+      timeoutMs: ANSWER_TIMEOUT_MS,
+      env: LOCAL_PROVIDER_ENV
     });
 
     for (let i = 0; i < THRESHOLD; i += 1) {
@@ -478,6 +525,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     );
 
     const provider = resolveWhatsappProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_WHATSAPP_PROVIDER: "fonnte",
       COMMERCE_FONNTE_TOKEN: "test-token",
       COMMERCE_FONNTE_API_BASE_URL: fonnte.baseUrl,
@@ -503,6 +551,7 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     }
 
     const provider = resolveWhatsappProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_WHATSAPP_PROVIDER: "meta",
       COMMERCE_META_WA_TOKEN: "test-token",
       COMMERCE_META_WA_PHONE_NUMBER_ID: "1234567890",
@@ -518,11 +567,12 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     midtrans.respond({ kind: "status", status: 503 });
 
     const provider = resolvePaymentGatewayProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_PAYMENT_GATEWAY: "midtrans",
       COMMERCE_MIDTRANS_SERVER_KEY: "SB-Mid-server-test",
       COMMERCE_MIDTRANS_SNAP_BASE_URL: midtrans.baseUrl,
       COMMERCE_MIDTRANS_STATUS_BASE_URL: midtrans.baseUrl,
-      COMMERCE_MIDTRANS_TIMEOUT_MS: String(CLIENT_TIMEOUT_MS),
+      COMMERCE_MIDTRANS_TIMEOUT_MS: String(ANSWER_TIMEOUT_MS),
       COMMERCE_STOREFRONT_PUBLIC_URL: "https://toko.example.test"
     } as NodeJS.ProcessEnv);
     expect(provider).not.toBeNull();
@@ -593,10 +643,11 @@ describe("an open breaker is never answered by another provider (Issue #566, tax
     rajaongkir.respond({ kind: "status", status: 502 });
 
     const provider = resolveShippingRateProvider({
+      ...LOCAL_PROVIDER_ENV,
       COMMERCE_SHIPPING_RATE_PROVIDER: "rajaongkir",
       COMMERCE_RAJAONGKIR_API_KEY: "test-key",
       COMMERCE_RAJAONGKIR_BASE_URL: rajaongkir.baseUrl,
-      COMMERCE_RAJAONGKIR_TIMEOUT_MS: String(CLIENT_TIMEOUT_MS)
+      COMMERCE_RAJAONGKIR_TIMEOUT_MS: String(ANSWER_TIMEOUT_MS)
     } as NodeJS.ProcessEnv);
     expect(provider).not.toBeNull();
 

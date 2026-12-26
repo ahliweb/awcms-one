@@ -181,13 +181,35 @@ Ordering inside the run is not `fullyParallel` alone — see convention 7.
      `document.documentElement.scrollWidth <= innerWidth` for overflow.
 
    The overflow sweep (`tests/e2e/responsive-360.e2e.ts`, Issue #884) does
-   exactly that for every static admin screen at four viewports: **360px**
-   (narrowest phone), **640×360** (a 1280×720 desktop at 200% browser zoom —
+   exactly that for every static admin screen at five viewports: **320×256**
+   (a 1280×1024 desktop at 400% browser zoom; 320 CSS px is the width WCAG 2.2
+   SC 1.4.10 names, Issue #2222), **360px** (narrowest phone), **640×360** (a
+   1280×720 desktop at 200% browser zoom —
    WCAG 2.1 SC 1.4.10 measures reflow in CSS px and Playwright has no real
    zoom API, so the equivalent CSS viewport stands in; the HEIGHT matters
    too), **768px** (tablet portrait) and **1024px**. Add a width as a
    `{width, height, why}` entry in its `VIEWPORTS` table — one `test()` each,
-   same assertion, never an exemption or a larger tolerance.
+   same assertion, never an exemption or a larger tolerance. It also loads the
+   screens with an id at 320px in both languages, and measures every card of a
+   stacked table (`support/e2e-cards.ts`): its edges, its labels, content that
+   is cut off, and short words that are broken. It sees only a table that has a row: when a
+   table is empty in CI, seed a harmless row for it, in the way of
+   `support/e2e-erasure-request.ts`.
+
+   **The sweep reads Indonesian.** A tenant made by
+   `POST /api/v1/setup/initialize` starts with `default_locale = 'id'` (the
+   column's default in `sql/002`), and a spec that sets no `awcms_locale`
+   cookie is served in the tenant's language. A width in a failure message is
+   therefore the width of the Indonesian label. Set the cookie when a spec
+   needs English.
+
+   **No sideways scroll is not proof that a row fits** (Issue #2222). A flex
+   group with `min-width: 0` shrinks while its children keep their width, so
+   they leave its box and slide over the next control; the page is no wider
+   and the sweep passes. The first fix for the top bar did exactly that at
+   360px. `tests/e2e/admin-topbar-narrow.e2e.ts` compares each control in the
+   row with the next one for that reason. When a change makes something
+   shrinkable, measure the neighbours, and look at a screenshot.
 
 7. **Every new spec must be classified into a WAVE, and the read wave is
    enforced at run time.** All specs share ONE seeded tenant, so a spec that
@@ -203,6 +225,10 @@ Ordering inside the run is not `fullyParallel` alone — see convention 7.
    is checked rather than trusted. This is not bureaucracy: interleaving cost
    three diagnoses (two of them wrong) and kept a working spec off `main` for a
    full round.
+   A spec can state its wave itself with one header line, `// @e2e-wave: read` or
+   `// @e2e-wave: write` (Issue #1464), instead of an entry in the central lists;
+   both are read, a spec in both places or with an unknown value fails the
+   classification test, and the read-wave import guard applies to either.
 
 ## Reference files
 
@@ -221,12 +247,14 @@ Ordering inside the run is not `fullyParallel` alone — see convention 7.
 (`bun add -d @axe-core/playwright`) — the paragraph that used to live in this
 section claiming otherwise was corrected once the harness actually shipped.
 `tests/e2e/a11y-axe.e2e.ts` runs `AxeBuilder` (WCAG 2.0/2.1/2.2 A+AA tags, `wcag22aa` included) against
-eight representative admin routes — `/admin`, `/admin/comments`,
-`/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
-`/admin/omes/jobs`, `/admin/site-profile` — in light AND dark theme (via the
+every static admin screen (`discoverAdminRoutes`, so a new screen needs no
+entry; add a line to `STATES` for a state that only a query string reaches) in
+light AND dark theme (via the
 real `localStorage["awcms_theme"]` mechanism `theme-init-script.ts` reads, not
 a CSS override or `prefers-color-scheme` emulation), at 360px and desktop, and
-fails on any `critical`/`serious` violation. It also opens the ADR-0125
+fails on any `critical`/`serious` violation. It does not see screens that need
+an id, content that needs tenant data, or a hover state, except for the
+buttons in `HOVERED_BUTTONS` (Issues #2246, #2258). It also opens the ADR-0125
 `ConfirmDialog` (`/admin/offices`' delete button — the seeded head office row
 always exists) and `ReasonPanel` (`/admin/modules`' disable button — a
 non-core module is enabled by default), scans each while open, then

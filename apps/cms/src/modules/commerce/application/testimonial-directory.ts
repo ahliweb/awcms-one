@@ -12,6 +12,8 @@ import type {
   CreateTestimonialInput,
   UpdateTestimonialInput
 } from "../domain/testimonial-validation";
+import { assertStoreImageReference } from "./store-image-reference";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "testimonial";
@@ -108,6 +110,7 @@ export async function fetchTestimonialById(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
+/** @throws {StoreImageReferenceInvalidError} the store cannot show `input.avatarMediaObjectId`. */
 export async function createTestimonial(
   tx: Bun.SQL,
   tenantId: string,
@@ -115,6 +118,13 @@ export async function createTestimonial(
   input: CreateTestimonialInput,
   correlationId?: string
 ): Promise<TestimonialRecord> {
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "avatarMediaObjectId",
+    input.avatarMediaObjectId
+  );
+
   const rows = (await tx`
     INSERT INTO awcms_commerce_testimonials (
       tenant_id, author_name, author_role, body, rating,
@@ -148,6 +158,7 @@ export async function createTestimonial(
   return record;
 }
 
+/** @throws {StoreImageReferenceInvalidError} the store cannot show the new `input.avatarMediaObjectId`. */
 export async function updateTestimonial(
   tx: Bun.SQL,
   tenantId: string,
@@ -156,8 +167,22 @@ export async function updateTestimonial(
   input: UpdateTestimonialInput,
   correlationId?: string
 ): Promise<TestimonialRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_testimonials",
+    tenantId,
+    testimonialId
+  );
   const existing = await fetchTestimonialById(tx, tenantId, testimonialId);
   if (!existing) return null;
+
+  await assertStoreImageReference(
+    tx,
+    tenantId,
+    "avatarMediaObjectId",
+    input.avatarMediaObjectId,
+    existing.avatarMediaObjectId
+  );
 
   const rows = (await tx`
     UPDATE awcms_commerce_testimonials

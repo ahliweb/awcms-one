@@ -162,6 +162,7 @@ type Prepared = {
 };
 
 export const POST = defineTenantRoute<Prepared>({
+  rateLimit: { class: "costly_write" },
   // Not `reporting`: this is an operator waiting on a page under a statutory
   // clock, not a scheduled batch, and it reads a bounded set of rows for ONE
   // person.
@@ -313,7 +314,7 @@ export const POST = defineTenantRoute<Prepared>({
           continue;
         }
 
-        const rows = await readSubjectRowsByIds(
+        const replayed = await readSubjectRowsByIds(
           tx,
           tenantId,
           entry,
@@ -325,7 +326,7 @@ export const POST = defineTenantRoute<Prepared>({
           tenantId,
           actorTenantUserId: auth.context.tenantUserId,
           tableName: name,
-          rows,
+          rows: [...replayed.rows, ...replayed.actorStampedRows],
           correlationId: locals.correlationId ?? undefined
         });
 
@@ -334,7 +335,11 @@ export const POST = defineTenantRoute<Prepared>({
           payrollRowsStripped: _marker,
           ...rest
         } = table;
-        kept.push({ ...rest, rows });
+        kept.push({
+          ...rest,
+          rows: replayed.rows,
+          actorStampedRows: replayed.actorStampedRows
+        });
       }
 
       return jsonResponse(
@@ -414,13 +419,16 @@ export const POST = defineTenantRoute<Prepared>({
           tenantId,
           actorTenantUserId: auth.context.tenantUserId,
           tableName: table.tableName,
-          rows: table.rows,
+          rows: [...table.rows, ...table.actorStampedRows],
           correlationId: locals.correlationId ?? undefined
         });
       }
     }
 
-    const rowCount = tables.reduce((sum, table) => sum + table.rows.length, 0);
+    const rowCount = tables.reduce(
+      (sum, table) => sum + table.rows.length + table.actorStampedRows.length,
+      0
+    );
     // Finding C5 — the export is row-capped now, so "incomplete" is a state
     // that can occur and must never be silent. It rides in the response
     // alongside `unanswered` (this file's own coverage statement) and into the

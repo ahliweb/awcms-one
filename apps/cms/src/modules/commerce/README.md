@@ -31,7 +31,7 @@ added customer accounts and affiliates on top of that same customer row.
 | Depends on  | `tenant_admin`, `identity_access`, `domain_event_runtime`, `media_library` (product images, sliders, testimonial avatars, the popup image and the store logo/favicon all resolve through `MediaLibraryPort`), `module_management` (the anonymous storefront tenant resolver checks the module is enabled for the tenant before answering), `profile_identity` (e-mail/phone masking), `email` (Issue #89 — the customer OTP channel's `email` adapter enqueues into `email`'s own outbox; Issue #108's WhatsApp dispatcher also reuses `email/domain/email-retry.ts`'s pure backoff function)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Jobs        | `commerce:flash-sales:tick` (`scripts/commerce-flash-sales-tick.ts`, every 5 minutes — persists each sale's derived status and fires the two flash-sale events); `commerce:orders:expire` (`scripts/commerce-orders-expire.ts`, every 5 minutes — expires unpaid orders past the store's configured window, restocks their lines, and fires `commerce.order.expired`); `commerce:whatsapp:dispatch`/`commerce:whatsapp:purge` (Issue #108 — the WhatsApp outbox's own drain/retention jobs); `commerce:loyalty:expire`/`commerce:loyalty:reconcile` (Issue #289 — hourly points expiry; daily read-only balance reconcile)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-**Migrations live in the reserved `901`–`999` range, not upstream's `001`–`899` (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.md) in awcms-one).** This module's original sixteen migrations, numbered 153 through 168, collided with upstream `ahliweb/awcms`'s own numbering the moment it started using the same numbers for its own migrations (`sql/153_awcms_blog_institution_logo.sql`, issue #59). All sixteen were renumbered to `sql/901_awcms_commerce_schema.sql` through `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql` (offset +748); the next commerce migration is `917`. `tests/commerce-migrations-range.test.ts` enforces the split both ways. A database migrated before this rename runs `bun run db:commerce:renumber` once, before its next `bun run db:migrate` (`scripts/commerce-migrations-renumber.ts`).
+**A migration of this module is named `<number>_awcms_commerce_….sql`, and a new one takes the next number above every file in `sql/` ([ADR-0066](../../../../../docs/adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.md) in awcms-one).** The name says who owns a file: since AWCMS v11.0.0 the numbers of upstream and of this module interleave. `tests/migration-lineage.test.ts` holds both rules. The first sixteen migrations were numbered 153 through 168 and met upstream's own (issue #72, [ADR-0015](../../../../../docs/adr/0015-commerce-migrations-live-in-the-reserved-9xx-range.md)); they are `sql/901_awcms_commerce_schema.sql` through `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql` now, and a database migrated before that rename runs `bun run db:commerce:renumber` once, before its next `bun run db:migrate` (`scripts/commerce-migrations-renumber.ts`).
 
 ## What Issue #23 adds, and what stays a later increment
 
@@ -59,8 +59,8 @@ Issue #4's slice took the catalog core (`categoryId`, `type`, `sku`, `name`,
   `reconcileSizeChart`, called from both the create validator (against
   already-defaulted values) and `updateProduct` (against the row MERGED with
   the patch), and mirrored as a coarse `CHECK` in `sql/904`.
-  `sizeChartMediaId` is validated as UUID-shaped only, not checked for live
-  existence — see "What is still NOT checked" below.
+  `sizeChartMediaId` is checked before the write — see "Images and variants"
+  below.
 - **Service intake form**: `serviceForm` (`jsonb`, `domain/service-form-validation.ts`)
   — an array of `{id, type, label, required, options}` field descriptors for
   a `type: "service"` product's booking form. Shape-validated, stored as-is;
@@ -147,6 +147,20 @@ new event type, and image/variant CRUD does not publish events either (same
 event" choice categories' own delete already made). A PATCH that touches
 both ordinary fields and `status` still fires both events independently.
 
+## A machine credential fills the catalog and nothing else
+
+A write-class machine credential ([ADR-0092](../../../docs/adr/0092-machine-credentials-may-write.md)) may create and change products, variants, attribute values, images and categories. Those ten routes declare `machineWrite: { admit: "<reason>" }`. Every other `commerce` route whose guard is a `create` or an `update` declares `"refuse"` and answers `403`, even when the permission is in the credential's scope: sales, money, settings and permissions, but also the file behind a paid product and deleting an image or a variant. Catalog import stays out of reach, because its guard is the `import` action, which the core never gives a machine credential. Read-only credentials, such as the storefront build token, are not affected.
+
+`tests/commerce-machine-write.test.ts` lists the open routes (owner decision of 23 December 2026, issue #647). Opening another one is a decision of its own.
+
+## Purge jobs walk every tenant
+
+`commerce:customer-auth:purge`, `commerce:shipping-rates:purge`, `commerce:whatsapp:purge` and `commerce:customer-push:maintenance` use `fetchRetentionTenants`: personal data of a suspended or inactive tenant ages past its window like any other. Dispatch, expiry and reconciliation jobs still walk active tenants only.
+
+## A scheduled job goes on after a tenant that fails
+
+Every scheduled job of this module serves all tenants in one run, through `iterateTenantsForJob` (`scripts/lib/commerce-tenant-loop.ts`, on the core's `iterateTenantsInBatches`). When the pass for one tenant throws, the others still get theirs: the log names the tenant with the redacted message, the summary counts it in `failedTenants`, and the process exits with 1. A new job uses the same function. `tests/integration/commerce-scheduled-jobs-failed-tenant.integration.test.ts` starts every job whose descriptor has a cron schedule and fails one of three tenants. The commands an operator starts by hand still stop at the first error.
+
 ## Uniqueness
 
 `(tenant_id, slug)` stays unique per table among LIVE rows; products
@@ -179,6 +193,8 @@ The counter is stricter: it has one key per cart, so a cart that is changed afte
 
 `tests/commerce-admin-request-keys.test.ts` lists the sources that set the header themselves, each with its reason, and fails on another one. `tests/e2e/admin-commerce-lost-answer.e2e.ts` loses the answer in a real browser and counts what was saved.
 
+**When no answer came, the screen does not say that saving failed (Issue #706).** It says that the change may already be saved and that pressing again is safe. `commerceFailureText` picks that sentence, or "Nothing was sent" after Cancel on the question above, or else the screen's own; `commerceMutateAndReload` is `mutateAndReload` with that choice. Both sentences are data attributes of `CommerceConfirmDialog`. A request without a key keeps its own sentence, because a second press is not promised safe for it. `tests/commerce-admin-request-keys.test.ts` checks every handler that sends through the sender. The checkout of the counter and the front desk keep their own sentences; parking and resuming a sale at the counter show the two shared ones.
+
 ## Images and variants (Issue #23)
 
 `awcms_commerce_product_images` (`media_object_id NOT NULL` — the row IS the
@@ -191,22 +207,27 @@ its own audience.
 A product image's `mediaObjectId` IS checked for live/verified/same-tenant
 existence before insert — `MediaLibraryPort.isMediaReferenceSafe`, the same
 capability `blog_content` consumes, injected at the route (composition-root
-pattern: the route imports `mediaLibraryPortAdapter`, `application/` never
-imports `media_library` directly). `GET` responses (list/detail/by-slug)
+pattern: the route imports `mediaLibraryPortAdapter` and hands it to
+`application/`). `GET` responses (list/detail/by-slug)
 resolve every image's `mediaObjectId` (and a variant's own optional
 `imageMediaObjectId`) to a `publicUrl`/`imageUrl` in ONE batched
 `resolveMediaReferences` call per response — never N+1 — via
 `product-directory.ts`'s `attachProductRelations`.
 
+A row that MAY name an image is checked by the same rule before the write
+(Issue #722): a variant (`imageMediaObjectId`), a size chart
+(`sizeChartMediaId`), a testimonial, a popup and the store settings (logo,
+favicon, QRIS image). `assertStoreImageReference`
+(`application/store-image-reference.ts`) throws, and the route answers
+`400 VALIDATION_ERROR` with the field. It calls `isMediaReferenceSafeForTenant`,
+the query behind the port, because it needs the registry row and nothing else.
+An image that is already saved is not checked again, so a text can still be
+edited after its image was deleted. Behind it stands the foreign key: since
+`sql/1080` it names `tenant_id`, so the database refuses an image of another
+tenant by itself. The store settings are one JSON document and have no key.
+
 ### What is still NOT checked
 
-- **`sizeChartMediaId` (product) and `imageMediaObjectId` (variant) are
-  validated as UUID-shaped only** — not checked for live/verified existence
-  the way an image row's `mediaObjectId` is. A stale or foreign id simply
-  resolves to no `publicUrl` at render time (RLS still keeps a cross-tenant
-  id from ever resolving to another tenant's media); a deliberate scope
-  reduction recorded for #31, not a security gap — every reference is
-  tenant-isolated regardless.
 - **Keyset pagination stays scoped to `sort=newest`.** `?sort=price_asc`/
   `price_desc`/`name` return a single bounded page
   (`PRODUCT_LIST_LIMIT` = 100, `nextCursor: null`) rather than a keyset walk
@@ -234,15 +255,46 @@ the family's `read` permission and returning only what a shopper may see:
 
 **Voucher arithmetic is exact** (`domain/voucher-arithmetic.ts`): integer
 cents, half-up, a percentage capped by `maxDiscount`, `free_shipping` a flag
-rather than an amount; `POST /vouchers/validate` stays a READ. Redemption now
+rather than an amount; `POST /vouchers/validate` stays a READ. **A voucher pays
+for the goods only** (owner's decision of 25 December 2026): the discount is
+never more than the subtotal, so what is left of the voucher's value does not
+pay for the shipping, the insurance or the tax. Redemption now
 belongs to the order that uses the code (Issue #29): `application/cart-quote-service.ts`
 and `application/order-directory.ts` both call the SAME `evaluateVoucher`
-this section describes, and only order creation increments `used_count` —
-inside the same transaction as the order insert, so a voucher's quota cannot
-be oversold by two concurrent checkouts. **Flash-sale status is derived**,
+this section describes, and only order creation increments `used_count` -
+after it has locked the voucher and looked at its quota once more (ADR-0072).
+An order made since then stores the code only when the voucher applied, so its
+code means that one use was counted, and a cancel gives that use back.
+**Flash-sale status is derived**,
 never trusted from the column: the editor sets `draft`/`scheduled` and
 `commerce:flash-sales:tick` persists what `now()` implies, firing
 `commerce.flash_sale.{started,ended}` on the transition and never twice.
+
+**A change is checked together with the stored fields** (Issue #750,
+`domain/record-change.ts`). A `PATCH` may send one end of a window alone, or
+one of a voucher's type, value and cap; the result has to keep the rules of
+creation, otherwise the answer is `400 VALIDATION_ERROR` and nothing is
+stored. A voucher that already breaks them can still be switched off, because
+a change that touches none of the three leaves them as they are. An ended
+flash sale whose window is open again, or still to come, goes back to
+`scheduled`, the state from which the tick job starts it.
+
+**An edit form sends only what the person changed** (Issue #749,
+`src/lib/ui/commerce-row-edit.ts`). Somebody else, or an order, may have
+changed the other fields since the page was loaded, and a field cannot always
+hold the whole stored value: a date-and-time field has no seconds, and a list
+of choices may end before the stored one. The stored times of a flash sale
+are shown on the clock of the browser, which is also how the browser reads
+the field back.
+
+**A change locks its record before it reads it**
+(`application/record-lock.ts`). The update functions read the stored record,
+fill in what the request leaves out and write all of it, so without the lock
+the later of two changes at the same moment would bring back what the other
+one had replaced. A new `update…` function that works this way calls
+`lockRecordForChange` first; one that also writes a stock takes the lock of
+the stock mode before it (`lockInventoryModeShared`), in the order of the
+inventory jobs.
 
 **Store settings are one versioned `jsonb` document per tenant**
 (`domain/store-settings-validation.ts`, unknown keys rejected, `PUT` is a
@@ -305,15 +357,18 @@ amendment for #695). After the lookup only `corsHeaders` are right.
   `freeShipping` flag or by the store's free-shipping threshold, only when
   every line allows free shipping) → insurance (`max(minFee, subtotal ×
 ratePercent)`, forced on when any line requires it) → tax (a percentage of
-  `subtotal − discount` in `flat` mode; the `tax` module's figure in `engine` mode, ADR-0039) → total. `previousUnitPrice` is always `null` and a
+  `subtotal − discount`, never less than zero, in `flat` mode; the `tax` module's figure in `engine` mode, ADR-0039) → total. `previousUnitPrice` is always `null` and a
   `"price_changed"` line-diff is never emitted — there is no client-supplied
   expected price to diff against in this contract, a documented gap rather
   than an oversight (`domain/cart-quote.ts`'s header).
 - **`POST /storefront/orders`** creates the order from the same quote inputs,
-  inside one transaction: customer found-or-created, address saved, stock
-  and flash-sale quota decremented, the voucher's `used_count` incremented,
-  `order_code` minted (`domain/order-code.ts`, `BJM-YYYYMMDD-XXXX`, excluding
-  `0/O/1/I`), and `commerce.order.created` published. Idempotency is the
+  inside one transaction: the cart quoted, every count it takes from locked
+  and compared once more (`application/order-counts.ts`,
+  [ADR-0072](../../../../../docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.md);
+  one that no longer covers the order answers `409 CART_CHANGED`), customer
+  found-or-created, address saved, stock and flash-sale quota decremented,
+  the voucher's `used_count` incremented, `order_code` minted
+  (`domain/order-code.ts`, `BJM-YYYYMMDD-XXXX`, excluding `0/O/1/I`), and `commerce.order.created` published. Idempotency is the
   SHARED store (`_shared/idempotency.ts`), not a bespoke column — keyed
   `(tenantId, "commerce.orders.create", idempotencyKey)` — so a retried
   submit replays the first response rather than creating a second order. Two
@@ -328,7 +383,9 @@ ratePercent)`, forced on when any line requires it) → tax (a percentage of
 MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
   no media-upload contract for an anonymous, unauthenticated caller exists
   yet in `media_library`) — a manual payment confirmation still works without
-  a photo; only the buyer-uploaded-proof path is deferred, recorded for #31.
+  a photo, and one that names a `proofMediaObjectId` is refused with `400`
+  (Issue #722); only the buyer-uploaded-proof path is deferred, recorded for
+  #31.
 - **Order status is a small state machine** (`domain/order-status.ts`):
   `LEGAL_ORDER_STATUS_TRANSITIONS` plus `actorMayApplyOrderStatus` decide, per
   actor kind (customer vs. admin vs. system), which transition is legal —
@@ -340,10 +397,15 @@ MEDIA_UNAVAILABLE` (`application/order-directory.ts`'s header explains why:
   than only mutating the order's own `status` column, so the full history
   survives even once the order itself ages out under retention.
 - **`commerce:orders:expire`** (`scripts/commerce-orders-expire.ts`, every 5
-  minutes) lists orders past their expiry window, transitions each to
-  `expired`, restocks its lines (including flash-sale quota), and fires
-  `commerce.order.expired` — the same restock path `cancelOrderByCustomer`
+  minutes) lists orders past their expiry window and gives each a transaction
+  of its own: status `expired`, lines restocked (including flash-sale quota),
+  `commerce.order.expired` fired — the same restock path `cancelOrderByCustomer`
   uses, so "cancelled" and "expired" cannot diverge in what they give back.
+  An order that ends with an error (`commerce.orders.expiry_failed` in the log),
+  or whose restock the inventory ledger refuses, is left for the next run; the
+  others still expire, and the run ends as failed. A run lets at
+  most 500 orders of a tenant expire, the oldest first; an order that cannot
+  expire does not count, so it does not hold up the later ones (ADR-0072 D6).
 - **Reviews** are gated on having a COMPLETED order for that product: a guest
   cannot review a product they never bought. `POST /storefront/reviews`
   requires the credential pair above; the admin `reviews` screen moderates
@@ -473,7 +535,7 @@ FULL registration validator (`domain/customer-account-validation.ts`) before
 issuing anything, so a malformed name/phone answers `400` before an e-mail is
 ever sent — then always issues a code and always asks the
 `CustomerOtpChannel` port to deliver it, so a request answers the same
-`202 {sent:true, expiresInSeconds:600}` whatever happened (D2's
+`200 {sent:true, expiresInSeconds}` whatever happened (D2's
 anti-enumeration rule; an unresolved tenant pays the same latency via
 `padUnresolvedCommerceTenantLatency`). `verifyCustomerOtp` collapses EVERY
 `consumeOtp` failure reason (wrong/expired/consumed/exhausted) into one
@@ -684,7 +746,7 @@ gateway's (session half AND webhook intake/reconcile) and finally POS's own
 exemption entries were each removed by the child that landed the handler
 (#107, #108, #111, #114, #117, #110, #113, #116) — D10 (#118) never added
 one at all: every path it touches (`store-settings/public`, `cart/quote`,
-`orders`) already existed, and its one new write surface (the "Fitur"
+`orders`) already existed, and its one new write surface (the "Features"
 section) reuses `module_management`'s own generic, already-documented
 `PATCH /api/v1/tenant/modules/{moduleKey}/settings`. The RajaOngkir env vars
 (`COMMERCE_SHIPPING_RATE_PROVIDER`, `COMMERCE_RAJAONGKIR_API_KEY`, …), the
@@ -785,8 +847,8 @@ provider on misconfiguration rather than throwing).
 inside the CALLER's own transaction, same as `email`'s direct-address
 enqueue), `whatsapp-dispatch.ts` (`dispatchWhatsappQueue`, claim/send/
 finalize, lease, circuit breaker, backoff — `bun run
-commerce:whatsapp:dispatch`, `*/2 * * * *`), `whatsapp-queue-purge.ts`
-(terminal-row retention — `bun run commerce:whatsapp:purge`, `*/15 * * * *`),
+commerce:whatsapp:dispatch`, `1-59/2 * * * *`), `whatsapp-queue-purge.ts`
+(terminal-row retention — `bun run commerce:whatsapp:purge`, `7-59/15 * * * *`),
 `whatsapp-message-directory.ts` (keyset-paginated diagnostics read).
 `COMMERCE_WHATSAPP_ENABLED=true` gates claiming, exactly like
 `EMAIL_ENABLED` gates the email dispatcher.
@@ -1077,6 +1139,12 @@ elapsed, via an injectable clock and a timestamp folded into
 resolved by `infrastructure/payment-gateway-provider-resolver.ts` from
 `COMMERCE_PAYMENT_GATEWAY` (`log` refused outside non-production).
 
+Every request of this client, and of the RajaOngkir and WhatsApp ones, goes
+through `callProvider` in `infrastructure/provider-http.ts` (Issue #719): the
+core's `ssrfSafeFetch` with no redirect followed, an answer of at most 1 MiB
+and one time limit for the whole call. A new provider client does the same;
+`tests/outbound-fetch-gate.test.ts` refuses a plain `fetch`.
+
 **Schema** (`sql/926`): `awcms_commerce_payment_gateway_sessions` (one row
 per hosted-checkout attempt, `UNIQUE (provider, provider_ref)`),
 `awcms_commerce_payment_events` (the D2 replay-protection ledger, `UNIQUE
@@ -1134,9 +1202,11 @@ mismatch OR no provider configured all answer the SAME neutral `404`,
 padded to a floor latency (`NEUTRAL_404_MIN_LATENCY_MS`) → `provider.
 verifyWebhook(...)` (bad signature → `401`) → `applyVerifiedWebhookEvent`,
 ONE `withTenantOrThrow` transaction: `INSERT … ON CONFLICT (tenant_id,
-provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`, no
-side effect) → status-mapped apply. This route NEVER calls the provider's
-`fetchStatus` — that stays the reconcile job's own exclusive concern.
+provider, event_key) DO NOTHING` (0 rows → `{kind: "replay"}`, `200`,
+nothing applied; the cancellation of a further transaction is still kept,
+under a key with its number, ADR-0071 D8) → status-mapped apply. This route
+NEVER calls the provider's `fetchStatus` — that stays the reconcile job's own
+exclusive concern.
 
 **Amount guard** (`domain/payment-amount-guard.ts`, `sql/934`): the
 provider-reported `gross_amount` must equal the order's `total` in integer
@@ -1153,9 +1223,9 @@ or any non-`pending_payment` status is a no-op, never an error).
 `domain/order-status.ts` gains the `system` edge `pending_payment -> paid`
 alongside the existing `-> expired`. **`paid -> refunded` is deliberately
 NEVER auto-applied** — there is no `refunded` order status at all; a
-gateway-reported refund is recorded as a payment event only, and the owner
-refunds manually via the existing admin `-> cancelled` action. See
-`order-status.ts`'s own header for the full reasoning.
+gateway-reported refund opens a mark on the order, and a person decides
+(Issue #712, the next section). See `order-status.ts`'s own header for the
+full reasoning.
 
 **Reconcile job** `commerce:payments:reconcile` (`scripts/commerce-
 payments-reconcile.ts`, registered in `module.ts`'s `jobs`, `*/2 * * * *`,
@@ -1178,7 +1248,10 @@ ADR-0067). `application/payment-reconcile.ts` also exposes
 `reconcileOneOrderPaymentSession` — the admin "Cek status" action's own
 SCOPED single-order variant (`POST /api/v1/commerce/orders/{id}/payment-
 gateway/reconcile`, gated `commerce.orders.update`, `Idempotency-Key`
-required), never the full batch. The job connects as `awcms_app`, as the
+required), never the full batch. It answers what the check came to
+(`status`) and, apart from it, the provider's own answer
+(`providerStatus`, `null` when none came), which the order list puts into
+one sentence (Issue #720). The job connects as `awcms_app`, as the
 webhook route does, and not as `awcms_worker` (Issue #683, awcms-one
 ADR-0067).
 
@@ -1194,6 +1267,35 @@ no-op, all with a mocked provider; an integration test against a real,
 migrated Postgres covers the full webhook-paid path, replay-is-a-no-op,
 the reconcile job with the `log` provider, and cross-tenant RLS isolation
 of a webhook-endpoint token.
+
+## Money returned at the payment provider — marks for review (Issue #712, awcms-one [ADR-0071](../../../../../docs/adr/0071-money-returned-at-the-payment-provider-marks-the-order-and-moves-nothing.md))
+
+A refund made in the provider's own dashboard, a chargeback, and a payment
+that was canceled after it was recorded here reach the webhook route or the
+"Check status" action as a report. The report moves nothing; it opens a row in
+`awcms_commerce_money_back_notices` (`sql/1078`), and staff decide.
+
+- `domain/midtrans-money-back.ts` reads the report out of a Midtrans body,
+  `domain/money-back-notice.ts` decides whether it is news (pure: compared
+  with the marks on record and with what this system returned itself), and
+  `application/money-back-notices.ts` is the only writer of the table.
+- `domain/payment-cancellation.ts` decides whether a canceled or denied
+  transaction is the payment on record: the session is recorded as paid, and
+  the provider's transaction number is the one in the last answer that the
+  session keeps (`raw_status`, read through `domain/provider-answer.ts`).
+  Every other cancellation is the end of an attempt.
+- A caller that changes the session row does so before it writes the mark. The
+  webhook leaves the row alone while the payment is not on record here. The mark
+  takes the order lock, which is the second lock of the payment path.
+- `buildEventKey` in `infrastructure/midtrans-provider.ts` gives these notices
+  a key of their own. Every other notice keeps the old key, so a notice that is
+  repeated across the upgrade is still recognized. A cancellation carries both
+  keys, and the webhook takes its own one only for the payment on record. A
+  notice about an unpaid attempt that carries the payment's code 200 counts
+  under 201 or 202, so that it cannot use up the key of the payment.
+- A mark is closed once, with a reason, by
+  `POST /api/v1/commerce/orders/{id}/money-back-notices/{noticeId}/review`
+  (`commerce.orders.update`).
 
 ## Feature toggles & tiered pricing — IMPLEMENTED (Issue #118, epic #33 C9 — contract #106/ADR-0017 D10, ADR-0016 D6)
 
@@ -1229,6 +1331,23 @@ intake answers the SAME neutral 404 an unknown token does), courier (owner
 lands that gate on its own branch, in parallel; the flag exists now so the
 settings document's shape does not change again when it does.
 
+**The store menu is grouped by kind** (issue #647).
+`domain/commerce-navigation.ts` lists every sidebar link of the module in the
+order the menu shows them, each in a section: Overview, Catalog, Sales,
+Customers and programs, Booking sales, Promotion, Messages and reviews, Import
+and export, Storefront, Administration. Inventory, procurement, tax, booking and
+CRM stand between them by their own `order`. A new screen adds its link to that
+file, with a section and an icon. Its label goes to `SIDEBAR_LABELS` in
+`module-management/domain/sidebar-menu.ts`: a `label` on the entry would win
+over the name that a shop gave the link in the menu editor. A section without a
+visible link is not drawn. `tests/commerce-sidebar-sections.test.ts` pins the
+order and proves that grouping shows and hides exactly the same links as before.
+
+A shop that saved its own arrangement keeps it. Its positions sort the links
+inside a section, and a section stands where its first link stands. Saving
+stores position 0 for every link whose field was left alone, so the sections of
+such a menu come in the alphabetical order of their keys, not in the order above.
+
 **Admin navigation** hides the Inbox/Campaigns sidebar entries the instant
 their feature is off (`ModuleNavigationEntry.requiredFeature`, a new,
 additive field on the shared nav-entry contract; resolved per-request in
@@ -1250,7 +1369,7 @@ store-setting toggle to AND against) and `whatsappOtpEnabled`
 never gained one; `apps/storefront`'s `masuk.astro`/`daftar.astro` already
 read this exact key).
 
-**Settings form**: `/admin/commerce-settings` gains a "Fitur" section that
+**Settings form**: `/admin/commerce-settings` gains a "Features" section that
 writes through the GENERIC `PATCH /api/v1/tenant/modules/commerce/settings`
 route — i.e. `updateModuleSettings`, audited under
 `module_management.settings_updated` with a safe key-names-only diff — gated
@@ -1358,10 +1477,10 @@ phone-identified customer, and stamped `channel = 'pos'`.
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Schema               | `sql/931`, `sql/932`                                                                                                                    | `orders.channel text NOT NULL DEFAULT 'storefront' CHECK IN ('storefront','pos')`; `orders.pos_cashier_tenant_user_id uuid` (a plain stamp — NOT a FK: a fiscal record outlives a staff account); `payment_method`'s CHECK dropped and re-created with `cash` added (why it is `text + CHECK`, not an `ENUM`); `(tenant_id, channel, created_at DESC)` for the history scan; partial `(tenant_id, pos_cashier_tenant_user_id, created_at DESC) WHERE … IS NOT NULL` for the cashier filter; the one permission seed `commerce.pos.create`. No new table, no new worker grant.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Domain               | `domain/pos-order-validation.ts`, `domain/commerce-order-types.ts`, `domain/phone-normalisation.ts`                                     | `PaymentMethod` += `"cash"` (re-exported by `packages/kontrak`); the storefront's `order-request-validation.ts` allow-list deliberately does NOT widen. `validateCreatePosOrderInput(body, idempotencyKeyHeader)`: `lines[] {productId, variantId?, quantity 1..10000}`, optional `customer {name?, phone?}`, `payment {method: cash\|manual_qris, amountTendered}` — `amountTendered` REQUIRED for cash as a `numeric(14,2)` STRING (a JSON number is refused), forced `null` for QRIS. `computeChange(amountTendered, total)` subtracts in `bigint` cents, returns a string (ADR-0003), throws `InsufficientTenderError` (carrying `shortfall`) on a short tender. `POS_WALK_IN_CUSTOMER_SENTINEL_PHONE = "+620000000000"`, `POS_WALK_IN_CUSTOMER_NAME = "Pelanggan Walk-in"`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Application          | `application/pos-directory.ts`                                                                                                          | `createPosOrder`, in one savepoint: claims the idempotency key (scope `commerce.pos.create`, hash bound to the acting tenant user; mismatch → `IdempotencyPayloadMismatchError`) → customer FIRST (no phone → walk-in row via `findOrCreateCustomerByPhone` + sentinel; a phone → normalised find-or-create, `invalid_phone` outcome if it does not normalise; the customer's `level` prices the quote, #118) → `buildCartQuote` (`self_pickup`, no voucher/insurance/address; only `canCheckout` decides — a tenant that never enabled self-pickup can still sell at the counter; the store's tax setting applies) → insert order (`pending_payment`/`unpaid`/`channel pos`/cashier stamp) + items, decrement stock/flash-sale quota, initial `order_events` row actor `admin`, audit `commerce.pos.sale` (no PII), `commerce.order.created` (`payload.channel: "pos"`) → `applyPosOrderPaidTransition` (`order-directory.ts`, the shared `transitionOrderStatus` with actor `admin`: `paid_at`, `payment_status paid`, second `order_events` row, `update` audit, `commerce.order.paid` — which is what #117's projections consume) → `saveIdempotencyRecord` of the 201 body. `listPosOrders`: keyset, `channel = 'pos'`, inclusive `dateFrom`/`dateTo`, `cashierTenantUserId`, 50/page. |
+| Application          | `application/pos-directory.ts`                                                                                                          | `createPosOrder`, in one savepoint: claims the idempotency key (scope `commerce.pos.create`, hash bound to the acting tenant user; mismatch → `IdempotencyPayloadMismatchError`) → customer FIRST (no phone → the walk-in sentinel; a phone → whoever has the number, `invalid_phone` if it does not normalise; a known `level` prices the quote, #118) → `buildCartQuote` (`self_pickup`, no voucher/insurance/address; only `canCheckout` decides — a tenant without self-pickup can still sell at the counter; the store's tax setting applies) → counts locked and compared (ADR-0072) → a new customer created → insert order (`pending_payment`/`unpaid`/`channel pos`/cashier stamp) + items, decrement stock/flash-sale quota, initial `order_events` row actor `admin`, audit `commerce.pos.sale` (no PII), `commerce.order.created` (`payload.channel: "pos"`) → `applyPosOrderPaidTransition` (`order-directory.ts`, the shared `transitionOrderStatus` with actor `admin`: `paid_at`, `payment_status paid`, second `order_events` row, `update` audit, `commerce.order.paid` — which is what #117's projections consume) → `saveIdempotencyRecord` of the 201 body. `listPosOrders`: keyset, `channel = 'pos'`, inclusive `dateFrom`/`dateTo`, `cashierTenantUserId`, 50/page. |
 | Storefront exclusion | `application/order-directory.ts`                                                                                                        | `fetchOrderForTracking`, `listOrdersForAccount`, `fetchOrderForAccount` serve `channel = 'storefront'` only (the sentinel phone is documented — honouring it on the tracking lookup would make every walk-in receipt readable by order code); `createOrderFromCart` refuses the sentinel phone as a customer identity (`invalid_phone`). The admin order list stays channel-agnostic.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Routes               | `pages/api/v1/commerce/pos/orders/index.ts`                                                                                             | `defineTenantRoute`, both handlers gated by `requireCommerceFeatureForOwnerRoute(tx, tenantId, "pos")` (→ `409 FEATURE_DISABLED`). `GET` (`commerce.orders.read`): `?cursor&dateFrom&dateTo&cashier` (a bare `YYYY-MM-DD` covers the whole UTC day; `cashier` must be a UUID). `POST` (`commerce.pos.create`): `Idempotency-Key` header REQUIRED (`400 IDEMPOTENCY_REQUIRED`), `readJsonBody`, → `201` admin order record + `change`/`amountTendered`/`cashierTenantUserId`; `400 VALIDATION_ERROR` (incl. an un-normalisable phone), `409 IDEMPOTENCY_CONFLICT` / `CART_CHANGED` (`details.quote`) / `INSUFFICIENT_TENDER` (`details.shortfall`); a refused sale leaves nothing behind.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Admin screen         | `pages/admin/commerce-pos.astro`                                                                                                        | `loadAdminScreen`, entry any-of `commerce.pos.create` (sale panel) / `commerce.orders.read` (history tab, `?tab=history`); one "turned off" notice when `features.pos` is false. New sale: debounced product search over the existing owner `GET /api/v1/commerce/products?q=&status=active` (variants listed individually, out-of-stock disabled), cart with editable quantities and a `bigint`-cents subtotal preview, optional customer name/phone, cash/QRIS with tendered amount + live change, notes, submit with one `Idempotency-Key` per cart (issue #699), printable receipt (`@media print` isolates `#pos-receipt` at 58 mm; the SERVER's `change` prints). History: SSR table, date/cashier filters, keyset next-page links. Every client string comes from `t()` via `data-*` attributes; catalog data reaches the DOM through `textContent` only.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Admin screen         | `pages/admin/commerce-pos.astro`                                                                                                        | `loadAdminScreen`, entry any-of `commerce.pos.create` (sale panel) / `commerce.orders.read` (history tab, `?tab=history`); one "turned off" notice when `features.pos` is false. New sale: debounced product search over the existing owner `GET /api/v1/commerce/products?q=&status=active` (variants listed individually, out-of-stock disabled), cart with editable quantities and a `bigint`-cents subtotal preview, optional customer name/phone, cash/QRIS with tendered amount + live change, notes, submit with one `Idempotency-Key` per cart (issue #699), printable receipt (`commerce-print.css` prints `#pos-receipt` alone, at most 58 mm wide; the SERVER's `change` prints). History: SSR table, date/cashier filters, keyset next-page links. Every client string comes from `t()` via `data-*` attributes; catalog data reaches the DOM through `textContent` only.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Navigation           | `module.ts`                                                                                                                             | `admin.layout.nav_commerce_pos` → `/admin/commerce-pos`, `requiredPermission: commerce.pos.create`, `requiredFeature: {moduleKey: "commerce", feature: "pos"}` (order 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Subject data         | `module.ts` (`commerce.orders` descriptor)                                                                                              | Gains `subjectColumns: [{column: "pos_cashier_tenant_user_id", references: "tenant_user"}]` (a staff subject's plan reaches the sales they rang up); erasure stays `retain_under_obligation` (fiscal record; the stamp resolves to nobody once identities anonymise). The CUSTOMER side stays unreachable as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Tests                | `tests/commerce-pos-domain.test.ts`, `tests/integration/commerce-pos.integration.test.ts`, `tests/admin-commerce-page-contract.test.ts` | Unit: every validation shape, the string change arithmetic (incl. the IEEE-754 failure cases and twelve-digit amounts), the storefront's refusal of `cash`, the sentinel round-trip. Integration (real Postgres): paid immediately + stock decremented + events/audit; history vs. storefront-path exclusion; walk-in reuse + level pricing; storefront `cash`/sentinel refused; idempotent replay, payload/cashier conflict, short tender writes nothing; `409 FEATURE_DISABLED`. Contract: the page gates on exactly the two keys the route enforces, posts with `Idempotency-Key`, never assigns `innerHTML`, honours the flag; the nav entry requires the feature.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1536,6 +1655,7 @@ Tenant-defined, **typed** custom attributes on products and variants, filtered t
 - **Every read, filter and uniqueness check repeats `deleted_at IS NULL`** on the values table; clearing a value is a soft delete.
 - **The import never forks validation.** It calls `validateCreateProductInput`/`validateUpdateProductInput`/`validateAttributeAssignments` and `createProduct`/`updateProduct`; a faster private write path would bypass audit, events, the status machine and uniqueness. Dry-run and apply share `planCatalogImport`.
 - **An import accepts no media reference and does no I/O but the database.** An unknown column rejects the file.
+- **An import writes in passes** (`writePlannedRows`): add the new products, `awcms_commerce_analyze_catalog()` (`sql/1083`, from 100 rows on), finish the new ones, lock the stock mode when the file sets a stock, then the existing products in ascending id, read their stored values again, change them. Do not merge the passes back into one loop per row: without fresh statistics each later lookup can read the whole catalog (issue #727), and without the lock step two imports can deadlock. Compare with stored values only after the lock: a value read before it can be out of date, and audit and events would then name a change that nobody made.
 
 ### Permissions
 
@@ -1569,7 +1689,7 @@ Four tables (`sql/994`: `awcms_commerce_returns`, `…_return_lines`, `…_refun
 
 ## Access to purchased content - IMPLEMENTED (Issues #267 and #268; when it opens and closes: [ADR-0069](../../../../../docs/adr/0069-access-to-a-purchased-download-follows-the-orders-money.md))
 
-A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
+A product can carry one private file (`PUT /api/v1/commerce/products/{id}/protected-media`; `404` for a product that the tenant does not have). A signed-in customer gets a short-lived link to it from `GET /api/v1/commerce/storefront/products/{productId}/download` while one of their orders gives access.
 
 - **Who decides.** Only `application/commerce-entitlement-directory.ts`. The row in `awcms_commerce_entitlements` says who bought which product in which order, and the order says whether that gives access now. Ask `verifyEntitlement`. Never read the `status` column for a decision: it only says whether an administrator revoked the row. `apps/cms/tests/commerce-entitlement-domain.test.ts` fails when another file queries the table.
 - **The rule.** Access is open while the order is paid in full. It is closed when the order is canceled, deleted or refunded in full, or when an administrator revoked the row. A deposit opens nothing. A partial refund closes nothing, and neither does a return that gives no money back: there an administrator decides. What counts is the payment ledger, so a refund made at the payment provider closes nothing until staff cancel the order or book the reversal.
@@ -1599,12 +1719,13 @@ Five more `reportingProjections` (plus the returns one, below) on the sales-repo
 
 - **Mode.** `awcms_commerce_store_settings.inventory_mode` (`counter` default | `ledger`) and `inventory_location_id` (composite FK to `awcms_inventory_locations`), `sql/947`. Columns, not part of the settings jsonb; in `ledger` mode a settings reset replaces the blob and never stamps `deleted_at` (the retention purge would otherwise delete the row that carries the mode).
 - **One seam.** `application/commerce-inventory.ts` is the only file that names `inventoryLedgerPortAdapter` (lazily — the adapter's import chain reaches the consumer registry). `resolveInventoryConfig` reads the mode under a shared advisory lock; the cut-over and the rollback hold the exclusive one. `withInventorySavepoint` runs a stock-moving unit in a savepoint in `ledger` mode so a refusal (`InventoryLedgerRefusedError`) leaves nothing behind.
+- **Counts.** Before an order writes, `application/order-counts.ts` locks what it takes from, in one order for everyone ([ADR-0072](../../../../../docs/adr/0072-an-order-locks-every-limited-count-before-it-writes.md)): in `counter` mode the products and variants, in both modes the flash-sale rows and the voucher. A cancel, an expiry and a return lock the same rows in the same order. A cancel gives back only the units that no return has dealt with. In `ledger` mode the ledger guards the stock when the sale is posted. A booking locks only the flash sale its price comes from, after its hold is placed: it has the flash price for every night or for none (D8).
 - **Writes.** `createOrderFromCart` / `createPosOrder` → `sale` per line (`commerce_order`, order id, order-item id); `transitionOrderStatus` cancel/expiry → `sale_return` (`commerce_order_restock`); `createReturn` → `ledgerInventoryPort` (`commerce_return`, return id, return-line id). Posted sorted by `(itemType, itemRef, line)`; `stock` is written through as `max(0, floor(balanceAfter))`. Out of stock is `cart_changed` / `PosCartChangedError`; any other refusal is `409 INVENTORY_UNAVAILABLE`.
 - **Cache upkeep.** `application/commerce-inventory-cache-projector.ts`, declared in `commerce/module.ts` `domainEventConsumers` (ADR-0134) as `commerce.inventory_stock_cache_projector` on `awcms.inventory.movement.posted`: re-reads `getOnHand`, never the payload, only for the sales location and `commerce.*` items.
 - **Cut-over.** `application/commerce-inventory-cutover.ts` + `scripts/commerce-inventory-cutover.ts` (`bun run commerce:inventory:cutover`, dry-run by default). Openings are not on the port, so the script (a composition root) passes the inventory module's own posting core in as a callback.
 - **Operator API.** `GET /api/v1/commerce/inventory`, `GET …/reconciliation`, `POST …/resync`, `POST …/rollback` (`application/commerce-inventory-reconciliation.ts`; `commerce.inventory.read` / `.configure`).
 - **Procurement (#283).** Upstream's `procurement` is the consumer; commerce adds only a convention, a lookup and a check. A procurement line that stocks commerce goods uses `itemType` `commerce.variant` (variant uuid) or `commerce.product` (uuid of a product with no live variant), unit `unit`, at the sales location (or elsewhere, then a `transfer`); `GET /api/v1/commerce/inventory/items?q=` (`application/commerce-inventory-items.ts`, `commerce.inventory.read`, keyset, at most 50) resolves a SKU to that reference. A `counter` tenant's receipt does not change commerce stock - cut over first. The reconciliation's first page also reports `orphans` (`listLedgerOrphans`: non-zero `commerce.*` balances at the sales location naming no live unit; listed through `InventoryLedgerPort.listBalances`, classified per page against commerce's tables; the scan is capped at `ORPHAN_SCAN_MAX_PAGES`, which also sets `truncated`). Receiving reports are upstream's `procurement.*` projections. Test: `tests/integration/commerce-procurement-stock-flow.integration.test.ts`, `…/commerce-inventory-items-routes.integration.test.ts`.
-- **Edits.** `assertStockWritable` in the product/variant directories and a plan-time row error in the CSV import refuse a stock change in `ledger` mode (`409 STOCK_MANAGED_BY_INVENTORY`).
+- **Edits.** `assertStockWritable` in the product/variant directories and a plan-time row error in the CSV import refuse a stock change in `ledger` mode (`409 STOCK_MANAGED_BY_INVENTORY`). An edit that leaves `stock` out keeps the count the database has at that moment; the product form sends the field only when somebody changed it (`lib/ui/commerce-row-edit.ts`).
 - **Tests.** `tests/commerce-inventory-domain.test.ts`, `tests/commerce-inventory-permissions.test.ts`, `tests/integration/commerce-inventory-adapter.integration.test.ts`.
 
 ## Tax: the flat percentage, or the `tax` module — IMPLEMENTED (Issue #293, epic #281 — [ADR-0039](../../../../../docs/adr/0039-commerce-tax-is-computed-by-the-tax-module-behind-a-per-tenant-mode.md))
@@ -1631,7 +1752,7 @@ Five more `reportingProjections` (plus the returns one, below) on the sales-repo
 - **Model.** A bundle is a product with `kind = 'bundle'` (`sql/953`); it has no variants, no stock of its own (the column is held at `0`; the read model reports the computed availability as `stock`), is not a service product and is not flash-sale eligible. Its 1–20 components are `awcms_commerce_bundle_components` rows (composite tenant FKs, FORCE RLS). **No nesting**: a trigger refuses a component that is a bundle and a product used as a component becoming one, so cycles cannot exist. (Not to be confused with `type = 'bundle'` from issue #266, a descriptive type with no stock semantics.)
 - **Pricing.** `bundle_pricing` `fixed` (the product's own price) or `derived` (Σ component list price × quantity less `bundle_discount_percent`, half-up to the cent) — `domain/bundle.ts`, integer cents. A derived bundle's public `finalPrice` carries the derived price; `price` is left alone.
 - **One line, one snapshot.** `application/cart-quote-service.ts` folds a bundle into its product snapshot (`stock` = `min floor(component stock / quantity)`); a bundle sells as ONE order item, plus append-only `awcms_commerce_order_item_components` rows (`sql/954`: units, text as sold, `allocated_value` split by largest remainder, Σ = line total) written by `application/bundle-directory.ts`'s `sellBundleLine`.
-- **Stock.** The bundle line moves nothing; its components do. `counter`: components locked (`FOR NO KEY UPDATE`, products then variants, ascending id), the cart re-quoted against the locked counts, then decremented. `ledger`: one `sale` per component through the ADR-0038 seam, source line `<orderItemId>:c<position>`, sorted with every other line in the same savepoint. Cancel/expiry (`commerce_order_restock`) and a whole-bundle return (`commerce_return`, `<returnLineId>:c<position>`) read the snapshot, never the current definition.
+- **Stock.** The bundle line moves nothing; its components do. `counter`: components are locked and compared like every other count of the order (ADR-0072), then decremented. `ledger`: one `sale` per component through the ADR-0038 seam, source line `<orderItemId>:c<position>`, sorted with every other line in the same savepoint. Cancel/expiry (`commerce_order_restock`) and a whole-bundle return (`commerce_return`, `<returnLineId>:c<position>`) read the snapshot, never the current definition.
 - **Tax.** One line, taxed by the bundle product's own tax category (per-component classes deferred).
 - **Admin.** The product form has a Bundle toggle, a pricing strategy, a discount percent and a `SKU x quantity` contents textarea (`lib/ui/commerce-bundle-form.ts`); `POST/PATCH /products` take `kind`, `bundlePricing`, `bundleDiscountPercent` and `bundleComponents` (ids or SKUs). No new permission. POS search and barcode scan find a bundle like any product; the storefront product page lists "Isi paket".
 - **Tests.** `tests/commerce-bundles-domain.test.ts`, `tests/commerce-bundle-form.test.ts`, `tests/integration/commerce-bundles.integration.test.ts`; storefront (workspace `apps/storefront`, the `paket-build-smoke` build-smoke test).
@@ -1738,7 +1859,7 @@ The adapter sells a Booking reservation as an ordinary commerce order. Issue #37
 - **Routes** (see [`api.md`](../../../../../docs/api.md)): `commerce/booking/offering-links` (`GET`, `POST`), `.../{id}` (`GET`, `PATCH` = unlink) and `commerce/products/{id}/deposit-policy` (`GET`, `PUT`), through `application/booking-offering-links.ts` and `application/booking-deposit-policies.ts`. Linking refuses an offering that confirms without payment (G9), a non-service product, a mismatched `quantityBasis` and a second active link on either side, and needs the service-account user below.
 - **Service-account user** (G3): `awcms_commerce_store_settings.booking_service_tenant_user_id`, written through `PUT commerce/store-settings` (`bookingServiceTenantUserId`), read by `application/booking-adapter-settings.ts`. The `BookingPort` requires an `actorTenantUserId` on every write; a guest checkout, a customer cancel and a consumer have none, so the tenant names one. NULL or inactive means the adapter refuses (`BOOKING_SERVICE_ACTOR_NOT_CONFIGURED`).
 - **`allow_dp`** follows the deposit policy while `booking` is on (D5): the policy write sets it, and a product write that would change it by hand is `409 ALLOW_DP_MANAGED_BY_POLICY` (`assertAllowDpWritable` in `product-directory.ts`).
-- **Module wiring**: `module.ts` spreads four part files and a later adapter issue edits **only those**: `domain/booking-adapter-permissions.ts`, `domain/booking-adapter-lifecycle.ts`, `domain/booking-adapter-navigation.ts` (empty) and `application/booking-adapter-consumers.ts` (the five consumers of Issue #380). Booking is a consumed **capability** (`capabilities.consumes`, optional), not a `dependencies` entry; commerce imports Booking's `BookingPort` type from `_shared/ports/` only and reads one Booking table, once (`booking-offering-links.ts`, three columns of an offering - needs upstream port U1).
+- **Module wiring**: `module.ts` spreads four part files and a later adapter issue edits **only those**: `domain/booking-adapter-permissions.ts`, `domain/booking-adapter-lifecycle.ts`, `domain/booking-adapter-navigation.ts` (empty) and `booking-adapter-consumers.ts` (the five consumers of Issue #380). Booking is a consumed **capability** (`capabilities.consumes`, optional), not a `dependencies` entry; commerce imports Booking's `BookingPort` type from `_shared/ports/` only and reads one Booking table, once (`booking-offering-links.ts`, three columns of an offering - needs upstream port U1).
 - **Permissions**: only the five keys with an enforcing route today (`commerce.booking_offering_links.{read,create,update}`, `commerce.booking_deposit_policies.{read,update}`); `commerce.booking_reservation_links.{read,create}` joined them in Issue #380; `tests/commerce-booking-adapter-contract.test.ts` pins the eight that are not registered yet.
 - **Not here**: hold-to-order, the cart/quote deposit rule, consumers, cancellation quote and refunds, reschedule, no-show, check-in with a balance, and every screen.
 
@@ -1749,7 +1870,7 @@ Issue #380 lets a shopper or staff member hold a Booking slot or stay and get th
 - **Routes** (see [`api.md`](../../../../../docs/api.md)): `POST commerce/storefront/booking/reservations` and `POST commerce/booking/reservations` (hold + order + link in ONE transaction), `GET commerce/booking/reservations/{id}`, `GET commerce/storefront/booking/reservations/{orderCode}` (the shopper's own: bearer or phone, one neutral `404`) and `GET commerce/booking/reconciliation` (C-09). Permissions `commerce.booking_reservation_links.{read,create}` (`sql/1041`); the part file `domain/booking-adapter-permissions.ts` declares them.
 - **Storefront reads (issue #386, no migration, no permission: anonymous or bearer, behind the `booking` feature, `no-store`, rate limited):** `GET commerce/storefront/booking/offerings`, `.../availability` (the anonymous `BookingPort.availability`; `application/booking-storefront-reads.ts` + `domain/booking-storefront-reads.ts` bound the input, allow-list the body and fold every unsold offering into one `404`), `.../quote` (nights, total and deposit from `buildCartQuote` with `bookingSale`) and `GET .../reservations` (the bearer's own list, keyset). `application/booking-storefront-reads.ts` is the third file that reads a Booking table (resource ids only), pinned by `tests/commerce-booking-adapter-contract.test.ts`. Every reservation body carries `serverNow`. See [ADR-0045](../../../../../docs/adr/0045-booking-commerce-adapter.md).
 - **Code**: `application/booking-hold-to-order.ts` (the call; derived ids, namespaced client key, refusals as values), the two seams in `application/order-directory.ts` (`createBookingOrderFromCart`, `BookingOrderExtras`), the deposit derivation in `domain/booking-deposit-calc.ts` (called by `domain/cart-quote.ts`), `application/booking-reservation-reads.ts` (the only reads of a Booking reservation, plus the reconciliation), `application/booking-attention.ts`, `application/booking-order-guards.ts`, and the port seam `src/lib/composition/booking-port.ts` (commerce imports nothing from `booking`; a route or a consumer loads the composed port lazily).
-- **Consumers** (`application/booking-adapter-consumers.ts`, handlers in `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` and `commerce.booking_late_payment_flagger`. None cancels an order that holds settled money: it raises the attention flag (`awcms.commerce.booking_reservation_link.attention_raised`) instead.
+- **Consumers** (`booking-adapter-consumers.ts`, handlers in `application/booking-order-consumers.ts`, default `runtime_effect_once`): `commerce.booking_order_paid_confirmer`, `commerce.booking_expired_order_canceller`, `commerce.booking_cancelled_order_canceller`, `commerce.booking_order_cancelled_hold_releaser` and `commerce.booking_late_payment_flagger`. None cancels an order that holds settled money: it raises the attention flag (`awcms.commerce.booking_reservation_link.attention_raised`) instead.
 - **Guards**: a product with an active offering link quotes as `unavailable` on the ordinary paths; a booking order that holds money is refused by the generic admin cancel, customer cancel and returns with `409 BOOKING_ORDER_USE_ADAPTER`.
 - **Operational**: the consumers run as `awcms_worker`. They confirm and cancel through `BookingPort` (upstream `sql/388`) and read a reservation through `awcms_commerce_booking_reservation_facts` (`sql/1077`, issue #684), because the worker may not read Booking's reservations. Code that a consumer reaches must not call `BookingPort.get` or name `awcms_booking_reservations`; `tests/commerce-worker-privileges.test.ts` fails on the table, not on the port.
 - **Not here**: availability and offering reads (upstream U1), the POS variant, cancellation and refunds, reschedule, no-show, check-in, and every screen.
@@ -1819,9 +1940,9 @@ An offering link can name the Booking resource(s) it sells, so a tenant that sel
 
 Behind the `booking` feature. Migration `sql/1045` only. Spec: [the booking UX flows](../../../../../docs/booking-ux-flows.md) section 11.6; routes in [`api.md`](../../../../../docs/api.md).
 
-- **Reschedule** (`application/booking-reschedule.ts` `rescheduleBookingReservation`, `computeRescheduleQuote`; pure rules in `domain/booking-reschedule.ts`): idempotent (`br1:<hash party>:<hash key>` plus `request_hash`), ONE transaction and one savepoint: advisory lock, order lock (a cancel and a reschedule of one booking queue), then `BookingPort.reschedule`, a check that the replacement names the order, the old link `superseded`, a new link on the SAME order and line, the difference, the append-only record (`awcms_commerce_booking_reschedules`), the audit row and `awcms.commerce.booking_reservation.rescheduled`. A Booking refusal or an unsellable supplement rolls the savepoint back and is returned as a value. The paid order, its lines and its allocations are never edited. The difference: same length = nothing; more nights = a supplementary ORDER (`createBookingOrderFromCart`, the ordinary cart quote and payment paths, full payment due, no link); fewer nights = pending refund legs (`recordCancellationReturn` with a `quantity`, `planRefundLegs`) for the cumulative value of the removed nights (`nightsValueCents`) judged by the ORIGINAL policy version from the ORIGINAL arrival (`readOriginalBooking`, shared with the cancel; `firstNightOffset` for `per_night`), only on a fully paid order, never below one night.
+- **Reschedule** (`application/booking-reschedule.ts` `rescheduleBookingReservation`, `computeRescheduleQuote`; pure rules in `domain/booking-reschedule.ts`): idempotent (`br1:<hash party>:<hash key>` plus `request_hash`), ONE transaction and one savepoint: advisory lock, order lock (a cancel and a reschedule of one booking queue), then `BookingPort.reschedule`, a check that the replacement names the order, the old link `superseded`, a new link on the SAME order and line, the difference, the append-only record (`awcms_commerce_booking_reschedules`), the audit row and `awcms.commerce.booking_reservation.rescheduled`. A Booking refusal or an unsellable supplement rolls the savepoint back and is returned as a value. The paid order, its lines and its allocations are never edited. The difference: same length = nothing; more nights = a supplementary ORDER (`createBookingOrderFromCart`, the ordinary cart quote and payment paths, full payment due, no link; it takes nothing from the product's stock, so its cancel, expiry or return puts nothing back, `orderTookNoStock`); fewer nights = pending refund legs (`recordCancellationReturn` with a `quantity`, `planRefundLegs`) for the cumulative value of the removed nights (`nightsValueCents`) judged by the ORIGINAL policy version from the ORIGINAL arrival (`readOriginalBooking`, shared with the cancel; `firstNightOffset` for `per_night`), only on a fully paid order, never below one night.
 - **No-show** (`application/booking-no-show.ts` `recordBookingNoShow`, `computeNoShowPreview`; `domain/booking-no-show.ts`): staff, with the two keys a cancel needs; `BookingPort.markNoShow` (a `NO_SHOW_TOO_EARLY` refusal keeps its code and writes nothing), the link `released`, a decision (`trigger_kind` `no_show`) with `retained_amount` by the `no_show_retention` rule of the policy version in force when the booking was made; no refund leg - the table's CHECK and trigger refuse one.
-- **Consumers** (`application/booking-reschedule-consumers.ts`, declared in `application/booking-adapter-consumers.ts`): `commerce.booking_rescheduled_link_reconciler` (a reschedule made in Booking's own screen is repaired to two references and flagged `rescheduled_externally`) and `commerce.booking_no_show_decision_recorder` (records a no-show marked in Booking's screen as the system). Both are no-ops after the same act made through the adapter.
+- **Consumers** (`application/booking-reschedule-consumers.ts`, declared in `booking-adapter-consumers.ts`): `commerce.booking_rescheduled_link_reconciler` (a reschedule made in Booking's own screen is repaired to two references and flagged `rescheduled_externally`) and `commerce.booking_no_show_decision_recorder` (records a no-show marked in Booking's screen as the system). Both are no-ops after the same act made through the adapter.
 - **Reconciliation** (`application/booking-reservation-reads.ts`): `booking_reference_missing`, `commerce_link_missing`, `reschedule_difference_unpaid`.
 - **Routes**: `commerce/booking/reservations/{id}/reschedule` (`POST`), `.../reschedule-quote` (`GET`), `.../no-show` (`POST`). **Screen**: the booking panel (`components/CommerceBookingPanel.astro`) gains the reschedule dialog and the no-show control; client helpers `lib/ui/commerce-booking-reschedule-client.ts`.
 - **Permissions**: `commerce.booking_reservation_links.update` (the last key of the access matrix; `BOOKING_ADAPTER_PENDING_PERMISSIONS` is now empty). The no-show takes the two keys of a cancel.

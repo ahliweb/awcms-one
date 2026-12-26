@@ -95,9 +95,12 @@ describe("D16 — the unreachable orphan lifecycle is gone", () => {
 
     expect(migration).toContain("'orphaned'");
     expect(migration).toContain("orphaned_at");
-    expect(isNewsMediaObjectSafeForPublicReference("orphaned", "public")).toBe(
-      false
-    );
+    expect(
+      isNewsMediaObjectSafeForPublicReference({
+        status: "orphaned",
+        visibility: "public"
+      })
+    ).toBe(false);
   });
 
   test("the grace-period setting is NOT deleted with it", async () => {

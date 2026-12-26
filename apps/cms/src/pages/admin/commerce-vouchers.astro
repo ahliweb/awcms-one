@@ -69,6 +69,23 @@ const showActions = canUpdate || canDelete;
   title={t("Vouchers")}
   description={t("Discount codes: percentage, nominal, or free shipping.")}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-create-failed={t(
+      "Could not create the voucher. Check the code is unique and the window is valid."
+    )}
+    data-msg-save-failed={t("Could not save the voucher. Please try again.")}
+    data-msg-save-refused={t(
+      "Could not save the voucher. Check the value: a percentage goes up to 100."
+    )}
+    data-msg-nothing-changed={t("Nothing to change.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t(
+      "Could not delete the voucher. Please try again."
+    )}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="vouchers" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="vouchers-denied">
@@ -245,6 +262,7 @@ const showActions = canUpdate || canDelete;
                       class="voucher-value-input"
                       type="text"
                       inputmode="decimal"
+                      autocomplete="off"
                       value={voucher.value}
                       aria-label={`${t("Value")}: ${voucher.code}`}
                       data-voucher-value={voucher.id}
@@ -332,6 +350,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -344,6 +363,11 @@ const showActions = canUpdate || canDelete;
     sendJson
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import {
+    changedChoice,
+    changedFields,
+    changedText
+  } from "../../lib/ui/commerce-row-edit";
 
   const createError = messageBox("voucher-create-error");
 
@@ -364,7 +388,7 @@ const showActions = canUpdate || canDelete;
           startsAt: localDateTimeToInstant("voucher-startsAt"),
           endsAt: localDateTimeToInstant("voucher-endsAt")
         }),
-      "Could not create the voucher. Check the code is unique and the window is valid."
+      screenText("msgCreateFailed")
     );
   });
 
@@ -374,21 +398,30 @@ const showActions = canUpdate || canDelete;
     const id = button.dataset.voucherId;
     if (!id) return;
 
-    const value =
-      document
-        .querySelector<HTMLInputElement>(`[data-voucher-value="${id}"]`)
-        ?.value.trim() ?? "";
-    const status =
-      document.querySelector<HTMLSelectElement>(`[data-voucher-status="${id}"]`)
-        ?.value ?? "active";
+    const change = changedFields({
+      value: changedText(
+        document.querySelector<HTMLInputElement>(`[data-voucher-value="${id}"]`)
+      ),
+      status: changedChoice(
+        document.querySelector<HTMLSelectElement>(
+          `[data-voucher-status="${id}"]`
+        )
+      )
+    });
+    if (!change) {
+      actionError.show(screenText("msgNothingChanged"));
+      return;
+    }
 
     await mutateAndReload(
       button,
       actionError,
-      () =>
-        sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, { value, status }),
-      "Could not save the voucher. Please try again.",
-      "Saving…"
+      () => sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, change),
+      (errorCode) =>
+        errorCode === "VALIDATION_ERROR"
+          ? screenText("msgSaveRefused")
+          : screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -402,8 +435,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/vouchers/${id}`),
-      "Could not delete the voucher. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

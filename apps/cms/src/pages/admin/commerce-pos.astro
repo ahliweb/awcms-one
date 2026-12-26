@@ -51,13 +51,14 @@
  * arithmetic in `bigint` cents exactly like `domain/pos-order-validation.ts`
  * (ADR-0003), and the server's own `change` is what the receipt prints.
  *
- * The receipt is printable — `@media print` below hides everything but
- * `#pos-receipt` (a plain 58 mm-ish receipt shape: no images, tabular
- * figures, `page-break-inside: avoid`).
+ * The receipt is printable: `commerce-print.css` leaves nothing but
+ * `#pos-receipt` on the paper, in a plain shape of at most 58 mm (no images,
+ * tabular figures).
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
 import "../../styles/admin-screens.css";
+import "../../styles/commerce-print.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { getTranslatorFor } from "../../lib/i18n";
@@ -66,7 +67,7 @@ import {
   createCommerceLabels
 } from "../../lib/ui/commerce-admin-labels";
 import { decodeKeysetCursor } from "../../modules/_shared/keyset-pagination";
-import { formatCurrency } from "../../lib/i18n/format";
+import { formatCurrency, formatDateTime } from "../../lib/i18n/format";
 import { fetchRedemptionTerms } from "../../modules/commerce/application/loyalty-redemption";
 import { fetchCommerceFeatures } from "../../modules/commerce/application/commerce-feature-gate";
 import {
@@ -89,9 +90,11 @@ import {
   POS_SHORTCUT_ACTIONS,
   type PosShortcutAction
 } from "../../modules/commerce/domain/pos-shortcuts";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const locale = Astro.locals.locale;
+const { t, tn, tx } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 /**
@@ -500,7 +503,7 @@ const tenderLabel = (method: string): string =>
       data-msg-scan-stock={t("Only {stock} of {name} in stock.")}
       data-msg-scan-added={t("Added {quantity} x {name}.")}
       data-msg-line-removed={t("Removed {name}.")}
-      data-label-rebind={t("Change")}
+      data-label-rebind={tx("action", "Change")}
       data-label-press-keys={t("Press keys…")}
       data-msg-press-keys={t(
         "Press the new key combination, or Escape to cancel."
@@ -614,7 +617,7 @@ const tenderLabel = (method: string): string =>
       data-label-method={t("Payment method")}
       data-label-balance-due={t("Balance due")}
       data-label-tendered={t("Amount tendered")}
-      data-label-change={t("Change")}
+      data-label-change={tx("commerce", "Change")}
       data-label-walk-in={t("Walk-in customer")}
       data-busy-label={t("Completing…")}
     >
@@ -906,7 +909,7 @@ const tenderLabel = (method: string): string =>
                   0.00
                 </output>
               </dd>
-              <dt>{t("Change")}</dt>
+              <dt>{tx("commerce", "Change")}</dt>
               <dd>
                 <output
                   class="admin-status-pill pos-money"
@@ -979,7 +982,7 @@ const tenderLabel = (method: string): string =>
         hidden
       >
         <div class="row-actions pos-receipt-actions">
-          <h2 id="pos-receipt-heading">{t("Receipt")}</h2>
+          <h2 id="pos-receipt-heading">{t("Sales receipt")}</h2>
           <button type="button" class="module-toggle" id="pos-print">
             {t("Print receipt")}
           </button>
@@ -987,12 +990,13 @@ const tenderLabel = (method: string): string =>
             {t("Start another sale")}
           </button>
         </div>
-        <div class="pos-receipt" id="pos-receipt">
+        <div class="pos-receipt" id="pos-receipt" data-print-alone>
           <p class="pos-receipt-store" id="pos-receipt-store">
             {storeName}
           </p>
           <p class="pos-receipt-meta">
-            <span>{t("Order")}</span> <span data-receipt="orderCode" />
+            <span>{tx("commerce", "Order")}</span>{" "}
+            <span data-receipt="orderCode" />
           </p>
           <p class="pos-receipt-meta">
             <span>{t("Date")}</span> <span data-receipt="createdAt" />
@@ -1000,16 +1004,23 @@ const tenderLabel = (method: string): string =>
           <p class="pos-receipt-meta">
             <span>{t("Customer")}</span> <span data-receipt="customer" />
           </p>
-          <table class="pos-receipt-lines">
-            <thead>
-              <tr>
-                <th scope="col">{t("Item")}</th>
-                <th scope="col">{t("Qty")}</th>
-                <th scope="col">{t("Amount")}</th>
-              </tr>
-            </thead>
-            <tbody data-receipt="lines" />
-          </table>
+          <div
+            class="pos-receipt-table-scroll"
+            role="region"
+            tabindex="0"
+            aria-label={t("Products")}
+          >
+            <table class="pos-receipt-lines">
+              <thead>
+                <tr>
+                  <th scope="col">{t("Item")}</th>
+                  <th scope="col">{t("Qty")}</th>
+                  <th scope="col">{t("Amount")}</th>
+                </tr>
+              </thead>
+              <tbody data-receipt="lines" />
+            </table>
+          </div>
           <dl class="pos-receipt-totals">
             <dt>{t("Subtotal")}</dt>
             <dd data-receipt="subtotal" />
@@ -1024,7 +1035,7 @@ const tenderLabel = (method: string): string =>
           </dl>
           <dl class="pos-receipt-totals" data-receipt="payments" />
           <dl class="pos-receipt-totals">
-            <dt>{t("Change")}</dt>
+            <dt>{tx("commerce", "Change")}</dt>
             <dd data-receipt="change" />
             <dt data-receipt="outstanding-label" hidden>
               {t("Balance due")}
@@ -1170,7 +1181,13 @@ const tenderLabel = (method: string): string =>
                         : (order.cashierTenantUserId ?? "—")}
                     </span>
                   </td>
-                  <td data-label={t("Created")}>{order.createdAt}</td>
+                  <td data-label={t("Created")}>
+                    {formatDateTime(
+                      locale,
+                      order.createdAt,
+                      SALES_REPORT_TIME_ZONE
+                    )}
+                  </td>
                 </tr>
               ))
             )}
@@ -1205,32 +1222,34 @@ const tenderLabel = (method: string): string =>
         "These shortcuts work anywhere on the sale screen. Your changes are saved on this device only."
       )}
     </p>
-    <table class="data-table" id="pos-shortcuts-table">
+    <table class="data-table data-table--stack" id="pos-shortcuts-table">
       <caption class="sr-only">{t("Keyboard shortcuts")}</caption>
       <thead>
         <tr>
           <th scope="col">{t("Action")}</th>
           <th scope="col">{t("Shortcut")}</th>
           <th scope="col">
-            <span class="sr-only">{t("Change")}</span>
+            <span class="sr-only">{tx("action", "Change")}</span>
           </th>
         </tr>
       </thead>
       <tbody id="pos-shortcuts-body">
         {POS_SHORTCUT_ACTIONS.map((action) => (
           <tr data-action-id={action}>
-            <td data-field="label">{SHORTCUT_LABELS[action]}</td>
-            <td>
+            <td data-label={t("Action")} data-field="label">
+              {SHORTCUT_LABELS[action]}
+            </td>
+            <td data-label={t("Shortcut")}>
               <kbd data-field="combo">{DEFAULT_POS_SHORTCUTS[action]}</kbd>
             </td>
-            <td>
+            <td class="stacked-block">
               <button
                 type="button"
                 class="btn-inline"
                 data-field="change"
-                aria-label={`${t("Change")}: ${SHORTCUT_LABELS[action]}`}
+                aria-label={`${tx("action", "Change")}: ${SHORTCUT_LABELS[action]}`}
               >
-                {t("Change")}
+                {tx("action", "Change")}
               </button>
             </td>
           </tr>
@@ -1369,7 +1388,7 @@ const tenderLabel = (method: string): string =>
     padding: var(--sp-4);
   }
   .pos-shortcuts-dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: var(--color-overlay);
   }
   .pos-shortcuts-dialog kbd {
     font-family: ui-monospace, "Courier New", monospace;
@@ -1438,12 +1457,16 @@ const tenderLabel = (method: string): string =>
     align-items: center;
     justify-content: space-between;
   }
+  /* The script adds the rows of the receipt. A scoped rule reaches only what
+     stands in the template, so the rules for those rows are `:global`. */
   .pos-receipt {
     max-width: 22rem;
     margin: var(--sp-3) auto 0;
     padding: var(--sp-3);
     border: 1px dashed var(--color-border-strong);
     font-variant-numeric: tabular-nums;
+    /* A long word breaks. It would push the amounts off the paper. */
+    overflow-wrap: anywhere;
   }
   .pos-receipt-store {
     margin: 0 0 var(--sp-2);
@@ -1457,32 +1480,41 @@ const tenderLabel = (method: string): string =>
     margin: 0;
     font-size: var(--fs-sm);
   }
+  .pos-receipt-meta > :first-child {
+    flex: none;
+  }
+  /* An amount never breaks, so a long one with enlarged text can be wider than
+     a phone. */
+  .pos-receipt-table-scroll {
+    overflow-x: auto;
+  }
   .pos-receipt-lines {
     width: 100%;
     margin: var(--sp-2) 0;
     border-collapse: collapse;
     font-size: var(--fs-sm);
   }
-  .pos-receipt-lines th,
-  .pos-receipt-lines td {
+  .pos-receipt-lines :global(:is(th, td)) {
     padding: 2px 0;
     text-align: left;
     border-bottom: 1px dotted var(--color-border-soft);
   }
-  .pos-receipt-lines th:not(:first-child),
-  .pos-receipt-lines td:not(:first-child) {
+  .pos-receipt-lines :global(:is(th, td):not(:first-child)) {
+    padding-left: var(--sp-2);
     text-align: right;
+    white-space: nowrap;
   }
   .pos-receipt-totals {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px var(--sp-3);
     margin: 0;
     font-size: var(--fs-sm);
   }
-  .pos-receipt-totals dd {
+  .pos-receipt-totals :global(dd) {
     margin: 0;
     text-align: right;
+    white-space: nowrap;
   }
   .pos-receipt-footer {
     margin: var(--sp-2) 0 0;
@@ -1490,27 +1522,32 @@ const tenderLabel = (method: string): string =>
     font-size: var(--fs-sm);
   }
 
+  /* `commerce-print.css` prints the receipt alone. It gives way to margins and
+     to a printer that does not reach the edge of the paper, and the name of a
+     product has a line of its own. */
   @media print {
-    :global(body) :global(*) {
-      visibility: hidden;
-    }
-    #pos-receipt,
-    #pos-receipt * {
-      visibility: visible;
-    }
-    #pos-receipt {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 58mm;
-      max-width: none;
+    .pos-receipt {
+      max-width: 58mm;
       margin: 0;
       padding: 2mm;
       border: 0;
-      page-break-inside: avoid;
       break-inside: avoid;
       font-family: ui-monospace, "Courier New", monospace;
       font-size: 10pt;
+    }
+    .pos-receipt-table-scroll {
+      overflow: visible;
+    }
+    .pos-receipt-lines :global(tr) {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .pos-receipt-lines :global(:is(th, td):first-child) {
+      flex: 0 0 100%;
+      border: 0;
+    }
+    .pos-receipt-lines :global(:is(th, td):last-child) {
+      flex: 1;
     }
   }
 </style>
@@ -1526,8 +1563,10 @@ const tenderLabel = (method: string): string =>
   import { newKey } from "../../lib/ui/admin-idempotency-key";
   import {
     commerceSend,
-    isOutcomeUnknown
+    isOutcomeUnknown,
+    commerceFailureText
   } from "../../lib/ui/commerce-send-client";
+  import { storeTime } from "../../lib/ui/commerce-time-client";
   import { initPosKeyboard } from "../../lib/ui/pos-keyboard-client";
 
   type CartLine = {
@@ -2088,9 +2127,12 @@ const tenderLabel = (method: string): string =>
       );
       if (!ok) {
         saleError.show(
-          errorCode === "HELD_SALE_LIMIT"
-            ? msg("msgHeldLimit")
-            : msg("msgHoldFailed")
+          commerceFailureText(
+            errorCode,
+            errorCode === "HELD_SALE_LIMIT"
+              ? msg("msgHeldLimit")
+              : msg("msgHoldFailed")
+          )
         );
         return;
       }
@@ -2118,13 +2160,15 @@ const tenderLabel = (method: string): string =>
         };
       }>("POST", `/api/v1/commerce/held-sales/${id}/resume`, {});
       if (!ok || !data) {
-        saleError.show(
+        const refusal =
           errorCode === "HELD_SALE_EXPIRED"
             ? msg("msgHeldExpired")
             : errorCode === "HELD_SALE_NOT_HELD"
               ? msg("msgHeldGone")
-              : msg("msgResumeFailed")
-        );
+              : msg("msgResumeFailed");
+        // A success without data has no code either, but its key is spent:
+        // pressing again would not be the same request.
+        saleError.show(ok ? refusal : commerceFailureText(errorCode, refusal));
         return;
       }
       // Re-read each product (price, stock, variants) rather than trusting
@@ -2189,7 +2233,7 @@ const tenderLabel = (method: string): string =>
       if (node) node.textContent = text;
     };
     set("orderCode", order.orderCode);
-    set("createdAt", new Date(order.createdAt).toLocaleString());
+    set("createdAt", storeTime(order.createdAt));
     set(
       "customer",
       order.customer.name === msg("walkInName")

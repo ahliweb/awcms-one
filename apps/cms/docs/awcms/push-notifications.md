@@ -114,6 +114,21 @@ deliberately left as it is. Revoked and erased bindings carry no ciphertext and 
 not touched; the hash ring `TELEGRAM_CHAT_HASH_KEYS` is a separate ring and is not
 affected.
 
+#### crm_leads contact-point rings
+
+`CRM_LEADS_ENCRYPTION_KEYS` and `CRM_LEADS_HASH_KEYS` (`awcms_crm_lead_contact_points`
+`value_encrypted` and `value_hash`) follow the same steps with
+`bun run crm-leads:contacts:rekey` (Issue #1683), which re-encrypts and re-hashes
+every live contact point under the active key of each ring. Differences: it runs
+as its own dedicated role (`awcms_crm_lead_rekey`, `CRM_LEADS_REKEY_DATABASE_URL`,
+no fallback), not as the worker or the app, because it reads every contact value
+in clear and the guard trigger (`sql/344`, `sql/954`) refuses every other role any
+write of a live value; it supports `--dry-run`; and its report lists the live rows
+per key id of both rings (the retirement evidence). Rows it cannot decrypt, whose
+stored hash does not match, or that would duplicate another live copy on the same
+lead are left untouched and make the exit code non-zero. The full runbook is in
+`src/modules/crm-leads/README.md`.
+
 ### Rollback
 
 Rolling the **application** back to a release without this change while rows are
@@ -168,6 +183,27 @@ What the transfer does, in the **same transaction** as the registration:
 
 The plaintext secret and the ciphertext appear in no log line, audit row, event
 or API response; dispatcher failure messages are fixed strings.
+
+## Web Push endpoint hosts
+
+A `web_push` subscription is accepted, and delivered to, only when its endpoint
+is an `https:` URL on a known push service host: `fcm.googleapis.com`,
+`android.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com` and
+`push.apple.com` (each also matches its subdomains, on a label boundary).
+`PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES` (comma-separated DNS names) adds hosts to
+that list and never replaces it; an entry that is not a plain DNS name is
+ignored. Set it on the app and on `push:dispatch`.
+
+- **Registration** answers `422 VALIDATION_FAILED` with an `endpoint` field error
+  ("must be on a known push service host") for any other host.
+- **Delivery** refuses a stored endpoint outside the list before any DNS lookup
+  or connection (non-retryable; it does not count against the push circuit
+  breaker), so a row registered before this list existed is not delivered to a
+  host nobody listed.
+- **Outbound requests** of the push module do not follow redirects and connect
+  to the address the SSRF guard validated (`pinResolvedAddress`, the guard's default since Issue #2048), keeping the
+  original name for the `Host` header and the TLS server name, so a second DNS
+  answer cannot move the connection.
 
 ## Declarative Web Push payload and rollout (Issue #1106)
 

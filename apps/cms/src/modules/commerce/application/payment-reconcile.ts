@@ -56,9 +56,12 @@ import {
   updateGatewaySessionStatus,
   type PendingGatewaySessionForReconcile
 } from "./payment-gateway-directory";
+import { recordMoneyBackNotice } from "./money-back-notices";
 import { expireOrderBySystem, markOrderPaidBySystem } from "./order-directory";
 import { guardPaymentAmount } from "./payment-webhook-intake";
+import { readMidtransTransactionId } from "../domain/midtrans-money-back";
 import { isTerminalFailureStatus } from "../domain/payment-amount-guard";
+import { cancelsRecordedPayment } from "../domain/payment-cancellation";
 import {
   decideExpiry,
   type ExpiryProbe
@@ -66,8 +69,14 @@ import {
 import {
   PaymentGatewayCallNotSentError,
   type PaymentGatewayFetchedStatus,
-  type PaymentGatewayProvider
+  type PaymentGatewayProvider,
+  type PaymentGatewayStatus,
+  type PaymentGatewayStatusResult
 } from "../domain/payment-gateway-provider";
+import {
+  readStoredAnswer,
+  storableProviderAnswer
+} from "../domain/provider-answer";
 
 /** Sessions younger than this are left alone — the webhook is still the expected path; only a session stuck `pending` longer than this is worth a provider round trip. */
 export const PENDING_SESSION_AGE_MS = 2 * 60_000;
@@ -100,19 +109,37 @@ function readReportedGrossAmount(raw: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/** The provider's answer, once it is known to be about a transaction it has. */
+type FetchedOutcome = Pick<PaymentGatewayStatusResult, "moneyBack" | "raw"> & {
+  status: PaymentGatewayStatus;
+};
+
 async function applyFetchedStatus(
   sql: Bun.SQL,
   tenantId: string,
   session: PendingGatewaySessionForReconcile,
   providerKey: string,
-  status: "pending" | "paid" | "expired" | "failed" | "refunded",
-  raw: unknown,
+  { status, moneyBack, raw }: FetchedOutcome,
   correlationId?: string
 ): Promise<{ markedPaid: boolean; expiredOrder: boolean }> {
   return withTenantOrThrow(
     sql,
     tenantId,
     async (tx) => {
+      // Issue #712: the same mark a webhook puts on the order, and like there
+      // after the session row is written (lock order: session, then order).
+      const markMoneyBack = async (): Promise<void> => {
+        if (!moneyBack) return;
+        await recordMoneyBackNotice(tx, tenantId, {
+          orderId: session.orderId,
+          provider: providerKey,
+          providerRef: session.providerRef,
+          report: moneyBack,
+          via: "status_check",
+          correlationId
+        });
+      };
+
       // Same defense-in-depth amount guard the webhook route applies
       // (`payment-webhook-intake.ts`'s `guardPaymentAmount`): a mismatch is
       // recorded as an `amount_mismatch` payment event + audit entry, never
@@ -139,7 +166,7 @@ async function applyFetchedStatus(
           )
           VALUES (
             ${tenantId}, ${providerKey}, ${eventKey}, ${session.providerRef},
-            ${session.orderId}, ${JSON.stringify(raw ?? null)}, 'amount_mismatch'
+            ${session.orderId}, ${storableProviderAnswer(raw ?? {})}::jsonb, 'amount_mismatch'
           )
           ON CONFLICT (tenant_id, provider, event_key) DO NOTHING
         `;
@@ -152,10 +179,12 @@ async function applyFetchedStatus(
             raw
           );
         }
+        await markMoneyBack();
         return { markedPaid: false, expiredOrder: false };
       }
 
       await updateGatewaySessionStatus(tx, tenantId, session.id, status, raw);
+      await markMoneyBack();
 
       if (status === "paid") {
         const result = await markOrderPaidBySystem(
@@ -175,19 +204,15 @@ async function applyFetchedStatus(
       }
 
       if (status === "expired") {
-        const orderRows = (await tx`
-          SELECT status FROM awcms_commerce_orders
-          WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-        `) as { status: string }[];
-        if (orderRows[0]?.status === "pending_payment") {
-          await expireOrderBySystem(
+        return {
+          markedPaid: false,
+          expiredOrder: await expireOrderBySystem(
             tx,
             tenantId,
             session.orderId,
             correlationId
-          );
-          return { markedPaid: false, expiredOrder: true };
-        }
+          )
+        };
       }
 
       // `pending`/`failed`/`refunded` — see `domain/order-status.ts`'s
@@ -216,33 +241,53 @@ async function expireSession(
   raw: unknown,
   alsoExpireOrder: boolean,
   correlationId?: string
-): Promise<{ expiredOrder: boolean }> {
+): Promise<{ expiredSession: boolean; expiredOrder: boolean }> {
   return withTenantOrThrow(
     sql,
     tenantId,
     async (tx) => {
-      await updateGatewaySessionStatus(
+      const { applied: expiredSession } = await updateGatewaySessionStatus(
         tx,
         tenantId,
         session.id,
         "expired",
         raw
       );
-      if (!alsoExpireOrder) return { expiredOrder: false };
+      if (!alsoExpireOrder) return { expiredSession, expiredOrder: false };
 
-      const orderRows = (await tx`
-        SELECT status FROM awcms_commerce_orders
-        WHERE tenant_id = ${tenantId} AND id = ${session.orderId} AND deleted_at IS NULL
-      `) as { status: string }[];
-      if (orderRows[0]?.status !== "pending_payment") {
-        return { expiredOrder: false };
-      }
-
-      await expireOrderBySystem(tx, tenantId, session.orderId, correlationId);
-      return { expiredOrder: true };
+      return {
+        expiredSession,
+        expiredOrder: await expireOrderBySystem(
+          tx,
+          tenantId,
+          session.orderId,
+          correlationId
+        )
+      };
     },
     { workClass: "background_sync" }
   );
+}
+
+/**
+ * Asks the provider about a session whose payment may be on record already. If
+ * that payment is the one it canceled, the money went back (Issue #712). The
+ * batch tick asks only about open sessions, where a cancellation is the end of an
+ * attempt.
+ */
+async function askAboutRecord(
+  provider: PaymentGatewayProvider,
+  session: { providerRef: string; status: string; lastAnswer: unknown }
+): Promise<PaymentGatewayStatusResult> {
+  const answer = await provider.fetchStatus(session.providerRef);
+  const { cancellation, raw } = answer;
+  return cancellation &&
+    cancelsRecordedPayment(cancellation, {
+      status: session.status,
+      transactionId: readMidtransTransactionId(session.lastAnswer)
+    })
+    ? { status: "refunded", moneyBack: cancellation.report, raw }
+    : answer;
 }
 
 /**
@@ -251,18 +296,20 @@ async function expireSession(
  * {@link expireSession}. Call it with NO transaction open.
  */
 async function probeBeforeExpiry(
-  provider: PaymentGatewayProvider,
-  providerRef: string
-): Promise<{ probe: ExpiryProbe; raw: unknown }> {
+  ask: () => Promise<PaymentGatewayStatusResult>
+): Promise<{
+  probe: ExpiryProbe;
+  answer: Pick<PaymentGatewayStatusResult, "moneyBack" | "raw">;
+}> {
   try {
-    const { status, raw } = await provider.fetchStatus(providerRef);
-    return { probe: { kind: "answered", status }, raw };
+    const { status, ...answer } = await ask();
+    return { probe: { kind: "answered", status }, answer };
   } catch (error) {
     const kind =
       error instanceof PaymentGatewayCallNotSentError
         ? "not_sent"
         : "unreachable";
-    return { probe: { kind }, raw: null };
+    return { probe: { kind }, answer: { raw: null } };
   }
 }
 
@@ -302,9 +349,8 @@ export async function reconcilePendingSessionsForTenant(
     // carries the rule and ADR-0059 D2 verbatim; the short version is that an
     // unanswered probe means UNKNOWN, and unknown is not `expired`: the dead
     // payment page is retired, the order's money claim is not.
-    const { probe, raw } = await probeBeforeExpiry(
-      provider,
-      session.providerRef
+    const { probe, answer } = await probeBeforeExpiry(() =>
+      provider.fetchStatus(session.providerRef)
     );
     const decision = decideExpiry(probe);
 
@@ -321,8 +367,7 @@ export async function reconcilePendingSessionsForTenant(
         tenantId,
         session,
         providerKey,
-        decision.status,
-        raw,
+        { ...answer, status: decision.status },
         correlationId
       );
       if (applied.markedPaid) result.markedPaid += 1;
@@ -338,7 +383,7 @@ export async function reconcilePendingSessionsForTenant(
       sql,
       tenantId,
       session,
-      raw,
+      answer.raw,
       decision.kind === "expire_session_and_order",
       correlationId
     );
@@ -376,18 +421,16 @@ export async function reconcilePendingSessionsForTenant(
   for (const session of candidates) {
     result.checked += 1;
 
-    let status: PaymentGatewayFetchedStatus;
-    let raw: unknown;
+    let fetched: PaymentGatewayStatusResult;
     try {
-      const fetched = await provider.fetchStatus(session.providerRef);
-      status = fetched.status;
-      raw = fetched.raw;
+      fetched = await provider.fetchStatus(session.providerRef);
     } catch {
       // Timeout / breaker open / non-2xx — leave `pending`, retried next tick.
       result.fetchFailures += 1;
       continue;
     }
 
+    const { status } = fetched;
     if (status === "pending") continue;
     if (status === "unknown_reference") {
       // Issue #569: the provider has no transaction under this reference,
@@ -405,8 +448,7 @@ export async function reconcilePendingSessionsForTenant(
       tenantId,
       session,
       providerKey,
-      status,
-      raw,
+      { ...fetched, status },
       correlationId
     );
     if (applied.markedPaid) result.markedPaid += 1;
@@ -414,6 +456,25 @@ export async function reconcilePendingSessionsForTenant(
   }
 
   return result;
+}
+
+/** What the admin "Cek status" action found out about one order. */
+export type OrderPaymentCheck =
+  | { outcome: "no_session" }
+  | {
+      outcome: "checked";
+      /** Where the check left the payment session, or the provider's word when it gave one that moves nothing. */
+      status: string;
+      /** The provider's own word; `null` when no answer came or nobody was asked (Issue #720). */
+      providerStatus: PaymentGatewayFetchedStatus | "canceled" | null;
+    };
+
+/** The session calls a canceled payment `refunded` as well (Issue #712). For the person who asked, it is no refund. */
+function providerWord(
+  status: PaymentGatewayFetchedStatus,
+  { moneyBack }: Pick<PaymentGatewayStatusResult, "moneyBack">
+): PaymentGatewayFetchedStatus | "canceled" {
+  return moneyBack?.kind === "cancellation" ? "canceled" : status;
 }
 
 /** The admin "Cek status" action's own scoped, single-order reconcile (Issue #113) — never the full tenant batch. */
@@ -424,13 +485,13 @@ export async function reconcileOneOrderPaymentSession(
   provider: PaymentGatewayProvider,
   providerKey: string,
   correlationId?: string
-): Promise<{ outcome: "no_session" | "checked"; status?: string }> {
+): Promise<OrderPaymentCheck> {
   const session = await withTenantOrThrow(
     sql,
     tenantId,
     async (tx) => {
       const rows = (await tx`
-        SELECT id, order_id, provider, provider_ref, expires_at
+        SELECT id, order_id, provider, provider_ref, status, expires_at, raw_status
         FROM awcms_commerce_payment_gateway_sessions
         WHERE tenant_id = ${tenantId} AND order_id = ${orderId}
         ORDER BY created_at DESC
@@ -440,7 +501,9 @@ export async function reconcileOneOrderPaymentSession(
         order_id: string;
         provider: string;
         provider_ref: string;
+        status: string;
         expires_at: Date;
+        raw_status: unknown;
       }[];
       const row = rows[0];
       return row
@@ -449,7 +512,9 @@ export async function reconcileOneOrderPaymentSession(
             orderId: row.order_id,
             provider: row.provider,
             providerRef: row.provider_ref,
-            expiresAt: row.expires_at
+            status: row.status,
+            expiresAt: row.expires_at,
+            lastAnswer: readStoredAnswer(row.raw_status)
           }
         : null;
     },
@@ -457,6 +522,7 @@ export async function reconcileOneOrderPaymentSession(
   );
 
   if (!session) return { outcome: "no_session" };
+  const ask = () => askAboutRecord(provider, session);
 
   const now = new Date();
   if (session.expiresAt <= now) {
@@ -464,15 +530,14 @@ export async function reconcileOneOrderPaymentSession(
     // half of the defect — the admin "Cek status" button destroyed a session,
     // and its order, without asking the provider either, and an operator
     // pressing it is often doing so BECAUSE a payment is in doubt.
-    const { probe, raw } = await probeBeforeExpiry(
-      provider,
-      session.providerRef
-    );
+    const { probe, answer } = await probeBeforeExpiry(ask);
     const decision = decideExpiry(probe);
+    const providerStatus =
+      probe.kind === "answered" ? providerWord(probe.status, answer) : null;
 
-    // Nobody was asked, so there is nothing to show and nothing to write.
+    // Nobody was asked, so there is nothing to write.
     if (decision.kind === "defer") {
-      return { outcome: "checked", status: "pending" };
+      return { outcome: "checked", status: session.status, providerStatus };
     }
 
     if (decision.kind === "apply") {
@@ -481,44 +546,45 @@ export async function reconcileOneOrderPaymentSession(
         tenantId,
         session,
         providerKey,
-        decision.status,
-        raw,
+        { ...answer, status: decision.status },
         correlationId
       );
-      return { outcome: "checked", status: decision.status };
+      return { outcome: "checked", status: decision.status, providerStatus };
     }
 
-    await expireSession(
+    const { expiredSession } = await expireSession(
       sql,
       tenantId,
       session,
-      raw,
+      answer.raw,
       decision.kind === "expire_session_and_order",
       correlationId
     );
-    // The answer the operator is shown is still `expired` when the probe was
-    // unknown: the session IS expired. What the unknown case does not do is
-    // expire the order, which the screen reads separately.
-    return { outcome: "checked", status: "expired" };
+    // The session is expired also when the probe was unknown. What the unknown
+    // case does not do is expire the order. A session that was paid before stays
+    // paid (Issue #568), so the answer must not call it expired.
+    return {
+      outcome: "checked",
+      status: expiredSession ? "expired" : session.status,
+      providerStatus
+    };
   }
 
-  let status: PaymentGatewayFetchedStatus;
-  let raw: unknown;
+  let fetched: PaymentGatewayStatusResult;
   try {
-    const fetched = await provider.fetchStatus(session.providerRef);
-    status = fetched.status;
-    raw = fetched.raw;
+    fetched = await ask();
   } catch {
-    return { outcome: "checked", status: "pending" };
+    return { outcome: "checked", status: session.status, providerStatus: null };
   }
 
+  const { status } = fetched;
   if (status === "unknown_reference") {
     // Issue #569: reported to the operator as-is, and nothing is written. A
     // still-live session row whose reference the provider does not know is a
     // real discrepancy worth seeing on the screen, but it is not an order
     // outcome, and the session is still inside its own validity window - step
     // 1 will ask again when it is not.
-    return { outcome: "checked", status };
+    return { outcome: "checked", status, providerStatus: status };
   }
 
   if (status !== "pending") {
@@ -527,11 +593,14 @@ export async function reconcileOneOrderPaymentSession(
       tenantId,
       session,
       providerKey,
-      status,
-      raw,
+      { ...fetched, status },
       correlationId
     );
   }
 
-  return { outcome: "checked", status };
+  return {
+    outcome: "checked",
+    status,
+    providerStatus: providerWord(status, fetched)
+  };
 }

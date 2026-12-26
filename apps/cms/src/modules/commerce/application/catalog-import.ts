@@ -21,6 +21,15 @@
  * leaves a catalog that is half the file the operator reviewed and needs a
  * second tool to reconcile; it is deliberately not offered (ADR-0027).
  *
+ * ## Passes, not rows
+ *
+ * {@link writePlannedRows} goes over the file in passes: it adds the new
+ * products, refreshes the statistics, finishes the new products, locks the
+ * products that existed before and changes those. PostgreSQL can only plan the
+ * lookups of the later passes well when it knows how many products there are,
+ * and nobody else can tell it before the commit (Issue #727). The locks come
+ * last, because an order for a locked product waits until the commit.
+ *
  * ## What an import can never do
  *
  *   - bypass validation: rows go through `validateCreateProductInput`/
@@ -34,8 +43,11 @@
 import { AllowDpManagedByPolicyError } from "./booking-deposit-policies";
 import { createHash } from "node:crypto";
 
+import { sanitizeErrorForLog } from "../../../lib/logging/error-sanitizer";
+import { log } from "../../../lib/logging/logger";
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import {
+  lockInventoryModeShared,
   readInventoryConfig,
   StockManagedByInventoryError
 } from "./commerce-inventory";
@@ -73,10 +85,13 @@ import {
   type UpdateProductInput
 } from "../domain/product-validation";
 import { attributeAppliesToTarget } from "../domain/attribute-definition";
-import { listAttributeDefinitions } from "./attribute-definition-directory";
 import {
-  applyAttributeAssignments,
-  loadCanonicalProductValues
+  listAttributeDefinitions,
+  type AttributeDefinitionRecord
+} from "./attribute-definition-directory";
+import {
+  loadCanonicalProductValues,
+  writeAttributeAssignments
 } from "./attribute-value-directory";
 import { BundleDefinitionInvalidError } from "./bundle-directory";
 import {
@@ -94,6 +109,10 @@ import {
 
 const AUDIT_MODULE_KEY = "commerce";
 const IMPORT_SAVEPOINT = "catalog_import_apply";
+/** From this many written rows on, fresh statistics save more than they cost. */
+const STATISTICS_ROW_THRESHOLD = 100;
+/** What PostgreSQL answers when a lock does not come: a time limit or a deadlock. */
+const LOCK_WAIT_SQLSTATES = new Set(["57014", "55P03", "40P01"]);
 
 export type PlannedRow = {
   row: number;
@@ -111,6 +130,9 @@ export type PlannedRow = {
   assignments: AttributeAssignment[];
 };
 
+/** A planned row and the product it creates or changes. */
+type ProductWrite = { row: PlannedRow; productId: string };
+
 export type CatalogImportPlan = {
   fileSha256: string;
   rowCount: number;
@@ -118,6 +140,8 @@ export type CatalogImportPlan = {
   fatalErrors: ImportReport["fatalErrors"];
   diagnostics: ImportRowDiagnostic[];
   planned: PlannedRow[];
+  /** The attributes that the file's columns were read with. */
+  definitions: AttributeDefinitionRecord[];
   valid: boolean;
 };
 
@@ -140,6 +164,7 @@ function fatalPlan(
     fatalErrors: fatal,
     diagnostics: [],
     planned: [],
+    definitions: [],
     valid: false
   };
 }
@@ -363,12 +388,15 @@ export async function planCatalogImport(
         status !== null && isProductStatus(status) ? status : null;
 
       if (existing) {
-        const validation = validateUpdateProductInput({
-          ...body,
-          // sku is the match key and never changes through an import.
-          sku: undefined,
-          ...(knownStatus === null ? {} : { status: knownStatus })
-        });
+        // sku is the match key and never changes through an import.
+        const { sku: _sku, ...fields } = body;
+        if (knownStatus !== null) fields.status = knownStatus;
+        // A row may set attributes only. The validator, which the API shares,
+        // refuses a change without a field.
+        const validation =
+          Object.keys(fields).length === 0
+            ? ({ valid: true, value: {} } as const)
+            : validateUpdateProductInput(fields);
         if (!validation.valid) {
           for (const error of validation.errors) {
             errors.push({
@@ -424,13 +452,14 @@ export async function planCatalogImport(
       }
     }
 
+    const storedValues: ReadonlyMap<string, string> =
+      (existing && currentValues.get(existing.id)) ?? new Map();
     if (errors.length === 0 && sku !== null) {
       if (createInput) {
         action = "create";
       } else {
-        const current = existing ? currentValues.get(existing.id) : undefined;
         const attributeChanges = assignments.filter((assignment) => {
-          const stored = current?.get(assignment.key) ?? null;
+          const stored = storedValues.get(assignment.key) ?? null;
           return (assignment.value?.canonical ?? null) !== stored;
         });
         const hasFieldChanges =
@@ -483,6 +512,7 @@ export async function planCatalogImport(
     fatalErrors: [],
     diagnostics,
     planned,
+    definitions,
     valid: summary.error === 0
   };
 }
@@ -575,57 +605,13 @@ export async function applyCatalogImport(
     }
     batchId = batchRows[0]!.id;
 
-    for (const row of plan.planned) {
-      if (row.action === "unchanged") continue;
-
-      let productId: string;
-      if (row.action === "create") {
-        const product = await createProduct(
-          tx,
-          tenantId,
-          actorTenantUserId,
-          row.createInput as CreateProductInput,
-          correlationId
-        );
-        productId = product.id;
-        if (row.statusAfterCreate) {
-          await updateProduct(
-            tx,
-            tenantId,
-            actorTenantUserId,
-            productId,
-            { status: row.statusAfterCreate },
-            correlationId
-          );
-        }
-      } else {
-        productId = row.existingProductId as string;
-        if (row.updateInput && Object.keys(row.updateInput).length > 0) {
-          const updated = await updateProduct(
-            tx,
-            tenantId,
-            actorTenantUserId,
-            productId,
-            row.updateInput,
-            correlationId
-          );
-          if (!updated)
-            throw new RowWriteError(row.row, "product no longer exists.");
-        }
-      }
-
-      if (row.assignments.length > 0) {
-        await applyAttributeAssignments(
-          tx,
-          tenantId,
-          actorTenantUserId,
-          { productId },
-          row.assignments,
-          correlationId,
-          { skipTargetCheck: true }
-        );
-      }
-    }
+    await writePlannedRows(
+      tx,
+      tenantId,
+      actorTenantUserId,
+      plan,
+      correlationId
+    );
     await tx.unsafe(`RELEASE SAVEPOINT ${IMPORT_SAVEPOINT}`);
   } catch (error) {
     await tx.unsafe(`ROLLBACK TO SAVEPOINT ${IMPORT_SAVEPOINT}`);
@@ -662,6 +648,159 @@ export async function applyCatalogImport(
   return { kind: "applied", report: planToReport(plan, "apply", batchId) };
 }
 
+/** Writes every planned row; see "Passes, not rows" above. */
+async function writePlannedRows(
+  tx: Bun.TransactionSQL,
+  tenantId: string,
+  actorTenantUserId: string,
+  { planned, definitions }: CatalogImportPlan,
+  correlationId?: string
+): Promise<void> {
+  const added: ProductWrite[] = [];
+  const changed: ProductWrite[] = [];
+  for (const row of planned) {
+    if (row.action === "unchanged") continue;
+    if (row.existingProductId !== null) {
+      changed.push({ row, productId: row.existingProductId });
+      continue;
+    }
+    const product = await createProduct(
+      tx,
+      tenantId,
+      actorTenantUserId,
+      row.createInput as CreateProductInput,
+      correlationId
+    );
+    added.push({ row, productId: product.id });
+  }
+
+  if (added.length + changed.length >= STATISTICS_ROW_THRESHOLD) {
+    await refreshCatalogStatistics(tx, tenantId, correlationId);
+  }
+
+  const finish = async (
+    writes: readonly ProductWrite[],
+    stored: ReadonlyMap<string, ReadonlyMap<string, string>>
+  ): Promise<void> => {
+    for (const { row, productId } of writes) {
+      const input = row.statusAfterCreate
+        ? { status: row.statusAfterCreate }
+        : row.updateInput;
+      if (!input || Object.keys(input).length === 0) continue;
+      await updateProduct(
+        tx,
+        tenantId,
+        actorTenantUserId,
+        productId,
+        input,
+        correlationId
+      );
+    }
+    for (const { row, productId } of writes) {
+      await writeAttributeAssignments(
+        tx,
+        tenantId,
+        actorTenantUserId,
+        { productId, variantId: null },
+        row.assignments,
+        stored.get(productId) ?? new Map(),
+        correlationId
+      );
+    }
+  };
+
+  await finish(added, new Map());
+  if (changed.length === 0) return;
+  await lockExistingProducts(tx, tenantId, changed);
+  // Read again, now that nobody else can change them: a value that somebody
+  // stored since the plan is not a change of this import.
+  const stored = await loadCanonicalProductValues(
+    tx,
+    tenantId,
+    changed.map(({ productId }) => productId),
+    definitions
+  );
+  await finish(changed, stored);
+}
+
+/**
+ * Tells PostgreSQL how many products there are now (`sql/1083`). An import goes
+ * on without it when the call fails, or when another transaction is analyzing or
+ * vacuuming a table. It can be slow then, so the log says which of the two it was.
+ */
+async function refreshCatalogStatistics(
+  tx: Bun.TransactionSQL,
+  tenantId: string,
+  correlationId?: string
+): Promise<void> {
+  try {
+    const skipped = await tx.savepoint(async (sp) => {
+      const rows = (await sp`
+        SELECT unnest(awcms_commerce_analyze_catalog()) AS name
+      `) as { name: string }[];
+      return rows.map((row) => row.name);
+    });
+    if (skipped.length > 0) {
+      log("warning", "commerce.catalog_import.statistics_skipped", {
+        correlationId,
+        tenantId,
+        moduleKey: AUDIT_MODULE_KEY,
+        tables: skipped
+      });
+    }
+  } catch (error) {
+    // tx-swallow-ok: the call ran in a savepoint of its own, which is rolled
+    // back. It changes no data, and without it the import is only slower.
+    log("warning", "commerce.catalog_import.statistics_not_refreshed", {
+      correlationId,
+      tenantId,
+      moduleKey: AUDIT_MODULE_KEY,
+      error: sanitizeErrorForLog(error)
+    });
+  }
+}
+
+/**
+ * Locks the products that the file changes. Every import takes them in ascending
+ * id, so two imports never wait for each other in a circle. The inventory jobs
+ * lock the stock mode before the products, so an import that sets a stock does
+ * the same.
+ */
+async function lockExistingProducts(
+  tx: Bun.TransactionSQL,
+  tenantId: string,
+  writes: readonly ProductWrite[]
+): Promise<void> {
+  const ids = writes.map(({ productId }) => productId);
+  const setsStock = writes.some(
+    ({ row }) => row.updateInput?.stock !== undefined
+  );
+  let locked: { id: string }[];
+  try {
+    // The locks outlive the savepoint, which only keeps a wait that failed
+    // from spoiling the transaction.
+    locked = await tx.savepoint(async (sp) => {
+      if (setsStock) await lockInventoryModeShared(sp, tenantId);
+      return sp`
+        SELECT id FROM awcms_commerce_products
+        WHERE tenant_id = ${tenantId}
+          AND id = ANY(${sp.array(ids, "uuid")}::uuid[])
+          AND deleted_at IS NULL
+        ORDER BY id
+        FOR NO KEY UPDATE
+      `;
+    });
+  } catch (error) {
+    if (LOCK_WAIT_SQLSTATES.has(String((error as { errno?: unknown }).errno))) {
+      throw new ProductsBusyError();
+    }
+    throw error;
+  }
+  const live = new Set(locked.map((product) => product.id));
+  const gone = writes.find(({ productId }) => !live.has(productId));
+  if (gone) throw new RowWriteError(gone.row.row, "product no longer exists.");
+}
+
 class RowWriteError extends Error {
   constructor(
     public readonly row: number,
@@ -672,9 +811,20 @@ class RowWriteError extends Error {
   }
 }
 
+/** Another transaction kept a product of the file locked for too long. */
+class ProductsBusyError extends Error {
+  constructor() {
+    super(
+      "another change held a product of this file for too long; nothing was applied. Try again."
+    );
+    this.name = "ProductsBusyError";
+  }
+}
+
 function isExpectedWriteConflict(error: unknown): boolean {
   return (
     error instanceof RowWriteError ||
+    error instanceof ProductsBusyError ||
     error instanceof StockManagedByInventoryError ||
     error instanceof AllowDpManagedByPolicyError ||
     error instanceof BundleDefinitionInvalidError ||
@@ -689,6 +839,7 @@ function isExpectedWriteConflict(error: unknown): boolean {
 function describeWriteFailure(error: unknown): string {
   if (error instanceof RowWriteError)
     return `row ${error.row}: ${error.message}`;
+  if (error instanceof ProductsBusyError) return error.message;
   const detail = error instanceof Error ? error.message : "a conflict";
   return `a row conflicted with the catalog while writing (${detail}); nothing was applied.`;
 }

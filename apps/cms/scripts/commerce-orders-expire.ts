@@ -5,9 +5,10 @@
  *
  * For every active tenant, moves every `pending_payment` order whose
  * `expires_at` has elapsed to `expired`, restocking its line items and
- * un-redeeming its voucher (if any). Built on the shared worker runner, the
- * same shape `commerce-flash-sales-tick.ts` already follows for this
- * module's other scheduled job.
+ * un-redeeming its voucher (if any), each order in a transaction of its own
+ * (ADR-0072). Built on the shared worker runner, the same shape
+ * `commerce-flash-sales-tick.ts` already follows for this module's other
+ * scheduled job.
  */
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
 import {
@@ -21,6 +22,11 @@ import {
 } from "../src/lib/jobs/job-runner";
 import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import { expireOrdersForTenant } from "../src/modules/commerce/application/order-directory";
+import {
+  iterateTenantsForJob,
+  NO_FURTHER_PASS,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 async function main() {
   const sql = getWorkerDatabaseClient();
@@ -41,7 +47,8 @@ async function main() {
               itemCounts: {
                 tenantsChecked: tenants.length,
                 expired: 0,
-                partialTenants: 0
+                partialTenants: 0,
+                failedTenants: 0
               },
               detail: "dry-run: no order was expired."
             };
@@ -50,31 +57,42 @@ async function main() {
           let totalExpired = 0;
           let partialTenants = 0;
 
-          for (const tenant of tenants) {
-            if (ctx.signal.aborted) break;
+          const { failedTenants } = await iterateTenantsForJob(
+            sql,
+            "commerce:orders:expire",
+            async (tenantId) => {
+              const tenantResult = await expireOrdersForTenant(
+                sql,
+                tenantId,
+                new Date(),
+                { correlationId: ctx.correlationId, signal: ctx.signal }
+              );
 
-            const tenantResult = await expireOrdersForTenant(
-              sql,
-              tenant.id,
-              new Date(),
-              ctx.correlationId
-            );
-
-            totalExpired += tenantResult.expiredCount;
-            if (tenantResult.partial) partialTenants += 1;
-          }
+              totalExpired += tenantResult.expiredCount;
+              if (tenantResult.partial) partialTenants += 1;
+              if (tenantResult.failedCount > 0) {
+                // The others have expired. The run must not end as a success.
+                throw new Error(
+                  `${tenantResult.failedCount} order(s) could not expire; the log names them.`
+                );
+              }
+              return NO_FURTHER_PASS;
+            },
+            { tenants, signal: ctx.signal }
+          );
 
           return {
-            status: partialTenants > 0 ? "partial" : "success",
+            ...tenantRunOutcome(
+              failedTenants,
+              partialTenants > 0 &&
+                `${partialTenants} tenant(s) still had an expiry backlog remaining after this run's batch bound.`
+            ),
             itemCounts: {
               tenantsChecked: tenants.length,
               expired: totalExpired,
-              partialTenants
-            },
-            detail:
-              partialTenants > 0
-                ? `${partialTenants} tenant(s) still had an expiry backlog remaining after this run's batch bound.`
-                : undefined
+              partialTenants,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

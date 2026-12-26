@@ -57,7 +57,12 @@ A new route is **not cacheable until somebody declares it**. Forgetting is safe.
 Identity cookies are matched by **prefix** `awcms_`, not by a list of names, so
 that a new identity cookie tomorrow does not silently open a hole. There is a test
 that reads `ssr-session.ts` and enforces that the actual cookie names still match
-that prefix.
+that prefix. Exactly two named cookies are excepted from the bypass because they
+carry no identity and change no cacheable body: `awcms_locale` (read only by the
+`private, no-store` locale-selection redirect of ADR-0098) and
+`awcms_visitor_key` (an anonymous id read only by the uncached analytics beacon).
+Any other `awcms_*` cookie still bypasses; the TypeScript guard and the VCL rule
+are pinned together by a contract test.
 
 ### 3. Origin pressure only changes **how long**, never **what**
 
@@ -158,3 +163,29 @@ list makes the request non-cacheable.
   point is to answer without waking the application.
 - **A deny-list ("cache everything except `/admin`").** Exactly the failure mode
   that makes a shared cache dangerous: a new private route is cached by default.
+
+## Addendum 2026-12-22 — a refused ban is reported (Issue #2225)
+
+The Decision above says that the BAN handler "still replies `200`" when Varnish
+refuses the expression. That described the handler as it was built and is no
+longer true. The handler now calls `std.ban()`, which reports a refusal where
+the `ban()` action could not, and answers `500` with Varnish's own reason. The
+purge client already treats a 5xx as worth another pass, so the queue row is
+retried and parks in `failed` after `PURGE_MAX_ATTEMPTS`.
+
+Measured on the pinned 9.1.1 image with the literal space put back into the
+expression: the handler answered
+`500 Ban refused: Regex compile error: missing closing parenthesis`, the same
+reason was in `varnishlog -g raw -i VCL_Log`, and both queue rows parked in
+`failed` after five attempts. The previous handler, given the same expression,
+answered `200 Banned` while Varnish held no ban, and both rows were marked
+`done` with the old page still served.
+
+In that measurement a single run of the job spent all five attempts. Since Issue
+#2236 the first unavailable answer ends the sends of the run, so a row parks in
+`failed` only after five runs have failed on it.
+
+Nothing else in this decision changes: the key still travels raw, the charset is
+still checked on both sides, and the shape of the expression is still pinned by
+`tests/edge-cache.test.ts`, because a failed row is found after a deployment and
+a test before one.

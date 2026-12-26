@@ -106,6 +106,23 @@
  * drift instead.
  */
 import type { Translator } from "../i18n";
+import { BOOKING_REVENUE_PROJECTION_KEY } from "../../modules/commerce/domain/booking-revenue";
+import {
+  POS_CASH_UP_VARIANCE_PROJECTION_KEY,
+  POS_EXPENSE_DAILY_PROJECTION_KEY,
+  POS_LOYALTY_DAILY_PROJECTION_KEY,
+  POS_RETURNS_DAILY_PROJECTION_KEY,
+  POS_STORED_VALUE_DAILY_PROJECTION_KEY,
+  POS_TENDER_DAILY_PROJECTION_KEY,
+  type OperationalReportProjectionKey
+} from "../../modules/commerce/domain/operational-report-keys";
+import { RETENTION_PROJECTION_KEY } from "../../modules/commerce/domain/retention";
+import {
+  SALES_BY_CATEGORY_PROJECTION_KEY,
+  SALES_BY_PRODUCT_PROJECTION_KEY,
+  SALES_DAILY_PROJECTION_KEY,
+  type SalesReportProjectionKey
+} from "../../modules/commerce/domain/sales-report-keys";
 
 import type { OrderStatus } from "../../modules/commerce/domain/order-status";
 import type { PaymentStatus } from "../../modules/commerce/domain/commerce-order-types";
@@ -114,6 +131,10 @@ import type {
   PaymentAllocationStatus,
   PaymentTenderType
 } from "../../modules/commerce/domain/payment-allocation";
+import type {
+  MoneyBackKind,
+  MoneyBackReportedVia
+} from "../../modules/commerce/domain/money-back-notice";
 import type { ProductStatus } from "../../modules/commerce/domain/product-status";
 import type { ProductType } from "../../modules/commerce/domain/product-type";
 import type { AttributeAppliesTo } from "../../modules/commerce/domain/attribute-definition";
@@ -341,7 +362,7 @@ export function createCommerceLabels(t: Translator["t"]) {
 
   const voucherType = {
     percentage: t("Percentage"),
-    nominal: t("Nominal"),
+    nominal: t("Fixed amount"),
     free_shipping: t("Free shipping")
   } satisfies Record<VoucherType, string>;
 
@@ -377,12 +398,9 @@ export function createCommerceLabels(t: Translator["t"]) {
   } satisfies Record<AffiliateStatus, string>;
 
   /**
-   * `commerce-affiliates.astro`'s own commission-status filter `<select>`
-   * already spells these four values "Pending"/"Approved"/"Paid"/"Void" —
-   * reused verbatim rather than the (more narrative) "Menunggu" the
-   * storefront's own `akun-afiliasi.ts` uses for the same field, since this
-   * map exists specifically to replace that screen's remaining raw renders
-   * with what its OWN filter already calls them.
+   * The filter tabs and the status column of `commerce-affiliates.astro`. The
+   * storefront's own `akun-afiliasi.ts` words the same field for the
+   * affiliate, so the two need not agree.
    */
   const commissionStatus = {
     pending: t("Pending"),
@@ -471,6 +489,21 @@ export function createCommerceLabels(t: Translator["t"]) {
     midtrans: t("Midtrans"),
     log: t("Log adapter (development)")
   } satisfies Record<PaymentGatewaySessionProvider, string>;
+
+  /** Issue #712 - what the payment provider reports as returned (`domain/money-back-notice.ts`). */
+  const moneyBackKind = {
+    refund: t("Full refund"),
+    partial_refund: t("Partial refund"),
+    chargeback: t("Chargeback"),
+    partial_chargeback: t("Partial chargeback"),
+    cancellation: t("Payment canceled")
+  } satisfies Record<MoneyBackKind, string>;
+
+  /** Issue #712 - a notice is a claim, the answer to a status check is not (`domain/money-back-notice.ts`). */
+  const moneyBackReportedVia = {
+    webhook: t("Notice from the provider"),
+    status_check: t("Status check")
+  } satisfies Record<MoneyBackReportedVia, string>;
 
   /** Issue #285 - the payment-allocation ledger's tender vocabulary (`domain/payment-allocation.ts`). `gateway` is created only by the hosted-checkout flow, never typed by staff, but still labelled: it appears in every ledger. */
   const paymentTenderType = {
@@ -591,7 +624,7 @@ export function createCommerceLabels(t: Translator["t"]) {
 
   /** Issue #286 - the two issuable legal documents. */
   const documentType = {
-    receipt: t("Receipt"),
+    receipt: t("Sales receipt"),
     invoice: t("Invoice")
   } satisfies Record<IssuedDocumentType, string>;
 
@@ -673,6 +706,27 @@ export function createCommerceLabels(t: Translator["t"]) {
     retired: t("Retired")
   } satisfies Record<LoyaltyProgramStatus, string>;
 
+  /** Issue #647 — the name of every report projection `commerce` declares. `/admin/commerce-reports` lists exactly these keys, so a listed report always has a name. */
+  const reportProjection = {
+    [SALES_DAILY_PROJECTION_KEY]: t("Sales by day"),
+    [SALES_BY_PRODUCT_PROJECTION_KEY]: t("Sales by product"),
+    [SALES_BY_CATEGORY_PROJECTION_KEY]: t("Sales by category"),
+    [POS_TENDER_DAILY_PROJECTION_KEY]: t("Tender mix by register"),
+    [POS_CASH_UP_VARIANCE_PROJECTION_KEY]: t("Cash-up variance"),
+    [POS_EXPENSE_DAILY_PROJECTION_KEY]: t("Expenses by category"),
+    [POS_LOYALTY_DAILY_PROJECTION_KEY]: t("Loyalty points"),
+    [POS_STORED_VALUE_DAILY_PROJECTION_KEY]: t("Stored-value liability"),
+    [POS_RETURNS_DAILY_PROJECTION_KEY]: t("Returns and refunds"),
+    [RETENTION_PROJECTION_KEY]: t("Customer retention"),
+    [BOOKING_REVENUE_PROJECTION_KEY]: t("Booking revenue")
+  } satisfies Record<
+    | SalesReportProjectionKey
+    | OperationalReportProjectionKey
+    | typeof RETENTION_PROJECTION_KEY
+    | typeof BOOKING_REVENUE_PROJECTION_KEY,
+    string
+  >;
+
   return {
     orderStatus,
     paymentStatus,
@@ -700,6 +754,8 @@ export function createCommerceLabels(t: Translator["t"]) {
     webhookEndpointProvider,
     paymentGatewaySessionProvider,
     paymentEventOutcome,
+    moneyBackKind,
+    moneyBackReportedVia,
     paymentTenderType,
     paymentAllocationStatus,
     paymentAllocationKind,
@@ -723,7 +779,8 @@ export function createCommerceLabels(t: Translator["t"]) {
     loyaltyProgramStatus,
     storedValueKind,
     storedValueAccountStatus,
-    storedValueEntryKind
+    storedValueEntryKind,
+    reportProjection
   };
 }
 

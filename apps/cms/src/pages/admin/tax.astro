@@ -83,6 +83,7 @@ import {
   type Treatment
 } from "../../modules/tax/domain/tax-types";
 import { isValidIsoDate } from "../../modules/tax/domain/tax-version-resolution";
+import { fetchTenantToday } from "../../modules/tenant-admin/application/tenant-settings-directory";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -225,7 +226,7 @@ const screen = await loadAdminScreen({
     { moduleKey: "tax", activityCode: "snapshots", action: "read" },
     { moduleKey: "tax", activityCode: "reports", action: "read" }
   ],
-  load: async ({ tx, can, entry }) => {
+  load: async ({ tx, can, canShow, entry }) => {
     const [mayRules, maySnapshots, mayReports] = entry;
     const allowed: Record<View, boolean> = {
       rules: Boolean(mayRules),
@@ -239,12 +240,12 @@ const screen = await loadAdminScreen({
       VIEWS.find((candidate) => allowed[candidate]) ??
       "rules";
 
-    const canConfigure = await can({
+    const canConfigure = await canShow({
       moduleKey: "tax",
       activityCode: "rules",
       action: "configure"
     });
-    const canPublish = await can({
+    const canPublish = await canShow({
       moduleKey: "tax",
       activityCode: "rules",
       action: "publish"
@@ -257,6 +258,7 @@ const screen = await loadAdminScreen({
     let snapshotsNext: string | null = null;
     let snapshotDetail: SnapshotView | null = null;
     let report: ReconciliationReport | null = null;
+    let today = "";
 
     if (view === "rules") {
       const cursor = cursorParam ? decodeKeysetCursor(cursorParam) : null;
@@ -297,6 +299,8 @@ const screen = await loadAdminScreen({
       }
     }
 
+    if (view === "report") today = await fetchTenantToday(tx, ssr.tenantId);
+
     if (view === "report" && reportPeriodValid) {
       report = await fetchReconciliationReport(
         tx,
@@ -318,7 +322,8 @@ const screen = await loadAdminScreen({
       snapshots,
       snapshotsNext,
       snapshotDetail,
-      report
+      report,
+      today
     };
   },
   onError: (error) => {
@@ -383,10 +388,9 @@ function pageUrl(overrides: Record<string, string | null>): string {
   return `/admin/tax?${params.toString()}`;
 }
 
-const todayIso = new Date().toISOString().slice(0, 10);
-const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
-  .toISOString()
-  .slice(0, 10);
+const today = data?.today ?? "";
+const monthAgo =
+  today && new Date(Date.parse(today) - 29 * DAY_MS).toISOString().slice(0, 10);
 ---
 
 <AdminLayout
@@ -599,34 +603,36 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
                         {" → "}
                         {version.effectiveTo ?? t("open-ended")}
                       </td>
-                      <td data-label={t("Actions")}>
-                        <a
-                          class="btn-inline"
-                          href={pageUrl({
-                            profileCode: profileFilter,
-                            status: statusFilter,
-                            version: version.id
-                          })}
-                        >
-                          {t("View")}
-                        </a>
-                        {data.canPublish && version.status === "draft" && (
-                          <button
-                            type="button"
-                            class="module-toggle js-publish-version"
-                            data-version-id={version.id}
-                            data-confirm={t(
-                              "Publish {profile} v{version}? It becomes the rule that documents are computed under from {date}, closes the previous version at that date, and can never be edited or unpublished.",
-                              {
-                                profile: version.profileCode,
-                                version: version.versionNo,
-                                date: version.effectiveFrom
-                              }
-                            )}
+                      <td class="stacked-block" data-label={t("Actions")}>
+                        <div class="row-actions">
+                          <a
+                            class="btn-inline"
+                            href={pageUrl({
+                              profileCode: profileFilter,
+                              status: statusFilter,
+                              version: version.id
+                            })}
                           >
-                            {t("Publish")}
-                          </button>
-                        )}
+                            {t("View")}
+                          </a>
+                          {data.canPublish && version.status === "draft" && (
+                            <button
+                              type="button"
+                              class="module-toggle js-publish-version"
+                              data-version-id={version.id}
+                              data-confirm={t(
+                                "Publish {profile} v{version}? It becomes the rule that documents are computed under from {date}, closes the previous version at that date, and can never be edited or unpublished.",
+                                {
+                                  profile: version.profileCode,
+                                  version: version.versionNo,
+                                  date: version.effectiveFrom
+                                }
+                              )}
+                            >
+                              {t("Publish")}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -723,7 +729,7 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
             <section aria-labelledby="tax-draft-heading">
               <h3 id="tax-draft-heading">{t("Create a draft version")}</h3>
               <form id="rule-version-form" class="admin-create-form">
-                <p class="page-description">
+                <p class="admin-card-hint">
                   {t(
                     "A draft changes nothing until it is published. Using an existing profile code adds the next version of that profile; a new code starts a new profile. This product ships no country profile: the rates and categories are yours to supply and verify."
                   )}
@@ -870,7 +876,7 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
                     />
                   </label>
                 </details>
-                <p class="page-description">
+                <p class="admin-card-hint">
                   {t(
                     "Treatment is one of {treatments}; a component basis is one of {bases}. The server validates every field and refuses an unknown one.",
                     {
@@ -1176,7 +1182,7 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
       {view === "report" && (
         <section class="fade-in-up" aria-labelledby="tax-report-heading">
           <h2 id="tax-report-heading">{t("Reconciliation report")}</h2>
-          <p class="page-description">
+          <p class="admin-card-hint">
             {t(
               "Totals of the finalised snapshots for a tax-date period, by rule version, component and treatment, net of reversals. The integrity block re-adds every stored document from its own lines and reports any that disagree. The period may span at most {days} days.",
               { days: TAX_REPORT_MAX_DAYS }
@@ -1191,7 +1197,7 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
                 id="report-from"
                 name="from"
                 type="date"
-                value={reportFrom || monthAgoIso}
+                value={reportFrom || monthAgo}
                 required
               />
             </label>
@@ -1201,7 +1207,7 @@ const monthAgoIso = new Date(Date.now() - 29 * DAY_MS)
                 id="report-to"
                 name="to"
                 type="date"
-                value={reportTo || todayIso}
+                value={reportTo || today}
                 required
               />
             </label>

@@ -198,7 +198,7 @@ The pyramid: many unit tests at the base, few end-to-end at the top; security & 
 > (harness suite) + the legacy ad-hoc file list, each against a throwaway database
 > it creates and drops; `e2e` = build, start the server, seed through
 > `POST /api/v1/setup/initialize`, `bun run test:e2e`; `minimum-supported` = the
-> Bun 1.3.0 floor; plus `hygiene`, `changesets` and `quality`. A job it cannot run
+> Bun 1.4.0 floor; plus `hygiene`, `changesets` and `quality`. A job it cannot run
 > on that machine is `SKIPPED (reason)` and the exit code is non-zero, so "the
 > integration tests were skipped" can never read as "they passed". It is the
 > verification before a push; GitHub's required checks
@@ -226,18 +226,20 @@ playwright test`, Bun-only), separate from `bun test`
 > authenticated flow (login → session cookie → `/admin` guard → rendering the table
 > on every screen, including the masked login identifier on the users screen). It runs in
 > CI through the `e2e-smoke` job (`.github/workflows/ci.yml`), which brings up
-> `postgres:18.6`, runs `db:migrate`, then seeds one tenant+owner through
+> `postgres:18.7`, runs `db:migrate`, then seeds one tenant+owner through
 > `POST /api/v1/setup/initialize` (a real bootstrap) and hands
 > its credentials to the spec via env.
 
 > **Automated accessibility smoke (`@axe-core/playwright`, Issue #877).**
 > `tests/e2e/a11y-axe.e2e.ts` runs `AxeBuilder` (WCAG 2.0/2.1/2.2 A+AA tags, `wcag22aa` included)
-> against representative admin routes — `/admin`, `/admin/comments`,
-> `/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
-> `/admin/omes/jobs`, `/admin/site-profile` — in light AND dark theme (the
+> against every static `/admin/*` screen, found on disk, plus the states that
+> only a query string reaches — in light AND dark theme (the
 > app's real `localStorage["awcms_theme"]` mechanism, not a CSS override), at
-> 360px and desktop, plus the ADR-0125 `ConfirmDialog`/`ReasonPanel` opened
-> then cancelled. It fails on any `critical`/`serious` violation and is
+> 360px and desktop, plus the buttons in `HOVERED_BUTTONS` under the pointer and
+> the ADR-0125 `ConfirmDialog`/`ReasonPanel` opened then cancelled. A new screen
+> is covered without an entry anywhere (Issue #2246; before it, the spec
+> scanned eight screens listed by hand). Not covered: screens that need an id,
+> and content that appears only once the tenant has data. It fails on any `critical`/`serious` violation and is
 > classified READ_WAVE (`tests/e2e/support/e2e-waves.ts`) — every dialog it
 > opens is cancelled, never submitted, so it mutates nothing through the app.
 > Run for real while adding it, it found and this repo fixed five shipped
@@ -249,13 +251,18 @@ playwright test`, Bun-only), separate from `bun test`
 
 > **Responsive overflow sweep (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
 > loads every static `/admin/*` screen and asserts
-> `document.documentElement.scrollWidth <= innerWidth` (+1px) at four
-> viewports: **360px** (narrowest phone), **640×360** (a 1280×720 desktop at
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) at five
+> viewports: **320×256** (a 1280×1024 desktop at 400% browser zoom; 320 CSS px
+> is the width WCAG 2.2 SC 1.4.10 names; Issue #2222), **360px** (narrowest
+> phone), **640×360** (a 1280×720 desktop at
 > 200% browser zoom — WCAG 2.1 SC 1.4.10 measures reflow in CSS px and
 > Playwright has no zoom API, so the equivalent CSS viewport is used),
 > **768px** (tablet portrait) and **1024px** (the #843 topbar overlap). Each
 > viewport is one `test()` in the same file with the same assertion; no
-> screen or width is exempted.
+> screen or width is exempted. Screens with an id are loaded at 320px in both
+> languages (Issue #2272), and below 768px every card of a stacked table is
+> measured: against the box around it, for missing labels, for content that is
+> cut off, and for short words that are broken (Issue #2284).
 
 > **Media upload compression (Issue #1221).** The browser-side image
 > compression behind the 2 MiB default cap is tested in three layers.

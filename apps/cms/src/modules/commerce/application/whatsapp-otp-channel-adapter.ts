@@ -53,7 +53,7 @@ export function createWhatsappCustomerOtpChannel(): CustomerOtpChannel {
       const phoneNormalized = request.phoneNormalized!;
 
       // `legacy` always enqueues (`enqueued: true`). In `upstream` mode the
-      // queue can refuse or suppress; the caller still answers `202` either way
+      // queue can refuse or suppress; the caller still answers `200` either way
       // (ADR-0016's anti-enumeration rule) and `sent` only reaches the audit row.
       // No `idempotencyKey`: every OTP request is its own message, and a replay
       // onto the previous message would deliver the old code for the new one.

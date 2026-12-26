@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0028-oidc-sso-tenant-aware-account-linking-break-glass.md)
 
-<!-- i18n-source-hash: sha256:0bd28c36323b5dc1226c407522f1a20ad8171b4bfcce4ee7f1f145cbf2ffe114 -->
+<!-- i18n-source-hash: sha256:3dde9b05bd221d1a04d15d88580ede95a5c9315fdcfb3bfc9ca7ceb4e1ef1553 -->
 
 # ADR-0028 — OIDC/SSO tenant-aware, account linking fail-closed, dan break-glass
 
@@ -46,3 +46,18 @@ Kami memutuskan **mem-port framework OIDC generik dari mini dan mengeraskannya**
 - **SAML / SCIM penuh** — out of scope issue.
 - **ID token sebagai session** — ditolak; authorization tetap lewat RBAC/ABAC AWCMS atas opaque session.
 - **Menambah dependency `jose`/`jsonwebtoken`** — ditolak (Bun-only); WebCrypto native cukup untuk RS256/ES256.
+
+## Adendum 2026-12-15 — jendela DNS-rebinding sisa ditutup secara bawaan (Issue #2048)
+
+Bagian Konsekuensi di atas menyatakan jendela DNS-rebinding antara validasi dan connect "tak bisa ditutup tanpa pin socket connect-time, yang tidak diekspos `fetch` Bun". Itu keadaan saat ADR ini diterima; teks keputusannya dibiarkan apa adanya. Dua perubahan kemudian menggugurkan premisnya, bukan keputusannya:
+
+- PR #2029 menambah `pinResolvedAddress` pada `ssrfSafeFetch`: permintaan dikirim ke IP yang sudah divalidasi, `Host` membawa authority asli, dan `tls.serverName` menjaga SNI serta verifikasi sertifikat tetap pada nama asli. **Ini berlaku mulai Bun 1.4.0:** Bun 1.4.0 dan 1.4.5 memverifikasi sertifikat terhadap `serverName` walau host URL berupa IP, tetapi Bun 1.3.0 mengabaikan opsi itu dan memeriksa sertifikat terhadap IP yang dihubungi, sehingga panggilan HTTPS terpatok gagal di sana. Lantai yang didukung karena itu dinaikkan ke Bun 1.4.0 ([ADR-0192](0192-the-minimum-supported-bun-is-1-4-0-because-the-address-pin-needs-fetch-to-verify-certificates-against-tls-servername.id.md)), dan `tests/ssrf-pin-tls.test.ts` memeriksa kontraknya terhadap server TLS sungguhan di lantai pada CI.
+- Issue #2048 menjadikan pin itu **bawaan** untuk semua pemanggil. `pinResolvedAddress: false` satu-satunya jalan keluar dan wajib disertai komentar `Opt-out reason:` di sampingnya (`tests/ssrf-pin-opt-out-guard.test.ts`). Saat ini tidak ada pemanggil yang memakainya.
+
+Yang tetap berlaku: host IP literal dan host `AUTH_SSO_ALLOW_INSECURE_HOSTS` diambil apa adanya (keduanya sudah menjadi alamat yang dihubungi); satu alamat dihubungi per hop (IPv4 diutamakan, tanpa failover connect-time ke record lain); di belakang proxy HTTP(S) yang dihormati `fetch` dari environment, proxy menerima IP, bukan nama (repo ini tidak mengonfigurasi egress proxy). Negative-cache 30 detik dan circuit breaker per-`${tenant}:${provider}` tetap membatasi probing target yang terus gagal.
+
+## Adendum 2026-12-21 — prefiks translasi yang menyisipkan IPv4 (Issue #2110)
+
+Daftar blokir IPv6 kini menangani tiga prefiks translasi: **NAT64 pakai-lokal `64:ff9b:1::/48` (RFC 8215) diblokir total**, karena posisi IPv4 tersisip bergantung pada panjang prefiks RFC 6052 pilihan operator (/32 sampai /96) dan tidak bisa dibaca dari alamat, sehingga satu dekode tunggal akan melewatkan tata letak lain; **6to4 `2002::/16` (RFC 3056) dan Teredo `2001::/32` (RFC 4380) didekode** dan IPv4 tersisip diperiksa dengan daftar blokir IPv4 (Teredo memeriksa alamat server dan alamat klien yang di-XOR; salah satu yang terblokir memblokir alamatnya). Nama yang me-resolve ke salah satunya dengan IPv4 privat, loopback, link-local, atau metadata ditolak sebelum koneksi apa pun. Alamat yang menyisipkan IPv4 publik lewat 6to4 atau Teredo tetap diperlakukan seperti sebelumnya (diizinkan). Blokir total NAT64 adalah over-block yang disengaja: ia juga menolak IPv4 publik di balik `64:ff9b:1::/48` (misalnya `64:ff9b:1::808:808`).
+
+**Batas cakupan:** prefiks spesifik-jaringan yang dipilih operator di luar `64:ff9b::/96` well-known dan `64:ff9b:1::/48` RFC 8215 (RFC 6052) tidak terdeteksi, karena tidak ada yang mengidentifikasinya pada alamat. `tests/ssrf-embedded-ipv4.test.ts` mencakup tiap prefiks dengan kasus blokir dan izin, bentuk tekstual alternatif, batas, dan prefiks tetangga, serta menunjukkan bahwa `ssrfSafeFetch` tidak pernah memanggil `fetch` untuk prefiks yang ditolak.

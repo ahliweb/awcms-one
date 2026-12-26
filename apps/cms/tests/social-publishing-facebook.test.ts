@@ -568,7 +568,7 @@ describe("the dedicated-role job (ADR-0157 section 6)", () => {
     );
     // The transitive import walk over every job takes ~4s on an idle machine
     // (same on main), so the 5s default left no headroom under CI load.
-  }, 60_000);
+  }, 300_000);
 
   test("the job holds the key ring and its own login, and the runner withholds every shared login from it", () => {
     const pairs = scopedPairs().filter(
@@ -586,9 +586,14 @@ describe("the dedicated-role job (ADR-0157 section 6)", () => {
     // customer dispatcher too, Issue #1156), this one among them.
     expect(runner).toContain(
       renderRunnerDedicatedRoles([
+        "crm-leads:contacts:rekey",
+        "email:senders:verify",
         "payroll:catalog-boundary:job",
         "social-publishing:dispatch",
-        "telegram-engagement:dispatch"
+        "social-publishing:token-exchange",
+        "social-publishing:token-refresh",
+        "telegram-engagement:dispatch",
+        "workflow:purge"
       ])
     );
     expect(runner).toMatch(

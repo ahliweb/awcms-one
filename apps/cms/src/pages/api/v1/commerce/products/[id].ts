@@ -17,11 +17,13 @@ import {
   ProductCategoryNotFoundError,
   updateProduct
 } from "../../../../../modules/commerce/application/product-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdateProductInput,
   type UpdateProductInput
 } from "../../../../../modules/commerce/domain/product-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 import { BundleDefinitionInvalidError } from "../../../../../modules/commerce/application/bundle-directory";
 import { AllowDpManagedByPolicyError } from "../../../../../modules/commerce/application/booking-deposit-policies";
 import { inventoryErrorResponse } from "../../../../../modules/commerce/application/commerce-inventory-http";
@@ -48,8 +50,8 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const product = await fetchProductById(tx, tenantId, productId);
@@ -100,11 +102,15 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     try {
@@ -131,15 +137,17 @@ export const PATCH = defineTenantRoute({
     } catch (error) {
       // tx-swallow-ok: ProductCategoryNotFoundError,
       // IllegalProductStatusTransitionError, InvalidSizeChartFieldsError,
+      // StoreImageReferenceInvalidError,
       // DuplicateProductSlugError, DuplicateProductSkuError,
       // BundleDefinitionInvalidError, InventoryLedgerRefusedError are raised
       // by application code before a write, or after the directory rolled its
       // failed statement back to a savepoint, so the transaction is healthy.
       // Every one of these is raised either before the UPDATE runs
       // (`ProductCategoryNotFoundError`, `IllegalProductStatusTransitionError`,
-      // `InvalidSizeChartFieldsError`) or after the directory rolled the failed
-      // UPDATE back to a savepoint (the two duplicate errors) — so the
-      // transaction is still usable in every branch.
+      // `InvalidSizeChartFieldsError`, `StoreImageReferenceInvalidError`) or
+      // after the directory rolled the failed UPDATE back to a savepoint (the
+      // two duplicate errors) — so the transaction is still usable in every
+      // branch.
       if (error instanceof ProductCategoryNotFoundError) {
         return fail(
           400,
@@ -167,6 +175,16 @@ export const PATCH = defineTenantRoute({
           "Product update input is invalid.",
           {},
           error.errors
+        );
+      }
+
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
         );
       }
 
@@ -209,8 +227,8 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     const deleted = await deleteProduct(

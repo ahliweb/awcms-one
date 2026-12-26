@@ -205,10 +205,17 @@ const workflows = new Map<string, Workflow>(
   WORKFLOW_FILES.map((file) => [file, loadWorkflow(file)])
 );
 
+/**
+ * Hosted-only jobs: they record what the other jobs did and have no local
+ * counterpart (Issue #2056, `scripts/ci-evidence.ts`). Pinned by name so a new
+ * job cannot slip through this list unnoticed.
+ */
+const HOSTED_ONLY_JOBS = [`${WORKFLOW_CI}#evidence`];
+
 function allWorkflowJobIds(): string[] {
   return WORKFLOW_FILES.flatMap((file) =>
     workflowJobsOf(workflows.get(file)!).map(([id]) => `${file}#${id}`)
-  );
+  ).filter((id) => !HOSTED_ONLY_JOBS.includes(id));
 }
 
 /** Job ids the workflows have that the runner lacks, and the reverse. */
@@ -431,6 +438,19 @@ describe("ci:local ↔ the e2e-smoke start/seed script it reimplements", () => {
     expect(script).toContain(
       'CHANNEL_SECRETS_ENCRYPTION_KEYS="k1:$(openssl rand'
     );
+    expect(script).toContain('CRM_LEADS_ENCRYPTION_KEYS="k1:$(openssl rand');
+    expect(script).toContain('CRM_LEADS_HASH_KEYS="h1:$(openssl rand');
+    // ADR-0182: the four identifier-protection rings, generated the same way.
+    for (const name of [
+      "PROFILE_IDENTIFIER_ENCRYPTION_KEYS",
+      "PROFILE_IDENTIFIER_HASH_KEYS",
+      "PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS",
+      "PROCUREMENT_IDENTIFIER_HASH_KEYS"
+    ]) {
+      expect(script).toMatch(
+        new RegExp(`${name}="[a-z0-9]+:\\$\\(openssl rand -base64 32\\)"`)
+      );
+    }
   });
 
   test("the seed body is the JSON the workflow posts", () => {

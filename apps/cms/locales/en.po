@@ -37,6 +37,15 @@ msgstr ""
 msgid "Come back to this page in the installed app and choose Enable on this device. iOS asks for permission only at that moment."
 msgstr ""
 
+msgid "Gives more access than you hold"
+msgstr ""
+
+msgid "Gives more access than you hold; will be refused once enforcement is on"
+msgstr ""
+
+msgid "Gives more access than you hold; not enforced"
+msgstr ""
+
 msgid "Notifications are blocked for this site. This page cannot ask again — allow them in the browser or iOS Settings for this site or app, then reload. No notification will be sent until you do."
 msgstr ""
 
@@ -89,6 +98,19 @@ msgstr ""
 
 #. Topbar — tenant badge and sync indicator
 msgid "Active tenant"
+msgstr ""
+
+#. Sidebar tools (Issue #1780): filter box, show all, collapse all, empty result
+msgid "Filter menu"
+msgstr ""
+
+msgid "Show all"
+msgstr ""
+
+msgid "Collapse all"
+msgstr ""
+
+msgid "No menu item matches your filter."
 msgstr ""
 
 msgid "Sync active"
@@ -158,8 +180,27 @@ msgctxt "menu-section"
 msgid "General"
 msgstr ""
 
+#. Sidebar section headings of the platform menu (SIDEBAR_SHARED_SECTION_LABELS; "Email" below is shared with the Email link)
+msgid "Tenant & organisation"
+msgstr ""
+
+msgid "Users & access"
+msgstr ""
+
+msgid "Logs & audit"
+msgstr ""
+
+msgid "Data & privacy"
+msgstr ""
+
+msgid "Modules, menus & sync"
+msgstr ""
+
 #. Sidebar links (SIDEBAR_LABELS nav entries)
 msgid "Dashboard"
+msgstr ""
+
+msgid "System dashboard"
 msgstr ""
 
 msgid "Tenants"
@@ -205,6 +246,9 @@ msgid "Data lifecycle"
 msgstr ""
 
 msgid "Subject requests"
+msgstr ""
+
+msgid "Subject requests (platform)"
 msgstr ""
 
 msgid "Region datasets"
@@ -495,7 +539,7 @@ msgstr ""
 msgid "The name your articles are published under. Leave it empty and articles are attributed to this site, not to you."
 msgstr ""
 
-msgid "Enter a display name of 1 to 200 characters, and a byline of at most 120."
+msgid "Enter a display name of up to 200 characters that is not an email address, and a byline of at most 120."
 msgstr ""
 
 msgid "Could not save your profile. Please try again."
@@ -1047,6 +1091,9 @@ msgstr ""
 msgid "Choose an account…"
 msgstr ""
 
+msgid "Choose at least one permission."
+msgstr ""
+
 msgid "Choose one of the reviewed, built-in themes and configure it by data — design tokens, layout slots, media asset ids, section order and nav placement. There is no uploaded code and no raw CSS: every value is validated against the theme's own declared grammar before it can reach the published stylesheet. The lifecycle is draft → validate → preview → publish, with rollback and retire moving the live pointer only; published versions are immutable."
 msgstr ""
 
@@ -1434,7 +1481,7 @@ msgstr ""
 msgid "Deliveries"
 msgstr ""
 
-msgid "Delivery attempts, newest first, capped at 100 rows."
+msgid "Delivery attempts, newest first"
 msgstr ""
 
 msgid "Delivery status"
@@ -2328,6 +2375,9 @@ msgstr ""
 msgid "Withheld columns:"
 msgstr ""
 
+msgid "Records that only name this person as the one who created, sent, reviewed or changed them. They belong to somebody else, so only their id, the matched stamp and their dates are shown:"
+msgstr ""
+
 msgid "Not covered by this answer"
 msgstr ""
 
@@ -2440,9 +2490,6 @@ msgid "Only a scope type some module can RESOLVE is accepted — this base resol
 msgstr ""
 
 msgid "Only for an address you have already proven belongs to this person. It mints an account with no evidence its holder controls the address."
-msgstr ""
-
-msgid "Only verified and attached objects resolve"
 msgstr ""
 
 msgid "On this page"
@@ -2802,7 +2849,7 @@ msgstr ""
 msgid "Reconciliation ·"
 msgstr ""
 
-msgid "Recorded domain events, newest first, capped at 100 rows."
+msgid "Recorded domain events, newest first"
 msgstr ""
 
 msgid "Recorded runs"
@@ -2929,6 +2976,27 @@ msgid "Requested at"
 msgstr ""
 
 msgid "Requested by"
+msgstr ""
+
+msgid "What approving writes"
+msgstr ""
+
+msgid "table(s)"
+msgstr ""
+
+msgid "Only rows that ARE the person's are written; rows they merely created or edited are left alone."
+msgstr ""
+
+msgid "anonymise"
+msgstr ""
+
+msgid "delete"
+msgstr ""
+
+msgid "revoke"
+msgstr ""
+
+msgid "Retention sweep (automatic)"
 msgstr ""
 
 msgid "Request erasure"
@@ -3729,6 +3797,15 @@ msgstr ""
 msgid "Validate"
 msgstr ""
 
+msgid "The configuration could not be checked. Please try again."
+msgstr ""
+
+msgid "Valid — this configuration would produce a clean stylesheet."
+msgstr ""
+
+msgid "Not valid — {count} problem(s) to fix:"
+msgstr ""
+
 msgid "validated"
 msgstr ""
 
@@ -4105,6 +4182,9 @@ msgstr ""
 msgid "Preserved as-is — edit it in the media library."
 msgstr ""
 
+msgid "This article's body is stored in an older format that cannot be converted, so it cannot be edited here. Saving the other fields leaves it unchanged. Ask an administrator to repair it."
+msgstr ""
+
 msgid "Unlink"
 msgstr ""
 
@@ -4205,6 +4285,27 @@ msgid "Loading vocabularies…"
 msgstr ""
 
 msgid "Loading institutions…"
+msgstr ""
+
+msgid "None defined yet."
+msgstr ""
+
+msgid "Channels"
+msgstr ""
+
+msgid "Topics"
+msgstr ""
+
+msgid "You do not have permission to read the taxonomy, so terms cannot be assigned here."
+msgstr ""
+
+msgid "The taxonomy could not be loaded. Terms were left unchanged."
+msgstr ""
+
+msgid "You do not have permission to read institutions, so they cannot be assigned here."
+msgstr ""
+
+msgid "Institutions could not be loaded. They were left unchanged."
 msgstr ""
 
 msgid "Site profile"
@@ -5066,7 +5167,7 @@ msgstr ""
 msgid "Percentage"
 msgstr ""
 
-msgid "Nominal"
+msgid "Fixed amount"
 msgstr ""
 
 msgid "Free shipping"
@@ -5426,6 +5527,33 @@ msgstr ""
 msgid "Affiliate"
 msgstr ""
 
+msgid "Commissions"
+msgstr ""
+
+msgctxt "commerce"
+msgid "Order"
+msgstr ""
+
+msgctxt "commerce"
+msgid "Change"
+msgstr ""
+
+msgctxt "commerce"
+msgid "Register"
+msgstr ""
+
+msgctxt "action"
+msgid "Void"
+msgstr ""
+
+msgctxt "action"
+msgid "Change"
+msgstr ""
+
+msgctxt "action"
+msgid "Suspend"
+msgstr ""
+
 msgid "Amount"
 msgstr ""
 
@@ -5468,9 +5596,6 @@ msgstr ""
 msgid "Couriers to quote"
 msgstr ""
 
-msgid "Hold Ctrl/Cmd (or Shift) to select more than one courier."
-msgstr ""
-
 msgid "Payment gateway (Midtrans)"
 msgstr ""
 
@@ -5483,7 +5608,7 @@ msgstr ""
 msgid "Enable payment gateway"
 msgstr ""
 
-msgid "Fitur"
+msgid "Features"
 msgstr ""
 
 msgid "Turn a whole feature off for this tenant. A disabled feature's owner routes answer 409, its public/storefront routes answer 404, and its admin screen is hidden from the sidebar."
@@ -5704,6 +5829,27 @@ msgstr ""
 msgid "never updated"
 msgstr ""
 
+msgid "{count}s ago"
+msgstr ""
+
+msgid "{count}m ago"
+msgstr ""
+
+msgid "{count}h ago"
+msgstr ""
+
+msgid "{count}d ago"
+msgstr ""
+
+msgid "every {count}m"
+msgstr ""
+
+msgid "every {count}h"
+msgstr ""
+
+msgid "every {count}d"
+msgstr ""
+
 msgid "{n}s ago"
 msgstr ""
 
@@ -5779,7 +5925,7 @@ msgstr ""
 msgid "Schedule recurring exports"
 msgstr ""
 
-msgid "Export runs of the three sales projections."
+msgid "The ten most recent exports of the reports on this screen."
 msgstr ""
 
 msgid "Report"
@@ -5798,6 +5944,18 @@ msgid "expired"
 msgstr ""
 
 msgid "unavailable"
+msgstr ""
+
+msgid "system"
+msgstr ""
+
+msgid "custom"
+msgstr ""
+
+msgid "Environment ({variable})"
+msgstr ""
+
+msgid "Encrypted at rest"
 msgstr ""
 
 msgid "POS"
@@ -5934,6 +6092,9 @@ msgid "Qty"
 msgstr ""
 
 msgid "Receipt"
+msgstr ""
+
+msgid "Sales receipt"
 msgstr ""
 
 msgid "Search results"
@@ -6122,6 +6283,31 @@ msgstr ""
 msgid "Commerce overview"
 msgstr ""
 
+#. Section headings of the store menu (commerce-navigation.ts, issue #647); "Sales" and "Storefront" are shared with other screens
+msgid "Overview"
+msgstr ""
+
+msgid "Catalog"
+msgstr ""
+
+msgid "Customers and programs"
+msgstr ""
+
+msgid "Booking sales"
+msgstr ""
+
+msgid "Promotion"
+msgstr ""
+
+msgid "Messages and reviews"
+msgstr ""
+
+msgid "Import and export"
+msgstr ""
+
+msgid "Administration"
+msgstr ""
+
 #. CommerceConfirmDialog.astro (Issue #242) -- shared accessible confirm
 #. dialog rendered once per commerce admin screen; these are its own STATIC
 #. chrome defaults, carried to the client via `data-default-*` attributes.
@@ -6144,6 +6330,14 @@ msgid "An earlier, identical request got no answer, so it may already have been 
 msgstr ""
 
 msgid "Send as new"
+msgstr ""
+
+#. Shown by a commerce admin screen when no answer came, and when the
+#. late question was answered with Cancel (issue #706).
+msgid "The server did not answer, and the change may already be saved. Check the connection and press the button again without changing anything: the same request is carried out only once."
+msgstr ""
+
+msgid "Nothing was sent. Check first whether the earlier request was carried out."
 msgstr ""
 
 #. Per-screen confirm-dialog copy for the ten `window.confirm()` call sites
@@ -7739,6 +7933,51 @@ msgstr ""
 msgid "open"
 msgstr ""
 
+msgid "noindex"
+msgstr ""
+
+msgid "Create one above, or widen the filters."
+msgstr ""
+
+msgid "Rules created for this tenant will appear here."
+msgstr ""
+
+msgid "These values shape the public search surface."
+msgstr ""
+
+msgid "Read-only — you do not have permission to change these."
+msgstr ""
+
+msgid "Add your first domain mapping using the form above."
+msgstr ""
+
+msgid "Domain mappings for this tenant will appear here."
+msgstr ""
+
+msgid "one active tenant — provisioning a second flips this"
+msgstr ""
+
+msgid "derived from the active-tenant count, never configured"
+msgstr ""
+
+msgid "Read-only — you do not have permission to change the draft."
+msgstr ""
+
+msgid "Editing this tenant's saved draft. Saving replaces it; publishing promotes it to an immutable version."
+msgstr ""
+
+msgid "No saved draft for this theme yet — these are the theme's defaults. Saving creates the draft."
+msgstr ""
+
+msgid "Create the first group using the form above."
+msgstr ""
+
+msgid "Groups defined for this tenant will appear here."
+msgstr ""
+
+msgid "Local"
+msgstr ""
+
 msgid "points"
 msgstr ""
 
@@ -7791,6 +8030,15 @@ msgid "Recorded on the media object's audit row."
 msgstr ""
 
 msgid "Could not delete the media object. Please try again."
+msgstr ""
+
+msgid "It can be restored from \"{view}\" until it is purged."
+msgstr ""
+
+msgid "Could not delete the post. Please try again."
+msgstr ""
+
+msgid "Could not delete the page. Please try again."
 msgstr ""
 
 msgid "Pause {name}?"
@@ -8277,6 +8525,9 @@ msgstr ""
 msgid "Awaiting redemption"
 msgstr ""
 
+msgid "Filter the list"
+msgstr ""
+
 msgid "{count} selected"
 msgstr ""
 
@@ -8704,6 +8955,51 @@ msgid "Open approval inbox"
 msgstr ""
 
 msgid "Availability is advisory: the existing endpoints check permission, approval and state again when you send. Approval decisions are made only in the approval inbox."
+msgstr ""
+
+msgid "No tasks match these filters"
+msgstr ""
+
+msgid "Nothing awaiting a decision"
+msgstr ""
+
+msgid "Clear or widen the filters above to see more tasks."
+msgstr ""
+
+msgid "Tasks appear here when a module starts a workflow instance."
+msgstr ""
+
+msgid "any workflow"
+msgstr ""
+
+msgid "any resource"
+msgstr ""
+
+msgid "No deleted institutions"
+msgstr ""
+
+msgid "No institutions in this branch"
+msgstr ""
+
+msgid "No institutions yet"
+msgstr ""
+
+msgid "Nothing to restore."
+msgstr ""
+
+msgid "Clear the filter above to see every institution."
+msgstr ""
+
+msgid "Create one below to start filing articles against a body."
+msgstr ""
+
+msgid "← Back to live pages"
+msgstr ""
+
+msgid "View deleted pages"
+msgstr ""
+
+msgid "Deleted pages"
 msgstr ""
 
 # Issue #284 (ADR-0028) — POS registers and cash-up.
@@ -9894,7 +10190,10 @@ msgstr ""
 msgid "That file is already used as a receipt or a protected download."
 msgstr ""
 
-msgid "The receipt could not be opened. Please try again."
+msgid "The receipt could not be downloaded. Please try again."
+msgstr ""
+
+msgid "The receipt file is not available. Ask your administrator to check the private file storage."
 msgstr ""
 
 msgid "Category defined."
@@ -10193,7 +10492,7 @@ msgstr ""
 msgid "Why is it reversed? (required)"
 msgstr ""
 
-msgid "View receipt"
+msgid "Download receipt"
 msgstr ""
 
 msgid "Attach a private receipt"
@@ -10754,7 +11053,88 @@ msgstr ""
 msgid "Store credit was issued. Give the customer this code now - it is shown only once and cannot be recovered."
 msgstr ""
 
-msgid "Stored with the refund and recorded in the audit log."
+msgid "Money returned at the payment provider"
+msgstr ""
+
+msgid "A report changes neither the order nor its recorded payments."
+msgstr ""
+
+msgid "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+msgstr ""
+
+msgid "For a canceled payment, record a reversal, not a refund."
+msgstr ""
+
+msgid "Needs review"
+msgstr ""
+
+msgid "Reviewed"
+msgstr ""
+
+msgid "Reported"
+msgstr ""
+
+msgid "Reported through"
+msgstr ""
+
+msgid "Notice from the provider"
+msgstr ""
+
+msgid "Status check"
+msgstr ""
+
+msgid "Returned so far"
+msgstr ""
+
+msgid "The provider named no amount"
+msgstr ""
+
+msgid "Recorded here"
+msgstr ""
+
+msgid "Reviewed on"
+msgstr ""
+
+msgid "Mark as reviewed"
+msgstr ""
+
+msgid "Mark as reviewed: {report}"
+msgstr ""
+
+msgid "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
+msgstr ""
+
+msgid "No confirmation came back. Reload the page to see whether the report is already marked as reviewed."
+msgstr ""
+
+msgid "Full refund"
+msgstr ""
+
+msgid "Partial refund"
+msgstr ""
+
+msgid "Chargeback"
+msgstr ""
+
+msgid "Partial chargeback"
+msgstr ""
+
+msgid "Payment canceled"
+msgstr ""
+
+msgid "Returned money to review"
+msgstr ""
+
+msgid "Money returned"
+msgstr ""
+
+msgid "Nothing to review"
+msgstr ""
+
+msgid "No order has returned money that waits for a review."
+msgstr ""
+
+msgid "Orders with returned money to review"
 msgstr ""
 
 msgid "That payment cannot be refunded (for example a gift card that no longer accepts value)."
@@ -10961,6 +11341,9 @@ msgid "Rule version"
 msgstr ""
 
 msgid "Rule versions"
+msgstr ""
+
+msgid "Checked documents finalised from {from} to {to}."
 msgstr ""
 
 msgid "Run reconciliation"
@@ -12209,6 +12592,9 @@ msgstr ""
 msgid "No, this is not me"
 msgstr ""
 
+msgid "Your access is limited to part of the business, so the event and delivery lists are not shown. Ask someone with tenant-wide access to inspect the outbox."
+msgstr ""
+
 msgid "Your Telegram chat is linked and receives your alerts:"
 msgstr ""
 
@@ -12956,6 +13342,191 @@ msgid "{label} (required)"
 msgstr ""
 
 msgid "Pages"
+msgstr ""
+
+msgid "Nothing in the bin"
+msgstr ""
+
+msgid "No pages match these filters"
+msgstr ""
+
+msgid "No pages yet"
+msgstr ""
+
+msgid "Deleted pages appear here until they are purged."
+msgstr ""
+
+msgid "Clear or widen the filters above to see more pages."
+msgstr ""
+
+msgid "Create a draft below to get started."
+msgstr ""
+
+msgid "child of"
+msgstr ""
+
+msgid "Page {page} of {total}"
+msgstr ""
+
+msgid "{count} column · sidebar {position}"
+msgid_plural "{count} columns · sidebar {position}"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Edit template"
+msgstr ""
+
+msgid "Save template"
+msgstr ""
+
+msgid "Edit menu"
+msgstr ""
+
+msgid "Create a menu"
+msgstr ""
+
+msgid "Save menu"
+msgstr ""
+
+msgid "Create menu"
+msgstr ""
+
+msgid "Edit widget"
+msgstr ""
+
+msgid "Create a widget"
+msgstr ""
+
+msgid "Save widget"
+msgstr ""
+
+msgid "Create widget"
+msgstr ""
+
+msgid "left"
+msgstr ""
+
+msgid "right"
+msgstr ""
+
+msgid "set as a blog-specific override."
+msgstr ""
+
+msgid "inherited from the tenant default."
+msgstr ""
+
+msgid "No terms of this type"
+msgstr ""
+
+msgid "No categories or tags yet"
+msgstr ""
+
+msgid "Clear the filter above to see every term."
+msgstr ""
+
+msgid "Create one below to start organising posts."
+msgstr ""
+
+msgid "← Back to live posts"
+msgstr ""
+
+msgid "View deleted posts"
+msgstr ""
+
+msgid "Deleted posts"
+msgstr ""
+
+msgid "Posts"
+msgstr ""
+
+msgid "No posts match these filters"
+msgstr ""
+
+msgid "No posts yet"
+msgstr ""
+
+msgid "Deleted posts appear here until they are purged."
+msgstr ""
+
+msgid "Clear or widen the filters above to see more posts."
+msgstr ""
+
+msgid "every role"
+msgstr ""
+
+msgid "Exceptions run at most {days} days, and are approved by whoever holds"
+msgstr ""
+
+msgid "no"
+msgstr ""
+
+msgid "paused"
+msgstr ""
+
+msgid "running"
+msgstr ""
+
+msgid "since {time}"
+msgstr ""
+
+msgid "Create your first email template using the form above."
+msgstr ""
+
+msgid "Email templates configured for this tenant will appear here."
+msgstr ""
+
+msgid "one active tenant"
+msgstr ""
+
+msgid "serving more than one tenant"
+msgstr ""
+
+msgid "This deployment serves more than one tenant. A change here reaches all of them at once."
+msgstr ""
+
+msgid "This deployment currently has one tenant, but the data is platform-wide: the same change would reach every tenant added later."
+msgstr ""
+
+msgid "No superseded version to return to."
+msgstr ""
+
+msgid "This tenant last changed it on {date}."
+msgstr ""
+
+msgid "This tenant has never overridden anything — the defaults are in force."
+msgstr ""
+
+msgid "Create your first office using the form above."
+msgstr ""
+
+msgid "Offices created for this tenant will appear here."
+msgstr ""
+
+msgid "Create the first profile using the form above."
+msgstr ""
+
+msgid "Profiles created for this tenant will appear here."
+msgstr ""
+
+msgid "healthy"
+msgstr ""
+
+msgid "needs attention"
+msgstr ""
+
+msgid "mismatch against source"
+msgstr ""
+
+msgid "matched source"
+msgstr ""
+
+msgid "differs"
+msgstr ""
+
+msgid "equal"
+msgstr ""
+
+msgid "retired"
 msgstr ""
 
 msgid "First page"
@@ -14377,6 +14948,12 @@ msgstr ""
 msgid "Previous"
 msgstr ""
 
+msgid "Search covers the last {days} days."
+msgstr ""
+
+msgid "Event search covers the last {days} days."
+msgstr ""
+
 msgid "Search: {value}"
 msgstr ""
 
@@ -14407,8 +14984,8 @@ msgstr ""
 msgid "Remove filter: {label}"
 msgstr ""
 
-msgid "{count} user matches your search and filters"
-msgid_plural "{count} users match your search and filters"
+msgid "{count} user on this page matches your search and filters"
+msgid_plural "{count} users on this page match your search and filters"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -14646,6 +15223,9 @@ msgstr ""
 msgid "Scope: {type}"
 msgstr ""
 
+msgid "Account claims"
+msgstr ""
+
 msgid "Channel accounts"
 msgstr ""
 
@@ -14663,7 +15243,6 @@ msgstr ""
 
 msgid "Accounts"
 msgstr ""
-
 
 msgid "Search channel accounts"
 msgstr ""
@@ -14732,6 +15311,9 @@ msgid "{remaining} remaining"
 msgstr ""
 
 msgid "{remaining} of {limit} remaining"
+msgstr ""
+
+msgid "{shown} of {total} shown"
 msgstr ""
 
 msgid "Channel account"
@@ -14893,6 +15475,33 @@ msgid_plural "{count} connections"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Token"
+msgstr ""
+
+msgid "Does not expire"
+msgstr ""
+
+msgid "The automatic refresh has not renewed this authorisation. Authorise the provider again before it ends."
+msgstr ""
+
+msgid "This authorisation has ended, so nothing can be sent or published with it. Authorise the provider again."
+msgstr ""
+
+msgid "{count} day left"
+msgid_plural "{count} days left"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Expires in {count} day"
+msgid_plural "Expires in {count} days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{count} refresh attempt failed since the last success"
+msgid_plural "{count} refresh attempts failed since the last success"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "{count} scope"
 msgid_plural "{count} scopes"
 msgstr[0] ""
@@ -14902,7 +15511,6 @@ msgid "{count} capability"
 msgid_plural "{count} capabilities"
 msgstr[0] ""
 msgstr[1] ""
-
 
 msgid "Identity"
 msgstr ""
@@ -14914,6 +15522,93 @@ msgid "Enter the current six-digit code, then replace the credential again."
 msgstr ""
 
 msgid "This tenant has more accounts than this screen loads. Showing the newest {count}. The provider and status filters cover every account; search covers only these. The API lists the rest."
+msgstr ""
+
+msgid "This tenant has more provider connections than this screen loads. Showing the newest {count}. The API lists the rest."
+msgstr ""
+
+msgid "10 to 500 characters: how you verified the real owner. No email address or phone number."
+msgstr ""
+
+msgid "A child account of the holder still holds a claim of its own; release that one by its own id first."
+msgstr ""
+
+msgid "Abuse confirmed"
+msgstr ""
+
+msgid "Channel accounts are switched off on this deployment, so no claim can be released."
+msgstr ""
+
+msgid "Check the fields: the reason needs 10 to 500 characters without an email address or phone number, and the ticket reference looks like TKT-1215."
+msgstr ""
+
+msgid "Could not release the claim. Please try again."
+msgstr ""
+
+msgid "Enter the current six-digit code, then release the claim again."
+msgstr ""
+
+msgid "External id"
+msgstr ""
+
+msgid "No live claim is held for that provider, kind and external id."
+msgstr ""
+
+msgid "Ownership dispute resolved"
+msgstr ""
+
+msgid "Platform operators only. An external account id is held by one tenant; when the wrong tenant holds it, verify the real owner out of band, then release the claim here."
+msgstr ""
+
+msgid "Provider and account kind"
+msgstr ""
+
+msgid "Reason (your audit trail only)"
+msgstr ""
+
+msgid "Reason code"
+msgstr ""
+
+msgid "Registered in error"
+msgstr ""
+
+msgid "Release a claim"
+msgstr ""
+
+msgid "Release a contested account claim"
+msgstr ""
+
+msgid "Release claim"
+msgstr ""
+
+msgid "Releasing a claim needs two-factor authentication. Turn it on under your account first."
+msgstr ""
+
+msgid "That code is not right. Check it and try again; the form is unchanged."
+msgstr ""
+
+msgid "The claim was released. The holder's account is ended and its credential erased; the real owner can register and verify the account now."
+msgstr ""
+
+msgid "The two external ids do not match. Nothing was changed."
+msgstr ""
+
+msgid "This ends the holder's account (soft delete), erases its stored credential and webhook secrets, and writes a critical audit entry in your trail and a warning entry in the holder's trail. It does not decide who is right: you must have verified the claimant yourself."
+msgstr ""
+
+msgid "Ticket reference (optional)"
+msgstr ""
+
+msgid "Too many wrong codes. The factor is locked for a while; the form is unchanged."
+msgstr ""
+
+msgid "Type the external id again to confirm"
+msgstr ""
+
+msgid "Uppercase prefix, hyphen and number. It is visible in the holder's audit trail."
+msgstr ""
+
+msgid "You do not have permission to release account claims."
 msgstr ""
 
 msgid "Your role may write credentials, but the form is withheld: writing one needs two-factor authentication enrolled on your account, or a policy denies it."
@@ -14979,9 +15674,6 @@ msgid "Anyone"
 msgstr ""
 
 msgid "Any response state"
-msgstr ""
-
-msgid "Applies to the whole tenant and replaces the active default. A policy for one business scope is written through the API."
 msgstr ""
 
 msgid "Assigned"
@@ -15095,9 +15787,6 @@ msgstr ""
 msgid "Monday"
 msgstr ""
 
-msgid "New default policy"
-msgstr ""
-
 msgid "Newest inbound first. A conversation here is a work item over an opaque reference: to read or answer the customer, use the channel it arrived through, then record the response on the conversation."
 msgstr ""
 
@@ -15156,6 +15845,48 @@ msgid "Rebuild now"
 msgstr ""
 
 msgid "Rebuild the conversation list"
+msgstr ""
+
+msgid "A callback was requested"
+msgstr ""
+
+msgid "Add note"
+msgstr ""
+
+msgid "Duplicate of another conversation"
+msgstr ""
+
+msgid "Escalated to a supervisor"
+msgstr ""
+
+msgid "Handed to another team"
+msgstr ""
+
+msgid "Identity check needed"
+msgstr ""
+
+msgid "Internal notes"
+msgstr ""
+
+msgid "Needs a follow-up"
+msgstr ""
+
+msgid "No notes yet."
+msgstr ""
+
+msgid "Notes are marks chosen from a fixed list. They hold no text, are never sent to the customer and cannot be edited or removed."
+msgstr ""
+
+msgid "Resolved outside the inbox"
+msgstr ""
+
+msgid "Suspected spam"
+msgstr ""
+
+msgid "Waiting on an internal team"
+msgstr ""
+
+msgid "Waiting on the customer"
 msgstr ""
 
 msgid "Record that I answered"
@@ -15329,9 +16060,6 @@ msgid "A tenant sender is the default; the deployment sender is used only where 
 msgstr ""
 
 msgid "The default sender is not shown to you; the deployment sender is used where a message asks for it."
-msgstr ""
-
-msgid "A test send needs an allow-listed address and a confirmation step that do not exist yet."
 msgstr ""
 
 msgid "{balance} credits"
@@ -15804,7 +16532,7 @@ msgid "New password"
 msgstr ""
 
 msgctxt "recovery"
-msgid "At least {count} characters."
+msgid "At least {count} characters, or {mfaCount} if two-factor authentication is on for your account."
 msgstr ""
 
 msgctxt "recovery"
@@ -15820,7 +16548,7 @@ msgid "Sign in with your new password"
 msgstr ""
 
 msgctxt "recovery"
-msgid "Password must be at least {count} characters."
+msgid "This link may be invalid or expired, or the password was not accepted. Choose a longer password that is not commonly used, or request a new link."
 msgstr ""
 
 msgctxt "recovery"
@@ -15965,7 +16693,7 @@ msgstr ""
 msgid "Phone (masked)"
 msgstr ""
 
-msgid "The full contact details and message are not shown on this screen. Reading them is a separate, audited permission available through the API."
+msgid "Contact details are masked here. Reading them in full is a separate permission, and every reveal is recorded in the audit log."
 msgstr ""
 
 msgid "Purposes"
@@ -16035,6 +16763,42 @@ msgid "Withdrawing needs a signed-in person; a machine credential cannot do it."
 msgstr ""
 
 msgid "Withdraw submission"
+msgstr ""
+
+msgid "Contact details"
+msgstr ""
+
+msgid "Reveal the full contact details and message of this submission? Every reveal is recorded in the audit log."
+msgstr ""
+
+msgid "Contact details are now shown."
+msgstr ""
+
+msgid "Contact details are hidden."
+msgstr ""
+
+msgid "These contact details are not available to you, or no longer exist."
+msgstr ""
+
+msgid "This submission was withdrawn and its details are no longer available."
+msgstr ""
+
+msgid "This submission carries no contact details."
+msgstr ""
+
+msgid "Could not read the contact details. Please try again."
+msgstr ""
+
+msgid "Reveal contact details"
+msgstr ""
+
+msgid "Revealed contact details"
+msgstr ""
+
+msgid "Shown once. This page does not keep them, and they disappear when you hide them, after a minute, or when you leave the page."
+msgstr ""
+
+msgid "Company"
 msgstr ""
 
 msgid "{count} source"
@@ -16363,7 +17127,10 @@ msgstr ""
 msgid "Move lead"
 msgstr ""
 
-msgid "Not available yet: there is no list of the people eligible to own a lead. They can assign the lead to themselves."
+msgid "Loading the people who can own this lead…"
+msgstr ""
+
+msgid "Nobody else is eligible to own this lead."
 msgstr ""
 
 msgid "Stage history"
@@ -16504,6 +17271,68 @@ msgid_plural "{count} conversions"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Erase a lead's personal data"
+msgstr ""
+
+msgid "Anonymise a prospect at their request: the name, every contact point and every reason and note are erased for good."
+msgstr ""
+
+msgid "You do not have permission to erase leads."
+msgstr ""
+
+msgid "Erasing a lead's personal data needs an authenticator app on your account. Set one up first, then come back."
+msgstr ""
+
+msgid "Erasing personal data needs an authenticator app on your account. Set one up in your account first; nothing was erased."
+msgstr ""
+
+msgid "This lead is already erased."
+msgstr ""
+
+msgid "Could not erase the lead. Please try again."
+msgstr ""
+
+msgid "Erase this person's data for good? The name and every contact point are removed and this cannot be undone."
+msgstr ""
+
+msgid "Contact points erased: {count}"
+msgstr ""
+
+msgid "Other leads were merged into this one. If they are the same person, erase them too:"
+msgstr ""
+
+msgid "Lead {number}"
+msgstr ""
+
+msgid "The name, every contact point and every free-text reason and note of this lead are erased for good. The stage, the source touches, the transitions and the conversion facts stay, so funnel counts do not change."
+msgstr ""
+
+msgid "This lead is deleted; it can still be erased."
+msgstr ""
+
+msgid "I understand that this cannot be undone."
+msgstr ""
+
+msgid "Erase personal data"
+msgstr ""
+
+msgid "Enter the code from your authenticator app (or a recovery code), then press the button again."
+msgstr ""
+
+msgid "That code is not right. Check it and try again; nothing was erased."
+msgstr ""
+
+msgid "Too many wrong codes. The factor is locked for a while; nothing was erased."
+msgstr ""
+
+msgid "Erase this person's personal data (data-subject request)"
+msgstr ""
+
+msgid "{count} contact point will be erased"
+msgid_plural "{count} contact points will be erased"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Pipeline settings"
 msgstr ""
 
@@ -16589,6 +17418,12 @@ msgid "Follow-up for the lead was stopped"
 msgstr ""
 
 msgid "The recipient is no longer active"
+msgstr ""
+
+msgid "The recipient no longer covers the task's business scope"
+msgstr ""
+
+msgid "The recipient cannot open follow-up tasks"
 msgstr ""
 
 msgid "The task moved to someone else"
@@ -17049,7 +17884,7 @@ msgstr ""
 msgid "The task"
 msgstr ""
 
-msgid "The person's id. They must be an active user of this organisation."
+msgid "Only people who can work follow-up tasks are listed."
 msgstr ""
 
 msgid "Due after (working time)"
@@ -17070,7 +17905,7 @@ msgstr ""
 msgid "Escalates after, minutes"
 msgstr ""
 
-msgid "Optional: the person's id. Blank still escalates the task, but no escalation notice is sent."
+msgid "Optional. Blank still escalates the task, but no escalation notice is sent."
 msgstr ""
 
 msgid "Notify when assigned"
@@ -17091,7 +17926,19 @@ msgstr ""
 msgid "Sample event for the simulation"
 msgstr ""
 
-msgid "Pipeline id"
+msgid "Loading the list…"
+msgstr ""
+
+msgid "Could not load the list. Please try again."
+msgstr ""
+
+msgid "Nobody is available to pick."
+msgstr ""
+
+msgid "There is no active pipeline."
+msgstr ""
+
+msgid "Saved selection"
 msgstr ""
 
 msgid "Stage category"
@@ -17185,4 +18032,2031 @@ msgid "This tenant has no domains yet. A source without hosts refuses every requ
 msgstr ""
 
 msgid "Turn the anti-abuse challenge off for this source? Submissions will then rely on the access token, the host check, the honeypot, the fill time and the rate limits alone."
+msgstr ""
+
+msgid "Work right now"
+msgstr ""
+
+msgid "Counts of active conversations you may see. They update while this page is open, and fall back to a refresh button if the live connection is unavailable. Only counts are shown here; open a conversation from the list below."
+msgstr ""
+
+msgid "Awaiting a reply"
+msgstr ""
+
+msgid "Refresh counts"
+msgstr ""
+
+msgid "{open} open, {pending} pending, {awaitingReply} awaiting a reply, {unassigned} unassigned, {slaBreached} overdue"
+msgstr ""
+
+msgid "New policy"
+msgstr ""
+
+msgid "Replaces the active policy for the scope you pick. A policy for one business scope applies to the conversations of that scope's channel accounts; the whole-tenant default applies to the rest."
+msgstr ""
+
+msgid "You are limited to business scopes, and none you cover has a channel account yet, so there is nothing to choose."
+msgstr ""
+
+msgid "The deployment sender is now the default. It applies to messages queued from now on."
+msgstr ""
+
+msgid "Use the deployment sender as the default"
+msgstr ""
+
+msgid "Whole tenant. Messages already queued keep the sender they were given; brand defaults are not changed."
+msgstr ""
+
+msgid "Link host: {host}"
+msgstr ""
+
+msgid "Email webhooks"
+msgstr ""
+
+msgid "How Mailketing reports delivery back to this tenant: the callback address of each account, and the bounces and unsubscribes waiting for a person to decide. Nothing a provider reports changes anything until you confirm it."
+msgstr ""
+
+msgid "You do not have permission to view email webhooks."
+msgstr ""
+
+msgid "Email webhooks could not be loaded right now. Please try again later."
+msgstr ""
+
+msgid "The channel account registry could not be loaded, so webhook status is not known. This is not the same as having no callbacks."
+msgstr ""
+
+msgid "Channel accounts are switched off on this deployment, so Mailketing callbacks cannot be issued or listed."
+msgstr ""
+
+msgid "What these reports are worth"
+msgstr ""
+
+msgid "Unauthenticated"
+msgstr ""
+
+msgid "Callbacks accepted"
+msgstr ""
+
+msgid "Callbacks switched off"
+msgstr ""
+
+msgid "Mailketing does not sign what it sends, so the callback address is the only thing that locates an account, and anyone who learns it can post to it. Every report is therefore held for review and changes nothing by itself."
+msgstr ""
+
+msgid "This deployment is not accepting Mailketing callbacks, so the address of an account answers nothing and nothing new will arrive below."
+msgstr ""
+
+msgid "A soft or unclassified bounce can be confirmed only after the same recipient has bounced {count} times on different messages in 30 days."
+msgstr ""
+
+msgid "Callback addresses"
+msgstr ""
+
+msgid "This tenant has more Mailketing accounts than this screen loads. The newest are shown."
+msgstr ""
+
+msgid "No callback address has been issued. Issue one for an account, then enter it in the Mailketing dashboard."
+msgstr ""
+
+msgid "Callback addresses by Mailketing account"
+msgstr ""
+
+msgid "Last event"
+msgstr ""
+
+msgid "Another account"
+msgstr ""
+
+msgid "Issue or rotate a callback address"
+msgstr ""
+
+msgid "Issuing a new address stops the account's current one at once. The new address is shown once, below; copy it before leaving the page, because it cannot be shown again."
+msgstr ""
+
+msgid "There is no Mailketing account you can issue an address for. Connect one under Channel accounts."
+msgstr ""
+
+msgid "has an address"
+msgstr ""
+
+msgid "Issue address"
+msgstr ""
+
+msgid "Your new callback address"
+msgstr ""
+
+msgid "Shown once. Enter it in the Mailketing dashboard as the webhook address. If you lose it, issue a new one."
+msgstr ""
+
+msgid "Callback address"
+msgstr ""
+
+msgid "Reported events"
+msgstr ""
+
+msgid "Filter by review status"
+msgstr ""
+
+msgid "No events with this status."
+msgstr ""
+
+msgid "Events reported by Mailketing, unauthenticated"
+msgstr ""
+
+msgid "Review"
+msgstr ""
+
+msgid "Confirm into suppression"
+msgstr ""
+
+msgid "Older events"
+msgstr ""
+
+msgid "No older events"
+msgstr ""
+
+msgid "Back to the newest"
+msgstr ""
+
+msgid "Confirming adds the recipient to the suppression list as a provider report, which never blocks security mail such as a password reset. Dismissing records that you did nothing. A decision is final."
+msgstr ""
+
+msgid "Email queue"
+msgstr ""
+
+msgid "Revoke the callback address of {account}? It stops working at once and cannot be re-activated; issue a new one to receive reports again."
+msgstr ""
+
+msgid "This account already has a callback address. Issuing a new one stops the current one at once. Continue?"
+msgstr ""
+
+msgid "Add this recipient to the suppression list? Mail to them will be skipped from now on (security mail is not affected)."
+msgstr ""
+
+msgid "Dismiss this report? It will be recorded as reviewed and nothing will be suppressed."
+msgstr ""
+
+msgid "That account cannot receive a callback address: it must be a Mailketing account of this tenant that you operate."
+msgstr ""
+
+msgid "Channel accounts are not available on this deployment."
+msgstr ""
+
+msgid "This needs a signed-in person; a machine credential cannot do it."
+msgstr ""
+
+msgid "That item no longer exists."
+msgstr ""
+
+msgid "This event has already been reviewed. Reload the page."
+msgstr ""
+
+msgid "A soft or unclassified bounce can be confirmed only after repeated bounces of the same recipient. Dismiss it, or wait."
+msgstr ""
+
+msgid "Outbound email waiting, sending, sent or failed for this tenant. A message that has not been picked up yet can be cancelled. Recipients are masked."
+msgstr ""
+
+msgid "You do not have permission to view the email queue."
+msgstr ""
+
+msgid "The email queue could not be loaded right now. Please try again later."
+msgstr ""
+
+msgid "The queue is empty."
+msgstr ""
+
+msgid "No messages with this status."
+msgstr ""
+
+msgid "Outbound email messages, newest first"
+msgstr ""
+
+msgid "Cancel message"
+msgstr ""
+
+msgid "Cannot be cancelled now"
+msgstr ""
+
+msgid "Older messages"
+msgstr ""
+
+msgid "No older messages"
+msgstr ""
+
+msgid "Newest {count} per page. Sent means the provider accepted the message, not that it was delivered; delivery reports are on the Email webhooks screen."
+msgstr ""
+
+msgid "Cancel this message? It will not be sent. This cannot be undone."
+msgstr ""
+
+msgid "Could not cancel that message. Please try again."
+msgstr ""
+
+msgid "That message can no longer be cancelled: it was already picked up, sent or cancelled. Reload the page."
+msgstr ""
+
+msgid "That message no longer exists. Reload the page."
+msgstr ""
+
+msgid "Waiting for the first event"
+msgstr ""
+
+msgid "Bounce"
+msgstr ""
+
+msgid "Unsubscribe"
+msgstr ""
+
+msgid "Click"
+msgstr ""
+
+msgid "Hard bounce"
+msgstr ""
+
+msgid "Soft bounce"
+msgstr ""
+
+msgid "Unclassified bounce"
+msgstr ""
+
+msgid "Awaiting review"
+msgstr ""
+
+msgid "Dismissed"
+msgstr ""
+
+msgid "The test email was queued. Its result appears on the email queue once the dispatcher has sent it."
+msgstr ""
+
+msgid "Sends one fixed test message through a sender that is ready, to your own login address or to an address on this tenant's test-recipient list. It goes through the queue like any other message, so suppression and the sender checks still apply, and its result appears on the email queue."
+msgstr ""
+
+msgid "You do not have permission to send a test email."
+msgstr ""
+
+msgid "No sender is ready to send right now."
+msgstr ""
+
+msgid "Send the test to"
+msgstr ""
+
+msgid "Your own login address, or an address on this tenant's test-recipient list."
+msgstr ""
+
+msgid "Send one test email as {sender} to {recipient}? It uses this sender's credit and goes out through the queue."
+msgstr ""
+
+msgid "The test email could not be queued. Please try again."
+msgstr ""
+
+msgid "That sender cannot send a test now: it must be a verified sender that you operate and that is ready to send."
+msgstr ""
+
+msgid "A test email can go only to your own login address or to an address on this tenant's test-recipient list."
+msgstr ""
+
+msgid "Enter a valid email address."
+msgstr ""
+
+msgid "Too many test emails were sent recently. Try again later."
+msgstr ""
+
+msgid "The address was added to the test-recipient list."
+msgstr ""
+
+msgid "The address was removed from the test-recipient list."
+msgstr ""
+
+msgid "Test-recipient list"
+msgstr ""
+
+msgid "Addresses, besides a person's own login address, that a test email may be sent to. Only a hash and a masked form are stored, so an address cannot be read back; remove one and add it again to change it. Every change is audited."
+msgstr ""
+
+msgid "No address has been added yet."
+msgstr ""
+
+msgid "Add an address"
+msgstr ""
+
+msgid "Add to the list"
+msgstr ""
+
+msgid "The test-recipient list could not be changed. Please try again."
+msgstr ""
+
+msgid "The test-recipient list is full. Remove an address before adding another."
+msgstr ""
+
+msgid "Remove {recipient} from the test-recipient list? A test email can no longer be sent to it."
+msgstr ""
+
+msgid "That address is no longer on the list. Reload the page."
+msgstr ""
+
+msgid "{count} address on the list"
+msgid_plural "{count} addresses on the list"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Lead write screens (Issue #1166)
+msgid "A contact point to revoke is no longer part of this lead. Reload the page and try again."
+msgstr ""
+
+msgid "A contact value is stored protected and shown masked from now on. It cannot be edited later, only revoked and replaced."
+msgstr ""
+
+msgid "A converted lead cannot be merged away."
+msgstr ""
+
+msgid "Add contact points"
+msgstr ""
+
+msgid "An opaque reference to the proof (an order or enrolment number). Letters, digits and . _ : - only."
+msgstr ""
+
+msgid "A record of what the person entering the lead states. It is not consent."
+msgstr ""
+
+msgid "Back to the lead"
+msgstr ""
+
+msgid "Campaign reference (optional)"
+msgstr ""
+
+msgid "Candidates"
+msgstr ""
+
+msgid "Candidates that share a contact point with this lead. Nothing is merged until you review a pair and confirm."
+msgstr ""
+
+msgid "Change the name, revoke or add contact points, or delete the lead. Contact points are always masked."
+msgstr ""
+
+msgid "Contact points (optional)"
+msgstr ""
+
+msgid "Conversion"
+msgstr ""
+
+msgid "Converted stage"
+msgstr ""
+
+msgid "{count} deleted lead"
+msgid_plural "{count} deleted leads"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{count} merge"
+msgid_plural "{count} merges"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Create lead"
+msgstr ""
+
+msgid "Customer reference (confirmed conversions)"
+msgstr ""
+
+msgid "Deleted leads"
+msgstr ""
+
+msgid "Delete lead"
+msgstr ""
+
+msgid "Delete this lead"
+msgstr ""
+
+msgid "Delete this lead? It leaves the list and can be restored from the deleted leads."
+msgstr ""
+
+msgid "Edit lead"
+msgstr ""
+
+msgid "Edit the lead or delete it"
+msgstr ""
+
+msgid "Enter a prospect by hand. This creates a lead only: no profile, no consent and no customer."
+msgstr ""
+
+msgid "Evidence of the reversal"
+msgstr ""
+
+msgid "Keep"
+msgstr ""
+
+msgid "Kept"
+msgstr ""
+
+msgid "Leads that were deleted, newest first. Restoring a lead puts it back in the list as it was."
+msgstr ""
+
+msgid "Lower case, for example whatsapp or telegram."
+msgstr ""
+
+msgid "Matched on"
+msgstr ""
+
+msgid "Merged away"
+msgstr ""
+
+msgid "Merge review"
+msgstr ""
+
+msgid "Merges"
+msgstr ""
+
+msgid "Merge these leads"
+msgstr ""
+
+msgid "Merge these two leads? You can undo it for {hours} hours."
+msgstr ""
+
+msgid "Messaging account"
+msgstr ""
+
+msgid "Messaging platform"
+msgstr ""
+
+msgid "More"
+msgstr ""
+
+msgid "Name (optional)"
+msgstr ""
+
+msgid "New lead"
+msgstr ""
+
+msgid "No deleted leads."
+msgstr ""
+
+msgid "No merge yet."
+msgstr ""
+
+msgid "No other lead shares a contact point with this lead."
+msgstr ""
+
+msgid "Note (required for a manual conversion)"
+msgstr ""
+
+msgid "Only leads of the same pipeline can be merged."
+msgstr ""
+
+msgid "Open lead"
+msgstr ""
+
+msgid "Open leads of this tenant that share an exact contact value with this lead. A match is a suggestion, not proof that they are the same person."
+msgstr ""
+
+msgid "Other lead"
+msgstr ""
+
+msgid "Record a conversion"
+msgstr ""
+
+msgid "Record conversion"
+msgstr ""
+
+msgid "Record or reverse a conversion"
+msgstr ""
+
+msgid "Record that a lead became a customer, or reverse a conversion. The customer record stays with the system that owns it."
+msgstr ""
+
+msgid "Record this conversion? It moves the lead to a converted stage and is kept in its history."
+msgstr ""
+
+msgid "Reverse conversion"
+msgstr ""
+
+msgid "Reverse this conversion? The lead moves back and both facts stay in its history."
+msgstr ""
+
+msgid "Review merges"
+msgstr ""
+
+msgid "Revoke {kind} {value}"
+msgstr ""
+
+msgid "Role of this lead"
+msgstr ""
+
+msgid "Save changes"
+msgstr ""
+
+msgid "Some of the details are not valid. Check the form and try again."
+msgstr ""
+
+msgid "That kind of conversion is not allowed for your access."
+msgstr ""
+
+msgid "That pipeline is archived and takes no new leads."
+msgstr ""
+
+msgid "That pipeline no longer exists."
+msgstr ""
+
+msgid "The deleted leads could not be loaded right now. Please try again later."
+
+msgid "The form could not be loaded right now. Please try again later."
+msgstr ""
+
+msgid "The lead leaves the list and can be restored from the deleted leads. This does not erase the person; that is a data-subject request."
+msgstr ""
+
+msgid "The lead pipeline is switched off for this tenant, so conversions cannot be changed."
+msgstr ""
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be created."
+msgstr ""
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be merged."
+msgstr ""
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be restored."
+msgstr ""
+
+msgid "The lead to merge away already has another lead merged into it."
+msgstr ""
+
+msgid "The merged lead is no longer merged into the survivor."
+msgstr ""
+
+msgid "The other lead"
+msgstr ""
+
+msgid "The pipeline does not allow converting from this stage."
+msgstr ""
+
+msgid "The pipeline has no converted stage."
+msgstr ""
+
+msgid "The pipeline has no converted stage, so a conversion cannot be recorded."
+msgstr ""
+
+msgid "There are more deleted leads than this screen shows. Showing the newest {count}."
+msgstr ""
+
+msgid "There is no active pipeline to put a lead in. Create or restore one in the pipeline settings."
+msgstr ""
+
+msgid "The time to undo this merge has passed."
+msgstr ""
+
+msgid "This conversion was already reversed."
+msgstr ""
+
+msgid "This evidence reference is already recorded for something else."
+msgstr ""
+
+msgid "This lead"
+msgstr ""
+
+msgid "This lead has no live contact point."
+msgstr ""
+
+msgid "This lead is already converted."
+msgstr ""
+
+msgid "This lead is already deleted."
+msgstr ""
+
+msgid "This lead is in another pipeline, so it cannot be merged with this one."
+msgstr ""
+
+msgid "This lead is not deleted."
+msgstr ""
+
+msgid "This merge was already undone."
+msgstr ""
+
+msgid "This step needs something the lead does not have yet (an owner, a contact point or a reason)."
+msgstr ""
+
+msgid "Undo merge"
+msgstr ""
+
+msgid "Undone"
+msgstr ""
+
+msgid "Undo this merge? The merged lead becomes an open lead again."
+msgstr ""
+
+msgid "Undo until"
+msgstr ""
+
+msgid "Why they are the same person"
+msgstr ""
+
+msgid "You do not have permission to change leads."
+msgstr ""
+
+msgid "You do not have permission to create leads."
+msgstr ""
+
+msgid "You do not have permission to restore leads."
+msgstr ""
+
+msgid "You do not have permission to review merges."
+msgstr ""
+
+msgid "You may read this lead's conversions but not record or reverse one."
+msgstr ""
+
+msgid "Account type"
+msgstr ""
+
+msgid "Add a person"
+msgstr ""
+
+msgid "Add person"
+msgstr ""
+
+msgid "A granted capability needs an evidence kind and a reference."
+msgstr ""
+
+msgid "An owner answers for the account and can change who has access. An operator uses it. A viewer only sees it."
+msgstr ""
+
+msgid "A reference only: a review id, a contract number or the hash of the granted scope list. Never paste a token or a password here; it is shown in the table above."
+msgstr ""
+
+msgid "Assigned people"
+msgstr ""
+
+msgid "Assigned people only"
+msgstr ""
+
+msgid "Assigned people only: only the people listed below, and administrators who may assign people, can see this account."
+msgstr ""
+
+msgid "Back to edit"
+msgstr ""
+
+msgid "Check what will be recorded, then confirm."
+msgstr ""
+
+msgid "Choose a capability"
+msgstr ""
+
+msgid "Choose a capability first."
+msgstr ""
+
+msgid "Choose an account type"
+msgstr ""
+
+msgid "Choose an account type first."
+msgstr ""
+
+msgid "Choose a person"
+msgstr ""
+
+msgid "Choose a person first."
+msgstr ""
+
+msgid "Confirm and record"
+msgstr ""
+
+msgid "Could not change who can see the account. Please try again."
+msgstr ""
+
+msgid "Could not change who has access. Please try again."
+msgstr ""
+
+msgid "Could not record the capability. Please try again."
+msgstr ""
+
+msgid "Could not register the account. Please try again."
+msgstr ""
+
+msgid "Could not remove the person. Please try again."
+msgstr ""
+
+msgid "{count} person"
+msgid_plural "{count} people"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Enter the identity and a display name."
+msgstr ""
+
+msgid "Evidence kind"
+msgstr ""
+
+msgid "Make a person an owner of the account before restricting it to its assigned people."
+msgstr ""
+
+msgid "More people are eligible than this list shows. Showing the first {count} by name."
+msgstr ""
+
+msgid "Nobody else is eligible: a person must be active, hold the permission to view channel accounts, and cover this account's business scope."
+msgstr ""
+
+msgid "Nobody is assigned. Only administrators who may assign people can see this account."
+msgstr ""
+
+msgid "None needed for this decision"
+msgstr ""
+
+msgid "not available"
+msgstr ""
+
+msgid "Not available"
+msgstr ""
+
+msgid "Opening this account to the whole tenant widens who can send as it. Type {name} to confirm."
+msgstr ""
+
+msgid "Open to the whole tenant: anyone who holds the permission can see and use this account."
+msgstr ""
+
+msgid "Operator"
+msgstr ""
+
+msgid "People with access"
+msgstr ""
+
+msgid "Record capability evidence"
+msgstr ""
+
+msgid "Record evidence"
+msgstr ""
+
+msgid "Recording a capability does not make it usable by itself: every use is re-checked against what the provider offers, the evidence, the account status and its authorisation. A capability the provider does not offer is listed but cannot be chosen. This is recorded in the audit trail."
+msgstr ""
+
+msgid "Register account"
+msgstr ""
+
+msgid "None offered"
+msgstr ""
+
+msgid "{usable} of {offered} usable"
+msgstr ""
+
+msgid "Checked {when}"
+msgstr ""
+
+msgid "Token expires {when}"
+msgstr ""
+
+msgid "Not reported"
+msgstr ""
+
+msgid "Register an account"
+msgstr ""
+
+msgid "Records the account as pending: it is not connected until a connector verifies it. No credential is entered here; write it on the account's own page, where it is write-only. An account type that needs a parent account or an active provider authorisation is listed once one exists."
+msgstr ""
+
+msgid "You are limited to business scopes, and you cover none that can hold an account, so there is nothing you can register."
+msgstr ""
+
+msgid "Parent account: {kind}"
+msgstr ""
+
+msgid "Choose a parent account"
+msgstr ""
+
+msgid "Provider authorisation: {provider}"
+msgstr ""
+
+msgid "Choose a provider authorisation"
+msgstr ""
+
+msgid "Authorisation {id}"
+msgstr ""
+
+msgid "Choose a business scope"
+msgstr ""
+
+msgid "The office this account belongs to. A child account must be in the same scope as a scoped parent, and an account on a scoped authorisation must be in that scope."
+msgstr ""
+
+msgid "Choose a value in every list that is marked required."
+msgstr ""
+
+msgid "That parent account does not fit: it must be of the right kind, in the same business scope, and one you may operate."
+msgstr ""
+
+msgid "That provider authorisation is not active, or it does not cover the business scope you chose."
+msgstr ""
+
+msgid "That business scope does not exist in this tenant."
+msgstr ""
+
+msgid "Role of {name}"
+msgstr ""
+
+msgid "Save role"
+msgstr ""
+
+msgid "Save visibility"
+msgstr ""
+
+msgid "Since"
+msgstr ""
+
+msgid "That identity is not in the form this account type uses."
+msgstr ""
+
+msgid "That is already the current setting."
+msgstr ""
+
+msgid "That person is not in this tenant."
+msgstr ""
+
+msgid "The account was registered. It stays pending until a connector verifies it. Store its credential below if it needs one."
+msgstr ""
+
+msgid "The capability was recorded. Recording it does not make it usable by itself; the row below shows whether it is usable now."
+msgstr ""
+
+msgid "The last owner of an assigned account cannot be removed or demoted. Make another person an owner first."
+msgstr ""
+
+msgid "The person no longer has access to this account."
+msgstr ""
+
+msgid "The person's role on this account was changed."
+msgstr ""
+
+msgid "The person was added to this account."
+msgstr ""
+
+msgid "The provider's own identifier for this account (a device id, a bot id or a sender address). It is not a credential. An identity another tenant has already registered is refused."
+msgstr ""
+
+msgid "This account has more assigned people than this screen loads. The API lists the rest."
+msgstr ""
+
+msgid "This account type cannot be registered like that."
+msgstr ""
+
+msgid "This capability cannot be recorded for this account: the provider does not offer it, or a restricted one needs a contract reference or written authorisation."
+msgstr ""
+
+msgid "This capability is restricted by the provider: only a contract reference or a written authorisation can unlock it."
+msgstr ""
+
+msgid "This external account is already registered."
+msgstr ""
+
+msgid "Type the account name to confirm"
+msgstr ""
+
+msgid "Unavailable person"
+msgstr ""
+
+msgid "Viewer"
+msgstr ""
+
+msgid "Who can see it"
+msgstr ""
+
+msgid "Who can see this account was changed."
+msgstr ""
+
+msgid "Who may see and operate this account. This is additive to permissions: a person still needs the permission for each action. Changes are recorded in the audit trail."
+msgstr ""
+
+msgid "One or more chosen accounts cannot be used by you for publishing."
+msgstr ""
+
+msgid "None of the chosen accounts can publish this right now. Check each account's status, its publish capability and the provider's limits."
+msgstr ""
+
+msgid "That image cannot be used. It must be a verified JPEG, PNG or WebP of this organisation, at most 10 MB, with a known rights status."
+msgstr ""
+
+msgid "The link must be a plain https address on a named host."
+msgstr ""
+
+msgid "Please check the form: a title, a caption and at least one account are required, and a time must be in the future."
+msgstr ""
+
+msgid "Social publishing is switched off on this deployment."
+msgstr ""
+
+msgid "You may not publish."
+msgstr ""
+
+msgid "Choose at least one account."
+msgstr ""
+
+msgid "Could not save the publication. Please try again."
+msgstr ""
+
+msgid "New publication"
+msgstr ""
+
+msgid "Write one piece of content and choose the connected accounts it is published to."
+msgstr ""
+
+msgid "Back to the publications"
+msgstr ""
+
+msgid "You do not have permission to publish to social accounts."
+msgstr ""
+
+msgid "Social publishing is switched off on this deployment, so nothing can be published."
+msgstr ""
+
+msgid "Content and accounts"
+msgstr ""
+
+msgid "This organisation requires approval. The publication waits until someone other than you approves it."
+msgstr ""
+
+msgid "This organisation does not require approval. The publication is released as soon as it is saved, at the time you choose."
+msgstr ""
+
+msgid "At most {max} characters. It is never shortened to fit a provider; an account whose provider cannot carry it is refused."
+msgstr ""
+
+msgid "Link (optional)"
+msgstr ""
+
+msgid "Image id from the media library (optional)"
+msgstr ""
+
+msgid "The id of a verified image of this organisation (JPEG, PNG or WebP, at most 10 MB, rights status known). Its alt text and credit are copied with it."
+msgstr ""
+
+msgid "Publish to"
+msgstr ""
+
+msgid "There is no connected account you may use. Connect one under Channel accounts first."
+msgstr ""
+
+msgid "Not available: the account is {status}."
+msgstr ""
+
+msgid "Not available: there is no publishing connector for this provider on this deployment."
+msgstr ""
+
+msgid "More accounts exist than this form lists. Channel accounts shows all of them."
+msgstr ""
+
+msgid "Not before (optional)"
+msgstr ""
+
+msgid "Your local time. It must be in the future and within a year. Nothing goes out before it, and nothing before the publication is approved."
+msgstr ""
+
+msgid "Save publication"
+msgstr ""
+
+msgid "You cannot approve a publication you created."
+msgstr ""
+
+msgid "This publication is no longer in a state that allows that. Reload the page."
+msgstr ""
+
+msgid "An account has already been tried, so the time can no longer change."
+msgstr ""
+
+msgid "That account has already published; it cannot be retried."
+msgstr ""
+
+msgid "That account is not in a state that can be retried."
+msgstr ""
+
+msgid "Confirm that you checked the account before retrying an unknown outcome."
+msgstr ""
+
+msgid "That account has used all its attempts."
+msgstr ""
+
+msgid "That request was already used for a different change. Reload the page."
+msgstr ""
+
+msgid "That publication or account is no longer available."
+msgstr ""
+
+msgid "Please check the value: a time must be in the future and within a year."
+msgstr ""
+
+msgid "You may not do that."
+msgstr ""
+
+msgid "Approve this publication? Its content is final, and it goes out to every chosen account as soon as its time arrives."
+msgstr ""
+
+msgid "Cancel this publication? Accounts that have not published stop. Accounts that already published keep their post: it is not recalled."
+msgstr ""
+
+msgid "Retry this account now?"
+msgstr ""
+
+msgid "The outcome for this account is unknown, so the post may already exist. Retry only if you checked the account and it is not there. Retry anyway?"
+msgstr ""
+
+msgid "Remove the time? The publication may then go out as soon as it is approved."
+msgstr ""
+
+msgid "Choose a time first."
+msgstr ""
+
+msgid "Social publication"
+msgstr ""
+
+msgid "The content, the per-account results and the actions of one social publication."
+msgstr ""
+
+msgid "You do not have permission to view social publications."
+msgstr ""
+
+msgid "The publication could not be loaded right now. Please try again later."
+msgstr ""
+
+msgid "That publication was not found."
+msgstr ""
+
+msgid "approval was not required"
+msgstr ""
+
+msgid "Started when: {trigger}"
+msgstr ""
+
+msgid "Scheduled for"
+msgstr ""
+
+msgid "As soon as approved"
+msgstr ""
+
+msgid "Refused because"
+msgstr ""
+
+msgid "Content to review"
+msgstr ""
+
+msgid "This is the content as it will be published. It is a snapshot and cannot be edited. To change it, cancel this publication and write a new one."
+msgstr ""
+
+msgid "No link"
+msgstr ""
+
+msgid "Image"
+msgstr ""
+
+msgid "No image"
+msgstr ""
+
+msgid "Open the image"
+msgstr ""
+
+msgid "Image address not shown"
+msgstr ""
+
+msgid "{kb} KB"
+msgstr ""
+
+msgid "No alt text recorded"
+msgstr ""
+
+msgid "Not available: you created this publication, so someone else must approve it."
+msgstr ""
+
+msgid "Not before"
+msgstr ""
+
+msgid "Your local time, in the future and within a year. Nothing goes out before it."
+msgstr ""
+
+msgid "Set time"
+msgstr ""
+
+msgid "Remove time"
+msgstr ""
+
+msgid "Reason for cancelling (optional)"
+msgstr ""
+
+msgid "Cancel publication"
+msgstr ""
+
+msgid "One row per account. A failed account never changes one that already published."
+msgstr ""
+
+msgid "This publication has no account jobs."
+msgstr ""
+
+msgid "{used} of {max}"
+msgstr ""
+
+msgid "held {count} times"
+msgstr ""
+
+msgid "Open the post"
+msgstr ""
+
+msgid "That account cannot be used for publishing by you, or its provider cannot publish."
+msgstr ""
+
+msgid "This organisation already has the maximum number of publish rules."
+msgstr ""
+
+msgid "Please check the values and try again."
+msgstr ""
+
+msgid "You may not change this."
+msgstr ""
+
+msgid "Switch automatic publishing on? Articles that match an enabled rule will be shared to the connected accounts without a person writing each post."
+msgstr ""
+
+msgid "Switch automatic publishing off? No article is shared by itself until it is switched on again."
+msgstr ""
+
+msgid "Require approval? New publications wait for someone other than their creator to approve them."
+msgstr ""
+
+msgid "Stop requiring approval? New publications are released without a second person. Publications already waiting stay waiting."
+msgstr ""
+
+msgid "Disable this rule? Future article events stop queueing for that account. Publications already queued are not touched; cancel them separately."
+msgstr ""
+
+msgid "Choose an account."
+msgstr ""
+
+msgid "Social publishing rules"
+msgstr ""
+
+msgid "Which connected accounts an article event is shared to, and the organisation's two publishing switches."
+msgstr ""
+
+msgid "You do not have permission to view the publishing rules."
+msgstr ""
+
+msgid "Switches"
+msgstr ""
+
+msgid "Automatic publishing"
+msgstr ""
+
+msgid "Switch off"
+msgstr ""
+
+msgid "Switch on"
+msgstr ""
+
+msgid "When on, an article that matches an enabled rule is shared to those accounts. When off, only a publication written by a person is shared."
+msgstr ""
+
+msgid "Required"
+msgstr ""
+
+msgid "Stop requiring"
+msgstr ""
+
+msgid "Require approval"
+msgstr ""
+
+msgid "When required, a new publication waits for someone other than its creator to approve it. Changing this does not release a publication that is already waiting."
+msgstr ""
+
+msgid "A rule points an article event at one account. It never grants anything: the account's own publish capability is checked again every time."
+msgstr ""
+
+msgid "Changed"
+msgstr ""
+
+msgid "No rule yet. Without a rule, an article is never shared by itself."
+msgstr ""
+
+msgid "Add a rule"
+msgstr ""
+
+msgid "Choose an account"
+msgstr ""
+
+msgid "Adding a rule that was disabled turns it back on. Whether the account may publish is decided when an article is queued, not now."
+msgstr ""
+
+msgid "Approval: {value}"
+msgstr ""
+
+msgid "Social publishing"
+msgstr ""
+
+msgid "What was shared to connected social accounts, how each account went, and what is waiting for approval."
+msgstr ""
+
+msgid "The publications could not be loaded right now. Please try again later."
+msgstr ""
+
+msgid "Social publishing is switched off on this deployment, so nothing is queued or published."
+msgstr ""
+
+msgid "Publications"
+msgstr ""
+
+msgid "Newest first. Open a publication to review its content, approve it, change when it goes out, or retry an account that failed."
+msgstr ""
+
+msgid "There are more publications than this screen loads. Showing the {count} newest. The approval filter covers every publication; search covers only these. The API lists the rest."
+msgstr ""
+
+msgid "Search publications"
+msgstr ""
+
+msgid "Any approval state"
+msgstr ""
+
+msgid "Publication"
+msgstr ""
+
+msgid "No publications"
+msgstr ""
+
+msgid "A publication appears here when an article is published to a connected account, or when someone writes one by hand."
+msgstr ""
+
+msgid "{published} of {total} published"
+msgstr ""
+
+msgid "Needs a check"
+msgstr ""
+
+msgid "Publishing"
+msgstr ""
+
+msgid "Partly published"
+msgstr ""
+
+msgid "Outcome unknown"
+msgstr ""
+
+msgid "An article is published"
+msgstr ""
+
+msgid "A scheduled article goes live"
+msgstr ""
+
+msgid "An editor chooses to share it"
+msgstr ""
+
+msgid "An article"
+msgstr ""
+
+msgid "Written by hand"
+msgstr ""
+
+msgid "Video"
+msgstr ""
+
+msgid "Short video"
+msgstr ""
+
+msgid "Story"
+msgstr ""
+
+msgid "Up to {count} account per publication."
+msgid_plural "Up to {count} accounts per publication."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The publication was saved, but {count} chosen account was refused and has no job. Nothing was sent to another account."
+msgid_plural "The publication was saved, but {count} chosen accounts were refused and have no job. Nothing was sent to another account."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{count} publication matches your search and filters"
+msgid_plural "{count} publications match your search and filters"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{count} publication"
+msgid_plural "{count} publications"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Publishing rules"
+msgstr ""
+
+msgid "What happens next"
+msgstr ""
+
+msgid "The invitation is sent to the address you enter. While it is pending you can send it again or revoke it from the list below."
+msgstr ""
+
+msgid "The token is shown once, after you issue it."
+msgstr ""
+
+msgid "Token (shown once — copy it now, then reload this page):"
+msgstr ""
+
+msgid "The token is shown once, on this page, and cannot be fetched again. If it leaks, revoke the credential from the list below."
+msgstr ""
+
+msgid "Registering a tenant as a partner makes it eligible to be engaged. Nobody can be engaged until one is registered."
+msgstr ""
+
+msgid "A suppressed address receives no mail from this tenant. Suppress it again and you are told it is already on the list."
+msgstr ""
+
+msgid "Engage a partner"
+msgstr ""
+
+msgid "Approve delegated access"
+msgstr ""
+
+msgid "Access code (shown once — copy it now):"
+msgstr ""
+
+msgid "This lead already has the most notes it can hold. Erase one first."
+msgstr ""
+
+msgid "Erase this note? Its text is removed for good and cannot be restored."
+msgstr ""
+
+msgid "Staff notes are internal free text. They are erased for good when the lead is anonymised."
+msgstr ""
+
+msgid "Add a note"
+msgstr ""
+
+msgid "Erase note"
+msgstr ""
+
+msgid "{count} note"
+msgid_plural "{count} notes"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "More actions for {name}"
+msgstr ""
+
+msgid "Open leads by stage under these filters:"
+msgstr ""
+
+msgid "There are more leads than this screen loads. Showing the newest {count}. The filters and the counts above cover every lead; the search covers only these. The API lists the rest."
+msgstr ""
+
+msgid "Allow email to this address again? Delivery to it was stopped because of a bounce or a complaint."
+msgstr ""
+
+msgid "Allow WhatsApp messages to this number again? Delivery to it was stopped on purpose."
+msgstr ""
+
+msgid "Deactivate this user? They can no longer sign in until you activate them again."
+msgstr ""
+
+msgid "Disconnect this sign-in provider? You can connect it again later."
+msgstr ""
+
+msgid "Reject this registration request? The person is not given an account."
+msgstr ""
+
+msgid "Remove this person from the account? They can no longer operate it."
+msgstr ""
+
+msgid "Remove this role from the user? They lose its permissions at their next request."
+msgstr ""
+
+msgid "Remove this user from the group? Their access through the group ends."
+msgstr ""
+
+msgid "Reset the sidebar to the default arrangement? Your saved order and hidden items are discarded."
+msgstr ""
+
+msgid "Revoke this access? The delegated actor loses it at their next request."
+msgstr ""
+
+msgid "Revoke this credential? Anything that uses it stops working immediately, and it cannot be restored."
+msgstr ""
+
+msgid "Revoke this invitation? The link stops working and the person can no longer sign up with it."
+msgstr ""
+
+msgid "Sever this partnership? The partner loses the access this engagement gave it."
+msgstr ""
+
+msgid "Sign out everywhere else? Every other device must sign in again."
+msgstr ""
+
+msgid "Sign this device out? It must sign in again."
+msgstr ""
+
+msgid "Sign this user out everywhere? Every live session ends and they must sign in again."
+msgstr ""
+
+msgid "Loading sessions…"
+msgstr ""
+
+msgid "Sessions could not be loaded."
+msgstr ""
+
+msgid "No live sessions."
+msgstr ""
+
+msgid "{count} live session(s)."
+msgstr ""
+
+msgid "unknown device"
+msgstr ""
+
+msgid "ip not recorded"
+msgstr ""
+
+msgid "this session"
+msgstr ""
+
+msgid "Showing {count} row"
+msgid_plural "Showing {count} rows"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{count} event on this page matches your search and filters"
+msgid_plural "{count} events on this page match your search and filters"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Severity: {value}"
+msgstr ""
+
+msgid "Resource type: {value}"
+msgstr ""
+
+msgid "Search audit events"
+msgstr ""
+
+msgid "Action, module, resource or message"
+msgstr ""
+
+msgid "All severities"
+msgstr ""
+
+msgid "No audit events yet"
+msgstr ""
+
+msgid "High-risk actions are recorded here as they happen."
+msgstr ""
+
+msgid "{count} invitation on this page matches your search and filters"
+msgid_plural "{count} invitations on this page match your search and filters"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Search invitations"
+msgstr ""
+
+msgid "Name or role"
+msgstr ""
+
+msgid "{count} draft on this page matches your search and filters"
+msgid_plural "{count} drafts on this page match your search and filters"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Module key: {value}"
+msgstr ""
+
+msgid "Wizard key: {value}"
+msgstr ""
+
+msgid "Server-side scratch state for multi-step forms. Drafts are created by the wizards of other modules — this screen is for inspecting and clearing them, not for authoring. Search or filter the list, and page back through older drafts. Purged automatically by"
+msgstr ""
+
+msgid "Search form drafts"
+msgstr ""
+
+msgid "Module, wizard or resource"
+msgstr ""
+
+msgid "Form drafts, most recently updated first"
+msgstr ""
+
+msgid "No form drafts"
+msgstr ""
+
+msgid "Drafts appear here as soon as a module's wizard saves one."
+msgstr ""
+
+msgid "Delivery status: {value}"
+msgstr ""
+
+msgid "Consumer: {value}"
+msgstr ""
+
+msgid "Event type: {value}"
+msgstr ""
+
+msgid "Aggregate type: {value}"
+msgstr ""
+
+msgid "Search domain events"
+msgstr ""
+
+msgid "Event type, aggregate, module or consumer"
+msgstr ""
+
+msgid "Deliveries pagination"
+msgstr ""
+
+msgid "Events pagination"
+msgstr ""
+
+msgid "Create the first role using the form above."
+msgstr ""
+
+msgid "Roles defined for this tenant will appear here."
+msgstr ""
+
+msgid "Search roles"
+msgstr ""
+
+msgid "Role code or name"
+msgstr ""
+
+msgid "{count} role on this page matches your search"
+msgid_plural "{count} roles on this page match your search"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Name, or the full login identifier"
+msgstr ""
+
+msgid "The full login identifier"
+msgstr ""
+
+#. /admin/media — private objects (ADR-0186 slice S4)
+msgid "Preparing…"
+msgstr ""
+
+msgid "The download has started. The link is short-lived and is not kept on this page."
+msgstr ""
+
+msgid "You do not have permission to download private media (media_library.media.download)."
+msgstr ""
+
+msgid "This object is not available for download. It may have been deleted, or it is not verified yet."
+msgstr ""
+
+msgid "This object is public and has its own address, so there is nothing to download through a private link."
+msgstr ""
+
+msgid "Too many download links were requested. Try again in a minute."
+msgstr ""
+
+msgid "Private media is not available on this deployment. This needs an administrator."
+msgstr ""
+
+msgid "Could not create the download link. Please try again."
+msgstr ""
+
+msgid "Private media is not available on this deployment, so nothing was uploaded. This needs an administrator, not a retry."
+msgstr ""
+
+msgid "A public image is served from a permanent address. A private file has no address: it can be downloaded only by people who hold media.download, and it cannot be used in published content. The choice cannot be changed after the upload."
+msgstr ""
+
+msgid "A private object has no address. Its file is reachable only through a short-lived download link, minted when you press Download, and only by people who hold media.download."
+msgstr ""
+
+msgid "Download {label}"
+msgstr ""
+
+msgid "Only public objects that are verified or attached resolve"
+msgstr ""
+
+msgid "Add allowed move"
+msgstr ""
+
+msgid "Add at least one stage."
+msgstr ""
+
+msgid "Add stage"
+msgstr ""
+
+msgid "A lead can only move along these edges. A condition is checked every time a lead is moved."
+msgstr ""
+
+msgid "Allowed moves"
+msgstr ""
+
+msgid "An allowed move must change the stage."
+msgstr ""
+
+msgid "An IANA time zone, for example Asia/Jakarta."
+msgstr ""
+
+msgid "A published revision never changes. A change is a new revision; leads in a removed stage are moved by an explicit, audited migration."
+msgstr ""
+
+msgid "A stage key cannot be changed once published."
+msgstr ""
+
+msgid "A stage key must start with a lower case letter and use only lower case letters, digits and underscores."
+msgstr ""
+
+msgid "A stage to move leads out of is not part of the current revision. Reload the page and try again."
+msgstr ""
+
+msgid "Back to the pipeline settings"
+msgstr ""
+
+msgid "Choose the stage leads start in."
+msgstr ""
+
+msgid "Confirm that you understand the revision cannot be changed once published."
+msgstr ""
+
+msgid "Could not save the pipeline. Please try again."
+msgstr ""
+
+msgid "Create a lead pipeline with its first published revision: the stages, their categories and the moves a lead may make."
+msgstr ""
+
+msgid "Create pipeline"
+msgstr ""
+
+msgid "Each stage has a category from a fixed list, so reports never depend on the names you choose. A lead cannot start in a converted stage."
+msgstr ""
+
+msgid "Enter a code (lower case letters, digits, - and _, 2 to 40 characters) and a name."
+msgstr ""
+
+msgid "Every allowed move needs a from and a to stage."
+msgstr ""
+
+msgid "Every stage needs a name."
+msgstr ""
+
+msgid "If leads are in a stage you removed, choose the stage they move to. Each moved lead gets an audited transition. A converted lead can only move to another converted stage."
+msgstr ""
+
+msgid "I understand that a published revision cannot be changed."
+msgstr ""
+
+msgid "Kept in the audit log of the revision."
+msgstr ""
+
+msgid "Leads are in stages this revision removes. Choose where they move to for:"
+msgstr ""
+
+msgid "Leads cannot be moved into or out of a converted stage this way. Record a conversion or its reversal instead:"
+msgstr ""
+
+msgid "Leads cannot start in a converted stage: conversion is recorded, never assumed."
+msgstr ""
+
+msgid "Leads in removed stages"
+msgstr ""
+
+msgid "Leads start here"
+msgstr ""
+
+msgid "Lower case letters, digits, - and _, starting with a letter. Unique in the tenant and not changeable later."
+msgstr ""
+
+msgid "Lower case letters, digits and underscores, starting with a letter."
+msgstr ""
+
+msgid "Move leads of {stage} to"
+msgstr ""
+
+msgid "New pipeline"
+msgstr ""
+
+msgid "New revision"
+msgstr ""
+
+msgid "New revision of {name}"
+msgstr ""
+
+msgid "No leads to move"
+msgstr ""
+
+msgid "No pipeline exists yet."
+msgstr ""
+
+msgid "Pipeline {code}"
+msgstr ""
+
+msgid "Publish a new revision of the stages and allowed moves. A published revision never changes; leads keep the revision they moved under."
+msgstr ""
+
+msgid "Removed stages move their leads through an audited migration. Undoing this means publishing another revision."
+msgstr ""
+
+msgid "Remove stage {name}"
+msgstr ""
+
+msgid "Remove this allowed move"
+msgstr ""
+
+msgid "Revision {number}"
+msgstr ""
+
+msgid "Revision {number} (current)"
+msgstr ""
+
+msgid "Revision {number} replaces revision {current}"
+msgstr ""
+
+msgid "Revisions of {name}"
+msgstr ""
+
+msgid "Some of the details are not valid. Check the pipeline and try again."
+msgstr ""
+
+msgid "Someone else changed this pipeline. Reload the page and try again."
+msgstr ""
+
+msgid "Stage key"
+msgstr ""
+
+msgid "Stage name"
+msgstr ""
+
+msgid "Stages"
+msgstr ""
+
+msgid "That pipeline is no longer available."
+msgstr ""
+
+msgid "The business scope does not exist in this tenant."
+msgstr ""
+
+msgid "This pipeline code is already in use."
+msgstr ""
+
+msgid "Two allowed moves are the same."
+msgstr ""
+
+msgid "Two stages have the same key."
+msgstr ""
+
+msgid "Your access is limited to part of the business, so you cannot create a pipeline for the whole tenant."
+msgstr ""
+
+msgid "A manual adjustment cannot take the balance below zero."
+msgstr ""
+
+msgid "Advanced fields must be valid JSON (an object), or left blank."
+msgstr ""
+
+msgid "Advanced fields must be valid JSON (an object)."
+msgstr ""
+
+msgid "Advanced settings must be valid JSON."
+msgstr ""
+
+msgid "Another popup is already active — deactivate it first."
+msgstr ""
+
+msgid "Approving…"
+msgstr ""
+
+msgid "Cancelling…"
+msgstr ""
+
+msgid "Cannot restore: another category already uses this slug."
+msgstr ""
+
+msgid "Cannot restore: another product already uses this slug or SKU."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Copy this now — it will not be shown again: {url}"
+msgstr ""
+
+msgid "Could not activate the affiliate. Please try again."
+msgstr ""
+
+msgid "Could not activate the program version. Please try again."
+msgstr ""
+
+msgid "Could not add the image. Make sure a media object is selected."
+msgstr ""
+
+msgid "Could not add the product to this sale. Check the sale price and quota."
+msgstr ""
+
+msgid "Could not add the variant. Please try again."
+msgstr ""
+
+msgid "Could not approve the commission. Please try again."
+msgstr ""
+
+msgid "Could not cancel the campaign. Please try again."
+msgstr ""
+
+msgid "Could not check the payment-gateway status for this order."
+msgstr ""
+
+msgid "Order {orderCode}: the payment provider reports “{status}”."
+msgstr ""
+
+msgid "Order {orderCode}: the payment provider does not know this payment."
+msgstr ""
+
+msgid "Order {orderCode}: no answer from the payment provider. Check again later."
+msgstr ""
+
+msgid "Could not create the campaign. Please try again."
+msgstr ""
+
+msgid "Could not create the category. Check the slug is unique and try again."
+msgstr ""
+
+msgid "Could not create the flash sale. Check the slug is unique and the window is valid."
+msgstr ""
+
+msgid "Could not create the popup. Check the media object id is a live, verified image."
+msgstr ""
+
+msgid "Could not create the popup. Please try again."
+msgstr ""
+
+msgid "Could not create the product. Check the required fields and try again."
+msgstr ""
+
+msgid "Could not create the program version. Check the values and try again."
+msgstr ""
+
+msgid "Could not create the slider. Check the media object id is a live, verified image."
+msgstr ""
+
+msgid "Could not create the testimonial. Check the avatar media object id is a live, verified image."
+msgstr ""
+
+msgid "Could not create the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not create the voucher. Check the code is unique and the window is valid."
+msgstr ""
+
+msgid "Could not create the webhook endpoint. Try again."
+msgstr ""
+
+msgid "Could not delete the category. Please try again."
+msgstr ""
+
+msgid "Could not delete the flash sale. Please try again."
+msgstr ""
+
+msgid "Could not delete the popup. Please try again."
+msgstr ""
+
+msgid "Could not delete the product. Please try again."
+msgstr ""
+
+msgid "Could not delete the review. Please try again."
+msgstr ""
+
+msgid "Could not delete the slider. Please try again."
+msgstr ""
+
+msgid "Could not delete the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not delete the voucher. Please try again."
+msgstr ""
+
+msgid "Could not export the customer's data. Please try again."
+msgstr ""
+
+msgid "Could not generate the export. Please try again."
+msgstr ""
+
+msgid "Could not load payment-gateway status."
+msgstr ""
+
+msgid "Could not mark the commission paid. Please try again."
+msgstr ""
+
+msgid "Could not preview the audience."
+msgstr ""
+
+msgid "Could not publish the review. Please try again."
+msgstr ""
+
+msgid "Could not record the adjustment. Please try again."
+msgstr ""
+
+msgid "Could not redeem the points. Please try again."
+msgstr ""
+
+msgid "Could not reject the review. Please try again."
+msgstr ""
+
+msgid "Could not remove the image. Please try again."
+msgstr ""
+
+msgid "Could not remove the point value. Please try again."
+msgstr ""
+
+msgid "Could not remove the variant. Please try again."
+msgstr ""
+
+msgid "Could not request the erasure. Please try again."
+msgstr ""
+
+msgid "Could not restore the category. Please try again."
+msgstr ""
+
+msgid "Could not restore the product. Please try again."
+msgstr ""
+
+msgid "Could not retire the program version. Please try again."
+msgstr ""
+
+msgid "Could not revoke that webhook endpoint. Please try again."
+msgstr ""
+
+msgid "Could not run the balance check. Please try again."
+msgstr ""
+
+msgid "Could not save features. Try again."
+msgstr ""
+
+msgid "Could not save store settings. Check that the logo, favicon and QRIS images are live and verified, and check the advanced JSON shape."
+msgstr ""
+
+msgid "Could not save the campaign. Please try again."
+msgstr ""
+
+msgid "Could not save the flash sale. Check the slug is unique and the window is valid."
+msgstr ""
+
+msgid "Could not save the flash sale. Please try again."
+msgstr ""
+
+msgid "Could not save the point value. Check the values and try again."
+msgstr ""
+
+msgid "Could not save the popup. Please try again."
+msgstr ""
+
+msgid "Could not save the product. Please try again."
+msgstr ""
+
+msgid "Could not save the slider. Please try again."
+msgstr ""
+
+msgid "Could not save the testimonial. Please try again."
+msgstr ""
+
+msgid "Could not save the voucher. Check the value: a percentage goes up to 100."
+msgstr ""
+
+msgid "Could not save the voucher. Please try again."
+msgstr ""
+
+msgid "Could not send the campaign. Please try again."
+msgstr ""
+
+msgid "Could not send the reply. Please try again."
+msgstr ""
+
+msgid "Could not suspend the affiliate. Please try again."
+msgstr ""
+
+msgid "Could not update the commission rate. Please try again."
+msgstr ""
+
+msgid "Could not update the conversation status."
+msgstr ""
+
+msgid "Could not update the customer. Please try again."
+msgstr ""
+
+msgid "Could not update the order status. Check the transition is legal from the order's current status."
+msgstr ""
+
+msgid "Could not void the commission. Please try again."
+msgstr ""
+
+msgid "Creating…"
+msgstr ""
+
+msgid "Exporting…"
+msgstr ""
+
+msgid "Publishing…"
+msgstr ""
+
+msgid "Rejecting…"
+msgstr ""
+
+msgid "Removing…"
+msgstr ""
+
+msgid "Restoring…"
+msgstr ""
+
+msgid "Suspending…"
+msgstr ""
+
+msgid "Voiding…"
+msgstr ""
+
+msgid "{count} recipient(s)"
 msgstr ""

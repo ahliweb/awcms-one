@@ -12,6 +12,7 @@ import { CUSTOMER_SUBJECT_PERMISSIONS } from "./domain/customer-subject-permissi
 import { defineModule } from "../_shared/module-contract";
 import type { ModuleDomainEventConsumer } from "../_shared/domain-event-consumer-contract";
 import { DEFAULT_COMMERCE_FEATURES } from "./domain/commerce-features";
+import { COMMERCE_NAVIGATION } from "./domain/commerce-navigation";
 import { COMMERCE_WHATSAPP_TEMPLATE_DECLARATIONS } from "./domain/whatsapp-upstream-templates";
 import { COMMERCE_EMAIL_TEMPLATE_CATEGORY_DECLARATIONS } from "./domain/email-template-categories";
 import { DEFAULT_CASH_UP_APPROVAL_THRESHOLD } from "./domain/register";
@@ -29,16 +30,19 @@ import {
   CRM_LEAD_LINK_SUBJECT_DATA
 } from "./domain/crm-lead-link-lifecycle";
 import {
+  MONEY_BACK_DATA_LIFECYCLE,
+  MONEY_BACK_SUBJECT_DATA
+} from "./domain/money-back-lifecycle";
+import {
   BOOKING_ADAPTER_DATA_LIFECYCLE,
   BOOKING_ADAPTER_SUBJECT_DATA
 } from "./domain/booking-adapter-lifecycle";
-import { BOOKING_ADAPTER_NAVIGATION } from "./domain/booking-adapter-navigation";
 import {
   BOOKING_REPORT_DATA_LIFECYCLE,
   BOOKING_REPORT_SUBJECT_DATA
 } from "./domain/booking-report-lifecycle";
 import { BOOKING_ADAPTER_PERMISSIONS } from "./domain/booking-adapter-permissions";
-import { BOOKING_ADAPTER_CONSUMERS } from "./application/booking-adapter-consumers";
+import { BOOKING_ADAPTER_CONSUMERS } from "./booking-adapter-consumers";
 import {
   BOOKING_REPORT_PROJECTIONS,
   RETENTION_BOOKING_METRIC_LABELS,
@@ -1182,7 +1186,7 @@ export const commerceModule = defineModule({
       }
     },
     // Issue #378 (ADR-0045 D15) - the booking adapter's consumers; empty until
-    // their handlers land. See `application/booking-adapter-consumers.ts`.
+    // their handlers land. See `booking-adapter-consumers.ts`.
     ...BOOKING_ADAPTER_CONSUMERS,
     // Issue #391 (ADR-0046 D12) - the commission attributor and its two
     // reversers, through `hr_commission`'s intake queue (see above).
@@ -1239,11 +1243,20 @@ export const commerceModule = defineModule({
    * run costs no more than any later run (a bounded scan of live,
    * non-terminal rows, never an unbounded backlog), matching
    * `blog:publish:scheduled`'s own classification for the same reason.
+   *
+   * The start minutes are staggered on purpose: `jobs:crontab:check` holds the
+   * worst minute of ALL modules' jobs to 60 connections (upstream Issue #1733),
+   * and with every periodic job starting at :00 this embed reached 81. The
+   * cadence of each job is unchanged; a new job picks a minute the check accepts.
    */
   jobs: [
     {
       command: "bun run commerce:flash-sales:tick",
-      schedule: { mode: "cron", expression: "*/5 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "3-59/5 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Recompute every active tenant's non-draft, non-ended flash sales against now() and persist the derived status, firing commerce.flash_sale.started/.ended on the transition. Idempotent — a sale whose derived status has not changed since the last tick is a no-op on re-run.",
       recommendedSchedule: "Every 1-5 minutes via cron/systemd timer.",
@@ -1253,7 +1266,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:orders:expire",
-      schedule: { mode: "cron", expression: "*/5 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "4-59/5 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Move every pending_payment order in every active tenant whose expires_at has elapsed to expired, restocking its line items and un-redeeming its voucher (if any). Idempotent — an order already moved out of pending_payment is simply absent from the next tick's scan (FOR UPDATE SKIP LOCKED, bounded batch).",
       recommendedSchedule: "Every 1-5 minutes via cron/systemd timer.",
@@ -1265,7 +1282,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:customer-auth:purge",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "4-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1279,7 +1296,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:shipping-rates:purge",
       schedule: {
         mode: "cron",
-        expression: "0 * * * *",
+        expression: "2 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1291,7 +1308,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:whatsapp:dispatch",
-      schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "1-59/2 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Drain the due WhatsApp delivery queue (claim-lease, retry/backoff, circuit breaker) for every active tenant (Issue #108).",
       recommendedSchedule: "Every 1-2 minutes via cron/systemd timer.",
@@ -1303,7 +1324,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:whatsapp:purge",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "7-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1317,7 +1338,7 @@ export const commerceModule = defineModule({
       command: "bun run commerce:customer-push:maintenance",
       schedule: {
         mode: "cron",
-        expression: "*/15 * * * *",
+        expression: "8-59/15 * * * *",
         backlog: "bounded"
       },
       purpose:
@@ -1353,6 +1374,21 @@ export const commerceModule = defineModule({
       safeInOfflineLan: true
     },
     {
+      command: "bun run commerce:private-media:relocate",
+      schedule: {
+        mode: "manual",
+        because:
+          "A one-time move after the upgrade to AWCMS v11 (Issue #268): new private files go straight to the private bucket, so a timer would find nothing."
+      },
+      purpose:
+        "Move private files (expense receipts, protected downloads) that were stored in the public media bucket to the private one, where they can be served again. Compares each file with its recorded size and checksum before and after the copy, removes the public original and then updates the record. Changes nothing without --commit. Safe to stop and run again; audited.",
+      recommendedSchedule:
+        "on demand, once after the upgrade to AWCMS v11 (docs/deployment.md)",
+      environmentNotes:
+        "Runs as `awcms_app`: `awcms_worker` may not change the bucket of a record (sql/870). Needs both key pairs of the media buckets (NEWS_MEDIA_R2_* and NEWS_MEDIA_R2_PRIVATE_*) and outbound HTTPS to the storage provider; without the private bucket it stops before it reads a file.",
+      safeInOfflineLan: false
+    },
+    {
       command: "bun run commerce:entitlements:backfill",
       schedule: {
         mode: "manual",
@@ -1379,7 +1415,11 @@ export const commerceModule = defineModule({
     },
     {
       command: "bun run commerce:campaigns:dispatch",
-      schedule: { mode: "cron", expression: "*/2 * * * *", backlog: "bounded" },
+      schedule: {
+        mode: "cron",
+        expression: "1-59/2 * * * *",
+        backlog: "bounded"
+      },
       purpose:
         "Fans a scheduled/sending campaign out into the same e-mail/WhatsApp outboxes D5/D7 already dispatch from, in pages of 200 (Issue #114). Resumable: a crash mid-dispatch is picked back up on the next tick from wherever awcms_commerce_campaign_recipients left off.",
       recommendedSchedule: "Every 1-2 minutes via cron/systemd timer.",
@@ -1479,228 +1519,7 @@ export const commerceModule = defineModule({
       posShortcuts: {}
     }
   },
-  // Full CRUD screens: two as of Issue #23 (`src/pages/admin/commerce.astro`,
-  // `commerce-categories.astro`), six more added by Issue #26 for the
-  // marketing surface — every ACTIVE module must have at least one screen
-  // (`admin-media-page-contract.test.ts`'s "no active module is left without
-  // an admin screen — ZERO exceptions"), and every one of this module's
-  // fourteen declared permissions is now claimed by one of the eight.
-  // `admin.menu_type.commerce` (`sidebar-menu.ts`) predates this module by
-  // design — ADR-0035 reserved the slot.
-  navigation: [
-    // Issue #171 — the commerce overview: today's orders/revenue, the 14-day
-    // sales-report trend, and a real "needs attention" list. Gated on
-    // `orders.read` (the same permission `commerce-orders.astro` uses) since
-    // that is the narrowest permission that already covers the page's own
-    // primary content; the page's own `can()` checks additionally hide each
-    // "needs attention" entry a viewer cannot read.
-    {
-      labelKey: "admin.layout.nav_commerce_dashboard",
-      path: "/admin/commerce-dashboard",
-      order: 0,
-      requiredPermission: "commerce.orders.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce",
-      path: "/admin/commerce",
-      order: 1,
-      requiredPermission: "commerce.products.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_categories",
-      path: "/admin/commerce-categories",
-      order: 2,
-      requiredPermission: "commerce.categories.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_flash_sales",
-      path: "/admin/commerce-flash-sales",
-      order: 3,
-      requiredPermission: "commerce.flash_sales.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_vouchers",
-      path: "/admin/commerce-vouchers",
-      order: 4,
-      requiredPermission: "commerce.vouchers.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_sliders",
-      path: "/admin/commerce-sliders",
-      order: 5,
-      requiredPermission: "commerce.sliders.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_testimonials",
-      path: "/admin/commerce-testimonials",
-      order: 6,
-      requiredPermission: "commerce.testimonials.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_popup",
-      path: "/admin/commerce-popup",
-      order: 7,
-      requiredPermission: "commerce.popups.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_settings",
-      path: "/admin/commerce-settings",
-      order: 8,
-      requiredPermission: "commerce.settings.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_orders",
-      path: "/admin/commerce-orders",
-      order: 9,
-      requiredPermission: "commerce.orders.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_customers",
-      path: "/admin/commerce-customers",
-      order: 10,
-      requiredPermission: "commerce.customers.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_reviews",
-      path: "/admin/commerce-reviews",
-      order: 11,
-      requiredPermission: "commerce.reviews.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_affiliates",
-      path: "/admin/commerce-affiliates",
-      order: 12,
-      requiredPermission: "commerce.affiliates.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_whatsapp",
-      path: "/admin/commerce-whatsapp",
-      order: 13,
-      requiredPermission: "commerce.whatsapp.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_inbox",
-      path: "/admin/commerce-inbox",
-      order: 14,
-      requiredPermission: "commerce.conversations.read",
-      // Issue #118 — hidden the moment the tenant turns `features.inbox`
-      // off, on top of the existing permission gate.
-      requiredFeature: { moduleKey: "commerce", feature: "inbox" }
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_campaigns",
-      path: "/admin/commerce-campaigns",
-      order: 15,
-      requiredPermission: "commerce.campaigns.read",
-      requiredFeature: { moduleKey: "commerce", feature: "campaigns" }
-    },
-    // Issue #117 — the sales reports screen sits under Commerce but is gated
-    // on `reporting.dashboard.read`, the same permission its three read
-    // routes and the generic `/api/v1/reports/*` views use (contract #106).
-    {
-      labelKey: "admin.layout.nav_commerce_reports",
-      path: "/admin/commerce-reports",
-      order: 16,
-      requiredPermission: "reporting.dashboard.read"
-    },
-    // Issue #116 — point of sale. Gated on the POS create permission (the
-    // only permission-gated order-creation path) and hidden the moment the
-    // tenant turns `features.pos` off (#118).
-    {
-      labelKey: "admin.layout.nav_commerce_pos",
-      path: "/admin/commerce-pos",
-      order: 17,
-      requiredPermission: "commerce.pos.create",
-      requiredFeature: { moduleKey: "commerce", feature: "pos" }
-    },
-    // Issue #284 (ADR-0028) - registers, sessions and cash-up. Gated on the
-    // session-read permission and hidden the moment the tenant turns
-    // `features.register` off (it defaults OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_registers",
-      path: "/admin/commerce-registers",
-      order: 19,
-      requiredPermission: "commerce.register_sessions.read",
-      requiredFeature: { moduleKey: "commerce", feature: "register" }
-    },
-    // Issue #286 (ADR-0029) - held sales, quotations, work orders and
-    // receipt/invoice documents. Gated on the document-read permission and
-    // hidden the moment the tenant turns `features.documents` off (it defaults
-    // OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_documents",
-      path: "/admin/commerce-documents",
-      order: 22,
-      requiredPermission: "commerce.documents.read",
-      requiredFeature: { moduleKey: "commerce", feature: "documents" }
-    },
-    // Issue #291 — typed catalog attributes (definition management) and the
-    // catalog CSV import/export screen.
-    {
-      labelKey: "admin.layout.nav_commerce_attributes",
-      path: "/admin/commerce-attributes",
-      order: 20,
-      requiredPermission: "commerce.attributes.read"
-    },
-    {
-      labelKey: "admin.layout.nav_commerce_catalog_import",
-      path: "/admin/commerce-catalog-import",
-      order: 21,
-      requiredPermission: "commerce.products.import"
-    },
-    // Issue #289 — loyalty programs, balances and the points ledger. Gated on
-    // `loyalty.read` and hidden unless the tenant turned `features.loyalty`
-    // on (default OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_loyalty",
-      path: "/admin/commerce-loyalty",
-      order: 18,
-      requiredPermission: "commerce.loyalty.read",
-      requiredFeature: { moduleKey: "commerce", feature: "loyalty" }
-    },
-    // Issue #288 (ADR-0030) - gift cards and store credit. Gated on the
-    // account-read permission and hidden the moment the tenant turns
-    // `features.storedValue` off (it defaults OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_stored_value",
-      path: "/admin/commerce-stored-value",
-      order: 25,
-      requiredPermission: "commerce.stored_value.read",
-      requiredFeature: { moduleKey: "commerce", feature: "storedValue" }
-    },
-    // Issue #294 (ADR-0031) - petty cash and operational expenses. Gated on
-    // the expense-read permission and hidden the moment the tenant turns
-    // `features.expenses` off (it defaults OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_expenses",
-      path: "/admin/commerce-expenses",
-      order: 26,
-      requiredPermission: "commerce.expenses.read",
-      requiredFeature: { moduleKey: "commerce", feature: "expenses" }
-    },
-    // Issue #292 (ADR-0032) - barcodes and label printing. Hidden the moment
-    // the tenant turns `features.barcode` off (it defaults OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_labels",
-      path: "/admin/commerce-labels",
-      order: 27,
-      requiredPermission: "commerce.barcodes.read",
-      requiredFeature: { moduleKey: "commerce", feature: "barcode" }
-    },
-    // Issue #360 (ADR-0042) - CRM segments. Gated on the segment-read
-    // permission and hidden the moment the tenant turns `features.segments`
-    // off (it defaults OFF).
-    {
-      labelKey: "admin.layout.nav_commerce_segments",
-      path: "/admin/commerce-segments",
-      order: 28,
-      requiredPermission: "commerce.segments.read",
-      requiredFeature: { moduleKey: "commerce", feature: "segments" }
-    },
-    // Issue #378 (ADR-0045) - the booking adapter's entries; empty until the
-    // screens land. See `domain/booking-adapter-navigation.ts`.
-    ...BOOKING_ADAPTER_NAVIGATION
-  ],
+  navigation: COMMERCE_NAVIGATION,
   /**
    * ADR-0037 (`data_lifecycle`) — Issue #437's table-coverage gate requires
    * every table to answer the retention question. All four descriptors here
@@ -3535,6 +3354,8 @@ export const commerceModule = defineModule({
     ...COMMISSION_DATA_LIFECYCLE,
     // Issue #463 (ADR-0056) - see `domain/crm-lead-link-lifecycle.ts`.
     ...CRM_LEAD_LINK_DATA_LIFECYCLE,
+    // Issue #712 (ADR-0071) - see `domain/money-back-lifecycle.ts`.
+    ...MONEY_BACK_DATA_LIFECYCLE,
     ...EXPENSE_DATA_LIFECYCLE,
     // Issue #360 (ADR-0042) - the two CRM segment tables; see
     // `domain/segment-lifecycle.ts`.
@@ -4515,6 +4336,8 @@ export const commerceModule = defineModule({
     ...COMMISSION_SUBJECT_DATA,
     // Issue #463 (ADR-0056) - see `domain/crm-lead-link-lifecycle.ts`.
     ...CRM_LEAD_LINK_SUBJECT_DATA,
+    // Issue #712 (ADR-0071) - see `domain/money-back-lifecycle.ts`.
+    ...MONEY_BACK_SUBJECT_DATA,
     ...EXPENSE_SUBJECT_DATA,
     // Issue #360 (ADR-0042) - see `domain/segment-lifecycle.ts`.
     ...SEGMENT_SUBJECT_DATA,

@@ -4,6 +4,7 @@ import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import { persistableClientIpHash } from "../../../../../../../lib/security/client-fingerprint";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../../../lib/security/rate-limit";
 import { parsePositiveIntSetting } from "../../../../../../../lib/security/env-thresholds";
@@ -57,7 +58,7 @@ function summarizeUserAgent(value: string | null): string | null {
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const clientIp = resolveClientIp(request, clientAddress);
   const ipLimit = await checkSharedRateLimit(
-    `commerce:account:otp:verify:ip:${clientIp}`,
+    `commerce:account:otp:verify:ip:${rateLimitKeyForIp(clientIp)}`,
     {
       maxAttempts: RATE_LIMIT_MAX_PER_IP,
       windowMs: RATE_LIMIT_WINDOW_SEC * 1000

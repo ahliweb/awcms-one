@@ -1,8 +1,10 @@
 /**
  * `GET /api/v1/commerce/storefront/products/{productId}/download` through its
  * REAL handler: what a shopper gets while the order gives access, and after it
- * was canceled or refunded in full (ADR-0069). The decision itself is covered
- * case by case in `commerce-protected-media-download.integration.test.ts`.
+ * was canceled or refunded in full (ADR-0069). When access opens and closes is
+ * covered case by case in `commerce-entitlement-directory.integration.test.ts`,
+ * and which files the route serves in
+ * `commerce-protected-media-download.integration.test.ts`.
  */
 import {
   afterAll,
@@ -43,6 +45,8 @@ const ACTOR = "69000000-0069-4000-8000-00000000000b";
 const SHOP_HOST = "shop.download.example.test";
 const OBJECT_KEY = `news-media/${TENANT}/2026/12/69000000-0069-4000-8000-00000000000c.pdf`;
 
+const PRIVATE_BUCKET = "private-bucket-69";
+
 /** Signing a link is a local calculation, so no storage has to answer. */
 const STORAGE_ENV: Record<string, string> = {
   NEWS_MEDIA_R2_ENABLED: "true",
@@ -50,7 +54,10 @@ const STORAGE_ENV: Record<string, string> = {
   NEWS_MEDIA_R2_ACCESS_KEY_ID: "test-key-69",
   NEWS_MEDIA_R2_SECRET_ACCESS_KEY: "test-secret-69",
   NEWS_MEDIA_R2_BUCKET: "test-bucket-69",
-  NEWS_MEDIA_R2_PUBLIC_BASE_URL: "https://media.example.test"
+  NEWS_MEDIA_R2_PUBLIC_BASE_URL: "https://media.example.test",
+  NEWS_MEDIA_R2_PRIVATE_BUCKET: PRIVATE_BUCKET,
+  NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID: "test-private-key-69",
+  NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY: "test-private-secret-69"
 };
 
 type Purchase = {
@@ -126,7 +133,7 @@ async function buyFile(): Promise<Purchase> {
     INSERT INTO awcms_news_media_objects
       (tenant_id, bucket_name, object_key, public_url, visibility, mime_type,
        status, created_by_tenant_user_id)
-    VALUES (${TENANT}, ${STORAGE_ENV.NEWS_MEDIA_R2_BUCKET!}, ${OBJECT_KEY}, NULL,
+    VALUES (${TENANT}, ${PRIVATE_BUCKET}, ${OBJECT_KEY}, NULL,
             'private', 'application/pdf', 'verified', ${ACTOR})
     RETURNING id
   `) as { id: string }[];

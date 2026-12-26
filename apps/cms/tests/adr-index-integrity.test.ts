@@ -13,7 +13,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const ADR_DIR = join(import.meta.dir, "..", "docs", "adr");
-const ROW = /^\| \[(\d{4})\]\(([^)]+)\)/;
+// A row is either a table row (`| [0001](...) | ...`) or, in the part of the
+// index whose cells outgrew a table (Issue #1711: a cell over 300 characters makes
+// prettier pad every row of its column), a list item (`- **[0001](...)**`).
+const ROW = /^(?:\| |- \*\*)\[(\d{4})\]\(([^)]+)\)/;
 
 type IndexRow = { number: string; target: string; line: number };
 
@@ -75,6 +78,48 @@ test("every ADR source file on disk is reachable from the index", () => {
       !listed.has(name)
   );
   expect(unlisted).toEqual([]);
+});
+
+const ADR_LINK = /\]\((\d{4}-[^)\s#]*\.md)\)/g;
+
+/**
+ * ADR links in `markdown` that point at the English source although an
+ * Indonesian mirror (`<name>.id.md`) exists. `mirrorExists` is injected so the
+ * rule can be exercised without touching the disk.
+ */
+function linksPastTheirMirror(
+  markdown: string,
+  mirrorExists: (file: string) => boolean
+): string[] {
+  const out: string[] = [];
+  for (const match of markdown.matchAll(ADR_LINK)) {
+    const target = match[1]!;
+    if (
+      !target.endsWith(".id.md") &&
+      mirrorExists(target.replace(/\.md$/, ".id.md"))
+    ) {
+      out.push(target);
+    }
+  }
+  return out;
+}
+
+test("the Indonesian index links the Indonesian mirror wherever one exists (#1519)", () => {
+  const markdown = readFileSync(join(ADR_DIR, "README.id.md"), "utf8");
+  expect(
+    linksPastTheirMirror(markdown, (file) => existsSync(join(ADR_DIR, file)))
+  ).toEqual([]);
+});
+
+test("linksPastTheirMirror flags a link to the English file only when its mirror exists (#1519)", () => {
+  const mirrors = new Set(["0001-a.id.md"]);
+  const has = (file: string) => mirrors.has(file);
+  expect(
+    linksPastTheirMirror(
+      "| [0001](0001-a.md) | x | and [0002](0002-b.md) and [0001](0001-a.id.md)",
+      has
+    )
+  ).toEqual(["0001-a.md"]);
 });
 
 test("duplicatedNumbers reports a number listed twice (the 0170 regression)", () => {

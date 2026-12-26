@@ -90,12 +90,29 @@ sub vcl_recv {
         # `[[:space:]]` rather than a literal space is NOT cosmetic. Varnish
         # parses a ban expression by splitting it on whitespace into
         # `<field> <operator> <argument>`; a literal space inside the regex
-        # yields the wrong token count and the ban is rejected with
-        # `Wrong number of arguments`. This handler still returns 200 in that
-        # case, so the origin records the purge as delivered and the object
-        # stays cached until its TTL — invalidation silently never happens.
-        # Quoting the regex does not help; the split happens first.
-        ban("obj.http.Surrogate-Key ~ (^|[[:space:]])" + req.http.X-Edge-Purge-Key + "([[:space:]]|$)");
+        # yields the wrong token count and the ban is refused. Varnish 7.5
+        # said `Wrong number of arguments`; 9.1.1, the pinned release, says
+        # `Regex compile error: missing closing parenthesis` (measured for
+        # Issue #2225). Quoting the regex does not help; the split happens
+        # first.
+        #
+        # `std.ban()` rather than the `ban()` action, because only the function
+        # says whether Varnish took the expression. With `ban()` this handler
+        # answered 200 for a ban that was refused: the origin marked the purge
+        # as delivered and the object stayed cached until its TTL, with nothing
+        # anywhere reporting it (Issue #2225).
+        #
+        # The key has passed the charset check above, so a refusal here means
+        # THIS FILE builds a bad expression. That is a 5xx: the origin keeps the
+        # queue row out of `done`, tries again, and parks the row in `failed`
+        # if nobody repairs the expression. Varnish's own reason goes to the
+        # log (`varnishlog -g raw -i VCL_Log`) and into the answer, where the
+        # person running `curl -X BAN` by hand reads it.
+        if (!std.ban("obj.http.Surrogate-Key ~ (^|[[:space:]])" + req.http.X-Edge-Purge-Key + "([[:space:]]|$)")) {
+            std.log("edge-cache purge refused: " + std.ban_error());
+
+            return (synth(500, "Ban refused: " + std.ban_error()));
+        }
 
         return (synth(200, "Banned"));
     }
@@ -117,7 +134,10 @@ sub vcl_recv {
 
     # Any identity-bearing cookie means the response is per-principal. Matches
     # the `awcms_` prefix rule in `cacheability.ts` — keep the two in step.
-    if (req.http.Cookie ~ "(^|;\s*)awcms_") {
+    # `awcms_locale` and `awcms_visitor_key` are the two named exceptions
+    # (`NON_IDENTITY_COOKIE_NAMES`): neither carries identity nor changes a
+    # cacheable body. Any other `awcms_*` cookie still bypasses.
+    if (req.http.Cookie ~ "(^|;\s*)awcms_(?!(locale|visitor_key)\s*=)") {
         return (pass);
     }
 

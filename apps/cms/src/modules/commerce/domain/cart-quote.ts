@@ -14,11 +14,11 @@
  * endpoints.md`)
  *
  * `subtotal` -> voucher discount (percentage capped by `maxDiscount`,
- * nominal, or `freeShipping`) -> shipping (`0` when free shipping applies by
- * voucher OR by store threshold with every line `allowFreeShipping`) ->
- * insurance (`max(minFee, subtotal x ratePercent)` when selected or
- * required) -> tax (`percent` of `subtotal - discount` when active) ->
- * `total`.
+ * nominal, or `freeShipping`; never more than `subtotal`) -> shipping (`0`
+ * when free shipping applies by voucher OR by store threshold with every line
+ * `allowFreeShipping`) -> insurance (`max(minFee, subtotal x ratePercent)`
+ * when selected or required) -> tax (`percent` of `subtotal - discount`, when
+ * active) -> `total`.
  *
  * ## What this function does NOT do
  *
@@ -62,7 +62,8 @@ import type {
   CartLineStatus
 } from "./commerce-order-types";
 import type { StoreSettingsData } from "./store-settings-validation";
-import type { BundleLineComponent } from "./bundle";
+import type { BundleLineComponent, ResolvedComponent } from "./bundle";
+import { quotaCovers } from "./order-counts";
 import {
   derivePolicyDownPayment,
   type DepositPolicySnapshot
@@ -150,9 +151,10 @@ export type CartQuoteProductSnapshot = {
    * folded the bundle into this snapshot: `stock` is the computed
    * availability and, for `derived` pricing, `price` is the derived price with
    * `discountPercent` 0 and no tier prices. A bundle is one line: the
-   * components ride along so the order can snapshot them.
+   * components ride along so the order can snapshot them, and so that a cart
+   * counts a component once however many of its lines take from it.
    */
-  bundle?: { components: BundleLineComponent[] } | null;
+  bundle?: { components: ResolvedComponent[] } | null;
 };
 
 export type CartQuoteVariantSnapshot = {
@@ -214,7 +216,8 @@ export type CartQuoteContext = {
   /**
    * Issue #380 - `true` only for the hold-to-order path: a linked product is
    * sellable, and its `stock` counter is not consulted (capacity belongs to
-   * Booking, not to the product's stock number).
+   * Booking, not to the product's stock number). The quota of a flash sale
+   * then decides the price of the line, never its quantity (ADR-0072 D8).
    */
   bookingSale?: boolean;
   /**
@@ -397,10 +400,55 @@ function validateServiceFormAnswers(
   return errors;
 }
 
+/** A count that limits a line, and the units one piece of the line takes from it. */
+type LineLimit = { key: string; count: number; perPiece: number };
+
+/**
+ * Everything that limits a line: its own stock, the stock of every component of
+ * a bundle, and the quota of a flash sale that has one.
+ */
+function limitsOfLine(
+  product: CartQuoteProductSnapshot,
+  variant: CartQuoteVariantSnapshot | null | undefined,
+  flashSale: CartQuoteFlashSaleSnapshot | undefined
+): LineLimit[] {
+  const stock = (
+    productId: string,
+    variantId: string | null,
+    count: number,
+    perPiece: number
+  ): LineLimit => ({
+    key: variantId ? `variant:${variantId}` : `product:${productId}`,
+    count,
+    perPiece
+  });
+  const limits = [
+    stock(product.id, variant?.id ?? null, (variant ?? product).stock, 1),
+    ...(product.bundle?.components ?? []).map((component) =>
+      stock(
+        component.productId,
+        component.variantId,
+        component.stock ?? 0,
+        component.quantityPerBundle
+      )
+    )
+  ];
+  if (flashSale && flashSale.quota > 0) {
+    limits.push({
+      key: `flash-sale:${flashSaleKey(product.id, variant?.id ?? null)}`,
+      count: flashSale.quota - flashSale.sold,
+      perPiece: 1
+    });
+  }
+  return limits;
+}
+
 function resolveLine(
   input: CartQuoteLineInput,
   context: CartQuoteContext,
-  customerLevel: CustomerLevel | null | undefined
+  customerLevel: CustomerLevel | null | undefined,
+  /** The units the lines before this one took, by the key of their count. */
+  taken: Map<string, number>
 ): CartQuoteLineResult {
   const product = context.products.get(input.productId);
 
@@ -470,21 +518,31 @@ function resolveLine(
     };
   }
 
-  const flashSale = context.flashSales.get(
+  const sale = context.flashSales.get(
     flashSaleKey(product.id, input.variantId)
   );
+  // The quota never cuts a booking short, it decides its price (ADR-0072 D8):
+  // the flash price for all of it, or the normal price for all of it.
+  const flashSale =
+    sale &&
+    context.bookingSale &&
+    !quotaCovers(sale.quota, sale.sold, input.quantity)
+      ? undefined
+      : sale;
 
-  const availableStock = context.bookingSale
-    ? BOOKING_SALE_STOCK
-    : flashSale
-      ? flashSale.quota > 0
-        ? Math.max(flashSale.quota - flashSale.sold, 0)
-        : variant
-          ? variant.stock
-          : product.stock
-      : variant
-        ? variant.stock
-        : product.stock;
+  let availableStock = BOOKING_SALE_STOCK;
+  if (!context.bookingSale) {
+    const limits = limitsOfLine(product, variant, flashSale);
+    availableStock = Math.min(
+      ...limits.map(({ key, count, perPiece }) =>
+        Math.floor(Math.max(count - (taken.get(key) ?? 0), 0) / perPiece)
+      )
+    );
+    const pieces = Math.min(Math.max(input.quantity, 0), availableStock);
+    for (const { key, perPiece } of limits) {
+      taken.set(key, (taken.get(key) ?? 0) + pieces * perPiece);
+    }
+  }
 
   const unitPrice = flashSale
     ? normalizeMoney(flashSale.salePrice)
@@ -547,7 +605,13 @@ function resolveLine(
     serviceFormErrors: serviceFormErrors.length > 0 ? serviceFormErrors : null,
     serviceFormValues: input.serviceFormValues,
     ...(product.bundle
-      ? { bundle: { components: product.bundle.components } }
+      ? {
+          bundle: {
+            components: product.bundle.components.map(
+              ({ stock: _stock, ...component }) => component
+            )
+          }
+        }
       : {})
   };
 }
@@ -696,8 +760,9 @@ export function quoteCart(
   },
   context: CartQuoteContext
 ): CartQuoteResult {
+  const taken = new Map<string, number>();
   const lines = input.lines.map((line) =>
-    resolveLine(line, context, input.customerLevel)
+    resolveLine(line, context, input.customerLevel, taken)
   );
 
   const subtotalCents = lines.reduce(
@@ -887,13 +952,14 @@ export function quoteCart(
   }
 
   // -- Total ---------------------------------------------------------------
-  const totalCents =
+  const balanceCents =
     subtotalCents -
     voucherDiscountCents +
     shippingCents +
     insuranceFeeCents +
     taxAddedCents;
-  const total = fromCents(totalCents < 0n ? 0n : totalCents);
+  const totalCents = balanceCents > 0n ? balanceCents : 0n;
+  const total = fromCents(totalCents);
 
   // -- Down payment -------------------------------------------------------
   // Issue #380 (G10): a deposit-policy row wins; the store-wide rule applies
@@ -910,7 +976,7 @@ export function quoteCart(
     subtotalCents,
     taxCents: taxAddedCents,
     upFrontExtrasCents: shippingCents + insuranceFeeCents,
-    totalCents: totalCents < 0n ? 0n : totalCents
+    totalCents
   });
   const downPaymentAvailable = policyDownPayment.applies
     ? true

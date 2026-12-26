@@ -10,11 +10,14 @@ import {
   PopupAlreadyActiveError,
   updatePopup
 } from "../../../../../modules/commerce/application/popup-directory";
+import { ChangeRefusedError } from "../../../../../modules/commerce/domain/record-change";
+import { StoreImageReferenceInvalidError } from "../../../../../modules/commerce/application/store-image-reference";
 import {
   validateUpdatePopupInput,
   type UpdatePopupInput
 } from "../../../../../modules/commerce/domain/popup-validation";
 import { COMMERCE_POPUPS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -37,7 +40,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     const popup = await fetchPopupById(tx, tenantId, popupId);
     if (!popup) return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
@@ -65,10 +70,13 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     try {
       const popup = await updatePopup(
@@ -82,9 +90,28 @@ export const PATCH = defineTenantRoute({
       if (!popup) return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
       return ok(popup);
     } catch (error) {
-      // tx-swallow-ok: PopupAlreadyActiveError is raised by application code
-      // before a write, or after the directory rolled its failed statement
-      // back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: ChangeRefusedError, StoreImageReferenceInvalidError and
+      // PopupAlreadyActiveError are raised by application code before a write,
+      // or after the directory rolled its failed statement back to a savepoint,
+      // so the transaction is healthy.
+      if (error instanceof ChangeRefusedError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Popup update input is invalid.",
+          {},
+          error.problems
+        );
+      }
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Popup update input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
+      }
       if (error instanceof PopupAlreadyActiveError) {
         return fail(409, "POPUP_ALREADY_ACTIVE", error.message);
       }
@@ -98,7 +125,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const popupId = params.id;
-    if (!popupId) return fail(400, "VALIDATION_ERROR", "Popup id is required.");
+    if (!isUuid(popupId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Popup not found.");
+    }
 
     const deleted = await deletePopup(
       tx,

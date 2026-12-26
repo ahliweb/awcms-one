@@ -12,11 +12,13 @@ import {
   DuplicateVariantSkuError,
   ProductNotFoundForVariantError
 } from "../../../../../../../modules/commerce/application/product-variant-directory";
+import { StoreImageReferenceInvalidError } from "../../../../../../../modules/commerce/application/store-image-reference";
 import {
   validateCreateProductVariantInput,
   type CreateProductVariantInput
 } from "../../../../../../../modules/commerce/domain/product-variant-validation";
 import { COMMERCE_PRODUCTS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 import { inventoryErrorResponse } from "../../../../../../../modules/commerce/application/commerce-inventory-http";
 
 const UPDATE_GUARD = {
@@ -47,11 +49,15 @@ export const POST = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: {
+    admit:
+      "catalog data (products, variants, images, categories); ADR-0092 write credentials are meant for catalog integrations"
+  },
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const productId = params.id;
-    if (!productId) {
-      return fail(400, "VALIDATION_ERROR", "Product id is required.");
+    if (!isUuid(productId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
     }
 
     try {
@@ -66,11 +72,21 @@ export const POST = defineTenantRoute({
       return created(variant);
     } catch (error) {
       // tx-swallow-ok: ProductNotFoundForVariantError,
+      // StoreImageReferenceInvalidError,
       // DuplicateVariantSkuError, InventoryLedgerRefusedError are raised by
       // application code before a write, or after the directory rolled its
       // failed statement back to a savepoint, so the transaction is healthy.
       if (error instanceof ProductNotFoundForVariantError) {
         return fail(404, "RESOURCE_NOT_FOUND", "Product not found.");
+      }
+      if (error instanceof StoreImageReferenceInvalidError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Product variant input is invalid.",
+          {},
+          [{ field: error.field, message: error.message }]
+        );
       }
       if (error instanceof DuplicateVariantSkuError) {
         return fail(409, "VARIANT_SKU_ALREADY_EXISTS", error.message);

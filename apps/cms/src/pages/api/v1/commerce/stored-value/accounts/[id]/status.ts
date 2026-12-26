@@ -36,6 +36,7 @@ export const POST = defineTenantRoute<ChangeStatusInput>({
       validateChangeStatusInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: {
     moduleKey: "commerce",
     activityCode: COMMERCE_STORED_VALUE_ACTIVITY_CODE,

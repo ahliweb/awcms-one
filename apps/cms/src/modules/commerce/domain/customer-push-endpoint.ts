@@ -109,14 +109,44 @@ export function parseExtraPushHosts(raw: string | undefined): ExtraPushHosts {
 
 export type PushHostPolicy = readonly PushHostRule[];
 
+/**
+ * The operator's setting. The name stands here literally, not through
+ * `CUSTOMER_PUSH_EXTRA_HOSTS_ENV`: the generator of the settings a scheduled job
+ * receives (`jobs:env-allowlist:generate`) sees literal names only.
+ */
+const operatorPushHosts = (env: NodeJS.ProcessEnv): ExtraPushHosts =>
+  parseExtraPushHosts(env.COMMERCE_CUSTOMER_PUSH_EXTRA_ENDPOINT_HOSTS);
+
 /** The effective policy: the vendor defaults plus the operator's extra rules. */
 export function resolvePushHostPolicy(
   env: NodeJS.ProcessEnv = process.env
 ): PushHostPolicy {
-  return [
-    ...DEFAULT_PUSH_SERVICE_HOST_RULES,
-    ...parseExtraPushHosts(env[CUSTOMER_PUSH_EXTRA_HOSTS_ENV]).rules
-  ];
+  return [...DEFAULT_PUSH_SERVICE_HOST_RULES, ...operatorPushHosts(env).rules];
+}
+
+/**
+ * `env` with the operator's extra customer hosts added to the host suffixes that
+ * upstream's validator and Web Push adapter accept
+ * (`PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES`), so that one setting is enough for a
+ * customer device. Only this module's calls see the result: a staff device still
+ * follows upstream's setting alone. Upstream matches subdomains too; the exact
+ * rule stays with {@link checkCustomerPushEndpoint}, which runs first.
+ */
+export function withCustomerPushHosts(
+  env: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const hosts = operatorPushHosts(env).rules.map((rule) =>
+    rule.kind === "exact" ? rule.host : rule.suffix
+  );
+  if (hosts.length === 0) return env;
+
+  return {
+    ...env,
+    PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES: [
+      env.PUSH_WEB_PUSH_ALLOWED_HOST_SUFFIXES ?? "",
+      ...hosts
+    ].join(",")
+  };
 }
 
 export function isPushHostAllowed(

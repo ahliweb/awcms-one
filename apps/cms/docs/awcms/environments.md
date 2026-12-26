@@ -241,6 +241,58 @@ Both were `0` on every database measured on 2026-07-26, and no base route sets
 `requiredScopeType`, so RBAC really is the sole decider. Repeat the queries on the
 new production database — the old numbers are a measurement, not a guarantee.
 
+## Runbook: SSO JIT profiles named after the login email (Issue #1901)
+
+SSO just-in-time provisioning used to store the login email as the new profile's
+display name, so every JIT user appeared in directory screens, and in their
+search, under a plain address. New provisioning now takes the IdP's `name`
+claim (or `given_name` + `family_name`) and otherwise the placeholder `SSO user`.
+Rows written before the fix need the one-shot repair, run after the deploy that
+contains it. Only the application login (`DATABASE_URL`, role `awcms_app`, under
+row-level security) is used; it needs no other secret.
+
+```bash
+bun run identity-access:sso-jit-display-name:backfill              # DRY-RUN, safe in production
+bun run identity-access:sso-jit-display-name:backfill --commit     # writes
+bun run identity-access:sso-jit-display-name:backfill --tenant <code> --commit   # staged
+```
+
+Read the dry-run count before committing. A profile is rewritten only when its
+name still equals its account's login identifier (case-folded, trimmed), it is
+not soft-deleted, it was never edited since it was created, the account carries
+an SSO link made within 10 minutes of the account's creation, and the account
+has no invitation (any status) or self-registration request behind it (matched
+on the login identifier, case-folded and trimmed, or on the identity a request
+created). A profile a person or an operator named, an account that existed
+before its SSO link, an invited or self-registered account, and one whose name
+was edited (even to the same address) are all left alone: expect the count to be
+lower than the number of profiles showing an address. Invitation and
+registration rows are aged out by the data-lifecycle purge, so for an account
+whose trace is already gone the 10-minute window is the only guard.
+
+Only `active` tenants are visited. A suspended tenant is skipped on purpose;
+pass `--include-suspended` to include suspended ones (inactive tenants are never
+visited). Each rewrite writes one
+audit event `sso_jit_profile.display_name_neutralised`, which carries no name
+and no address. Re-running is a no-op. A tenant that fails is reported with the
+error class and its PostgreSQL SQLSTATE (never a message) and the command exits
+non-zero, while the other tenants are still processed.
+
+### Delegated-access profiles (Issue #1908)
+
+Redeeming a delegated-access code used to name the new membership's profile
+after the partner's email as well. The redemption now stores the neutral
+placeholder `SSO user`, and the same command repairs the rows written before:
+`--source sso-jit | delegated | all` (default `all`) picks the creation path
+(`bun run identity-access:sso-jit-display-name:backfill --source delegated`).
+A delegated profile is selected by its membership (`principal_kind = 'delegated'`,
+a value only the redemption path writes) instead of an SSO link; every other
+rule above applies unchanged (live person profile, name equals the login
+identifier, never edited, no invitation or registration trace). The grant row is
+not required, because the data-lifecycle purge ages it out. Each rewrite writes
+the value-free audit event `delegated_profile.display_name_neutralised`, and the
+dry-run report splits the count by source.
+
 ## Local development brought in line with production (2026-07-26)
 
 Before this, dev was not a small version of production but a **silently different
@@ -351,7 +403,7 @@ docker run --rm --network container:<pg-container> \
   -v "$PWD":/app -w /app \
   -e DATABASE_URL='postgres://awcms:<pw>@127.0.0.1:5432/awcms' \
   -e APP_ENV=development -e APP_URL=http://localhost:4321 \
-  oven/bun:1 bun scripts/db-migrate.ts
+  oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b bun scripts/db-migrate.ts
 ```
 
 Note `127.0.0.1:5432` — inside that namespace, the port published to the host is
@@ -596,7 +648,7 @@ git clone --depth 1 --branch v7.0.1 https://github.com/ahliweb/awcms.git /tmp/aw
 docker run --rm --network container:<db-container> \
   -v /tmp/awcms-migrate:/app -w /app \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
-  oven/bun:1.3.14-alpine \
+  oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b \
   sh -c "bun install --frozen-lockfile --production && bun run db:migrate"
 ```
 

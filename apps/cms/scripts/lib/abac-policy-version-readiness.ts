@@ -12,6 +12,8 @@
  * version, and the runtime role must be refused a direct write).
  */
 
+import { skipProbe } from "./readiness-probe-skips";
+
 /** Same normalisation as `normalizePolicyExpression` in security-readiness. */
 function normalizePolicyExpression(expression: string): string {
   return expression.replace(/\s+/g, " ").trim();
@@ -133,9 +135,10 @@ export async function pinAbacPolicyVersionBump(db: Bun.SQL): Promise<string[]> {
       findings.push(`awcms_abac_policies trigger ${pin.name} is missing`);
       continue;
     }
-    // 'O' fires in origin/local mode, 'A' always; 'D' disabled and 'R'
-    // replica-only both leave ordinary writes un-bumped.
-    if (!["O", "A"].includes(trigger.enabled)) {
+    // 'O' only (issue #1613): 'D' disabled and 'R' replica-only both leave
+    // ordinary writes un-bumped, and no migration declares ENABLE ALWAYS for
+    // these triggers, so 'A' is as unreviewed as any other change of mode.
+    if (trigger.enabled !== "O") {
       findings.push(
         `trigger ${pin.name} is not enabled (tgenabled ${trigger.enabled})`
       );
@@ -301,6 +304,10 @@ export async function probeAbacPolicyVersionBump(
     if (!(error instanceof ProbeRollback)) {
       finding = `the policy version probe failed: ${error instanceof Error ? error.message : String(error)}`;
     }
+  }
+
+  if (!ranAsApp) {
+    skipProbe("probeAbacPolicyVersionBump (awcms_app refusal half)", null);
   }
 
   return { finding, ranAsApp };

@@ -77,9 +77,9 @@ export async function postCatalogCsv(
   // picks the report out of it (`data` on success, `error.details` on a 422/409
   // that still carries the per-row diagnostics).
   const result = await sendTextRequest(
+    "POST",
     `/api/v1/commerce/products/import?${query}`,
     csvText,
-    "text/csv; charset=utf-8",
     headers
   );
   const report = (result.payload?.data ??

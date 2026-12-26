@@ -1,0 +1,144 @@
+---
+/**
+ * CommerceMoneyBackPanel - what the payment provider reported as returned for
+ * this order (Issue #712, ADR-0071): the open marks first, then the closed ones
+ * with the reason somebody gave.
+ *
+ * The hosting page loads the marks, asks whether the viewer may close one, and
+ * renders the `ReasonPanel` that the button opens. The endpoint decides again.
+ */
+import { getTranslatorFor } from "../lib/i18n";
+import { formatDateTime } from "../lib/i18n/format";
+import { DEFAULT_LOCALE, type Locale } from "../lib/i18n/locales";
+import {
+  commerceLabel,
+  createCommerceLabels
+} from "../lib/ui/commerce-admin-labels";
+import type { MoneyBackNoticeRecord } from "../modules/commerce/application/money-back-notices";
+import {
+  isChargeback,
+  MONEY_BACK_REVIEW_NOTE_MAX_LENGTH
+} from "../modules/commerce/domain/money-back-notice";
+import { SALES_REPORT_TIME_ZONE } from "../modules/commerce/domain/sales-report-deltas";
+
+interface Props {
+  locale?: Locale | null | undefined;
+  orderId: string;
+  notices: MoneyBackNoticeRecord[];
+  canReview: boolean;
+}
+
+const { locale, orderId, notices, canReview } = Astro.props as Props;
+const { t } = getTranslatorFor(locale ?? undefined);
+const open = notices.filter((notice) => notice.reviewedAt === null);
+const labels = createCommerceLabels(t);
+
+const moment = (value: string): string =>
+  formatDateTime(locale ?? DEFAULT_LOCALE, value, SALES_REPORT_TIME_ZONE);
+
+const kindOf = (notice: MoneyBackNoticeRecord): string =>
+  commerceLabel(labels.moneyBackKind, notice.kind);
+const amountOf = (notice: MoneyBackNoticeRecord): string =>
+  notice.reportedTotal ?? t("The provider named no amount");
+
+const facts = (notice: MoneyBackNoticeRecord): [string, string][] => [
+  [
+    t("Provider"),
+    commerceLabel(labels.paymentGatewaySessionProvider, notice.provider)
+  ],
+  [t("Payment reference"), notice.providerRef],
+  [t("Reported"), moment(notice.reportedAt)],
+  [
+    t("Reported through"),
+    commerceLabel(labels.moneyBackReportedVia, notice.reportedVia)
+  ],
+  // A canceled payment has one amount, its own. Refunds and disputes add up.
+  [
+    notice.kind === "cancellation" ? t("Amount") : t("Returned so far"),
+    amountOf(notice)
+  ],
+  // No refund covers a chargeback, so a number beside it would mislead.
+  ...(isChargeback(notice.kind)
+    ? []
+    : [[t("Recorded here"), notice.recordedHere] satisfies [string, string]])
+];
+
+/** An order can carry several marks, so the button and its dialog say which one they close. */
+const closing = (notice: MoneyBackNoticeRecord): string =>
+  t("Mark as reviewed: {report}", {
+    report: `${kindOf(notice)} (${amountOf(notice)})`
+  });
+---
+
+<section
+  id="order-money-back"
+  class="admin-order-detail-panel admin-dashboard-panel"
+  aria-labelledby="order-money-back-heading"
+>
+  <h2 class="admin-dashboard-panel-title" id="order-money-back-heading">
+    {t("Money returned at the payment provider")}
+  </h2>
+  {open.length > 0 && (
+    <p>
+      {t("A report changes neither the order nor its recorded payments.")}
+      {canReview &&
+        ` ${t(
+          "Decide what happens with the order, record the refund if it belongs in the books, and then mark the report as reviewed."
+        )}`}
+      {canReview &&
+        open.some((notice) => notice.kind === "cancellation") &&
+        ` ${t("For a canceled payment, record a reversal, not a refund.")}`}
+    </p>
+  )}
+  {notices.map((notice) => (
+    <article class="admin-order-return" data-notice-id={notice.id}>
+      <h3>
+        {kindOf(notice)}{" "}
+        <span
+          class="admin-status-pill"
+          data-tone={notice.reviewedAt === null ? "warning" : "neutral"}
+        >
+          <span class="admin-status-pill-dot" aria-hidden="true" />
+          {notice.reviewedAt === null ? t("Needs review") : t("Reviewed")}
+        </span>
+      </h3>
+      <dl class="admin-order-return-totals">
+        {facts(notice).map(([name, value]) => (
+          <>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </>
+        ))}
+        {notice.reviewedAt !== null && (
+          <>
+            <dt>{t("Reviewed on")}</dt>
+            <dd>{moment(notice.reviewedAt)}</dd>
+            <dt>{t("Reason")}</dt>
+            <dd>{notice.reviewNote}</dd>
+          </>
+        )}
+      </dl>
+      {canReview && notice.reviewedAt === null && (
+        <button
+          type="button"
+          class="btn-secondary"
+          aria-label={closing(notice)}
+          data-reason-title={closing(notice)}
+          data-reason-description={t(
+            "Write what you decided, for example that the order was canceled or where the refund was recorded. The text stays on the order and cannot be changed later. No money moves."
+          )}
+          data-reason-action={`/api/v1/commerce/orders/${orderId}/money-back-notices/${notice.id}/review`}
+          data-reason-field="note"
+          data-reason-max-length={String(MONEY_BACK_REVIEW_NOTE_MAX_LENGTH)}
+          data-reason-label={t("Mark as reviewed")}
+          data-reason-busy-label={t("Saving…")}
+          data-reason-failure={t(
+            "No confirmation came back. Reload the page to see whether the report is already marked as reviewed."
+          )}
+        >
+          {t("Mark as reviewed")}
+        </button>
+      )}
+    </article>
+  ))}
+</section>

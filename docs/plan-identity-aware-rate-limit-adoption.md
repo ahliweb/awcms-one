@@ -4,6 +4,8 @@
 
 A plan, not an adoption. It changes no runtime: nothing under `apps/cms/src/**`, no migration, no patch to the limiter, no new gate and no new ADR. It records what must be true before this template takes upstream's rate-limit work, how it will be taken, what must be tested when it is, and what is still not known. [Issue #600](https://github.com/ahliweb/awcms-one/issues/600) says so itself: "no changes to runtime now".
 
+**Since 23 December 2026** the corrections and a first identity-aware limiter are here, brought by the AWCMS v11.0.0 sync. [Section 11](#11-record-the-awcms-v1100-sync-23-december-2026) records what arrived and what the regression cases showed.
+
 Every statement is marked:
 
 - **observed** - read from a file, a command output or an issue on the date given, by the author of this document;
@@ -352,3 +354,31 @@ The heavy legs do not fit the contributor work machine; they belong on the trust
 - [ADR-0024](adr/0024-awcms-one-is-template-only-derived-apps-own-their-backend.md) (template-only ownership), [ADR-0058](adr/0058-contract-parity-fixtures-with-schema-check-consumer-slice-at-the-root-and-generic-gaps-go-upstream.md) (generic contract gaps go upstream), [ADR-0016](adr/0016-customer-accounts-are-otp-verified-commerce-accounts-with-bearer-sessions.md) (customer bearer sessions), [ADR-0018](adr/0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.md) (profiles and `template:init`).
 - [`AGENTS.md`](../AGENTS.md), [`status.md`](status.md), [`template.md`](template.md), [`pengujian.md`](pengujian.md).
 - [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585) (status code 429); [OWASP API Security 2023, API4 Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/).
+
+## 11. Record: the AWCMS v11.0.0 sync (23 December 2026)
+
+Sections 1 to 9 stay as they were written on 2 December 2026. This section says what the sync to upstream `dbe53752` brought and what the cases of section 5 showed.
+
+### 11.1 What arrived
+
+- **The corrections (half A).** #1503 and #1540 are in the synced revision, and upstream has closed both. `rate-limit.ts` is still upstream's file, byte for byte. One `commerce` file changed: `booking-pos.ts` names the moment of the charge when it gives a unit back, because the counting window is now part of the key.
+- **A first identity-aware limiter (half B).** Upstream accepted `awcms` ADR-0193 on 17 December 2026, and its limiter is in the revision: the route factories count the writes of each staff member, and of each machine credential, separately. Items 3 to 5 of section 3 are not met. It came along anyway, because it is part of upstream's route factories, and it changes no answer: it starts in `report` mode, which logs what it would refuse (`ROUTE_RATE_LIMIT_MODE`). Storefront routes are not covered and are counted as section 2.3 describes.
+- **No exemption list.** Every staff write in the `commerce` contract now declares the `429` of that limiter. The exemption file named in sections 2.5 and 4 is deleted.
+- **Not there yet:** an upstream release tag (the newest is v10.12.0) and the acceptance of #1508, which is open although its two-process test is in the revision.
+
+### 11.2 What the cases showed
+
+`apps/cms/tests/integration/commerce-rate-limits.integration.test.ts` drives the real route handlers against a migrated PostgreSQL. R1 to R3 run twice, counted in the process and counted in Redis. The Redis is a small stand-in inside the test, so that it can stall and return.
+
+- **R1, one address: as predicted.** Twenty shoppers behind one address share one allowance per route. The next request is refused, also on the order list of a signed-in shopper. An entry that the client adds to `X-Forwarded-For` changes nothing, and a second address is not affected. An IPv6 client is counted by its `/64` network, as in the core: the keys go through `rateLimitKeyForIp`.
+- **R2, two shops: the allowance is shared.** An address that spent it at one shop is refused at the next. The refusal names nothing of the first shop, and an admitted request reads its own shop only. Whether shops should share it is still undecided. The lookup of gift cards and store credit stays separate per staff member (`apps/cms/tests/integration/commerce-stored-value.integration.test.ts`).
+- **R3, waiting time: right.** `Retry-After` lies inside the window and the retry after it is admitted. On the first run the refusal of a storefront route carried no CORS header, so the browser could not read it. That was older than the sync; [issue #695](https://github.com/ahliweb/awcms-one/issues/695) repaired it, and `apps/cms/tests/commerce-storefront-early-answers.test.ts` holds it for every storefront route.
+- **R4, Redis outage: the shop stays open.** With Redis refusing connections, cart, order and sign-in complete. With a stalled Redis the request passes after the command timeout, and counting goes on when Redis answers again. The one-time code has an attempt counter of its own in PostgreSQL, so guessing still ends. One sentence of R4 is wrong: `security:readiness` does not look at Redis; `bun run redis:health` in `apps/cms` reports the outage.
+- **R6, two processes: upstream's tests.** `shared-rate-limit-redis`, `rate-limit-effective-instances` and `two-process-coherence` passed against a real Redis 8.12.2 with the access rules of upstream's pipeline. `local-ci/check-cms` has no Redis and skips their Redis cases.
+- **R5, R7 and R8 are not part of this record.** R7 and R8 run in the storefront and template legs of every pull request. R5 has no test yet.
+
+### 11.3 What stays open
+
+- An allowance of their own for signed-in shoppers needs a scoped issue after Gate 9 (section 3, item 5).
+- No `commerce` route names a rate class yet. A campaign send therefore counts as an ordinary write (120 a minute), not as one that costs money (10 a minute). Choose the classes before you set `ROUTE_RATE_LIMIT_MODE=enforce`.
+- Of section 9, items 4 (observed, R2), 5 (`report` mode), 8 (one edit) and 12 (sign-in, R4) are answered. Items 1 and 2 are answered for staff routes only.

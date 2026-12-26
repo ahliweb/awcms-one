@@ -36,7 +36,7 @@ import {
   BOOKING_ADAPTER_PERMISSIONS
 } from "../src/modules/commerce/domain/booking-adapter-permissions";
 import { BOOKING_ADAPTER_NAVIGATION } from "../src/modules/commerce/domain/booking-adapter-navigation";
-import { BOOKING_ADAPTER_CONSUMERS } from "../src/modules/commerce/application/booking-adapter-consumers";
+import { BOOKING_ADAPTER_CONSUMERS } from "../src/modules/commerce/booking-adapter-consumers";
 
 const MIGRATIONS = [
   "sql/1035_awcms_commerce_booking_links_schema.sql",

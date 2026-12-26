@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](family-compatibility.md)
 
-<!-- i18n-source-hash: sha256:75388ff8a11528f3269cdfcf5154766b904c6205ab6343fce75a3c55c9486488 -->
+<!-- i18n-source-hash: sha256:fa8a43ced43338971a09c06cec7a65c59455f9bfc310b290962ad469905dad54 -->
 
 # Manifes kontrak keluarga AWCMS
 
@@ -48,17 +48,17 @@ Setiap versi yang dideklarasikan manifest dicek gate terhadap sumber nyata (mism
 
 Nilai `declared` di manifest WAJIB sama dengan nilai nyata di sumber yang ditunjuk (assertion compatibility matrix). Intent matrix: menguji versi **current** dan **minimum-supported**.
 
-| Komponen         | Current    | Minimum-supported | Sumber                                                         |
-| ---------------- | ---------- | ----------------- | -------------------------------------------------------------- |
-| Bun (pin)        | `1.4.5`    | `>=1.3.0`         | `package.json` `packageManager` / `engines.bun`                |
-| Bun (CI current) | `1.4.5`    | —                 | `.github/workflows/ci.yml` job `quality` `setup-bun`           |
-| Bun (CI minimum) | —          | `1.3.0`           | `.github/workflows/ci.yml` job `minimum-supported` `setup-bun` |
-| Astro            | `^7.4.12`  | `^7.4.12`         | `package.json` `dependencies.astro`                            |
-| `@astrojs/node`  | `^11.1.13` | `^11.1.13`        | `package.json` `dependencies`                                  |
-| TypeScript       | `^7.0.2`   | `^7.0.2`          | `package.json` `devDependencies`                               |
-| PostgreSQL       | `18.6`     | `18.6`            | `.github/workflows/ci.yml` `services.postgres`                 |
+| Komponen         | Current   | Minimum-supported | Sumber                                                         |
+| ---------------- | --------- | ----------------- | -------------------------------------------------------------- |
+| Bun (pin)        | `1.4.5`   | `>=1.4.0`         | `package.json` `packageManager` / `engines.bun`                |
+| Bun (CI current) | `1.4.5`   | —                 | `.github/workflows/ci.yml` job `quality` `setup-bun`           |
+| Bun (CI minimum) | —         | `1.4.0`           | `.github/workflows/ci.yml` job `minimum-supported` `setup-bun` |
+| Astro            | `^7.5.2`  | `^7.5.2`          | `package.json` `dependencies.astro`                            |
+| `@astrojs/node`  | `^11.2.1` | `^11.2.1`         | `package.json` `dependencies`                                  |
+| TypeScript       | `^7.1.2`  | `^7.1.2`          | `package.json` `devDependencies`                               |
+| PostgreSQL       | `18.7`    | `18.7`            | `.github/workflows/ci.yml` `services.postgres`                 |
 
-Minimum-supported **dijalankan nyata**, bukan sekadar dideklarasikan: job `minimum-supported` men-setup Bun `1.3.0` (== floor `engines.bun`) lalu menjalankan `bun install --frozen-lockfile` + `typecheck` + `build` (Astro SSR) + `family:conformance:check`. Gate meng-assert himpunan versi Bun di CI = TEPAT {current, minimum} DAN `ciMinimum` == floor `engines` — jadi menghapus job minimum atau menggeser floor memerahkan gate. Astro/@astrojs/node/TypeScript "minimum" == range caret current-nya, jadi tak butuh cell terpisah; PostgreSQL hanya 18.6 (tanpa floor terpisah). Runtime Astro SSR di atas Bun (adapter `@astrojs/node`) dieksekusi nyata oleh `bun run build` (di `check` DAN cell minimum) dan job `e2e-smoke` yang men-start server (`bun ./dist/standalone-entry.mjs`) → login → SSR render; keberadaan `e2e-smoke` di-assert `tests/family-conformance-ci-parity.test.ts` (tak ada test SSR standalone — build+start+probe duplikat hanya menjalankan ulang e2e-smoke).
+Minimum-supported **dijalankan nyata**, bukan sekadar dideklarasikan: job `minimum-supported` men-setup Bun `1.4.0` (== floor `engines.bun`) lalu menjalankan `bun install --frozen-lockfile` + `typecheck` + `build` (Astro SSR) + `family:conformance:check`. Gate meng-assert himpunan versi Bun di CI = TEPAT {current, minimum} DAN `ciMinimum` == floor `engines` — jadi menghapus job minimum atau menggeser floor memerahkan gate. Astro/@astrojs/node/TypeScript "minimum" == range caret current-nya, jadi tak butuh cell terpisah; PostgreSQL hanya 18.7 (tanpa floor terpisah). Runtime Astro SSR di atas Bun (adapter `@astrojs/node`) dieksekusi nyata oleh `bun run build` (di `check` DAN cell minimum) dan job `e2e-smoke` yang men-start server (`bun ./dist/standalone-entry.mjs`) → login → SSR render; keberadaan `e2e-smoke` di-assert `tests/family-conformance-ci-parity.test.ts` (tak ada test SSR standalone — build+start+probe duplikat hanya menjalankan ulang e2e-smoke).
 
 ## 5. Registry intentional divergence
 
@@ -73,6 +73,10 @@ Selisih sengaja dari kontrak yang repo ini ikat — hari ini berarti kontrak [`a
 | `owasp-edition-pin-owned-here`      | Pin edisi OWASP/ASVS dimiliki repo ini; `awcms-astro` mengikutinya                                                                                                                                                 | ADR-0068 | 2027-02-04 |
 | `coop-corp-cross-origin-isolation`  | Repo ini kirim COOP/CORP; `awcms-astro` tidak — CORP DITOLAK eksplisit di sana                                                                                                                                     | ADR-0069 | 2027-02-04 |
 | `admin-user-surface-in-awcms-astro` | ADR-0051 **sebagaimana ditulis** berbunyi seluruh layar admin di sini; ADR-0070 mempersempitnya ke layar SISTEM — permukaan admin **USER** (tak pernah `owner`) boleh di `awcms-astro` bila situsnya menyatakannya | ADR-0070 | 2027-02-04 |
+
+### Posture standar hulu (bukan divergence)
+
+[ADR-0198](../adr/0198-adopt-the-family-editor-and-row-action-standards-as-target-standards-with-the-current-gap-recorded.id.md) mengadopsi dua standar lintas-portofolio internal sebagai standar **target**, editor konten kaya (DL-203) dan aksi baris daftar admin (DL-204), dan mencatat celah terukurnya. Keduanya **bukan** entri `intentionalDivergences`: registri itu untuk selisih dari kontrak yang dimiliki repo ini atau diikat bersama `awcms-astro`, dan gerbangnya (alasan, pemilik, `reviewDate`, ADR) tidak cocok untuk target hulu. `family:conformance:check` tidak berubah. Usulan keamanan terpadu (DL-202) non-normatif di hulu dan **tidak** diadopsi. Tidak ada klaim kepatuhan; migrasi tanpa jadwal dan dilacak di dua issue.
 
 ## 6. Gate, contract test, dan evidence report
 

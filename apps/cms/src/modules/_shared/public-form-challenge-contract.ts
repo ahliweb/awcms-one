@@ -37,6 +37,14 @@ export type PublicFormChallengeVerifyInput = PublicFormChallengeFields & {
   /** The tenant the token must have been issued for, or `null` for a form with no tenant (platform setup, tenant-less login). A provider MUST refuse a token issued for another tenant. */
   tenantId: string | null;
   remoteIp?: string;
+  /**
+   * The hostname the token must have been solved on, when the FORM (not the
+   * deployment) decides it: a per-source public intake verifies against the
+   * verified Origin host of THAT request (Issue #1477). Absent: the provider's
+   * own deployment-wide value applies. A provider that ignores it must still
+   * fail closed.
+   */
+  expectedHostname?: string;
   env: NodeJS.ProcessEnv;
 };
 
@@ -48,6 +56,40 @@ export type PublicFormChallengeRefusalText = {
   invalidCode?: string;
   requiredMessage?: string;
   invalidMessage?: string;
+};
+
+/**
+ * The client widget a provider renders (Issue #1353). PURE DATA, no script:
+ * the page renders `containerClass` + `attributes` as a `<div>` and, when
+ * `scriptSrc` is set, loads that URL as an EXTERNAL script (never inline: the
+ * app's CSP forbids it). The platform CSP opens `cspOrigins` in
+ * `script-src`/`frame-src` ONLY while this provider is the enabled one.
+ */
+export type ModulePublicFormChallengeWidget = {
+  /** `https://` URL of the provider's loader, loaded as an external `<script async defer>`. Omit for a widget that needs no third-party script. */
+  scriptSrc?: string;
+  /** `https://` origins (no path) the widget's script and frame need in the CSP. Must include the origin of `scriptSrc`. */
+  cspOrigins?: readonly string[];
+  /** CSS classes of the widget container (the provider's own: Turnstile `cf-turnstile`). */
+  containerClass: string;
+  /**
+   * The `data-*` attributes of the container for this form, built from what
+   * `issue` returned (Turnstile: site key as `prompt`). Return `null` when the
+   * widget cannot be rendered (e.g. no site key); the server still refuses a
+   * request without a token, so nothing fails open.
+   */
+  attributes(input: {
+    formName: string;
+    challenge: PublicFormChallenge;
+  }): Record<string, string> | null;
+};
+
+/** A public form a module owns and the API routes that carry it. The integration harness maps route to form from this, so a new protected route needs no harness edit. */
+export type ModulePublicFormChallengeForm = {
+  /** The `snake_case` name passed to `enforcePublicFormCaptcha` (and the provider's `formName`). */
+  formName: string;
+  /** Exact API paths, Astro-style dynamic segments allowed (`/api/v1/auth/invitations/[token]/accept`). Each must be a real route file. */
+  routes: readonly string[];
 };
 
 export type ModulePublicFormChallengeProvider = {
@@ -77,6 +119,29 @@ export type ModulePublicFormChallengeProvider = {
   verify(
     input: PublicFormChallengeVerifyInput
   ): Promise<PublicFormChallengeVerifyResult>;
+  /** The widget a page renders for this provider. Omit for a provider whose challenge is not a client widget. */
+  widget?: ModulePublicFormChallengeWidget;
+  /**
+   * Whether the seam must also claim every presented token in the shared,
+   * database-backed burn ledger (`sql/470`, Issue #1524) before `verify` runs.
+   *
+   * Set it to `true` when this provider's own `verify` does NOT refuse a second
+   * use of the same token (a self-hosted arithmetic challenge, say): the seam's
+   * per-process burn cannot span replicas, so without the ledger such a token
+   * is replayable across them. Leave it unset for a provider whose verifier is
+   * single-use at the source (Cloudflare Turnstile `siteverify`): the ledger
+   * costs a database round trip on a pre-session path, and unset keeps the
+   * behaviour exactly as before. A database error, or no answer in time, while
+   * claiming REFUSES the request (fail-closed).
+   *
+   * PROVIDER OBLIGATIONS when this is `true` (the ledger remembers a burn only
+   * for `PUBLIC_FORM_CHALLENGE_BURN_WINDOW_MINUTES`, 15, then it is swept):
+   * (1) `verify` MUST refuse a token older than that window, otherwise a swept
+   * burn re-opens the replay; (2) `challengeId` MUST be unguessable (at least
+   * 128 bits of randomness), because the burn key is derived from it and a
+   * guessable id lets an attacker pre-burn another person's challenge.
+   */
+  sharedBurnLedger?: boolean;
   /** Wire name of an older single-token field the provider's shipped clients still send (Turnstile: `turnstileToken`). Read only when `challengeToken` is absent. */
   legacyTokenField?: string;
   /** Per-provider refusal code/message, for a provider whose codes are an already-published contract (Turnstile: ADR-0029). Defaults: `CHALLENGE_REQUIRED` / `CHALLENGE_INVALID`. */

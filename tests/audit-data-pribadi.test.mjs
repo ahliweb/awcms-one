@@ -13,7 +13,7 @@
  * invented; none belongs to a person.
  */
 import { removeTempTree } from "./support/temp-tree.mjs";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -26,6 +26,9 @@ import {
   scanText,
   validateAllowList
 } from "../packages/gerbang/lib/data-pribadi.mjs";
+
+// Cases here start a process. On the busy CI server one like them needed more than Bun's five seconds (25 December 2026).
+setDefaultTimeout(60_000);
 
 const SCRIPT = resolve("packages/gerbang/audit-data-pribadi.mjs");
 

@@ -235,7 +235,7 @@ function routeWith(
     workClass: "interactive",
     tickIntervalMs,
     heartbeatMs: 20_000,
-    maxConnectionMs: 60_000,
+    maxConnectionMs: 300_000,
     maxChangesPerFrame: 200,
     maxFrameBytes: 65_536,
     retryMs: 1_000,
@@ -461,6 +461,42 @@ async function until(
   throw new Error("condition not met in time");
 }
 
+/**
+ * Wakes again, in small groups, whoever has not seen the change, until every
+ * stream has it. The ticks of all streams share three places and a queue of
+ * twelve. A stream whose tick is refused waits for its 30 s timer, and a LATER
+ * wake catches it up from its cursor (that is the contract).
+ *
+ * Only the streams that are behind are woken: one that is woken during its tick
+ * asks for the next one at once and keeps its place. With ticks of 300 ms,
+ * waking all 100 again and again left one without a tick for 100 s, while
+ * others had more than 30.
+ */
+async function catchUp(
+  streams: OpenStream[],
+  wakes: (() => void)[],
+  changeId: string
+): Promise<void> {
+  const behind = () =>
+    wakes.filter(
+      (_, index) => !changeIds(streams[index]!.events).has(changeId)
+    );
+  const deadline = Date.now() + 100_000;
+
+  for (let late = behind(); late.length > 0; late = behind()) {
+    if (Date.now() > deadline) {
+      throw new Error(`${late.length} streams never saw the change`);
+    }
+
+    for (let i = 0; i < late.length; i += 5) {
+      for (const wake of late.slice(i, i + 5)) wake();
+      await Bun.sleep(60);
+    }
+
+    await Bun.sleep(100);
+  }
+}
+
 /** One simulated application instance: its own hub and its own LISTEN connection. */
 async function startInstance(
   role: string,
@@ -515,7 +551,7 @@ const changeIds = (events: SseEvent[]): Set<string> =>
       .map((c) => c.id)
   );
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(300_000);
 
 const suite = integrationEnabled ? describe : describe.skip;
 let handlerReady = false;
@@ -880,10 +916,220 @@ suite("realtime wake-up hint across instances (#1171)", () => {
     }
   });
 
+  test("push.delivery.progress (#1597): an INSERT and a STATUS change notify with exactly a tenant id and the topic; a lease/bookkeeping update (next_attempt_at, retry_count, updated_at) notifies nobody", async () => {
+    const probe = new Bun.SQL(urlFor(ROLES.probe), { max: 1, prepare: false });
+    const payloads: string[] = [];
+
+    try {
+      const user = (await admin()`
+        SELECT id FROM awcms_tenant_users WHERE tenant_id = ${tenantId} LIMIT 1
+      `) as { id: string }[];
+      const sub = (await admin()`
+        INSERT INTO awcms_push_subscriptions
+          (tenant_id, tenant_user_id, transport, endpoint, endpoint_hash, endpoint_masked)
+        VALUES (${tenantId}, ${user[0]!.id}, 'fcm', 'tok-wake-secret',
+                'k1:wake-hash', 'tok****')
+        RETURNING id
+      `) as { id: string }[];
+
+      await probe.listen(REALTIME_WAKE_CHANNEL, (raw: string) =>
+        payloads.push(raw)
+      );
+      await admin()`
+        INSERT INTO awcms_push_messages
+          (tenant_id, category, subscription_id, recipient_tenant_user_id,
+           status, title, body)
+        VALUES (${tenantId}, 'it.wake', ${sub[0]!.id}, ${user[0]!.id},
+                'queued', 'T-secret', 'B-secret')
+      `;
+      await until(() => payloads.length === 1);
+      expect(JSON.parse(payloads[0]!)).toEqual({
+        t: tenantId,
+        k: "push.delivery.progress"
+      });
+      expect(payloads[0]).not.toContain("secret");
+
+      // Lease claim shape on the same status, a retry counter, updated_at alone.
+      await admin()`
+        UPDATE awcms_push_messages
+        SET next_attempt_at = now() + interval '5 minutes',
+            retry_count = retry_count + 1, updated_at = now()
+        WHERE category = 'it.wake'
+      `;
+      await Bun.sleep(300);
+      expect(payloads).toHaveLength(1);
+
+      await admin()`
+        UPDATE awcms_push_messages SET status = 'sent', updated_at = now()
+        WHERE category = 'it.wake'
+      `;
+      await until(() => payloads.length === 2);
+      expect(JSON.parse(payloads[1]!)).toEqual({
+        t: tenantId,
+        k: "push.delivery.progress"
+      });
+    } finally {
+      await probe.close({ timeout: 0 });
+    }
+  });
+
+  test("a WhatsApp bookkeeping update (lease renewal shape: updated_at alone) notifies nobody; a status change does", async () => {
+    const probe = new Bun.SQL(urlFor(ROLES.probe), { max: 1, prepare: false });
+    const payloads: string[] = [];
+
+    try {
+      await admin()`
+        INSERT INTO awcms_whatsapp_messages
+          (tenant_id, idempotency_key, template_key, purpose, recipient,
+           recipient_hash, recipient_masked, body, status, sender_selection)
+        VALUES (${tenantId}, 'wk-lease', 'it1171.t', 'transactional',
+                '+6281200000000', 'k1:h', '+62*', 'x', 'queued', 'deployment')
+      `;
+      await probe.listen(REALTIME_WAKE_CHANNEL, (raw: string) =>
+        payloads.push(raw)
+      );
+      await admin()`
+        UPDATE awcms_whatsapp_messages SET updated_at = now()
+        WHERE idempotency_key = 'wk-lease'
+      `;
+      await Bun.sleep(300);
+      expect(payloads).toEqual([]);
+
+      await admin()`
+        UPDATE awcms_whatsapp_messages SET status = 'sent', updated_at = now()
+        WHERE idempotency_key = 'wk-lease'
+      `;
+      await until(() => payloads.length === 1);
+    } finally {
+      await probe.close({ timeout: 0 });
+    }
+  });
+
+  test("telegram.delivery.progress (#1597): an INSERT and a STATUS change notify with exactly a tenant id and the topic; a lease/bookkeeping update (next_attempt_at, retry_count, updated_at) notifies nobody", async () => {
+    const probe = new Bun.SQL(urlFor(ROLES.probe), { max: 1, prepare: false });
+    const payloads: string[] = [];
+
+    try {
+      const user = (await admin()`
+        SELECT id FROM awcms_tenant_users WHERE tenant_id = ${tenantId} LIMIT 1
+      `) as { id: string }[];
+      const binding = (await admin()`
+        INSERT INTO awcms_telegram_bindings
+          (tenant_id, principal_id, status, chat_ciphertext, chat_hash,
+           hash_key_id, chat_masked, revoked_at, revoke_cause)
+        VALUES (${tenantId}, ${user[0]!.id}, 'revoked', NULL, 'k1:wake-chat',
+                'k1', 'wake****', now(), 'admin')
+        RETURNING id
+      `) as { id: string }[];
+
+      await probe.listen(REALTIME_WAKE_CHANNEL, (raw: string) =>
+        payloads.push(raw)
+      );
+      await admin()`
+        INSERT INTO awcms_telegram_messages
+          (tenant_id, idempotency_key, template_key, principal_id, binding_id,
+           body, status, expires_at)
+        VALUES (${tenantId}, 'wake-1', 'wake_tpl.notice', ${user[0]!.id},
+                ${binding[0]!.id}, 'B-secret', 'queued',
+                now() + interval '1 day')
+      `;
+      await until(() => payloads.length === 1);
+      expect(JSON.parse(payloads[0]!)).toEqual({
+        t: tenantId,
+        k: "telegram.delivery.progress"
+      });
+      expect(payloads[0]).not.toContain("secret");
+
+      await admin()`
+        UPDATE awcms_telegram_messages
+        SET next_attempt_at = now() + interval '5 minutes',
+            retry_count = retry_count + 1, updated_at = now()
+        WHERE idempotency_key = 'wake-1'
+      `;
+      await Bun.sleep(300);
+      expect(payloads).toHaveLength(1);
+
+      await admin()`
+        UPDATE awcms_telegram_messages SET status = 'sent', updated_at = now()
+        WHERE idempotency_key = 'wake-1'
+      `;
+      await until(() => payloads.length === 2);
+      expect(JSON.parse(payloads[1]!)).toEqual({
+        t: tenantId,
+        k: "telegram.delivery.progress"
+      });
+    } finally {
+      await probe.close({ timeout: 0 });
+    }
+  });
+
+  test("email.delivery.progress (#1597): an INSERT and a STATUS change notify with exactly a tenant id and the topic; a lease/bookkeeping update (next_attempt_at, retry_count, updated_at) notifies nobody", async () => {
+    const probe = new Bun.SQL(urlFor(ROLES.probe), { max: 1, prepare: false });
+    const payloads: string[] = [];
+
+    try {
+      await probe.listen(REALTIME_WAKE_CHANNEL, (raw: string) =>
+        payloads.push(raw)
+      );
+      await admin()`
+        INSERT INTO awcms_email_messages
+          (tenant_id, category, status, to_address, to_address_hash,
+           to_address_masked, subject)
+        VALUES (${tenantId}, 'wake.notice', 'queued', 'secret-wake@leak.example',
+                'k1:wake', 's****', 'S-secret-subject')
+      `;
+      await until(() => payloads.length === 1);
+      expect(JSON.parse(payloads[0]!)).toEqual({
+        t: tenantId,
+        k: "email.delivery.progress"
+      });
+      expect(payloads[0]).not.toContain("secret");
+
+      await admin()`
+        UPDATE awcms_email_messages
+        SET next_attempt_at = now() + interval '5 minutes',
+            retry_count = retry_count + 1, updated_at = now()
+        WHERE subject = 'S-secret-subject'
+      `;
+      await Bun.sleep(300);
+      expect(payloads).toHaveLength(1);
+
+      await admin()`
+        UPDATE awcms_email_messages SET status = 'sent', updated_at = now()
+        WHERE subject = 'S-secret-subject'
+      `;
+      await until(() => payloads.length === 2);
+      expect(JSON.parse(payloads[1]!)).toEqual({
+        t: tenantId,
+        k: "email.delivery.progress"
+      });
+      expect(payloads[1]).not.toContain("secret");
+    } finally {
+      await probe.close({ timeout: 0 });
+    }
+  });
+
   test("B1: 100 streams, one hint, then wakeAll: every stream gets the change and none ends in stream-error", async () => {
     const instance = await startInstance(ROLES.two);
     const viewer = await seedUser(tenantId, "viewer", ROWS);
-    const route = routeWith(instance.hub, 30_000, {
+    // The hub of the instance, with a count of the wake-ups each stream gets
+    // from it.
+    const wakes: (() => void)[] = [];
+    const wokenByHub: number[] = [];
+    const countingHub: WakeHub = {
+      ...instance.hub,
+      subscribe: (tenant, topic, wake) => {
+        const index = wakes.push(wake) - 1;
+
+        wokenByHub.push(0);
+
+        return instance.hub.subscribe(tenant, topic, () => {
+          wokenByHub[index]! += 1;
+          wake();
+        });
+      }
+    };
+    const route = routeWith(countingHub, 30_000, {
       REALTIME_SSE_MAX_CONNECTIONS_PER_ACTOR: "1000",
       REALTIME_SSE_MAX_CONNECTIONS_PER_TENANT: "1000",
       REALTIME_SSE_MAX_CONNECTIONS_PER_INSTANCE: "1000"
@@ -898,40 +1144,28 @@ suite("realtime wake-up hint across instances (#1171)", () => {
       streams.push(stream);
     }
 
-    // A tick the small work class refuses degrades to the 30 s timer, so on a
-    // slow machine one hint is not guaranteed to reach all 100 streams in time;
-    // a LATER wake catches a stream up from its cursor (that is the contract).
-    // Re-wake, spread by the hub, until every stream has the change (bounded).
-    const everyoneSees = async (changeId: string): Promise<void> => {
-      const deadline = Date.now() + 15_000;
+    // The hub wakes EVERY stream, spread over two seconds; whoever was refused a
+    // tick is woken again.
+    const everyoneSeesAChange = async (
+      wakesByHub: number,
+      afterwards: () => void = () => undefined
+    ): Promise<void> => {
+      const before = [...wokenByHub];
+      const id = await conversation(tenantId);
 
-      while (
-        Date.now() < deadline &&
-        !streams.every((stream) => changeIds(stream.events).has(changeId))
-      ) {
-        await Bun.sleep(1_500);
-        instance.hub.wakeAll();
-      }
+      afterwards();
+      await until(
+        () => wokenByHub.every((count, i) => count >= before[i]! + wakesByHub),
+        60_000
+      );
+      await catchUp(streams, wakes, id);
     };
-    const id = await conversation(tenantId);
 
-    await everyoneSees(id);
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id), 20_000)
-      )
-    );
+    await everyoneSeesAChange(1);
 
-    // A reconnect-style wake of everything at once, with a new change behind it.
-    const id2 = await conversation(tenantId);
-
-    instance.hub.wakeAll();
-    await everyoneSees(id2);
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id2), 20_000)
-      )
-    );
+    // A reconnect-style wake of everything at once, with a new change behind it:
+    // the hint of the change wakes every stream, and so does `wakeAll`.
+    await everyoneSeesAChange(2, () => instance.hub.wakeAll());
 
     for (const stream of streams) {
       expect(stream.events.some((e) => e.event === "stream-error")).toBe(false);
@@ -985,36 +1219,7 @@ suite("realtime wake-up hint across instances (#1171)", () => {
 
     // Released in small groups the same streams are all alive and catch up
     // from their cursors: the refused ticks lost nothing.
-    // A wake whose tick the (deliberately small) work class refuses degrades to
-    // the 30 s timer, so ONE pass of waves is not guaranteed to reach every
-    // stream when the machine is slow. What the contract promises is that a
-    // later wake catches the stream up from its cursor, so wake again, in
-    // waves, whoever has not seen the change yet, until all have (bounded).
-    const everyone = [...wakes];
-    const seen = (index: number) => changeIds(streams[index]!.events).has(id);
-    const deadline = Date.now() + 15_000;
-
-    do {
-      const pending = everyone
-        .map((wake, index) => ({ wake, index }))
-        .filter(({ index }) => !seen(index));
-
-      for (let i = 0; i < pending.length; i += 5) {
-        for (const { wake } of pending.slice(i, i + 5)) wake();
-        await Bun.sleep(60);
-      }
-
-      await Bun.sleep(100);
-    } while (
-      Date.now() < deadline &&
-      !streams.every((_, index) => seen(index))
-    );
-
-    await Promise.all(
-      streams.map((stream) =>
-        stream.waitFor((e) => changeIds([e]).has(id), 20_000)
-      )
-    );
+    await catchUp(streams, [...wakes], id);
 
     for (const stream of streams) stream.close();
     await Promise.all(streams.map((stream) => stream.ended));

@@ -73,6 +73,21 @@ const showActions = canUpdate || canDelete;
     "At most one active popup per tenant, shown on the storefront by its own frequency rule."
   )}
 >
+  <div
+    id="commerce-screen-text"
+    hidden
+    data-msg-already-active={t(
+      "Another popup is already active — deactivate it first."
+    )}
+    data-msg-create-failed={t("Could not create the popup. Please try again.")}
+    data-msg-create-refused={t(
+      "Could not create the popup. Check the media object id is a live, verified image."
+    )}
+    data-msg-save-failed={t("Could not save the popup. Please try again.")}
+    data-msg-saving={t("Saving…")}
+    data-msg-delete-failed={t("Could not delete the popup. Please try again.")}
+    data-msg-deleting={t("Deleting…")}
+  />
   <MarketingTabs active="popup" locale={Astro.locals.locale} />
   {!canRead && (
     <p class="state-notice fade-in-up" id="popups-denied">
@@ -101,11 +116,12 @@ const showActions = canUpdate || canDelete;
         name="title"
         type="text"
         required
+        maxlength="200"
         autocomplete="off"
       />
 
       <label for="popup-body">{t("Body")}</label>
-      <textarea id="popup-body" name="body" rows="3" />
+      <textarea id="popup-body" name="body" rows="3" maxlength="1000" />
 
       <label for="popup-mediaObjectId">{t("Media object id (optional)")}</label>
       <input
@@ -120,11 +136,17 @@ const showActions = canUpdate || canDelete;
         id="popup-linkUrl"
         name="linkUrl"
         type="text"
+        maxlength="2000"
         placeholder="/flash-sale"
       />
 
       <label for="popup-buttonText">{t("Button text")}</label>
-      <input id="popup-buttonText" name="buttonText" type="text" />
+      <input
+        id="popup-buttonText"
+        name="buttonText"
+        type="text"
+        maxlength="50"
+      />
 
       <label for="popup-frequency">{t("Frequency")}</label>
       <select id="popup-frequency" name="frequency">
@@ -271,6 +293,7 @@ const showActions = canUpdate || canDelete;
 </AdminLayout>
 
 <script>
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
   import {
     checkboxChecked,
     field,
@@ -300,8 +323,10 @@ const showActions = canUpdate || canDelete;
         }),
       (errorCode) =>
         errorCode === "POPUP_ALREADY_ACTIVE"
-          ? "Another popup is already active — deactivate it first."
-          : "Could not create the popup. Please try again."
+          ? screenText("msgAlreadyActive")
+          : errorCode === "VALIDATION_ERROR"
+            ? screenText("msgCreateRefused")
+            : screenText("msgCreateFailed")
     );
   });
 
@@ -326,9 +351,9 @@ const showActions = canUpdate || canDelete;
         sendJson("PATCH", `/api/v1/commerce/popups/${id}`, { title, isActive }),
       (errorCode) =>
         errorCode === "POPUP_ALREADY_ACTIVE"
-          ? "Another popup is already active — deactivate it first."
-          : "Could not save the popup. Please try again.",
-      "Saving…"
+          ? screenText("msgAlreadyActive")
+          : screenText("msgSaveFailed"),
+      screenText("msgSaving")
     );
   });
 
@@ -342,8 +367,8 @@ const showActions = canUpdate || canDelete;
       button,
       actionError,
       () => sendJson("DELETE", `/api/v1/commerce/popups/${id}`),
-      "Could not delete the popup. Please try again.",
-      "Deleting…"
+      screenText("msgDeleteFailed"),
+      screenText("msgDeleting")
     );
   });
 </script>

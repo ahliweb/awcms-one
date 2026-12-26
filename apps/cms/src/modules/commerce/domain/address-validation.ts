@@ -4,6 +4,8 @@
  * here (this module snapshots the address text/codes the customer submits,
  * `sql/913`'s header — it does not join a live region dataset).
  */
+import { validateOptionalText } from "./optional-text";
+
 export type ValidationError = { field: string; message: string };
 export type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -23,6 +25,8 @@ export type AddressInput = {
   longitude: number | null;
   notes: string | null;
 };
+
+const MAX_NOTES_LENGTH = 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -148,7 +152,7 @@ export function validateAddressInput(
       fieldName(path, "longitude"),
       errors
     ),
-    notes: optionalText(record.notes, 1000)
+    notes: optionalText(record.notes, MAX_NOTES_LENGTH)
   };
 
   if (errors.length > 0) return { valid: false, errors };
@@ -186,6 +190,15 @@ export function validateAccountAddressInput(
   if (!base.valid) errors.push(...base.errors);
 
   const postalCode = requiredText(record.postalCode, "postalCode", 10, errors);
+
+  // The shared part drops a note of another type and cuts a longer one.
+  const notes = validateOptionalText(record.notes, "notes", errors);
+  if (notes && notes.length > MAX_NOTES_LENGTH) {
+    errors.push({
+      field: "notes",
+      message: `notes must be at most ${MAX_NOTES_LENGTH} characters.`
+    });
+  }
 
   if (errors.length > 0) return { valid: false, errors };
 

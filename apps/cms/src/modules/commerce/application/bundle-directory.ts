@@ -12,7 +12,6 @@ import { recordAuditEvent } from "../../logging/application/audit-log";
 import { computeFinalPrice, normalizeMoney } from "../domain/price-calculation";
 import {
   buildBundleSnapshot,
-  componentLockOrder,
   computeBundleAvailability,
   computeDerivedBundlePrice,
   expandBundleLines,
@@ -524,68 +523,14 @@ export async function insertBundleSnapshot(
   }
 }
 
-/** `true` when any quoted line is a bundle (the counter-mode pre-lock and re-quote apply). */
-export function quoteHasBundle(quote: {
-  lines: readonly { bundle?: unknown }[];
-}): boolean {
-  return quote.lines.some((line) => line.bundle !== undefined);
-}
-
-/**
- * `counter` mode: locks every component stock row of the quoted bundle lines
- * (`FOR NO KEY UPDATE`, products then variants, ascending id - one global
- * order, so two orders sharing components cannot deadlock). The caller
- * re-quotes after this returns: the second quote reads the committed counts
- * while this transaction holds the rows, so a sale that lost the race for the
- * last unit answers `cart_changed` before any row of it exists.
- */
-export async function lockBundleComponentStock(
-  tx: Bun.SQL,
-  tenantId: string,
-  quote: {
-    lines: readonly { bundle?: { components: BundleLineComponent[] } }[];
-  }
-): Promise<void> {
-  const components = quote.lines.flatMap(
-    (line) => line.bundle?.components ?? []
-  );
-  const order = componentLockOrder(components);
-  const variantIds = order.filter((u) => u.kind === "variant").map((u) => u.id);
-  const productIds = order.filter((u) => u.kind === "product").map((u) => u.id);
-
-  if (productIds.length > 0) {
-    await tx`
-      SELECT id FROM awcms_commerce_products
-      WHERE tenant_id = ${tenantId}
-        AND id = ANY(${tx.array(productIds, "uuid")}::uuid[])
-      ORDER BY id
-      FOR NO KEY UPDATE
-    `;
-  }
-  if (variantIds.length > 0) {
-    await tx`
-      SELECT id FROM awcms_commerce_product_variants
-      WHERE tenant_id = ${tenantId}
-        AND id = ANY(${tx.array(variantIds, "uuid")}::uuid[])
-      ORDER BY id
-      FOR NO KEY UPDATE
-    `;
-  }
-}
-
-/** `counter` mode: takes `quantity per bundle x bundles` off each component's counter, in lock order. */
+/** `counter` mode: takes `quantity per bundle x bundles` off each component's counter. */
 export async function decrementBundleComponentCounters(
   tx: Bun.SQL,
   tenantId: string,
   components: readonly BundleLineComponent[],
   bundleQuantity: number
 ): Promise<void> {
-  const ordered = [...components].sort((a, b) => {
-    const ka = `${a.variantId ? "v" : "p"}|${a.variantId ?? a.productId}`;
-    const kb = `${b.variantId ? "v" : "p"}|${b.variantId ?? b.productId}`;
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
-  });
-  for (const component of ordered) {
+  for (const component of components) {
     const units = component.quantityPerBundle * bundleQuantity;
     if (component.variantId) {
       await tx`
@@ -652,7 +597,7 @@ type BundleQuoteLine = {
  * moves the components' stock - in `ledger` mode by pushing one `sale` line per
  * component onto `ledgerLines` (posted later, sorted with every other line of
  * the order, source line `<orderItemId>:c<position>`), in `counter` mode by
- * decrementing each component's counter (locks were taken before the re-quote).
+ * decrementing each component's counter (locked before the order was written).
  * The bundle line itself moves no stock.
  */
 export async function sellBundleLine(
@@ -697,9 +642,8 @@ export async function sellBundleLine(
 }
 
 /**
- * `counter` mode: puts the components of cancelled/expired (or returned) bundle
- * lines back on their own counters, merged per stock unit and applied in the
- * same ascending-id order the sale used.
+ * `counter` mode: puts the components of cancelled/expired bundle lines back on
+ * their own counters, merged per stock unit. The caller has locked them.
  */
 export async function restockBundleComponentCounters(
   tx: Bun.SQL,
@@ -723,9 +667,7 @@ export async function restockBundleComponentCounters(
       units.set(key, entry);
     }
   }
-  for (const unit of [...units.values()].sort((a, b) =>
-    `${a.kind}|${a.id}` < `${b.kind}|${b.id}` ? -1 : 1
-  )) {
+  for (const unit of units.values()) {
     if (unit.kind === "variant") {
       await tx`
         UPDATE awcms_commerce_product_variants

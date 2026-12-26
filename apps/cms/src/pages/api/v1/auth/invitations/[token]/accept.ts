@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { normalizeTenantId } from "../../../../../../lib/database/tenant-context";
 
 import { getDatabaseClient } from "../../../../../../lib/database/client";
 import {
@@ -16,11 +17,19 @@ import {
   PUBLIC_FORM_NAMES
 } from "../../../../../../lib/security/public-form-challenge";
 import { resolveInvitationRateLimit } from "../../../../../../lib/auth/invitation-config";
+import {
+  checkPasswordBounds,
+  passwordFieldError
+} from "../../../../../../lib/auth/password-policy";
+import type { HashedPassword } from "../../../../../../lib/auth/password";
+import {
+  runWithOutsideWork,
+  type OutsideTransactionWork
+} from "../../../../../../lib/auth/outside-transaction-work";
 import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import { acceptInvitation } from "../../../../../../modules/identity-access/application/invitation-acceptance";
 import { withPublicAuthTenant } from "../../../../../../modules/identity-access/application/public-auth-tenant";
 import { validateAcceptInvitationInput } from "../../../../../../modules/identity-access/domain/invitation-policy";
-import { MIN_PASSWORD_LENGTH } from "../../../../../../modules/identity-access/domain/password-reset-validation";
 import { recordAuditEvent } from "../../../../../../modules/logging/application/audit-log";
 
 /**
@@ -52,7 +61,7 @@ const GENERIC_INVALID_MESSAGE =
   "This invitation link is invalid or has expired.";
 
 export const POST: APIRoute = async ({ request, params, clientAddress }) => {
-  const tenantId = request.headers.get("x-awcms-tenant-id");
+  const tenantId = normalizeTenantId(request.headers.get("x-awcms-tenant-id"));
   if (!tenantId) {
     return fail(400, "TENANT_REQUIRED", "Tenant header is required.");
   }
@@ -84,14 +93,15 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
   if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
   const rawBody = bodyRead.value;
 
-  const validation = validateAcceptInvitationInput(rawBody, (password) =>
-    password.length < MIN_PASSWORD_LENGTH
-      ? {
-          field: "password",
-          message: `password must be at least ${MIN_PASSWORD_LENGTH} characters.`
-        }
-      : null
-  );
+  // Only the context-free part of the password policy runs here (not too long
+  // to hash). The rest needs the invitation's login identifier, which is not
+  // known until the token is read, so `acceptInvitation` applies it.
+  const validation = validateAcceptInvitationInput(rawBody, (password) => {
+    const violation = checkPasswordBounds(password);
+    return violation === null
+      ? null
+      : passwordFieldError("password", violation);
+  });
   if (!validation.valid) {
     return fail(
       400,
@@ -115,64 +125,93 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
 
   const sql = getDatabaseClient();
 
-  return withPublicAuthTenant(
-    sql,
-    tenantId,
-    { workClass: "interactive" },
-    async (tx) => {
-      const now = new Date();
-      const result = await acceptInvitation(
-        tx,
+  // Issue #1962 — the password is hashed between two transactions: the first
+  // finds the invitation live and the password acceptable and returns the hash
+  // as outside work; the second re-reads the invitation under its row lock and
+  // creates the account with that hash.
+  return runWithOutsideWork<HashedPassword>(
+    (hashed) =>
+      withPublicAuthTenant<Response | OutsideTransactionWork<HashedPassword>>(
+        sql,
         tenantId,
-        token,
-        validation.value,
-        now
-      );
+        { workClass: "interactive" },
+        async (tx) => {
+          const now = new Date();
+          const result = await acceptInvitation(
+            tx,
+            tenantId,
+            token,
+            validation.value,
+            now,
+            hashed
+          );
 
-      const source = {
-        ipHash: hashClientIp(clientIp),
-        userAgent: summarizeUserAgent(request)
-      };
+          if (result.outcome === "hash_required") return result.work;
 
-      if (result.outcome !== "accepted") {
-        await recordAuditEvent(tx, {
-          tenantId,
-          moduleKey: "identity_access",
-          action: "invitation_accept_failed",
-          resourceType: "invitation",
-          severity: "warning",
-          message: "An invitation acceptance was refused.",
-          attributes: {
-            reason:
-              result.outcome === "invalid" ? result.reason : result.outcome,
-            ...source
+          const source = {
+            ipHash: hashClientIp(clientIp),
+            userAgent: summarizeUserAgent(request)
+          };
+
+          if (result.outcome === "password_rejected") {
+            // Nothing was written and the invitation is still live. The same 400
+            // VALIDATION_ERROR every other path answers a refused password with.
+            return fail(
+              400,
+              "VALIDATION_ERROR",
+              "Invitation acceptance input is invalid.",
+              {},
+              [
+                passwordFieldError(
+                  "password",
+                  result.violation,
+                  result.minLength
+                )
+              ]
+            );
           }
-        });
 
-        // Returned from INSIDE the transaction, which COMMITS — deliberately.
-        // The audit row above is the record of a failed acceptance and must
-        // survive; every refusal in `acceptInvitation` precedes its first
-        // write, so nothing else was mutated on this path.
-        return fail(404, "RESOURCE_NOT_FOUND", GENERIC_INVALID_MESSAGE);
-      }
+          if (result.outcome !== "accepted") {
+            await recordAuditEvent(tx, {
+              tenantId,
+              moduleKey: "identity_access",
+              action: "invitation_accept_failed",
+              resourceType: "invitation",
+              severity: "warning",
+              message: "An invitation acceptance was refused.",
+              attributes: {
+                reason:
+                  result.outcome === "invalid" ? result.reason : result.outcome,
+                ...source
+              }
+            });
 
-      await recordAuditEvent(tx, {
-        tenantId,
-        moduleKey: "identity_access",
-        action: "invitation_accepted",
-        resourceType: "invitation",
-        resourceId: result.invitationId,
-        severity: "warning",
-        message: "An invitation was accepted and a membership was created.",
-        attributes: {
-          identityId: result.identityId,
-          tenantUserId: result.tenantUserId,
-          roleCodes: result.grantedRoleCodes,
-          ...source
+            // Returned from INSIDE the transaction, which COMMITS — deliberately.
+            // The audit row above is the record of a failed acceptance and must
+            // survive; every refusal in `acceptInvitation` precedes its first
+            // write, so nothing else was mutated on this path.
+            return fail(404, "RESOURCE_NOT_FOUND", GENERIC_INVALID_MESSAGE);
+          }
+
+          await recordAuditEvent(tx, {
+            tenantId,
+            moduleKey: "identity_access",
+            action: "invitation_accepted",
+            resourceType: "invitation",
+            resourceId: result.invitationId,
+            severity: "warning",
+            message: "An invitation was accepted and a membership was created.",
+            attributes: {
+              identityId: result.identityId,
+              tenantUserId: result.tenantUserId,
+              roleCodes: result.grantedRoleCodes,
+              ...source
+            }
+          });
+
+          return ok({ accepted: true });
         }
-      });
-
-      return ok({ accepted: true });
-    }
+      ),
+    request.signal
   );
 };

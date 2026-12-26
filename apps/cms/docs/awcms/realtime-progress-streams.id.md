@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](realtime-progress-streams.md)
 
-<!-- i18n-source-hash: sha256:11450276121c7e743791f6840f48ba44db388156b3afe38bbc0a2c07c2d0ea9b -->
+<!-- i18n-source-hash: sha256:dd97d05f7659af56e9359c2907c0c1e1f51c83ac128a056e325081b2c1132b84 -->
 
 # Stream progres real-time — operasional
 
@@ -12,7 +12,7 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), diputuskan oleh
 - **Transport:** Server-Sent Events dari proses Bun yang sudah ada
   (`bun ./dist/standalone-entry.mjs`). Tanpa listener kedua, tanpa port kedua,
   tanpa WebSocket, tanpa Socket.IO, tanpa proses Node.
-- **Dua topik yang diadmisi.** `whatsapp.sender.progress` yang pertama; `inbox.status.progress` ada di bawahnya.
+- **Lima topik yang diadmisi.** `whatsapp.sender.progress` yang pertama; `inbox.status.progress`, `push.delivery.progress`, `telegram.delivery.progress` dan `email.delivery.progress` menyusul. ADR-0178: status pengiriman per pesan adalah satu topik per kanal, masing-masing proyeksi outbox kanal itu sendiri.
 - **Topik `whatsapp.sender.progress`:** — progres pengiriman
   satu pengirim WhatsApp milik tenant, diproyeksikan dari
   `awcms_whatsapp_messages`.
@@ -21,6 +21,25 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), diputuskan oleh
   - Permission: `whatsapp_delivery.progress.read` (di-seed `sql/360`)
   - Layar: panel progres di `/admin/channel-accounts/{id}` untuk pengirim
     WhatsApp.
+- **Topik `push.delivery.progress`:** progres pengiriman push tenant,
+  diproyeksikan dari `awcms_push_messages` (Issue #1597, ADR-0178). Hitungan per
+  status atas pesan yang dibuat dalam tujuh hari terakhir, tiap hitungan dibatasi
+  1000 (`countCap`; sama dengan batas berarti "setidaknya"); per pesan yang
+  berubah hanya id, status dan waktunya. Tidak pernah subscription, endpoint
+  atau token (mentah, tersamar atau hash), penerima, judul, isi, target path,
+  nama atau id provider, maupun teks galat.
+  - Stream: `GET /api/v1/push/progress/stream` (berbeda dari stream ringkasan
+    ADR-0075 `GET /api/v1/push/stream`, yang tetap di bawah `diagnostics.read`)
+  - Snapshot dan fallback polling: `GET /api/v1/push/progress`
+  - Izin: `push_delivery.progress.read` (di-seed `sql/495`, yang juga menambah
+    indeks keyset dan jendela hitung serta dua trigger wake-hint pada
+    `awcms_push_messages`)
+  - Satu resource per tenant, tanpa id di path; pesan push tidak punya business
+    scope, jadi tidak ada filter baris dan setiap pemegang izin melihat seluruh
+    antrean tenant (seperti `diagnostics.read` yang sudah ada) dan tidak ada
+    milik tenant lain. Wake-hint menyala hanya pada INSERT dan perubahan STATUS;
+    pembaruan lease atau pembukuan lain tidak memberi tahu siapa pun.
+  - Belum ada layar admin yang memakainya.
 - **Topik `inbox.status.progress`:** hitungan kerja langsung inbox omnichannel
   (terbuka, tertunda, menunggu balasan, belum ditugaskan, SLA terlampaui),
   diproyeksikan dari `awcms_inbox_conversations`. Ia adalah **petunjuk**: per
@@ -44,10 +63,52 @@ Issue [#1171](https://github.com/ahliweb/awcms/issues/1171), diputuskan oleh
   - Belum ada layar admin yang memakainya: layar inbox dirender di server dan
     belum melakukan polling.
 - **Belum dibangun:** topik kampanye (tidak ada entitas kampanye) dan status
-  per-pesan lintas kanal. Masing-masing ditambahkan ke
+  per-pesan untuk email dan Telegram (ADR-0178). Masing-masing ditambahkan ke
   `src/modules/_shared/realtime-topics.ts` dalam perubahan yang membangun baris
   sumbernya. WebSocket tetap di luar ADR-0154 (ADR berikutnya yang
   mengadmisinya).
+- **Topik `telegram.delivery.progress`:** progres pengiriman Telegram tenant,
+  diproyeksikan dari `awcms_telegram_messages` (Issue #1597, ADR-0178: satu
+  topik per kanal). Hitungan per status atas pesan yang dibuat dalam tujuh hari
+  terakhir, masing-masing dibatasi 10.000 (nilai sama dengan batas berarti
+  "setidaknya"; biaya satu tick dibatasi oleh batas itu, bukan oleh antrean); per pesan yang berubah hanya id, status dan waktunya. Tidak pernah
+  chat id (mentah, ciphertext, hash atau mask), binding, penerima, kunci atau
+  variabel template, isi, id pesan provider, kode kegagalan maupun teks galat.
+  - Stream: `GET /api/v1/telegram/progress/stream`
+  - Snapshot dan fallback polling: `GET /api/v1/telegram/progress`
+  - Izin: `telegram_delivery.progress.read` (di-seed `sql/520`, yang juga
+    menambah indeks keyset dan jendela hitung serta dua trigger wake-hint pada
+    `awcms_telegram_messages`)
+  - Satu resource per tenant, tanpa id di path. Pesan Telegram tidak punya
+    business scope (tanpa kolom kantor, cabang atau scope; ia dialamatkan ke
+    pengguna tenant lewat binding), jadi tidak ada filter baris: setiap pemegang
+    izin melihat seluruh antrean tenant, seperti `messages.read` yang sudah ada,
+    dan tidak ada milik tenant lain. Wake-hint menyala hanya pada INSERT dan
+    perubahan STATUS.
+  - Belum ada layar admin yang memakainya.
+- **Topik `email.delivery.progress`:** progres pengiriman email tenant,
+  diproyeksikan dari `awcms_email_messages` (Issue #1597, ADR-0178: satu topik
+  per kanal). Hitungan per status atas pesan yang dibuat dalam tujuh hari
+  terakhir, masing-masing dibatasi 10.000 (nilai sama dengan batas berarti
+  "setidaknya"; biaya satu tick dibatasi oleh batas itu, bukan oleh antrean); per
+  pesan yang berubah hanya id, status dan waktunya. Tidak pernah alamat penerima
+  (mentah, ter-mask atau hash), subjek, kunci atau variabel template, pengirim,
+  business scope, nama atau id pesan provider, kategori, correlation id maupun
+  teks galat.
+  - Stream: `GET /api/v1/email/progress/stream`
+  - Snapshot dan fallback polling: `GET /api/v1/email/progress`
+  - Izin: `email.progress.read` (di-seed `sql/590`, yang juga menambah indeks
+    keyset dan jendela hitung serta dua trigger wake-hint pada
+    `awcms_email_messages`), terpisah dari `email.message.read`
+  - Satu resource per tenant, tanpa id di path. Pesan boleh membawa business
+    scope (`sql/346`), tetapi `email.message.read` tidak membatasi baris
+    dengannya dan topik ini menampilkan lebih sedikit (hitungan, id, status,
+    waktu), jadi tidak ada filter baris: pemegang izin melihat seluruh antrean
+    tenant sebagai hitungan, dan tidak ada milik tenant lain. Membatasi baris
+    ke business scope pemanggil, seperti `whatsapp.sender.progress`, adalah
+    keputusan terbuka (README modul). Wake-hint menyala hanya pada INSERT dan
+    perubahan STATUS.
+  - Belum ada layar admin yang memakainya.
 - **Petunjuk bangun lintas-instance (dibangun, `sql/418`):** lihat
   [Bangun lintas-instance](#bangun-lintas-instance) di bawah. Ia hanya
   mempersingkat tunggu sebelum tick berikutnya; bukan sumber kebenaran.
@@ -59,17 +120,17 @@ menerima apa pun (pakai Web Push untuk itu, ADR-0074).
 
 ## Perilaku yang dapat diandalkan operator
 
-| Sifat                          | Nilai / aturan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Re-otorisasi                   | Setiap 5 dtk (tick). Permission yang dicabut saat stream berjalan, atau sesi yang kedaluwarsa, mengakhiri stream dengan `authorization-revoked` pada tick berikutnya, dan menulis baris audit `realtime_stream.revoked` (severity `warning`). Pada topik yang visibilitasnya berupa himpunan baris (`inbox.status.progress`), perubahan business scope tidak mengakhiri stream dan berlaku pada tick berikutnya: berganti ke scope lain mempersempit frame ke scope itu, tetapi mencabut scope TERAKHIR mengakhiri pembatasan, sehingga peran tenant-wide lalu melihat seluruh tenant (aturan daftar percakapan). Untuk memutus akses, cabut permission atau peran, yang mengakhiri stream. |
-| Origin                         | `Origin` yang ada dan bukan origin request itu sendiri atau origin `APP_URL` ditolak dengan `403 ORIGIN_REFUSED` sebelum pekerjaan apa pun. Berlaku juga untuk `push/stream`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Tak terlihat = tidak ditemukan | Id pengirim yang tidak dikenal, salah bentuk, lintas tenant, atau tersembunyi dijawab `404` dan tidak membuka stream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Cursor dan resume              | Setiap event data membawa `id: <cursor>` (posisi keyset `(updated_at, id)` yang dihitung PostgreSQL). `EventSource` mengirimnya kembali sebagai `Last-Event-ID`. Cursor yang salah bentuk, asing, atau sudah dipurge, atau lebih dari 50 perubahan sekaligus, menghasilkan `snapshot-required` dan klien membaca ulang snapshot.                                                                                                                                                                                                                                                                                                                                                            |
-| Umur                           | 10 menit, lalu `stream-expired`; browser menyambung ulang dengan cursornya tanpa kehilangan apa pun.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Heartbeat                      | Komentar `: hb` setelah 15 dtk tanpa frame.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Database menolak               | Stream berakhir dengan `stream-error`; klien mundur dengan jitter. Tidak ada loop retry per koneksi.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Batas                          | Per aktor, per tenant, dan per instance; di atas batas jawabannya `429 STREAM_CAPACITY_REACHED` dengan `Retry-After: 30`, tidak pernah stream yang diantrekan.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Konsumen lambat                | Klien yang byte belum-terkirimnya tetap di atas ambang selama masa tenggang dikirimi `slow-consumer` dan koneksinya diputus. Selama tertinggal, tidak ada frame ditulis dan tidak ada pembacaan dilakukan.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+_Kolom:_ Sifat — Nilai / aturan
+
+- **Re-otorisasi:** Setiap 5 dtk (tick). Permission yang dicabut saat stream berjalan, atau sesi yang kedaluwarsa, mengakhiri stream dengan `authorization-revoked` pada tick berikutnya, dan menulis baris audit `realtime_stream.revoked` (severity `warning`). Pada topik yang visibilitasnya berupa himpunan baris (`inbox.status.progress`), perubahan business scope tidak mengakhiri stream dan berlaku pada tick berikutnya: berganti ke scope lain mempersempit frame ke scope itu, tetapi mencabut scope TERAKHIR mengakhiri pembatasan, sehingga peran tenant-wide lalu melihat seluruh tenant (aturan daftar percakapan). Untuk memutus akses, cabut permission atau peran, yang mengakhiri stream.
+- **Origin:** `Origin` yang ada dan bukan origin request itu sendiri atau origin `APP_URL` ditolak dengan `403 ORIGIN_REFUSED` sebelum pekerjaan apa pun. Berlaku juga untuk `push/stream`.
+- **Tak terlihat = tidak ditemukan:** Id pengirim yang tidak dikenal, salah bentuk, lintas tenant, atau tersembunyi dijawab `404` dan tidak membuka stream.
+- **Cursor dan resume:** Setiap event data membawa `id: <cursor>` (posisi keyset `(updated_at, id)` yang dihitung PostgreSQL). `EventSource` mengirimnya kembali sebagai `Last-Event-ID`. Cursor yang salah bentuk, asing, atau sudah dipurge, atau lebih dari 50 perubahan sekaligus, menghasilkan `snapshot-required` dan klien membaca ulang snapshot.
+- **Umur:** 10 menit, lalu `stream-expired`; browser menyambung ulang dengan cursornya tanpa kehilangan apa pun.
+- **Heartbeat:** Komentar `: hb` setelah 15 dtk tanpa frame.
+- **Database menolak:** Stream berakhir dengan `stream-error`; klien mundur dengan jitter. Tidak ada loop retry per koneksi.
+- **Batas:** Per aktor, per tenant, dan per instance; di atas batas jawabannya `429 STREAM_CAPACITY_REACHED` dengan `Retry-After: 30`, tidak pernah stream yang diantrekan.
+- **Konsumen lambat:** Klien yang byte belum-terkirimnya tetap di atas ambang selama masa tenggang dikirimi `slow-consumer` dan koneksinya diputus. Selama tertinggal, tidak ada frame ditulis dan tidak ada pembacaan dilakukan.
 
 ### Batas daftar perubahan
 

@@ -27,10 +27,13 @@ import {
   ORDER_STATUSES
 } from "../src/modules/commerce/domain/order-status";
 import { validateAddressInput } from "../src/modules/commerce/domain/address-validation";
+import type { ResolvedComponent } from "../src/modules/commerce/domain/bundle";
 import {
+  BOOKING_SALE_STOCK,
   quoteCart,
   type CartQuoteContext,
   type CartQuoteFlashSaleSnapshot,
+  type CartQuoteLineInput,
   type CartQuoteProductSnapshot,
   type CartQuoteVariantSnapshot
 } from "../src/modules/commerce/domain/cart-quote";
@@ -611,6 +614,295 @@ describe("cart-quote — line rejections", () => {
   });
 });
 
+// A count is shared: by the other lines of the same cart, and by the bundles a
+// product is part of. Judging each line alone let a cart pass the quote and
+// fail in the database when the order took its units.
+describe("cart-quote — one count, several lines", () => {
+  const line = (
+    productId: string,
+    quantity: number,
+    variantId: string | null = null
+  ): CartQuoteLineInput => ({
+    productId,
+    variantId,
+    quantity,
+    serviceFormValues: null
+  });
+
+  const component = (
+    productId: string,
+    quantityPerBundle: number,
+    stock: number | null,
+    variantId: string | null = null
+  ): ResolvedComponent => ({
+    position: 1,
+    productId,
+    variantId,
+    sku: null,
+    name: productId,
+    variantName: null,
+    quantityPerBundle,
+    stock,
+    unitPrice: "10000.00"
+  });
+
+  const products = (
+    ...entries: Partial<CartQuoteProductSnapshot>[]
+  ): Map<string, CartQuoteProductSnapshot> =>
+    new Map(entries.map((entry) => [entry.id!, product(entry)]));
+
+  const flashSale = (
+    quota: number,
+    sold: number,
+    variantId: string | null = null
+  ): Map<string, CartQuoteFlashSaleSnapshot> =>
+    new Map([
+      [
+        `product-1:${variantId ?? ""}`,
+        {
+          flashSaleId: "fs-1",
+          productId: "product-1",
+          variantId,
+          salePrice: "7500.00",
+          quota,
+          sold
+        }
+      ]
+    ]);
+
+  function judge(
+    lines: CartQuoteLineInput[],
+    context: Partial<CartQuoteContext>
+  ) {
+    const result = quoteCart(
+      { lines, shipping: null, insurance: false },
+      baseContext(context)
+    );
+    return {
+      lines: result.lines.map((entry) => [entry.status, entry.availableStock]),
+      canCheckout: result.canCheckout,
+      result
+    };
+  }
+
+  test("the stock limits a flash sale whose quota is larger", () => {
+    const context = {
+      products: products({ id: "product-1", stock: 2 }),
+      flashSales: flashSale(10, 0)
+    };
+    expect(judge([line("product-1", 5)], context).lines).toEqual([
+      ["quantity_reduced", 2]
+    ]);
+    expect(judge([line("product-1", 2)], context).lines).toEqual([["ok", 2]]);
+  });
+
+  test("a flash sale of a product without stock is out of stock", () => {
+    expect(
+      judge([line("product-1", 1)], {
+        products: products({ id: "product-1", stock: 0 }),
+        flashSales: flashSale(10, 0)
+      }).lines
+    ).toEqual([["out_of_stock", 0]]);
+  });
+
+  test("a product listed twice takes from one stock", () => {
+    const context = { products: products({ id: "product-1", stock: 3 }) };
+    expect(
+      judge([line("product-1", 2), line("product-1", 2)], context).lines
+    ).toEqual([
+      ["ok", 3],
+      ["quantity_reduced", 1]
+    ]);
+    const enough = judge([line("product-1", 2), line("product-1", 1)], context);
+    expect(enough.lines).toEqual([
+      ["ok", 3],
+      ["ok", 1]
+    ]);
+    expect(enough.canCheckout).toBe(true);
+  });
+
+  test("a line that asks for more than there is takes only what there is", () => {
+    expect(
+      judge([line("product-1", 5), line("product-1", 1)], {
+        products: products({ id: "product-1", stock: 3 })
+      }).lines
+    ).toEqual([
+      ["quantity_reduced", 3],
+      ["out_of_stock", 0]
+    ]);
+  });
+
+  test("lines of one variant share its stock, another variant keeps its own", () => {
+    const variant = (id: string): [string, CartQuoteVariantSnapshot] => [
+      id,
+      {
+        id,
+        productId: "product-1",
+        value: id,
+        sku: null,
+        price: null,
+        stock: 2,
+        weightGrams: 100
+      }
+    ];
+    expect(
+      judge(
+        [
+          line("product-1", 2, "small"),
+          line("product-1", 2, "large"),
+          line("product-1", 1, "small")
+        ],
+        {
+          products: products({ id: "product-1", stock: 0 }),
+          variants: new Map([variant("small"), variant("large")])
+        }
+      ).lines
+    ).toEqual([
+      ["ok", 2],
+      ["ok", 2],
+      ["out_of_stock", 0]
+    ]);
+  });
+
+  test("lines of one flash sale share its quota", () => {
+    expect(
+      judge([line("product-1", 2), line("product-1", 2)], {
+        products: products({ id: "product-1", stock: 100 }),
+        flashSales: flashSale(5, 2)
+      }).lines
+    ).toEqual([
+      ["ok", 3],
+      ["quantity_reduced", 1]
+    ]);
+  });
+
+  test("a bundle and its component sold alone share the stock, in either order", () => {
+    const context = {
+      products: products(
+        { id: "product-1", stock: 5 },
+        {
+          id: "bundle-1",
+          stock: 2,
+          bundle: { components: [component("product-1", 2, 5)] }
+        }
+      )
+    };
+    expect(
+      judge([line("bundle-1", 2), line("product-1", 2)], context).lines
+    ).toEqual([
+      ["ok", 2],
+      ["quantity_reduced", 1]
+    ]);
+    expect(
+      judge([line("product-1", 2), line("bundle-1", 2)], context).lines
+    ).toEqual([
+      ["ok", 5],
+      ["quantity_reduced", 1]
+    ]);
+  });
+
+  test("two bundles share the component they have in common", () => {
+    expect(
+      judge([line("bundle-1", 1), line("bundle-2", 1)], {
+        products: products(
+          {
+            id: "bundle-1",
+            stock: 1,
+            bundle: { components: [component("product-1", 2, 3, "small")] }
+          },
+          {
+            id: "bundle-2",
+            stock: 3,
+            bundle: {
+              components: [
+                component("product-1", 1, 3, "small"),
+                { ...component("product-2", 1, 1), position: 2 }
+              ]
+            }
+          }
+        )
+      }).lines
+    ).toEqual([
+      ["ok", 1],
+      ["ok", 1]
+    ]);
+    expect(
+      judge([line("bundle-1", 1), line("bundle-2", 1)], {
+        products: products(
+          {
+            id: "bundle-1",
+            stock: 1,
+            bundle: { components: [component("product-1", 2, 2, "small")] }
+          },
+          {
+            id: "bundle-2",
+            stock: 2,
+            bundle: { components: [component("product-1", 1, 2, "small")] }
+          }
+        )
+      }).lines
+    ).toEqual([
+      ["ok", 1],
+      ["out_of_stock", 0]
+    ]);
+  });
+
+  test("a bundle with a component that cannot be sold is out of stock", () => {
+    expect(
+      judge([line("bundle-1", 1)], {
+        products: products({
+          id: "bundle-1",
+          stock: 0,
+          bundle: { components: [component("product-1", 1, null)] }
+        })
+      }).lines
+    ).toEqual([["out_of_stock", 0]]);
+  });
+
+  test("the stock of a component stays inside the quote", () => {
+    const { result } = judge([line("bundle-1", 1)], {
+      products: products({
+        id: "bundle-1",
+        stock: 5,
+        bundle: { components: [component("product-1", 1, 5)] }
+      })
+    });
+    const [first] = result.lines[0]!.bundle!.components;
+    expect(first).toMatchObject({ productId: "product-1" });
+    expect(Object.keys(first!)).not.toContain("stock");
+  });
+
+  test("a booking line is not counted: its capacity belongs to Booking", () => {
+    expect(
+      judge([line("product-1", 2), line("product-1", 2)], {
+        products: products({ id: "product-1", stock: 0 }),
+        flashSales: flashSale(1, 1),
+        bookingSale: true
+      }).lines
+    ).toEqual([
+      ["ok", BOOKING_SALE_STOCK],
+      ["ok", BOOKING_SALE_STOCK]
+    ]);
+  });
+
+  test("a booking has the flash price only while the quota covers all of it", () => {
+    const priceOf = (quota: number, sold: number, units: number) => {
+      const [entry] = judge([line("product-1", units)], {
+        products: products({ id: "product-1", stock: 0 }),
+        flashSales: flashSale(quota, sold),
+        bookingSale: true
+      }).result.lines;
+      return [entry!.status, entry!.unitPrice, entry!.flashSaleId];
+    };
+
+    expect(priceOf(3, 1, 2)).toEqual(["ok", "7500.00", "fs-1"]);
+    expect(priceOf(3, 1, 3)).toEqual(["ok", "10000.00", null]);
+    expect(priceOf(3, 3, 1)).toEqual(["ok", "10000.00", null]);
+    // A quota of 0 means that there is none.
+    expect(priceOf(0, 40, 3)).toEqual(["ok", "7500.00", "fs-1"]);
+  });
+});
+
 describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> insurance -> tax -> total)", () => {
   test("percentage voucher capped by maxDiscount", () => {
     const result = quoteCart(
@@ -685,6 +977,47 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
       })
     );
     expect(result.discount).toBe("5000.00");
+  });
+
+  test("a voucher worth more than the goods does not pay for the shipping", () => {
+    const result = quoteCart(
+      {
+        lines: [
+          {
+            productId: "product-1",
+            variantId: null,
+            quantity: 1,
+            serviceFormValues: null
+          }
+        ],
+        shipping: { method: "alternative", serviceId: "borneojek" },
+        insurance: false
+      },
+      baseContext({
+        voucher: {
+          code: "POTONG50K",
+          lookup: {
+            found: true,
+            row: {
+              type: "nominal",
+              value: "50000.00",
+              minOrder: "0.00",
+              maxDiscount: null,
+              quota: 0,
+              usedCount: 0,
+              startsAt: new Date("2026-01-01T00:00:00.000Z"),
+              endsAt: new Date("2026-12-31T00:00:00.000Z")
+            }
+          }
+        }
+      })
+    );
+
+    expect(result.subtotal).toBe("10000.00");
+    expect(result.discount).toBe("10000.00");
+    expect(result.voucher?.discount).toBe("10000.00");
+    expect(result.total).toBe(result.shipping!.cost);
+    expect(result.total).not.toBe("0.00");
   });
 
   test("free_shipping voucher zeroes the selected shipping cost", () => {
@@ -937,6 +1270,59 @@ describe("cart-quote — arithmetic order (subtotal -> voucher -> shipping -> in
     );
   });
 
+  test("a voucher worth more than the goods leaves nothing to tax and no down payment", () => {
+    const plain = defaultSettings();
+    const result = quoteCart(
+      {
+        lines: [
+          {
+            productId: "product-1",
+            variantId: null,
+            quantity: 1,
+            serviceFormValues: null
+          }
+        ],
+        shipping: null,
+        insurance: false
+      },
+      baseContext({
+        storeSettings: {
+          ...plain,
+          payment: {
+            ...plain.payment,
+            tax: { active: true, percent: 11 },
+            downPayment: { active: true, percent: 50 }
+          }
+        },
+        products: new Map([["product-1", product({ allowDp: true })]]),
+        voucher: {
+          code: "POTONG25K",
+          lookup: {
+            found: true,
+            row: {
+              type: "nominal",
+              value: "25000.00",
+              minOrder: "0.00",
+              maxDiscount: null,
+              quota: 0,
+              usedCount: 0,
+              startsAt: new Date("2026-01-01T00:00:00.000Z"),
+              endsAt: new Date("2026-12-31T00:00:00.000Z")
+            }
+          }
+        }
+      })
+    );
+
+    expect(result.tax.amount).toBe("0.00");
+    expect(result.total).toBe("0.00");
+    expect(result.downPayment).toEqual({
+      available: true,
+      percent: 50,
+      amount: "0.00"
+    });
+  });
+
   test("down payment is a percent of total and requires every line to allow it", () => {
     const settings = defaultSettings({
       payment: {
@@ -1059,7 +1445,7 @@ describe("order-request-validation", () => {
     },
     lines: [
       {
-        productId: "product-1",
+        productId: "22222222-2222-4222-8222-222222222222",
         variantId: null,
         quantity: 1,
         serviceFormValues: null
@@ -1107,11 +1493,13 @@ describe("order-request-validation", () => {
 });
 
 describe("public-request-validation", () => {
+  const PRODUCT = "22222222-2222-4222-8222-222222222222";
+
   test("cart quote request requires a non-empty lines array", () => {
     expect(validateCartQuoteRequest({ lines: [] }).valid).toBe(false);
     expect(
       validateCartQuoteRequest({
-        lines: [{ productId: "p1", quantity: 1 }]
+        lines: [{ productId: PRODUCT, quantity: 1 }]
       }).valid
     ).toBe(true);
   });
@@ -1127,6 +1515,31 @@ describe("public-request-validation", () => {
     ).toBe(true);
   });
 
+  test("payment confirmation takes no proof image, because nobody can upload one yet", () => {
+    const confirmation = {
+      phone: "0812",
+      method: "manual_qris",
+      amount: "10000.00"
+    };
+
+    for (const proof of [crypto.randomUUID(), "not-an-id", "", 7]) {
+      const result = validatePaymentConfirmationInput({
+        ...confirmation,
+        proofMediaObjectId: proof
+      });
+      const fields = result.valid
+        ? []
+        : result.errors.map(({ field }) => field);
+      expect([proof, fields]).toEqual([proof, ["proofMediaObjectId"]]);
+    }
+    expect(
+      validatePaymentConfirmationInput({
+        ...confirmation,
+        proofMediaObjectId: null
+      }).valid
+    ).toBe(true);
+  });
+
   test("cancel requires phone", () => {
     expect(validateCancelOrderInput({}).valid).toBe(false);
     expect(validateCancelOrderInput({ phone: "0812" }).valid).toBe(true);
@@ -1138,7 +1551,7 @@ describe("public-request-validation", () => {
       validateCreateReviewInput({
         orderCode: "BJM-20260916-ABCD",
         phone: "0812",
-        productId: "p1",
+        productId: PRODUCT,
         rating: 6,
         body: "Great!"
       }).valid
@@ -1147,7 +1560,7 @@ describe("public-request-validation", () => {
       validateCreateReviewInput({
         orderCode: "BJM-20260916-ABCD",
         phone: "0812",
-        productId: "p1",
+        productId: PRODUCT,
         rating: 5,
         body: "Great!"
       }).valid

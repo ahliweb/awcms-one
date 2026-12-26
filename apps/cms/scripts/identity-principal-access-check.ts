@@ -90,7 +90,7 @@ const GUARDED_TABLES: readonly GuardedTable[] = [
     // is a review decision — it is written in that ADR, not slipped in.
     //
     // The FK-join form (`<alias>.id = <other>.principal_id`) is keyed for the
-    // same reason `factor_id` is on the recovery-code list below: it can only
+    // same reason `factor_id` used to be on the recovery-code list below: it can only
     // reach the principal behind a row the outer query ALREADY resolved by its
     // own keyed predicate. It cannot address a principal the caller had not
     // already reached, which is the property this rule exists to hold — and it
@@ -114,11 +114,25 @@ const GUARDED_TABLES: readonly GuardedTable[] = [
     allowedFiles: [
       "src/modules/identity-access/application/principal-mfa-store.ts"
     ],
-    // `factor_id =` binds to one factor's code set, which is the natural unit
-    // for delete-on-regenerate. It is still a key: it cannot address rows
-    // belonging to a factor the caller did not already resolve.
-    keyedPredicate: /\b(id|principal_id|factor_id)\s*=\s*\$\{/,
-    keyDescription: "`id = ${…}`, `principal_id = ${…}`, or `factor_id = ${…}`"
+    // `factor_id =` was a key here until `sql/442` dropped the column
+    // (ADR-0168 A1: codes belong to the principal, not to a factor). It is
+    // removed rather than left harmless, so a reader still keying on the old
+    // column is named by this gate before it is named by a SQL error.
+    keyedPredicate: /\b(id|principal_id)\s*=\s*\$\{/,
+    keyDescription: "`id = ${…}` or `principal_id = ${…}`"
+  },
+  {
+    table: "awcms_principal_passkeys",
+    // EMPTY on purpose (ADR-0168 S2b, `sql/472`): the table exists before any
+    // caller does, so no file may name it yet. S3 adds its store module here
+    // and argues the entry in that PR. An empty list is not a disabled rule —
+    // every file that names the table in SQL is a finding.
+    allowedFiles: [],
+    // `credential_id` is globally unique, so it binds one row as surely as the
+    // primary key does; it is the lookup an assertion arrives with.
+    keyedPredicate: /\b(id|principal_id|credential_id)\s*=\s*\$\{/,
+    keyDescription:
+      "`id = ${…}`, `principal_id = ${…}` or `credential_id = ${…}`"
   }
 ];
 
@@ -178,7 +192,64 @@ export type PrincipalAccessFinding = { file: string; problem: string };
  * and three tables sharing one object is how a scan silently skips a hit.
  */
 function tableInClause(table: string): RegExp {
-  return new RegExp(`\\b(?:FROM|INTO|UPDATE|JOIN)\\s+${table}\\b`, "gi");
+  return new RegExp(
+    `\\b(?:FROM|INTO|UPDATE|JOIN|TABLE|COPY|ONLY)\\s+${qualifiedIdentifier(table)}`,
+    "gi"
+  );
+}
+
+/**
+ * Every way SQL can spell the table name (security audit M4 of PR #1592): bare,
+ * double-quoted, and schema-qualified with `public.` (itself quoted or not).
+ * The clause list above gained `TABLE` (`TABLE awcms_principals` is a full
+ * scan), `COPY` (`COPY awcms_principals TO STDOUT`) and `ONLY`.
+ */
+function qualifiedIdentifier(table: string): string {
+  return `(?:"?public"?\\s*\\.\\s*)?"?${table}"?(?![\\w"])`;
+}
+
+/**
+ * A comma join (`FROM awcms_identities i, awcms_principals p`) names the table
+ * after a comma, not after a clause keyword. An occurrence preceded by a comma
+ * counts when the statement text before it — back to the nearest backtick, and
+ * at most {@link STATEMENT_WINDOW} characters — has a `FROM` that no later
+ * `WHERE`/`SET`/`VALUES`/`RETURNING`/`ON`/`USING`/`GROUP`/`ORDER` has closed.
+ * A privilege-map key or a list of table names is not preceded by an open
+ * `FROM`, which is what keeps this from accusing declarations.
+ */
+function commaJoinOffsets(code: string, table: string): number[] {
+  const offsets: number[] = [];
+  const pattern = new RegExp(`,\\s*${qualifiedIdentifier(table)}`, "gi");
+
+  for (const match of code.matchAll(pattern)) {
+    const at = match.index!;
+    const lowerBound = Math.max(0, at - STATEMENT_WINDOW);
+    const tick = code.lastIndexOf("`", at);
+    const before = code.slice(Math.max(lowerBound, tick + 1), at);
+    const lastFrom = before.search(/\bFROM\b(?![\s\S]*\bFROM\b)/i);
+
+    if (lastFrom === -1) continue;
+
+    const afterFrom = before.slice(lastFrom);
+
+    if (
+      /\b(?:WHERE|SET|VALUES|RETURNING|ON|USING|GROUP|ORDER)\b/i.test(afterFrom)
+    ) {
+      continue;
+    }
+
+    offsets.push(at);
+  }
+
+  return offsets;
+}
+
+/** Offsets of every SQL reference to the table: clause-led or comma-joined. */
+function sqlReferenceOffsets(code: string, table: string): number[] {
+  return [
+    ...[...code.matchAll(tableInClause(table))].map((match) => match.index!),
+    ...commaJoinOffsets(code, table)
+  ].sort((a, b) => a - b);
 }
 
 /**
@@ -198,7 +269,7 @@ const STATEMENT_WINDOW = 400;
 
 /** Does this file issue a query against the table at all? */
 function mentionsTableInSql(source: string, table: string): boolean {
-  return tableInClause(table).test(stripComments(source));
+  return sqlReferenceOffsets(stripComments(source), table).length > 0;
 }
 
 /** One bounded window per clause-keyword hit, with the verb governing it. */
@@ -209,9 +280,7 @@ function tableQueries(
   const code = stripComments(source);
   const blocks: { sql: string; verb: string }[] = [];
 
-  for (const match of code.matchAll(tableInClause(table))) {
-    const at = match.index!;
-
+  for (const at of sqlReferenceOffsets(code, table)) {
     // Stop at the enclosing template literal's delimiters. Within ONE statement
     // that is exact, and it is what keeps a neighbouring query's WHERE clause
     // out of this one's window.
@@ -252,9 +321,10 @@ export function findPrincipalAccessViolations(
   for (const guarded of tables) {
     const { table, allowedFiles, keyedPredicate, keyDescription } = guarded;
 
-    // Substring containment is safe across these three names because no guarded
+    // Substring containment is safe across these four names because no guarded
     // table name is a prefix of another followed by a word character
-    // (`awcms_principals` vs `awcms_principal_mfa_*` diverge at the `s`).
+    // (`awcms_principals` vs `awcms_principal_mfa_*`/`awcms_principal_passkeys`
+    // diverge at the `s`).
     if (!source.includes(table)) continue;
 
     const isAllowed = allowedFiles.includes(file);
@@ -378,8 +448,52 @@ const PROBES: readonly { name: string; file: string; source: string }[] = [
     file: MFA_STORE,
     source:
       "const rows = await tx`SELECT password_hash FROM awcms_principals WHERE id = ${x}`;"
+  },
+  // Security audit M4 of PR #1592: five spellings the clause matcher missed.
+  {
+    name: "a comma join reaching the credential table",
+    file: "src/pages/api/v1/whatever.ts",
+    source:
+      "const rows = await tx`SELECT p.password_hash FROM awcms_offices o, awcms_principals p WHERE o.tenant_id = ${t}`;"
+  },
+  {
+    name: "a double-quoted credential table",
+    file: "src/pages/api/v1/whatever.ts",
+    source: 'const rows = await tx`SELECT * FROM "awcms_principals"`;'
+  },
+  {
+    name: "a schema-qualified credential table",
+    file: "src/pages/api/v1/whatever.ts",
+    source: "const rows = await tx`SELECT * FROM public.awcms_principals`;"
+  },
+  {
+    name: "a TABLE statement over the MFA factors",
+    file: "src/pages/api/v1/whatever.ts",
+    source: "const rows = await tx`TABLE awcms_principal_mfa_factors`;"
+  },
+  {
+    name: "a COPY of the recovery codes",
+    file: "src/pages/api/v1/whatever.ts",
+    source: "await tx`COPY awcms_principal_mfa_recovery_codes TO STDOUT`;"
+  },
+  {
+    name: "an unkeyed comma join inside the credential store",
+    file: CREDENTIAL_STORE,
+    source:
+      "const rows = await tx`SELECT p.email_normalized FROM awcms_identities i, awcms_principals p WHERE i.tenant_id = ${t}`;"
+  },
+  {
+    // ADR-0168 S2b: the passkey table's allow-list is empty, so even a keyed
+    // read from the MFA store (the nearest neighbour) is a finding until S3
+    // argues a store module onto the list.
+    name: "any file reading the passkey table while its allow-list is empty",
+    file: MFA_STORE,
+    source:
+      "const rows = await tx`SELECT public_key FROM awcms_principal_passkeys WHERE credential_id = ${c}`;"
   }
 ];
+
+export const PRINCIPAL_ACCESS_PROBES = PROBES;
 
 function collectSourceFiles(directory: string, into: string[]): void {
   for (const entry of readdirSync(directory)) {

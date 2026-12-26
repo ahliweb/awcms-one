@@ -3,7 +3,7 @@
  *
  * ADR-0041, ported from awcms-micro Issue #271. Internal worker entrypoint —
  * not exposed over HTTP, run on a schedule (cron/systemd timer/k8s CronJob).
- * Two bounded passes per active tenant:
+ * Two bounded passes per tenant (every status, Issue #1939):
  *
  *   1. `anonymizeAgedComments` — NULLs author identity fields on comments older
  *      than the retention cutoff, RETAINING the row, its body, and its
@@ -14,6 +14,20 @@
  *      subscriptions never confirmed within the confirmation window. They can
  *      never be used to notify anyone, so retaining a recipient reference serves
  *      no purpose.
+ *
+ *   3. Abuse reports (`awcms_comments_reports`, Issue #1933, sql/985): reports
+ *      RESOLVED (`reviewed`/`dismissed`) more than 395 days ago are DELETED, and
+ *      reports CREATED more than 90 days ago, in ANY status (an `open` report
+ *      included), are ANONYMISED (reporter address hash replaced by
+ *      `anonymized:<uuid>`, free text emptied). An `open` report is never
+ *      deleted. Deletion runs first so a report old enough to go is not
+ *      rewritten. SKIPPED for a tenant under an active legal hold on the
+ *      `comments.reports` descriptor. The two windows are the owner's and are
+ *      fixed (also enforced in the database for this role), not env settings.
+ *      The first run after the migration anonymises every report created more
+ *      than 90 days ago. A failure of a report pass for one tenant is logged,
+ *      sets a non-zero exit code at the end, and stops neither the comment
+ *      passes nor the other tenants.
  *
  * The abuse-event and long-stale confirmed-subscription purges are NOT here —
  * those are `generic` data_lifecycle descriptors handled by that engine
@@ -47,19 +61,21 @@
  * see nothing rather than crossing tenants.
  */
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
+import { fetchRetentionTenants } from "../src/lib/jobs/batching";
 import { withTenantOrThrow } from "../src/lib/database/tenant-context";
 import { logScriptFailure } from "../src/lib/logging/error-log";
 import {
   COMMENTS_DEFAULT_ANONYMIZE_DAYS,
   anonymizeAgedComments,
+  anonymizeResolvedReports,
   previewCommentsRetention,
+  previewResolvedReports,
+  purgeResolvedReports,
   purgeUnconfirmedReplySubscriptions
 } from "../src/modules/comments/application/comment-retention";
 import { legalHoldGuardPortAdapter } from "../src/modules/data-lifecycle/application/legal-hold-guard-port-adapter";
 
 const MAX_PASSES_PER_TENANT = 50;
-
-type TenantRow = { id: string };
 
 function resolveRetentionDays(): number {
   const flag = process.argv.find((arg) => arg.startsWith("--retention-days="));
@@ -92,18 +108,30 @@ async function main() {
   const dryRun = process.argv.includes("--dry-run");
 
   try {
-    const tenants = (await sql`
-      SELECT id FROM awcms_tenants WHERE status = 'active'
-    `) as TenantRow[];
+    const tenants = await fetchRetentionTenants(sql);
 
     if (dryRun) {
       const now = new Date();
       let wouldAnonymize = 0;
       let wouldPurge = 0;
       let heldTenants = 0;
+      let wouldAnonymizeReports = 0;
+      let wouldDeleteReports = 0;
       let anonymizeCutoffIso = "";
 
       for (const tenant of tenants) {
+        const reportPreview = await withTenantOrThrow(
+          sql,
+          tenant.id,
+          (tx) =>
+            previewResolvedReports(tx, tenant.id, legalHoldGuardPortAdapter),
+          { workClass: "maintenance" }
+        );
+
+        wouldAnonymizeReports += reportPreview.wouldAnonymize;
+        wouldDeleteReports += reportPreview.wouldDelete;
+        if (reportPreview.skippedForLegalHold) heldTenants += 1;
+
         const preview = await withTenantOrThrow(
           sql,
           tenant.id,
@@ -125,7 +153,9 @@ async function main() {
         `comments:retention DRY RUN — correlationId=${correlationId} ` +
           `retentionDays=${retentionDays} cutoff=${anonymizeCutoffIso} ` +
           `tenants=${tenants.length} wouldAnonymize=${wouldAnonymize} ` +
-          `wouldPurgeSubscriptions=${wouldPurge} heldTenants=${heldTenants} ` +
+          `wouldPurgeSubscriptions=${wouldPurge} ` +
+          `wouldAnonymizeReports=${wouldAnonymizeReports} ` +
+          `wouldDeleteReports=${wouldDeleteReports} heldTenants=${heldTenants} ` +
           `(nothing was changed)`
       );
       return;
@@ -133,11 +163,52 @@ async function main() {
 
     let totalAnonymized = 0;
     let totalPurged = 0;
+    let totalReportsDeleted = 0;
+    let totalReportsAnonymized = 0;
+    let reportHeldTenants = 0;
+    const reportPassFailures: string[] = [];
     let heldTenants = 0;
     const now = new Date();
     let cutoffIso = "";
 
     for (const tenant of tenants) {
+      // Reports: delete first (so a report old enough to go is not rewritten),
+      // then anonymise the rest. A legal hold skips both.
+      for (const [pass, total] of [
+        [purgeResolvedReports, "deleted"],
+        [anonymizeResolvedReports, "anonymized"]
+      ] as const) {
+        try {
+          for (let i = 0; i < MAX_PASSES_PER_TENANT; i += 1) {
+            const result = await withTenantOrThrow(
+              sql,
+              tenant.id,
+              (tx) => pass(tx, tenant.id, legalHoldGuardPortAdapter),
+              { workClass: "maintenance" }
+            );
+
+            if (result.skippedForLegalHold) {
+              if (total === "deleted" && i === 0) reportHeldTenants += 1;
+              break;
+            }
+
+            if (total === "deleted") totalReportsDeleted += result.count;
+            else totalReportsAnonymized += result.count;
+
+            if (result.count === 0) break;
+          }
+        } catch (error) {
+          // One tenant's failing report pass must not stop the comment passes
+          // below or the other tenants: record it (named by tenant and pass),
+          // keep going, and end with a non-zero exit code.
+          reportPassFailures.push(`${tenant.id}:${total}`);
+          logScriptFailure(
+            `comments:retention report pass (${total}) FAILED for tenant ${tenant.id}`,
+            error
+          );
+        }
+      }
+
       for (let pass = 0; pass < MAX_PASSES_PER_TENANT; pass += 1) {
         const result = await withTenantOrThrow(
           sql,
@@ -184,7 +255,11 @@ async function main() {
       `comments:retention complete — correlationId=${correlationId} ` +
         `retentionDays=${retentionDays} cutoff=${cutoffIso} ` +
         `tenants=${tenants.length} anonymized=${totalAnonymized} ` +
-        `unconfirmedSubscriptionsPurged=${totalPurged} legalHoldSkipped=${heldTenants}`
+        `unconfirmedSubscriptionsPurged=${totalPurged} ` +
+        `reportsDeleted=${totalReportsDeleted} ` +
+        `reportsAnonymized=${totalReportsAnonymized} ` +
+        `legalHoldSkipped=${heldTenants} reportLegalHoldSkipped=${reportHeldTenants} ` +
+        `reportPassFailures=${reportPassFailures.length}`
     );
   } catch (error) {
     logScriptFailure("comments:retention FAILED", error);

@@ -15,7 +15,6 @@ import {
   buildNewsMediaObjectKey,
   buildNewsMediaPublicUrl
 } from "../domain/media-object-key";
-import type { MediaVisibility } from "../domain/media-visibility";
 
 /**
  * Read/write directory for `awcms_news_media_objects` (Issue #633,
@@ -76,51 +75,30 @@ export type NewsMediaOwnerResourceType =
  * statuses are safe" list themselves, so the status model can only ever
  * change in one place.
  *
- * ## `visibility` — the SECOND, REQUIRED half of "safe" (Issue #268)
- *
- * A `status` answer alone used to be the whole answer, because every object
- * was implicitly `visibility: "public"`. That stopped being true the moment
- * this registry grew a `"private"` class (`domain/media-visibility.ts`):
- * a `verified`/`attached` PRIVATE object is exactly the wrong content to
- * expose through a public reference — it is private BECAUSE it must never
- * resolve to a permanent public URL (FR-LIB-002). `visibility` is therefore
- * a REQUIRED second parameter, not a defaulted one: a default (even
- * `"public"`, matching this table's pre-#268 universal behavior) would let
- * every call site that forgot to pass it keep compiling while silently
- * treating a private object as public-safe — precisely the "new path
- * coexisting with a bug in the old one" this issue's own acceptance
- * criteria rules out. Every caller was updated in the same change that added
- * this parameter (`media-library-port-adapter.ts`,
- * `blog-content/application/ad-placement-directory.ts`,
- * `ad-placement-reference-validation.ts`,
- * `homepage-section-reference-validation.ts`).
+ * ADR-0186: takes the row's `{status, visibility}` and is true only for a
+ * PUBLIC object in a safe status. A private object has no public URL and may
+ * never be referenced from a public surface.
  */
-export function isNewsMediaObjectSafeForPublicReference(
-  status: NewsMediaObjectStatus,
-  visibility: MediaVisibility
-): boolean {
+export function isNewsMediaObjectSafeForPublicReference(media: {
+  status: NewsMediaObjectStatus;
+  visibility: NewsMediaVisibility;
+}): boolean {
+  // ADR-0186 section 7: a private object is NEVER a public reference, whatever
+  // its status. The visibility is part of the question, not a second check a
+  // caller can forget: the argument is the pair, so a caller holding only a
+  // status cannot ask.
   return (
-    (status === "verified" || status === "attached") && visibility === "public"
+    media.visibility === "public" &&
+    (media.status === "verified" || media.status === "attached")
   );
 }
 
 /**
- * `true` for exactly the statuses safe to hand out a signed download for
- * (Issue #268) — deliberately the STATUS half only, no `visibility` check:
- * unlike `isNewsMediaObjectSafeForPublicReference` (which exists to keep a
- * PRIVATE object out of a PERMANENT public reference), issuing a short-lived
- * signed GET is exactly the mechanism BOTH visibility classes may legitimately
- * use — a `"public"` object may also be downloaded this way (e.g. the
- * staff-facing `GET /api/v1/media/objects/{id}/download-url`), it simply has
- * no NEED to, since its `publicUrl` already resolves. Same status set as
- * public-reference-safety: `pending_upload`/`uploaded` never completed
- * verification, `failed`/`orphaned`/`deleted` are not live content.
+ * ADR-0186: `public` objects are served at `publicUrl`; `private` objects have
+ * NO URL in the row and are reachable only through a bounded presigned GET.
+ * Chosen at creation, never changed (`sql/892`).
  */
-export function isMediaObjectDownloadable(
-  status: NewsMediaObjectStatus
-): boolean {
-  return status === "verified" || status === "attached";
-}
+export type NewsMediaVisibility = "public" | "private";
 
 export type NewsMediaObjectView = {
   id: string;
@@ -132,10 +110,9 @@ export type NewsMediaObjectView = {
   bucketName: string;
   objectKey: string;
   originalFilename: string | null;
-  /** `null` when `visibility === "private"` — see `domain/media-visibility.ts`. */
+  /** `null` exactly for a private object (`sql/890` CHECK); a consumer must decide what that means for it. */
   publicUrl: string | null;
-  /** Issue #268 — `"public"` (permanent `publicUrl`) or `"private"` (no permanent URL; read only via a short-lived presigned GET, entitlement-gated). */
-  visibility: MediaVisibility;
+  visibility: NewsMediaVisibility;
   mimeType: string;
   sizeBytes: number | null;
   checksumSha256: string | null;
@@ -174,7 +151,7 @@ type NewsMediaObjectRow = {
   object_key: string;
   original_filename: string | null;
   public_url: string | null;
-  visibility: MediaVisibility;
+  visibility: NewsMediaVisibility;
   mime_type: string;
   size_bytes: string | number | null;
   checksum_sha256: string | null;
@@ -247,12 +224,30 @@ const AUDIT_RESOURCE_TYPE = "news_media_object";
 
 export type CreatePendingNewsMediaObjectInput = {
   mimeType: string;
+  /**
+   * ADR-0186: the class the object is created in, once. Absent is `public`.
+   * `private` writes the PRIVATE bucket's name and NO `public_url`.
+   */
+  visibility?: NewsMediaVisibility;
   originalFilename?: string;
   altText?: string;
   caption?: string;
-  /** Defaults to `"public"` — every object created before Issue #268 was, structurally, exactly this. */
-  visibility?: MediaVisibility;
 };
+
+/**
+ * A `private` object was asked for on a deployment with no private bucket. The
+ * caller (the upload route) checks readiness first and answers 503 before it gets
+ * here; this is the second line, so that a code path that forgot the check cannot
+ * write a private row against the PUBLIC bucket or against an empty bucket name.
+ */
+export class PrivateNewsMediaBucketUnavailableError extends Error {
+  constructor() {
+    super(
+      "A private media object was requested but no private bucket is configured."
+    );
+    this.name = "PrivateNewsMediaBucketUnavailableError";
+  }
+}
 
 export class UnsupportedNewsMediaMimeTypeInputError extends Error {
   constructor(mimeType: string, allowedMimeTypes: string[]) {
@@ -288,23 +283,30 @@ export async function createPendingNewsMediaObject(
     );
   }
 
+  const visibility: NewsMediaVisibility = input.visibility ?? "public";
+  const isPrivate = visibility === "private";
+
+  // ADR-0186 sections 2 and 3: a private object is written against the PRIVATE
+  // bucket and has NO URL. The public base URL is never applied to its key, and
+  // the public bucket name is never recorded for it: both would be the one
+  // mistake that turns a private object into a public one. `sql/890`'s CHECK
+  // refuses a ('private', non-null url) row as well; this is the first line.
+  if (isPrivate && config.privateBucket.trim().length === 0) {
+    throw new PrivateNewsMediaBucketUnavailableError();
+  }
+
+  const bucketName = isPrivate ? config.privateBucket : config.bucket;
   const objectKey = buildNewsMediaObjectKey({ tenantId, mimeType });
-  const visibility: MediaVisibility = input.visibility ?? "public";
-  // Issue #268 (FR-LIB-002) — a private object NEVER gets a permanent public
-  // URL, not even one that is simply unused: `null` here, enforced again at
-  // the schema level by `sql/880`'s
-  // `awcms_news_media_objects_visibility_public_url_check`.
-  const publicUrl =
-    visibility === "public"
-      ? buildNewsMediaPublicUrl(config.publicBaseUrl, objectKey)
-      : null;
+  const publicUrl = isPrivate
+    ? null
+    : buildNewsMediaPublicUrl(config.publicBaseUrl, objectKey);
 
   const rows = (await tx`
     INSERT INTO awcms_news_media_objects
       (tenant_id, bucket_name, object_key, original_filename, public_url,
        visibility, mime_type, alt_text, caption, created_by_tenant_user_id)
     VALUES (
-      ${tenantId}, ${config.bucket}, ${objectKey}, ${input.originalFilename ?? null},
+      ${tenantId}, ${bucketName}, ${objectKey}, ${input.originalFilename ?? null},
       ${publicUrl}, ${visibility}, ${mimeType}, ${input.altText ?? null}, ${input.caption ?? null},
       ${actorTenantUserId}
     )
@@ -789,6 +791,12 @@ export async function markNewsMediaObjectFailed(
  * `scripts/news-media-r2-reconcile.ts`'s header for the full DB-claim-first,
  * R2-delete-second rationale and its self-healing relationship with
  * "orphan-in-R2" detection).
+ *
+ * Deliberately NOT gated by the legal-hold guard (Issue #2127). A `failed`
+ * upload past its TTL never became content: nothing published, referenced or
+ * subject to retention. Holding it would only leave a dead row and an orphan
+ * R2 object that no operator can use, forever. The manual purge of a REAL
+ * (soft-deleted) object, `purgeNewsMediaObject`, does ask the guard (#2107).
  */
 export async function purgeExpiredPendingNewsMediaObject(
   tx: Bun.SQL,
@@ -866,12 +874,6 @@ export async function objectKeyExistsForTenant(
  * R2 delete. The question here is the opposite — "may a new advertisement be
  * pointed at this" — and a soft-deleted media object is precisely what must
  * not acquire a fresh public reference.
- *
- * Returns `visibility` too (Issue #268) — the caller needs it alongside
- * `status` for `isNewsMediaObjectSafeForPublicReference`'s now-required
- * second parameter; this ingest job wires only PUBLIC ad placements, so a
- * `visibility: "private"` row here is correctly treated as not safe to
- * reference, exactly like an unverified one.
  */
 export async function fetchNewsMediaObjectByObjectKey(
   tx: Bun.SQL,
@@ -880,7 +882,7 @@ export async function fetchNewsMediaObjectByObjectKey(
 ): Promise<{
   id: string;
   status: NewsMediaObjectStatus;
-  visibility: MediaVisibility;
+  visibility: NewsMediaVisibility;
 } | null> {
   const rows = (await tx`
     SELECT id, status, visibility FROM awcms_news_media_objects
@@ -890,7 +892,7 @@ export async function fetchNewsMediaObjectByObjectKey(
   `) as {
     id: string;
     status: NewsMediaObjectStatus;
-    visibility: MediaVisibility;
+    visibility: NewsMediaVisibility;
   }[];
 
   return rows[0] ?? null;
@@ -899,6 +901,10 @@ export async function fetchNewsMediaObjectByObjectKey(
 export type NewsMediaReconciliationSnapshotRow = {
   id: string;
   objectKey: string;
+  /** ADR-0186: which bucket class holds the bytes. The reconciliation picks its R2 client from this, never from the request. */
+  visibility: NewsMediaVisibility;
+  /** The bucket the row was recorded against; a private row is only acted on through the client of THAT bucket. */
+  bucketName: string;
   status: NewsMediaObjectStatus;
   createdAt: Date;
   orphanedAt: Date | null;
@@ -936,7 +942,8 @@ export async function fetchNewsMediaObjectsForReconciliation(
   limit: number = NEWS_MEDIA_RECONCILIATION_SNAPSHOT_LIMIT
 ): Promise<NewsMediaReconciliationSnapshotRow[]> {
   const rows = (await tx`
-    SELECT id, object_key, status, created_at, orphaned_at, deleted_at
+    SELECT id, object_key, visibility, bucket_name, status, created_at,
+           orphaned_at, deleted_at
     FROM awcms_news_media_objects
     WHERE tenant_id = ${tenantId}
     ORDER BY created_at ASC
@@ -944,6 +951,8 @@ export async function fetchNewsMediaObjectsForReconciliation(
   `) as {
     id: string;
     object_key: string;
+    visibility: NewsMediaVisibility;
+    bucket_name: string;
     status: NewsMediaObjectStatus;
     created_at: Date;
     orphaned_at: Date | null;
@@ -953,6 +962,8 @@ export async function fetchNewsMediaObjectsForReconciliation(
   return rows.map((row) => ({
     id: row.id,
     objectKey: row.object_key,
+    visibility: row.visibility,
+    bucketName: row.bucket_name,
     status: row.status,
     createdAt: row.created_at,
     orphanedAt: row.orphaned_at,

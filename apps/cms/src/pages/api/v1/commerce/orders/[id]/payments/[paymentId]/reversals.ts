@@ -39,6 +39,7 @@ import {
   type RecordReversalInput
 } from "../../../../../../../../modules/commerce/domain/payment-allocation";
 import { COMMERCE_PAYMENTS_ACTIVITY_CODE } from "../../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 
 const REVOKE_GUARD = {
   moduleKey: "commerce",
@@ -80,8 +81,8 @@ export const POST = defineTenantRoute<RecordReversalInput>({
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;
     const paymentId = params.paymentId;
-    if (!orderId || !paymentId) {
-      return fail(400, "VALIDATION_ERROR", "id and paymentId are required.");
+    if (!isUuid(orderId) || !isUuid(paymentId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Payment not found.");
     }
 
     try {

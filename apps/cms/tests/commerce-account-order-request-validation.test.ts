@@ -7,7 +7,12 @@ const MINIMAL_VALID_BODY = {
   customer: { name: "Budi", phone: "081234567890", email: null },
   shipping: { method: "self_pickup" },
   lines: [
-    { productId: "p1", variantId: null, quantity: 1, serviceFormValues: null }
+    {
+      productId: "22222222-2222-4222-8222-222222222222",
+      variantId: null,
+      quantity: 1,
+      serviceFormValues: null
+    }
   ],
   payment: { method: "manual_qris" },
   voucherCode: null,

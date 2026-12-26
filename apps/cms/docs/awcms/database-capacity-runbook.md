@@ -137,6 +137,42 @@ with a conservative default that reproduces a single-instance offline/LAN
 topology — the underlying `capacity-config.ts` validator passes with zero
 of them set (`bun run database:capacity:check` passes on a clean checkout).
 
+## Processes per instance (`APP_PROCESS_COUNT`, ADR-0172 Decision 3.3)
+
+One `app` instance may run several application processes behind one port
+(`APP_PROCESS_COUNT`, Issue #1502). Every process opens its OWN pools and has its
+OWN work-class gates, so the node-wide numbers are products:
+
+```text
+app connections      = instances x APP_PROCESS_COUNT x pool_max      (per client kind)
+interactive slots    = instances x APP_PROCESS_COUNT x 8             (the gate size stays per process)
+```
+
+`bun run database:capacity:check` reads `APP_PROCESS_COUNT` from the same
+environment as the application and prints the product it computed, per class, as
+`instances x processes x pool_max = connections` (for example `app 1x2x20=40`)
+under a one-line formula legend, so an operator can reproduce it by hand. Only
+the `app` class is multiplied: `worker` scripts and the one-time `setup` call are
+separate processes counted by their own instance counts. A malformed
+`APP_PROCESS_COUNT` is a failing finding (`app_process_count_invalid`), never read
+as 1, because reading it as 1 would under-count the very thing being checked. The
+check does not cap the count by the local machine's vCPUs (it often runs on a
+workstation or CI runner); the vCPU cap is enforced on the node by `config:validate`
+and the boot.
+
+**Decision on the per-process `DATABASE_POOL_MAX` default: keep 20.** Basis:
+(1) changing it would silently alter every single-process deployment, which this
+issue must not do; (2) the work-class gates are per process and non-tunable, and
+PR #1472 measured that a larger gate or pool only queues load at the same CPU
+ceiling (p50 1 s at 800 views/s, LOCAL), so a smaller per-process pool is not a
+performance regression for the request path; (3) the node-wide budget is now
+checked as a product and fails closed, so a deployment that sets
+`APP_PROCESS_COUNT` above 1 must lower `DATABASE_POOL_MAX` until the product fits.
+With the defaults (pool 20, worker 20, setup 20, approved 100, reserved 5) N = 2
+fits (`2x20 + 20 + 20 = 80 <= 95`) and N = 3 does not (`100 > 95`). Revisit this
+decision once the measurement of #1508 and a production-like baseline (#1281)
+exist.
+
 ## Worked example — sizing for a 4-instance scale-out
 
 Deployment: 4 `app` instances behind a load balancer, 1 dedicated worker
@@ -302,6 +338,49 @@ e.g. a slow purge still running when the next cron tick fires). The work class
 governs which bounded queue a job's transactions wait in; the advisory lock
 governs how many of the job there are. Neither replaces the other.
 
+## Scheduled-job connection budget (Issue #1733)
+
+Every line of `ops/awcms-jobs.crontab` starts its **own process** through
+`ops/run-job.sh`, and every such process owns its own pool. The job container
+copies the web container's `DATABASE_POOL_MAX` (default 20), so the ceiling of
+one minute is `jobs that start in it x pool max`. On 2026-12-06 production logged
+about 350 `too many clients` (`max_connections = 100`) at minutes :00, :10, :30.
+
+Worst case per minute slot, from the generated crontab (45 active jobs; computed
+by `scripts/lib/jobs-connection-budget.ts`, shown by `bun run jobs:crontab:check`):
+
+| State                                          | Worst minute                                                   | Jobs starting | Pool ceiling each | Worst-case connections |
+| ---------------------------------------------- | -------------------------------------------------------------- | ------------: | ----------------: | ---------------------: |
+| Before (pool inherited from the web container) | 02:00, 03:00, 04:00 UTC (every :00 and :30 carried 23 or more) |            24 |                20 |                    480 |
+| After (staggered, cap 3)                       | 02:00, 03:00, 03:17, 03:45, 04:00 UTC                          |            16 |                 3 |                     48 |
+
+The fix has two parts, neither of which changes how often a job runs:
+
+1. **Pool cap for job processes.** `run-job.sh` writes `AWCMS_JOB_POOL_MAX`
+   (default `3`) into the job container's env file; `resolvePoolMaxForKind`
+   (`src/lib/database/client.ts`) returns `min(configured pool, AWCMS_JOB_POOL_MAX)`.
+   The web server never receives the variable, so its pool is unchanged. The floor
+   is `2`: one connection is reserved to hold the job's advisory lock
+   (`src/lib/jobs/advisory-lock.ts`) and one runs the work; a value below 2 or a
+   malformed one is ignored (uncapped) instead of deadlocking a job. Override on
+   the host with `AWCMS_JOB_POOL_MAX=<n>` in the crontab environment.
+2. **Phase staggering.** Eight jobs moved to other minutes of the same cadence
+   (`*/2` to `1-59/2` for `social-publishing:dispatch`, `sync:objects:dispatch`,
+   `whatsapp:dispatch`; `*/15` to `3-59/15`, `6-59/15`, `9-59/15` for
+   `reporting:exports:dispatch`, `site-search:reconcile`, `tenant-domain:dns:sync`;
+   `*/5` to `1-59/5` and `2-59/5` for `omnichannel-inbox:sla`,
+   `workflow:escalations:dispatch`).
+
+`jobs:crontab:generate` and `jobs:crontab:check` now FAIL when the worst minute
+times the cap exceeds `JOB_CONNECTION_BUDGET` (60), which leaves 40 of the 100
+connections for the web pool (default 20), admins and PostgreSQL's reserved slots.
+
+**Operator action.** The change only takes effect once the new `run-job.sh` and the
+regenerated crontab are installed on the host (`crontab ops/awcms-jobs.crontab`),
+and the jobs image carries the same `run-job.sh` (the runner refuses on drift, see
+`deploy-coolify.md`). Then check `SELECT usename, count(*) FROM pg_stat_activity
+GROUP BY 1` at :00/:30: the job connections should stay near 2 per running job.
+
 ## CI drift gate — work-class registry (BUILT, Issue #263)
 
 `docs/awcms/work-class-registry.generated.json` is generated by
@@ -367,8 +446,55 @@ so read the shape, not the absolute numbers.
   from 2.1% 5xx (p50 27.8 ms) to 0% (p50 3.3 ms); 450 views/s from 36% to 11% 5xx.
 - **A refused public view is now `503` + `Retry-After`**, not `500`, on the blog
   routes and `/search`.
-- **Still open**: per-view CPU (route matching, the 307 hop, two transactions
-  per view) and running more than one process per node. ADR-0161's 2,000 rps per
+- **Two transactions per view: merged (Issue #1632).** The five HTML view routes
+  (`/blog/{tenant}`, post, category, tag, static page) used to do an autocommit
+  `awcms_tenants` lookup on its own pool checkout, outside the work-class gate and
+  the circuit breaker, and then a second `withTenantOrThrow` transaction.
+  `withTenantByCodeOrThrow` now makes the lookup the first statement of the one
+  transaction and binds `app.current_tenant_id` in that same statement, so the
+  context `fn` runs under is identical. Unknown and inactive tenants stay one
+  generic 404. The routes are pinned by
+  `tests/integration/public-view-single-transaction.integration.test.ts`: one
+  `begin` per view, response headers exactly `content-type`, prefixed canonical
+  and hreflang, tenant isolation under `FORCE` RLS (same slug under two tenant
+  codes), and no tenant left bound on a pooled connection.
+- **Measured, INDICATIVE (Issue #1632, run 48465140121 of the manual
+  `loadtest.yml`).** One GitHub-hosted runner (app, PostgreSQL on tmpfs and three
+  k6 generators on one shared VM, no CDN), `public-page` scenario on bare URLs,
+  300 target rps, 2 min hold, 50 posts, edge cache off, one run per side, so
+  read relative movement only. Before is the commit preceding the merge
+  (`ec9dfed4`); after is `main` plus the test-only change of this PR. The 132
+  commits in between are not isolated, so this is not a clean single-change A/B.
+
+  | metric (worst generator) | before | after | verdict (5% band) |
+  | ------------------------ | ------ | ----- | ----------------- |
+  | mean requests/s          | 474.3  | 471.8 | same              |
+  | 5xx rate                 | 0%     | 0%    | same              |
+  | p50 latency, ms          | 1.80   | 1.96  | within noise      |
+  | p95 latency, ms          | 2.82   | 2.96  | same              |
+  | p99 latency, ms          | 3.86   | 4.13  | within noise      |
+
+  Neither side was near the pool-gate limit at this rate (p95 under 3 ms, no 5xx,
+  no dropped iterations), so this shows **no regression and no measurable gain
+  at 300 target rps**; it cannot show the effect near the knee (about 300 views/s
+  on the laptop baseline), where a view that holds one `interactive` slot instead
+  of an ungated checkout plus a slot should matter. That higher-rate run is not
+  done yet.
+
+- **The locale 307 is by design, not removed (owner decision of 2 December
+  2026, ADR-0098).** It happens only for a BARE locale-prefixed-surface URL
+  (`/blog/{tenant}`, `/blog/{tenant}/{slug}`, ...); our own in-page links,
+  canonical, hreflang, sitemap and feeds already name the prefixed URL, so normal
+  navigation does not pay it. Removing the hop for bare URLs means serving them
+  directly, which is a decision about ADR-0098 (cache key carries the locale in
+  the path), not a performance tweak. The kept behaviour is pinned by
+  `tests/public-view-bare-url-redirect.test.ts`: a `307`, `private, no-store`, to
+  the prefixed spelling; the tenant default is looked up only without a valid
+  locale cookie and fails open. The load scenario requests bare URLs, so every
+  iteration in the table above is two requests (the 307, then the page).
+- **Still open**: per-view CPU (route matching), the effect of the merged
+  transaction near the pool-gate knee (a higher-rate indicative run), and
+  running more than one process per node. ADR-0161's 2,000 rps per
   2-vCPU node is not reachable uncached with one thread; it needs the edge cache
   or a second process, which is an architecture decision and is not made here.
 

@@ -17,10 +17,7 @@
  * only counts the tenants: a pass claims and sends, which is not previewable.
  */
 import { getWorkerDatabaseClient } from "../src/lib/database/client";
-import {
-  fetchActiveTenants,
-  iterateTenantsInBatches
-} from "../src/lib/jobs/batching";
+import { fetchActiveTenants } from "../src/lib/jobs/batching";
 import {
   applyJobExitCode,
   formatJobOutcomeLine,
@@ -35,6 +32,10 @@ import {
   type CustomerPushDispatchGate,
   type DispatchCustomerPushResult
 } from "../src/modules/commerce/application/customer-push-dispatch";
+import {
+  iterateTenantsForJob,
+  tenantRunOutcome
+} from "./lib/commerce-tenant-loop";
 
 const MAX_PASSES_PER_TENANT = 20;
 
@@ -71,7 +72,11 @@ async function main() {
             const tenants = await fetchActiveTenants(sql);
             return {
               status: "success" as const,
-              itemCounts: { tenantsChecked: tenants.length, ...ZERO_TOTALS },
+              itemCounts: {
+                tenantsChecked: tenants.length,
+                ...ZERO_TOTALS,
+                failedTenants: 0
+              },
               detail: "dry-run: nothing was claimed or sent."
             };
           }
@@ -79,18 +84,24 @@ async function main() {
           const gates = new Set<CustomerPushDispatchGate>();
           let breakerOpen = false;
 
-          const { tenants, perTenant } = await iterateTenantsInBatches(
-            sql,
-            async (tenantId) => {
-              const pass = await dispatchCustomerPushForTenant(sql, tenantId, {
-                correlationId: ctx.correlationId
-              });
-              if (pass.gated) gates.add(pass.gated);
-              breakerOpen ||= pass.breakerOpen;
-              return pass;
-            },
-            { signal: ctx.signal, maxPasses: MAX_PASSES_PER_TENANT }
-          );
+          const { tenants, perTenant, failedTenants } =
+            await iterateTenantsForJob(
+              sql,
+              "commerce:customer-push:dispatch",
+              async (tenantId) => {
+                const pass = await dispatchCustomerPushForTenant(
+                  sql,
+                  tenantId,
+                  {
+                    correlationId: ctx.correlationId
+                  }
+                );
+                if (pass.gated) gates.add(pass.gated);
+                breakerOpen ||= pass.breakerOpen;
+                return pass;
+              },
+              { signal: ctx.signal, maxPasses: MAX_PASSES_PER_TENANT }
+            );
 
           const totals = { ...ZERO_TOTALS };
           const tenantsHitPassLimit: string[] = [];
@@ -109,22 +120,24 @@ async function main() {
               `retried=${totals.retried} failed=${totals.failed} gone=${totals.gone} ` +
               `cancelled=${totals.cancelled} expired=${totals.expired} ` +
               `deferred=${totals.deferred} released=${totals.released} ` +
-              `leaseLost=${totals.leaseLost} breakerOpen=${breakerOpen}` +
+              `leaseLost=${totals.leaseLost} breakerOpen=${breakerOpen} ` +
+              `failedTenants=${failedTenants.length}` +
               (gates.size > 0 ? ` gated=${[...gates].join(",")}` : "")
           );
 
           // An open breaker is transient and self-healing (the rows were
           // released unattempted), so it is reported but is not a failure.
           return {
-            status:
-              tenantsHitPassLimit.length > 0
-                ? ("partial" as const)
-                : ("success" as const),
-            itemCounts: { tenantsChecked: tenants.length, ...totals },
-            detail:
-              tenantsHitPassLimit.length > 0
-                ? `Backlog not fully drained for: ${tenantsHitPassLimit.join(", ")}`
-                : undefined
+            ...tenantRunOutcome(
+              failedTenants,
+              tenantsHitPassLimit.length > 0 &&
+                `Backlog not fully drained for: ${tenantsHitPassLimit.join(", ")}`
+            ),
+            itemCounts: {
+              tenantsChecked: tenants.length,
+              ...totals,
+              failedTenants: failedTenants.length
+            }
           };
         }
       },

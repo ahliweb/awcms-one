@@ -21,6 +21,8 @@
  *     refused (`409 JOB_NOT_CANCELLABLE`), never silently no-op'd.
  */
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import AdminTime from "../../../components/AdminTime.astro";
+import RowActions from "../../../components/RowActions.astro";
 import "../../../styles/admin-screens.css";
 import "../../../styles/omes-control-center.css";
 import { loadAdminScreen } from "../../../lib/auth/admin-screen";
@@ -83,7 +85,7 @@ const screen = await loadAdminScreen({
   ssr,
   workClass: "interactive",
   authorize: OMES_GUARDS.jobs.read,
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     const page = await fetchJobs(tx, ssr.tenantId, {
       state: stateFilter,
       serverId: serverIdFilter,
@@ -93,8 +95,8 @@ const screen = await loadAdminScreen({
     return {
       jobs: page.jobs,
       nextCursor: page.nextCursor,
-      canApprove: await can(OMES_GUARDS.jobs.approve),
-      canCancel: await can(OMES_GUARDS.jobs.cancel)
+      canApprove: await canShow(OMES_GUARDS.jobs.approve),
+      canCancel: await canShow(OMES_GUARDS.jobs.cancel)
     };
   },
   onError: (error) => {
@@ -278,9 +280,15 @@ const columns = 7 + (showActions ? 1 : 0);
                     </td>
                     <td data-label={t("Lease")}>
                       <span class="cell-muted">
-                        {job.leasedBy
-                          ? `${job.leasedBy} · ${job.leasedUntil ?? "—"}`
-                          : "—"}
+                        {job.leasedBy ? (
+                          <>
+                            {job.leasedBy}
+                            {" · "}
+                            <AdminTime value={job.leasedUntil} seconds />
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </span>
                     </td>
                     <td data-label={t("Retries")}>{job.retryCount}</td>
@@ -303,30 +311,42 @@ const columns = 7 + (showActions ? 1 : 0);
                     </td>
                     {showActions && (
                       <td data-label={t("Actions")}>
-                        <div class="row-actions">
-                          {canApprove && job.state === "failed" && (
-                            <button
-                              type="button"
-                              class="btn-inline job-approve-btn"
-                              data-job-id={job.id}
-                            >
-                              {t("Approve retry")}
-                            </button>
-                          )}
-                          {canCancel && job.state === "queued" && (
-                            <button
-                              type="button"
-                              class="btn-inline btn-inline--danger job-cancel-btn"
-                              data-job-id={job.id}
-                            >
-                              {t("Cancel")}
-                            </button>
-                          )}
-                          {!(
-                            (canApprove && job.state === "failed") ||
-                            (canCancel && job.state === "queued")
-                          ) && <span class="cell-muted">—</span>}
-                        </div>
+                        {!(
+                          (canApprove && job.state === "failed") ||
+                          (canCancel && job.state === "queued")
+                        ) ? (
+                          <span class="cell-muted">—</span>
+                        ) : (
+                          <RowActions
+                            menuId={`job-menu-${job.id}`}
+                            label={t("More actions for {name}", {
+                              name: job.id
+                            })}
+                            menu={canCancel && job.state === "queued"}
+                          >
+                            <Fragment slot="primary">
+                              {canApprove && job.state === "failed" && (
+                                <button
+                                  type="button"
+                                  class="btn-secondary admin-row-primary job-approve-btn"
+                                  data-job-id={job.id}
+                                >
+                                  {t("Approve retry")}
+                                </button>
+                              )}
+                            </Fragment>
+                            {canCancel && job.state === "queued" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                class="admin-row-menu-item admin-row-menu-item--danger job-cancel-btn"
+                                data-job-id={job.id}
+                              >
+                                {t("Cancel")}
+                              </button>
+                            )}
+                          </RowActions>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -359,6 +379,9 @@ const columns = 7 + (showActions ? 1 : 0);
     sendJson
   } from "../../../lib/ui/admin-form-client";
   import { confirmAction } from "../../../lib/ui/confirm-dialog-client";
+  import { initRowActions } from "../../../lib/ui/row-actions-client";
+
+  initRowActions();
 
   const actionError = messageBox("omes-jobs-action-error");
 

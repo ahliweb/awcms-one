@@ -339,6 +339,7 @@ function paidEvent(orderId: string, eventId?: string): DomainEventForHandler {
     eventVersion: "1.0",
     aggregateType: "commerce.order",
     aggregateId: orderId,
+    eventSequence: "1",
     orderKey: `commerce.order:${orderId}`,
     correlationId: null,
     causationId: null,

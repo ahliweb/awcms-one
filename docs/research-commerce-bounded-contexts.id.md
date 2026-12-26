@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](research-commerce-bounded-contexts.md)
 
-<!-- i18n-source-hash: sha256:9905fe68d21338ea043998c00afcd728619e879561b052a009c7db2321f8eaee -->
+<!-- i18n-source-hash: sha256:8d360d1d14c815cf19d8734e26603722e1dac9a3745db8864e37f9e16444b5f3 -->
 
 # Bounded context commerce dan kecocokan arsitektur upstream — riset
 
@@ -70,6 +70,8 @@ Tingkat teratas modul berisi `domain`, `application`, `infrastructure`, `module.
 | pita migrasi | upstream memiliki `001` sampai `899`, divergensi non-commerce repo ini `880` sampai `899`, `commerce` `901` ke atas | `apps/cms/tests/commerce-migrations-range.test.ts`, dua arah |
 | tiga profil build | permukaan commerce tidak boleh masuk build `berita` atau `landing` | `apps/storefront/tests/profil-routes.test.ts`, matriks di [`template.md`](template.id.md), leg `local-ci/check-*` per profil, dan empat leg `local-ci/template-*` untuk `template:init` |
 | bentuk respons publik | fixture stub storefront dan kontrak konsumen yang dibekukan | `tests/fixture-skema-openapi.test.mjs` dan `bun run contract:storefront:check` |
+
+**Sejak dokumen ini dibaca:** sinkronisasi v11.0.0 mengakhiri pita migrasi. Nama yang menyatakan pemilik sebuah berkas, dan `apps/cms/tests/migration-lineage.test.ts` menjaganya ([ADR-0066](adr/0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md)).
 
 **Koreksi atas komentar issue.** Komentar menyebut paket kontrak diimpor oleh kedua workspace dan menamai `apps/cms/src/modules/commerce/domain/commerce-order-types.ts` sebagai pengimpor di sisi CMS. Pohon repo tidak menunjukkan itu: tidak ada berkas di bawah `apps/cms/src` yang mengimpor paket tersebut, dan `tests/kontrak-arah-impor.test.mjs` melarangnya. Paket itu mengimpor tipe **dari** lapisan `domain` modul lalu mengekspornya ulang; storefront mengimpor paket itu. Karena itu union yang diperlebar mematahkan kompilasi storefront, dan memang itulah tujuannya, tetapi ketergantungannya satu arah. Berkas CMS yang dinamai itu hanya menyebut paket dalam sebuah komentar, dan komentar itu mengatakan union dijaga selaras dengan tangan serta menamai berkas kontrak yang tidak ada pada pin ini (union pesanan berada di `packages/kontrak/src/pesanan.ts`); komentar basi itu dicatat di sini sebagai temuan dan tidak diedit, karena perubahan ini hanya menyentuh dokumen.
 

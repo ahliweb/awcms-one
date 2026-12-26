@@ -149,11 +149,17 @@ const BASE_PRODUCT: CreateProductInput = {
   isRecommended: false
 };
 
+/**
+ * Some tests here start more calls at once than the pool serves at a time (8). A
+ * call waits as long as it takes: how fast this server is, is not the subject.
+ */
 function inTenant<T>(
   tenantId: string,
   fn: (tx: Bun.TransactionSQL) => Promise<T>
 ): Promise<T> {
-  return withTenantOrThrow(getRuntimeSql(), tenantId, fn);
+  return withTenantOrThrow(getRuntimeSql(), tenantId, fn, {
+    queueTimeoutMs: 60_000
+  });
 }
 
 async function seedTenant(id: string, code: string): Promise<void> {
@@ -875,7 +881,12 @@ suite("commerce inventory adapter integration (Issue #282)", () => {
         TENANT_A,
         new Date(NOW.getTime() + 1000 * 60 * 60 * 24 * 30)
       );
-      expect(result.expiredCount).toBe(0);
+      // Counted, so that the run does not end as a success (Issue #740).
+      expect(result).toEqual({
+        expiredCount: 0,
+        failedCount: 2,
+        partial: false
+      });
       const statuses = (await getAdminSql()`
         SELECT status FROM awcms_commerce_orders WHERE tenant_id = ${TENANT_A}
       `) as { status: string }[];

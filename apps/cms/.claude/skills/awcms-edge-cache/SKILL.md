@@ -116,20 +116,40 @@ points at Varnish directly over the internal network (`http://<varnish-service>:
 - **A literal space in a ban expression makes invalidation NEVER work.**
   Varnish splits a ban expression on whitespace into
   `<field> <operator> <argument>`. The first form that was sent, `(^| )key( |$)`,
-  has a space inside the regex → the wrong number of tokens → the ban is rejected with
-  `Wrong number of arguments`. What makes it dangerous: the BAN handler still
-  replies **200**, so `sendEdgeCachePurge` records success, the queue row is
-  marked done, and the content stays stale until the TTL expires. No test,
-  log, or metric goes red. Found only by putting Varnish in front of
-  staging and seeing `X-Cache` stay `HIT` after a purge. The correct form:
+  has a space inside the regex → the wrong number of tokens → the ban is refused
+  (`Wrong number of arguments` on Varnish 7.5; on the pinned 9.1.1
+  `std.ban_error()` says `Regex compile error: missing closing parenthesis`,
+  which is the text to look for in the log). What made it dangerous: the BAN handler
+  replied **200** anyway, so `sendEdgeCachePurge` recorded success, the queue row was
+  marked done, and the content stayed stale until the TTL expired. No test,
+  log, or metric went red. Found only by putting Varnish in front of
+  staging and seeing `X-Cache` stay `HIT` after a purge. Since Issue #2225 the
+  handler calls `std.ban()` and answers **500** with Varnish's reason when the
+  expression is refused, so the row is retried and parks in `failed`. Do not go
+  back to the `ban()` action: it cannot report a refusal. The correct form:
   `(^|[[:space:]])key([[:space:]]|$)`. **Quoting the regex does not help** —
-  token splitting happens before quote handling (verified on Varnish 7.5).
+  token splitting happens before quote handling (verified on Varnish 7.5 and 9.1.1).
   Guarded by `tests/edge-cache.test.ts`, which reads `infra/varnish/default.vcl`
   directly; a pure unit test cannot catch this because the expression is built
   in the VCL, not in TypeScript.
+- **Claiming again in the same run is not a retry** (Issue #2236). The job claims
+  until nothing is `pending`, and a failed row goes back to `pending`, so one run
+  used to claim the same row five times: an outage that lasted one run parked
+  every waiting row in `failed`, and nothing requeues those. Now the first 5xx,
+  timeout or refused connection stops the sends for the rest of the run, for
+  every tenant, and only the row that was tried loses an attempt. A refused token
+  or caller address (401, 403) stops the run as well, costs no attempt and makes
+  the job exit 1 (Issue #2248), because it says nothing about the key. Any other
+  4xx still parks its row at once. When you add a step that can fail, separate the
+  failures that concern the row from those that concern the service behind it, and
+  stop the run for the second kind. Guarded by
+  `tests/integration/edge-cache-purge-job.integration.test.ts`, which runs the
+  real job against a server that fails; a test of the queue functions or of the
+  client alone stays green.
 - **`varnishcache/varnish` is not a Docker Hub repository.** The initial compose overlay
   named it and failed with `pull access denied` for anyone who tried
-  to use it. The correct image: `varnish:7.5` (Docker Official Image).
+  to use it. The correct image is the Docker Official Image `varnish`; the version is
+  pinned in `infra/varnish/docker-compose.varnish.yml` (9.1 LTS, ADR-0199).
 - **`/blog/{code}/search` is THREE segments** and therefore matches the
   `blog-post` pattern — even though the documentation states that query-driven surfaces are excluded.
   Caught by the gate's probe, not by review. Any new reserved sub-route under

@@ -81,18 +81,18 @@ const screen = await loadAdminScreen({
     activityCode: "schedules",
     action: "read"
   },
-  load: async ({ tx, can }) => {
-    const canCreate = await can({
+  load: async ({ tx, can, canShow }) => {
+    const canCreate = await canShow({
       moduleKey: "booking",
       activityCode: "schedules",
       action: "create"
     });
-    const canUpdate = await can({
+    const canUpdate = await canShow({
       moduleKey: "booking",
       activityCode: "schedules",
       action: "update"
     });
-    const canDelete = await can({
+    const canDelete = await canShow({
       moduleKey: "booking",
       activityCode: "schedules",
       action: "delete"
@@ -242,10 +242,10 @@ const messages = {
       </label>
       <input id="schedule-to" type="date" />
 
-      <fieldset class="admin-fieldset">
+      <fieldset class="admin-form-row">
         <legend>{t("Open on")}</legend>
         {DAY_ORDER.map((day) => (
-          <label class="checkbox-label" for={`schedule-day-${day}`}>
+          <label for={`schedule-day-${day}`}>
             <input
               id={`schedule-day-${day}`}
               type="checkbox"

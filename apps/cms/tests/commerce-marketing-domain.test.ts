@@ -27,6 +27,7 @@ import {
 import {
   deriveFlashSaleStatus,
   FLASH_SALE_STATUSES,
+  flashSaleStatusChoices,
   isFlashSaleEditableStatus,
   isFlashSaleStatus
 } from "../src/modules/commerce/domain/flash-sale-status";
@@ -171,6 +172,28 @@ describe("evaluateVoucher", () => {
       discount: "15000.00",
       freeShipping: false
     });
+  });
+
+  test("no voucher takes off more than the goods, so none is left for the shipping", () => {
+    const discountOf = (
+      type: "nominal" | "percentage",
+      value: string,
+      goods: string
+    ) => {
+      const result = evaluateVoucher(
+        voucher({ type, value }),
+        goods,
+        "20000.00",
+        T0
+      );
+      return result.valid ? result.discount : result.reason;
+    };
+
+    expect(discountOf("nominal", "50000.00", "30000.00")).toBe("30000.00");
+    expect(discountOf("nominal", "30000.00", "30000.00")).toBe("30000.00");
+    expect(discountOf("nominal", "50000.00", "0.00")).toBe("0.00");
+    // A percentage above 100 can be stored since before a change was checked.
+    expect(discountOf("percentage", "150.00", "30000.00")).toBe("30000.00");
   });
 
   test("free_shipping: no discount amount, the flag instead", () => {
@@ -421,6 +444,24 @@ describe("deriveFlashSaleStatus", () => {
     expect(isFlashSaleEditableStatus("draft")).toBe(true);
     expect(isFlashSaleEditableStatus("scheduled")).toBe(true);
     expect(isFlashSaleEditableStatus("active")).toBe(false);
+  });
+});
+
+describe("flashSaleStatusChoices - what the status field of a sale offers", () => {
+  test("a sale that a person controls offers the two states a person sets", () => {
+    expect([...flashSaleStatusChoices("draft")]).toEqual([
+      "draft",
+      "scheduled"
+    ]);
+    expect([...flashSaleStatusChoices("scheduled")]).toEqual([
+      "draft",
+      "scheduled"
+    ]);
+  });
+
+  test("a running or ended sale offers its own state, and the way back to draft", () => {
+    expect([...flashSaleStatusChoices("active")]).toEqual(["active", "draft"]);
+    expect([...flashSaleStatusChoices("ended")]).toEqual(["ended", "draft"]);
   });
 });
 

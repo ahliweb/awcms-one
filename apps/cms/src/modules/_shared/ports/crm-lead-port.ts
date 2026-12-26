@@ -98,6 +98,55 @@ export interface CrmLeadPort {
     leadId: string
   ): Promise<CrmLeadState | null>;
 
+  /**
+   * The ids of the leads ACTIVELY linked to a contact (Issue #1485 O2,
+   * ADR-0187 section 3). READ-ONLY, ids only, no access check (a system caller
+   * under the tenant context, like the rest of the port).
+   *
+   * "Active" means the `contact_link_evidence` row is neither revoked nor
+   * erased AND the lead is open (not merged, not anonymised, not soft-deleted),
+   * in this tenant. A contact with no active link yields an EMPTY list, which
+   * is not an error. The match is the exact `(channelAccountId, contactRef)`
+   * pair of a recorded link: never a username, a display name or any fuzzy
+   * match (ADR-0148 invariant I7). The list is ordered by id (a stable lock
+   * order for the caller) and capped.
+   */
+  listLeadIdsLinkedToContact(
+    tx: Bun.SQL,
+    tenantId: string,
+    channelAccountId: string,
+    contactRef: string
+  ): Promise<string[]>;
+
+  /**
+   * One keyset page of the ACTIVE contact links (Issue #1485 O2, ADR-0187 slice
+   * S3, port 1.2.0): the live `contact_link_evidence` rows (neither revoked nor
+   * erased) whose lead is open (not merged, not anonymised, not soft-deleted),
+   * as `(leadId, channelAccountId, contactRef)`, ordered by
+   * `(channelAccountId, contactRef)`. READ-ONLY, ids and the opaque reference
+   * only, no access check (a system caller under the tenant context).
+   *
+   * It exists so that a caller that must look at the contacts of live leads
+   * (the consent sweep of `crm_follow_up`) never reads a lead table itself: what
+   * "active" means stays in ONE place, shared with
+   * {@link CrmLeadPort.listLeadIdsLinkedToContact}. `after` is the last key of the
+   * previous page (`null` for the first); the page holds at most `limit` links
+   * (capped), and `next` is the key to continue from, or `null` at the end. A
+   * live contact links to at most one lead per channel account, so the key is
+   * unique among live links.
+   */
+  listActiveContactLinks(
+    tx: Bun.SQL,
+    tenantId: string,
+    request: {
+      after: { channelAccountId: string; contactRef: string } | null;
+      limit: number;
+    }
+  ): Promise<{
+    links: { leadId: string; channelAccountId: string; contactRef: string }[];
+    next: { channelAccountId: string; contactRef: string } | null;
+  }>;
+
   confirmConversion(
     tx: Bun.SQL,
     tenantId: string,

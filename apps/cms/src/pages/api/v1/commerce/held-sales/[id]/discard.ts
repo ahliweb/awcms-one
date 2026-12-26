@@ -36,6 +36,7 @@ export const POST = defineTenantRoute<HeldSaleDecisionInput>({
       validateHeldSaleDecisionInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,

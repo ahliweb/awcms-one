@@ -12,7 +12,15 @@ import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../lib/security/request-body-limit";
+import {
+  enforcePublicFormCaptcha,
+  PUBLIC_FORM_NAMES
+} from "../../../../lib/security/public-form-challenge";
 import { fail, ok } from "../../../../modules/_shared/api-response";
+import {
+  isKeysetCursorId,
+  isKeysetCursorTimestamp
+} from "../../../../modules/_shared/keyset-pagination";
 import {
   computeRequestHash,
   findIdempotencyRecord,
@@ -24,7 +32,7 @@ import { resolveOptionalRegisteredAuthor } from "../../../../modules/comments/ap
 import { resolvePublishedCommentableResource } from "../../../../modules/comments/application/commentable-resource-engine";
 import { submitComment } from "../../../../modules/comments/application/comment-service";
 import { getOrCreateThread } from "../../../../modules/comments/application/comment-thread-directory";
-import { createReplySubscription } from "../../../../modules/comments/application/reply-notifications";
+import { createReplySubscription } from "../../../../modules/comments/application/reply-subscription";
 import { withCommentsTenant } from "../../../../modules/comments/application/public-comments-tenant-resolution";
 import { listApprovedComments } from "../../../../modules/comments/application/comment-service";
 import { findThread } from "../../../../modules/comments/application/comment-thread-directory";
@@ -58,7 +66,6 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
     });
   }
 
-  const sql = getDatabaseClient();
   const resourceType = url.searchParams.get("resourceType") ?? "";
   const resourceId = url.searchParams.get("resourceId") ?? "";
   const locale = url.searchParams.get("locale") ?? "";
@@ -66,6 +73,19 @@ export const GET: APIRoute = async ({ request, url, clientAddress }) => {
   // timestamp travels as text rather than as a Date.
   const cursorCreatedAt = url.searchParams.get("cursor");
   const cursorId = url.searchParams.get("cursorId");
+
+  // Shape checks BEFORE the tenant transaction opens: these values are bound to
+  // uuid / timestamptz columns, and a malformed one would otherwise surface as a
+  // PostgreSQL 22P02 / 22007 inside the transaction and leave as a 500.
+  if (
+    !isKeysetCursorId(resourceId) ||
+    (cursorCreatedAt !== null && !isKeysetCursorTimestamp(cursorCreatedAt)) ||
+    (cursorId !== null && !isKeysetCursorId(cursorId))
+  ) {
+    return fail(400, "VALIDATION_ERROR", "Invalid query parameter.");
+  }
+
+  const sql = getDatabaseClient();
 
   const result = await withCommentsTenant(sql, request, async (tx, tenant) => {
     const effectiveLocale = locale || tenant.defaultLocale;
@@ -139,6 +159,32 @@ export const POST: APIRoute = async ({
   const body = bodyRead.value;
   if (!isRecord(body)) {
     return fail(400, "VALIDATION_ERROR", "Body must be a JSON object.");
+  }
+
+  // Issue #1353: the human-presence challenge, when a provider is enabled (off
+  // by default). After the per-IP limiter (still the primary control) and before
+  // any database work; the tenant is resolved from the HOST inside the
+  // transaction below, so the form is bound by name only (`tenantId: null`).
+  const challengeRefusal = await enforcePublicFormCaptcha(
+    request,
+    PUBLIC_FORM_NAMES.commentSubmit,
+    body,
+    { clientIp, tenantId: null }
+  );
+  if (challengeRefusal) {
+    return challengeRefusal;
+  }
+
+  // Same reasoning as the list route: refuse a malformed id before any
+  // database work instead of letting PostgreSQL's 22P02 become a 500.
+  if (
+    typeof body.resourceId !== "string" ||
+    !isKeysetCursorId(body.resourceId) ||
+    (typeof body.parentId === "string" &&
+      body.parentId !== "" &&
+      !isKeysetCursorId(body.parentId))
+  ) {
+    return fail(400, "VALIDATION_ERROR", "Invalid resource or parent id.");
   }
 
   const sql = getDatabaseClient();

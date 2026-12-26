@@ -3,6 +3,7 @@
 # Edge cache architecture (Varnish)
 
 > Decision: [ADR-0042](../adr/0042-varnish-edge-cache-auto-activation.md).
+> Image series and its support date: [ADR-0199](../adr/0199-varnish-moves-to-the-9-1-lts-series-because-7-5-no-longer-receives-security-fixes.md).
 > Code: [`src/lib/edge-cache/`](../../src/lib/edge-cache/),
 > [`infra/varnish/`](../../infra/varnish/), migration `sql/068`.
 
@@ -37,10 +38,11 @@ Turning on only one side is not dangerous, but it is also useless.
    `docker compose -f docker-compose.yml -f infra/varnish/docker-compose.varnish.yml up -d`.
 
 The container's `EDGE_CACHE_PURGE_TOKEN` **must match the application's exactly**.
-A mismatch = every purge silently rejected with 403 while the site serves stale
-content and looks healthy. `bun run security:readiness` reports an
-endpoint-without-token as a **critical** finding precisely because this failure
-is not noisy.
+If it differs, Varnish answers every purge with 403. The site looks healthy while
+it serves stale content; the only sign is the purge job, which exits 1 on every
+run that has something to send. The purges wait in the queue and go out once the
+tokens match. `bun run security:readiness` reports an endpoint without a token as
+a **critical** finding, because the site itself shows nothing.
 
 > **Verify with `X-Cache`, do not trust the exit code.** This whole path has a
 > habit of failing while reporting success. Three real bugs proved exactly that
@@ -135,6 +137,26 @@ Content modules call `enqueueEdgeCachePurge(tx, tenantId, scopes, reason)`
 **inside the same content transaction** (the ADR-0006 outbox pattern). Delivery is
 done by a worker with a lease + retry.
 
+A send can fail in three ways, and the worker treats them differently:
+
+- **401 or 403**: Varnish refuses the token, or the address the job calls from
+  (`purge_clients` in the VCL). That is configuration, so it holds for every row.
+  The run stops sending, for every tenant, and every claimed row goes back to
+  `pending` with no attempt counted (Issue #2248).
+- **Any other 4xx**: the request itself is wrong, for instance the key. The row
+  parks in `failed` at once and the run goes on with the next row.
+- **5xx, timeout or refused connection**: Varnish is unavailable, for this row and
+  for the next. The run stops sending, for every tenant. The row it tried goes
+  back to `pending` with one attempt counted; the claimed rows behind it go back
+  with none (Issue #2236).
+
+An outage therefore costs one attempt per run, and a row parks in `failed` only
+after five runs have failed on it. A refused token costs none, however long it
+lasts. The summary line reports the stop as `varnishHalt=unavailable` or
+`varnishHalt=auth`, with the number of rows handed back in `varnishReleased`. The
+job exits 1 for a refused token and 0 for the other two, so watch that line and
+the `failed` rows as well as the exit code.
+
 The wire protocol: **`POST /__edge-cache-purge`** with the headers
 `X-Edge-Purge-Token` + `X-Edge-Purge-Key`. The VCL also still accepts the real
 `BAN` method, so `curl -X BAN` still works for operators; the application
@@ -155,7 +177,12 @@ will recur on the next layer if it is not remembered.
 1. **Literal spaces in the ban expression.** `(^| )key( |$)` — Varnish splits ban
    expressions on whitespace, so the token count was wrong and every ban was
    rejected with `Wrong number of arguments`. The handler still replied 200. Fix:
-   `(^|[[:space:]])key([[:space:]]|$)`.
+   `(^|[[:space:]])key([[:space:]]|$)`. Since Issue #2225 the handler calls
+   `std.ban()` and answers 500 when Varnish refuses the expression, so the queue
+   row is retried on later runs and then parks in `failed`; Varnish's reason is in the answer
+   and in `varnishlog -g raw -i VCL_Log`. For this mistake the pinned 9.1.1 says
+   `Regex compile error: missing closing parenthesis`, not the 7.5 wording
+   above.
 2. **The `BAN` method was never sent.** Bun sends non-standard methods as `GET`
    (both `fetch` and `node:http`, verified on 1.3.14 via
    `varnishlog -i ReqMethod`). Every purge fell through to the origin and 404'd.

@@ -14,6 +14,7 @@ import { resetProviderCircuitBreakersForTests } from "../src/lib/database/circui
 import { createFonnteWhatsappProvider } from "../src/modules/commerce/infrastructure/fonnte-provider";
 import { createMetaWhatsappProvider } from "../src/modules/commerce/infrastructure/meta-whatsapp-provider";
 import { createLogWhatsappProvider } from "../src/modules/commerce/infrastructure/log-whatsapp-provider";
+import { LOCAL_PROVIDER_ENV } from "./support/local-provider-env";
 
 type FakeBehavior =
   | { kind: "json"; status?: number; body: unknown }
@@ -56,6 +57,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -77,6 +79,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -98,6 +101,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -116,6 +120,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -134,6 +139,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 20
     });
 
@@ -162,6 +168,7 @@ describe("Fonnte adapter (Issue #108)", () => {
     const provider = createFonnteWhatsappProvider({
       token: "tok",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -184,6 +191,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       phoneNumberId: "12345",
       otpTemplateName: "customer_otp",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -203,6 +211,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       token: "tok",
       phoneNumberId: "12345",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -224,6 +233,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       token: "tok",
       phoneNumberId: "12345",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -246,6 +256,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       token: "tok",
       phoneNumberId: "12345",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -268,6 +279,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       token: "tok",
       phoneNumberId: "12345",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 2000
     });
 
@@ -287,6 +299,7 @@ describe("Meta WhatsApp Cloud API adapter (Issue #108)", () => {
       token: "tok",
       phoneNumberId: "12345",
       baseUrl,
+      env: LOCAL_PROVIDER_ENV,
       timeoutMs: 20
     });
 

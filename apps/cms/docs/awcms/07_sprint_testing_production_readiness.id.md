@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](07_sprint_testing_production_readiness.md)
 
-<!-- i18n-source-hash: sha256:9c7571af11e158605ce779995f688ff6d518da6e2b806d2a59be51ad745fe0fd -->
+<!-- i18n-source-hash: sha256:abcf54fc3d56427863fe6d06d304363e56a72a1df6925c1ba214d1533a552d70 -->
 
 # Bagian 7 — Sprint Plan, Testing Checklist, dan Production Readiness
 
@@ -200,7 +200,7 @@ Piramida: banyak unit test di dasar, sedikit end-to-end di puncak; security & pe
 tests/integration/` (suite harness) + daftar berkas legacy ad-hoc, masing-masing
 > terhadap database sementara yang dibuat dan dihapusnya; `e2e` = build,
 > menyalakan server, seed lewat `POST /api/v1/setup/initialize`, `bun run
-test:e2e`; `minimum-supported` = lantai Bun 1.3.0; ditambah `hygiene`,
+test:e2e`; `minimum-supported` = lantai Bun 1.4.0; ditambah `hygiene`,
 > `changesets`, dan `quality`. Job yang tidak bisa dijalankan di mesin itu
 > berstatus `SKIPPED (alasan)` dan exit code-nya bukan nol, sehingga "tes
 > integrasi di-skip" tidak pernah terbaca sebagai "lulus". Ini verifikasi sebelum
@@ -229,18 +229,21 @@ playwright test`, Bun-only), terpisah dari `bun test`
 > ter-autentikasi penuh (login → cookie sesi → guard `/admin` → render tabel
 > tiap layar, termasuk login identifier ter-mask di layar users). Dijalankan di
 > CI oleh job `e2e-smoke` (`.github/workflows/ci.yml`), yang menyalakan
-> `postgres:18.6`, `db:migrate`, lalu men-seed satu tenant+owner lewat
+> `postgres:18.7`, `db:migrate`, lalu men-seed satu tenant+owner lewat
 > `POST /api/v1/setup/initialize` (bootstrap sungguhan) dan mengoperkan
 > kredensialnya ke spec via env.
 
 > **Smoke aksesibilitas otomatis (`@axe-core/playwright`, Issue #877).**
 > `tests/e2e/a11y-axe.e2e.ts` menjalankan `AxeBuilder` (tag WCAG 2.0/2.1/2.2
-> A+AA, termasuk `wcag22aa`) terhadap rute admin representatif — `/admin`, `/admin/comments`,
-> `/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
-> `/admin/omes/jobs`, `/admin/site-profile` — dalam tema terang MAUPUN gelap
+> A+AA, termasuk `wcag22aa`) terhadap setiap layar `/admin/*` statis yang
+> ditemukan dari berkasnya, plus keadaan yang hanya dicapai query string —
+> dalam tema terang MAUPUN gelap
 > (mekanisme sungguhan aplikasi `localStorage["awcms_theme"]`, bukan override
-> CSS), pada 360px dan desktop, plus `ConfirmDialog`/`ReasonPanel` ADR-0125
-> dibuka lalu dibatalkan. Ia gagal pada pelanggaran `critical`/`serious` apa
+> CSS), pada 360px dan desktop, plus tombol di `HOVERED_BUTTONS` di bawah
+> penunjuk dan `ConfirmDialog`/`ReasonPanel` ADR-0125 dibuka lalu dibatalkan. Layar baru
+> ikut dipindai tanpa entri di mana pun (Issue #2246; sebelumnya spec ini
+> memindai delapan layar dari daftar tangan). Yang belum tercakup: layar yang
+> butuh id, dan isi yang baru muncul setelah tenant punya data. Ia gagal pada pelanggaran `critical`/`serious` apa
 > pun dan diklasifikasikan READ_WAVE (`tests/e2e/support/e2e-waves.ts`) —
 > setiap dialog yang dibukanya dibatalkan, tidak pernah dikirim, sehingga
 > tidak memutasi apa pun lewat aplikasi. Dijalankan sungguhan saat
@@ -253,13 +256,18 @@ playwright test`, Bun-only), terpisah dari `bun test`
 
 > **Sapuan overflow responsif (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
 > memuat setiap layar `/admin/*` statis dan menegaskan
-> `document.documentElement.scrollWidth <= innerWidth` (+1px) pada empat
-> viewport: **360px** (ponsel tersempit), **640×360** (desktop 1280×720 pada
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) pada lima
+> viewport: **320×256** (desktop 1280×1024 pada zoom browser 400%; 320 piksel
+> CSS adalah lebar yang disebut WCAG 2.2 SC 1.4.10; Issue #2222), **360px**
+> (ponsel tersempit), **640×360** (desktop 1280×720 pada
 > zoom browser 200% — WCAG 2.1 SC 1.4.10 mengukur reflow dalam piksel CSS dan
 > Playwright tak punya API zoom, jadi viewport CSS yang setara dipakai),
 > **768px** (tablet potret) dan **1024px** (tumpang-tindih topbar #843). Tiap
 > viewport adalah satu `test()` di berkas yang sama dengan asersi yang sama;
-> tak ada layar atau lebar yang dikecualikan.
+> tak ada layar atau lebar yang dikecualikan. Layar ber-id dimuat pada 320px
+> dalam kedua bahasa (Issue #2272), dan di bawah 768px setiap kartu dari tabel
+> bertumpuk diukur: terhadap kotak di sekelilingnya, label yang tidak tampil,
+> isi yang terpotong, dan kata pendek yang terpenggal (Issue #2284).
 
 > **Kompresi upload media (Issue #1221).** Kompresi gambar di peramban di balik
 > batas default 2 MiB diuji dalam tiga lapis.

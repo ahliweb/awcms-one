@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](restore-drill.md)
 
-<!-- i18n-source-hash: sha256:84e7e3b5eb59f4d3c1ca46f7d58d9a5cf60f917203e059820f86fc781ff1f49e -->
+<!-- i18n-source-hash: sha256:efbd5e31b8b2179ac33683c0584d78649fee98681dbf3584a488bf0417b84879 -->
 
 # Gladi backup, restore dan kelangsungan bisnis (separuh generik)
 
@@ -108,6 +108,24 @@ jadwal yang dijalankan operator dan dicatat di log gladi; tidak ada angka yang
 diklaim di sini. (`deploy/backup/restore-drill.sh` melaporkan umur backup yang
 dipulihkan sebagai `restoreRpoSeconds`: pengamatan satu backup, bukan kebijakan.)
 
+### Pemetaan ke bukti restore gerbang 15
+
+Gerbang 15 ([`alur-pengembangan.md`](alur-pengembangan.id.md) §15, kelompok bukti C,
+[ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.id.md)) meminta hasil restore terakhir. Yang disediakan gladi ini, dan yang tidak:
+
+| Butir gerbang 15                           | Asalnya                                                                                                                                                                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tanggal, pelaku, sumber backup, lingkungan | laporan run `bun run ops:restore-drill` (lokal), atau log gladi bagian 5 (backup nyata)                                                                                                                                    |
+| **RTO, terukur**                           | `measuredRtoMs` pada laporan, per fase                                                                                                                                                                                     |
+| Pemeriksaan integritas                     | pemeriksaan wajib pada laporan                                                                                                                                                                                             |
+| **RPO, terealisasi**                       | **masukan operator, bukan keluaran gladi** (bagian 3 ini): umur backup yang dipulihkan terhadap selang kebijakan, ditulis di log gladi                                                                                     |
+| Target RPO dan RTO; usia maksimum hasil    | RPO 24 jam (batas keras 48), **RTO (sementara) 4 jam** sampai drill produksi mengukurnya, hasil paling lama 14 hari ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.id.md)) |
+
+Gladi lokal bukan bukti produksi (bagian 4). Hasil gerbang 15 untuk sebuah rilis
+adalah gladi produksi bagian 5, atau berita acara gerbang menyatakan ia tidak
+dijalankan. Posting hasil sebagai komentar pada issue gerbang 15 dan tautkan dari
+berita acara gerbang ([`templates/gate-record.md`](templates/gate-record.id.md)).
+
 ## 4. Log gladi
 
 > **LOKAL.** Klaster Docker loopback pada mesin pengembang bersama (PostgreSQL
@@ -182,7 +200,15 @@ backup, enkripsi atau penyiapan role). Gladi tidak pernah menargetkan produksi.
 3. **Restore:** `deploy/backup/restore-postgres.sh <artefak>` (mode gladi, bawaan;
    memverifikasi manifes dan mendekripsi dulu) ke database scratch. Mulai
    pewaktu pada langkah 2 dan hentikan saat langkah 6 lulus: itulah RTO aktual
-   deployment ini.
+   deployment ini. **User handle passkey:** `awcms_principals.webauthn_user_handle`
+   (`sql/551`) setiap principal adalah `user.id` WebAuthn yang sudah tersimpan di
+   dalam authenticator tiap orang, dan sebuah trigger membangkitkannya ulang pada
+   INSERT apa pun yang menyalakan trigger. `pg_restore` penuh (skema dan data)
+   tidak menyalakannya. `pg_restore --data-only` ke skema yang sudah ada tanpa
+   `--disable-triggers`, atau impor principal lewat `INSERT ... SELECT` ke
+   instance lain, merotasi semua handle dan diam-diam mematikan semua passkey
+   terdaftar (kredensialnya tetap ada, tetapi tak ada assertion yang terpetakan
+   kembali ke principal-nya). Setelahnya periksa bahwa handle sama dengan sumber.
 4. **Migrasi maju:** `bun run db:migrate` pada database hasil restore untuk
    membuktikan rilis saat ini berlaku di atas data hasil restore
    ([`production-preflight-runbook.md`](production-preflight-runbook.md)).
@@ -244,6 +270,5 @@ saat itu isu tetap terbuka.
 
 - Gladi produksi (bagian 5) belum dijalankan: ia memerlukan deployment dan backup
   operator.
-- Tidak ada RPO produksi yang dinyatakan: ia mengikuti jadwal yang dijalankan
-  operator.
+- Target RPO 24 jam (ADR-0197) diberikan jadwal harian; RTO (sementara) 4 jam belum terukur sampai drill produksi pertama.
 - Pemilik `awcms_setup_state` memutuskan apakah ia memerlukan row-level security.

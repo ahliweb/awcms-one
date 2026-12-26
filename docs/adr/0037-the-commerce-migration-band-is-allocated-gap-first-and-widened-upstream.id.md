@@ -1,8 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0037-the-commerce-migration-band-is-allocated-gap-first-and-widened-upstream.md)
 
-<!-- i18n-source-hash: sha256:9a76a3e5a94cfc2741c291c29c75c7487df678dd7cf189c7d1d19fe4e029be44 -->
+<!-- i18n-source-hash: sha256:7bd3a7d53b3a401e0172bb1556c93c4b8c0ddf1561771570bf7d939eb0f4ae60 -->
 
 # ADR-0037 — Pita migrasi commerce dialokasikan celah-dulu, dan diperluas upstream
+
+**Digantikan sebagian oleh [ADR-0066](0066-migration-numbers-of-both-lineages-interleave-and-a-local-migration-is-recognized-by-its-name.id.md):** D1 ditutup, karena nomor celah tidak dipakai lagi, dan pita pada D3 tidak ada lagi, karena nomor kedua silsilah berselang. D2 tetap menjelaskan alasannya: berkas yang ditaruh di celah berjalan dengan urutan berbeda pada basis data baru dan pada yang sudah ada.
 
 - **Status:** Diterima
 - **Tanggal:** 5 Oktober 2026

@@ -12,6 +12,7 @@
  * before this screen ever sees it.
  */
 import AdminLayout from "../../../layouts/AdminLayout.astro";
+import AdminTime from "../../../components/AdminTime.astro";
 import "../../../styles/admin-screens.css";
 import "../../../styles/omes-control-center.css";
 import { loadAdminScreen } from "../../../lib/auth/admin-screen";
@@ -59,7 +60,7 @@ const screen = await loadAdminScreen({
   ssr,
   workClass: "interactive",
   authorize: OMES_GUARDS.deployments.read,
-  load: async ({ tx, can }) => {
+  load: async ({ tx, can, canShow }) => {
     const page = await fetchDeployments(tx, ssr.tenantId, new Date(), {
       serverId: serverIdFilter,
       reconciliationStatus: statusFilter,
@@ -69,7 +70,7 @@ const screen = await loadAdminScreen({
     return {
       deployments: page.deployments,
       nextCursor: page.nextCursor,
-      canOperate: await can(OMES_GUARDS.deployments.operate)
+      canOperate: await canShow(OMES_GUARDS.deployments.operate)
     };
   },
   onError: (error) => {
@@ -143,7 +144,7 @@ const staleCount = deployments.filter((deployment) => deployment.stale).length;
           </div>
         </div>
         {canOperate && (
-          <p class="page-description">
+          <p class="admin-card-hint">
             {t(
               "To change a deployment's state (apply, update, reconcile, roll back), submit an operation on the Operations screen — this screen is read-only."
             )}{" "}
@@ -275,7 +276,10 @@ const staleCount = deployments.filter((deployment) => deployment.stale).length;
                     </td>
                     <td data-label={t("Last reconciled")}>
                       <span class="cell-muted">
-                        {deployment.lastReconciledAt ?? t("never")}
+                        <AdminTime
+                          value={deployment.lastReconciledAt}
+                          none={t("never")}
+                        />
                       </span>
                     </td>
                     <td data-label={t("Desired state")}>

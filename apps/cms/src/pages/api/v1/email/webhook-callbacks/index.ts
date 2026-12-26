@@ -20,7 +20,7 @@ import {
   hashCallbackSecret
 } from "../../../../../modules/email/domain/mailketing-webhook";
 import {
-  EMAIL_WEBHOOK_MODE,
+  resolveEmailWebhookMode,
   isEmailWebhookEnabled
 } from "../../../../../modules/email/domain/email-webhook-config";
 import {
@@ -80,7 +80,7 @@ export const GET = defineTenantRoute({
 
     return ok({
       enabled: isEmailWebhookEnabled(),
-      mode: EMAIL_WEBHOOK_MODE,
+      mode: resolveEmailWebhookMode(),
       authenticity: "unauthenticated",
       callbacks
     });
@@ -107,6 +107,7 @@ type Prepared = { idempotencyKey: string; payload: unknown };
  * unauthenticated and changes no state.
  */
 export const POST = defineTenantRoute<Prepared>({
+  rateLimit: { class: "sensitive_write" },
   workClass: "interactive",
   prepare: async ({ request }) => {
     const idempotencyKey = readIdempotencyKey(request);
@@ -215,7 +216,7 @@ export const POST = defineTenantRoute<Prepared>({
           body: {
             callback: issued.subscription,
             rotatedCallbackIds: issued.revokedIds,
-            mode: EMAIL_WEBHOOK_MODE
+            mode: resolveEmailWebhookMode()
           },
           reveal: {
             callbackPath: `/api/v1/email/webhooks/mailketing/${token}`

@@ -65,6 +65,8 @@
  * is the authority.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminTime from "../../components/AdminTime.astro";
+import RowActions from "../../components/RowActions.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
@@ -106,11 +108,11 @@ const screen = await loadAdminScreen({
     activityCode: "taxonomies",
     action: "read"
   },
-  load: async ({ tx, can }) => ({
+  load: async ({ tx, can, canShow }) => ({
     // One transaction, one awaited query at a time. Concurrent queries on a
     // single transaction connection leak it, so nothing here runs in parallel.
     terms: await listBlogTerms(tx, ssr.tenantId, { taxonomyType: typeFilter }),
-    canConfigure: await can({
+    canConfigure: await canShow({
       moduleKey: "blog_content",
       activityCode: "taxonomies",
       action: "configure"
@@ -134,10 +136,6 @@ const loadError = screen.state === "error";
 const terms: BlogTermView[] =
   screen.state === "allowed" ? screen.data.terms : [];
 const canConfigure = screen.state === "allowed" && screen.data.canConfigure;
-
-function formatTimestamp(value: Date | null): string {
-  return value ? value.toISOString() : "—";
-}
 
 /** Rebuilds the current query string with keys replaced — keeps the filter across links. */
 function linkWith(overrides: Record<string, string | null>): string {
@@ -169,7 +167,7 @@ const hasFilter = typeFilter !== undefined;
 
 <AdminLayout title={t("Blog taxonomy")}>
   <Fragment slot="page-description">
-    {t("Categories and tags for")}
+    {t("Categories and tags for") + " "}
     <a href="/admin/blog">{t("blog posts")}</a>
     {t(
       ". Categories may nest; tags may not. Terms are assigned to a post from the post itself, not from here."
@@ -213,7 +211,9 @@ const hasFilter = typeFilter !== undefined;
         ))}
       </select>
 
-      <button type="submit">{t("Apply filter")}</button>
+      <button class="btn-secondary" type="submit">
+        {t("Apply filter")}
+      </button>
     </form>
   )}
 
@@ -264,13 +264,13 @@ const hasFilter = typeFilter !== undefined;
                     </span>
                     <span class="empty-state-title">
                       {hasFilter
-                        ? "No terms of this type"
-                        : "No categories or tags yet"}
+                        ? t("No terms of this type")
+                        : t("No categories or tags yet")}
                     </span>
                     <span class="empty-state-text">
                       {hasFilter
-                        ? "Clear the filter above to see every term."
-                        : "Create one below to start organising posts."}
+                        ? t("Clear the filter above to see every term.")
+                        : t("Create one below to start organising posts.")}
                     </span>
                   </div>
                 </td>
@@ -312,30 +312,35 @@ const hasFilter = typeFilter !== undefined;
                   </td>
                   <td data-label={t("Updated")}>
                     <span class="cell-muted">
-                      {formatTimestamp(entry.updatedAt)}
+                      <AdminTime value={entry.updatedAt} />
                     </span>
                   </td>
                   {showsRowActions && (
                     <td data-label={t("Actions")}>
-                      <div class="row-actions">
-                        <a
-                          class="quick-link"
-                          href={linkWith({ edit: entry.id })}
-                        >
-                          {t("Edit")}
-                          <span class="quick-link-arrow" aria-hidden="true">
-                            →
-                          </span>
-                        </a>
+                      <RowActions
+                        menuId={`term-menu-${entry.id}`}
+                        label={t("More actions for {name}", {
+                          name: String(entry.name)
+                        })}
+                      >
+                        <Fragment slot="primary">
+                          <a
+                            class="btn btn-secondary admin-row-primary"
+                            href={linkWith({ edit: entry.id })}
+                          >
+                            {t("Edit")}
+                          </a>
+                        </Fragment>
                         <button
                           type="button"
-                          class="btn-inline term-delete-btn"
+                          role="menuitem"
+                          class="admin-row-menu-item admin-row-menu-item--danger term-delete-btn"
                           data-term-id={entry.id}
                           data-term-name={entry.name}
                         >
                           {t("Delete")}
                         </button>
-                      </div>
+                      </RowActions>
                     </td>
                   )}
                 </tr>
@@ -406,7 +411,7 @@ const hasFilter = typeFilter !== undefined;
               type: editingTerm.taxonomyType,
               parent: editingTerm.parentId
                 ? (nameById.get(editingTerm.parentId) ?? "—")
-                : "none"
+                : t("none")
             }
           )}
         </p>
@@ -419,7 +424,7 @@ const hasFilter = typeFilter !== undefined;
         />
 
         <div class="admin-form-actions">
-          <button type="submit" id="term-edit-submit">
+          <button class="btn-primary" type="submit" id="term-edit-submit">
             {t("Save term")}
           </button>
           <a class="quick-link" href={linkWith({ edit: null })}>
@@ -488,7 +493,7 @@ const hasFilter = typeFilter !== undefined;
         />
 
         <div class="admin-form-actions">
-          <button type="submit" id="term-create-submit">
+          <button class="btn-primary" type="submit" id="term-create-submit">
             {t("Create term")}
           </button>
         </div>
@@ -502,6 +507,7 @@ const hasFilter = typeFilter !== undefined;
   // `<script>` with no imports, and this app's CSP is `default-src 'self'`
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
+  import { initRowActions } from "../../lib/ui/row-actions-client";
   import {
     blankToNull,
     field,
@@ -643,4 +649,6 @@ const hasFilter = typeFilter !== undefined;
       "Creating…"
     );
   });
+
+  initRowActions();
 </script>

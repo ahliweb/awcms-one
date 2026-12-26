@@ -211,6 +211,7 @@ export const POST = defineTenantRoute<CreatePosOrderInput>({
 
     return result.value;
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({ tx, tenantId, auth, prepared, locals, tokenHash, now }) => {
     const gate = await requireCommerceFeatureForOwnerRoute(tx, tenantId, "pos");

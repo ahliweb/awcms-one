@@ -10,6 +10,7 @@ import {
 } from "../../../../../modules/commerce/application/affiliate-directory";
 import { validateCommissionRateInput } from "../../../../../modules/commerce/domain/affiliate-commission";
 import { COMMERCE_AFFILIATES_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 /** `PATCH /api/v1/commerce/affiliates/{id}` — staff edit of status/commission rate (Issue #92). */
 const UPDATE_GUARD = {
@@ -58,11 +59,12 @@ export const PATCH = defineTenantRoute({
 
     return input;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const affiliateId = params.id;
-    if (!affiliateId) {
-      return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(affiliateId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Affiliate not found.");
     }
 
     const updated = await patchAffiliate(

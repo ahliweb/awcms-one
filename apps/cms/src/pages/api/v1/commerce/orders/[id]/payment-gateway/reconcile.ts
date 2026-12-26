@@ -17,6 +17,7 @@ import {
   resolvePaymentGatewayProviderKey
 } from "../../../../../../../modules/commerce/infrastructure/payment-gateway-provider-resolver";
 import { COMMERCE_ORDERS_ACTIVITY_CODE } from "../../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../../modules/commerce/domain/register";
 
 const IDEMPOTENCY_SCOPE = "commerce_order_payment_gateway_reconcile";
 
@@ -30,7 +31,7 @@ type Prepared = { idempotencyKey: string };
 
 /**
  * `POST /api/v1/commerce/orders/{id}/payment-gateway/reconcile` (Issue #113)
- * — the admin order detail screen's "Cek status" action. A SCOPED,
+ * — the "Cek status" action of the admin order list. A SCOPED,
  * single-order reconcile — never the full `commerce:payments:reconcile`
  * batch job — gated on `commerce.orders.update` and requiring
  * `Idempotency-Key` (a high-risk-adjacent mutation: it can move an order to
@@ -57,10 +58,13 @@ export const POST = defineTenantRoute<Prepared>({
     }
     return { idempotencyKey };
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const orderId = params.id;
-    if (!orderId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(orderId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Order not found.");
+    }
 
     const requestHash = computeRequestHash({ orderId, action: "reconcile" });
 
@@ -122,7 +126,10 @@ export const POST = defineTenantRoute<Prepared>({
       );
     }
 
-    const successResponse = ok({ status: result.status ?? "pending" });
+    const successResponse = ok({
+      status: result.status,
+      providerStatus: result.providerStatus
+    });
     const successBody = await successResponse.clone().json();
     await saveIdempotencyRecord(
       tx,

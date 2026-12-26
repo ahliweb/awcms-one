@@ -110,7 +110,7 @@ esac
 # Source: OPERATOR_ONLY_TARGETS in scripts/jobs-env-allowlist.ts, where each
 # entry carries its reason. Do not edit between the markers; regenerate.
 case "$JOB" in
-  bench:booking | bench:commerce-load | commerce:deploy:preflight | config:validate | database:capacity:check | database:pgbouncer:verify | jobs:env-allowlist:check | jobs:env-allowlist:generate | security:readiness | subject-data:coverage:check | telegram:webhook:register)
+  bench:booking | bench:commerce-load | commerce:deploy:preflight | config:validate | database:capacity:check | database:pgbouncer:verify | db:expected-privileges:check | domain-events:consumers:check | identity-access:granter-bounds:report | jobs:env-allowlist:check | jobs:env-allowlist:generate | security:readiness | subject-data:coverage:check | telegram:webhook:register)
     log "$JOB is an operator-only command and does not run in a job container; refusing" >&2
     log "  It needs variables the runner never copies (or is a CI/developer gate), so" >&2
     log "  it would run against a partial environment and print a misleading report." >&2
@@ -119,6 +119,88 @@ case "$JOB" in
     ;;
 esac
 # END GENERATED: operator-only targets
+
+# CONTAINER HARDENING (Issue #1997). Every job container runs with the minimum
+# kernel capabilities and resources: read-only root filesystem, a small tmpfs
+# for /tmp, no capabilities, no privilege gain, bounded processes, memory and
+# CPU, and an explicit non-root user. The values below are the DEFAULTS; each is
+# overridable on the HOST (the cron environment), and memory and CPU can also be
+# set for ONE job without touching the others:
+#
+#   JOB_MEMORY / JOB_CPUS / JOB_USER             every job
+#   JOB_MEMORY_<JOB> / JOB_CPUS_<JOB>            one job; <JOB> is the target
+#       upper-cased with every character outside [A-Z0-9] turned into `_`, e.g.
+#       JOB_MEMORY_REPORTING_EXPORTS_DISPATCH=2g for `reporting:exports:dispatch`.
+#
+# A malformed value REFUSES the run (exit 1): a typo that silently fell back to
+# the default would hide the very limit the operator tried to change.
+JOB_KEY=$(printf '%s' "$JOB" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9\n' '_')
+
+# $1 = variable stem (JOB_MEMORY or JOB_CPUS), $2 = default. Prints the per-job
+# value when set, else the global one, else the default.
+job_setting() {
+  local per_job_name="${1}_${JOB_KEY}" value
+  value="${!per_job_name:-}"
+  if [ -z "$value" ]; then
+    local global_name="$1"
+    value="${!global_name:-$2}"
+  fi
+  printf '%s' "$value"
+}
+
+JOB_MEMORY_LIMIT=$(job_setting JOB_MEMORY 512m)
+JOB_CPUS_LIMIT=$(job_setting JOB_CPUS 1)
+JOB_RUN_USER="${JOB_USER:-1000:1000}"
+
+case "$JOB_MEMORY_LIMIT" in
+  "" | *[!0-9bkmgBKMG]* | [bkmgBKMG]* | *[bkmgBKMG]?*)
+    log "memory limit '$JOB_MEMORY_LIMIT' for $JOB is not <digits>[b|k|m|g] (e.g. 512m); refusing" >&2
+    exit 1
+    ;;
+esac
+# Docker reads a zero limit (`0`, `00`, `0m`) as UNLIMITED, which is the opposite
+# of the request.
+JOB_MEMORY_DIGITS="${JOB_MEMORY_LIMIT%[bkmgBKMG]}"
+if [ -z "${JOB_MEMORY_DIGITS//0/}" ]; then
+  log "memory limit '$JOB_MEMORY_LIMIT' for $JOB is zero, which Docker treats as unlimited; refusing" >&2
+  exit 1
+fi
+case "$JOB_CPUS_LIMIT" in
+  "" | *[!0-9.]* | *.*.* | .* | *.)
+    log "cpu limit '$JOB_CPUS_LIMIT' for $JOB is not a positive number (e.g. 1 or 0.5); refusing" >&2
+    exit 1
+    ;;
+esac
+# Same for CPUs: `0`, `00`, `0.0` mean unlimited to Docker.
+if [ -z "${JOB_CPUS_LIMIT//[0.]/}" ]; then
+  log "cpu limit '$JOB_CPUS_LIMIT' for $JOB is zero, which Docker treats as unlimited; refusing" >&2
+  exit 1
+fi
+# root is refused: the point of the flags above is that a compromised job is not
+# root inside its container. A name or `uid[:gid]` is accepted; the ownership
+# pre-flight below can only check the numeric form. Every spelling of uid 0 (`0`,
+# `00`, `000:0`) and of the name `root` is refused, in the user AND the group part.
+case "$JOB_RUN_USER" in
+  "" | *[!A-Za-z0-9_.:-]* | *:*:* | :* | *:)
+    log "JOB_USER='$JOB_RUN_USER' is not <uid|name>[:<gid|group>]; refusing" >&2
+    exit 1
+    ;;
+esac
+for part in "${JOB_RUN_USER%%:*}" "${JOB_RUN_USER#*:}"; do
+  case "$part" in
+    root)
+      log "JOB_USER=$JOB_RUN_USER is root; job containers never run as root; refusing" >&2
+      exit 1
+      ;;
+    *[!0-9]*) ;;
+    *)
+      if [ -z "${part//0/}" ]; then
+        log "JOB_USER=$JOB_RUN_USER is root (uid or gid 0); job containers never run as root; refusing" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
 
 # Compare the host copies of this script and the two env files with the ones
 # baked into $IMAGE (Issue #1131, L5). One `docker run` prints the image's
@@ -132,7 +214,9 @@ verify_image_ops() {
   local drift=0
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
-  if ! sums=$(docker run --rm --network none --entrypoint sha256sum "$IMAGE" \
+  if ! sums=$(docker run --rm --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --pids-limit 64 --memory 64m \
+    --entrypoint sha256sum "$IMAGE" \
     "$image_ops/run-job.sh" "$image_ops/awcms-jobs.env-global" "$image_ops/awcms-jobs.env-scoped" 2>/dev/null); then
     log "cannot read run-job.sh and the env files from $IMAGE (expected under $image_ops) — refusing to run $JOB" >&2
     log "  The image predates Issue #1131 L5 or is a legacy local build. Use an image" >&2
@@ -204,6 +288,13 @@ fi
 # app running does not pay a docker run for nothing.
 verify_image_ops
 
+# A failed inspect would otherwise surface only as the silent `set -e` exit of a
+# pipeline further down. Say so here, naming no value.
+if ! docker inspect --type container --format '{{.Id}}' "$APP" >/dev/null 2>&1; then
+  log "cannot inspect app container $APP (gone since it was listed?) — refusing to run $JOB" >&2
+  exit 1
+fi
+
 ENVFILE=$(mktemp /tmp/awcms-job-env.XXXXXX)
 chmod 600 "$ENVFILE"
 trap 'rm -f "$ENVFILE"' EXIT
@@ -228,6 +319,15 @@ fi
 # Env is read from the RUNNING app container each tick, so a Coolify env change
 # takes effect on the next run. The container name changes on every deploy, so it
 # is resolved above and never hardcoded.
+#
+# It is read with `docker inspect` (the container's configured environment:
+# image `ENV` plus what Coolify injected), NEVER with `docker exec ... printenv`
+# (Issue #1785). The runtime image is distroless — no shell, no `printenv` — so an
+# exec has nothing to run, and an exec into the one container holding every
+# secret is a door this runner does not need. The names and values are the same
+# ones `printenv` printed; it added only HOME and HOSTNAME, which are not in the
+# allow-list. The values go straight from the pipe into the 0600 $ENVFILE below:
+# never into a variable, a log line or an argument vector.
 #
 # Selected by exact NAME from the generated global file, not by prefix. The prefix
 # pattern this replaced dropped 81 of the 171 variables the code reads —
@@ -313,7 +413,7 @@ fi
 # Source: appConnectionTargets() in scripts/jobs-env-allowlist.ts, derived from each
 # target's import closure. Do not edit between the markers; regenerate.
 case "$JOB" in
-  blog:legacy:article-paths | blog:legacy:cutover:verify | blog:legacy:import | blog:legacy:redirects:import | changesets:policy:check | channel-accounts:secrets:rekey | check:astro-frontmatter:check | check:astro-scripts:check | check:docs | check:docs:translation | ci:local | commerce:booking:reconcile | commerce:inventory:cutover | commerce:payments:reconcile | commerce:tax:cutover | commerce:whatsapp:cutover | data-lifecycle:registry:check | db:commerce:renumber | db:migrate | deps:audit:check | deps:freshness | deps:issues:sync | deps:license:check | deps:provider-changelog:check | docs:i18n:stamp | docs:i18n:stamp:check | email:senders:verify | email:templates:seed-defaults | entitlements:backfill | family:conformance:check | graph:artifacts:check | hr-commission:intents:post | identity-access:permissions:backfill | identity:mfa-collisions:preflight | identity:principals:preflight | modules:table-writes:check | omnichannel-inbox:sla | ops:restore-drill | payroll:catalog-boundary:check | payroll:sql-boundary:check | release:verify | telegram:chat:rekey | version:check)
+  blog:legacy:article-paths | blog:legacy:cutover:verify | blog:legacy:import | blog:legacy:redirects:import | blog:portable-text:backfill | changesets:policy:check | channel-accounts:oauth-state:sweep | channel-accounts:secrets:rekey | check:astro-frontmatter:check | check:astro-scripts:check | check:docs | check:docs:translation | ci:local | commerce:booking:reconcile | commerce:inventory:cutover | commerce:payments:reconcile | commerce:private-media:relocate | commerce:tax:cutover | commerce:whatsapp:cutover | crm-follow-up:scope-impact:report | crm-leads:scope-impact:report | data-lifecycle:registry:check | db:adopted-migrations:rename | db:commerce:renumber | db:migrate | deps:audit:check | deps:freshness | deps:issues:sync | deps:license:check | deps:provider-changelog:check | docs:i18n:stamp | docs:i18n:stamp:check | email:templates:seed-defaults | entitlements:backfill | family:conformance:check | graph:artifacts:check | harness:hooks:check | hr-commission:intents:post | identity-access:permissions:backfill | identity-access:sso-jit-display-name:backfill | identity:mfa-collisions:preflight | identity:principals:preflight | modules:table-writes:check | omnichannel-inbox:sla | ops:restore-drill | payroll:catalog-boundary:check | payroll:sql-boundary:check | release:verify | telegram:chat:rekey | version:check)
     WITHHOLD_DATABASE_URL=0
     ;;
   *)
@@ -330,7 +430,7 @@ esac
 # Source: dedicatedRoleTargets() in scripts/jobs-env-allowlist.ts, derived from each
 # target's import closure. Do not edit between the markers; regenerate.
 case "$JOB" in
-  payroll:catalog-boundary:job | social-publishing:dispatch | telegram-engagement:dispatch)
+  crm-leads:contacts:rekey | email:senders:verify | payroll:catalog-boundary:job | social-publishing:dispatch | social-publishing:token-exchange | social-publishing:token-refresh | telegram-engagement:dispatch | workflow:purge)
     WITHHOLD_ALL_DATABASE_URLS=1
     ;;
   *)
@@ -346,7 +446,7 @@ esac
 # Source: appRoleTargetsWithoutWorkerClient() in scripts/jobs-env-allowlist.ts, derived
 # from each app-role exception's import closure. Do not edit between the markers; regenerate.
 case "$JOB" in
-  email:senders:verify | omnichannel-inbox:sla)
+  channel-accounts:oauth-state:sweep | omnichannel-inbox:sla)
     WITHHOLD_WORKER_DATABASE_URL=1
     ;;
   *)
@@ -355,15 +455,40 @@ case "$JOB" in
 esac
 # END GENERATED: app-role jobs that never open the worker connection
 
+# Job-only secret files (owner decision of 2026-12-01, ADR-0174 slice S2). The web
+# container must not hold the Meta app secret or the token role's login, and this
+# runner copies a job's secrets from that container, so a job named below reads
+# them from a host file instead: see `load_job_secret_file` further down.
+# BEGIN GENERATED: job-only secret files (bun run jobs:env-allowlist:generate)
+# Source: JOB_SECRET_FILE in scripts/jobs-env-allowlist.ts. Do not edit between the
+# markers; regenerate.
+case "$JOB" in
+  social-publishing:token-exchange)
+    JOB_SECRET_REQUIRED="SOCIAL_TOKEN_DATABASE_URL"
+    JOB_SECRET_OPTIONAL="SOCIAL_META_APP_SECRET SOCIAL_META_APP_SECRET_NEXT SOCIAL_META_APP_SECRET_INSTAGRAM"
+    ;;
+  social-publishing:token-refresh)
+    JOB_SECRET_REQUIRED="SOCIAL_TOKEN_DATABASE_URL"
+    JOB_SECRET_OPTIONAL=""
+    ;;
+  *)
+    JOB_SECRET_REQUIRED=""
+    JOB_SECRET_OPTIONAL=""
+    ;;
+esac
+# END GENERATED: job-only secret files
+
 # `WORKER_DATABASE_URL` counts as configured only when it is not blank after
 # trimming, exactly as `readConfiguredUrl` in `src/lib/database/client.ts` reads
 # it: a blank value falls back to DATABASE_URL, so the credential stays.
-docker exec "$APP" printenv \
+docker inspect --type container --format '{{range .Config.Env}}{{println .}}{{end}}' "$APP" \
   | WITHHOLD="$WITHHOLD_DATABASE_URL" DEDICATED="$WITHHOLD_ALL_DATABASE_URLS" NOWORKER="$WITHHOLD_WORKER_DATABASE_URL" awk -F= '
       NR==FNR { want[$0]=1; next }
       ($1 in want) {
         if (ENVIRON["DEDICATED"] == "1" && ($1 == "DATABASE_URL" || $1 == "WORKER_DATABASE_URL" || $1 == "SETUP_DATABASE_URL")) next
         if (ENVIRON["NOWORKER"] == "1" && $1 == "WORKER_DATABASE_URL") next
+        # Issue #1733: the pool cap is decided by this runner (below), never by the web container.
+        if ($1 == "AWCMS_JOB_POOL_MAX") next
         kept[++n] = $0
         if ($1 == "DATABASE_URL") db = n
         if ($1 == "WORKER_DATABASE_URL") {
@@ -389,12 +514,132 @@ elif [ "$WITHHOLD_DATABASE_URL" = "1" ] && ! grep -q '^DATABASE_URL=' "$ENVFILE"
   log "DATABASE_URL withheld from $JOB (WORKER_DATABASE_URL is configured; this job never opens the app connection)"
 fi
 
+# Job-only secret file (see the generated block above). Only a job listed there
+# reads one; every other job returns at once and nothing about it changes.
+#
+# The file is `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/<job-target>.env`,
+# `NAME=value` lines. It is REFUSED, with an exit that carries no value, when:
+# it is absent, a symlink or not a regular file; its mode gives group or other
+# any access, or any execute bit (anything looser than 0600); its owner is not
+# the user running this script; a line is not `NAME=value` or holds a CR; a name
+# is outside this job's required + optional list (a shared database login gets
+# its own message); a name repeats; or a required name is absent or blank.
+# Values are appended to the 0600 $ENVFILE that `docker run --env-file` reads:
+# never echoed, never logged, never put on a command line (visible in `ps`).
+# Names and line numbers are the only things this function prints.
+load_job_secret_file() {
+  [ -n "$JOB_SECRET_REQUIRED$JOB_SECRET_OPTIONAL" ] || return 0
+
+  local dir file mode owner me line lineno name value seen=" " req
+  dir="${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}"
+  file="$dir/$JOB.env"
+
+  if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    log "job secret file $file is missing, unreadable or not a regular file — refusing to run $JOB" >&2
+    log "  $JOB reads its secrets from this host file, not from the web container." >&2
+    exit 1
+  fi
+
+  mode=$(stat -c '%a' "$file" 2>/dev/null) || mode=""
+  owner=$(stat -c '%u' "$file" 2>/dev/null) || owner=""
+  me=$(id -u)
+  case "$mode" in
+    "" | *[!0-7]*)
+      log "cannot read the mode of $file — refusing to run $JOB" >&2
+      exit 1
+      ;;
+  esac
+  if [ $((8#$mode & 8#177)) -ne 0 ]; then
+    log "job secret file $file has mode $mode; it must be 0600 or stricter — refusing to run $JOB" >&2
+    exit 1
+  fi
+  if [ "$owner" != "$me" ]; then
+    log "job secret file $file is owned by uid ${owner:-?}, not the runner's uid $me — refusing to run $JOB" >&2
+    exit 1
+  fi
+
+  lineno=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    lineno=$((lineno + 1))
+    case "$line" in
+      *$'\r'*)
+        log "job secret file $file line $lineno has a carriage return — refusing to run $JOB" >&2
+        exit 1
+        ;;
+    esac
+    case "$line" in
+      "" | "#"*) continue ;;
+    esac
+    case "$line" in
+      [A-Z]*=*) ;;
+      *)
+        log "job secret file $file line $lineno is not NAME=value — refusing to run $JOB" >&2
+        exit 1
+        ;;
+    esac
+    name="${line%%=*}"
+    value="${line#*=}"
+    case "$name" in
+      *[!A-Z0-9_]*)
+        log "job secret file $file line $lineno has an invalid variable name — refusing to run $JOB" >&2
+        exit 1
+        ;;
+      DATABASE_URL | WORKER_DATABASE_URL | SETUP_DATABASE_URL)
+        log "job secret file $file carries $name, a shared database login; $JOB runs as its own role — refusing to run $JOB" >&2
+        exit 1
+        ;;
+    esac
+    case " $JOB_SECRET_REQUIRED $JOB_SECRET_OPTIONAL " in
+      *" $name "*) ;;
+      *)
+        log "job secret file $file carries $name, which $JOB may not read — refusing to run $JOB" >&2
+        exit 1
+        ;;
+    esac
+    case "$seen" in
+      *" $name "*)
+        log "job secret file $file sets $name more than once — refusing to run $JOB" >&2
+        exit 1
+        ;;
+    esac
+    seen="$seen$name "
+    [ -n "$value" ] || continue
+    printf '%s=%s\n' "$name" "$value" >> "$ENVFILE"
+  done < "$file"
+
+  for req in $JOB_SECRET_REQUIRED; do
+    if ! grep -q "^$req=." "$ENVFILE"; then
+      log "job secret file $file lacks a value for $req — refusing to run $JOB" >&2
+      exit 1
+    fi
+  done
+  log "job secrets for $JOB read from $file (values not shown)"
+}
+load_job_secret_file
+
 COPIED=$(wc -l < "$ENVFILE" | tr -d ' ')
 if [ "$COPIED" -eq 0 ]; then
   log "copied 0 environment variables from $APP — refusing to run $JOB" >&2
   log "  Every job would run with no DATABASE_URL and most would still exit 0." >&2
   exit 1
 fi
+
+# Pool ceiling of THIS job process (Issue #1733). The web container's
+# DATABASE_POOL_MAX (default 20) is copied above, and every cron line starts its
+# own process with its own pool: ~24 jobs in one minute could claim 480
+# connections against max_connections = 100 (observed: ~350 `too many clients`
+# at :00/:10/:30). The code takes min(DATABASE_POOL_MAX, AWCMS_JOB_POOL_MAX), so
+# the web server, which never sees this variable, keeps its own setting.
+# Override on the HOST with `AWCMS_JOB_POOL_MAX=<n>` in the cron environment; the
+# floor is 2 (one connection holds the job's advisory lock, one runs the work).
+JOB_POOL_MAX="${AWCMS_JOB_POOL_MAX:-3}"
+case "$JOB_POOL_MAX" in
+  "" | *[!0-9]* | 0 | 1)
+    log "AWCMS_JOB_POOL_MAX=$JOB_POOL_MAX is not an integer >= 2; using 3" >&2
+    JOB_POOL_MAX=3
+    ;;
+esac
+printf 'AWCMS_JOB_POOL_MAX=%s\n' "$JOB_POOL_MAX" >> "$ENVFILE"
 
 # The volume the finding was really about. Without `-v`, `docker run --rm` gave
 # `data-lifecycle:archive-purge` and `reporting:exports:dispatch` a filesystem
@@ -404,6 +649,39 @@ fi
 # download — and nothing reported either, because writing the file really did
 # succeed.
 mkdir -p "$DATA_DIR"
+
+# The job container no longer runs as root, so the mounted data directory must
+# be writable by $JOB_RUN_USER (Issue #1997). A host directory created by an
+# earlier release is owned by root, and the two jobs that WRITE under it would
+# fail with a bare EACCES deep inside their own log. Say it here, with the fix.
+# Only the numeric `uid:gid` form can be checked from the host. The two writer
+# jobs are refused; every other job never writes there, so it only warns.
+data_dir_writable_by_job_user() {
+  local uid="${JOB_RUN_USER%%:*}" gid owner_uid owner_gid mode
+  case "$uid" in "" | *[!0-9]*) return 0 ;; esac
+  case "$JOB_RUN_USER" in
+    *:*) gid="${JOB_RUN_USER#*:}" ;;
+    *) gid="$uid" ;;
+  esac
+  case "$gid" in "" | *[!0-9]*) return 0 ;; esac
+  read -r owner_uid owner_gid mode < <(stat -L -c '%u %g %a' "$DATA_DIR" 2>/dev/null) || return 0
+  [ -n "${mode:-}" ] || return 0
+  [ "$owner_uid" = "$uid" ] && return 0
+  [ "$owner_gid" = "$gid" ] && [ $(((8#$mode) & 8#020)) -ne 0 ] && return 0
+  [ $(((8#$mode) & 8#002)) -ne 0 ] && return 0
+  return 1
+}
+if ! data_dir_writable_by_job_user; then
+  log "$DATA_DIR is not writable by JOB_USER=$JOB_RUN_USER (owner $(stat -L -c '%u:%g' "$DATA_DIR" 2>/dev/null || echo '?'))" >&2
+  log "  Job containers run as that user with a read-only root filesystem. Fix once:" >&2
+  log "    chown -R $JOB_RUN_USER $DATA_DIR      # or set JOB_USER to the directory's owner" >&2
+  case "$JOB" in
+    data-lifecycle:archive-purge | reporting:exports:dispatch)
+      log "  $JOB writes under it; refusing to run" >&2
+      exit 1
+      ;;
+  esac
+fi
 
 # A path the operator has overridden to somewhere OUTSIDE the mount is the same
 # defect wearing a configuration. Named rather than silently tolerated, because
@@ -423,7 +701,109 @@ while IFS='=' read -r name value; do
   esac
 done < "$ENVFILE"
 
-log "$JOB $* (image=$IMAGE app=$APP env=$COPIED vars data=$DATA_DIR)"
-docker run --rm --network "$NETWORK" --env-file "$ENVFILE" \
+# HARD TIME LIMIT (Issue #2002). Every cron line wraps this script in `flock -n`,
+# so a job that hangs holds its lock forever and every later tick is skipped.
+# The limit is `AWCMS_JOB_MAX_SECONDS` when the operator sets it, otherwise twice
+# the job's cron interval (never below `AWCMS_JOB_MIN_MAX_SECONDS`, 300s): the crontab generator knows the interval (it lives in
+# the descriptor's schedule) and passes it as `AWCMS_JOB_INTERVAL_SECONDS` on the
+# line. A run by hand has neither, and gets `AWCMS_JOB_DEFAULT_MAX_SECONDS`.
+JOB_DEFAULT_MAX="${AWCMS_JOB_DEFAULT_MAX_SECONDS:-21600}"
+JOB_INTERVAL="${AWCMS_JOB_INTERVAL_SECONDS:-}"
+JOB_MAX="${AWCMS_JOB_MAX_SECONDS:-}"
+case "$JOB_MAX" in
+  "") ;;
+  *[!0-9]* | 0)
+    log "AWCMS_JOB_MAX_SECONDS=$JOB_MAX is not a positive integer; ignoring it" >&2
+    JOB_MAX=""
+    ;;
+esac
+case "$JOB_INTERVAL" in
+  "") ;;
+  *[!0-9]* | 0)
+    log "AWCMS_JOB_INTERVAL_SECONDS=$JOB_INTERVAL is not a positive integer; ignoring it" >&2
+    JOB_INTERVAL=""
+    ;;
+esac
+case "$JOB_DEFAULT_MAX" in
+  "" | *[!0-9]* | 0) JOB_DEFAULT_MAX=21600 ;;
+esac
+JOB_MIN_MAX="${AWCMS_JOB_MIN_MAX_SECONDS:-300}"
+case "$JOB_MIN_MAX" in
+  "" | *[!0-9]* | 0) JOB_MIN_MAX=300 ;;
+esac
+if [ -z "$JOB_MAX" ]; then
+  if [ -n "$JOB_INTERVAL" ]; then
+    JOB_MAX=$((JOB_INTERVAL * 2))
+    # A per-minute job would otherwise get 120s, which kills a run that today just
+    # makes `flock -n` skip a tick or two. The floor only lifts the DERIVED value;
+    # an explicit AWCMS_JOB_MAX_SECONDS is taken as written.
+    if [ "$JOB_MAX" -lt "$JOB_MIN_MAX" ]; then
+      JOB_MAX="$JOB_MIN_MAX"
+    fi
+  else
+    JOB_MAX="$JOB_DEFAULT_MAX"
+  fi
+fi
+JOB_KILL_AFTER=30
+
+# A name so that a container which outlives the TERM can be told apart from every
+# other container on the host and removed. The pid makes it ours alone: nothing
+# else is ever removed by this script.
+CONTAINER_NAME="awcms-job-${JOB//:/-}-$(date +%s)-$$"
+
+# Where the last success of each job is recorded (read by `synthetic-check.sh`).
+# It is on the HOST, beside this script by default, and deliberately not under
+# `$DATA_DIR`, which is mounted into the job container.
+STATE_DIR="${AWCMS_JOB_STATE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state}"
+
+record_success() {
+  local stamp="$STATE_DIR/${JOB//:/-}.last-success" tmp
+  if ! mkdir -p "$STATE_DIR" 2>/dev/null; then
+    log "cannot create $STATE_DIR; the last-success age of $JOB will not be recorded" >&2
+    return 0
+  fi
+  tmp="$stamp.$$"
+  if printf '%s %s\n' "$(date +%s)" "${JOB_INTERVAL:-0}" > "$tmp" 2>/dev/null && mv -f "$tmp" "$stamp" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp"
+  log "cannot write $stamp; the last-success age of $JOB will not be recorded" >&2
+}
+
+log "$JOB $* (image=$IMAGE app=$APP env=$COPIED vars data=$DATA_DIR limit=${JOB_MAX}s mem=$JOB_MEMORY_LIMIT cpus=$JOB_CPUS_LIMIT user=$JOB_RUN_USER name=$CONTAINER_NAME)"
+SECONDS=0
+set +e
+timeout --signal=TERM --kill-after="${JOB_KILL_AFTER}s" "${JOB_MAX}s" \
+  docker run --rm --name "$CONTAINER_NAME" --network "$NETWORK" --env-file "$ENVFILE" \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 \
+  --memory "$JOB_MEMORY_LIMIT" --cpus "$JOB_CPUS_LIMIT" --user "$JOB_RUN_USER" \
+  -e HOME=/tmp -e TMPDIR=/tmp -e BUN_INSTALL_CACHE_DIR=/tmp/.bun-cache \
+  -e BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
   -v "$DATA_DIR:$CONTAINER_WORKDIR/var" \
   "$IMAGE" bun run "$JOB" "$@"
+STATUS=$?
+set -e
+
+case "$STATUS" in
+  0)
+    record_success
+    ;;
+  124 | 137)
+    # `timeout` sent TERM (124) or had to KILL (137). It killed the docker CLIENT;
+    # the container may still be running and holding the job's connections.
+    #
+    # 137 well BEFORE the limit is not the timeout: it is the kernel killing the
+    # container for exceeding its memory limit (Issue #1997), or something else
+    # sending SIGKILL. Say so, because "TIMEOUT" would send the operator hunting
+    # for a hang when the fix is JOB_MEMORY_<JOB>.
+    if [ "$STATUS" = 137 ] && [ "$SECONDS" -lt "$JOB_MAX" ]; then
+      log "KILLED: $JOB exited 137 after ${SECONDS}s, before the ${JOB_MAX}s limit; likely out of memory (limit $JOB_MEMORY_LIMIT, raise JOB_MEMORY_${JOB_KEY}); removing container $CONTAINER_NAME" >&2
+    else
+      log "TIMEOUT: $JOB exceeded ${JOB_MAX}s and was stopped (exit $STATUS); removing container $CONTAINER_NAME" >&2
+    fi
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    ;;
+esac
+
+exit "$STATUS"

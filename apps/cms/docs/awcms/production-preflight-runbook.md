@@ -134,13 +134,26 @@ exists somewhere.
 > the offline/LAN profile still uses, having no secret-management story) is
 > unchanged and still works exactly as before.
 
-To back up **without** encryption (unchanged — offline/LAN profile default):
+To back up **without** encryption (the offline/LAN profile default) — note
+that this is **refused on a production host** (Issue #1999), which is what the
+`BACKUP_ALLOW_PLAINTEXT=1` line below acknowledges:
 
 ```bash
+APP_ENV=production \
+BACKUP_ALLOW_PLAINTEXT=1 \
 DATABASE_URL=<production-url> \
 BACKUP_DIR=/var/backups/awcms \
 ./deploy/backup/backup-postgres.sh
 ```
+
+Without that variable the script exits non-zero and writes nothing: a
+production dump is every S2/S3 row of the database in one readable file, and
+`offsite-copy.sh` refuses to carry a `*.dump` off the host for the same
+reason. `APP_ENV=production` is one trigger; the other is `OFFSITE_SSH_TARGET`
+being set, which is how a host declares it ships the artifact elsewhere. Only
+the exact value `1` is accepted — `true` and `yes` still refuse — so the
+decision has to be written deliberately, in the unit file or cron line where a
+reviewer sees it.
 
 To back up **with** encryption-at-rest and an authenticated manifest
 (recommended for any host with a secret-management story):
@@ -155,7 +168,7 @@ BACKUP_HMAC_KEY_FILE=/etc/awcms-backup/hmac.key \
 
 Both `BACKUP_AGE_RECIPIENTS_FILE` and `BACKUP_HMAC_KEY_FILE` are required
 together — setting only one fails closed rather than silently falling back
-to plaintext. The result is `<name>.dump.age` plus a
+to plaintext, and on a production host setting neither is refused as well. The result is `<name>.dump.age` plus a
 `<name>.dump.age.manifest.json`/`.manifest.json.hmac` pair; the plaintext
 dump is deleted once the encrypted artifact is verified on disk.
 
@@ -191,7 +204,10 @@ OFFSITE_SSH_KEY_FILE=/etc/awcms-backup/offsite-ssh-key \
 
 It retries with backoff, times out per attempt, and never deletes the local
 copy regardless of transfer outcome — that stays a separate, explicit,
-human decision.
+human decision. It also refuses, before the first transfer, any argument
+ending in `.dump`: that is an unencrypted copy of the whole database, and in
+encrypted mode `backup-postgres.sh` has already deleted it, so a `.dump`
+reaching this script means the plaintext profile is in use.
 
 ## Stage 3 — Production preflight (read-only)
 
@@ -224,7 +240,7 @@ APP_ENV=production DATABASE_URL=<production-url> bun run production:preflight \
 inside the double-booking exclusion constraints,
 [`booking.md`](booking.md) §8.2). It is a **trusted extension** (PostgreSQL 13+),
 so a migration role that owns the database and holds `CREATE` on it can create
-it without superuser, and `postgres:18.6` ships it. A **managed** database
+it without superuser, and `postgres:18.7` ships it. A **managed** database
 whose migration role cannot create trusted extensions fails the migration
 before any booking table exists, so check it on the target BEFORE Stage 4:
 
@@ -281,6 +297,18 @@ Migrations in this repo are forward-only (`sql/NNN_*.sql`, no paired
 3. Record what happened (which path taken, why, evidence) in the same
    place Stage 2's backup evidence was recorded.
 
+### Rollback drill record (gate-15 evidence)
+
+Gate 15 ([`alur-pengembangan.md`](alur-pengembangan.md) §15, evidence group B)
+needs proof that the rollback works, not only a plan. The proof is a **rollback
+drill record** with these fields: ISO date, who ran it (a human account, or an
+agent and its model), duration, result (success or failure, with the reason), and
+the **artifact that was drilled, which must be the same version or SHA as the
+release**. A drill on another artifact is not evidence for this release. At gate 15 the record is at most 30 days old ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.md)). Post the record as
+a comment on the gate-15 issue and link it from the gate record
+([`templates/gate-record.md`](templates/gate-record.md)). The record carries no
+secrets, IP addresses or personal data.
+
 ## Evidence retention
 
 Keep, per production apply: the backup dump + checksum (per
@@ -291,4 +319,10 @@ For ERP financial/payroll modules, evidence retention should also account
 for statutory/tax retention periods (see
 [`data-lifecycle.md`](data-lifecycle.md)) rather than only operational
 convenience.
+
+**Gate records and drill records** (flow v2.1.0,
+[ADR-0195](../adr/0195-adopt-development-flow-v2-1-security-architecture-performance-and-ai-output-quality-items-in-two-pull-requests.md)):
+the gate-15 record, the rollback drill record above and the restore drill result
+([`restore-drill.md`](restore-drill.md)) live on the gate-15 issue of the release
+and are kept with the rest of the per-apply evidence. Their retention is at least 24 months from the release ([ADR-0197](../adr/0197-propose-policy-numbers-for-gates-incidents-and-recovery-from-repo-data.md); not a legal claim).
 </content>

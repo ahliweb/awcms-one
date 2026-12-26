@@ -113,7 +113,7 @@ afterEach(() => {
 
 describe("akun-klien: anonymous endpoints", () => {
   test("mintaKode POSTs to /account/otp/request, cors + credentials omit, Content-Type only", async () => {
-    mockFetch(202, { success: true, data: { sent: true, expiresInSeconds: 600 } });
+    mockFetch(200, { success: true, data: { sent: true, expiresInSeconds: 600 } });
     await mintaKode({ email: "budi@example.test", purpose: "login" });
 
     expect(lastRequest?.url).toBe("https://cms.example.com/api/v1/commerce/storefront/account/otp/request");
@@ -214,7 +214,7 @@ describe("akun-klien: bearer endpoints", () => {
 
 describe("akun-klien: issue #115 — via/phone OTP channel", () => {
   test("mintaKode sends via:\"whatsapp\" and phone (no email) for the WhatsApp login path", async () => {
-    mockFetch(202, { success: true, data: { sent: true, expiresInSeconds: 600 } });
+    mockFetch(200, { success: true, data: { sent: true, expiresInSeconds: 600 } });
     await mintaKode({ phone: "+6281234567890", purpose: "login", via: "whatsapp" });
 
     expect(lastRequest?.url).toBe("https://cms.example.com/api/v1/commerce/storefront/account/otp/request");
@@ -223,7 +223,7 @@ describe("akun-klien: issue #115 — via/phone OTP channel", () => {
   });
 
   test("mintaKode omits via for a plain e-mail request (server defaults to email)", async () => {
-    mockFetch(202, { success: true, data: { sent: true, expiresInSeconds: 600 } });
+    mockFetch(200, { success: true, data: { sent: true, expiresInSeconds: 600 } });
     await mintaKode({ email: "budi@example.test", purpose: "login" });
 
     const sentBody = JSON.parse(String(lastRequest?.init.body));

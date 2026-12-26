@@ -74,6 +74,7 @@ export const POST = defineTenantRoute<ConvertQuotationInput>({
       validateConvertQuotationInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: CREATE_GUARD,
   handler: async ({
     tx,

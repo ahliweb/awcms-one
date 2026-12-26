@@ -13,6 +13,7 @@ import {
   type UpdateCampaignInput
 } from "../../../../../../modules/commerce/domain/campaign-validation";
 import { COMMERCE_CAMPAIGNS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
 import { attachSegmentToDraft } from "../../../../../../modules/commerce/application/campaign-segment-http";
 import { fetchCampaignSegmentState } from "../../../../../../modules/commerce/application/campaign-segment-audience";
@@ -36,7 +37,9 @@ export const GET = defineTenantRoute({
     if (gate) return gate;
 
     const campaignId = params.id;
-    if (!campaignId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(campaignId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Campaign not found.");
+    }
 
     const campaign = await fetchCampaign(tx, tenantId, campaignId);
     if (!campaign)
@@ -70,6 +73,7 @@ export const PATCH = defineTenantRoute<UpdateCampaignInput>({
     }
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({
     tx,
@@ -89,7 +93,9 @@ export const PATCH = defineTenantRoute<UpdateCampaignInput>({
     if (gate) return gate;
 
     const campaignId = params.id;
-    if (!campaignId) return fail(400, "VALIDATION_ERROR", "id is required.");
+    if (!isUuid(campaignId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Campaign not found.");
+    }
 
     // Issue #362. `undefined` = the body did not mention a segment (the legacy
     // PATCH, unchanged); `null` = detach; a pin = (re)attach.

@@ -336,7 +336,7 @@ const cashTender =
         <p class="row-actions">
           <a class="quick-link" href="/admin/commerce-registers">
             {t("Back to registers")}
-          </a>
+          </a>{" "}
           {canExport && (
             <a
               class="quick-link"
@@ -1026,7 +1026,10 @@ const cashTender =
     onAction,
     onSubmit
   } from "../../../lib/ui/admin-form-client";
-  import { commerceSend } from "../../../lib/ui/commerce-send-client";
+  import {
+    commerceSend,
+    commerceFailureText
+  } from "../../../lib/ui/commerce-send-client";
   import { confirmFromTriggerWithNote } from "../../../lib/ui/commerce-confirm-dialog-client";
 
   const root = document.getElementById("session-root");
@@ -1064,7 +1067,7 @@ const cashTender =
       case "SAME_CASHIER":
         return msg("msgSameCashier");
       default:
-        return fallback;
+        return commerceFailureText(code, fallback);
     }
   }
 
@@ -1256,7 +1259,9 @@ const cashTender =
       return;
     }
     button.disabled = false;
-    approvalError.show(msg("msgDecisionFailed"));
+    approvalError.show(
+      commerceFailureText(result.errorCode, msg("msgDecisionFailed"))
+    );
   });
 
   // ---- corrections --------------------------------------------------------
@@ -1285,9 +1290,12 @@ const cashTender =
       }
       if (submit) submit.disabled = false;
       correctionError.show(
-        result.errorCode === "VALIDATION_ERROR"
-          ? msg("msgNegativeCount")
-          : msg("msgCorrectionFailed")
+        commerceFailureText(
+          result.errorCode,
+          result.errorCode === "VALIDATION_ERROR"
+            ? msg("msgNegativeCount")
+            : msg("msgCorrectionFailed")
+        )
       );
     })();
   });

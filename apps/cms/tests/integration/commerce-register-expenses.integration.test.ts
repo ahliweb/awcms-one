@@ -309,7 +309,10 @@ const R2_ENV = {
   NEWS_MEDIA_R2_ACCESS_KEY_ID: "key-test",
   NEWS_MEDIA_R2_SECRET_ACCESS_KEY: "secret-test",
   NEWS_MEDIA_R2_BUCKET: "bucket-test",
-  NEWS_MEDIA_R2_PUBLIC_BASE_URL: "https://media.example.test"
+  NEWS_MEDIA_R2_PUBLIC_BASE_URL: "https://media.example.test",
+  NEWS_MEDIA_R2_PRIVATE_BUCKET: "private-bucket-test",
+  NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID: "private-key-test",
+  NEWS_MEDIA_R2_PRIVATE_SECRET_ACCESS_KEY: "private-secret-test"
 } as const;
 
 suite(
@@ -514,7 +517,9 @@ suite(
         (id, tenant_id, bucket_name, object_key, public_url, mime_type, status,
          visibility, created_by_tenant_user_id)
       VALUES (
-        ${id}, ${tenantId}, 'bucket-test', ${objectKey},
+        ${id}, ${tenantId},
+        ${visibility === "public" ? R2_ENV.NEWS_MEDIA_R2_BUCKET : R2_ENV.NEWS_MEDIA_R2_PRIVATE_BUCKET},
+        ${objectKey},
         ${visibility === "public" ? `https://media.example.test/${objectKey}` : null},
         'application/pdf', 'verified', ${visibility}, ${uploader}
       )
@@ -1416,32 +1421,56 @@ suite(
       expect(issued.status).toBe(200);
       expect(issued.response.headers.get("cache-control")).toBe("no-store");
       expect(issued.body.data.expenseId).toBe(expenseId);
-      expect(issued.body.data.url).toContain("X-Amz-Signature");
-      expect(issued.body.data.url).not.toContain(
-        R2_ENV.NEWS_MEDIA_R2_SECRET_ACCESS_KEY
+      const link = new URL(issued.body.data.url);
+      expect(link.pathname).toStartWith(
+        `/${R2_ENV.NEWS_MEDIA_R2_PRIVATE_BUCKET}/`
       );
+      expect(link.searchParams.get("X-Amz-Credential")).toStartWith(
+        `${R2_ENV.NEWS_MEDIA_R2_PRIVATE_ACCESS_KEY_ID}/`
+      );
+      expect(link.searchParams.has("X-Amz-Signature")).toBe(true);
       // An expense with no receipt: 404, never a URL.
       expect((await receiptUrl(supervisor, other)).status).toBe(404);
 
-      // The issuance is audited as media.download, with the actor, and no URL in it.
-      const audit = (await getHandlerAdminSql()`
-      SELECT actor_tenant_user_id, attributes::text AS attributes
-      FROM awcms_audit_events
-      WHERE tenant_id = ${owner.tenantId} AND action = 'media.download' AND resource_id = ${own}
-    `) as { actor_tenant_user_id: string; attributes: string }[];
-      expect(audit).toHaveLength(1);
-      expect(audit[0]!.actor_tenant_user_id).toBe(supervisor.tenantUserId);
-      expect(audit[0]!.attributes).not.toContain("X-Amz-Signature");
-
-      // Fail closed: the object turning public (a misconfiguration) is never signed.
+      // Fail closed: a file recorded in any other bucket is never signed.
       await getHandlerAdminSql()`
       UPDATE awcms_news_media_objects
-      SET visibility = 'public', public_url = 'https://media.example.test/x.pdf'
-      WHERE id = ${own}
+      SET bucket_name = ${R2_ENV.NEWS_MEDIA_R2_BUCKET} WHERE id = ${own}
     `;
       const unavailable = await receiptUrl(supervisor, expenseId);
       expect(unavailable.status).toBe(409);
       expect(unavailable.body.error?.code).toBe("EXPENSE_RECEIPT_UNAVAILABLE");
+
+      // Both answers are audited with the actor, without the link or the file's key.
+      const audit = (await getHandlerAdminSql()`
+      SELECT actor_tenant_user_id, message, attributes
+      FROM awcms_audit_events
+      WHERE tenant_id = ${owner.tenantId} AND action = 'media.download' AND resource_id = ${own}
+      ORDER BY created_at
+    `) as {
+        actor_tenant_user_id: string;
+        message: string;
+        attributes: { outcome: string };
+      }[];
+      expect(audit.map((row) => row.attributes.outcome)).toEqual([
+        "issued",
+        "denied_not_downloadable"
+      ]);
+      expect(new Set(audit.map((row) => row.actor_tenant_user_id))).toEqual(
+        new Set([supervisor.tenantUserId])
+      );
+      expect(JSON.stringify(audit)).not.toMatch(/X-Amz|news-media\//);
+
+      // Without a private bucket there is no link and no fallback to the public one.
+      delete process.env.NEWS_MEDIA_R2_PRIVATE_BUCKET;
+      try {
+        const unconfigured = await receiptUrl(supervisor, expenseId);
+        expect(unconfigured.status).toBe(502);
+        expect(unconfigured.body.error?.code).toBe("PROVIDER_ERROR");
+      } finally {
+        process.env.NEWS_MEDIA_R2_PRIVATE_BUCKET =
+          R2_ENV.NEWS_MEDIA_R2_PRIVATE_BUCKET;
+      }
 
       // A product's protected download is not attachable as a receipt.
       const productObject = await seedMedia(owner.tenantId, clerk.tenantUserId);

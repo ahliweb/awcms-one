@@ -4,6 +4,9 @@
  * Diadaptasi dari awcms-mini (`scripts/check-docs.mjs`).
  *
  * Memeriksa seluruh berkas Markdown yang di-track git:
+ *  0. Penanda konflik git yang ter-commit ke dokumen — termasuk bentuk
+ *     blockquote hasil prettier (`> > > > > > > theirs`), yang lolos dari
+ *     `prettier --check` dan dari grep penanda biasa (Issue #1956).
  *  1. Mermaid: setiap blok ```mermaid tertutup dan diawali tipe diagram dikenal.
  *  2. Tautan relatif Markdown menunjuk ke berkas/anchor yang ada.
  *  3. Regresi penamaan: sisa identifier repo acuan (`awcms_mini_`/`AWCMS_MINI_`)
@@ -30,6 +33,7 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
+  checkConflictMarkers,
   checkMermaid,
   checkNaming,
   checkKnownScripts,
@@ -83,11 +87,14 @@ function anyComposeFileExists() {
  * Berkas markdown yang di-GENERATE, di mana pemeriksaan doc di berkas ini tidak
  * berlaku dan hanya menghasilkan false positive.
  *
- * Saat ini tidak ada berkas semacam itu yang ter-track; set dibiarkan sebagai
- * titik ekstensi.
+ * `graphify-out/GRAPH_REPORT.md` menyalin label node dari judul dokumen sumber
+ * apa adanya, termasuk tautan relatif di dalam judul itu (mis. judul README modul
+ * yang memuat `[ADR-0189](../../../docs/adr/...)`). Tautan itu relatif terhadap
+ * berkas SUMBER, bukan terhadap laporan, jadi pemeriksaan tautan di sini hanya
+ * menghasilkan false positive; isi laporan dijaga `graph:artifacts:check`.
  * @type {Set<string>}
  */
-const GENERATED_EXEMPT = new Set([]);
+const GENERATED_EXEMPT = new Set(["graphify-out/GRAPH_REPORT.md"]);
 
 /**
  * Berkas SUMBER yang ikut diperiksa rujukan `bun run`-nya (lihat
@@ -255,6 +262,7 @@ export function runChecks() {
   for (const file of listMarkdown()) {
     const content = readFileSync(join(ROOT, file), "utf8");
     const lines = content.split("\n");
+    problems.push(...checkConflictMarkers(file, lines));
     problems.push(...checkMermaid(file, lines));
     problems.push(...checkLinks(file, content));
     problems.push(...checkNaming(file, lines));
@@ -285,6 +293,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    "check:docs OK — mermaid, tautan internal, penamaan, rujukan migration `sql/NNN`, dan rujukan `bun run` di berkas current-state (dokumen + README modul + sumber `src/`/`scripts/`) valid (cek nama service docker compose menyusul begitu docker-compose*.yml ada)."
+    "check:docs OK — tanpa penanda konflik git, mermaid, tautan internal, penamaan, rujukan migration `sql/NNN`, dan rujukan `bun run` di berkas current-state (dokumen + README modul + sumber `src/`/`scripts/`) valid (cek nama service docker compose menyusul begitu docker-compose*.yml ada)."
   );
 }

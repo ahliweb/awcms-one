@@ -21,7 +21,7 @@
  *      idempotency-key derivation, file-wide duplicate guard, and the whole
  *      dry-run/commit loop against a fake poster and a mocked `fetch`.
  */
-import { afterEach, describe, test } from "bun:test";
+import { afterEach, describe, setDefaultTimeout, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -63,6 +63,9 @@ import {
   pushRedirects,
   formatPushSummary
 } from "../tools/lib/redirect-push.ts";
+
+// One case took 1.8 s on the busy CI server (24 December 2026), and Bun ends a test after five.
+setDefaultTimeout(60_000);
 
 // ---------------------------------------------------------------------------
 // 1. tools/lib/mysql-dump-reader.ts

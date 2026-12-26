@@ -69,10 +69,10 @@ import {
 } from "../../src/modules/idn-admin-regions/domain/wilayah-dump-parser";
 import {
   FIXTURE_REGION_ROWS,
-  readFixture,
   stageSources,
   type StageOptions
 } from "../fixtures/idn-population/stage-sources";
+import { AREA_DUMP, POPULATION_DUMP } from "../fixtures/idn-population/dumps";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -531,7 +531,7 @@ suite(
 
     test("a sum mismatch is recorded as rejected with no figures; a re-run refreshes it; it cannot be activated", async () => {
       await seedActiveRegionDataset(FIXTURE_REGION_ROWS);
-      const population = (await readFixture("wilayah_penduduk.sql")).replace(
+      const population = POPULATION_DUMP.replace(
         "'260','240','500'",
         "'260','241','500'"
       );
@@ -630,9 +630,10 @@ suite(
 
       const a = await importFrom(await stage());
       // Different bytes (a corrected figure) -> a different dataset code.
-      const corrected = (await readFixture("wilayah_luas.sql"))
-        .replace("100.5", "100.6")
-        .replace("153.564", "153.664");
+      const corrected = AREA_DUMP.replace("100.5", "100.6").replace(
+        "153.564",
+        "153.664"
+      );
       const b = await importFrom(await stage({ area: corrected }));
       expect(b.datasetCode).not.toBe(a.datasetCode);
 

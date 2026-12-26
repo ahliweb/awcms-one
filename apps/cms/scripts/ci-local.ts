@@ -8,7 +8,7 @@
  * ## Why it exists
  *
  * `bun run check` is only the `quality` job. The other jobs — repo hygiene, the
- * changeset policy, the DB-gated integration suites, the Bun 1.3.0 floor and the
+ * changeset policy, the DB-gated integration suites, the Bun 1.4.0 floor and the
  * Playwright smoke — had no local equivalent, so the only way to learn whether a
  * branch was green was to push it and wait. That spends Actions minutes and
  * review cycles on failures a laptop could have shown in advance.
@@ -89,8 +89,8 @@ export const WORKFLOW_CHANGESETS = ".github/workflows/changesets.yml";
 
 /** `bun-version:` of the `quality`, `e2e-smoke`, `integration-shards` jobs. */
 export const CI_BUN_CURRENT = "1.4.5";
-/** `bun-version:` of the `minimum-supported` job (`engines.bun >=1.3.0`). */
-export const CI_BUN_MINIMUM = "1.3.0";
+/** `bun-version:` of the `minimum-supported` job (`engines.bun >=1.4.0`). */
+export const CI_BUN_MINIMUM = "1.4.0";
 /** Major of the `postgres:<tag>` service image CI uses. */
 export const CI_POSTGRES_MAJOR = 18;
 /**
@@ -108,6 +108,8 @@ export const EXIT = {
   pass: 0,
   failed: 1,
   incomplete: 2,
+  /** Every job passed, but HEAD moved (or could not be read) while they ran. */
+  stale: 3,
   usage: 64
 } as const;
 
@@ -124,7 +126,17 @@ export const E2E_STATIC_ENV: Readonly<Record<string, string>> = {
   E2E_OFFICE_CODE: "HQ-E2E",
   E2E_CWV_LAB: "1",
   CHANNEL_ACCOUNTS_ENABLED: "true",
-  E2E_CHANNEL_ACCOUNTS: "1"
+  E2E_CHANNEL_ACCOUNTS: "1",
+  // Issue #1166: the CRM and inbox screens are off by default; `auth.setup.ts`
+  // seeds the rows their dynamic routes need when `E2E_CRM=1`.
+  CRM_LEADS_ENABLED: "true",
+  CRM_FOLLOW_UP_ENABLED: "true",
+  OMNICHANNEL_INBOX_ENABLED: "true",
+  E2E_CRM: "1",
+  // Issue #1634: the social_publishing screens are off by default;
+  // `auth.setup.ts` seeds one inert publication when `E2E_SOCIAL_PUBLISHING=1`.
+  SOCIAL_PUBLISHING_ENABLED: "true",
+  E2E_SOCIAL_PUBLISHING: "1"
 };
 
 /** The one neutral channel account the workflow seeds by `psql` (Issue #1154). */
@@ -187,7 +199,7 @@ export type JobResult = {
   detail: string;
 };
 
-export type Verdict = "pass" | "fail" | "incomplete";
+export type Verdict = "pass" | "fail" | "incomplete" | "stale";
 
 export type StepOutcome = { ok: true } | { ok: false; detail: string };
 
@@ -386,7 +398,8 @@ export function usage(): string {
     "                         and `e2e`, which create and drop their own database.",
     "",
     "Exit code: 0 all passed; 1 a job failed; 2 nothing failed but a job was",
-    "skipped (not verified); 64 usage error."
+    "skipped (not verified); 3 stale (HEAD changed while the jobs ran);",
+    "64 usage error."
   ].join("\n");
 }
 
@@ -394,8 +407,32 @@ export function usage(): string {
 // Verdict, exit code, summary
 // ---------------------------------------------------------------------------
 
-export function verdictOf(results: readonly JobResult[]): Verdict {
+/**
+ * Evidence is bound to the commit it was produced for. A run that started at one
+ * HEAD and finished at another (or whose HEAD could not be read at either end)
+ * proves nothing about the commit that will be pushed, so it is stale. Fails
+ * closed: an unreadable SHA counts as stale, never as unchanged.
+ */
+export function isEvidenceStale(
+  before: string | null,
+  after: string | null
+): boolean {
+  if (before === null || after === null) return true;
+  if (before === "" || after === "") return true;
+  return before !== after;
+}
+
+/**
+ * `stale` is a property of the whole run (HEAD moved), not of one job. A failing
+ * job still wins (the run is red either way); otherwise a stale run is never
+ * `pass` and never softened by `--allow-skip`.
+ */
+export function verdictOf(
+  results: readonly JobResult[],
+  run: { stale?: boolean } = {}
+): Verdict {
   if (results.some((result) => result.status === "fail")) return "fail";
+  if (run.stale === true) return "stale";
   if (results.some((result) => result.status === "skipped"))
     return "incomplete";
   return "pass";
@@ -403,11 +440,13 @@ export function verdictOf(results: readonly JobResult[]): Verdict {
 
 export function exitCodeFor(
   results: readonly JobResult[],
-  options: { allowSkip: boolean }
+  options: { allowSkip: boolean; stale?: boolean }
 ): number {
-  switch (verdictOf(results)) {
+  switch (verdictOf(results, options)) {
     case "fail":
       return EXIT.failed;
+    case "stale":
+      return EXIT.stale;
     case "incomplete":
       return options.allowSkip ? EXIT.pass : EXIT.incomplete;
     case "pass":
@@ -431,7 +470,7 @@ const STATUS_LABEL: Record<JobStatus, string> = {
 
 export function formatSummary(
   results: readonly JobResult[],
-  options: { allowSkip: boolean }
+  options: { allowSkip: boolean; stale?: boolean }
 ): string {
   const rows = results.map((result) => ({
     job: result.id,
@@ -459,7 +498,7 @@ export function formatSummary(
     fail: results.filter((result) => result.status === "fail").length,
     skipped: results.filter((result) => result.status === "skipped").length
   };
-  const verdict = verdictOf(results);
+  const verdict = verdictOf(results, options);
   const tally = `${counts.pass} passed, ${counts.fail} failed, ${counts.skipped} skipped`;
 
   const out = [
@@ -474,6 +513,10 @@ export function formatSummary(
     out.push(`Verdict: PASS (${tally}).`);
   } else if (verdict === "fail") {
     out.push(`Verdict: FAIL (${tally}).`);
+  } else if (verdict === "stale") {
+    out.push(
+      `Verdict: STALE (${tally}). HEAD changed (or could not be read) while the jobs ran, so this evidence does not describe the current commit. Re-run.`
+    );
   } else {
     out.push(
       `Verdict: INCOMPLETE (${tally}). Skipped jobs were NOT verified here; GitHub Actions will run them.` +
@@ -914,7 +957,7 @@ const ASSEMBLE_DATABASE_URL_STEP: NativeStep = {
   kind: "native",
   step: "Assemble DATABASE_URL for this job's Postgres",
   adapted:
-    "CI starts a postgres:18.6 service container and exports DATABASE_URL through $GITHUB_ENV; locally the runner creates a uniquely named throwaway database on the admin server, points DATABASE_URL (and the setup/worker URLs) at it, and drops it when the job ends",
+    "CI starts a postgres:18.7 service container and exports DATABASE_URL through $GITHUB_ENV; locally the runner creates a uniquely named throwaway database on the admin server, points DATABASE_URL (and the setup/worker URLs) at it, and drops it when the job ends",
   async run(run) {
     const adminUrl = run.facts.adminUrl;
     if (!adminUrl)
@@ -1204,6 +1247,28 @@ const e2eServerStep: NativeStep = {
       APP_URL: baseUrl,
       // Generated at run time, as in the workflow: never a committed literal.
       CHANNEL_SECRETS_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      // Two DISTINCT rings (the module refuses a shared key), also run-time only.
+      CRM_LEADS_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      CRM_LEADS_HASH_KEYS: `h1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      // ADR-0182 (Issue #1704): four DISTINCT identifier-protection keys, also
+      // run-time only. The procurement write spec adds a supplier identifier,
+      // which is refused (503) without them.
+      PROFILE_IDENTIFIER_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      PROFILE_IDENTIFIER_HASH_KEYS: `h1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      PROCUREMENT_IDENTIFIER_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      PROCUREMENT_IDENTIFIER_HASH_KEYS: `h1:${Buffer.from(
         crypto.getRandomValues(new Uint8Array(32))
       ).toString("base64")}`
     };
@@ -1538,14 +1603,16 @@ echo "OK: tidak ada berkas .env yang ter-track."`
       {
         kind: "shell",
         step: "Run DB-gated integration tests (legacy ad-hoc suite)",
-        run: `bun test tests/audit-log-purge.test.ts tests/family-conformance-db.test.ts tests/keyset-pagination-precision-postgres.test.ts tests/mfa-integration.test.ts tests/mfa-login-e2e.test.ts tests/office-directory-postgres.test.ts tests/partner-delegated-access-e2e.test.ts tests/oidc-integration.test.ts tests/openapi-office-response-schema-postgres.test.ts tests/reporting-projection-rebuild-lock.test.ts tests/security-readiness-failclosed.test.ts tests/security-readiness-rls.test.ts tests/security-readiness-worker-setup-grants.test.ts tests/security-readiness-channel-accounts-access.test.ts tests/security-readiness-channel-accounts-claim.test.ts tests/security-readiness-telegram-engagement-dispatch.test.ts tests/security-readiness-payroll-catalog-audit-role.test.ts tests/security-readiness-schema-create-and-tenant-policy.test.ts tests/security-readiness-view-rls-bypass.test.ts tests/security-readiness-worker-credential-columns.test.ts tests/sync-hmac-versioned.test.ts tests/tenant-selection-e2e.test.ts tests/turnstile-login-e2e.test.ts tests/workflow-approval-concurrency.test.ts`
+        run: `bun test tests/audit-log-purge.test.ts tests/family-conformance-db.test.ts tests/keyset-pagination-precision-postgres.test.ts tests/mfa-integration.test.ts tests/mfa-login-e2e.test.ts tests/office-directory-postgres.test.ts tests/partner-delegated-access-e2e.test.ts tests/oidc-integration.test.ts tests/openapi-office-response-schema-postgres.test.ts tests/reporting-projection-rebuild-lock.test.ts tests/security-readiness-failclosed.test.ts tests/security-readiness-email-senders-verify.test.ts tests/security-readiness-email-test-recipients.test.ts tests/security-readiness-rls.test.ts tests/security-readiness-worker-setup-grants.test.ts tests/security-readiness-channel-accounts-access.test.ts tests/security-readiness-channel-accounts-claim.test.ts tests/security-readiness-crm-follow-up-stamp.test.ts tests/security-readiness-profile-link-evidence-cleanup.test.ts tests/security-readiness-crm-follow-up-scope-reader.test.ts tests/security-readiness-telegram-consent-state.test.ts tests/security-readiness-telegram-engagement-dispatch.test.ts tests/security-readiness-payroll-catalog-audit-role.test.ts tests/security-readiness-schema-create-and-tenant-policy.test.ts tests/security-readiness-view-rls-bypass.test.ts tests/security-readiness-trigger-pins.test.ts tests/security-readiness-worker-credential-columns.test.ts tests/sync-hmac-versioned.test.ts tests/tenant-selection-e2e.test.ts tests/turnstile-login-e2e.test.ts tests/workflow-approval-concurrency.test.ts`
       }
     ],
     omitted: {
       "actions/checkout": GITHUB_ACTION_OMISSIONS["actions/checkout"],
       "Setup Bun": GITHUB_ACTION_OMISSIONS["Setup Bun"],
       "Cache Bun install cache":
-        GITHUB_ACTION_OMISSIONS["Cache Bun install cache"]
+        GITHUB_ACTION_OMISSIONS["Cache Bun install cache"],
+      "Real-Redis rate-limit suites (ACL-restricted Redis, shard 1 only)":
+        "starts a throwaway ACL-restricted Redis container on the runner and runs the real-Redis suite with REQUIRE_REDIS_TEST=1 (Issue #1540); ci:local does not provision containers beyond the database — run the suite by hand against a local Redis (docs/awcms/redis-readiness.md)"
     }
   },
   {
@@ -1553,7 +1620,7 @@ echo "OK: tidak ada berkas .env yang ter-track."`
     aliases: [],
     workflow: WORKFLOW_CI,
     workflowJob: "minimum-supported",
-    title: `Minimum-supported versions (Bun ${CI_BUN_MINIMUM} floor)`,
+    title: "Minimum-supported versions (Bun floor)",
     needsDatabase: false,
     async preflight(run) {
       const provisioned = await provisionMinimumBun(CI_BUN_MINIMUM);
@@ -1604,6 +1671,18 @@ echo "OK: tidak ada berkas .env yang ter-track."`
         kind: "shell",
         step: "Family conformance on minimum Bun",
         run: "bun run family:conformance:check"
+      },
+      {
+        kind: "shell",
+        step: "Passkey and WebAuthn tests on minimum Bun",
+        run: "bun run test:webauthn",
+        env: { AWCMS_BUN_FLOOR: "1" }
+      },
+      {
+        kind: "shell",
+        step: "SSRF address-pin TLS contract on minimum Bun",
+        run: "bun run test:ssrf-pin-tls",
+        env: { REQUIRE_SSRF_PIN_TLS_TEST: "1" }
       }
     ],
     omitted: {
@@ -1854,6 +1933,12 @@ export function isInterrupted(): boolean {
 // Entry point
 // ---------------------------------------------------------------------------
 
+async function headSha(): Promise<string | null> {
+  const sha = await capture(["git", "rev-parse", "HEAD"]).catch(() => null);
+
+  return sha?.out ? sha.out : null;
+}
+
 async function describeRepository(): Promise<string> {
   const sha = await capture(["git", "rev-parse", "--short", "HEAD"]).catch(
     () => null
@@ -1955,6 +2040,8 @@ export async function main(argv: readonly string[]): Promise<number> {
   );
   await preRunNotes(options, io);
 
+  const shaBefore = await headSha();
+
   const results = await runSelected(
     options.jobs,
     async (id) =>
@@ -1964,8 +2051,12 @@ export async function main(argv: readonly string[]): Promise<number> {
     { failFast: options.failFast }
   );
 
+  const shaAfter = await headSha();
+  const stale = isEvidenceStale(shaBefore, shaAfter);
+  const verdictOptions = { allowSkip: options.allowSkip, stale };
+
   io.log("");
-  io.log(formatSummary(results, options));
+  io.log(formatSummary(results, verdictOptions));
 
   if (interrupted) {
     // The handler is still terminating process trees and dropping databases;
@@ -1974,7 +2065,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     return interrupted.exitCode;
   }
 
-  return exitCodeFor(results, options);
+  return exitCodeFor(results, verdictOptions);
 }
 
 if (import.meta.main) {

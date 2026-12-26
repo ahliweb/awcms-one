@@ -45,8 +45,20 @@
  *
  * Ordering: this runs BEFORE the "already enrolled" check so that a wrong
  * password never learns whether the account has a factor.
+ *
+ * ## Two passes when a password is presented (Issue #1962)
+ *
+ * The password is verified OUTSIDE the transaction (`current-password.ts`), so
+ * the route calls this twice: the first call (no `proof`) answers
+ * `verify_required` instead of verifying, and the second (with the proof of the
+ * outside verify) settles it under the principal row lock. Every other outcome
+ * (an SSO session within its freshness window, a missing password, a tenant
+ * that took the identity off password login) is decided in the first call.
  */
-import { verifyCurrentPassword } from "./current-password";
+import {
+  verifyCurrentPassword,
+  type CurrentPasswordProof
+} from "./current-password";
 import { resolveSessionAssurance } from "./mfa-session-assurance";
 import { principalHasOtherTenantIdentity } from "./principal-tenant-reach";
 import { isPasswordLoginDisabledForIdentity } from "./tenant-auth-policy";
@@ -66,14 +78,20 @@ export type EnrollmentReauthResult =
   /** The principal is locked out; nothing was verified. */
   | { outcome: "locked"; identityId: string }
   /** No password can be presented and no exemption applies: sign in again / ask an administrator. */
-  | { outcome: "reauthentication_required"; identityId: string };
+  | { outcome: "reauthentication_required"; identityId: string }
+  /**
+   * First pass only: verify `currentPassword` against `credentialHash` outside
+   * the transaction (`currentPasswordWork`) and call again with the proof.
+   */
+  | { outcome: "verify_required"; identityId: string; credentialHash: string };
 
 export async function reauthenticateForEnrollment(
   tx: Bun.SQL,
   tenantId: string,
   tokenHash: string,
   currentPassword: string | null,
-  now: Date
+  now: Date,
+  proof?: CurrentPasswordProof
 ): Promise<EnrollmentReauthResult> {
   const session = await resolveSessionAssurance(tx, tenantId, tokenHash, now);
 
@@ -96,7 +114,9 @@ export async function reauthenticateForEnrollment(
     tenantId,
     identityId,
     currentPassword,
-    now
+    now,
+    { tokenHash },
+    proof
   );
 }
 
@@ -113,14 +133,18 @@ export async function reauthenticateGrantForEnrollment(
   tenantId: string,
   identityId: string,
   currentPassword: string | null,
-  now: Date
+  now: Date,
+  proof?: CurrentPasswordProof
 ): Promise<EnrollmentReauthResult> {
   return reauthenticateByPassword(
     tx,
     tenantId,
     identityId,
     currentPassword,
-    now
+    now,
+    // No session on the grant path: no per-session budget (#1641).
+    null,
+    proof
   );
 }
 
@@ -129,7 +153,9 @@ async function reauthenticateByPassword(
   tenantId: string,
   identityId: string,
   currentPassword: string | null,
-  now: Date
+  now: Date,
+  budget: { tokenHash: string } | null,
+  proof: CurrentPasswordProof | undefined
 ): Promise<EnrollmentReauthResult> {
   if (await isPasswordLoginDisabledForIdentity(tx, tenantId, identityId)) {
     return { outcome: "reauthentication_required", identityId };
@@ -139,12 +165,11 @@ async function reauthenticateByPassword(
     return { outcome: "password_required", identityId };
   }
 
-  const verified = await verifyCurrentPassword(tx, {
-    tenantId,
-    identityId,
-    password: currentPassword,
-    now
-  });
+  const verified = await verifyCurrentPassword(
+    tx,
+    { tenantId, identityId, now, budget },
+    proof
+  );
 
   switch (verified.outcome) {
     case "ok":
@@ -155,7 +180,16 @@ async function reauthenticateByPassword(
       // A live session whose identity is gone or deactivated, or an SSO-only
       // account with no password at all: neither is "a wrong password".
       return { outcome: "reauthentication_required", identityId };
+    case "session_ended":
+      // The session spent its current-password failure budget and is gone.
+      return { outcome: "unauthenticated" };
     case "invalid":
       return { outcome: "invalid_credentials", identityId };
+    case "verify_required":
+      return {
+        outcome: "verify_required",
+        identityId,
+        credentialHash: verified.credentialHash
+      };
   }
 }

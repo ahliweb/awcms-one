@@ -24,12 +24,15 @@ import {
 } from "../src/modules/commerce/domain/phone-normalisation";
 
 const KEY = "11111111-1111-4111-8111-111111111111";
+const PRODUCT = "22222222-2222-4222-8222-222222222222";
+const OTHER_PRODUCT = "33333333-3333-4333-8333-333333333333";
+const VARIANT = "44444444-4444-4444-8444-444444444444";
 
 const VALID_BODY = {
   customer: { name: "Budi", phone: "081234567890" },
   lines: [
-    { productId: "product-1", variantId: null, quantity: 2 },
-    { productId: "product-2", variantId: "variant-9", quantity: 1 }
+    { productId: PRODUCT, variantId: null, quantity: 2 },
+    { productId: OTHER_PRODUCT, variantId: VARIANT, quantity: 1 }
   ],
   payment: { method: "cash", amountTendered: "50000.00" },
   notes: "Bawa sendiri"
@@ -50,8 +53,8 @@ describe("pos-order-validation — shape", () => {
       phone: "081234567890"
     });
     expect(result.value.lines).toEqual([
-      { productId: "product-1", variantId: null, quantity: 2 },
-      { productId: "product-2", variantId: "variant-9", quantity: 1 }
+      { productId: PRODUCT, variantId: null, quantity: 2 },
+      { productId: OTHER_PRODUCT, variantId: VARIANT, quantity: 1 }
     ]);
     expect(result.value.payment).toEqual({
       method: "cash",
@@ -112,7 +115,7 @@ describe("pos-order-validation — shape", () => {
     expect(badName.valid).toBe(false);
   });
 
-  test("lines: non-empty array, productId required, integer quantity 1..10000, variantId string|null", () => {
+  test("lines: non-empty array, productId required, integer quantity 1..10000, variantId uuid|null", () => {
     expect(
       validateCreatePosOrderInput({ ...VALID_BODY, lines: [] }, KEY).valid
     ).toBe(false);
@@ -133,7 +136,7 @@ describe("pos-order-validation — shape", () => {
 
     for (const quantity of [0, -1, 1.5, "2", 10001, null]) {
       const result = validateCreatePosOrderInput(
-        { ...VALID_BODY, lines: [{ productId: "p", quantity }] },
+        { ...VALID_BODY, lines: [{ productId: PRODUCT, quantity }] },
         KEY
       );
       expect(result.valid).toBe(false);
@@ -145,7 +148,10 @@ describe("pos-order-validation — shape", () => {
     }
 
     const badVariant = validateCreatePosOrderInput(
-      { ...VALID_BODY, lines: [{ productId: "p", variantId: 7, quantity: 1 }] },
+      {
+        ...VALID_BODY,
+        lines: [{ productId: PRODUCT, variantId: 7, quantity: 1 }]
+      },
       KEY
     );
     expect(badVariant.valid).toBe(false);
@@ -405,7 +411,7 @@ describe("storefront order-request-validation refuses the POS-only method", () =
     address: null,
     lines: [
       {
-        productId: "product-1",
+        productId: PRODUCT,
         variantId: null,
         quantity: 1,
         serviceFormValues: null

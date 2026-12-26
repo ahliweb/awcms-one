@@ -63,6 +63,7 @@ export const PATCH = defineTenantRoute<WorkOrderTransitionInput>({
       validateWorkOrderUpdateInput(body, key.key)
     );
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, now, locals }) => {
     const gate = await requireDocumentsFeature(tx, tenantId);

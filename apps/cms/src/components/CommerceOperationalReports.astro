@@ -56,7 +56,7 @@ const { reports, range, locale } = Astro.props as {
   locale: Locale;
 };
 
-const { t } = getTranslatorFor(locale);
+const { t, tx } = getTranslatorFor(locale);
 const labels = createCommerceLabels(t);
 
 const money = (value: string) =>
@@ -168,7 +168,7 @@ const varianceLabel = (variance: string) =>
         </caption>
         <thead>
           <tr>
-            <th scope="col">{t("Register")}</th>
+            <th scope="col">{tx("commerce", "Register")}</th>
             <th scope="col">{t("Payment method")}</th>
             <th scope="col">{t("Payments")}</th>
             <th scope="col">{t("Received")}</th>
@@ -195,7 +195,7 @@ const varianceLabel = (variance: string) =>
               <tr
                 data-ops-tender={`${row.registerId ?? "none"}|${row.tenderType}`}
               >
-                <th scope="row" data-label={t("Register")}>
+                <th scope="row" data-label={tx("commerce", "Register")}>
                   {row.registerCode ?? t("No register")}
                 </th>
                 <td data-label={t("Payment method")}>
@@ -270,7 +270,7 @@ const varianceLabel = (variance: string) =>
         <thead>
           <tr>
             <th scope="col">{t("Day")}</th>
-            <th scope="col">{t("Register")}</th>
+            <th scope="col">{tx("commerce", "Register")}</th>
             <th scope="col">{t("Cashier")}</th>
             <th scope="col">{t("Payment method")}</th>
             <th scope="col">{t("Expected")}</th>
@@ -298,7 +298,7 @@ const varianceLabel = (variance: string) =>
                 <th scope="row" data-label={t("Day")}>
                   {row.day}
                 </th>
-                <td data-label={t("Register")}>
+                <td data-label={tx("commerce", "Register")}>
                   {row.registerCode ?? t("No register")}
                 </td>
                 <td data-label={t("Cashier")}>

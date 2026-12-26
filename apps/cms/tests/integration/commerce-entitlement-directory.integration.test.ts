@@ -300,6 +300,7 @@ function fakeOrderPaidEvent(
     eventVersion: "1.0",
     aggregateType: "commerce.order",
     aggregateId: orderId,
+    eventSequence: "1",
     orderKey: `commerce.order:${orderId}`,
     correlationId: null,
     causationId: null,
@@ -918,7 +919,9 @@ suite(
           "tenants=1 orders=3 missing=4 granted=4"
         );
         expect(await totalRows()).toBe(before + 4);
-      }, 60000);
+        // Starts three processes of its own, one after the other: on a busy host
+        // that takes longer than a minute.
+      }, 300_000);
     });
 
     test("verifyEntitlement is null for an unentitled pair, and revokeEntitlementByAdmin is reflected on the very next call (no cache)", async () => {

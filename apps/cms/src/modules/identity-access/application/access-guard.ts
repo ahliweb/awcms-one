@@ -1,6 +1,7 @@
 import type { AstroCookies } from "astro";
 
 import { fail } from "../../_shared/api-response";
+import { normalizeTenantId } from "../../../lib/database/tenant-context";
 import {
   SESSION_COOKIE_NAME,
   TENANT_COOKIE_NAME
@@ -47,6 +48,7 @@ import {
   resolveTenantPrincipalForTenantUser
 } from "./auth-context";
 import { isDelegatedPartnerRefused } from "../domain/partner-suspension";
+import { evaluatePayrollAddendumRequirement } from "../../_shared/payroll-dpia-addendum-gate";
 import {
   cachedRead,
   type AuthorizationReadCache
@@ -57,7 +59,9 @@ import { extractBearerToken } from "./session-lookup";
 import { resolveActiveMachineCredential } from "./machine-credential-lookup";
 import {
   isMachineCredentialWriteRefused,
-  narrowPermissionKeys
+  isMachineWriteRefusedByRoute,
+  narrowPermissionKeys,
+  type MachineRoutePosture
 } from "../domain/machine-credential";
 import {
   isMachineCredentialHash,
@@ -106,10 +110,11 @@ export function resolveAuthInputs(
     };
   }
 
-  const tenantId =
+  const tenantId = normalizeTenantId(
     request.headers.get("x-awcms-tenant-id") ??
-    cookies.get(TENANT_COOKIE_NAME)?.value ??
-    null;
+      cookies.get(TENANT_COOKIE_NAME)?.value ??
+      null
+  );
 
   return { tenantId, token };
 }
@@ -252,17 +257,40 @@ export async function authorizeInTransaction(
      */
     clientIp?: string;
     /**
+     * Issue #2184 — the route's posture towards a machine credential,
+     * evaluated at the machine-credential gate below.
+     *
+     * `"refuse"` refuses a machine credential for EVERY action, `read`
+     * included. `"refuse-write"` refuses every action but `read`. Both are the
+     * same DENY row, with the `machine_credential_write_forbidden` sentinel
+     * (a read-only credential refused on a non-read action keeps its own
+     * `machine_credential_readonly`), before anything is charged. `{ admit }`
+     * and absent change nothing. `defineTenantRoute` forwards it and defaults
+     * an undeclared route to `"refuse-write"`; a hand-written route that wants
+     * the same answer passes it itself.
+     */
+    machineWrite?: MachineRoutePosture;
+    /**
      * `false` suppresses the `awcms_abac_decision_logs` row of THIS call only,
      * and ONLY when the decision is an ALLOW: a deny, MFA refusal or SoD block
-     * is logged regardless (#1363 audit). Only the progress-SSE scope probes
-     * may pass it; `tests/decision-log-quiet-allow.test.ts` pins the allow-list
-     * of source files. (Issue #1171 audit M-1). For a caller that asks the same chokepoint many
-     * auxiliary questions on a timer — "which of these business scopes does the
-     * caller cover", once per candidate scope per stream tick — each of which
-     * would otherwise append an allow/deny row to the ledger. The decision
-     * itself is unchanged (RBAC, ABAC deny-overrides-allow, MFA, SoD all run);
-     * only the append is skipped. The primary, resource-access decision of the
-     * request is made WITHOUT this flag and still logs. Default: log.
+     * is logged regardless (#1363 audit).
+     *
+     * Only two kinds of caller may pass it, and
+     * `tests/decision-log-quiet-allow.test.ts` pins the allow-list of source
+     * files:
+     * - scope probes (the progress-SSE streams and the covered-scope list of
+     *   `crm_leads`, Issue #1820); and
+     * - the `canShow` probe of `loadAdminScreen` in
+     *   `src/lib/auth/admin-screen.ts` (Issue #1965), whose boolean only
+     *   decides whether a button or section is SHOWN. Its call sites must
+     *   never let the result lead to a query; those use the logging `can`.
+     *
+     * (Issue #1171 audit M-1.) It exists for a caller that asks the same
+     * chokepoint many auxiliary questions, each of which would otherwise
+     * append an allow row to the ledger. The decision itself is unchanged
+     * (RBAC, ABAC deny-overrides-allow, MFA, SoD all run); only the append is
+     * skipped. The primary, resource-access decision of the request is made
+     * WITHOUT this flag and still logs. Default: log.
      */
     recordDecision?: boolean;
   }
@@ -426,16 +454,36 @@ export async function authorizeInTransaction(
   // Two sentinels, not one. `machine_credential_readonly` is kept VERBATIM
   // because it is in decision-log history and in ADR-0049; recycling it for the
   // write refusal would rewrite the past for every consumer of that log.
+  //
+  // Issue #2184: a route may also declare `machineWrite: "refuse"`. It is
+  // evaluated HERE, at the same gate, so the refusal is a deny row, with the
+  // same sentinel, decided before the rate limiter is reached. A handler-level
+  // refusal records an allow first, has already been charged, and answers in
+  // another voice.
+  const refusedByRoute =
+    machine !== null &&
+    isMachineWriteRefusedByRoute({
+      action: guard.action,
+      posture: options?.machineWrite
+    });
+
   if (
     machine &&
-    isMachineCredentialWriteRefused({
+    (isMachineCredentialWriteRefused({
       action: guard.action,
       allowedWriteActions: machine.allowedWriteActions,
       allowedIpCidrs: machine.allowedIpCidrs,
       clientIp: options?.clientIp
-    })
+    }) ||
+      refusedByRoute)
   ) {
-    const writeClass = machine.allowedWriteActions.length > 0;
+    // The read-only sentence is about a non-read action. A route posture can
+    // also refuse a `read` (`"refuse"`: no machine credential at all), and
+    // there the read-only sentence would be false, so that refusal keeps the
+    // write-forbidden sentinel whatever the credential's class.
+    const writeClass =
+      machine.allowedWriteActions.length > 0 ||
+      (refusedByRoute && guard.action === "read");
 
     const decision = {
       allowed: false,
@@ -473,12 +521,23 @@ export async function authorizeInTransaction(
     listModules()
   );
 
-  const availability = await resolveModuleAvailability(
-    tx,
-    tenantId,
-    guard.moduleKey,
-    requiredEntitlementKey,
-    now
+  // Memoised per render only when the caller opted into a read cache (Issue
+  // #1965). The answer is a function of exactly (tenant, module, required
+  // entitlement, request clock) and the cache is created per screen render,
+  // inside one read-only transaction, so it cannot cross requests, tenants or
+  // principals. Every part of the key is in the key, and a caller without a
+  // cache still reads fresh.
+  const availability = await cachedRead(
+    readCache,
+    `module-availability:${tenantId}:${guard.moduleKey}:${requiredEntitlementKey ?? "-"}:${now.getTime()}`,
+    () =>
+      resolveModuleAvailability(
+        tx,
+        tenantId,
+        guard.moduleKey,
+        requiredEntitlementKey,
+        now
+      )
   );
 
   if (!availability.enabled) {
@@ -501,6 +560,41 @@ export async function authorizeInTransaction(
     return {
       allowed: false,
       denied: fail(403, "MODULE_DISABLED", decision.reason)
+    };
+  }
+
+  // Issue #1449 — the payroll DPIA-addendum go-live gate. Environment-only (no
+  // round trip), decided before any permission is looked up for the same reason
+  // as every structural gate here, and independent of `awcms_tenant_modules`
+  // because "no row" means ENABLED: a gate on the enable endpoint alone would
+  // never be reached by a module that arrives enabled-by-default. Fail-closed:
+  // no approved addendum recorded means every `hr_payroll` guard is refused,
+  // platform tenant included (the addendum is the deployment's, not a tenant's).
+  const addendumDenial = evaluatePayrollAddendumRequirement(
+    guard.moduleKey,
+    process.env
+  );
+
+  if (addendumDenial) {
+    const decision = {
+      allowed: false,
+      reason: addendumDenial.reason,
+      matchedPolicy: addendumDenial.matchedPolicy
+    };
+
+    await recordDecisionLog(
+      tx,
+      tenantId,
+      context.tenantUserId,
+      guard,
+      decision,
+      machine?.id,
+      context.delegatedGrantId
+    );
+
+    return {
+      allowed: false,
+      denied: fail(403, "PAYROLL_DPIA_ADDENDUM_REQUIRED", decision.reason)
     };
   }
 
@@ -961,7 +1055,14 @@ export async function authorizeInTransaction(
     // Machine-ness travels WITH the authorised context (ADR-0141 / audit F-1),
     // so `evaluateFieldAccessInTransaction` cannot be handed a credential's
     // context and treat it as a session by omission.
-    context: machine ? { ...context, viaMachineCredential: true } : context,
+    context: machine
+      ? {
+          ...context,
+          viaMachineCredential: true,
+          // WHICH credential acted (Issue #1685): for a caller that audits it.
+          machineCredentialId: machine.id
+        }
+      : context,
     grantedPermissionKeys,
     abacPolicyVersion: principal?.abacPolicyVersion
   };

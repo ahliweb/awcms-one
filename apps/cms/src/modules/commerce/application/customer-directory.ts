@@ -18,6 +18,7 @@ import {
 } from "../../_shared/keyset-pagination";
 import { maskPhone } from "../domain/phone-normalisation";
 import { revokeCustomerPushDevicesOfCustomer } from "./customer-push-devices";
+import { lockRecordForChange } from "./record-lock";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "customer";
@@ -59,6 +60,20 @@ function toAdminRecord(row: CustomerRow): CustomerAdminRecord {
   };
 }
 
+/** A LIVE customer by their normalised phone; `null` when there is none. */
+export async function fetchCustomerByPhone(
+  tx: Bun.SQL,
+  tenantId: string,
+  phone: string
+): Promise<CustomerAdminRecord | null> {
+  const rows = (await tx`
+    SELECT id, name, phone, email, level, status, created_at
+    FROM awcms_commerce_customers
+    WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
+  `) as CustomerRow[];
+  return rows[0] ? toAdminRecord(rows[0]) : null;
+}
+
 /**
  * Finds a LIVE customer by their normalised phone in this tenant, creating
  * one when none exists — the "guest checkout" identity model this increment
@@ -75,13 +90,8 @@ export async function findOrCreateCustomerByPhone(
   email: string | null,
   correlationId?: string
 ): Promise<CustomerAdminRecord> {
-  const existingRows = (await tx`
-    SELECT id, name, phone, email, level, status, created_at
-    FROM awcms_commerce_customers
-    WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
-  `) as CustomerRow[];
-
-  if (existingRows[0]) return toAdminRecord(existingRows[0]);
+  const existing = await fetchCustomerByPhone(tx, tenantId, phone);
+  if (existing) return existing;
 
   let rows: CustomerRow[];
   try {
@@ -100,12 +110,8 @@ export async function findOrCreateCustomerByPhone(
     ) {
       // Lost a create race against a concurrent double-submit — the row now
       // exists, read it back rather than failing the order.
-      const retryRows = (await tx`
-        SELECT id, name, phone, email, level, status, created_at
-        FROM awcms_commerce_customers
-        WHERE tenant_id = ${tenantId} AND phone = ${phone} AND deleted_at IS NULL
-      `) as CustomerRow[];
-      if (retryRows[0]) return toAdminRecord(retryRows[0]);
+      const winner = await fetchCustomerByPhone(tx, tenantId, phone);
+      if (winner) return winner;
     }
     throw error;
   }
@@ -190,6 +196,12 @@ export async function updateCustomer(
   input: UpdateCustomerInput,
   correlationId?: string
 ): Promise<CustomerAdminRecord | null> {
+  await lockRecordForChange(
+    tx,
+    "awcms_commerce_customers",
+    tenantId,
+    customerId
+  );
   const existing = await fetchCustomerById(tx, tenantId, customerId);
   if (!existing) return null;
 

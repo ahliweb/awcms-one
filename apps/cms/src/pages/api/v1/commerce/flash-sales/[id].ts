@@ -10,11 +10,13 @@ import {
   fetchFlashSaleById,
   updateFlashSale
 } from "../../../../../modules/commerce/application/flash-sale-directory";
+import { ChangeRefusedError } from "../../../../../modules/commerce/domain/record-change";
 import {
   validateUpdateFlashSaleInput,
   type UpdateFlashSaleInput
 } from "../../../../../modules/commerce/domain/flash-sale-validation";
 import { COMMERCE_FLASH_SALES_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
+import { isUuid } from "../../../../../modules/commerce/domain/register";
 
 const READ_GUARD = {
   moduleKey: "commerce",
@@ -37,8 +39,9 @@ export const GET = defineTenantRoute({
   authorize: READ_GUARD,
   handler: async ({ tx, tenantId, params }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     const flashSale = await fetchFlashSaleById(tx, tenantId, flashSaleId);
     if (!flashSale)
@@ -68,11 +71,13 @@ export const PATCH = defineTenantRoute({
 
     return validation.value;
   },
+  machineWrite: "refuse",
   authorize: UPDATE_GUARD,
   handler: async ({ tx, tenantId, auth, params, prepared, locals }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     try {
       const flashSale = await updateFlashSale(
@@ -87,9 +92,18 @@ export const PATCH = defineTenantRoute({
         return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
       return ok(flashSale);
     } catch (error) {
-      // tx-swallow-ok: DuplicateFlashSaleSlugError is raised by application
-      // code before a write, or after the directory rolled its failed
-      // statement back to a savepoint, so the transaction is healthy.
+      // tx-swallow-ok: ChangeRefusedError and DuplicateFlashSaleSlugError are
+      // raised by application code before a write, or after the directory rolled
+      // its failed statement back to a savepoint, so the transaction is healthy.
+      if (error instanceof ChangeRefusedError) {
+        return fail(
+          400,
+          "VALIDATION_ERROR",
+          "Flash sale update input is invalid.",
+          {},
+          error.problems
+        );
+      }
       if (error instanceof DuplicateFlashSaleSlugError) {
         return fail(409, "FLASH_SALE_SLUG_ALREADY_EXISTS", error.message);
       }
@@ -103,8 +117,9 @@ export const DELETE = defineTenantRoute({
   authorize: DELETE_GUARD,
   handler: async ({ tx, tenantId, auth, params, locals }) => {
     const flashSaleId = params.id;
-    if (!flashSaleId)
-      return fail(400, "VALIDATION_ERROR", "Flash sale id is required.");
+    if (!isUuid(flashSaleId)) {
+      return fail(404, "RESOURCE_NOT_FOUND", "Flash sale not found.");
+    }
 
     const deleted = await deleteFlashSale(
       tx,

@@ -15,6 +15,8 @@
  * - The same transaction writes one audit row (no actor: it is the adapter, not
  *   a person, and `initiatedBy` says which consumer) and the domain event
  *   `awcms.commerce.booking_reservation_link.attention_raised`.
+ * - The event is keyed on the ORDER, which this function does not write: the
+ *   caller holds the order lock (`lockOrderForSettlement`) before it calls.
  */
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";

@@ -53,7 +53,8 @@ export type HeldBackEntry = {
    * (online report only). The offline gate `bun run deps:held-back:check`
    * requires every EXACT-version override to have such an entry and vice versa
    * (`scripts/dependency-held-back-check.ts`). Range overrides (`^x.y.z`) are
-   * security floors, not holds, and do not belong here.
+   * security floors and do not belong here. The gate fails when one of them keeps
+   * a package below what its users ask for.
    */
   transitive?: true;
   /**
@@ -71,14 +72,15 @@ export type HeldBackEntry = {
 export const HELD_BACK: readonly HeldBackEntry[] = [
   {
     packageName: "bun",
-    heldVersion: "1.3.0",
+    heldVersion: "1.4.0",
     reason:
-      "The `engines.bun` floor and the CI `minimum-supported` cell stay at Bun 1.3.0 while the pin " +
+      "The `engines.bun` floor and the CI `minimum-supported` cell stay at Bun 1.4.0 while the pin " +
       "(package.json `packageManager`, `setup-bun`, Dockerfile.production, cron runner image) moves to " +
       "the current release. Moving the floor changes what the template promises to consumers and what " +
       "the family-compatibility manifest declares, so it is a support-contract decision under " +
       "ADR-0032, not a side effect of a pin bump (stated in the #1172 / #1176 pin-bump changeset). " +
-      "The held version here is the FLOOR, not the pin.",
+      "The held version here is the FLOOR, not the pin. The floor was raised from 1.3.0 to 1.4.0 " +
+      "by ADR-0192: Bun 1.3.0 ignores `tls.serverName`, which the SSRF address pin needs.",
     owner: "ahliweb",
     reviewDate: "2027-01-24"
   },
