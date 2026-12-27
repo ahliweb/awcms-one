@@ -430,7 +430,7 @@ esac
 # Source: dedicatedRoleTargets() in scripts/jobs-env-allowlist.ts, derived from each
 # target's import closure. Do not edit between the markers; regenerate.
 case "$JOB" in
-  crm-leads:contacts:rekey | email:senders:verify | payroll:catalog-boundary:job | social-publishing:dispatch | social-publishing:token-exchange | social-publishing:token-refresh | telegram-engagement:dispatch | workflow:purge)
+  channel-accounts:secrets:rekey | crm-leads:contacts:rekey | email:senders:verify | payroll:catalog-boundary:job | social-publishing:dispatch | social-publishing:token-exchange | social-publishing:token-refresh | telegram-engagement:dispatch | workflow:purge)
     WITHHOLD_ALL_DATABASE_URLS=1
     ;;
   *)
@@ -463,6 +463,10 @@ esac
 # Source: JOB_SECRET_FILE in scripts/jobs-env-allowlist.ts. Do not edit between the
 # markers; regenerate.
 case "$JOB" in
+  channel-accounts:secrets:rekey)
+    JOB_SECRET_REQUIRED="CHANNEL_SECRETS_REKEY_DATABASE_URL"
+    JOB_SECRET_OPTIONAL=""
+    ;;
   social-publishing:token-exchange)
     JOB_SECRET_REQUIRED="SOCIAL_TOKEN_DATABASE_URL"
     JOB_SECRET_OPTIONAL="SOCIAL_META_APP_SECRET SOCIAL_META_APP_SECRET_NEXT SOCIAL_META_APP_SECRET_INSTAGRAM"

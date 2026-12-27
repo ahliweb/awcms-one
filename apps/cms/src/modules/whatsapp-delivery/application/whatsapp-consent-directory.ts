@@ -23,15 +23,21 @@
  * resurrects a brand the person withdrew from: it records only the brand the
  * reinstating request names. Opt-out and suppression stay tenant-wide.
  */
+import type { LegalHoldGuardPort } from "../../_shared/ports/legal-hold-guard-port";
 import {
   buildRecipientHashes,
   hashListParam,
   maskRecipient,
   normalizePhoneNumber,
+  maskRecipientValue,
   parseRecipientHashKeys,
+  recipientHashes,
   type RecipientHashes,
-  type RecipientKeyRing
+  type RecipientKeyRing,
+  type RecipientValue
 } from "../domain/whatsapp-recipient";
+import type { WhatsappRecipientIdentifier } from "../../_shared/ports/whatsapp-delivery-port";
+import { readRecipientIdentifier } from "./whatsapp-recipient-identifier";
 import type {
   ConsentStatus,
   EligibilityFacts,
@@ -236,8 +242,10 @@ export async function cancelWaitingMessagesForRecipient(
   const rows = (await tx`
     UPDATE awcms_whatsapp_messages
     SET status = 'cancelled', next_attempt_at = NULL, failure_code = ${failureCode},
-        body = CASE WHEN contains_secret THEN '' ELSE body END,
-        variables = CASE WHEN contains_secret THEN '{}'::jsonb ELSE variables END,
+        body = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '' ELSE body END,
+        variables = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '{}'::jsonb ELSE variables END,
         updated_at = now()
     WHERE tenant_id = ${tenantId}
       AND recipient_hash = ANY(string_to_array(${list}, ','))
@@ -560,17 +568,23 @@ async function cancelWaitingForStoredHash(
 
   if (ring.ok && ring.keys.length > 1) {
     const waiting = (await tx`
-      SELECT id, recipient FROM awcms_whatsapp_messages
+      SELECT id, recipient, recipient_kind FROM awcms_whatsapp_messages
       WHERE tenant_id = ${tenantId} AND status IN ('queued', 'retry_wait')
         AND (purpose = 'marketing'
              OR (${includeTransactional} AND purpose = 'transactional'))
         AND recipient_hash <> ${storedHash}
       LIMIT 5000
-    `) as { id: string; recipient: string }[];
+    `) as {
+      id: string;
+      recipient: string;
+      recipient_kind: RecipientValue["kind"];
+    }[];
     const matching = waiting.filter((row) =>
-      buildRecipientHashes(tenantId, row.recipient, ring).all.includes(
-        storedHash
-      )
+      recipientHashes(
+        tenantId,
+        { kind: row.recipient_kind, value: row.recipient },
+        ring
+      ).all.includes(storedHash)
     );
 
     for (const row of matching) {
@@ -717,11 +731,12 @@ export type CreateSuppressionResult =
       cancelledMessages: number;
     }
   | { outcome: "invalid_phone"; reason: string }
+  | { outcome: "invalid_user_id"; reason: string }
   | { outcome: "misconfigured"; reason: string };
 
 /**
- * Naturally idempotent: suppressing an already suppressed number (under ANY ring
- * key) is a safe no-op that reports the existing entry. A `manual` or
+ * Naturally idempotent: suppressing an already suppressed number or user id
+ * (Issue #2347; under ANY ring key) is a safe no-op that reports the existing entry. A `manual` or
  * `stop_reply` entry cancels waiting transactional and marketing messages but
  * never a `security` one (honours hard failures only, ADR-0133 section 4).
  */
@@ -729,7 +744,7 @@ export async function createSuppression(
   tx: Bun.SQL,
   tenantId: string,
   actorTenantUserId: string | null,
-  input: { phone: string; reason: SuppressionReason },
+  input: WhatsappRecipientIdentifier & { reason: SuppressionReason },
   options: { env?: NodeJS.ProcessEnv } = {}
 ): Promise<CreateSuppressionResult> {
   const ring = parseRecipientHashKeys(options.env);
@@ -738,16 +753,13 @@ export async function createSuppression(
     return { outcome: "misconfigured", reason: ring.reason };
   }
 
-  const phone = normalizePhoneNumber(
-    input.phone,
-    resolveWhatsappDefaultCountryCode(options.env)
-  );
+  const recipient = readRecipientIdentifier(input, options.env);
 
-  if (!phone.valid) {
-    return { outcome: "invalid_phone", reason: phone.reason };
+  if (!recipient.valid) {
+    return { outcome: recipient.outcome, reason: recipient.reason };
   }
 
-  const hashes = buildRecipientHashes(tenantId, phone.e164, ring);
+  const hashes = recipientHashes(tenantId, recipient, ring);
   const existing = (await tx`
     SELECT id, recipient_masked, reason, created_at
     FROM awcms_whatsapp_suppressions
@@ -767,7 +779,7 @@ export async function createSuppression(
   const inserted = (await tx`
     INSERT INTO awcms_whatsapp_suppressions
       (tenant_id, recipient_hash, recipient_masked, reason, created_by)
-    VALUES (${tenantId}, ${hashes.primary}, ${maskRecipient(phone.e164)},
+    VALUES (${tenantId}, ${hashes.primary}, ${maskRecipientValue(recipient)},
             ${input.reason}, ${actorTenantUserId})
     ON CONFLICT ON CONSTRAINT awcms_whatsapp_suppressions_recipient_unique
     DO NOTHING
@@ -824,11 +836,33 @@ export async function recordHardFailureSuppression(
   `;
 }
 
+/**
+ * Removes an entry by hand. It is a hard delete, so a legal hold on the list or
+ * on the whole tenant refuses it. The guard takes the shared retention lock for
+ * the rest of `tx`. Adding an entry never asks for a hold.
+ */
 export async function deleteSuppression(
   tx: Bun.SQL,
   tenantId: string,
-  suppressionId: string
-): Promise<{ reason: SuppressionReason } | null> {
+  suppressionId: string,
+  legalHoldGuard: LegalHoldGuardPort
+): Promise<{ reason: SuppressionReason } | "held" | null> {
+  const found = (await tx`
+    SELECT 1 FROM awcms_whatsapp_suppressions
+    WHERE tenant_id = ${tenantId} AND id = ${suppressionId}
+  `) as unknown[];
+
+  if (found.length === 0) return null;
+  if (
+    await legalHoldGuard.isDescriptorHeld(
+      tx,
+      tenantId,
+      "whatsapp_delivery.whatsapp_suppressions"
+    )
+  ) {
+    return "held";
+  }
+
   const rows = (await tx`
     DELETE FROM awcms_whatsapp_suppressions
     WHERE tenant_id = ${tenantId} AND id = ${suppressionId}

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deploy-coolify.md)
 
-<!-- i18n-source-hash: sha256:bb89e5e36403271c5373e6fb43ae2efe51c2ae323b2015ff2b9e0138e1e9c2f8 -->
+<!-- i18n-source-hash: sha256:3181a55512e051e91d014163dd209687d1c0596dea5517fb19e51295e51ec4ae -->
 
 # Deploy Coolify
 
@@ -203,14 +203,15 @@ tanpa AVX).
 
 Nilai berikut wajib disuntikkan lewat Coolify environment variable (bukan dibakar ke image) untuk setiap aplikasi/deployment. Lihat `.env.example` (menyusul) untuk daftar lengkap dan komentar tiap variabel:
 
-| Variabel                                               | Wajib       | Catatan                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                         | Ya          | Role app least-privilege (`awcms_app` atau setara), **bukan** role migrasi. Hostname internal bila app+DB satu network.                                                                                                                                                                |
-| `APP_URL`                                              | Ya          | URL publik aplikasi. Wajib menurut `scripts/validate-env.ts` bersama `APP_ENV` dan `DATABASE_URL` — dan hanya ketiganya.                                                                                                                                                               |
-| `AUTH_COOKIE_SECURE`                                   | Ya          | `true` untuk deployment Coolify (selalu di belakang HTTPS).                                                                                                                                                                                                                            |
-| `IDEMPOTENCY_HMAC_SECRET`                              | Ya          | Minimal 32 karakter, mis. `openssl rand -base64 48` (ADR-0145). Me-key HMAC setiap request hash idempotency. Produksi menolak boot, dan `config:validate` gagal, tanpa ini.                                                                                                            |
-| `APP_ENV`                                              | Ya          | Deployment repo ini: selalu `production`. Sebuah environment kedua yang berdiri di samping produksi juga memakai `production` — yang memisahkannya adalah database/secret/integrasi keluar, bukan label — dan environment yang berbeda **tidak pernah** berbagi app Coolify yang sama. |
-| `AWCMS_SYNC_HMAC_SECRET`, `AWCMS_SYNC_ENABLED`, `R2_*` | Kondisional | Wajib diisi bila sync/R2 dipakai — lihat `bun run config:validate` (`deployment-profiles.md` §Validasi konfigurasi) yang menegakkan aturan kondisional ini saat boot.                                                                                                                  |
+| Variabel                                               | Wajib                 | Catatan                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                         | Ya                    | Role app least-privilege (`awcms_app` atau setara), **bukan** role migrasi. Hostname internal bila app+DB satu network.                                                                                                                                                                |
+| `APP_URL`                                              | Ya                    | URL publik aplikasi. Wajib menurut `scripts/validate-env.ts` bersama `APP_ENV` dan `DATABASE_URL` — dan hanya ketiganya.                                                                                                                                                               |
+| `AUTH_COOKIE_SECURE`                                   | Ya                    | `true` untuk deployment Coolify (selalu di belakang HTTPS).                                                                                                                                                                                                                            |
+| `IDEMPOTENCY_HMAC_SECRET`                              | Ya                    | Minimal 32 karakter, mis. `openssl rand -base64 48` (ADR-0145). Me-key HMAC setiap request hash idempotency. Produksi menolak boot, dan `config:validate` gagal, tanpa ini.                                                                                                            |
+| `SETUP_BOOTSTRAP_TOKEN`                                | Sampai setup berjalan | Minimal 32 karakter, mis. `openssl rand -hex 32`. Lihat §Setup pertama.                                                                                                                                                                                                                |
+| `APP_ENV`                                              | Ya                    | Deployment repo ini: selalu `production`. Sebuah environment kedua yang berdiri di samping produksi juga memakai `production` — yang memisahkannya adalah database/secret/integrasi keluar, bukan label — dan environment yang berbeda **tidak pernah** berbagi app Coolify yang sama. |
+| `AWCMS_SYNC_HMAC_SECRET`, `AWCMS_SYNC_ENABLED`, `R2_*` | Kondisional           | Wajib diisi bila sync/R2 dipakai — lihat `bun run config:validate` (`deployment-profiles.md` §Validasi konfigurasi) yang menegakkan aturan kondisional ini saat boot.                                                                                                                  |
 
 `bun run config:validate` menolak dengan pesan jelas bila variabel wajib hilang atau kondisional tidak konsisten — jalankan sendiri sebelum mengandalkan deploy Coolify pertama kali, **dari checkout repo**, bukan dari dalam container app (image runtime tidak mengirim `scripts/` — lihat §Dispatcher terjadwal). Ia juga bisa memeriksa berkas env langsung: `bun scripts/validate-env.ts --file <path>`.
 
@@ -231,6 +232,30 @@ Di Coolify, jalankan migrasi sebagai langkah terpisah **sebelum** deploy pertama
 - **CI job terpisah** sebelum trigger deploy Coolify, bila pipeline CI/CD registry sudah disiapkan operator (di luar scope dokumen ini).
 
 Setiap aplikasi/database pada topologi multi-app punya migrasi one-shot sendiri — jangan menjalankan migrasi satu aplikasi terhadap database aplikasi lain.
+
+### Setup pertama
+
+Database baru belum punya tenant dan akun. `POST /api/v1/setup/initialize` membuat yang pertama, satu kali saja. Di produksi ia hanya berjalan untuk pemegang `SETUP_BOOTSTRAP_TOKEN` server itu:
+
+1. Buat token (`openssl rand -hex 32`), isi sebagai `SETUP_BOOTSTRAP_TOKEN` di aplikasi, lalu deploy.
+2. Tulis masukan setup ke `setup.json` (mode 600, berisi password owner): `tenantCode`, `tenantName`, `officeCode`, `officeName`, `ownerDisplayName`, `ownerLoginIdentifier`, `ownerPassword`.
+3. Kirim keduanya. `read` menunggu token tanpa menampilkannya, dan header dibaca dari berkas, sehingga token tidak masuk riwayat shell dan daftar proses:
+
+```bash
+umask 077
+read -rs SETUP_BOOTSTRAP_TOKEN
+printf 'X-Setup-Bootstrap-Token: %s\n' "$SETUP_BOOTSTRAP_TOKEN" > setup-header
+curl --fail-with-body -X POST "$APP_URL/api/v1/setup/initialize" \
+  -H "Content-Type: application/json" -H @setup-header -d @setup.json
+rm setup-header setup.json
+unset SETUP_BOOTSTRAP_TOKEN
+```
+
+4. Hapus `SETUP_BOOTSTRAP_TOKEN` dari aplikasi. Ia tidak dipakai lagi.
+
+`403 SETUP_TOKEN_REQUIRED` berarti token tidak ada, terlalu pendek, atau berbeda. Baris log server `setup.bootstrap_token.refused` menyebut apakah server tidak punya token yang bisa dipakai (`not_configured`) atau kedua nilai berbeda (`mismatch`). Deployment yang setup-nya sudah berjalan tidak perlu apa pun dari bagian ini.
+
+Nyalakan penyedia captcha setelah setup, bukan sebelumnya: repo ini tidak punya halaman setup yang bisa menjawab tantangannya.
 
 ### Drift skema: versi app yang berjalan harus cocok dengan migrasi yang diterapkan (Issue #1733)
 
@@ -337,7 +362,7 @@ cd /opt/awcms-jobs && bun install --frozen-lockfile --production
 docker run --rm --network container:<container-db> \
   -v /opt/awcms-jobs:/app -w /app \
   --env-file /opt/awcms-jobs/.env.jobs \
-  oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b \
+  oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 \
   bun run email:dispatch
 ```
 
@@ -395,6 +420,14 @@ Kedua berkas hasil generate memuat baris `# awcms-jobs-env-fingerprint:` yang sa
 
 Generate ulang dengan `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` (bagian dari `bun run check`) gagal bila salah satu berkas basi. `tests/jobs-env-scoped-reach.test.ts` menelusuri import tiap package script dan gagal bila job yang menjangkau pembaca sebuah secret terbatas tidak diberi secret itu (job akan diam-diam memakai default kode), bila job yang diberi tidak dapat menjangkau pembacanya (grant basi), atau bila secret khusus web dapat dijangkau dari sebuah job. Jalankan CLI operator yang butuh secret terbatas (misalnya `push:auth-secret:rekey`) lewat `run-job.sh` seperti biasa; perintah yang butuh variabel khusus web (`config:validate`, `security:readiness`, `telegram:webhook:register`) dijalankan dengan environment lengkap deployment.
 
+**Catatan pembaruan: role `awcms_channel_reply` (`sql/1005`, Issue #2333).** Migrasi membuatnya tanpa LOGIN dan tidak ada job yang memakainya, jadi aplikasi tidak perlu dikonfigurasi. `security:readiness` menguji role ini. Pemeriksaan produksi membutuhkan koneksi superuser, seperti sebelumnya, dan dengan itu tidak ada yang perlu dilakukan. Di luar produksi, login lain melewati pengujian ini dengan peringatan. Bila ingin menjalankannya di sana, daftarkan dulu login itu di `SECURITY_READINESS_DEDICATED_ROLE_MEMBERS`, lalu `GRANT awcms_channel_reply TO <login kesiapan>`; login itu juga harus bisa menulis baris uji, yang dibatalkan lagi sesudahnya.
+
+**Catatan upgrade: bukti lokasi (`sql/1160` sampai `sql/1162`, Issue #2402).** Jalankan `bun run db:migrate` sebelum kode baru dimulai. Bila kodenya dimulai lebih dulu, tenant yang saklarnya tersimpan menyala merekam putusan lagi, dan persetujuan permintaan penghapusan atas orang yang punya putusan gagal sampai migrasinya berjalan. `sql/1161` mematikan setiap saklar tersimpan. Segera jalankan kueri di [`hr-payroll.id.md`](hr-payroll.id.md) bagian 4.3 dan simpan hasilnya: kueri itu mendaftar tenant yang dimatikan, dan sebuah tenant hilang dari hasil begitu ada yang mengubah setelannya. `sql/1162` memindai `awcms_idempotency_keys` sekali di bawah kunci, jadi setiap penulisan ber-`Idempotency-Key` menunggu: pada instalasi yang sangat besar, jalankan migrasi di saat sepi (sama seperti `sql/1170`).
+
+**Catatan pembaruan: rahasia webhook (`sql/1085`, `sql/1086`, Issue #2352).** Jalankan migrasi sebelum kode baru mulai. Bila kodenya mulai lebih dulu, webhook masuk tetap bekerja: kode itu membaca rahasianya dengan cara lama dan mencatat `channel_accounts.webhook_secret_function_missing` sekali per proses. Fallback itu hanya ada pada rilis ini. Ganti `ops/run-job.sh` di host dari rilis yang sama, karena job rotasi kunci kini membutuhkan login sendiri (lihat di bawah).
+
+**Catatan pembaruan: akhir layanan tenant (`sql/1171`, `sql/1172`, Issue #1698).** Jalankan migrasi sebelum kode baru mulai. Bila kodenya mulai lebih dulu, suspend dan restore tenant gagal sampai migrasi dijalankan. Siapa yang memegang izin barunya ada di [runbook akhir layanan](tenant-end-of-service-runbook.id.md).
+
 **Perintah khusus operator ditolak oleh `run-job.sh` (Issue #1131).** `bench:booking`, `config:validate`, `security:readiness`, `subject-data:coverage:check`, dan `telegram:webhook:register` (`OPERATOR_ONLY_TARGETS` di generator) membutuhkan variabel yang tidak pernah disalin runner, atau merupakan gerbang CI. Di dalam container job, `security:readiness` tidak dapat me-resolve platform tenant dan mencetak laporan yang tampak sungguhan, sehingga `ops/run-job.sh <target>` kini keluar dengan kode 1 untuk perintah-perintah itu sebelum memanggil docker, dengan menyebut alasannya. Daftarnya adalah blok hasil generate di dalam `run-job.sh` di antara penanda `# BEGIN GENERATED` dan `# END GENERATED` (generate ulang dengan `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` gagal bila blok itu basi), jadi ganti `run-job.sh` dari rilis yang sama dengan berkas env. Runner juga menolak target yang bukan nama package script biasa (path seperti `./scripts/security-readiness.ts`, opsi, atau apa pun yang berisi spasi atau `;`), karena `bun run <path>` akan menjalankan berkas dan melewati penolakan berdasarkan nama. Jalankan perintah-perintah ini dengan environment lengkap deployment, seperti sebelumnya.
 
 ### Berkas rahasia khusus job untuk `social-publishing:token-exchange` (ADR-0174 slice S2)
@@ -419,6 +452,14 @@ SOCIAL_TOKEN_DATABASE_URL=postgres://awcms_social_token:<rahasia>@<host>:5432/aw
 ```
 
 Belum ada secret klien penyedia yang terdaftar: belum ada konektor yang mendaftarkan refresher, dan secret yang kelak dibutuhkan sebuah konektor ditambahkan ke entri `JOB_SECRET_FILE` ini dalam perubahan konektor itu, sehingga job refresh tidak memegang yang tidak ia pakai. Kedua job sengaja berkas terpisah: bocornya satu berkas bukan bocornya secret opsional job lain. Sampai konektor mendaftarkan refresher, job ini no-op, tetapi runner tetap menolaknya tanpa berkas itu, seperti job terdaftar mana pun.
+
+**`channel-accounts:secrets:rekey` (Issue #2352) juga punya berkas sendiri**, `${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/channel-accounts:secrets:rekey.env`, dengan aturan yang sama dan tepat satu variabel:
+
+```
+CHANNEL_SECRETS_REKEY_DATABASE_URL=postgres://awcms_channel_secret_rekey:<rahasia>@<host>:5432/awcms   # wajib
+```
+
+Operator membutuhkannya hanya untuk rotasi kunci: beri role itu `LOGIN` dan kata sandi (`ALTER ROLE awcms_channel_secret_rekey LOGIN PASSWORD '...'`), tulis berkasnya, jalankan job sampai keluar dengan 0, lalu kembalikan role ke `NOLOGIN PASSWORD NULL` dan hapus berkasnya. Key ring tetap datang dari container web.
 
 ### Batas waktu keras, jejak dilewati, dan umur sukses terakhir job terjadwal (Issue #2002)
 

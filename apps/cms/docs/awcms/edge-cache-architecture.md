@@ -44,6 +44,30 @@ run that has something to send. The purges wait in the queue and go out once the
 tokens match. `bun run security:readiness` reports an endpoint without a token as
 a **critical** finding, because the site itself shows nothing.
 
+The token is the only proof of who may purge, so make it random and at least 32
+characters (`openssl rand -hex 32`); `bun run config:validate` refuses a shorter
+one. The address list in the VCL is a coarse network filter: behind a reverse
+proxy or container NAT every request arrives from a private address.
+
+**Keep the purge path out of the public router.** The router that serves visitors
+must not forward `/__edge-cache-purge` or the `BAN` method, for example in
+Traefik:
+``Host(`site.example`) && !(Path(`/__edge-cache-purge`) || Method(`BAN`))``.
+Point `EDGE_CACHE_PURGE_ENDPOINT` at Varnish over the internal network, not at
+the public domain. The compose overlay publishes port 8080 on `127.0.0.1` only;
+set `VARNISH_PUBLISH_ADDRESS` to a private address when the TLS terminator is not
+on the same host.
+
+**A proxy in another container cannot reach the loopback port either**, also when
+it runs on the same host: its `127.0.0.1` is its own. Prefer putting the proxy
+and Varnish on a shared Docker network and pointing the proxy at
+`http://varnish:80`; if that is not possible, set `VARNISH_PUBLISH_ADDRESS` to
+the address of the host on the Docker bridge. **Check the proxy's upstream before
+you recreate the Varnish container**, or the site goes down with it. Write an
+IPv6 address in brackets (`[::1]`). `0.0.0.0` publishes on every IPv4 interface,
+a public one included, and a host firewall front end does not necessarily filter
+a port that Docker publishes.
+
 > **Verify with `X-Cache`, do not trust the exit code.** This whole path has a
 > habit of failing while reporting success. Three real bugs proved exactly that
 > when this layer was first genuinely run in staging
@@ -137,25 +161,32 @@ Content modules call `enqueueEdgeCachePurge(tx, tenantId, scopes, reason)`
 **inside the same content transaction** (the ADR-0006 outbox pattern). Delivery is
 done by a worker with a lease + retry.
 
-A send can fail in three ways, and the worker treats them differently:
+A send can fail in four ways, and the worker treats them differently:
 
 - **401 or 403**: Varnish refuses the token, or the address the job calls from
   (`purge_clients` in the VCL). That is configuration, so it holds for every row.
   The run stops sending, for every tenant, and every claimed row goes back to
   `pending` with no attempt counted (Issue #2248).
-- **Any other 4xx**: the request itself is wrong, for instance the key. The row
-  parks in `failed` at once and the run goes on with the next row.
+- **400**: the key is wrong. It is the only answer the bundled VCL gives about a
+  key. The row parks in `failed` at once and the run goes on with the next row.
+- **Any other status below 500, such as 404, a redirect or a 2xx other than
+  200**: only 200 is success and a redirect is not followed. The bundled VCL never answers a
+  purge with it, so the request reached something else: a wrong
+  `EDGE_CACHE_PURGE_ENDPOINT`, or a VCL without the purge path. It is handled
+  like a refused token: the queue is held, no attempt is counted and the job
+  exits 1 (Issue #2270).
 - **5xx, timeout or refused connection**: Varnish is unavailable, for this row and
   for the next. The run stops sending, for every tenant. The row it tried goes
   back to `pending` with one attempt counted; the claimed rows behind it go back
   with none (Issue #2236).
 
 An outage therefore costs one attempt per run, and a row parks in `failed` only
-after five runs have failed on it. A refused token costs none, however long it
-lasts. The summary line reports the stop as `varnishHalt=unavailable` or
-`varnishHalt=auth`, with the number of rows handed back in `varnishReleased`. The
-job exits 1 for a refused token and 0 for the other two, so watch that line and
-the `failed` rows as well as the exit code.
+after five runs have failed on it. A refused token or an unexpected answer costs
+none, however long it lasts. The summary line reports the stop as
+`varnishHalt=unavailable`, `varnishHalt=auth` or `varnishHalt=unexpected`, with
+the number of rows handed back in `varnishReleased`. The job exits 1 for the last
+two and 0 for an outage or a rejected key, so watch that line and the `failed`
+rows as well as the exit code.
 
 The wire protocol: **`POST /__edge-cache-purge`** with the headers
 `X-Edge-Purge-Token` + `X-Edge-Purge-Key`. The VCL also still accepts the real
@@ -165,7 +196,8 @@ The wire protocol: **`POST /__edge-cache-purge`** with the headers
 
 Keys are restricted to `[A-Za-z0-9:._-]` when built **and** re-validated in the
 VCL: the key goes into a regex, so a `.*` would turn a single invalidation into
-"dump the entire cache back to the origin".
+"dump the entire cache back to the origin". The one allowed character that a
+regex reads specially, `.`, is matched literally.
 
 ## Lessons — three bugs that only appeared when it was actually run
 

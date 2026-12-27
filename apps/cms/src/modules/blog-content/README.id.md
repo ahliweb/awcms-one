@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c00ecdf01dc57140b7f0429df8380229db7aa7e7a93afa35ebee80a48fa590d6 -->
+<!-- i18n-source-hash: sha256:10348758016e2ae9b7d62a71abe9729063e97c7a77a86225ae237fe171829599 -->
 
 # Blog Content
 
@@ -65,7 +65,7 @@ Migration 052 (Issue #641, epic `news_portal`) menambah 3 permission lagi: `inte
 
 ## Domain validation (`domain/`)
 
-- `content-validation.ts` — `validateBlogContentCore`: field inti yang dipakai bersama post & page (`title`, `slug`, `excerpt`, `contentJson`, `contentText`, `locale`), plus field-level validator individual (`validateTitleField`, dst.) yang dipakai ulang oleh partial-update page/post, dan `validateDeleteReasonInput` (`{ reason: string }`) dipakai ulang oleh soft-delete post/page/term.
+- `content-validation.ts` — `validateBlogContentCore`: field inti yang dipakai bersama post & page (`title`, `slug`, `excerpt`, `contentJson`, `contentText`, `locale`; nilai bertipe salah di `contentJson.blocks` ditolak dan disebut namanya, #2396), plus field-level validator individual (`validateTitleField`, dst.) yang dipakai ulang oleh partial-update page/post, dan `validateDeleteReasonInput` (`{ reason: string }`) dipakai ulang oleh soft-delete post/page/term.
 - `post-status.ts` — enum status/visibility + `isValidStatusTransition` (satu sumber kebenaran dipakai ulang oleh endpoint lifecycle Issue #538 dan scheduled-publishing Issue #541), plus `canRestorePost`/`canPurgePost`.
 - `page-type.ts` (Issue #539) — enum `PageType` (`standard | landing | legal | system`) + `isPageType`.
 - `slug-policy.ts` — `isValidSlug` (format) + `slugify` (derivasi dari title; pemanggil tetap wajib cek keunikan sendiri).
@@ -460,6 +460,8 @@ Semantik `PATCH` sendiri (snapshot keadaan pasca-edit) tidak berubah. **Keputusa
 
 `POST .../revisions/{revisionId}/restore`: (1) ambil konten revisi target, (2) tulis kembali ke baris post yang hidup lewat `updateBlogPost` biasa, (3) `createBlogRevision` lagi untuk mencatat state hasil restore itu sendiri (`changeNote: "Restored from revision {n}."`). Langkah 3 berarti restore **menambah** baris baru di `awcms_blog_revisions`, tidak pernah `UPDATE`/`DELETE` baris manapun yang sudah ada — riwayat lengkap termasuk revisi-revisi "di antara" tetap utuh dan bisa dibaca lagi nanti.
 
+Revisi yang dibuat sebelum isi Portable Text (ADR-0100) punya isi kosong dan teksnya ada di `contentJson.blocks`, yang dikonversi rute ini dengan `convertLegacyBody`. Bila hasilnya tidak akan diterima saat disimpan, ada blok bertipe tak dikenal, atau ada blok rusak, rute menjawab `422 REVISION_BODY_NOT_RESTORABLE` dengan jalur kesalahannya dan tidak mengubah apa pun (#2219).
+
 Permission `blog_content.revisions.restore` **eksplisit wajib** — tidak ada ownership override seperti `PATCH /api/v1/blog/posts/{id}` (author pemilik post tidak otomatis boleh restore revisinya sendiri tanpa permission itu; lihat §ABAC di §Admin API — Blog Posts untuk kontras pola). `Idempotency-Key` wajib (scope `blog_revision_restore`) — replay key yang sama mengembalikan response tersimpan tanpa menambah revisi kedua.
 
 Audit: `blog.post.revision_restored` (severity `warning`, `attributes: { revisionId, revisionNumber }`).
@@ -484,22 +486,19 @@ Outcome `rejected` (konflik/loop/chain-terlalu-panjang dari `checkRedirectSafety
 
 `bun run blog:publish:scheduled` (`scripts/blog-scheduled-publish.ts`) — worker internal, bukan endpoint HTTP, dijadwalkan cron/systemd timer (pola sama `scripts/form-draft-purge.ts`). Untuk setiap tenant aktif, memanggil `blog-scheduled-publish.ts`'s `publishDueScheduledPosts(sql, tenantId, mediaPort, options?)`.
 
-**Issue #640 mengubah signature** (`mediaPort: MediaLibraryPort` — semula `NewsMediaPort`, di-rename oleh ADR-0036 — sekarang parameter wajib, disuntik `scripts/blog-scheduled-publish.ts` sebagai composition root, pola port yang sama ADR-0011 tetapkan) **dan** merestrukturisasi dari satu `UPDATE` set-based per tenant menjadi `SELECT ... FOR UPDATE` diikuti loop per-post:
-
-```sql
-SELECT id, slug, title, excerpt, content_json, content_text,
-       featured_media_id, meta_description
-FROM awcms_blog_posts
-WHERE tenant_id = $1 AND status = 'scheduled'
-  AND scheduled_at IS NOT NULL AND scheduled_at <= now() AND deleted_at IS NULL
-FOR UPDATE
-```
+**Issue #640 mengubah signature** (`mediaPort: MediaLibraryPort` — semula `NewsMediaPort`, di-rename oleh ADR-0036 — sekarang parameter wajib, disuntik `scripts/blog-scheduled-publish.ts` sebagai composition root, pola port yang sama ADR-0011 tetapkan) **dan** merestrukturisasi dari satu `UPDATE` set-based per tenant menjadi `SELECT ... FOR UPDATE` diikuti loop per-post.
 
 Setiap post due dievaluasi lewat `content-quality-checklist-gate.ts`'s `evaluateContentQualityChecklistForContent` (lihat `.claude/skills/awcms-news-portal/SKILL.md` §640) sebelum ditransisikan — kalau checklist gagal (blocking rule, hanya relevan bila tenant mengaktifkan mode full-online R2-only), post itu **dibiarkan `scheduled`** (bukan silently published, bukan di-unschedule) dan diaudit `blog.post.scheduled_publish_blocked`; job lanjut ke post due berikutnya. Post yang lolos baru di-`UPDATE` satu-per-satu ke `published`. Alasan restrukturisasi: tanpa ini, tenant bisa bypass checklist sepenuhnya dengan men-schedule post SEBELUM mengaktifkan mode R2-only (atau sebelum sebuah media diverifikasi ulang), lalu menunggu due — celah kelas yang sama dengan Issue #636's revision-restore bypass. `FOR UPDATE` menjaga job ini tetap aman terhadap dua run konkuren (mis. dua worker instance) untuk tenant yang sama.
 
-Idempoten by construction: post yang sudah `published`, `scheduled_at`-nya masih di masa depan, atau ditinggalkan `scheduled` karena checklist gagal sebelumnya tidak menghasilkan efek baru pada run berikutnya di `now` yang sama. `COALESCE(published_at, now())` memastikan post yang **pernah** published sebelumnya (`published_at` sudah terisi dari histori lama, lalu di-set balik ke `draft`/`scheduled` lewat SQL manual atau endpoint masa depan) tidak kehilangan `published_at` aslinya — doc issue #541 §Scheduled Publishing Rules: "sets published_at=now() only if not already set".
+Idempoten by construction: post yang sudah `published`, atau yang `scheduled_at`-nya masih di masa depan, tidak disentuh, dan post yang masih tertahan karena alasan yang sama tidak dilaporkan lagi. `COALESCE(published_at, now())` memastikan post yang **pernah** published sebelumnya (`published_at` sudah terisi dari histori lama, lalu di-set balik ke `draft`/`scheduled` lewat SQL manual atau endpoint masa depan) tidak kehilangan `published_at` aslinya — doc issue #541 §Scheduled Publishing Rules: "sets published_at=now() only if not already set".
 
-Audit per post yang dipublish: `blog.post.published` (reuse action yang sama dengan `POST .../publish` manual — pembeda `trigger: "scheduled_publish"` hanya ada di structured log, bukan di audit `attributes`). Plus satu event ringkasan per pemanggilan tenant: `blog.post.scheduled_publish_executed` (`attributes.publishedCount`/`blockedCount`) atau `blog.post.scheduled_publish_skipped` (kalau tidak ada yang due sama sekali).
+**Penolakan diingat (Issue #2428, `sql/1200`).** Job menulis `schedule_held_at`, `schedule_held_version`, dan `schedule_held_rules` (hanya kode aturan) pada post. Penolakan berlaku hanya selama `schedule_held_version` sama dengan `version`, jadi setiap penyuntingan mengakhirinya. Pencatatannya tidak mengubah `version` maupun `updated_at` dan tidak membersihkan cache, sehingga editor yang sedang membuka post itu tetap bisa menyimpan.
+
+- **Urutan satu run.** Pertama paling banyak 200 post yang versinya sekarang belum dinilai: yang pernah ditolak lalu disunting, kemudian sisanya menurut `scheduled_at`. Sesudahnya post yang tertahan, dimulai dari yang paling lama tidak diperiksa: sampai 50, lebih banyak bila kelompok pertama lebih kecil, dan masing-masing paling sering sekali dalam 15 menit. Dengan begitu gambar atau pengaturan yang diperbaiki tanpa menyunting post tetap ditemukan.
+- **Dilaporkan sekali.** `blog.post.scheduled_publish_blocked` ditulis saat sebuah versi ditolak pertama kali atau karena alasan yang berbeda dari sebelumnya, bukan di setiap run.
+- **Di layar.** `/admin/blog` menunjukkan pada barisnya bahwa post tertahan, beserta alasan dan waktu pemeriksaan terakhir (`fetchHeldSchedules`). API tidak mengembalikan data ini.
+
+Audit per post yang dipublish: `blog.post.published` (reuse action yang sama dengan `POST .../publish` manual — pembeda `trigger: "scheduled_publish"` hanya ada di structured log, bukan di audit `attributes`). Plus satu event ringkasan per pemanggilan tenant: `blog.post.scheduled_publish_executed` (`attributes.publishedCount`/`blockedCount`) atau `blog.post.scheduled_publish_skipped` (kalau tidak ada post yang perlu diperiksa).
 
 Tidak ada pemanggilan provider eksternal sama sekali di job ini (ADR-0006 tidak relevan di sini — job murni transisi database, tidak ada dispatcher/provider yang perlu dijaga di luar transaction). `mediaPort` bukan provider eksternal — implementasinya (`mediaLibraryPortAdapter`, ADR-0036 — semula `newsMediaPortAdapter`) hanya membaca dari Postgres yang sama, bukan Cloudflare R2.
 
@@ -594,7 +593,7 @@ Persyaratan inti ("locale-based storage/retrieval", "slug uniqueness tenant+loca
 
 Doc issue #542 eksplisit: "Do not rebuild the base media library... Integrate with existing media/file capability where available." Base repo ini **tidak punya** media library nyata — `featuredMediaId` di posts/pages (Issue #538) cuma UUID longgar tanpa FK, tervalidasi bentuknya saja. Karena tidak ada yang nyata untuk diintegrasikan, galeri diimplementasikan sebagai tipe block baru di whitelist renderer yang sudah ada (`content-block-rendering.ts`, lihat §Content block schema di §Public routes): `{ type: "gallery", items: GalleryItem[] }`, tiap item `{ mediaType: "image"|"video", url, caption? }`. `url` divalidasi `isAbsoluteHttpUrl` saat render (defense-in-depth yang sama seperti `canonicalUrl`); item gagal validasi di-skip diam-diam (bukan throw). Render hanya `<img>`/`<video controls>` — tidak ada `<iframe>`/embed. Tidak ada endpoint/tabel gallery terpisah — galeri adalah bagian dari `content_json` post/page yang sudah ada, ditulis lewat `PATCH` yang sudah ada juga.
 
-**Update Issue #636** (epic `news_portal`, di luar epic #536): paragraf di atas tetap akurat untuk deployment non-R2-only (mayoritas hari ini). Ketika full-online R2-only mode aktif untuk tenant pemanggil, `featuredMediaId` dan item gallery `mediaType: "image"` WAJIB mereferensikan baris `verified`/`attached` di media registry `news_portal` (Issue #633) — item `mediaType: "video"` dan seluruh perilaku non-R2-only tidak berubah. Tetap **bukan** media library baru di `blog_content` — lihat `.claude/skills/awcms-news-portal/SKILL.md` §636 untuk detail lengkap.
+**Update Issue #636** (epic `news_portal`, di luar epic #536): paragraf di atas tetap akurat untuk deployment non-R2-only (mayoritas hari ini). Ketika full-online R2-only mode aktif untuk tenant pemanggil, `featuredMediaId` dan item gallery `mediaType: "image"` WAJIB mereferensikan baris `verified`/`attached` di media registry `news_portal` (Issue #633) — item `mediaType: "video"` dan seluruh perilaku non-R2-only tidak berubah. Aturan media mencakup setiap format isi: `bodyPortableText` yang kanonik dan blok di `contentJson` dibaca satu fungsi (`collectBodyMediaReferences`), juga untuk thumbnail blok video. Penyimpanan, pemulihan revisi, publikasi, penjadwalan, dan publikasi terjadwal semuanya memakainya. Item galeri yang bukan `"video"` dihitung sebagai gambar. Artikel yang tersimpan sebelum mode aktif tetap bisa dibaca, dan field lainnya bisa diubah; penyimpanan yang mengirim isi seperti itu lagi mendapat 422. Tetap **bukan** media library baru di `blog_content` — lihat `.claude/skills/awcms-news-portal/SKILL.md` §636 untuk detail lengkap.
 
 **Update Issue #637** (epic `news_portal`): `public-blog-directory.ts`'s `PublicBlogPostSummary` (listing/archive/homepage-composer queries — sebelumnya hanya `PublicBlogPostDetail`, single-post-by-slug, punya `featuredMediaId`) sekarang juga menyertakan `featuredMediaId`, supaya `news_portal`'s homepage section composer bisa menampilkan gambar unggulan post di kartu ringkasan tanpa query terpisah. Tidak ada perubahan skema/validasi `blog_content` sendiri di sini — murni menambah satu kolom ke SELECT yang sudah ada.
 
@@ -623,9 +622,12 @@ draft baru, dan form sunting (`?edit=<id>`). Sebelas permission digerakkan dari
 sana; digerbangi `tests/admin-blog-page-contract.test.ts`.
 
 **Isi artikel di form sunting.** Editor blok membaca dan menulis `body_portable_text`
-(ADR-0100). Artikel yang belum dikonversi backfill terbuka dengan
-`content_json.blocks` yang dikonversi saat itu juga, dan simpan pertama menyimpan
-hasilnya sebagai isi kanonik (Issue #2216). Bila blok itu tidak bisa dikonversi, form
+(ADR-0100). Editornya satu komponen, `src/components/PortableTextEditor.astro`, dipakai
+`/admin/blog` dan `/admin/blog-pages` (Issue #2424). Form mengirim isi hanya bila isinya
+diubah, jadi membetulkan judul tidak mengubah isi yang tersimpan. Artikel atau halaman
+yang belum dikonversi backfill terbuka dengan `content_json.blocks` yang dikonversi saat
+itu juga, dan simpan pertama setelah isinya diubah menyimpan hasilnya sebagai isi kanonik
+(Issue #2216). Bila blok itu tidak bisa dikonversi, form
 menampilkan pemberitahuan sebagai ganti editor, dan menyimpan kolom lain tidak
 mengubah isinya. Untuk memperbaikinya, kirim `PATCH /api/v1/blog/posts/{id}` berisi
 seluruh `contentJson` yang sudah dibetulkan tanpa `bodyPortableText`; editor lalu

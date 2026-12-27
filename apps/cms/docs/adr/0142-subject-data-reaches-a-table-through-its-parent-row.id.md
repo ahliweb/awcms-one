@@ -1,12 +1,13 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0142-subject-data-reaches-a-table-through-its-parent-row.md)
 
-<!-- i18n-source-hash: sha256:8db56c76cbc596e36dbf7c34849e83eae68e5a848ab70f03393563ca2b46f647 -->
+<!-- i18n-source-hash: sha256:23efe42b231c04f2dec828cfc2ba8058908cb649d9602b2c2210cb9762cbb824 -->
 
 # ADR-0142 — Deskriptor data-subjek boleh menjangkau orangnya lewat SATU baris induk
 
 - **Status:** Diterima
 - **Tanggal:** 2026-10-15
 - **Pengambil keputusan:** @ahliweb
+- **Diamandemen:** 2026-12-27 oleh [ADR-0201](0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.id.md), lihat amandemen di akhir; dan oleh Issue #2402, lihat amandemen terakhir.
 - **Terkait:** Issue #985 (ADR ini dan implementasinya; tindak lanjut #945 dan #946); [ADR-0094](0094-a-data-subject-is-answered-per-tenant.id.md) (model data-subjek yang diperluas); [ADR-0108](0108-what-an-export-withholds-and-what-an-erasure-destroys-are-different-questions.id.md) (semantik penghapusan yang tidak boleh dilemahkan); [ADR-0132](0132-hr-payroll-module-family-admission.id.md) §13.2 (kewajiban retensi pemberi kerja atas baris HR)
 
 ## Konteks
@@ -85,3 +86,23 @@ Tiga pertanyaan yang dibiarkan terbuka oleh §Konsekuensi. Diputuskan sebagai be
 - **`beneficiary_tenant_user_id`** (snapshot segregation-of-duties `sql/236`) adalah kolom yang disamarkan pada ekspor akrual. Komentar `sql/236` "tidak diekspos API apa pun" hanya benar karena itu; migrasi yang sudah diterapkan tidak disunting.
 
 **Pertanyaan terbuka untuk maintainer / penasihat hukum** (tidak diputuskan di sini): (a) apakah penghasilan komisi seseorang boleh diserahkan kepada orangnya lewat ekspor yang dijalankan operator (perubahan ini hanya memungkinkannya bagi pemanggil yang juga memegang `accruals.read`; alternatifnya tabel tetap `exportable: false`); (b) apakah `reason` koreksi boleh dirilis kepada karyawan dalam ekspor.
+
+## Amandemen 2026-12-27 — kedua pertanyaan terbuka terjawab (ADR-0201)
+
+- **Pengambil keputusan:** pemilik, lewat dialog pilihan 2026-12-27 (ADR-0201).
+- Ini pembacaan proyek sendiri atas hukum, bukan nasihat hukum: [`legal-basis-and-retention.id.md`](../awcms/legal-basis-and-retention.id.md).
+
+- **(a) Ya.** Seseorang berhak atas data komisinya sendiri (UU PDP Pasal 7), jadi tabelnya tetap dapat diekspor. Bila pemanggil tidak memegang `accruals.read`, pemegang izin itu harus menyelesaikan permintaannya dalam 72 jam (Pasal 32).
+- **(b) Ya, setelah diperiksa.** `reason` sebuah koreksi adalah data tentang orangnya. Ia dibuka setelah seseorang memeriksa bahwa isinya tidak membuka data orang lain. Diputuskan, belum dibangun (#2407).
+- Baris dengan kewajiban simpan menurut hukum tetap ada setelah permintaan penghapusan, dan orangnya diberi tahu alasannya (Pasal 16(2)(g)).
+
+## Amandemen 2026-12-27 (kedua) — eraser milik modul boleh menghapus baris yang ditemukan lewat induk (#2402)
+
+- **Pengambil keputusan:** pemilik, lewat dialog pilihan 2026-12-27, tercatat di Issue #2402.
+
+§3 menolak penghapusan lewat join sampai ada tabel yang membutuhkannya dan ada keputusan untuk itu. Tabel pertama adalah `awcms_hr_attendance_location_evidence`: tidak ditemukan hukum yang mewajibkan siapa pun menyimpan putusan lokasi, jadi permintaan penghapusan yang dikabulkan menghapusnya (ADR-0138, amandemen 2026-12-27).
+
+- Deskriptor dengan `subjectVia` kini boleh menjawab `erasure: "hard_delete"`, dan hanya bersama `eraser` milik modulnya sendiri (`MODULE_CONTRACT_VERSION` **4.31.0**). Eraser itulah seluruh penghapusannya.
+- **Mesin generik tetap tidak mengikuti join.** Ia tidak menulis apa pun ke tabel seperti itu dan melaporkan jumlah yang dikembalikan eraser. Deskriptor yang ditanam tanpa eraser bukan sasaran, dan eksekutor melempar galat bila menerimanya.
+- `subject-data:registry:check` menolak setiap kombinasi lain: `anonymize`, `severed_with_subject_row`, atau `status_transition_then_purge` dengan `subjectVia`; `hard_delete` tanpa eraser; dan eraser di samping `retain_under_obligation`. Ia juga menuntut kuncinya ada di `JOINED_ERASURE_KEYS`, daftar yang hari ini berisi satu entri, jadi tabel kedua butuh keputusannya sendiri. Di sini ia tidak menuntut DELETE untuk role aplikasi, karena barisnya dihapus fungsi milik modul yang memegang hak itu.
+- **Setiap tabel lain yang dijangkau lewat induk tetap pada jawabannya.** Terms, shift, absen, koreksi, pengakuan, dan akrual komisi dipertahankan.

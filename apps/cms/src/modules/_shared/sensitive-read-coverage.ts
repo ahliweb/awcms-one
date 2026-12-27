@@ -1,4 +1,7 @@
-import { stripComments } from "../../../scripts/lib/source-text";
+import {
+  stripComments,
+  withRememberedSources
+} from "../../../scripts/lib/source-text";
 import type { ModuleDescriptor } from "./module-contract";
 import { isPayrollTable } from "./payroll-data-boundary";
 import {
@@ -12,8 +15,10 @@ import {
   PAYROLL_READ_FUNCTION_IMPORTS,
   PAYROLL_TABLE_SOURCE_EXEMPTIONS,
   auditCoversPayrollTable,
+  checkPendingPayrollReads,
   findPayrollTableReadMapping,
   type PayrollReadFunctionImport,
+  type PendingPayrollRead,
   SENSITIVE_READ_MODULE_KEYS,
   SENSITIVE_READ_POLICIES,
   WRITE_SHAPED_ACTIONS,
@@ -269,6 +274,8 @@ export type SensitiveReadCoverageResult = {
   unclassified: string[];
   /** Policies or exemptions naming a permission the (existing) module does not declare. */
   deadEntries: string[];
+  /** Entries of `pendingReads` that are malformed or no longer needed. */
+  pendingProblems: string[];
   /** Exemptions for a permission that a policy also covers. */
   conflictingExemptions: string[];
   /** Guards in a sensitive-module file that resolve to no static permission. */
@@ -302,6 +309,12 @@ export type SensitiveReadCoverageOptions = {
   sensitiveModuleKeys?: readonly string[];
   tableSourceExemptions?: Readonly<Record<string, string>>;
   readFunctionImports?: readonly PayrollReadFunctionImport[];
+  /**
+   * Policies and exemptions whose permission is not declared yet (Issue #957).
+   * Defaults to NONE, not to the shipped list: a caller that forgets it gets the
+   * stricter answer.
+   */
+  pendingReads?: Readonly<Record<string, PendingPayrollRead>>;
 };
 
 /** The text of a call's argument list, from just after `(` to its matching `)`. */
@@ -718,6 +731,17 @@ export function evaluateSensitiveReadCoverage(
   sourceNames: readonly string[] = [],
   options: SensitiveReadCoverageOptions = {}
 ): SensitiveReadCoverageResult {
+  return withRememberedSources(() =>
+    evaluateRules(modules, sources, sourceNames, options)
+  );
+}
+
+function evaluateRules(
+  modules: readonly ModuleDescriptor[],
+  sources: readonly string[],
+  sourceNames: readonly string[],
+  options: SensitiveReadCoverageOptions
+): SensitiveReadCoverageResult {
   const policies = options.policies ?? SENSITIVE_READ_POLICIES;
   const notSensitive = options.notSensitive ?? NOT_SENSITIVE_READS;
   const sensitiveModules =
@@ -893,6 +917,16 @@ export function evaluateSensitiveReadCoverage(
     unclassified.push(key);
   }
 
+  const pending = options.pendingReads ?? {};
+  const pendingProblems = checkPendingPayrollReads(
+    pending,
+    new Set(declared.keys()),
+    presentModules,
+    (key) =>
+      policies.some((policy) => policy.permission === key) ||
+      Object.hasOwn(notSensitive, key)
+  );
+  const isPending = (key: string) => Object.hasOwn(pending, key);
   const deadEntries: string[] = [];
 
   for (const policy of policies) {
@@ -900,7 +934,11 @@ export function evaluateSensitiveReadCoverage(
 
     const moduleKey = policy.permission.split(".")[0]!;
 
-    if (presentModules.has(moduleKey) && !declared.has(policy.permission)) {
+    if (
+      presentModules.has(moduleKey) &&
+      !declared.has(policy.permission) &&
+      !isPending(policy.permission)
+    ) {
       deadEntries.push(
         `${policy.permission} (policy: ${policy.kind}) - module "${moduleKey}" does not declare it`
       );
@@ -912,7 +950,11 @@ export function evaluateSensitiveReadCoverage(
   for (const key of Object.keys(notSensitive)) {
     const moduleKey = key.split(".")[0]!;
 
-    if (presentModules.has(moduleKey) && !declared.has(key)) {
+    if (
+      presentModules.has(moduleKey) &&
+      !declared.has(key) &&
+      !isPending(key)
+    ) {
       deadEntries.push(
         `${key} (exemption) - module "${moduleKey}" does not declare it`
       );
@@ -929,6 +971,7 @@ export function evaluateSensitiveReadCoverage(
       unauditedRoutes.length === 0 &&
       unclassified.length === 0 &&
       deadEntries.length === 0 &&
+      pendingProblems.length === 0 &&
       conflictingExemptions.length === 0 &&
       computedGuards.length === 0 &&
       unauditedTableReaders.length === 0 &&
@@ -941,6 +984,7 @@ export function evaluateSensitiveReadCoverage(
     unauditedRoutes,
     unclassified,
     deadEntries,
+    pendingProblems,
     conflictingExemptions,
     computedGuards,
     unauditedTableReaders,

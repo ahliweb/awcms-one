@@ -26,24 +26,35 @@ import {
   type MetaDeliveryStatus,
   type MetaMessagingLimitTier,
   type MetaRestrictionReason,
-  type MetaSendDecision,
+  type MetaSendRefusal,
   type MetaTemplateCategory,
   type MetaTemplateStatus,
   type MetaWebhookAction,
   META_DELIVERY_STATUS_RANK
 } from "../domain/meta-cloud-policy";
 import {
+  metaTemplateIdentity,
+  type MetaTemplateIdentity,
+  type WhatsappTemplateDefinition
+} from "../domain/whatsapp-templates";
+import { OUTCOME_UNKNOWN_FAILURE_CODE } from "../domain/whatsapp-provider-contract";
+import {
   WHATSAPP_EVENT_VERSION,
   WHATSAPP_MESSAGE_AGGREGATE_TYPE,
   WHATSAPP_MESSAGE_PROVIDER_STATUS_CHANGED_EVENT_TYPE,
+  WHATSAPP_MESSAGE_SENT_EVENT_TYPE,
   WHATSAPP_MODULE_KEY
 } from "../domain/whatsapp-events";
 import {
   buildRecipientHashes,
+  buildUserIdHashes,
   hashListParam,
+  recipientHashes,
   type RecipientHashes,
-  type RecipientKeyRing
+  type RecipientKeyRing,
+  type RecipientValue
 } from "../domain/whatsapp-recipient";
+import { emitWhatsappMessageEvent } from "./whatsapp-event-emit";
 
 const iso = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -114,11 +125,65 @@ export async function readMetaRestriction(
   return rows[0]?.restriction_reason ?? null;
 }
 
+let templateIdentityTableSeen = false;
+
+/**
+ * Whether `sql/1060` has run. This code may start before it, and a query on a
+ * missing table would end the caller's transaction and with it every send. Asked
+ * until the answer is yes, so no restart is needed after the migration.
+ */
+async function hasTemplateIdentityTable(tx: Bun.SQL): Promise<boolean> {
+  if (!templateIdentityTableSeen) {
+    const rows = (await tx`
+      SELECT to_regclass('awcms_whatsapp_meta_template_identities') IS NOT NULL
+        AS present
+    `) as { present: boolean }[];
+
+    templateIdentityTableSeen = rows[0]?.present === true;
+  }
+
+  return templateIdentityTableSeen;
+}
+
+/**
+ * The name this template has at Meta on ONE WABA (Issue #2254): what an operator
+ * set there, else what its module declares. `undefined`: none.
+ */
+export async function resolveMetaTemplateIdentity(
+  tx: Bun.SQL,
+  input: {
+    tenantId: string;
+    wabaId: string;
+    purpose: WhatsappPurpose;
+    template: WhatsappTemplateDefinition;
+  }
+): Promise<MetaTemplateIdentity | undefined> {
+  if (!(await hasTemplateIdentityTable(tx))) {
+    return metaTemplateIdentity(input.template, input.purpose);
+  }
+
+  const rows = (await tx`
+    SELECT template_name AS name, language
+    FROM awcms_whatsapp_meta_template_identities
+    WHERE tenant_id = ${input.tenantId}
+      AND waba_external_id = ${input.wabaId}
+      AND template_key = ${input.template.key}
+  `) as MetaTemplateIdentity[];
+
+  return metaTemplateIdentity(input.template, input.purpose, rows[0]);
+}
+
+/** `identity`: the name that was found approved, and so the only one to send. */
+export type MetaMessageDecision =
+  | { ok: true; mode: "template"; identity: MetaTemplateIdentity }
+  | { ok: true; mode: "session" }
+  | { ok: false; reason: MetaSendRefusal };
+
 /**
  * The whole Meta send rule for one message through one Meta sender: the
- * template's approval on THAT sender's WABA, or (for a registration without a
- * provider template) the window opened by this recipient writing to THAT
- * number. Read inside the caller's transaction.
+ * template's approval on THAT sender's WABA, or (for a template without a name
+ * at Meta) the window opened by this recipient writing to THAT number. Read
+ * inside the caller's transaction.
  */
 export async function decideMetaSendForMessage(
   tx: Bun.SQL,
@@ -127,27 +192,31 @@ export async function decideMetaSendForMessage(
     senderAccountId: string;
     wabaId: string;
     purpose: WhatsappPurpose;
-    providerTemplate: { name: string; language: string } | undefined;
+    template: WhatsappTemplateDefinition;
     hashes: RecipientHashes;
     now: Date;
   }
-): Promise<MetaSendDecision> {
-  if (input.providerTemplate) {
-    return decideMetaSend({
+): Promise<MetaMessageDecision> {
+  const identity = await resolveMetaTemplateIdentity(tx, input);
+
+  if (identity) {
+    const decision = decideMetaSend({
       purpose: input.purpose,
       hasProviderTemplate: true,
       approval: await readMetaTemplateApproval(
         tx,
         input.tenantId,
         input.wabaId,
-        input.providerTemplate.name,
-        input.providerTemplate.language
+        identity.name,
+        identity.language
       ),
       windowOpen: false
     });
+
+    return decision.ok ? { ok: true, mode: "template", identity } : decision;
   }
 
-  return decideMetaSend({
+  const decision = decideMetaSend({
     purpose: input.purpose,
     hasProviderTemplate: false,
     approval: null,
@@ -163,6 +232,8 @@ export async function decideMetaSendForMessage(
         input.now
       )
   });
+
+  return decision.ok ? { ok: true, mode: "session" } : decision;
 }
 
 // ---------------------------------------------------------------------------
@@ -464,10 +535,150 @@ export async function recordWebhookReceipt(
 type StatusTarget = {
   id: string;
   template_key: string;
+  recipient_kind: RecipientValue["kind"];
   recipient_hash: string;
   provider_status: MetaDeliveryStatus | null;
   correlation_id: string | null;
+  unsettled?: UnsettledRow;
 };
+
+/** What `settleAsSent` needs of a row Meta has and this side did not record as sent with an id. */
+type UnsettledRow = {
+  status: string;
+  purpose: string;
+  recipientMasked: string;
+};
+
+/**
+ * The row a signed status names by its OWN id (Meta returns the value it was
+ * sent with, Issue #2324), when no row carries the provider message id: the
+ * answer to the send was lost, or this webhook is faster than the dispatcher's
+ * last write.
+ *
+ * The id is weaker evidence than a provider message id (it is no secret, and
+ * another program of the same number could send it), so the row must be one this
+ * application BEGAN to send, `at_most_once`, by the bound sender: still
+ * `sending`, `failed` with an unknown outcome, or `sent` without an id. A
+ * queued, cancelled, expired or refused row never becomes a sent one.
+ *
+ * The lock comes before the decision: the dispatcher may be writing this very
+ * id at the moment. If it did, the row is an ordinary match; if the row has
+ * ANOTHER provider message id, that one stays.
+ */
+async function lockRowByOwnId(
+  tx: Bun.SQL,
+  tenantId: string,
+  senderAccountId: string,
+  messageId: string,
+  providerMessageId: string
+): Promise<StatusTarget | undefined> {
+  const rows = (await tx`
+    SELECT id, template_key, recipient_kind, recipient_hash, provider_status,
+           correlation_id, status, purpose, recipient_masked, provider_message_id, failure_code
+    FROM awcms_whatsapp_messages
+    WHERE tenant_id = ${tenantId} AND id = ${messageId}
+      AND sender_account_id = ${senderAccountId}
+      AND delivery_policy = 'at_most_once'
+      AND send_started_at IS NOT NULL
+    FOR UPDATE
+  `) as (StatusTarget & {
+    status: string;
+    purpose: string;
+    recipient_masked: string;
+    provider_message_id: string | null;
+    failure_code: string | null;
+  })[];
+  const row = rows[0];
+
+  if (!row) return undefined;
+
+  if (row.provider_message_id !== null) {
+    return row.status === "sent" &&
+      row.provider_message_id === providerMessageId
+      ? row
+      : undefined;
+  }
+
+  const mayBeOut =
+    row.status === "sending" ||
+    row.status === "sent" ||
+    (row.status === "failed" &&
+      row.failure_code === OUTCOME_UNKNOWN_FAILURE_CODE);
+
+  return mayBeOut
+    ? {
+        ...row,
+        unsettled: {
+          status: row.status,
+          purpose: row.purpose,
+          recipientMasked: row.recipient_masked
+        }
+      }
+    : undefined;
+}
+
+/**
+ * Records that Meta has the message. The dispatcher's own last write on the row
+ * (sent, retry, failed) asks for `sending` under its lease and now changes
+ * nothing, so the message is not sent again and not announced twice.
+ */
+async function settleAsSent(
+  tx: Bun.SQL,
+  tenantId: string,
+  binding: VerifiedMetaWebhookBinding,
+  target: StatusTarget,
+  before: UnsettledRow,
+  providerMessageId: string
+): Promise<void> {
+  await tx`
+    UPDATE awcms_whatsapp_messages
+    SET status = 'sent', sent_at = coalesce(sent_at, now()),
+        next_attempt_at = NULL, provider_name = 'whatsapp_cloud',
+        provider_message_id = ${providerMessageId},
+        failure_code = NULL, last_error = NULL, updated_at = now(),
+        body = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '' ELSE body END,
+        variables = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '{}'::jsonb
+                         ELSE variables END
+    WHERE tenant_id = ${tenantId} AND id = ${target.id}
+  `;
+
+  // The queue status changed on the word of a webhook, not of the dispatcher.
+  await recordAuditEvent(tx, {
+    tenantId,
+    moduleKey: WHATSAPP_MODULE_KEY,
+    action: "whatsapp_meta_webhook.message_settled",
+    resourceType: "whatsapp_message",
+    resourceId: target.id,
+    severity: "info",
+    message:
+      "A verified status webhook showed that a message with an unknown outcome reached Meta.",
+    attributes: {
+      source: "meta_webhook",
+      subscriptionId: binding.subscriptionId,
+      senderAccountId: binding.accountId,
+      previousStatus: before.status
+    }
+  });
+
+  if (before.status === "sent") return;
+
+  await emitWhatsappMessageEvent(
+    tx,
+    tenantId,
+    WHATSAPP_MESSAGE_SENT_EVENT_TYPE,
+    {
+      messageId: target.id,
+      templateKey: target.template_key,
+      purpose: before.purpose,
+      recipientMasked: before.recipientMasked,
+      status: "sent",
+      senderAccountId: binding.accountId,
+      correlationId: target.correlation_id
+    }
+  );
+}
 
 /**
  * Audits a WABA-level change a signed webhook made (security review M-1 b): ids
@@ -503,6 +714,36 @@ async function auditWebhookChange(
   });
 }
 
+/** The row an action locks, as a text that sorts by table first. */
+function lockKey(action: MetaWebhookAction): string {
+  switch (action.kind) {
+    case "status":
+      return `1 ${action.providerMessageId}`;
+    case "inbound":
+      return `2 ${"fromDigits" in action ? action.fromDigits : action.fromUserId}`;
+    case "template":
+      return `3 ${action.name} ${action.language}`;
+    default:
+      // The WABA's one signals row.
+      return "4";
+  }
+}
+
+/**
+ * The actions in ONE order for every webhook. Two webhooks of a number are
+ * applied at the same time and may name the same messages and people; if each
+ * took its row locks in the order Meta wrote them, they could wait for each
+ * other (a deadlock). Several actions on one row keep their own order.
+ */
+function inLockOrder(
+  actions: readonly MetaWebhookAction[]
+): MetaWebhookAction[] {
+  return actions
+    .map((action) => ({ action, key: lockKey(action) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map(({ action }) => action);
+}
+
 /**
  * Applies the actions of a verified, deduplicated webhook. Tenant and binding
  * come from the callback token (`binding`), never from the payload; the parser
@@ -524,15 +765,15 @@ export async function applyMetaWebhookActions(
     signalsUpdated: 0
   };
 
-  for (const action of actions) {
+  for (const action of inLockOrder(actions)) {
     switch (action.kind) {
       case "status": {
         // Only a row this SENDER sent, under this provider message id. A
         // status naming another sender's message (even of the same tenant)
         // matches nothing.
         const rows = (await tx`
-          SELECT id, template_key, recipient_hash, provider_status,
-                 correlation_id
+          SELECT id, template_key, recipient_kind, recipient_hash,
+                 provider_status, correlation_id
           FROM awcms_whatsapp_messages
           WHERE tenant_id = ${tenantId}
             AND sender_account_id = ${binding.accountId}
@@ -540,26 +781,56 @@ export async function applyMetaWebhookActions(
             AND status = 'sent'
           FOR UPDATE
         `) as StatusTarget[];
-        const target = rows[0];
+        const target =
+          rows[0] ??
+          (action.messageId === null
+            ? undefined
+            : await lockRowByOwnId(
+                tx,
+                tenantId,
+                binding.accountId,
+                action.messageId,
+                action.providerMessageId
+              ));
 
         if (!target) {
           result.statusesUnmatched += 1;
           break;
         }
 
-        // When Meta names the recipient, it must be the row's own (under any
-        // ring key): a mismatch is not this message.
-        if (action.recipientDigits !== null) {
-          const hashes = buildRecipientHashes(
-            tenantId,
-            `+${action.recipientDigits}`,
-            ring
-          );
+        // Of the two names Meta may give, only the kind the message was sent to
+        // is compared (Issue #2347); the other one is not written anywhere.
+        const named: RecipientValue | null =
+          target.recipient_kind === "user_id"
+            ? action.recipientUserId === null
+              ? null
+              : { kind: "user_id", value: action.recipientUserId }
+            : action.recipientDigits === null
+              ? null
+              : { kind: "phone", value: `+${action.recipientDigits}` };
 
-          if (!hashes.all.includes(target.recipient_hash)) {
-            result.statusesUnmatched += 1;
-            break;
-          }
+        // A row found by its own id needs Meta to name the recipient too. A
+        // recipient that is named must be the row's own (under any ring key).
+        if (
+          named === null
+            ? target.unsettled
+            : !recipientHashes(tenantId, named, ring).all.includes(
+                target.recipient_hash
+              )
+        ) {
+          result.statusesUnmatched += 1;
+          break;
+        }
+
+        if (target.unsettled) {
+          await settleAsSent(
+            tx,
+            tenantId,
+            binding,
+            target,
+            target.unsettled,
+            action.providerMessageId
+          );
         }
 
         const next = nextProviderStatus(target.provider_status, action.status);
@@ -604,11 +875,10 @@ export async function applyMetaWebhookActions(
       }
 
       case "inbound": {
-        const hashes = buildRecipientHashes(
-          tenantId,
-          `+${action.fromDigits}`,
-          ring
-        );
+        const hashes =
+          "fromDigits" in action
+            ? buildRecipientHashes(tenantId, `+${action.fromDigits}`, ring)
+            : buildUserIdHashes(tenantId, action.fromUserId, ring);
         const before = await readServiceWindow(
           tx,
           tenantId,

@@ -46,6 +46,15 @@ msgstr ""
 msgid "Gives more access than you hold; not enforced"
 msgstr ""
 
+msgid "That role gives more access than you hold. Choose a narrower role, or ask someone who holds more."
+msgstr ""
+
+msgid "You can only assign a scope you hold yourself, or one under it. Ask someone who holds that scope."
+msgstr ""
+
+msgid "Ending this scope assignment would leave this person without a scope limit, now or later. Only an owner, or someone who is not limited to a scope, can end it."
+msgstr ""
+
 msgid "Notifications are blocked for this site. This page cannot ask again — allow them in the browser or iOS Settings for this site or app, then reload. No notification will be sent until you do."
 msgstr ""
 
@@ -795,6 +804,9 @@ msgid "Aggregate counts only — what the scheduled job planned, archived or pur
 msgstr ""
 
 msgid "Aggregate type"
+msgstr ""
+
+msgid "A dot may only stand between other characters, and the part after the @ must contain one, as in name@example.com."
 msgstr ""
 
 msgid "A group is a subject: it can hold role grants, and everyone in it holds them too. Granting a group a role is done from the role assignment surface — this screen manages who is in which group."
@@ -2069,6 +2081,10 @@ msgstr ""
 msgid "Link"
 msgstr ""
 
+msgctxt "noun"
+msgid "Link"
+msgstr ""
+
 msgid "Listing"
 msgstr ""
 
@@ -2798,7 +2814,7 @@ msgstr ""
 msgid "Read-only: you do not have permission to change the sidebar arrangement."
 msgstr ""
 
-msgid "Rearrange this tenant&rsquo;s admin sidebar. The list of links comes from the installed modules and cannot be added to here &mdash; you can reorder, rename, move between sections, or hide an entry."
+msgid "Rearrange this tenant's admin sidebar. The list of links comes from the installed modules and cannot be added to here — you can reorder, rename, move between sections, or hide an entry."
 msgstr ""
 
 msgid "Reason"
@@ -3212,7 +3228,7 @@ msgstr ""
 msgid "Schedule a new export"
 msgstr ""
 
-msgid "schedule. A subscription the push service reports as gone is disabled rather than deleted, so it can still answer &quot;why did this user stop getting notifications&quot;."
+msgid "schedule. A subscription the push service reports as gone is disabled rather than deleted, so it can still answer “why did this user stop getting notifications”."
 msgstr ""
 
 msgid "Scheduled export configurations for this tenant."
@@ -3449,7 +3465,7 @@ msgstr ""
 msgid "Submitted"
 msgstr ""
 
-msgid "Successes as well as failures. A provider that started answering slowly, or one that changed which endpoints it accepts, is a pattern across both — a failures-only list answers &quot;what broke&quot; and never &quot;since when&quot;."
+msgid "Successes as well as failures. A provider that started answering slowly, or one that changed which endpoints it accepts, is a pattern across both — a failures-only list answers “what broke” and never “since when”."
 msgstr ""
 
 msgid "Suggestion limit"
@@ -3567,9 +3583,6 @@ msgid "The audit trail could not be loaded right now. Please try again later."
 msgstr ""
 
 msgid "the blog console"
-msgstr ""
-
-msgid "The body of this page holds blocks this plain-text editor cannot represent — an image gallery or a video embed. Structure and excerpt are still editable; the body is left untouched, because saving it from here would drop those blocks."
 msgstr ""
 
 msgid "The body of this post holds blocks this plain-text editor cannot represent — an image gallery or a video embed. Title, slug, visibility and excerpt are still editable; the body is left untouched, because saving it from here would drop those blocks."
@@ -3708,6 +3721,12 @@ msgid "This is a PATCH, not a replacement. Keys you write here are merged into t
 msgstr ""
 
 msgid ": this page covers what THIS tenant holds, and a person who belongs to several tenants has a separate request in each."
+msgstr ""
+
+msgid "This account is no longer due for anonymization. It was reactivated, is the last administrator, is under a legal hold, was already erased through another request, or has not been inactive for 90 days. This approval erased nothing. If a legal hold is the cause, leave this request pending and approve it after the hold is released. Otherwise, reject it."
+msgstr ""
+
+msgid "This person's data is under a legal hold. Nothing was erased and the request stays pending. Approve it again after the hold is released."
 msgstr ""
 
 msgid "This should not happen — the platform tenant itself is a tenant. Check the server logs."
@@ -4185,6 +4204,32 @@ msgstr ""
 msgid "This article's body is stored in an older format that cannot be converted, so it cannot be edited here. Saving the other fields leaves it unchanged. Ask an administrator to repair it."
 msgstr ""
 
+msgid "Bold"
+msgstr ""
+
+msgid "Italic"
+msgstr ""
+
+msgid "Text block"
+msgstr ""
+
+msgid "Link URL (https://, mailto:, tel: or /path)"
+msgstr ""
+
+msgid "Video — {name}"
+msgstr ""
+
+msgid "This page's body is stored in an older format that cannot be converted, so it cannot be edited here. Saving the other fields leaves it unchanged. Ask an administrator to repair it."
+msgstr ""
+
+msgid "Creates a draft. Separate paragraphs with a blank line. Formatting can be added when the page is opened for editing."
+msgstr ""
+
+msgid "Image gallery — {count} item"
+msgid_plural "Image gallery — {count} items"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Unlink"
 msgstr ""
 
@@ -4324,6 +4369,9 @@ msgid "Booking"
 msgstr ""
 
 msgid "HR Commission"
+msgstr ""
+
+msgid "HR Payroll"
 msgstr ""
 
 msgid "Who this site is, as a reader sees it: masthead, footer, editorial address and contact details."
@@ -5274,6 +5322,297 @@ msgid "Author role"
 msgstr ""
 
 msgid "Quote"
+msgstr ""
+
+msgid "Random"
+msgstr ""
+
+msgid "Read-only"
+msgstr ""
+
+msgid "Required for everyone"
+msgstr ""
+
+msgid "Required for privileged users"
+msgstr ""
+
+msgid "Role to grant on approval (optional)"
+msgstr ""
+
+msgid "Section for {path}"
+msgstr ""
+
+msgid "Side"
+msgstr ""
+
+msgid "Sponsored"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "Status code for {path}"
+msgstr ""
+
+msgid "Status for {code}"
+msgstr ""
+
+msgid "Subdomain"
+msgstr ""
+
+msgid "Subscriber summary"
+msgstr ""
+
+msgid "Suggested redirect rule id for {path}"
+msgstr ""
+
+msgid "Switched on, but inert — the online security gate is not active"
+msgstr ""
+
+msgid "Sync summary"
+msgstr ""
+
+msgid "Target for {path}"
+msgstr ""
+
+msgid "Top"
+msgstr ""
+
+msgid "Turnstile bot protection"
+msgstr ""
+
+msgid "Users may enrol a factor. Nothing is required."
+msgstr ""
+
+msgid "Verified external address"
+msgstr ""
+
+msgid "Weighted"
+msgstr ""
+
+msgid "Whole site"
+msgstr ""
+
+msgid "Widget"
+msgstr ""
+
+msgid "Write: {actions}"
+msgstr ""
+
+msgid "empty payload"
+msgstr ""
+
+msgid "tenant-wide"
+msgstr ""
+
+msgid "{count} field"
+msgid_plural "{count} fields"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "assignee"
+msgid "Person"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Accept invitation"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Accept your invitation"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Accepting creates your account and grants exactly the roles the person who invited you chose."
+msgstr ""
+
+msgctxt "invitation"
+msgid "Account access"
+msgstr ""
+
+msgctxt "invitation"
+msgid "At least {count} characters."
+msgstr ""
+
+msgctxt "invitation"
+msgid "Choose a password to finish setting up your account."
+msgstr ""
+
+msgctxt "invitation"
+msgid "Confirm password"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Optional. Leave it blank to keep the name you were invited under."
+msgstr ""
+
+msgctxt "invitation"
+msgid "Password"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Sign in to your new account"
+msgstr ""
+
+msgctxt "invitation"
+msgid "Tenant ID"
+msgstr ""
+
+msgctxt "invitation"
+msgid "This invitation link is invalid or has expired."
+msgstr ""
+
+msgctxt "invitation"
+msgid "You have been invited to a workspace."
+msgstr ""
+
+msgctxt "invitation"
+msgid "Your name"
+msgstr ""
+
+msgctxt "omnichannel"
+msgid "Tags"
+msgstr ""
+
+msgctxt "register"
+msgid "A dot may only stand between other characters, and the part after the @ must contain one, as in name@example.com."
+msgstr ""
+
+msgctxt "register"
+msgid "Account"
+msgstr ""
+
+msgctxt "register"
+msgid "Choose your organization"
+msgstr ""
+
+msgctxt "register"
+msgid "Create your account on a governed workspace."
+msgstr ""
+
+msgctxt "register"
+msgid "Email address"
+msgstr ""
+
+msgctxt "register"
+msgid "Organization"
+msgstr ""
+
+msgctxt "register"
+msgid "Registration requests are reviewed by a tenant administrator before access is granted."
+msgstr ""
+
+msgctxt "register"
+msgid "Request access"
+msgstr ""
+
+msgctxt "register"
+msgid "Requesting for"
+msgstr ""
+
+msgctxt "register"
+msgid "Secured workspace access"
+msgstr ""
+
+msgctxt "register"
+msgid "Self-registration is not available on this site."
+msgstr ""
+
+msgctxt "register"
+msgid "Send request"
+msgstr ""
+
+msgctxt "register"
+msgid "Tell us who you are. An administrator reviews every request; you'll get an email to set your password once you're approved."
+msgstr ""
+
+msgctxt "register"
+msgid "Tenant ID"
+msgstr ""
+
+msgctxt "register"
+msgid "This becomes your sign-in identifier, and where the approval email goes."
+msgstr ""
+
+msgctxt "register"
+msgid "Your name"
+
+msgid "Remove social profile {number}"
+msgstr ""
+
+msgid "Social profile {number}"
+msgstr ""
+
+msgid "Link (URL)"
+msgstr ""
+
+msgid "The title is missing"
+msgstr ""
+
+msgid "The slug is not valid"
+msgstr ""
+
+msgid "The content holds HTML that is not allowed"
+msgstr ""
+
+msgid "The excerpt is missing"
+msgstr ""
+
+msgid "The meta description is missing"
+msgstr ""
+
+msgid "No category or tag is chosen"
+msgstr ""
+
+msgid "The scheduled time is not in the future"
+msgstr ""
+
+msgid "The featured image is missing"
+msgstr ""
+
+msgid "The featured image is not a verified image of the media library"
+msgstr ""
+
+msgid "The featured image has no alternative text"
+msgstr ""
+
+msgid "The width and height of the featured image are not known"
+msgstr ""
+
+msgid "The file type of the featured image is not allowed"
+msgstr ""
+
+msgid "The file size of the featured image is not known"
+msgstr ""
+
+msgid "The featured image cannot be used when the article is shared"
+msgstr ""
+
+msgid "An image in the content is linked by address instead of chosen from the media library"
+msgstr ""
+
+msgid "An image in the content is not a verified image of the media library"
+msgstr ""
+
+msgid "An image in the content uses a local file path"
+msgstr ""
+
+msgid "There is no image for sharing the article"
+msgstr ""
+
+msgid "The image for sharing the article has no alternative text"
+msgstr ""
+
+msgid "Held back, not published yet."
+msgstr ""
+
+msgid "It is published after this is corrected."
+msgstr ""
+
+msgid "Last checked:"
+msgstr ""
+
+msgid "A legal hold applies to this list, so the entry cannot be removed. Release the hold first."
 msgstr ""
 
 msgid "Rating (1-5)"
@@ -8009,6 +8348,12 @@ msgid_plural "{count} program versions"
 msgstr[0] ""
 msgstr[1] ""
 msgid "Delete {host}?"
+msgstr ""
+
+msgid "This tenant already has that hostname."
+msgstr ""
+
+msgid "The DNS record was found, but this hostname is already in use, so nothing changed. Ask the platform operator if you control this domain."
 msgstr ""
 
 msgid "The hostname becomes reusable by any tenant once deleted."
@@ -13170,6 +13515,9 @@ msgstr ""
 msgid "The rules every booking follows. A blank field uses the built-in default shown beside it, which is not the same as unlimited."
 msgstr ""
 
+msgid "The session could not be checked. Try again in a moment."
+msgstr ""
+
 msgid "The server could not be reached. Please try again."
 msgstr ""
 
@@ -15148,6 +15496,9 @@ msgstr ""
 msgid "Professional account"
 msgstr ""
 
+msgid "Business account"
+msgstr ""
+
 msgid "Creator account"
 msgstr ""
 
@@ -16639,7 +16990,7 @@ msgstr ""
 msgid "Submissions"
 msgstr ""
 
-msgid "Newest first. Contact details are masked here: reading them in full is a separate, audited permission that this screen does not offer. A submission is evidence of what a visitor consented to, so it cannot be edited."
+msgid "Newest first. Contact details are masked here: reading them in full is a separate, audited permission that this screen does not offer. A submission is evidence of what a visitor agreed to or was told, so it cannot be edited."
 msgstr ""
 
 msgid "Websites and their access tokens"
@@ -16669,7 +17020,7 @@ msgstr ""
 msgid "Website submission"
 msgstr ""
 
-msgid "One submission with its consent record and provenance. Contact details are masked."
+msgid "One submission with its consent or notice and its provenance. Contact details are masked."
 msgstr ""
 
 msgid "Back to submissions"
@@ -16699,7 +17050,16 @@ msgstr ""
 msgid "Purposes"
 msgstr ""
 
-msgid "Consent copy version"
+msgid "Consent or notice"
+msgstr ""
+
+msgid "None: the website showed a notice"
+msgstr ""
+
+msgid "What the form does"
+msgstr ""
+
+msgid "Text version"
 msgstr ""
 
 msgid "Shown on page"
@@ -16741,7 +17101,7 @@ msgstr ""
 msgid "Withdraw this submission"
 msgstr ""
 
-msgid "Withdrawing is permanent. The contact details are erased and downstream consumers are told to stop using this submission. The consent record and attribution are kept."
+msgid "Withdrawing is permanent. The contact details are erased and downstream consumers are told to stop using this submission. The record of the consent or notice and the attribution are kept."
 msgstr ""
 
 msgid "Withdraw this submission? The contact details are erased and this cannot be undone."
@@ -16757,6 +17117,9 @@ msgid "This request was already used for something else. Reload the page and try
 msgstr ""
 
 msgid "Too many requests. Wait a moment and try again."
+msgstr ""
+
+msgid "A legal hold covers this submission. Nothing was erased. Withdraw it again after the hold is released."
 msgstr ""
 
 msgid "Withdrawing needs a signed-in person; a machine credential cannot do it."
@@ -16887,6 +17250,42 @@ msgstr ""
 msgid "Download clicked"
 msgstr ""
 
+msgid "Asks for consent"
+msgstr ""
+
+msgid "Shows a notice only"
+msgstr ""
+
+msgid "Request before a contract"
+msgstr ""
+
+msgid "Public task"
+msgstr ""
+
+msgid "Legal basis"
+msgstr ""
+
+msgid "Choose a legal basis"
+msgstr ""
+
+msgid "Reference to your analysis"
+msgstr ""
+
+msgid "Choose a legal basis for the notice. Nothing was saved."
+msgstr ""
+
+msgid "Enter the reference to your analysis of the legitimate interest. Nothing was saved."
+msgstr ""
+
+msgid "The legal basis or its reference does not fit the setting this source has now. Reload the page and try again. Nothing was saved."
+msgstr ""
+
+msgid "The basis on which you process what visitors send. It is stored with every submission. A request before a contract fits only when an agreement is in view, such as a question about a price or an order; a general question needs another basis."
+msgstr ""
+
+msgid "The number or title of the document in which you weighed your interest against the visitor's. Do not enter personal data."
+msgstr ""
+
 msgid "Turnstile challenge"
 msgstr ""
 
@@ -16915,6 +17314,12 @@ msgid "Consent withdrawn"
 msgstr ""
 
 msgid "Controller decision"
+msgstr ""
+
+msgid "Consent not confirmed in time"
+msgstr ""
+
+msgid "Erasure request carried out"
 msgstr ""
 
 msgid "Origin header"
@@ -17077,6 +17482,9 @@ msgid "That stage is no longer part of the pipeline. Reload the page and try aga
 msgstr ""
 
 msgid "You cannot be made the owner of this lead."
+msgstr ""
+
+msgid "This customer relationship has ended and its retention period has passed, so a new name or contact would be erased again."
 msgstr ""
 
 msgid "This lead can no longer be changed."
@@ -17286,6 +17694,9 @@ msgstr ""
 msgid "Erasing personal data needs an authenticator app on your account. Set one up in your account first; nothing was erased."
 msgstr ""
 
+msgid "A legal hold is in force, so nothing was erased. Try again after the hold is released."
+msgstr ""
+
 msgid "This lead is already erased."
 msgstr ""
 
@@ -17447,7 +17858,7 @@ msgstr ""
 msgid "Follow-up worklist"
 msgstr ""
 
-msgid "The follow-up tasks staff have to do, who they are assigned to and when they are due. Nothing about the prospect is shown."
+msgid "The follow-up tasks staff have to do, who they are assigned to and when they are due."
 msgstr ""
 
 msgid "You do not have permission to view follow-up tasks."
@@ -17489,13 +17900,13 @@ msgstr ""
 msgid "No follow-up tasks"
 msgstr ""
 
-msgid "Tasks appear here when a rule matches a lead event, such as a lead being created, entering a stage or being assigned."
+msgid "Tasks appear here when a rule matches a lead event, such as a lead being created, entering a stage or being assigned, and when a member of staff adds one."
 msgstr ""
 
 msgid "Follow-up task"
 msgstr ""
 
-msgid "State, history and actions of one follow-up task. Nothing about the prospect is shown."
+msgid "State, history and actions of one follow-up task."
 msgstr ""
 
 msgid "Back to the worklist"
@@ -17540,7 +17951,7 @@ msgstr ""
 msgid "Stop follow-up for this lead"
 msgstr ""
 
-msgid "A stop is permanent. It cancels every open task of this lead and its waiting notices, and no new task is created for the lead."
+msgid "A stop is permanent. It cancels the open tasks of this lead and their waiting notices, and no new task is created for it. A reply stops only the tasks that rules create: a task that staff made stays, and staff can still add one."
 msgstr ""
 
 msgid "Record stop"
@@ -17959,7 +18370,7 @@ msgstr ""
 msgid "Cancel editing"
 msgstr ""
 
-msgid "Check the form: a code of 2 to 40 lower-case letters, digits, dashes or underscores starting with a letter, a name, a consent copy version, and at least one accepted kind."
+msgid "Check the form: a code of 2 to 40 lower-case letters, digits, dashes or underscores starting with a letter, a name, a text version, and at least one accepted kind."
 msgstr ""
 
 msgid "Copied."
@@ -18010,6 +18421,9 @@ msgstr ""
 msgid "Saving needs a signed-in person; a machine credential cannot do it."
 msgstr ""
 
+msgid "Enter a new text version when you change between consent and notice or choose another legal basis. Nothing was saved."
+msgstr ""
+
 msgid "That source code is already in use."
 msgstr ""
 
@@ -18019,7 +18433,10 @@ msgstr ""
 msgid "The key configuration for website engagement is not valid on this deployment, so a token cannot be issued."
 msgstr ""
 
-msgid "The version label of the consent text this website shows next to its form. It is stored with every submission."
+msgid "Choose the notice when the website only tells visitors how their data is used and has no required box. Its submissions then record no consent to be answered, and a lead rule whose legal basis is consent makes no lead from them. Marketing follow-up needs its own box in both cases."
+msgstr ""
+
+msgid "The version label of the consent or notice text this website shows next to its form. It is stored with every submission. Give it a new label whenever the text changes, you change between consent and notice, or you choose another legal basis. Put the new label on the website too."
 msgstr ""
 
 msgid "This is the only time the token is shown. It cannot be read back later: if it is lost, rotate the source to get a new one."
@@ -19393,7 +19810,13 @@ msgstr ""
 msgid "Open leads by stage under these filters:"
 msgstr ""
 
-msgid "There are more leads than this screen loads. Showing the newest {count}. The filters and the counts above cover every lead; the search covers only these. The API lists the rest."
+msgid "There are more leads than this screen loads. Showing the newest {count}. The search, the filters and the counts above cover every lead. The API lists the rest."
+msgstr ""
+
+msgid "Nothing was searched for. Type at least {count} characters of the name."
+msgstr ""
+
+msgid "Search by name"
 msgstr ""
 
 msgid "Allow email to this address again? Delivery to it was stopped because of a bounce or a complaint."
@@ -19792,6 +20215,243 @@ msgid "Two stages have the same key."
 msgstr ""
 
 msgid "Your access is limited to part of the business, so you cannot create a pipeline for the whole tenant."
+msgstr ""
+
+msgid "Staff task (title no longer shown)"
+msgstr ""
+
+msgid "Created by staff"
+msgstr ""
+
+msgid "Stop follow-up for this lead? A stop is permanent. It cancels the open tasks of this lead and their waiting notices. After a reply, only the tasks that rules created are cancelled."
+msgstr ""
+
+msgid "Not available: a task that staff made stays with the person it was made for."
+msgstr ""
+
+msgid "Add a task for this lead"
+msgstr ""
+
+msgid "The task is assigned to you. You get an e-mail when it is due. A reply from the lead does not cancel it."
+msgstr ""
+
+msgid "Follow-up is switched off for this organisation, so no task can be added."
+msgstr ""
+
+msgid "Enter a title and a time that is in the future and within a year."
+msgstr ""
+
+msgid "The title has a hidden character at position {position}. Type the title again instead of pasting it."
+msgstr ""
+
+msgid "This lead is closed or was closed before, so no task can be added."
+msgstr ""
+
+msgid "The contact withdrew consent or was blocked, so no task can be added for this lead."
+msgstr ""
+
+msgid "Staff stopped the follow-up of this lead, so no task can be added."
+msgstr ""
+
+msgid "This lead already has the most open staff tasks it may have. Close one first."
+msgstr ""
+
+msgid "To make a task for yourself you need permission to read and to close the follow-up tasks of this lead."
+msgstr ""
+
+msgid "The task could not be added. Please try again."
+msgstr ""
+
+msgid "Say what to do, for example: Call back about the offer. Do not write contact details or an identity number. The title is no longer shown once the task ends."
+msgstr ""
+
+msgid "Your local time. It must be in the future and within a year."
+msgstr ""
+
+msgid "Add task"
+msgstr ""
+
+msgid "Active (profile: {profile})"
+msgstr ""
+
+msgid "Advertorial"
+msgstr ""
+
+msgid "After the content"
+msgstr ""
+
+msgid "Anyone holding a non-read permission must have a factor to sign in."
+msgstr ""
+
+msgid "Available to users"
+msgstr ""
+
+msgid "Before the content"
+msgstr ""
+
+msgid "By priority"
+msgstr ""
+
+msgid "Canonical"
+msgstr ""
+
+msgid "Closed — an existing factor is still honoured at sign-in"
+msgstr ""
+
+msgid "Converged"
+msgstr ""
+
+msgid "Create the redirect"
+msgstr ""
+
+msgid "Custom domain"
+msgstr ""
+
+msgid "Do nothing"
+msgstr ""
+
+msgid "Drifted"
+msgstr ""
+
+msgid "Editor's picks"
+msgstr ""
+
+msgid "Enforced on login, setup and password recovery"
+msgstr ""
+
+msgid "Every user in this tenant must have a factor to sign in."
+msgstr ""
+
+msgid "Fair use"
+msgstr ""
+
+msgid "Featured posts"
+msgstr ""
+
+msgid "Footer"
+msgstr ""
+
+msgid "Header"
+msgstr ""
+
+msgid "Heading {level}"
+msgstr ""
+
+msgid "Hide section {section}"
+msgstr ""
+
+msgid "Hide {path}"
+msgstr ""
+
+msgid "Human"
+msgstr ""
+
+msgid "Inactive (profile: {profile})"
+msgstr ""
+
+msgid "Label override for section {section}"
+msgstr ""
+
+msgid "Label override for {path}"
+msgstr ""
+
+msgid "Last 12 months"
+msgstr ""
+
+msgid "Last 24 hours"
+msgstr ""
+
+msgid "Latest first"
+msgstr ""
+
+msgid "Latest posts"
+msgstr ""
+
+msgid "Legacy blog"
+msgstr ""
+
+msgid "Legal"
+msgstr ""
+
+msgid "Licensed"
+msgstr ""
+
+msgid "MFA enrolment"
+msgstr ""
+
+msgid "Media summary"
+msgstr ""
+
+msgid "Normal text"
+msgstr ""
+
+msgid "Not deleted"
+msgstr ""
+
+msgid "OIDC / SSO sign-in"
+msgstr ""
+
+msgid "OMES backup summary"
+msgstr ""
+
+msgid "OMES deployment summary"
+msgstr ""
+
+msgid "OMES fleet summary"
+msgstr ""
+
+msgid "OMES health history"
+msgstr ""
+
+msgid "OMES health summary"
+msgstr ""
+
+msgid "OMES job summary"
+msgstr ""
+
+msgid "OMES screens"
+msgstr ""
+
+msgid "OMES server summary"
+msgstr ""
+
+msgid "Off — provider configuration is still reachable"
+msgstr ""
+
+msgid "Office name for {code}"
+msgstr ""
+
+msgid "Online security gate"
+msgstr ""
+
+msgid "Optional"
+msgstr ""
+
+msgid "Owned"
+msgstr ""
+
+msgid "Path on this site"
+msgstr ""
+
+msgid "Permission granted"
+msgstr ""
+
+msgid "Position for section {section}"
+msgstr ""
+
+msgid "Position for {path}"
+msgstr ""
+
+msgid "Presentation sections"
+msgstr ""
+
+msgid "Preserve query for {path}"
+msgstr ""
+
+msgid "Propose a redirect"
+msgstr ""
+
+msgid "Public domain"
 msgstr ""
 
 msgid "A manual adjustment cannot take the balance below zero."

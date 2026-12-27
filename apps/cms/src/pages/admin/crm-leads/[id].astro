@@ -65,7 +65,7 @@ import {
 } from "../../../modules/crm-leads/application/screen-loaders";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const { t, tn, tx } = getTranslatorFor(Astro.locals.locale);
 const LIST_PATH = "/admin/crm-leads";
 const leadId = uuidOrNull(Astro.params.id);
 
@@ -249,6 +249,9 @@ const messages = {
   confirmEraseNote: t(
     "Erase this note? Its text is removed for good and cannot be restored."
   ),
+  LEGAL_HOLD_ACTIVE: t(
+    "A legal hold is in force, so nothing was erased. Try again after the hold is released."
+  ),
   LEAD_NOT_OPEN: t("This lead can no longer be changed."),
   CRM_LEADS_TENANT_DISABLED: t(
     "The lead pipeline is switched off for this tenant."
@@ -425,7 +428,7 @@ const messages = {
                     : t("The pipeline defines no move out of this stage.")}
                 </p>
               ) : (
-                <form id="crm-lead-move-form" class="admin-form">
+                <form method="post" id="crm-lead-move-form" class="admin-form">
                   <label class="field-label" for="crm-lead-move-stage">
                     {t("Move to")}
                   </label>
@@ -510,7 +513,7 @@ const messages = {
                 </button>
                 <div id="crm-lead-assign-other-picker" hidden>
                   <label class="field-label" for="crm-lead-owner-select">
-                    {t("Person")}
+                    {tx("assignee", "Person")}
                   </label>
                   <select class="field-input" id="crm-lead-owner-select" />
                   <div class="admin-form-actions">
@@ -558,7 +561,7 @@ const messages = {
           </p>
 
           {detail.canAddNote && (
-            <form id="crm-lead-note-form" class="admin-form">
+            <form method="post" id="crm-lead-note-form" class="admin-form">
               <label class="field-label" for="crm-lead-note-body">
                 {t("Add a note")}
               </label>

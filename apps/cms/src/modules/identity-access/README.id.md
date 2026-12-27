@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:e53035038269ede5ef0022ef4727c59690e4721dcaf1fc79ee6914dcf70ce4ca -->
+<!-- i18n-source-hash: sha256:db8d65dfaaff429296c31f06a14081c9ce4cc55118e58ff0669f8ff2329f731e -->
 
 # Identity & Access
 
@@ -109,14 +109,21 @@ Orang yang boleh membagikan peran tidak dapat membagikan lebih dari yang ia pega
   - tenant user yang sedang bertindak menambahkan dirinya ke grup yang memegang pemberian peran yang belum dicabut dan belum kedaluwarsa, termasuk pada peran yang dihapus lunak atau yang belum dalam jendela (`POST /api/v1/user-groups/members`).
   - Kedua pemeriksaan grup mengambil row lock pada grup lebih dulu, sehingga tidak bisa lolos bersamaan. Menambahkan diri ke grup kosong, dan menambahkan orang lain, tetap diizinkan.
   - Setiap penolakan mencatat event audit `grant_self_assign_refused` (`warning`; atribut `rule: self_assign`, `path`, dan id peran bila ada peran yang diberikan; subjeknya orang atau grup; tidak pernah kunci permission, email, atau nama). Route menangkap penolakan di dalam transaksi, sehingga barisnya ter-commit.
-- **Batas pemberi (`409 ROLE_NOT_WITHIN_HOLDINGS`).** `assertRolesWithinGranterBounds` (`application/granter-bounds.ts`): kunci permission yang diberikan harus subset dari yang dipegang pemberi lewat grant tenant-wide yang sedang berlaku, langsung atau lewat grup. Pegangan yang dibatasi pada satu business scope tidak dihitung. Pemberi yang memegang peran sistem `owner` dibatasi oleh apa yang boleh dipegang sebuah peran tenant. Kondisi ABAC tidak dibandingkan. Respons maupun baris audit tidak mendaftar kunci permission (hanya jumlah). Baris peran target dikunci `FOR SHARE` selama pemeriksaan (`FOR UPDATE` di `grantPermissionToRole`; baris grup `FOR SHARE` saat menambah anggota).
+- **Batas pemberi (`409 ROLE_NOT_WITHIN_HOLDINGS`).** `assertRolesWithinGranterBounds` (`application/granter-bounds.ts`): kunci permission yang diberikan harus subset dari yang dipegang pemberi lewat grant tenant-wide yang sedang berlaku, langsung atau lewat grup. Pegangan yang dibatasi pada satu business scope tidak dihitung, kecuali untuk penetapan business scope (di bawah). Pemberi yang memegang peran sistem `owner` dibatasi oleh apa yang boleh dipegang sebuah peran tenant. Kondisi ABAC tidak dibandingkan. Respons maupun baris audit tidak mendaftar kunci permission (hanya jumlah). Baris peran target dikunci `FOR SHARE` selama pemeriksaan (`FOR UPDATE` di `grantPermissionToRole`; baris grup `FOR SHARE` saat menambah anggota).
   - Jalur yang tercakup: `assignRole`, `assignRoleToGroup`, `grantPermissionToRole` (`POST /api/v1/roles/{id}/permissions`), `addUserGroupMember` untuk orang lain (setiap peran hidup milik grup harus berada dalam pegangan pelaku; menambah ulang anggota yang sudah ada adalah no-op), `createInvitation` (dibatasi oleh pengundang), `resendInvitation` (dibatasi oleh pengirim ulang), `approveRegistrationRequest` (dibatasi oleh peninjau), `POST /api/v1/access/delegated-grants` (dibatasi oleh penyetuju, di route, sebelum savepoint-nya) dan `restoreRole` (`POST /api/v1/roles/{id}/restore`: pemulih harus memegang setiap permission peran itu).
-  - Pengecualian bernama: bootstrap platform (`bootstrapPlatformTenant`, `createTenantWithOwner`); penerimaan undangan dan penebusan delegated-access, yang menerapkan peran yang dibatasi di tempat ia dipilih dan TIDAK diperiksa ulang saat ditebus (ADR-0191 Amandemen 1, keputusan B); penetapan business scope, belum dibatasi (ADR-0191 Pertanyaan 5, issue tindak lanjut #2176).
+  - Pengecualian bernama: bootstrap platform (`bootstrapPlatformTenant`, `createTenantWithOwner`); penerimaan undangan dan penebusan delegated-access, yang menerapkan peran yang dibatasi di tempat ia dipilih dan TIDAK diperiksa ulang saat ditebus (ADR-0191 Amandemen 1, keputusan B); job kedaluwarsa business scope, yang tidak punya administrator yang bertindak.
+- **Penetapan business scope (ADR-0191 Amandemen 4).** `createBusinessScopeAssignment` menerapkan dua aturan, setelah scope ter-resolve dan sebelum evaluasi pemisahan tugas:
+  - Aturan kunci (`409 ROLE_NOT_WITHIN_HOLDINGS`): kunci peran harus berada dalam kunci tenant-wide pemberi ditambah kunci grant bercakupan miliknya pada scope itu atau leluhurnya. Peran pada penetapan hari ini tidak memberi kunci apa pun (ADR-0080). Peran kosong tidak punya kunci untuk dibandingkan.
+  - Aturan cakupan (`409 SCOPE_NOT_WITHIN_HOLDINGS`, `assertScopeWithinGranterBounds`): pemberi yang dibatasi pada beberapa scope hanya memberikan scope yang ia pegang, atau yang ada di bawahnya. Pemberi tanpa penetapan scope sendiri yang belum berakhir, yang memegang permission create secara tenant-wide, tidak dibatasi; ia dan `owner` tenant-wide bebas. Pembatasan yang belum mulai tetap membatasi dan tidak memegang apa pun. Baris auditnya memuat `rule: scope_not_within_holdings` dan tipe scope, tidak pernah id scope.
+  - Pencabutan (`409 LAST_SCOPE_ASSIGNMENT`, `assertLastConfinementKept`, ADR-0191 Amandemen 5): orang yang dibatasi tidak mengakhiri pembatasan berlaku terakhir seseorang, miliknya sendiri maupun orang lain, karena itu mengangkat batasnya. Yang terakhir adalah yang berakhir paling akhir: pembatasan lain hanya dihitung bila berakhir tidak lebih awal, jadi admin yang dibatasi tidak dapat mengganti pembatasan permanen dengan yang bertanggal akhir; owner atau orang yang tidak dibatasi yang melakukannya. Orang yang tidak dibatasi dan `owner` tenant-wide bebas, dengan definisi yang sama seperti pada aturan cakupan (`isLimitedByConfinement`). Pembatasan berlaku milik orang itu dikunci lebih dulu dan baru dibandingkan sesudahnya, dengan jam basis data. Baris auditnya memuat `rule: last_confinement`.
+  - Kedaluwarsa bukan pencabutan: tanggal akhir ditentukan saat penetapan dibuat. Tidak ada jalur yang mengubah tanggal, scope, atau orang pada penetapan yang sudah ada, atau menghapusnya. Menonaktifkan seseorang atau menghapus kantor membiarkannya aktif.
+  - Id dibandingkan dalam bentuk ternormalisasi (`_shared/uuid-text.ts`).
 - **Saklar.** `IDENTITY_ACCESS_GRANTER_BOUND_MODE` = `off` / `report` (bawaan) / `enforce`. Pada `report` event audit `grant_bound_would_refuse` dicatat (severity `warning`) dan pemberian dilanjutkan; pada `enforce` event audit `grant_bound_refused` dicatat dan permintaan ditolak. Nilai tak dikenal yang tidak kosong jatuh tertutup ke `enforce` (dicatat sekali). Penolakan pemberian ke diri sendiri tidak berada di balik saklar. Pemeriksaan memakai beberapa query di jalur administratif, bukan di otorisasi permintaan.
-- **Gerbang statis.** `bun run access:granter-bounds:check` gagal bila berkas sumber yang menulis tabel pemberian atau memanggil fungsi pemberian tidak memanggil helper dan bukan pengecualian bernama berikut alasannya. Gerbang berbutir berkas; `tests/granter-bounds-writers-gate.test.ts` mengunci tiap fungsi yang dibatasi berdasarkan nama.
+- **Gerbang statis.** `bun run access:granter-bounds:check` gagal bila berkas sumber yang menulis tabel pemberian atau memanggil fungsi pemberian tidak memanggil helper dan bukan pengecualian bernama berikut alasannya. Gerbang itu alarm, bukan bukti: ia hanya membaca teks berkas TypeScript di bawah `src`, dan berbutir berkas; `tests/granter-bounds-writers-gate.test.ts` mengunci tiap fungsi yang dibatasi berdasarkan nama.
 - **Laporan dampak (runbook enforce).** `bun run identity-access:granter-bounds:report -- --tenant <uuid> [--days 30] [--max 200] [--json]` hanya-baca dan hanya mencetak jumlah dan id yang disamarkan:
   - pemberi yang punya baris `grant_bound_would_refuse` dalam jendela, dan baris paling awal (untuk memastikan mode `report` mencakup jendela itu);
   - setiap undangan yang masih tertunda (yang kedaluwarsa dihitung terpisah, karena kirim ulang menghidupkannya kembali) dan setiap grant terdelegasi yang belum ditebus yang perannya melebihi pegangan pembuatnya SAAT INI; `--max` (1 sampai 5000) membatasi artefak tertunda yang diperiksa per jenis, yang belum kedaluwarsa lebih dulu;
+  - sebagai informasi saja, penetapan business scope aktif yang perannya melebihi pegangan pemberinya saat ini pada scope itu (`--max` berlaku);
   - baris VERDICT, yang tidak aman selama saklar `off`.
   - Cabut dan terbitkan ulang yang terdaftar, atau perluas pegangan pemberi, jalankan ulang sampai verdict aman, lalu beralih ke `enforce`, dan pertahankan saklar satu rilis lagi sebagai rollback.
 - **`assignable` pada daftar peran.** `GET /api/v1/roles` (dan `listRoles` / `listRolesPage` bila diberi tenant user yang bertindak) menambah boolean penasihat `assignable` pada tiap peran: false untuk peran sistem, dan false bila peran itu memberi kunci di luar pegangan tenant-wide pemanggil (pengecualian `owner` termasuk). Ia memakai ulang `countKeysOverGranterBound` (`application/role-assignability.ts`: satu query untuk kunci peran satu halaman ditambah pegangan pelaku sekali; pembacaan tidak mengunci, jalur tulis memeriksa ulang dengan `FOR SHARE`) dan dihitung di setiap mode saklar. Ia tidak mencerminkan `SELF_ASSIGN_DENIED`. Pemilih peran di `/admin/users`, `/admin/invitations`, `/admin/registrations`, dan `/admin/partners` MENANDAI peran yang tidak dapat di-assign alih-alih menyembunyikannya: hanya pada `enforce` peran itu dinonaktifkan (dengan alasan yang terlihat); pada `report` dan `off` peran tetap aktif dengan catatan peringatan yang terlihat, karena server masih menerima pemberiannya (ADR-0191 Amandemen 3). Peran sistem tidak ditawarkan.
@@ -125,6 +132,8 @@ Orang yang boleh membagikan peran tidak dapat membagikan lebih dari yang ia pega
 ## Auth flow
 
 `POST /api/v1/auth/login` — header `X-AWCMS-Tenant-ID` wajib, rate limit per `clientIp:tenantId` (backstop di luar lockout per-identity), verifikasi password, set cookie httpOnly (`awcms_session`/`awcms_tenant_id`) + kembalikan token untuk klien API. `POST /api/v1/auth/logout` merevoke sesi. `GET /api/v1/auth/me` hanya menerima bearer token.
+
+**Biaya sebuah kredensial sebelum terverifikasi** (`lib/auth/presented-credential.ts`, pembaruan ADR-0066 2026-12-26). `resolveAuthInputs`, halaman admin, dan setiap tempat lain yang membaca sesi atau kredensial mesin memeriksa BENTUKNYA dulu: nilai yang bukan token sesi 43 karakter dan bukan token mesin yang utuh dijawab seperti token yang tidak ada (`401 AUTH_REQUIRED`, atau alihan ke `/login`) sebelum transaksi dibuka. Kredensial yang bentuknya benar tetapi ternyata tidak dikenal dihitung untuk alamat asalnya, juga bila jawabannya bukan `401`: stream yang berakhir dengan penolakan, atau `403 TENANT_SUSPENDED` dari rute swalayan (sesi hidup milik tenant yang ditangguhkan tidak dihitung). Setelah 30 kali dalam 60 detik, kredensial TAK DIKENAL berikutnya dari alamat itu dicari satu per satu, dengan paling banyak 20 yang menunggu sampai 2 detik; di atas itu jawabannya `429 RATE_LIMITED` dengan `Retry-After: 1`. Kredensial yang diverifikasi proses ini untuk tenant yang sama dalam 15 menit terakhir tidak pernah menunggu dan tidak pernah ditolak, apa pun yang dilakukan alamat itu; login baru di sana mendapat gilirannya di antrean. Halaman admin yang harus menunggu menjawab `429` dengan `Refresh` dan membiarkan cookie. Penghitungnya per proses, karena yang dilindungi adalah pool koneksi proses itu. Kode baru yang membaca kredensial wajib lewat `presentCredential` (atau `isCredentialShaped` bila kredensialnya opsional), dan kueri yang menemukan sesi hidup lewat hash tokennya wajib memanggil `verifyPresentedCredential`; bila tidak, `tests/presented-credential.test.ts` gagal.
 
 `POST /api/v1/auth/sessions/revoke-all` (swalayan "keluarkan saya dari semua sesi lain") **diaudit** sejak #1643: `revokeOtherOwnSessions` menulis satu entri `identity_access` / `own_sessions.revoked_all` (`severity: info`, `resource_type: identity`, aktor = tenant user pemanggil sendiri) di transaksi yang sama dengan pencabutannya, juga saat tidak ada sesi lain yang hidup. Atributnya hanya id dan hitungan — `revokedCount`, `revokedSessionIds` (paling banyak 100) dan `revokedSessionIdsTruncated`; tidak pernah token, hash token, IP, atau User-Agent. Mencabut satu sesi sendiri (`DELETE /api/v1/auth/sessions/{id}`) tetap tidak diaudit.
 
@@ -346,11 +355,19 @@ Diadaptasi dari awcms-micro Issue #496. Dua endpoint publik + dua halaman:
   dan identifier yang bukan alamat email; route selalu membalas 200 dengan body
   yang sama. Perbedaannya hanya hidup di audit log (tenant-scoped, RLS,
   tak pernah jadi bagian response). `login.ts` sudah memakai prinsip yang sama
-  untuk 401-nya.
+  untuk 401-nya. WAKTUNYA juga sama: akun yang memenuhi syarat memakan beberapa
+  milidetik lebih lama, jadi jawaban dikirim pada kelipatan 500 ms
+  (`ANSWER_STEP_MS`, `lib/security/paced-response.ts`), setelah transaksinya
+  selesai.
 - **Sisi gagal juga generik** — `PASSWORD_RESET_INVALID` untuk not-found,
   expired, already-used, identity dinonaktifkan setelah token terbit, dan
   password-login dimatikan setelah token terbit. Endpoint ini karena itu bukan
   oracle status token.
+- **Jawaban sama untuk tenant tak dikenal.** Id tenant yang tidak ada mendapat,
+  di rute undangan, pemulihan kata sandi, dan registrasi, status dan body yang
+  didapat tenant yang dikenal untuk token atau alamat tak dikenal. Tidak ada tenant
+  untuk mencatat auditnya, jadi kejadiannya masuk log sebagai `…unknown_tenant`
+  (`application/public-auth-audit.ts`).
 - **Single-use di DATABASE, bukan di JS** — pembacaan token memakai
   `FOR UPDATE`. Tanpa row lock, dua penebusan link yang sama sama-sama membaca
   `used_at IS NULL` dan **keduanya** berhasil me-reset password (terbukti merah
@@ -407,6 +424,13 @@ Diadaptasi dari awcms-micro. `POST /api/v1/auth/register` (publik) +
   `status`, `tenantUserId`) dan TIDAK menerima password sama sekali.
   Validator mengembalikan tepat dua field, dan itu ditegakkan dua arah (runtime
   key-set + struktural "field apa saja yang dibaca dari body").
+- **Alamatnya harus bisa dijangkau surel** (Issue #2260,
+  `domain/new-account-address.ts`): yang diminta peramban dari
+  `<input type="email">`, ditambah titik sebelum `@` hanya di antara karakter
+  lain dan domain yang memuat titik. Undangan mengikuti aturan yang sama.
+  Pemulihan kata sandi tetap memakai pemeriksaan yang lebih longgar
+  (`isMailableLoginIdentifier`), jadi akun yang sudah memakai alamat bentuk lain
+  tidak terkunci.
 - **TIDAK menyimpan kredensial — menyimpang dari micro secara sengaja.** Versi
   micro menyimpan hash argon2id yang dipilih penyubmit anonim tak terverifikasi
   untuk akun yang mungkin tak pernah ada. Di sini approval membuat identity
@@ -419,7 +443,8 @@ Diadaptasi dari awcms-micro. `POST /api/v1/auth/register` (publik) +
   pending, tenant non-aktif, dan request baru semuanya membalas 200 identik.
   "Alamat ini sudah terdaftar" adalah kalimat paling berguna yang bisa didapat
   penyerang di sini — justru itu tak pernah diucapkan. Audit mencatat mana yang
-  terjadi (TANPA alamatnya, untuk submit yang gagal).
+  terjadi (TANPA alamatnya, untuk submit yang gagal). Jawaban dikirim pada
+  langkah 500 ms yang sama dengan `/password/forgot`.
 - **`approve` dan `reject` permission TERPISAH** (`registration_requests.*`,
   activity baru — `access_control` adalah katalog RBAC, bukan otoritas menerima
   orang; `/api/v1/users` di repo ini read-only, jadi approval adalah jalur admin

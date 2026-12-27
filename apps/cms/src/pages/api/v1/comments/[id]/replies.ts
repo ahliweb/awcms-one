@@ -1,11 +1,13 @@
 import type { APIRoute } from "astro";
 
+import { isCredentialShaped } from "../../../../../lib/auth/presented-credential";
 import { hashSessionToken } from "../../../../../lib/auth/session-token";
 import { SESSION_COOKIE_NAME } from "../../../../../lib/auth/ssr-session";
 import { getDatabaseClient } from "../../../../../lib/database/client";
 import { recordCounter } from "../../../../../lib/observability/metrics-port";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../lib/security/rate-limit";
 import {
@@ -13,6 +15,7 @@ import {
   readJsonBody
 } from "../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../modules/_shared/api-response";
+import { textFieldProblem } from "../../../../../modules/_shared/body-fields";
 import { isKeysetCursorId } from "../../../../../modules/_shared/keyset-pagination";
 import { resolveOptionalRegisteredAuthor } from "../../../../../modules/comments/application/author-resolution";
 import { getRegisteredCommentableResources } from "../../../../../modules/comments/presentation/commentable-resources";
@@ -48,10 +51,13 @@ export const POST: APIRoute = async ({
     return fail(400, "VALIDATION_ERROR", "Invalid comment id.");
 
   const clientIp = resolveClientIp(request, clientAddress);
-  const rate = await checkSharedRateLimit(`comments:reply:${clientIp}`, {
-    maxAttempts: 20,
-    windowMs: 60 * 60 * 1000
-  });
+  const rate = await checkSharedRateLimit(
+    `comments:reply:${rateLimitKeyForIp(clientIp)}`,
+    {
+      maxAttempts: 20,
+      windowMs: 60 * 60 * 1000
+    }
+  );
   if (!rate.allowed) {
     recordCounter("comments_abuse_blocks_total", { reason: "rate_limited" });
     return fail(
@@ -72,10 +78,20 @@ export const POST: APIRoute = async ({
   if (!isRecord(body))
     return fail(400, "VALIDATION_ERROR", "Body must be a JSON object.");
 
+  const fieldProblem = textFieldProblem(
+    body,
+    ["body"],
+    ["authorDisplayName", "authorEmail", "timingToken"]
+  );
+  if (fieldProblem) return fail(400, "VALIDATION_ERROR", fieldProblem);
+
   const sql = getDatabaseClient();
   const now = new Date();
   const sessionToken = cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
-  const tokenHash = sessionToken ? hashSessionToken(sessionToken) : null;
+  const tokenHash =
+    sessionToken && isCredentialShaped(sessionToken)
+      ? hashSessionToken(sessionToken)
+      : null;
   const userAgent = request.headers.get("user-agent");
   const correlationId = locals.correlationId;
 
@@ -125,7 +141,7 @@ export const POST: APIRoute = async ({
               : null,
           authorEmail:
             typeof body.authorEmail === "string" ? body.authorEmail : null,
-          honeypot: typeof body.website === "string" ? body.website : null,
+          honeypot: body.website,
           elapsedMs: timing.valid ? timing.elapsedMs : null,
           ipHash: hashRequestSignal(tenant.tenantId, clientIp),
           userAgentHash: hashRequestSignal(tenant.tenantId, userAgent)

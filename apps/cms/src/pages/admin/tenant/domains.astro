@@ -21,6 +21,10 @@ import ReasonPanel from "../../../components/ReasonPanel.astro";
 import { loadAdminScreen } from "../../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../../lib/logging/error-log";
 import { getTranslatorFor } from "../../../lib/i18n";
+import type {
+  TenantDomainRouteMode,
+  TenantDomainType
+} from "../../../modules/tenant-domain/domain/tenant-domain-validation";
 import {
   listTenantDomains,
   type TenantDomainView
@@ -104,6 +108,16 @@ function statusVariant(status: string): string {
 }
 
 /** `awcms_tenant_domains.status` (sql/046) — one screen only. */
+const DOMAIN_TYPE_LABEL: Record<TenantDomainType, string> = {
+  subdomain: t("Subdomain"),
+  custom_domain: t("Custom domain")
+};
+
+const ROUTE_MODE_LABEL: Record<TenantDomainRouteMode, string> = {
+  canonical: t("Canonical"),
+  legacy_blog: t("Legacy blog")
+};
+
 const DOMAIN_STATUS_LABEL: Record<string, string> = {
   pending_verification: t("Pending verification"),
   active: t("Active"),
@@ -136,12 +150,17 @@ function domainStatusLabel(value: string): string {
   )}
 
   {canCreate && (
-    <form id="domain-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="domain-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Add a domain")}</p>
       <p
         id="domain-create-error"
         class="admin-create-error"
         role="alert"
+        data-msg-conflict={t("This tenant already has that hostname.")}
         hidden
       />
 
@@ -159,7 +178,7 @@ function domainStatusLabel(value: string): string {
       <select id="domain-type" name="domainType">
         {TENANT_DOMAIN_TYPES.map((value) => (
           <option value={value} selected={value === "custom_domain"}>
-            {value}
+            {DOMAIN_TYPE_LABEL[value]}
           </option>
         ))}
       </select>
@@ -168,7 +187,7 @@ function domainStatusLabel(value: string): string {
       <select id="domain-route-mode" name="routeMode">
         {TENANT_DOMAIN_ROUTE_MODES.map((value) => (
           <option value={value} selected={value === "canonical"}>
-            {value}
+            {ROUTE_MODE_LABEL[value]}
           </option>
         ))}
       </select>
@@ -190,6 +209,9 @@ function domainStatusLabel(value: string): string {
       id="domain-action-error"
       class="admin-create-error"
       role="alert"
+      data-msg-conflict={t(
+        "The DNS record was found, but this hostname is already in use, so nothing changed. Ask the platform operator if you control this domain."
+      )}
       hidden
     />
   )}
@@ -255,10 +277,14 @@ function domainStatusLabel(value: string): string {
                     )}
                 </td>
                 <td data-label={t("Type")}>
-                  <span class="cell-muted">{domain.domainType}</span>
+                  <span class="cell-muted">
+                    {DOMAIN_TYPE_LABEL[domain.domainType]}
+                  </span>
                 </td>
                 <td data-label={t("Route mode")}>
-                  <span class="cell-muted">{domain.routeMode}</span>
+                  <span class="cell-muted">
+                    {ROUTE_MODE_LABEL[domain.routeMode]}
+                  </span>
                 </td>
                 <td data-label={t("Status")} data-status={domain.status}>
                   <span
@@ -331,6 +357,7 @@ function domainStatusLabel(value: string): string {
     reasonLabel={t("Reason")}
     reasonHint={t("Recorded on the domain's audit row.")}
     defaultSubmitLabel={t("Confirm")}
+    defaultBusyLabel={t("Please wait…")}
     defaultFailureMessage={t("Could not delete the domain. Please try again.")}
   />
 </AdminLayout>
@@ -352,6 +379,11 @@ function domainStatusLabel(value: string): string {
   const createError = messageBox("domain-create-error");
   const actionError = messageBox("domain-action-error");
 
+  /** The translated conflict text that the page rendered on a message box. */
+  function conflictText(id: string): string {
+    return document.getElementById(id)?.dataset.msgConflict ?? "";
+  }
+
   /** The two high-risk transitions require the header; a fresh key per click. */
   function idempotency(): Record<string, string> {
     return { "Idempotency-Key": crypto.randomUUID() };
@@ -372,7 +404,7 @@ function domainStatusLabel(value: string): string {
         }),
       (errorCode) =>
         errorCode === "HOSTNAME_CONFLICT"
-          ? "That hostname is already mapped. Choose another."
+          ? conflictText("domain-create-error")
           : "Could not add the domain. Check the hostname and try again."
     );
   });
@@ -394,11 +426,13 @@ function domainStatusLabel(value: string): string {
       (errorCode) =>
         errorCode === "DOMAIN_NOT_VERIFIED"
           ? "The DNS TXT record was not found. Publish the record shown beside the hostname, then verify again."
-          : errorCode === "SERVICE_UNAVAILABLE"
-            ? "DNS could not be reached. Nothing changed — try again shortly."
-            : errorCode === "RATE_LIMITED"
-              ? "Too many attempts. Wait a minute, then try again."
-              : "Could not verify the domain. Try again.",
+          : errorCode === "HOSTNAME_CONFLICT"
+            ? conflictText("domain-action-error")
+            : errorCode === "SERVICE_UNAVAILABLE"
+              ? "DNS could not be reached. Nothing changed — try again shortly."
+              : errorCode === "RATE_LIMITED"
+                ? "Too many attempts. Wait a minute, then try again."
+                : "Could not verify the domain. Try again.",
       "Verifying…"
     );
   });

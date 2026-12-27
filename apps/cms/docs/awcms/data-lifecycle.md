@@ -21,10 +21,12 @@
 > to store transaction/tax/bookkeeping evidence under the KUP law and the
 > related tax regulations, generally for years, often exceeding the typical
 > 1-5 years for security audit logs). Every descriptor for a finance/payroll
-> table (ledger entries, payroll records, tax invoice) MUST review its own
-> actual legal/contractual retention requirement before setting
-> `retentionMinDays`/`retentionMaxDays` — do not simply inherit the generic
-> CMS/telemetry retention numbers from the base.
+> table (ledger entries, payroll records, tax invoice) has a
+> legal minimum of **10 years from the end of the financial year** (4,018 days if it is
+> expressed in days). Do not inherit the generic CMS/telemetry numbers from the base. The
+> periods are in [ADR-0201 section 3](../adr/0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.md#3-retention-periods),
+> the reasons in [`legal-basis-and-retention.md`](legal-basis-and-retention.md);
+> both are the project's reading of the law, not legal advice.
 
 The `data_lifecycle` module (`type: "system"`) — a registry of
 module-contributed high-volume tables and a safe lifecycle engine
@@ -52,7 +54,11 @@ Every owning module declares a `HighVolumeTableDescriptor` in its own
 columns, retention class + safety bounds, partitioning eligibility, archive
 policy, deletion behaviour, legal hold applicability, mandatory indexes,
 batch limits, and execution mode (`"delegated"` — an adopter of an existing
-mechanism; or `"generic"` — executed directly by this engine). Validated by
+mechanism; or `"generic"` — executed directly by this engine). A `"generic"`
+descriptor also states **which old rows may go** (`purgeableRows`: all, only some,
+or none), because age does not tell whether a row is still in force
+(Issue #2434; rules in the
+[module README](../../src/modules/data-lifecycle/README.md)). Validated by
 `bun run data-lifecycle:registry:check` (part of `bun run check`) and by
 `security:readiness`'s `checkDataLifecycleRegistryValid`.
 
@@ -87,13 +93,19 @@ Its purge is run by `bun run edge-cache:purge` and honours legal holds over
 The descriptors below are **target ERP examples** (not registered in code
 yet — there is no finance/inventory/HR-payroll module yet):
 
-| Descriptor key                        | Table                           | Owner            | Mode        | Retention class         |
-| ------------------------------------- | ------------------------------- | ---------------- | ----------- | ----------------------- |
-| `logging.audit_events`                | `awcms_audit_events`            | `logging`        | `delegated` | `audit_security`        |
-| `finance.ledger_entries`              | `awcms_ledger_entries`          | `finance`        | `delegated` | `financial_record`      |
-| `hr_payroll.payroll_records`          | `awcms_payroll_records`         | `hr_payroll`     | `delegated` | `payroll_record`        |
-| `integration.webhook_delivery_events` | `awcms_webhook_delivery_events` | `integration`    | `delegated` | `operational_telemetry` |
-| `data_lifecycle.data_lifecycle_runs`  | `awcms_data_lifecycle_runs`     | `data_lifecycle` | `generic`   | `operational_queue`     |
+| Descriptor key                             | Table                                      | Owner            | Mode        | Retention class         |
+| ------------------------------------------ | ------------------------------------------ | ---------------- | ----------- | ----------------------- |
+| `logging.audit_events`                     | `awcms_audit_events`                       | `logging`        | `delegated` | `audit_security`        |
+| `finance.ledger_entries`                   | `awcms_ledger_entries`                     | `finance`        | `delegated` | `financial_record`      |
+| `hr_payroll.compensation`                  | `awcms_hr_compensation` (built)            | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.periods`                       | `awcms_hr_payroll_periods` (built)         | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.runs`                          | `awcms_hr_payroll_runs` (built)            | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.run_lines`                     | `awcms_hr_payroll_run_lines` (built)       | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.run_events`                    | `awcms_hr_payroll_run_events` (built)      | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.deduction_types`               | `awcms_hr_payroll_deduction_types` (built) | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.*` (payslips, payout accounts) | not created yet                            | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `integration.webhook_delivery_events`      | `awcms_webhook_delivery_events`            | `integration`    | `delegated` | `operational_telemetry` |
+| `data_lifecycle.data_lifecycle_runs`       | `awcms_data_lifecycle_runs`                | `data_lifecycle` | `generic`   | `operational_queue`     |
 
 ## Data retention (per descriptor)
 
@@ -101,23 +113,37 @@ Principle: **there is no single universal legal retention period** — each
 descriptor declares its own retention class and safety bounds, mapped to that
 table's specific business/compliance needs, not a generic number forced onto
 all data. For AWCMS this means the `financial_record`/`payroll_record`
-classes MUST be reviewed against the actual tax/bookkeeping retention
-obligations (see the note above), not simply copied from the base's inherited
+classes carry the legal minimum of the note above and are not copied from the base's inherited
 `audit_security`/`analytics_telemetry` classes.
 
-| Descriptor                            | Default (illustrative) | Safety bounds (min–max, illustrative) | Rationale                                                                                                                                                      |
-| ------------------------------------- | ---------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logging.audit_events`                | 730 days               | 365–1825 days                         | Security/audit log: 1–5 years as needed — the midpoint of the range                                                                                            |
-| `finance.ledger_entries`              | **not yet set**        | **legal/tax review required**         | The obligation to store bookkeeping/financial transaction evidence usually far exceeds technical audit log retention — do not default to a generic base number |
-| `hr_payroll.payroll_records`          | **not yet set**        | **legal/labour review required**      | Payroll/employment data retention obligations vary by jurisdiction/contract — an explicit decision is required, not an inherited default                       |
-| `integration.webhook_delivery_events` | 90 days                | 7–730 days                            | External integration telemetry (payment gateway/marketplace/logistics) — retention far shorter than the financial data itself                                  |
-| `data_lifecycle.data_lifecycle_runs`  | 180 days               | 30–1825 days                          | The lifecycle execution history ITSELF is compliance evidence (ISO 27001/22301) — medium retention, archived before physical purge                             |
+| Descriptor                            | Default (illustrative)                                                           | Safety bounds (min–max, illustrative) | Rationale                                                                                                                          |
+| ------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `logging.audit_events`                | 730 days                                                                         | 365–1825 days                         | Security/audit log: 1–5 years as needed — the midpoint of the range                                                                |
+| `finance.ledger_entries`              | 10 years from the end of the financial year                                      | minimum 4,018 days                    | UU 8/1997 Pasal 11(1), KUP Pasal 28(11). Decided, not built                                                                        |
+| `hr_payroll.*`                        | until 10 years after the end of the financial year in which the employment ended | minimum 4,018 days                    | Owner decision of 27 December 2026. Decided, not built (#1447)                                                                     |
+| `integration.webhook_delivery_events` | 90 days                                                                          | 7–730 days                            | External integration telemetry (payment gateway/marketplace/logistics) — retention far shorter than the financial data itself      |
+| `data_lifecycle.data_lifecycle_runs`  | 180 days                                                                         | 30–1825 days                          | The lifecycle execution history ITSELF is compliance evidence (ISO 27001/22301) — medium retention, archived before physical purge |
 
 `retentionDaysOverride` (on-demand dry-run, `POST
 /api/v1/data-lifecycle/dry-run`) is always clamped to the descriptor's
 `[retentionMinDays, retentionMaxDays]` — an operator cannot force retention
 outside the safety bounds declared by the table's owner, and **legal hold
 still wins** over any override (see §Legal hold).
+
+### Financial records: 4018 days (Issue #1447)
+
+By the owner's decision of 27 December 2026 (the project's reading of the law,
+not legal advice) a financial record is kept 10 years counted from the end of the
+financial year of its row, which is up to 4018 days. The `financial_tax`
+descriptors of `hr_workforce`, `inventory` and `procurement` take that number as
+minimum, default and maximum; nothing purges them. `tax.snapshots`, which the
+generic purge does delete, takes it as minimum, with a default two days later
+(4020) and a maximum of 4383; `sql/1130` refuses a delete unless both
+`created_at` and `tax_date` are old enough. The registry refuses a
+`financial_tax` descriptor of any module with a lower minimum or default. A
+period that starts at another event, such as the end of an employment, is not
+expressed by these numbers: `hr_workforce.employments` and `.employment_terms`
+have no 4018-day ceiling, and a future purge has to compute their period.
 
 ### Legacy tables without a descriptor: review order (owner decision, 2026-11-20)
 
@@ -177,6 +203,16 @@ workflow tables stay where they are. See
 `src/modules/workflow-approval/README.md` for the slices (S3 and S4 shipped here,
 S5 enablement remains).
 
+## Subject-access export and the idempotency store (Issue #2417)
+
+The export of a data subject (`POST /api/v1/data-lifecycle/subject-requests/export`)
+stores a receipt without content for its `Idempotency-Key`: record ids, never a
+row. A replay reads the rows again and shows their current values, so an erased
+value does not come back; see [ADR-0094](../adr/0094-a-data-subject-is-answered-per-tenant.md).
+A replay is recorded as a disclosure (`replay: true`), and a table whose rows
+carry no `id` is named under `withheld`. `sql/1170` deletes the answers stored
+before this change and refuses rows in this scope from then on.
+
 ## Legal hold
 
 `awcms_data_lifecycle_legal_holds` (RLS FORCE, tenant-scoped).
@@ -209,6 +245,43 @@ passed STAYS `active` until an explicit release action — preventing a hold
 from "silently expiring" while the protected data is still legally relevant.
 
 **The register cannot be edited or erased by the runtime role** (Issue #1918, `sql/710`, a gate for ADR-0185 S5): every purge and anonymisation path consults `awcms_data_lifecycle_legal_holds`, so a floor that rested on a row `awcms_app` could write would be no floor. `awcms_app` holds `SELECT`, `INSERT` and `UPDATE` and no `DELETE`, and three row triggers make the table a state machine that binds every role, the owner and a superuser included: `BEFORE DELETE` refuses outright (a hold is released, never erased); `BEFORE INSERT` requires a hold to be born `active` with no release stamp and stamps `created_at`/`updated_at` from the database clock; `BEFORE UPDATE` lets an `active` hold move only to `released`, changing only `status`, `released_by`, `released_at`, `release_reason` and `updated_at` (so `descriptor_key`, `starts_at`, `ends_at` and the rest of the scope cannot be moved), and stamps `released_at` from the database clock (`clock_timestamp()`; the value the writer sent is ignored, so a release can be neither back-dated nor future-dated); a `released` hold is final (no revival, no rewritten stamp). **Extending a hold means creating the new hold FIRST and only then releasing the old one**: there is no edit of `ends_at`, and releasing first would leave a window in which the data is not frozen. `security:readiness` pins the three trigger bodies exactly, the exact trigger set of the table and the `awcms_app` grant matrix, and probes the behaviour in a rolled-back transaction as `awcms_app` (`checkLegalHoldIntegrity`). Not covered: the triggers do not fire under the operator path `session_replication_role = replica`, and `TRUNCATE` is not a row event (a superuser or the table owner can still `TRUNCATE`).
+
+### A hold and a subject erasure
+
+Approving an erasure request is refused as a whole (`409 ERASURE_BLOCKED`)
+when a hold covers a table in which the erasure would write a row of the
+person:
+
+- a table with a lifecycle descriptor is kept by a hold that names it;
+- a table without one is kept by a hold on any descriptor of its module, so a
+  hold on an `identity_access.*` descriptor also keeps the accounts, identities,
+  external identities, machine credentials and authentication policies, and a
+  hold on a `crm_leads.*` descriptor the contact reveal budgets. Everybody has an
+  account, so a hold on any `identity_access.*` descriptor refuses every full
+  erasure request in the tenant until it is released;
+- a tenant-wide hold keeps every table.
+
+Nothing is erased, the refusal is audited with the holds that caused it, and
+the request stays pending so it can be approved after the release. A caller who
+may read the hold register gets the descriptor keys in `error.details`. The
+holds are read under the same per-tenant retention lock that the erasure keeps
+until it commits, so a hold placed at the same time wins. A row that appears in
+a held table while the erasure runs rolls the whole erasure back.
+
+The modules of these tables declare no lifecycle descriptor, so no hold can
+name them today; only a tenant-wide hold keeps them. This includes the profile
+tables of `profile_identity`:
+
+- `awcms_channel_account_assignments`
+- `awcms_profile_entity_links`
+- `awcms_profile_identifiers`
+- `awcms_profiles`
+- `awcms_theming_preview_sessions`
+
+The scheduled paths read holds too: an account proposal is not executed while a
+tenant-wide or `identity_access.*` hold is active (ADR-0184), and the
+unowned-profile job does nothing under a tenant-wide hold (ADR-0188). Both also
+honour `profile_identity.*`, which no hold can name today.
 
 ### A hold and a retention sweep are serialized per tenant (Issue #1938)
 
@@ -246,6 +319,7 @@ The scheduled sweeps are not the only irreversible delete paths. Four operator-t
 - **Pending-upload TTL purge is outside hold scope.** `purgeExpiredPendingNewsMediaObject` (the `news-media-r2-reconcile` job) hard-deletes a `failed` upload past its TTL. Such a row never became a real resource (never published, referenced or retained), so a hold has nothing to protect there and honoring it would only leave a dead row and an orphan object store entry. The manual purge of a real, soft-deleted media object does ask the guard.
 - **A hold committed concurrently is honored.** A purge that starts while a hold creator holds the EXCLUSIVE lock waits for the creator to commit, then reads the hold and is refused. A purge that holds the shared lock first finishes before the hold can be created, exactly as for a sweep batch.
 - **Media: the bytes.** The endpoint only deletes the registry row (ADR-0056 section B) and calls no storage API, so a refusal leaves the row and the object untouched. `news-media:reconcile` passes the hold guard only to its registry-purge step; its R2 step has no hold check of its own, and is protected only indirectly: a held row still exists, so its object is not an orphan-in-R2.
+- **A withdrawal by hand erases too** (Issue #2355). `POST /api/v1/website-engagement/submissions/{id}/withdraw` empties a form submission instead of deleting it. It asks the same guard for `website_engagement.submissions`, in the transaction that erases, and answers and audits the same way (`website_engagement.submission.withdraw_refused_legal_hold`).
 
 The workflow-instance purge-eligibility function (`sql/759`) is a separate part of the same audit and is handled with its first caller, not here.
 
@@ -267,13 +341,18 @@ telemetry. Iterates tenant-first; legal holds are re-fetched for each tenant
 on each invocation (a new hold takes effect starting on the next pass, not
 waiting for the next invocation).
 
-- `"generic"` descriptors (`data_lifecycle.data_lifecycle_runs`): archive
-  batch (if `archive.archivable`) then purge batch, both bounded
+- `"generic"` descriptors: archive batch (if `archive.archivable`) then purge
+  batch, both limited to the rows that `purgeableRows` lets go and both bounded
   (`batchLimit` per pass, `maxPasses` safety bound). Only
   `deletion.mode === "hard_delete"` is executed.
 - `"delegated"` descriptors (audit/finance/payroll/integration): a dry-run
   snapshot only, NEVER a mutation — the real purge still goes through each
   existing job (or one that will be built alongside its owning module).
+- Payroll tables are the exception: the worker may not read or count them, so the
+  job takes no snapshot and its result lists them as not counted
+  (`PAYROLL_NOT_COUNTED_DELEGATED_TABLES`, Issue #957). The gate
+  `data-lifecycle:worker-grants:check` refuses an entry that is not a payroll table,
+  names no issue, or is no longer needed.
 - `--dry-run`: no mutation for either mode, the snapshot is still recorded.
 
 `bun run data-lifecycle:archive-purge --dry-run --json-output=<path>` is safe
@@ -291,6 +370,72 @@ test — see the module's technical documentation for the full detail once it
 is ported). The impact if not handled: purge loses exactly one row per cycle
 (the boundary row is never deleted), and archive resume re-archives the last
 row endlessly up to the `DEFAULT_MAX_PASSES` bound.
+
+### Rows that earlier releases deleted too early (Issue #2434)
+
+Before the release with `sql/1210`, the job chose rows of the `"generic"` tables by
+age alone. Where it was scheduled, it may have deleted rows that still counted. The
+repository cannot tell whether that happened in a given deployment. A row is only
+affected if it was older than the period in the table, so a deployment that has had
+the table for a shorter time than that has normally lost nothing from it.
+
+| Descriptor                                | Rows deleted too early                                                     | After                          | Since     |
+| ----------------------------------------- | -------------------------------------------------------------------------- | ------------------------------ | --------- |
+| `newsletter.subscribers`                  | confirmed, unsubscribed and suppressed; people who had just asked again    | 30 days from the first sign-up | `v10.0.0` |
+| `identity_access.password_reset_tokens`   | links still valid, only where their lifetime is set to more than 7 days    | 7 days from creation           | `v7.0.0`  |
+| `identity_access.invitations`             | invitations sent again and still valid                                     | 90 days from the first one     | `v8.0.0`  |
+| `data_lifecycle.subject_requests`         | requests for export or erasure still waiting for approval (archived first) | 2555 days from creation        | `v9.0.0`  |
+| `omes_control.enrollments`                | enrolled workers and challenges still valid                                | 30 days from creation          | `v10.4.0` |
+| `omes_control.operation_requests`, `jobs` | open requests and jobs                                                     | 60 days from creation          | `v10.4.0` |
+| `omes_control.worker_results`             | results, deleted together with their job                                   | 60 days instead of 730         | `v10.4.0` |
+| `omes_control.deployments`                | the present state of a server that is in use                               | 180 days from the last change  | `v10.4.0` |
+| `omes_control.servers`                    | servers in use                                                             | 365 days from creation         | `v10.4.0` |
+| `omes_control.repository_progress_config` | the repository setting                                                     | 365 days from creation         | `v10.4.0` |
+| `omes_control.ai_egress_approvals`        | approvals nobody has decided yet                                           | 730 days from creation         | `v10.4.0` |
+| `omes_control.ai_privacy_posture`         | the present posture of a server that is in use                             | 730 days from the last report  | `v10.4.0` |
+
+**Stop the old job before you apply `sql/1210`.** Take out the crontab line that
+contains `data-lifecycle:archive-purge` (it is in `deploy/cron/awcms.crontab` and
+`ops/awcms-jobs.crontab`), or stop the systemd timer or platform task that you set
+up for that command, and let a running one finish. Put it back when the new release
+runs. The database refuses the wrong deletes of an old job only for newsletter
+subscribers, support access grants, OMES servers, OMES enrollments, OMES jobs (and
+with them their results) and the repository setting. From the other tables above it still deletes by age.
+
+**What was deleted can be counted.** Every purge wrote an audit event. Run this per
+tenant, with the tenant set (`app.current_tenant_id`), and read it together with the
+descriptor key:
+
+```sql
+SELECT resource_type, count(*) AS runs,
+       sum((attributes->>'purgedCount')::int) AS deleted_rows,
+       min(created_at) AS first_run, max(created_at) AS last_run
+FROM awcms_audit_events
+WHERE module_key = 'data_lifecycle' AND action = 'purge'
+GROUP BY resource_type ORDER BY resource_type;
+```
+
+The event holds the number of rows, not which rows. For `newsletter.subscribers`
+the number also contains requests nobody confirmed, which were meant to go. Audit
+events have a retention period of their own, so older runs may be missing.
+
+**Restoring is only possible from a backup, and it is the operator's decision.**
+Points to weigh: somebody may have unsubscribed or asked for erasure after the
+backup was made, and an address that lost its `suppressed` or `unsubscribed` row
+could have signed up again since. A worker whose enrollment was deleted has to be
+enrolled again. The purge has no evidence that a server without a server record was
+decommissioned, so it keeps the enrolled workers, deployments and AI privacy posture
+that name such a server; remove them by hand if the server is really gone.
+
+### Rows that stay without an end (Issue #2434)
+
+- **Newsletter addresses that left.** Age removes only a request nobody confirmed.
+  An `unsubscribed` or `suppressed` address has no period today, and there is no
+  screen, endpoint or job that removes one. Until there is, the address stays.
+- **Support access grants.** A grant stays while an audit event or an access
+  decision names it. The job of this page removes old access decisions, but only
+  `bun run logs:audit:purge` removes audit events. Where that job is not scheduled,
+  a grant that an audit event names stays without end.
 
 ## Archive port and restore procedure (local/offline archive)
 
@@ -400,8 +545,7 @@ per-data-class decision declared by the table's owner** (see §Data
 retention), not one universal legal number claimed to be correct for every
 jurisdiction/data type. This module provides the MECHANISM (registry,
 dry-run, legal hold, archive, safe purge) — the organisation using AWCMS is
-still obliged to set the actual retention periods according to its own tax
-regulations, employment law, and internal policy for finance/payroll data —
+still obliged to adopt its retention policy, within the legal minimum of the note above, —
 this is an additional responsibility compared with a generic CMS base, not
 something that becomes automatically correct once the code is ported.
 
@@ -442,14 +586,14 @@ instead of one uniform strategy.
 
 ### ISO/IEC 27005:2023 (risk management)
 
-| Risk                                                            | Mitigation (target)                                                                                                                                                                                                |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An unbounded purge locking an old table                         | A mandatory `batchLimit` per descriptor (validated by the registry gate, absolute maximum 50,000), bounded statements, never a `DELETE` without a `LIMIT`                                                          |
-| Legal hold silently bypassed                                    | Precedence is checked unconditionally before any purge branch; `legalHold.applicable` is not a technical gate (see §Legal hold)                                                                                    |
-| Accidental cross-tenant purge                                   | RLS FORCE + an explicit `tenant_id` filter in every query; the job iterates tenants ONE BY ONE via separate tenant-scoped transactions, never one cross-tenant query                                               |
-| A corrupt/unrecoverable archive artifact                        | A mandatory SHA-256 checksum per manifest, `verify()` before use, tested end-to-end                                                                                                                                |
-| Credentials leaking through logs/archives                       | `artifactLocation` is always a path/URI, never a credential; no new mechanism writes a raw secret to a log                                                                                                         |
-| An early purge of finance/payroll data breaking legal retention | `finance.*`/`hr_payroll.*` descriptors require a legal review before `retentionMinDays`/`retentionMaxDays` are set (see the note at the start of this document) — a risk with no counterpart in a generic CMS base |
+| Risk                                                            | Mitigation (target)                                                                                                                                                                                                   |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An unbounded purge locking an old table                         | A mandatory `batchLimit` per descriptor (validated by the registry gate, absolute maximum 50,000), bounded statements, never a `DELETE` without a `LIMIT`                                                             |
+| Legal hold silently bypassed                                    | Precedence is checked unconditionally before any purge branch; `legalHold.applicable` is not a technical gate (see §Legal hold)                                                                                       |
+| Accidental cross-tenant purge                                   | RLS FORCE + an explicit `tenant_id` filter in every query; the job iterates tenants ONE BY ONE via separate tenant-scoped transactions, never one cross-tenant query                                                  |
+| A corrupt/unrecoverable archive artifact                        | A mandatory SHA-256 checksum per manifest, `verify()` before use, tested end-to-end                                                                                                                                   |
+| Credentials leaking through logs/archives                       | `artifactLocation` is always a path/URI, never a credential; no new mechanism writes a raw secret to a log                                                                                                            |
+| An early purge of finance/payroll data breaking legal retention | `finance.*`/`hr_payroll.*` descriptors need a `retentionMinDays` of at least 4,018 (see the note at the start of this document); the registry refuses less (#1447) — a risk with no counterpart in a generic CMS base |
 
 ### ISO/IEC 27701:2025 (privacy extension to ISO 27001, PIMS)
 

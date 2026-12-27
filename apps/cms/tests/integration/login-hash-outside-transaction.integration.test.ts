@@ -59,12 +59,6 @@ const LOGIN_IDENTIFIER = "owner@example.com";
 const EMAIL = LOGIN_IDENTIFIER.trim().toLowerCase();
 
 let ready = false;
-// How long the stubbed verify of the parallel logins takes. Their two short
-// transactions cost the same whatever this is, so a slow verify is what
-// separates holding a slot through it from not holding one. With 150 ms a busy
-// server hid the difference: 2,776 slot-ms measured where 1,200 were allowed.
-const PARALLEL_VERIFY_MS = 1_500;
-
 const suite = integrationEnabled ? describe : describe.skip;
 
 async function bootstrapTenant(): Promise<string> {
@@ -321,16 +315,17 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
     }
   });
 
-  test("16 parallel logins with a slow verify never fill the interactive class", async () => {
+  test("16 parallel logins hold no interactive slot while they wait for a verify", async () => {
     if (!ready) return;
 
     const tenantId = await bootstrapTenant();
     const originalVerify = Bun.password.verify;
     const originalMaxAttempts = process.env.AUTH_LOGIN_MAX_ATTEMPTS;
-    let peak = 0;
-    let saturatedMs = 0;
-    let slotMs = 0;
-    let sampling = true;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let verifying = 0;
 
     resetPasswordHashGateForTests({
       maxConcurrency: 4,
@@ -341,26 +336,10 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
     (Bun.password as { verify: typeof Bun.password.verify }).verify = async (
       ...args
     ) => {
-      await Bun.sleep(PARALLEL_VERIFY_MS);
+      verifying += 1;
+      await held;
       return originalVerify(...args);
     };
-
-    // Integrates the interactive class's occupancy over time: `slotMs` is
-    // slot-milliseconds held, `saturatedMs` the time all 8 were taken.
-    const sampler = (async () => {
-      let last = performance.now();
-
-      while (sampling) {
-        await Bun.sleep(1);
-        const now = performance.now();
-        const active = interactiveActive();
-
-        peak = Math.max(peak, active);
-        slotMs += active * (now - last);
-        if (active >= 8) saturatedMs += now - last;
-        last = now;
-      }
-    })();
 
     // Five failures in a row lock the account, and then the correct passwords
     // are refused too (Issue #2285). The wrong ones go first, so that losing
@@ -368,18 +347,29 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
     process.env.AUTH_LOGIN_MAX_ATTEMPTS = "100";
 
     try {
-      const responses = await Promise.all(
+      const pending = Promise.all(
         Array.from({ length: 16 }, (_, i) =>
           login(tenantId, i < 8 ? WRONG_PASSWORD : OWNER_PASSWORD)
         )
       );
 
-      for (const [i, response] of responses.entries()) {
+      // No clock is involved: every verify is held, so all 16 logins stand
+      // still, four in the verify and twelve in the gate's queue. Before #1962
+      // each of them held a slot through its verify. The class has 8 slots, so
+      // the other logins could not even reach the queue.
+      await waitUntil(
+        () => verifying === 4 && getPasswordHashGateSaturation().queued === 12,
+        30_000
+      );
+      await waitUntil(() => interactiveActive() === 0, 30_000);
+
+      release();
+
+      for (const [i, response] of (await pending).entries()) {
         expect(response.status).toBe(i < 8 ? 401 : 200);
       }
     } finally {
-      sampling = false;
-      await sampler;
+      release();
       (Bun.password as { verify: typeof Bun.password.verify }).verify =
         originalVerify;
       if (originalMaxAttempts === undefined) {
@@ -388,15 +378,6 @@ suite("argon2id outside the login and reset transactions (Issue #1962)", () => {
         process.env.AUTH_LOGIN_MAX_ATTEMPTS = originalMaxAttempts;
       }
     }
-
-    // Before #1962 each of the 16 held a slot for its whole verify: at least
-    // 16 x 1,500 = 24,000 slot-ms, with the class saturated for two verifies or
-    // more. Now a login holds a slot only for its two short transactions.
-    console.info(
-      `interactive class during 16 parallel logins: peak=${peak} slotMs=${Math.round(slotMs)} saturatedMs=${Math.round(saturatedMs)}`
-    );
-    expect(slotMs).toBeLessThan(16 * PARALLEL_VERIFY_MS * 0.5);
-    expect(saturatedMs).toBeLessThan(PARALLEL_VERIFY_MS);
   });
 
   test("a credential replaced between the read and the write refuses the old password and counts it", async () => {

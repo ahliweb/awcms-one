@@ -62,7 +62,9 @@ Error response:
 | `X-AWCMS-Node-ID`           |                Yes for sync | Sync node                                                                           |
 | `X-AWCMS-Timestamp`         |         Yes for signed sync | Anti replay                                                                         |
 | `X-AWCMS-Signature`         |                Yes for sync | HMAC signature                                                                      |
-| `X-AWCMS-Signature-Version` |   Recommended for sync (v2) | Signature schema version; `"2"` binds tenant+node (GHSA-c972)                       |
+| `X-AWCMS-Signature-Version` |                Yes for sync | Send `2`; without it the request is v1, refused by default                          |
+
+Sync signature: `X-AWCMS-Signature` is HMAC-SHA256 over `v2:<tenantId>:<nodeCode>:<timestamp>:<body>`. The v1 material `<timestamp>.<body>` is accepted only when the server sets `SYNC_HMAC_ALLOW_LEGACY=true`, and each node still using it is logged (`sync.legacy_signature_accepted`).
 
 ## Soft delete API standard
 
@@ -119,6 +121,7 @@ The default list/detail response does not show soft-deleted records. Detail of a
 | `WORKFLOW_APPROVAL_REQUIRED` |  409 | Approval needed                                                                                     |
 | `STOCK_NOT_AVAILABLE`        |  409 | Not enough stock                                                                                    |
 | `SYNC_CONFLICT`              |  409 | Sync conflict                                                                                       |
+| `REQUEST_TIMEOUT`            |  408 | The request body did not arrive in time                                                             |
 | `PAYLOAD_TOO_LARGE`          |  413 | Request body exceeds the size limit                                                                 |
 | `DATABASE_BUSY`              |  503 | Pool/DB busy                                                                                        |
 | `AUTH_BUSY`                  |  503 | Password-hashing gate full; answered before any password is checked (`Retry-After: 2`)              |
@@ -131,7 +134,7 @@ Audit event of the default route rate limit (ADR-0193): `security.route_rate_lim
 
 Opting a route out of the default rate limit (ADR-0193 section 7): a route declares `rateLimit: { optOut: "<reason>" }`, or a budget override `rateLimit: { max, reason }`, with a reason of at least 40 characters that is not a deferral word (`TODO`, `temporary`, `legacy`, `later`, `for now`, `placeholder`). `bun run api:tenant-route:check` fails on a missing, empty, short or placeholder reason, and on a declaration that is not in the committed ledger `scripts/lib/route-rate-limit-ledger.ts` (key `<file>#<handler>`, the same reason text). A ledger entry whose route no longer declares it, or declares a different reason, fails with an instruction to delete or update it. A deferral is not an opt-out: it goes in the ADR-0193 migration table with an issue number. Today the ledger has four entries: `POST /api/v1/auth/session-handoff/redeem` (no authenticated principal to key a budget on; it owns its own per-IP limiter and its code is single-use) and the three self-service security-restoring routes under `/api/v1/auth/sessions` (end-everywhere, revoke-all, delete one session), which must work during an incident and whose identity key is shared with an attacker holding a stolen session. The gate reads every `.ts` file under `src/` and fails closed on a `rateLimit` it cannot parse (identifier, shorthand, ternary, spread).
 
-Contract declaration of the default route rate limit (ADR-0193 step 3): every operation a limiter can refuse declares `429` through `components.responses.RateLimited` (code `RATE_LIMITED`, header `Retry-After`), and an operation on a `costly_write` route also declares `503` (`components.responses.RateLimitUnavailable`, code `RATE_LIMIT_UNAVAILABLE`, header `Retry-After`) because it fails closed. The set is derived from code (`FACTORY_RATE_LIMITED` in `scripts/lib/route-handler-graph.ts`), enforced by the whole-bundle sweep and `api:contract:policy:check`, and the committed `FACTORY_LIMITED_OPERATIONS_WITHOUT_429` is `0`, which keeps the `ROUTE_RATE_LIMIT_MODE=enforce` fence open.
+Contract declaration of the default route rate limit (ADR-0193 step 3): every operation a limiter can refuse declares `429` through `components.responses.RateLimited` (code `RATE_LIMITED`, header `Retry-After`), and an operation on a `costly_write` route also declares `503` (`components.responses.RateLimitUnavailable`, code `RATE_LIMIT_UNAVAILABLE`, header `Retry-After`) because it fails closed. The set is derived from code (`FACTORY_RATE_LIMITED` in `scripts/lib/route-handler-graph.ts`), enforced by the whole-bundle sweep and `api:contract:policy:check`, and the committed `FACTORY_LIMITED_OPERATIONS_WITHOUT_429` is `0`, which keeps the `ROUTE_RATE_LIMIT_MODE=enforce` fence open. Not declared per operation, like `503 DATABASE_BUSY`: the `429 RATE_LIMITED` (`Retry-After: 1`) that any authenticated operation may answer while its address keeps presenting unknown credentials (ADR-0066, update of 2026-12-26).
 
 ## API endpoint summary per module (planned)
 

@@ -34,7 +34,7 @@ import {
 } from "../../modules/module-management/domain/sidebar-menu";
 
 const ssr = Astro.locals.ssrContext;
-const { t } = getTranslatorFor(Astro.locals.locale);
+const { t, tx } = getTranslatorFor(Astro.locals.locale);
 
 if (!ssr) {
   throw new Error(
@@ -91,7 +91,7 @@ const typeOverrides = new Map(
 const typeOptions = [
   ...DEFAULT_MENU_TYPES.map((type) => ({
     typeKey: type.typeKey,
-    label: resolveSidebarLabel(type.labelKey)
+    label: tx("menu-section", resolveSidebarLabel(type.labelKey))
   })),
   ...(model?.arrangement.types ?? [])
     .filter(
@@ -107,10 +107,10 @@ const typeOptions = [
 
 <AdminLayout title={t("Sidebar menu")}>
   <section class="admin-section">
-    <h1>{t("Sidebar menu")}</h1>
+    <h1 id="sidebar-menu-heading">{t("Sidebar menu")}</h1>
     <p class="admin-section-lead">
       {t(
-        "Rearrange this tenant&rsquo;s admin sidebar. The list of links comes from the installed modules and cannot be added to here &mdash; you can reorder, rename, move between sections, or hide an entry."
+        "Rearrange this tenant's admin sidebar. The list of links comes from the installed modules and cannot be added to here — you can reorder, rename, move between sections, or hide an entry."
       )}
     </p>
 
@@ -135,12 +135,17 @@ const typeOptions = [
     )}
 
     {canRead && model && (
-      <form id="sidebar-form">
-        <div class="admin-table-wrap">
+      <form method="post" id="sidebar-form">
+        <div
+          class="admin-table-wrap"
+          role="region"
+          tabindex="0"
+          aria-labelledby="sidebar-menu-heading"
+        >
           <table class="admin-table data-table--stack">
             <thead>
               <tr>
-                <th scope="col">{t("Link")}</th>
+                <th scope="col">{tx("noun", "Link")}</th>
                 <th scope="col">{t("Owner")}</th>
                 <th scope="col">{t("Section")}</th>
                 <th scope="col">{t("Position")}</th>
@@ -154,10 +159,10 @@ const typeOptions = [
 
                 return (
                   <tr data-entry-key={entry.entryKey}>
-                    <td data-label={t("Link")}>
+                    <td data-label={tx("noun", "Link")}>
                       <code>{entry.path}</code>{" "}
                       <span class="admin-muted">
-                        {resolveSidebarLabel(entry.defaultLabel)}
+                        {t(resolveSidebarLabel(entry.defaultLabel))}
                       </span>
                     </td>
                     <td data-label={t("Owner")}>{entry.moduleName}</td>
@@ -165,7 +170,9 @@ const typeOptions = [
                       <select
                         name="typeKey"
                         disabled={!canConfigure}
-                        aria-label={`Section for ${entry.path}`}
+                        aria-label={t("Section for {path}", {
+                          path: entry.path
+                        })}
                       >
                         {typeOptions.map((option) => (
                           <option
@@ -186,7 +193,9 @@ const typeOptions = [
                         name="position"
                         value={String(override?.position ?? 0)}
                         disabled={!canConfigure}
-                        aria-label={`Position for ${entry.path}`}
+                        aria-label={t("Position for {path}", {
+                          path: entry.path
+                        })}
                       />
                     </td>
                     <td data-label={t("Label override")}>
@@ -195,9 +204,11 @@ const typeOptions = [
                         name="labelOverride"
                         maxlength="120"
                         value={override?.labelOverride ?? ""}
-                        placeholder={resolveSidebarLabel(entry.defaultLabel)}
+                        placeholder={t(resolveSidebarLabel(entry.defaultLabel))}
                         disabled={!canConfigure}
-                        aria-label={`Label override for ${entry.path}`}
+                        aria-label={t("Label override for {path}", {
+                          path: entry.path
+                        })}
                       />
                     </td>
                     <td data-label={t("Hidden")}>
@@ -206,7 +217,7 @@ const typeOptions = [
                         name="hidden"
                         checked={override?.hidden === true}
                         disabled={!canConfigure}
-                        aria-label={`Hide ${entry.path}`}
+                        aria-label={t("Hide {path}", { path: entry.path })}
                       />
                     </td>
                   </tr>
@@ -216,8 +227,13 @@ const typeOptions = [
           </table>
         </div>
 
-        <h2>{t("Sections")}</h2>
-        <div class="admin-table-wrap">
+        <h2 id="sidebar-sections-heading">{t("Sections")}</h2>
+        <div
+          class="admin-table-wrap"
+          role="region"
+          tabindex="0"
+          aria-labelledby="sidebar-sections-heading"
+        >
           <table class="admin-table data-table--stack">
             <thead>
               <tr>
@@ -242,7 +258,9 @@ const typeOptions = [
                         name="typePosition"
                         value={String(override?.position ?? index)}
                         disabled={!canConfigure}
-                        aria-label={`Position for section ${option.typeKey}`}
+                        aria-label={t("Position for section {section}", {
+                          section: option.typeKey
+                        })}
                       />
                     </td>
                     <td data-label={t("Label override")}>
@@ -253,7 +271,9 @@ const typeOptions = [
                         value={override?.labelOverride ?? ""}
                         placeholder={option.label}
                         disabled={!canConfigure}
-                        aria-label={`Label override for section ${option.typeKey}`}
+                        aria-label={t("Label override for section {section}", {
+                          section: option.typeKey
+                        })}
                       />
                     </td>
                     <td data-label={t("Hidden")}>
@@ -262,7 +282,9 @@ const typeOptions = [
                         name="typeHidden"
                         checked={override?.hidden === true}
                         disabled={!canConfigure}
-                        aria-label={`Hide section ${option.typeKey}`}
+                        aria-label={t("Hide section {section}", {
+                          section: option.typeKey
+                        })}
                       />
                     </td>
                   </tr>

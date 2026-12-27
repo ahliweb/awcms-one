@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](hr-payroll.md)
 
-<!-- i18n-source-hash: sha256:17a384d0b73a2c392851b51394c18eec2885018d895f2f3bdd2b73e8f4a73472 -->
+<!-- i18n-source-hash: sha256:897dfa6a93fe14c1e3f2412d2e5dfe1b02c464de27bd38a0a6447597618b8cdd -->
 
 # HR dan payroll — workforce, komisi, payroll (paket desain)
 
@@ -13,8 +13,14 @@
 > Issue #946), _irisan kehadiran_ (`sql/198`–`sql/199`: event kehadiran hanya-tambah
 > dan koreksi dengan persetujuan; Issue #947), serta _fondasi aturan_ fase 2 (modul
 > `hr_commission`, `experimental`, `sql/182`–`sql/183`: aturan komisi berversi dan
-> evaluasinya yang murni; Issue #950) sudah ada. Buku besar akrual komisi dan payroll
-> masih hanya desain: belum ada tabel, route, atau migrasi untuk itu.
+> evaluasinya yang murni; Issue #950) sudah ada. Buku besar akrual komisi juga
+> sudah ada (`sql/188`, Issue #951). Payroll masih hanya desain: belum ada tabel, route,
+> atau migrasi untuknya.
+>
+> **Hukum:** pernyataan tentang hukum di paket ini adalah pembacaan proyek, bukan nasihat
+> hukum. Pasal dan kutipannya ada di
+> [`legal-basis-and-retention.id.md`](legal-basis-and-retention.id.md).
+>
 > Paket ini memuat PRD-lite per fase, state machine, ERD dan kamus data, matriks
 > izin/RLS, matriks masking, audit dan idempotensi, skenario penerimaan
 > RBAC/ABAC, analisis ancaman dan privasi, event sementara, dan keputusan
@@ -44,7 +50,8 @@ _Kolom:_ Fase — Kunci modul — Cakupan — Bergantung pada — Dapat dibangun
   - Kunci modul: `hr_payroll`
   - Cakupan: kompensasi, rekening pembayaran, periode, run, baris, slip gaji, versi aturan payroll
   - Bergantung pada: `hr_workforce`, `hr_commission` (lunak)
-  - Dapat dibangun ketika: **O4 dan O7 terjawab (2026-10-10); mode SoD yang dapat dikonfigurasi diputuskan ADR-0136, mengamandemen ADR-0132 (§7.5); enkripsi-saat-diam rekening pembayaran diputuskan (**selesai: [ADR-0137](../adr/0137-payout-account-encryption-at-rest-and-keyed-hashing.id.md), hanya desain, [x]**); tinjauan keamanan (**tercatat: [§17.2](#172-hasil-per-area), [x] sebagai tinjauan; temuan pemblokirnya PS-01 sampai PS-04 masih harus ditulis ke desain**); tinjauan hukum atas kontrol versi-aturan mesin (profil yurisdiksi apa pun milik konsumen, O4) (**BELUM: daftar periksa [§17.3](#173-daftar-periksa-tinjauan-hukum-untuk-penasihat-hukum-tidak-dijawab-di-sini), tanda tangan [§17.4](#174-tanda-tangan-diisi-penasihat-hukum-sengaja-dikosongkan) kosong, [ ]**); gladi restore**
+  - Dapat dibangun ketika: **O4 dan O7 terjawab (2026-10-10); mode SoD yang dapat dikonfigurasi diputuskan ADR-0136, mengamandemen ADR-0132 (§7.5); enkripsi-saat-diam rekening pembayaran diputuskan (**selesai: [ADR-0137](../adr/0137-payout-account-encryption-at-rest-and-keyed-hashing.id.md), hanya desain, [x]**); tinjauan keamanan (**tercatat: [§17.2](#172-hasil-per-area), [x]; temuan pemblokirnya sudah ditulis ke desain, [§17.5](#175-status-temuan-yang-memblokir-pernyataan-desain-ditulis-28-oktober-2026)**); pertanyaan hukum (**dijawab proyek dari teks undang-undang, [§17.3](#173-pertanyaan-hukum-dijawab-dari-teks-undang-undang), [x]**)**. Pembangunan boleh dimulai dengan modul mati dan tanpa data nyata (pemilik, 27 Desember 2026, ADR-0201)
+  - Diaktifkan untuk tenant ketika: pengendali sudah mengadopsi DPIA (#976) dan adendumnya (#1449), ketentuannya ditandatangani, dan gladi restore selesai
 
 **Di luar cakupan untuk seluruh keluarga:** buku besar dan entri akuntansi apa
 pun; dokumen fiskal (SPT tahunan, bukti potong); pembuatan berkas bank dan
@@ -154,7 +161,9 @@ ADR-0132 §2. Konsekuensi untuk setiap tabel di paket ini:
 - **Visibilitas yatim:** profil yang di-soft-delete atau dianonimkan membuat
   kepegawaian tetap terbaca lewat id, dengan `profile_identity` memasok nama apa
   pun yang masih dipegangnya. Riwayat HR dipertahankan di bawah kewajiban hukum
-  pemberi kerja (§13.2), tidak di-severance bersama profil.
+  pemberi kerja (§13.2), tidak di-severance bersama profil. **Diputuskan, belum dibangun
+  (#1447):** bidang identitas yang dibutuhkan catatan gaji (nama, NIK atau NPWP, nomor
+  pegawai) tetap ada sampai masa gaji berakhir; sisa profil langsung dihapus.
 
 ## 4. Desain Workforce (fase 1)
 
@@ -240,9 +249,31 @@ DPIA, pemberitahuan, dan geofence.**
 Posisi yang dilaporkan klien dapat dipalsukan: putusan adalah indikator
 pendukung untuk ditinjau manusia, bukan bukti, dan tidak memutuskan apa pun
 sendiri. `attendance_evidence.read` berlaku seluruh tenant dan khusus HR (belum
-ada scope atasan). Penghapusan putusan mengikuti batas retensi menunggu
-keputusan penasihat hukum, dan mengaktifkan fitur di tenant mana pun menunggu
-persetujuan itu (ADR-0138, "Status implementasi"). Keputusannya:
+ada scope atasan). Putusan dimusnahkan setelah masa retensinya. Permintaan penghapusan
+yang dikabulkan menghapus putusan orang itu lebih awal, di transaksi yang menyetujuinya,
+kecuali ada penahanan hukum (#2402, `sql/1160`). Penahanan mencakup tabelnya atau seluruh
+tenant, tidak pernah satu orang: satu sengketa menghentikan penghapusan setiap orang yang
+punya putusan, dan pemusnahan untuk semua orang, sampai penahanannya dilepas. Setelah dua profil digabung, putusan pada employment milik
+profil yang digabung tidak ditemukan dan keluar lewat retensi; hari ini tidak ada kode
+yang menggabungkan profil. Untuk
+mengaktifkan fitur ini sebuah tenant butuh DPIA miliknya sendiri (ADR-0138, amandemen
+27 Desember 2026).
+
+`sql/1161` mematikan setiap saklar tersimpan satu kali. Migrasinya tidak menulis baris
+audit. Operator dengan koneksi yang tidak dibatasi row security menemukan tenant itu
+dengan kueri ini. Jalankan segera setelah `bun run db:migrate` dan simpan hasilnya: sebuah
+tenant hilang dari hasil begitu ada yang mengubah setelannya.
+
+```sql
+SELECT s.tenant_id
+FROM awcms_hr_geolocation_settings s
+JOIN awcms_schema_migrations m
+  ON m.migration_name = '1161_awcms_hr_geolocation_switch_off_once.sql'
+ AND m.executed_at = s.updated_at
+WHERE NOT s.enabled AND s.updated_by IS NULL;
+```
+
+Keputusannya:
 
 - **Bukti hanya-putusan.** Hanya pada `clock_in`/`clock_out`, server
   mengevaluasi satu sampel posisi terhadap geofence tenant dan menyimpan putusan
@@ -557,8 +588,17 @@ repositori ini.
 `currency_code`, `status` (`proposed`, `approved`, `rejected`), `proposed_by`,
 `approved_by`. Perubahan diusulkan satu orang dan disetujui orang berbeda (guard
 persetujuan-diri); `approved_by <> proposed_by` juga CHECK. Versi yang
-`effective_from`-nya jatuh di periode **terkunci** ditolak (`backdate` adalah aksi
-berisiko tinggi untuk kasus lebih sempit: periode terbuka sebelum hari ini).
+`effective_from`-nya pada atau sebelum hari terakhir **periode terkunci mana pun**
+ditolak: versi itu akan menjadi gaji yang berlaku di periode tersebut. **Sudah dibangun
+(#957, irisan pertama)** dengan empat rincian yang belum ditetapkan paket ini. Tanggal
+lampau butuh kode alasan, saat diusulkan dan sekali lagi saat disetujui; tidak ada izin
+`backdate` terpisah. "Lampau" berarti sebelum hari ini di zona waktu tenant. Beberapa
+versi yang disetujui boleh bertanggal sama: setiap versi bernomor urut per kepegawaian,
+dan nomor tertinggi yang berlaku; begitulah jumlah yang salah dikoreksi. Usulan dapat
+ditolak atau ditarik kapan saja, tetapi tidak pernah oleh orang yang dibayarnya.
+**Penyetuju butuh dua izin.** `compensation.approve` memutuskan, `compensation.read`
+menampilkan jumlahnya. Orang yang hanya memegang izin pertama memutuskan tanpa melihat apa
+yang diputuskan, jadi berikan keduanya kepada penyetuju gaji.
 `awcms_hr_payout_accounts`: referensi bank atau dompet per kepegawaian,
 klasifikasi `sensitive`; **diputuskan oleh [ADR-0137](../adr/0137-payout-account-encryption-at-rest-and-keyed-hashing.id.md)
 (hanya desain; belum ada yang diimplementasikan)**: nomor rekening hanya disimpan
@@ -571,7 +611,20 @@ yang hash tanpa kuncinya tidak dipakai di sini).
 ### 7.2 Periode, run, baris, slip gaji
 
 `awcms_hr_payroll_periods`: `period_key` (`2026-10`), `starts_on`, `ends_on`,
-`pay_date`, `status` (`open`, `locked`), cap kunci. **Tidak ada unlock**; kesalahan
+`pay_date`, `status` (`open`, `locked`, `voided`), cap kunci dan cap batal. **Satu tenant punya satu kalender**:
+satu periode per kunci bulan, paling lama 62 hari, tidak pernah tumpang tindih. **Tenant
+yang punya staf mingguan sekaligus bulanan belum didukung.** Periode tidak dapat disunting
+atau dihapus. Periode yang salah ketik **dibatalkan** selama masih terbuka, dengan kode
+alasan (`POST /periods/{id}/void`, izin `periods.create`): bulan dan hari-harinya bebas
+lagi, barisnya tetap ada di daftar, dan ia tidak menutup tanggal apa pun. Pembatalan
+bersifat final. **Untuk #960:** periode hanya boleh dikunci bila hari terakhirnya hari ini
+atau sebelumnya dan setiap periode sebelumnya yang tidak dibatalkan sudah terkunci. Kunci
+menutup setiap tanggal sebelum akhir periode, jadi mengunci periode jauh yang salah ketik
+akan menutup semuanya. Periode hanya boleh dibatalkan selama tidak ada run yang merujuknya,
+dalam keadaan apa pun, termasuk run yang dibatalkan: sebuah run tidak boleh kehilangan
+bulan yang menjadi dasarnya. Database menolaknya, juga penguncian selama sebuah run periode
+itu masih terbuka.
+**Tidak ada unlock**; kesalahan
 di periode terkunci dikoreksi dengan reversal, dengan koreksi mengalir sebagai baris
 penyesuaian ke periode terbuka berikutnya. `awcms_hr_payroll_runs`: `period_id`,
 `run_no`, `kind` (`regular`, `off_cycle`, `reversal`), `status`, id **versi aturan**
@@ -585,6 +638,32 @@ per run, diturunkan saat finalisasi, **immutable**, `released_at` (pegawai
 melihatnya hanya setelah rilis), `acknowledged_at`. Rincian slip dibaca dari baris.
 Slip reguler unik per `(tenant, period, employment)` selama belum di-reverse:
 pegawai dibayar sekali per periode per run reguler.
+
+**Sudah dibangun (#957, irisan kedua, `sql/1153`): run, baris, jenis potongan, dan log
+event.** Tabelnya memegang aturan §7.4, §7.5, dan §8 sebagai trigger dan constraint.
+**Belum ada route yang menulis run**; perhitungannya #958 dan siklus hidupnya #960. Id versi
+aturan datang bersama #958 dan `kind = reversal` bersama irisan ketiga.
+
+- Run lahir sebagai draft kosong pada periode terbuka. Baris ditambah atau dihapus selama
+  run berstatus draft atau calculated dan tidak pernah disunting. Pembaruan yang
+  membiarkan run `calculated` tetap `calculated` adalah perhitungan baru: revisinya naik.
+- **Baris yang dihapus tetap ada di tabel** beserta siapa yang menghapusnya dan kapan
+  (`removed_at`, `removed_by`). Baris itu tidak dihitung di total maupun pemeriksaan mana
+  pun, kecuali bahwa penulisnya dan penghapusnya ikut menyiapkan run. Tidak ada yang
+  menghapus baris dari tabel. Menghapus baris lalu menulis baris yang sama lagi menahan
+  persetujuan sampai run dihitung ulang.
+- Database yang menjumlahkan baris. Tidak seorang pun dapat dibayar kurang dari nol, dan
+  seorang pegawai ada di satu run reguler per periode.
+- **Potongan menyebut jenis potongan yang sudah terbit** (`awcms_hr_payroll_deduction_types`,
+  L-C4). Tenant menulis dasar hukumnya dan menyatakan apakah satu dokumen mencakup setiap
+  pemakaian atau tiap baris menyebut dokumennya sendiri. Orang kedua yang menerbitkannya.
+  Produk tidak membawa jenis apa pun.
+- Setiap langkah run menulis satu baris di `awcms_hr_payroll_run_events` dari trigger, tanpa
+  jumlah. Database menolak event yang tidak mengulang isi run-nya, dari mana pun asalnya.
+- **Untuk sementara aplikasi hanya boleh membaca run, baris, dan event.** #960 memberi hak
+  yang dibutuhkan route-nya.
+- **Belum ada pemusnahan yang dapat melewati trigger ini.** Penghapusan setelah sepuluh
+  tahun butuh jalannya sendiri (#1447).
 
 **Perhitungan membaca kehadiran dan komisi sebagai snapshot**: ringkasan kehadiran
 (menit kerja dan lembur) dan akrual komisi payable dibaca **lewat dua port internal
@@ -615,11 +694,22 @@ payroll Indonesia dimiliki masing-masing konsumen.** Upstream hanya mengirim
 regulasi Indonesia** — bukan sebagai data seed dan bukan sebagai paket data repo
 ini. Konsumen yang membutuhkan profil itu menyusunnya sebagai versi aturan di
 repositorinya sendiri di bawah aturan provenans di atas (peninjau bernama,
-kutipan, dan tanggal berlaku pada setiap versi) dan menanggung tinjauan
-hukumnya sendiri. Cakupan profil itu (hanya PPh 21, atau juga BPJS, lembur, dan
+kutipan, dan tanggal berlaku pada setiap versi) dan bertanggung jawab atas
+isinya. Hanya pengguna tenant yang menerbitkan versi; operator boleh menyiapkan draf
+(ADR-0201). Cakupan profil itu (hanya PPh 21, atau juga BPJS, lembur, dan
 tunjangan hari raya) karenanya keputusan konsumen, bukan upstream; regulasi yang
 disebut di atas menggambarkan apa yang akan ditranskripsi profil konsumen dan
 bukan komitmen paket ini.
+
+**Ditambahkan 27 Desember 2026 (ADR-0201), diputuskan, belum dibangun (#958).** Tiap jenis
+aturan menyimpan `selection_basis`: tanggal terutang untuk pajak, periode kerja untuk upah
+dan lembur, bulan iuran untuk BPJS. Versi punya `effective_to` yang boleh kosong dan
+`transition_note`; periode tanpa versi membuat run gagal tertutup. Pembulatan juga boleh
+berlaku pada dasar antara, dengan satuan seperti 1.000. Menerbitkan versi bertanggal di
+dalam periode final mendaftar run yang terdampak dan mewajibkan keputusan tercatat untuk
+tiap run. Layarnya menyatakan: "Platform tidak membawa tarif. Pemberi kerja memeriksa dan
+menerbitkan setiap aturan dan tetap bertanggung jawab kepada pegawai, kantor pajak, dan
+BPJS."
 
 ### 7.4 Finalisasi, imutabilitas, dan koreksi
 
@@ -632,8 +722,8 @@ run finalized dapat direproduksi dari snapshot-nya (versi aturan, versi kompensa
 input kehadiran dan komisi), dan pembacaan rekonsiliasi (§14) membuktikan baris
 berjumlah total run dan slip berjumlah baris.
 
-**Membalik run yang sudah dibayar (temuan PS-02(b); diusulkan di Amendemen A1
-ADR-0136, menunggu penerimaan dan jawaban penasihat hukum atas L-C3).** Pembalikan
+**Membalik run yang sudah dibayar (temuan PS-02(b); Amendemen A1
+ADR-0136, diterima 27 Desember 2026).** Pembalikan
 run yang **sudah dibayar** tidak pernah "membatalkan pembayaran" uang dan tidak
 pernah membuka kembali akrual komisi yang dikonsumsi run itu. Dalam run `reversal`
 ia memposting baris yang menegasikan aslinya dan satu baris **pemulihan** per
@@ -648,12 +738,18 @@ pembayaran tidak pernah terjadi, dan run pengganti adalah satu-satunya pembayara
 Akrual dari run berbayar yang dibalik tetap `paid`; pemulihan, bukan akrual yang
 dibuka kembali, yang membawa selisihnya (kendali yang harus dihormati #962).
 
+**Batasnya (L-C3, PP 36/2021 Pasal 63 dan 65; diputuskan, belum dibangun).** Netting tidak
+butuh persetujuan pegawai, tetapi semua potongan Pasal 63 bersama-sama mengambil **paling
+banyak 50 persen dari tiap pembayaran**. Sisanya dibawa ke periode berikutnya sebagai
+`recovery_remaining`. Barisnya menyebut klausul perjanjian atau peraturan perusahaan. Tiap
+potongan lain butuh bidang dasar hukum dan rujukan buktinya.
+
 ### 7.5 Pemisahan tugas (keputusan pemilik O7 — terjawab: dapat dikonfigurasi per tenant)
 
 Tugas adalah izin terpisah: **C** hitung (`runs.calculate`), **A** setujui
 (`runs.approve`), **F** finalisasi (`runs.finalize`), **P** bayar (`runs.pay`),
 **R** reverse (`runs.reverse`), ditambah **K** tulis kompensasi
-(`compensation.update`) dan **U** terbitkan aturan (`rules.publish`).
+(`compensation.create`, `compensation.approve`) dan **U** terbitkan aturan (`rules.publish`).
 
 | Pasangan dipegang satu orang                             | Mode ketat (default) | Mode longgar | Mekanisme tingkat peran                                                                 |
 | -------------------------------------------------------- | -------------------- | ------------ | --------------------------------------------------------------------------------------- |
@@ -673,8 +769,11 @@ Tugas adalah izin terpisah: **C** hitung (`runs.calculate`), **A** setujui
 **Keputusan pemilik O7 (dijawab 2026-10-10, DoR awcms-one) dan catatan
 keputusannya, ADR-0136: pemisahan tugas dapat dikonfigurasi per tenant.** Kolom
 ketat adalah **default**: hitung ≠ setujui ≠ bayar. Tenant boleh **melonggarkannya**
-menjadi **siapkan ≠ setujui**, dan **pelonggaran itu diaudit**. Belum ada yang
-diimplementasikan; penegakannya mendarat di Issue #957.
+menjadi **siapkan ≠ setujui**, dan **pelonggaran itu diaudit**. Yang sudah dibangun
+(#957, irisan pertama): pengaturannya, dengan tanpa baris berarti `strict` di database
+maupun di handler, izin S, dan setiap aturan tingkat peran di bawah. Irisan kedua menambah
+pemeriksaan pada run di database. Pemeriksaan itu membandingkan orang, bukan hanya login, dan
+menghitung penulis dan penghapus baris run sebagai penyiap juga. Route yang memakainya adalah #958 dan #960.
 
 - **Mode.** Pengaturan per tenant `payroll_sod_mode` ∈ {`strict` (default),
   `relaxed`} pada pengaturan modul. Pada mode `relaxed` tugas _penyiap_ — C, F,
@@ -694,8 +793,7 @@ diimplementasikan; penegakannya mendarat di Issue #957.
   menentukan cakupan pemeriksaan atas keputusannya sendiri. S dipegang
   administrator tenant yang tidak mengerjakan tugas payroll. Tenant payroll dua
   orang karenanya butuh principal ketiga **hanya untuk konfigurasi, bukan per
-  run**; tenant tanpa principal semacam itu tetap ketat. Dukungan tingkat
-  platform tidak boleh memegang S atas nama tenant. Mengubah mode juga butuh
+  run**; tenant tanpa principal semacam itu tetap ketat. Mengubah mode juga butuh
   `Idempotency-Key`, kode alasan, step-up bersyarat ADR-0141 §4 saat
   **melonggarkan** (mengetatkan diaudit tetapi tidak menuntut step-up), dan
   menulis baris audit berseverity `critical` yang memuat aktor serta mode
@@ -703,6 +801,22 @@ diimplementasikan; penegakannya mendarat di Issue #957.
   dihitung (`sod_mode`, immutable setelah `calculate`), dan setiap baris audit run
   mode-longgar memuat `sodMode: "relaxed"`, sehingga mengubah pengaturan kemudian
   tidak pernah mengubah run yang sedang berjalan.
+- **Sesi dukungan tidak pernah menjangkau penghasilan (keputusan pemilik, 27 Desember 2026;
+  sudah dibangun, #957).** Orang dari partner atau platform dapat masuk ke tenant lewat
+  sesi dukungan yang disetujui tenant (ADR-0090). Sesi seperti itu ditolak pada **setiap**
+  izin `hr_payroll`, peran apa pun yang diberikan tenant: ia tidak melihat jumlah, tidak
+  mengusulkan, tidak memutuskan, tidak menulis periode, dan tidak mengubah mode.
+  Hal yang sama berlaku untuk setiap izin `hr_commission`, karena komisi juga penghasilan;
+  komisi sudah dipakai, jadi di sana ini perubahan perilaku. Penolakannya satu aturan di
+  chokepoint otorisasi, atas modul pemilik data payroll dan bukan atas saklar go-live,
+  sehingga route yang ditambahkan kemudian tertutup sejak hari pertama. Aturan itu juga
+  mencakup halaman "Komisi saya", dan ekspor subjek menahan tabel payroll dan komisi dari
+  sesi itu. Kredensial mesin juga ditolak pada setiap route `hr_payroll`. **Yang masih
+  dapat dilihat sesi seperti itu:** dengan izin membaca jejak audit, ia melihat bahwa sebuah
+  versi kompensasi atau komisi berubah, beserta id hubungan kerja dan, untuk versi
+  kompensasi, tanggal mulainya. Baris audit tidak pernah memuat jumlah. Halaman
+  peristiwa domain memperlihatkan jejak yang sama untuk komisi yang dibatalkan, juga tanpa
+  jumlah.
 - **Aturan per-instance di database.** `approved_by <> calculated_by` dan
   `approved_by <> paid_by` berlaku **di kedua mode, tanpa syarat**.
   `finalized_by <> calculated_by` dan `paid_by` berbeda dari `calculated_by` dan
@@ -754,7 +868,7 @@ diimplementasikan; penegakannya mendarat di Issue #957.
   yang sama sah memegang R dan C untuk run yang berbeda. Keputusan dicatat di
   Amendemen A1
   [ADR-0136](../adr/0136-configurable-payroll-segregation-of-duties-mode.md)
-  (**Diusulkan**).
+  (**Diterima**, 27 Desember 2026).
 - **Persetujuan terikat pada perhitungan yang ditinjau (temuan PS-03, memblokir).**
   Setiap `calculate` menaikkan `calculation_revision` dan menulis ulang
   `totals_digest`, keduanya ditulis database dan tidak pernah diterima dari klien.
@@ -822,6 +936,7 @@ Akrual komisi:          pending ──approve──> approved ──release─�
                                 (tak ada uang bergerak)                (baris negatif baru)
 
 Periode payroll:        open ──lock──> locked              (tanpa unlock)
+                           └────void──> voided              (salah ketik; final)
 
 Run payroll:            draft ──calculate──> calculated ──approve──> approved
                           │  ^ recalc ┘          │                     │
@@ -849,6 +964,7 @@ awcms_tenant_users <--(0..1)-- awcms_hr_employments 1--n awcms_hr_employment_ter
                                        | 1--n  awcms_hr_commission_accruals --> _commission_rules, _transitions
                                        | 1--n  awcms_hr_compensation, _payout_accounts
 awcms_hr_payroll_periods 1--n awcms_hr_payroll_runs 1--n _run_lines, _payslips, _run_events
+awcms_hr_payroll_deduction_types 1--n _run_lines
 awcms_hr_pay_rule_sets 1--n awcms_hr_pay_rule_versions   (run mem-snapshot id versi)
 ```
 
@@ -876,17 +992,19 @@ awcms_hr_pay_rule_sets 1--n awcms_hr_pay_rule_versions   (run mem-snapshot id ve
 
 ### Fase 3 (`hr_payroll`)
 
-| Tabel                         | Memuat                                     | Hak `awcms_app`                                                       | Klasifikasi  |
-| ----------------------------- | ------------------------------------------ | --------------------------------------------------------------------- | ------------ |
-| `awcms_hr_compensation`       | versi gaji berlaku-efektif                 | SELECT, INSERT, UPDATE (hanya status)                                 | **sensitif** |
-| `awcms_hr_payout_accounts`    | referensi bank atau dompet, mask, hash     | SELECT, INSERT, DELETE (diaudit)                                      | **sensitif** |
-| `awcms_hr_payroll_periods`    | periode dan kunci                          | SELECT, INSERT, UPDATE (hanya kunci)                                  | rahasia      |
-| `awcms_hr_payroll_runs`       | header run, id snapshot, total, cap aktor  | SELECT, INSERT, UPDATE (dibatasi trigger)                             | **sensitif** |
-| `awcms_hr_payroll_run_lines`  | jumlah per pegawai per elemen              | SELECT, INSERT, UPDATE/DELETE hanya selama draft/calculated (trigger) | **sensitif** |
-| `awcms_hr_payslips`           | slip gaji turunan immutable                | SELECT, INSERT, UPDATE (`released_at`, `acknowledged_at`)             | **sensitif** |
-| `awcms_hr_payroll_run_events` | log event run append-only                  | SELECT, INSERT                                                        | rahasia      |
-| `awcms_hr_pay_rule_sets`      | identitas set aturan                       | SELECT, INSERT, UPDATE                                                | internal     |
-| `awcms_hr_pay_rule_versions`  | aturan immutable berlaku-efektif + kutipan | SELECT, INSERT, UPDATE (hanya draft)                                  | internal     |
+| Tabel                              | Memuat                                     | Hak `awcms_app`                                                                                                 | Klasifikasi  |
+| ---------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------ |
+| `awcms_hr_compensation`            | versi gaji berlaku-efektif                 | SELECT, INSERT, UPDATE (hanya status)                                                                           | **sensitif** |
+| `awcms_hr_payout_accounts`         | referensi bank atau dompet, mask, hash     | SELECT, INSERT, DELETE (diaudit)                                                                                | **sensitif** |
+| `awcms_hr_payroll_settings`        | mode pemisahan tugas tenant                | SELECT, INSERT, UPDATE                                                                                          | internal     |
+| `awcms_hr_payroll_periods`         | periode dan kunci                          | SELECT, INSERT, UPDATE (kunci atau batal)                                                                       | rahasia      |
+| `awcms_hr_payroll_runs`            | header run, id snapshot, total, cap aktor  | SELECT; #960 menambah INSERT, UPDATE (dibatasi trigger)                                                         | **sensitif** |
+| `awcms_hr_payroll_run_lines`       | jumlah per pegawai per elemen              | SELECT; #960 menambah INSERT dan UPDATE (hanya `removed_at`, selama draft atau calculated); tidak pernah DELETE | **sensitif** |
+| `awcms_hr_payroll_deduction_types` | jenis potongan beserta dasar hukumnya      | SELECT, INSERT, UPDATE (terbitkan atau tarik)                                                                   | internal     |
+| `awcms_hr_payslips`                | slip gaji turunan immutable                | SELECT, INSERT, UPDATE (`released_at`, `acknowledged_at`)                                                       | **sensitif** |
+| `awcms_hr_payroll_run_events`      | log event run append-only                  | SELECT; #960 menambah INSERT                                                                                    | rahasia      |
+| `awcms_hr_pay_rule_sets`           | identitas set aturan                       | SELECT, INSERT, UPDATE                                                                                          | internal     |
+| `awcms_hr_pay_rule_versions`       | aturan immutable berlaku-efektif + kutipan | SELECT, INSERT, UPDATE (hanya draft)                                                                            | internal     |
 
 Uang dan kuantitas adalah `numeric`, **string** desimal di wire, tidak pernah
 float. Setiap referensi lintas tabel, termasuk ke `awcms_profiles`,
@@ -906,13 +1024,13 @@ desain untuk migrasi, bukan implementasi.
 | `awcms_hr_payroll_runs`                               | `calculation_revision bigint not null default 0`                                                            | PS-03  | dinaikkan trigger database pada setiap `calculate`; tidak pernah diatur klien; transisi `approve` dan `finalize` mensyaratkan nilai yang cocok                                                               |
 | `awcms_hr_payroll_runs`                               | `totals_digest text not null` setelah dihitung                                                              | PS-03  | digest baris berurutan dan total, ditulis dalam statement yang sama dengan revisi; baris audit persetujuan dan penurunan slip mencatat digest yang dipakai                                                   |
 | `awcms_hr_payroll_runs`                               | `reverses_run_id`, `reversed_by` (stempel aktor), `paid_by`, `approved_by`, `calculated_by`, `finalized_by` | PS-02  | FK komposit; CHECK: `approved_by <> paid_by`, `reversed_by <> paid_by` run asli, penyetuju pembalikan `<>` `paid_by` asli, `reversed_by <> calculated_by` dan `<> approved_by` run pembalikan (Amendemen A1) |
-| `awcms_hr_payroll_run_lines`                          | `element_kind` bertambah `recovery`                                                                         | PS-02  | jumlah `recovery` negatif, hanya diizinkan pada run netting atau run `reversal`, dan merujuk baris yang dibalik                                                                                              |
+| `awcms_hr_payroll_run_lines`                          | `element_kind` bertambah `recovery`                                                                         | PS-02  | jumlah `recovery` negatif, hanya diizinkan pada run netting atau run `reversal`, dan merujuk baris yang dibalik; `recovery_remaining` membawa sisa yang tidak muat di batas 50 persen (§7.4)                 |
 | `awcms_hr_payroll_run_lines`, `awcms_hr_compensation` | trigger baris yang membandingkan stempel aktor dengan `awcms_hr_employments.tenant_user_id`                 | PS-01  | penulisan yang aktornya adalah login terhubung dari employment baris (atau kompensasi) ditolak untuk hitung, setujui, finalisasi, bayar, balik, usul, dan setujui                                            |
 | semua transisi payroll                                | stempel aktor dibaca dari setelan transaction-local oleh trigger                                            | PS-05  | tidak pernah dari body request atau argumen handler                                                                                                                                                          |
 
 Pernyataan yang sama adalah tambahan penerimaan untuk #957 (kolom, CHECK, dan
 trigger), #960 (alur dan tes), dan #962 (akrual komisi tidak boleh dibuka kembali
-oleh pembalikan). Dinyatakan di sini agar penasihat hukum (§17.3) meninjau desain
+oleh pembalikan). Dinyatakan di sini agar pembaca melihat desain
 sebagaimana akan dibangun.
 
 ## 10. Event sementara
@@ -954,23 +1072,25 @@ fasenya, diberikan ke **tidak ada** peran, dan sampai ke tenant yang sudah ada l
 `ownershipGrant` pada `tenant_user_id` tersimpan (§12). "scope" = business scope
 `office` dapat membatasinya.
 
-| Modul · aktivitas            | Aksi (risiko)                                                                                                                                                         | Catatan                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `hr_workforce` · employments | read (scope), create, update, delete, restore, **assign** (tautkan akun, tinggi)                                                                                      | `assign` adalah dasar layanan mandiri                                  |
-| · attendance                 | read (**own**, scope), create (**own** = clock; orang lain untuk supervisor/kiosk)                                                                                    | aman-replay lewat `client_event_key`                                   |
-| · corrections                | read (**own**, scope), create (**own**), cancel (tarik kembali); keputusan lewat izin `workflow.*`                                                                    | persetujuan wajib, gagal-tertutup                                      |
-| · shifts                     | read (**own**, scope), create, update, **publish** (tinggi), cancel                                                                                                   | `shifts.*` tak pernah menyiratkan `compensation.*`                     |
-| · templates                  | read, create, update, delete                                                                                                                                          |                                                                        |
-| · settings                   | read, **configure** (tinggi)                                                                                                                                          |                                                                        |
-| `hr_commission` · rules      | read, create, update, **publish** (tinggi), **retire** (tinggi)                                                                                                       |                                                                        |
-| · accruals                   | read (**own**, scope), create (port/adapter), **approve** (tinggi), **cancel**=void (tinggi), **release** (tinggi), **pay** (tinggi, aksi baru), **reverse** (tinggi) | penerima manfaat tak dapat menyetujui sendiri (guard persetujuan-diri) |
-| `hr_payroll` · compensation  | read, create, **approve** (tinggi)                                                                                                                                    | gaji; tak ada daftar yang menampilkan jumlah tanpa `read`              |
-| · payout_accounts            | read (ter-mask), update, **reveal** (tinggi)                                                                                                                          | `no-store`, diaudit, step-up sesuai keputusan fase 3                   |
-| · periods                    | read, create, **lock** (tinggi)                                                                                                                                       | tanpa unlock                                                           |
-| · runs                       | read (scope), create, **calculate** (tinggi, baru), **approve** (tinggi), **finalise** (tinggi), **pay** (tinggi, baru), **reverse** (tinggi), cancel (tinggi)        | §7.5                                                                   |
-| · payslips                   | read (**own**), **release** (tinggi)                                                                                                                                  | pegawai melihat miliknya hanya setelah rilis                           |
-| · rules                      | read, create, **publish** (tinggi), **retire** (tinggi)                                                                                                               |                                                                        |
-| · sod_policy                 | read, **configure** (tinggi, resource baru; tak pernah dipegang bersama C, A, F, atau P)                                                                              | §7.5, ADR-0136                                                         |
+| Modul · aktivitas            | Aksi (risiko)                                                                                                                                                                          | Catatan                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `hr_workforce` · employments | read (scope), create, update, delete, restore, **assign** (tautkan akun, tinggi)                                                                                                       | `assign` adalah dasar layanan mandiri                                  |
+| · attendance                 | read (**own**, scope), create (**own** = clock; orang lain untuk supervisor/kiosk)                                                                                                     | aman-replay lewat `client_event_key`                                   |
+| · corrections                | read (**own**, scope), create (**own**), cancel (tarik kembali); keputusan lewat izin `workflow.*`                                                                                     | persetujuan wajib, gagal-tertutup                                      |
+| · shifts                     | read (**own**, scope), create, update, **publish** (tinggi), cancel                                                                                                                    | `shifts.*` tak pernah menyiratkan `compensation.*`                     |
+| · templates                  | read, create, update, delete                                                                                                                                                           |                                                                        |
+| · settings                   | read, **configure** (tinggi)                                                                                                                                                           |                                                                        |
+| `hr_commission` · rules      | read, create, update, **publish** (tinggi), **retire** (tinggi)                                                                                                                        |                                                                        |
+| · accruals                   | read (**own**, scope), create (port/adapter), **approve** (tinggi), **cancel**=void (tinggi), **release** (tinggi), **pay** (tinggi, aksi baru), **reverse** (tinggi)                  | penerima manfaat tak dapat menyetujui sendiri (guard persetujuan-diri) |
+| `hr_payroll` · compensation  | read, create, **approve** (tinggi)                                                                                                                                                     | gaji; tak ada daftar yang menampilkan jumlah tanpa `read`              |
+| · payout_accounts            | read (ter-mask), update, **reveal** (tinggi)                                                                                                                                           | `no-store`, diaudit, step-up sesuai keputusan fase 3                   |
+| · periods                    | read, create (juga membatalkan), **lock** (tinggi)                                                                                                                                     | tanpa unlock                                                           |
+| · runs                       | read (hanya pemegang seluruh tenant), create, **calculate** (tinggi, baru), **approve** (tinggi), **finalise** (tinggi), **pay** (tinggi, baru), **reverse** (tinggi), cancel (tinggi) | §7.5; header dan total, tanpa orang                                    |
+| · run_lines                  | read (hanya pemegang seluruh tenant)                                                                                                                                                   | gaji tiap pegawai; izin tersendiri (PS-06)                             |
+| · deduction_types            | read, create, **publish** (tinggi, juga menarik)                                                                                                                                       | dasar hukum; dua orang                                                 |
+| · payslips                   | read (**own**), **release** (tinggi)                                                                                                                                                   | pegawai melihat miliknya hanya setelah rilis                           |
+| · rules                      | read, create, **publish** (tinggi), **retire** (tinggi)                                                                                                                                |                                                                        |
+| · sod_policy                 | read, **configure** (tinggi, resource baru; tak pernah dipegang bersama C, A, F, atau P)                                                                                               | §7.5, ADR-0136                                                         |
 
 Tabel: setiap tabel memiliki `tenant_id`, RLS `ENABLE` + `FORCE`, policy dengan
 `USING` dan `WITH CHECK`, diuji sebagai role runtime (`awcms_app`) termasuk bahwa ia
@@ -988,7 +1108,7 @@ itulah sebabnya SQL adapter ketersediaan diuji agar tidak menyebut tabel payroll
 | NIK, NPWP                        | identifier `profile_identity` | ter-mask; di-resolve server oleh run bila perlu, tidak pernah disalin polos ke slip | tabel HR, log, audit, event, ekspor           |
 | Gaji / jumlah dasar              | `awcms_hr_compensation`       | hanya untuk `compensation.read`; tidak ada di tampilan daftar                       | log, audit, event, respons lain               |
 | Rekening bank/dompet             | `awcms_hr_payout_accounts`    | hanya mask; polos lewat satu `reveal` beraudit                                      | log, audit, event, ekspor                     |
-| Jumlah slip gaji                 | baris run, slip               | pemilik (setelah rilis) dan `payslips.read` / `runs.read`                           | notifikasi (pemberitahuan tak membawa jumlah) |
+| Jumlah slip gaji                 | baris run, slip               | pemilik (setelah rilis) dan `payslips.read` / `run_lines.read`                      | notifikasi (pemberitahuan tak membawa jumlah) |
 | Alasan kehadiran, alasan koreksi | koreksi                       | pemohon, penyetuju, `corrections.read`                                              | baris audit, event                            |
 | Jenis time-off                   | penugasan                     | hanya jenis kasar; tidak pernah alasan                                              | —                                             |
 
@@ -1011,6 +1131,7 @@ tidak pernah ikut ekspor. Uang dalam respons adalah string desimal; di log tidak
 | **reveal** rekening pembayaran           | tidak (pembacaan)       | warning, mencatat BAHWA pengungkapan terjadi, tidak pernah apa                          | —                                                                       |
 | **pembacaan** sensitif (§13.3)           | tidak (pembacaan)       | info sekali per aktor, jenis, dan jendela; warning di tiap dekade pembacaan atau record | —                                                                       |
 | **ekspor** dan unduhan ekspor (§13.3)    | tidak (pembacaan)       | warning, setiap kali, tidak pernah digabung                                             | —                                                                       |
+| tambah / batalkan periode                | ya                      | info / warning                                                                          | pemeriksaan status                                                      |
 | kunci periode                            | ya                      | critical                                                                                | pemeriksaan status                                                      |
 | buat / **hitung** run                    | ya                      | info / warning                                                                          | `(period, run_no)` unik; pemeriksaan status                             |
 | **setujui** run                          | ya                      | warning                                                                                 | pemeriksaan status                                                      |
@@ -1018,6 +1139,7 @@ tidak pernah ikut ekspor. Uang dalam respons adalah string desimal; di log tidak
 | **bayar** run                            | ya                      | warning                                                                                 | pemeriksaan status; pembayaran unik per run                             |
 | **reverse** run                          | ya                      | critical                                                                                | sekali per run (unique index parsial)                                   |
 | terbitkan / pensiunkan aturan            | ya                      | warning                                                                                 | pemeriksaan status                                                      |
+| draf / terbitkan / tarik jenis potongan  | ya                      | info / warning / warning                                                                | pemeriksaan status                                                      |
 
 Tidak ada baris audit yang membawa jumlah, nama, identifier, catatan, atau teks
 alasan; correlation id menggabungkan baris audit, event outbox, dan baris ledger
@@ -1124,64 +1246,79 @@ skenario di atas dapat dipenuhi tanpa itu.
 
 ### 13.2 Privasi (UU PDP 27/2022)
 
-Ini analisis desain, bukan nasihat hukum; penerapannya adalah penilaian per
-deployment.
+Ini pembacaan proyek atas hukum, bukan nasihat hukum; kutipannya ada di
+[`legal-basis-and-retention.id.md`](legal-basis-and-retention.id.md). Adendum tiap
+deployment mencatat apa yang berbeda di sana.
 
 - **Subjek data dan kategori.** Pegawai dan pekerja. Data pribadi umum: identitas
-  (lewat `profile_identity`), kepegawaian, kehadiran, dan jadwal. Keuangan: gaji,
-  rekening bank, pemotongan. **Data pribadi bersifat spesifik** menurut undang-undang
-  harus diperlakukan lebih hati-hati: kesehatan (alasan cuti sakit: karena itu tidak
-  ada alasan time-off yang disimpan), dan berpotensi data biometrik atau geolokasi (karena itu bukti foto, biometrik, dan perangkat dikecualikan selamanya, dan bukti geolokasi mati secara default dan hanya-putusan, ADR-0138, O6).
-- **Dasar hukum dan tujuan.** Pemrosesan untuk hubungan kerja dan kewajiban hukum
-  pemberi kerja (ketenagakerjaan, pajak, jaminan sosial). Setiap kolom punya tujuan
+  (lewat `profile_identity`), kepegawaian, kehadiran, dan jadwal. **Data pribadi spesifik** (UU PDP Pasal 4(2)): data keuangan pribadi,
+  yang dibaca proyek ini mencakup gaji, slip gaji, dan rekening pembayaran (inferensi);
+  kesehatan (alasan cuti sakit: karena itu tidak ada alasan time-off yang disimpan); data
+  biometrik; data anak. **Geolokasi tidak ada dalam daftar itu.** Proyek ini tetap
+  memperlakukannya berisiko tinggi: mati secara default dan hanya-putusan (ADR-0138, O6).
+  Bukti foto, biometrik, dan perangkat dikecualikan selamanya. NIK dan NPWP adalah data
+  umum menurut hukum dan ditangani dengan kehati-hatian yang sama.
+- **Dasar hukum dan tujuan.** Kewajiban hukum untuk upah, slip gaji, pajak, dan BPJS;
+  perjanjian untuk rekening pembayaran dan tunjangan; tanpa persetujuan. Mulai 16 Januari
+  2027 perjanjian kerjanya harus memuat sembilan butir agar dapat menjadi dasar
+  (PP 33/2026 Pasal 43); lampiran sudah cukup. Setiap kolom punya tujuan
   yang dinyatakan lewat rasional `subjectData`-nya; data di luar tujuan itu (foto,
   lokasi presisi) tidak dikumpulkan.
-- **Pengendali / prosesor (O5).** Apakah operator platform adalah pengendali,
-  prosesor, atau keduanya **per deployment** menentukan siapa menjawab permintaan
-  subjek, siapa menandatangani ketentuan pemrosesan, dan siapa memberi tahu
-  pelanggaran. Ini **keputusan pemilik O5 dan terbuka**. Yang dirancang terlepas dari
-  itu: isolasi per tenant, cakupan data-subjek untuk setiap tabel (ADR-0094), dan
+- **Pengendali / prosesor (O5, diputuskan 27 Desember 2026).** Tenant adalah pengendali
+  dan operator prosesornya. Tenant menjawab permintaan dan mengirim pemberitahuan
+  kegagalan data; keduanya menandatangani ketentuan pemrosesan. Adendum sebuah deployment
+  mencatat ini atau peran bersama. Yang dirancang terlepas dari itu: isolasi per tenant, cakupan data-subjek untuk setiap tabel (ADR-0094), dan
   ekspor yang membawa nilai ter-mask.
 - **Minimisasi.** Tanpa salinan field identitas; tanpa bukti; jenis time-off kasar;
   event tanpa jumlah; pemberitahuan slip tanpa jumlah; NIK dan NPWP tetap di
   `profile_identity`.
 - **Hak subjek.** Akses dan portabilitas: ekspor `subject-data` mencakup setiap tabel
-  dengan nilai ter-mask. Perbaikan: riwayat berlaku-efektif dikoreksi dengan
-  menambah, bukan menyunting, sehingga jejak audit tetap valid. Penghapusan:
-  **dibatasi retensi hukum** — catatan kepegawaian, kehadiran yang dipakai untuk gaji,
-  payroll, dan pajak dipertahankan selama periode yang diidentifikasi penasihat
-  hukum pemberi kerja (tidak ditegaskan di sini), lalu dihapus oleh `data_lifecycle`;
-  penghapusan _profil_ menganonimkan nama, sementara baris HR tetap dan me-resolve
-  ke profil teranonimkan (sikap ADR-0128 §7), dan slip gaji adalah snapshot yang
-  tidak ditulis ulang.
-- **Retensi.** Event kehadiran dan riwayat shift dibatasi deskriptor
-  `data_lifecycle`; baris keuangan dipertahankan selama usia tenant sampai ada
-  desain arsip-lalu-purge (tindak lanjut tercatat, seperti ADR-0128 §7).
+  dengan nilai ter-mask. Perbaikan: riwayat berlaku-efektif dikoreksi dengan menambah,
+  bukan menyunting, sehingga jejak audit tetap valid. Penghapusan: **dibatasi retensi
+  hukum**: catatan kepegawaian, kehadiran, payroll, dan pajak tetap ada selama masa di
+  bawah, dan orangnya diberi tahu alasannya. Bidang identitas yang dibutuhkan catatan itu
+  tetap bersamanya; sisa profil langsung dihapus. **Hari ini kodenya menganonimkan seluruh
+  profil** (sikap ADR-0128 §7); mempertahankan bidang itu diputuskan, belum dibangun
+  (#1447). Slip gaji adalah snapshot yang tidak ditulis ulang; catatan tambahan menjawab
+  permintaan perbaikan (#961). Perbaikan dilakukan, akses diberikan, dan pembatasan
+  diterapkan dalam 72 jam (UU PDP Pasal 30, 32, 41); batas yang sama untuk jawaban atas
+  permintaan lain adalah aturan proyek.
+- **Retensi.** Catatan payroll, pajak, dan komisi disimpan sampai 10 tahun setelah akhir
+  tahun buku saat hubungan kerja berakhir, lalu dimusnahkan dengan berita acara
+  (ADR-0201). Jumlah yang dipakai sebuah run tersimpan di barisnya dan mengikutinya. Baris
+  kehadiran mentah disimpan 10 tahun setelah akhir tahun bukunya sendiri. Deskriptor `financial_tax` membawa lantai 4.018 hari (#1447). **Diputuskan, belum
+  dibangun:** masa yang dihitung dari akhir hubungan kerja, pemusnahannya, dan berita
+  acaranya. Masa tertulisnya harus ada sebelum
+  run nyata pertama; pemusnahannya boleh menyusul, karena belum ada baris yang jatuh tempo
+  selama sekitar sepuluh tahun.
 - **Pengamanan.** Enkripsi in-transit; kontrol akses di atas; rekening pembayaran
   dienkripsi saat diam (desain di ADR-0137, diimplementasikan sebelum fase 3 dirilis); audit atas reveal; penanganan backup
   mengikuti runbook yang ada, dan restore membutuhkan rekonsiliasi di §14.
-- **Kesiapan pelanggaran.** Audit dan decision log menjawab "siapa membaca apa":
-  reveal rekening pembayaran punya baris auditnya sendiri, dan pembacaan
-  kompensasi, baris-baris per karyawan, dan slip gaji karyawan lain, serta setiap
-  ekspor, dicatat oleh audit pembacaan sensitif (§13.3, PS-18); kewajiban
-  notifikasi mengikuti hasil O5.
+- **Kesiapan pelanggaran.** Pengendali memberitahukan dalam 72 jam dan operator memberi
+  tahunya seketika, paling lambat 24 jam setelah T0
+  ([runbook](payroll-breach-notification-runbook.id.md)). Audit dan decision log menjawab
+  "siapa membaca apa": reveal rekening pembayaran punya baris auditnya sendiri, dan
+  pembacaan kompensasi, baris-baris per karyawan, dan slip gaji karyawan lain, serta
+  setiap ekspor, dicatat oleh audit pembacaan sensitif (§13.3, PS-18). Itu hanya
+  menunjukkan pembacaan lewat aplikasi.
 - **Penilaian dampak.** Fase 1 (tanpa bukti) adalah pemrosesan data kepegawaian
-  rutin; fase 3 dan fitur bukti apa pun membutuhkan penilaian dampak terdokumentasi
-  sebelum implementasi. **Sebuah DRAF untuk fase 3 sudah ada:
-  [`dpia-hr-payroll-phase-3.id.md`](dpia-hr-payroll-phase-3.id.md) (Issue #976). Draf
-  itu belum disetujui atau ditandatangani**, sehingga persyaratan ini masih belum
-  terpenuhi; draf itu juga mencatat bahwa data keuangan pribadi kemungkinan data
-  pribadi spesifik, yang belum dinyatakan bagian ini (menunggu konfirmasi penasihat
-  hukum).
+  rutin; fase 3 dan fitur bukti apa pun membutuhkan penilaian dampak oleh pengendali
+  **sebelum data pribadi diproses**. DPIA untuk fase 3 adalah
+  [`dpia-hr-payroll-phase-3.id.md`](dpia-hr-payroll-phase-3.id.md) (Issue #976). **Belum
+  ada pengendali yang mengadopsinya**, jadi payroll harus tetap mati. Kode dengan modul
+  mati dan tanpa data nyata bukan pemrosesan. Gerbang go-live (Issue #1449) menjaga
+  payroll tetap mati sampai deployment mencatat bahwa pengendali mengadopsi versi DPIA
+  itu yang berlaku beserta
+  [adendumnya](dpia-addendum-hr-payroll-template.id.md); tinjauan penasihat hukum
+  opsional.
 
 ### 13.3 Pembacaan, salinan turunan, dan ekspor (PS-18, Issue #978)
 
 Temuan PS-18 punya dua sisi: pembacaan gaji tidak meninggalkan jejak, dan tidak ada
 yang mencegah proyeksi, indeks pencarian, atau ekspor menjadi salinan kedua yang
 lebih lebar dari payroll. Kedua kontrolnya **generik dan sudah ada di repositori**,
-sehingga route payroll pertama tidak bisa ditulis tanpa keduanya. Hari ini
-keduanya berupa gerbang; mereka mulai menggigit pada hari `hr_payroll`
-mendeklarasikan izin atau route pertamanya.
+sehingga route payroll pertama tidak bisa ditulis tanpa keduanya. Sejak #957
+`hr_payroll` terdaftar, jadi kedua gerbang kini berlaku untuk route nyata.
 
 **A. Audit pembacaan sensitif.** `recordSensitiveRead(tx, { permission, actorTenantUserId,
 itemCount, resourceIds })` (`src/modules/logging/application/sensitive-read-audit.ts`)
@@ -1195,7 +1332,8 @@ transaksi pembacaan dibatalkan.
 | Izin                                                      | Jenis (aksi audit)               | Severity pembukaan | Jendela                          |
 | --------------------------------------------------------- | -------------------------------- | ------------------ | -------------------------------- |
 | `hr_payroll.compensation.read`                            | `sensitive_read.compensation`    | info               | 300 dtk                          |
-| `hr_payroll.runs.read` (pembacaan header dan baris sama)  | `sensitive_read.run_lines`       | info               | 300 dtk                          |
+| `hr_payroll.runs.read` (header dan total)                 | `sensitive_read.payroll_run`     | info               | 300 dtk                          |
+| `hr_payroll.run_lines.read`                               | `sensitive_read.run_lines`       | info               | 300 dtk                          |
 | `hr_payroll.payslips.read` (bukan pembacaan pemiliknya)   | `sensitive_read.payslip`         | info               | 300 dtk                          |
 | `hr_payroll.<apa pun>.export`                             | `sensitive_read.export`          | warning            | tanpa: tiap panggilan satu baris |
 | `hr_payroll.<apa pun>.download` (berkas ekspor tersimpan) | `sensitive_read.export_download` | warning            | tanpa: tiap panggilan satu baris |
@@ -1221,7 +1359,11 @@ dengan izin itu; (2) `hr_payroll` mendeklarasikan izin `read`, `list`, `export`,
 atau `download` tanpa kebijakan maupun entri (beralasan) di `NOT_SENSITIVE_READS`:
 default-deny, sehingga izin baca BARU tidak bisa tak-teraudit karena terlupa;
 (3) kebijakan atau pengecualian menyebut izin yang tidak dideklarasikan modul.
-Hari ini pengecualiannya `periods.read`, `rules.read`, `sod_policy.read`,
+Modulnya datang bertahap, jadi `PENDING_PAYROLL_READS` menyebut empat pembacaan yang akan
+dideklarasikan issue berikutnya. Daftar itu hanya menunda temuan (3), hanya untuk kunci
+tersebut. Sebuah entri ditolak bila bukan izin `hr_payroll`, tidak menyebut issue, atau
+tidak diperlukan lagi.
+Hari ini pengecualiannya `periods.read`, `rules.read`, `deduction_types.read`, `sod_policy.read`,
 `payout_accounts.read` yang ter-mask, dan `payout_accounts.reveal` (baris warning-nya sendiri). Pemeriksaannya sintaktis (panggilan ada di
 berkas yang menjaga izin, tidak dibuktikan di setiap jalur); helper itu sendiri
 dibuktikan oleh `tests/integration/sensitive-read-audit.integration.test.ts`.
@@ -1533,10 +1675,11 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
   `PAYROLL_REQUIRED_TABLE_FINGERPRINTS`: setiap kolom dengan tipenya; setiap
   trigger wajib dengan fungsinya, `tgtype`, dan digest definisi fungsi
   trigger-nya, serta tanpa `WHEN`, tanpa `UPDATE OF`, tanpa argumen, bukan
-  deferrable dan bukan constraint trigger; setiap foreign key dengan kolom
+  deferrable dan bukan constraint trigger; fungsi yang dipanggil aturannya, menurut
+  signature dan digest definisi (`calledFunctions`, #957); setiap foreign key dengan kolom
   perujuk, kolom yang dirujuk, dan aksinya, enforced, tervalidasi, dan bukan
   deferrable. Perbedaan adalah `payroll-fingerprint-drift`, jadi perubahan
-  skema tabel wajib, atau fungsi trigger yang diganti, memperbarui sidik jari
+  skema tabel wajib, atau fungsi trigger atau fungsi terpanggil yang diganti, memperbarui sidik jari
   di PR yang sama. Relasi non-keluarga yang kekurangan paling banyak
   `nameFreeTolerance` TIPE kolom ledger (nama diabaikan, kolom tambahan tidak
   dihitung, domain dihitung sebagai tipe dasarnya) adalah
@@ -1634,7 +1777,7 @@ TABLE` terakhir pada tabel keluarga harus membawa penanda `payroll-boundary`,
 **Kata penerimaan yang ditambahkan ke isu implementasi.**
 
 - **#957:** setiap izin `hr_payroll` berbentuk-baca diklasifikasikan di
-  `_shared/sensitive-reads.ts`; route `compensation.read` dan `runs.read` memanggil
+  `_shared/sensitive-reads.ts`; route `compensation.read`, `runs.read`, dan `run_lines.read` memanggil
   `recordSensitiveRead` pada transaksi pembacaan; tes membuktikan satu pembacaan
   meninggalkan satu baris audit dengan id dan jumlah tanpa nominal, bahwa nominal
   gaji tidak pernah muncul di baris log atau badan error (canary diperluas dari
@@ -1665,6 +1808,8 @@ harus kembali dari titik waktu yang sama.
 
 - Saldo dan akrual cuti, pinjaman, tunjangan, negosiasi _kebijakan_ lembur, dan
   posting akuntansi bukan tujuan.
+- Satu kalender payroll per tenant: staf mingguan dan bulanan dalam satu tenant belum
+  didukung (§7.2).
 - Tanpa hierarki unit organisasi HR (kantor adalah unitnya); tanpa atribut ABAC
   garis-atasan.
 - Reveal rekening pembayaran: step-up bersyarat pada faktor yang terdaftar dan rate
@@ -1697,38 +1842,31 @@ harus kembali dari titik waktu yang sama.
 
 ## 16. Pertanyaan terbuka (keputusan pemilik — yang terjawab ditandai, sisanya terbuka)
 
-Dilacak di hilir pada `ahliweb/awcms-one` `docs/aw-business-platform-dor.md`. Pemilik menjawab O1–O12 pada 2026-10-10; baris di bawah mencatat jawaban yang mengikat paket ini (O4, O6, O7). O1 dan O5 dijawab pada hari yang sama tetapi tidak mengubah apa pun di sini dan belum direkonsiliasi ke paket ini. ADR-0132 sendiri tidak menutup satu pun.
+Dilacak di hilir pada `ahliweb/awcms-one` `docs/aw-business-platform-dor.md`. Pemilik menjawab O1–O12 pada 2026-10-10; baris di bawah mencatat jawaban yang mengikat paket ini (O4, O6, O7). O1 dijawab pada hari yang sama dan belum direkonsiliasi ke paket ini. O5 diputuskan pada
+27 Desember 2026. ADR-0132 sendiri tidak menutup satu pun.
 
 | Id  | Pertanyaan                                                                                                                             | Mengapa penting di sini                                                                             | Memblokir                                                 | Sikap paket ini                                                                                                                                                                                                                                         |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O1  | Cakupan dan urutan epik platform seperti dilacak di hilir (apakah fase terbit bersama, berurutan, atau per konsumen)                   | Ketiga fase dirancang terbit satu per satu; konsumen mungkin menginginkan payroll bersama workforce | urutan isu implementasi                                   | Dirancang terbit berurutan; payroll tak pernah terbit sebelum gerbangnya                                                                                                                                                                                |
 | O4  | Profil payroll Indonesia: hanya PPh 21, atau juga BPJS, lembur, tunjangan hari raya; dan apakah data seed upstream atau milik konsumen | Isi regulasi harus berlaku-efektif dan terlacak; cakupan menentukan ukuran dan tinjauan hukum       | tidak ada (sebelumnya: gerbang fase 3)                    | **Terjawab 2026-10-10:** dimiliki masing-masing konsumen; upstream hanya mengirim mesin dan berlaku-efektif, tanpa tarif Indonesia (§7.3)                                                                                                               |
-| O5  | Peran hukum operator platform per deployment: pengendali, prosesor, atau keduanya                                                      | Menentukan kepemilikan permintaan subjek, ketentuan pemrosesan, notifikasi pelanggaran              | analisis privasi, retensi                                 | Dirancang untuk isolasi per tenant apa pun hasilnya (§13.2)                                                                                                                                                                                             |
+| O5  | Peran hukum operator platform per deployment: pengendali, prosesor, atau keduanya                                                      | Menentukan kepemilikan permintaan subjek, ketentuan pemrosesan, notifikasi pelanggaran              | tidak ada                                                 | **Diputuskan 2026-12-27 (ADR-0201):** tenant = pengendali, operator = prosesor secara bawaan; tiap adendum mencatatnya (§13.2)                                                                                                                          |
 | O6  | Apakah kehadiran boleh pernah memakai bukti geolokasi, foto, atau perangkat                                                            | Data pribadi spesifik/biometrik; menentukan apakah ada di desain mana pun                           | ADR-0138                                                  | **Terjawab 2026-10-10:** geolokasi saja (tanpa foto, biometrik, atau sidik-jari perangkat), mati secara default per tenant; **diputuskan di ADR-0138 (2026-10-12)**, dibangun hanya oleh issue tindak-lanjut, DPIA per tenant sebelum diaktifkan (§4.3) |
-| O7  | Pemisahan tugas payroll: siapa boleh menghitung, menyetujui, memfinalisasi, membayar                                                   | Matriks otorisasi dan skenario ABAC minimum; dampak tenant kecil                                    | gerbang fase 3 (amandemen ADR-0132, sub-pertanyaan O7a)   | **Terjawab 2026-10-10:** dapat dikonfigurasi per tenant; default hitung != setujui != bayar; boleh dilonggarkan ke siapkan != setujui, pelonggaran diaudit (§7.5)                                                                                       |
-| Id  | Pertanyaan                                                                                                                             | Mengapa penting di sini                                                                             | Memblokir                                                 | Sikap paket ini                                                                                                                                                                                                                                         |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------                                                                             |
-| O1  | Cakupan dan urutan epik platform seperti dilacak di hilir (apakah fase terbit bersama, berurutan, atau per konsumen)                   | Ketiga fase dirancang terbit satu per satu; konsumen mungkin menginginkan payroll bersama workforce | urutan isu implementasi                                   | Dirancang terbit berurutan; payroll tak pernah terbit sebelum gerbangnya                                                                                                                                                                                |
-| O4  | Profil payroll Indonesia: hanya PPh 21, atau juga BPJS, lembur, tunjangan hari raya; dan apakah data seed upstream atau milik konsumen | Isi regulasi harus berlaku-efektif dan terlacak; cakupan menentukan ukuran dan tinjauan hukum       | tidak ada (sebelumnya: gerbang fase 3)                    | **Terjawab 2026-10-10:** dimiliki masing-masing konsumen; upstream hanya mengirim mesin dan berlaku-efektif, tanpa tarif Indonesia (§7.3)                                                                                                               |
-| O5  | Peran hukum operator platform per deployment: pengendali, prosesor, atau keduanya                                                      | Menentukan kepemilikan permintaan subjek, ketentuan pemrosesan, notifikasi pelanggaran              | analisis privasi, retensi                                 | Dirancang untuk isolasi per tenant apa pun hasilnya (§13.2)                                                                                                                                                                                             |
-| O6  | Apakah kehadiran boleh pernah memakai bukti geolokasi, foto, atau perangkat                                                            | Data pribadi spesifik/biometrik; menentukan apakah ada di desain mana pun                           | ADR bukti geolokasi apa pun                               | **Terjawab 2026-10-10:** geolokasi saja (tanpa foto, biometrik, atau sidik-jari perangkat), mati secara default per tenant; tetap butuh ADR sendiri setelah DPIA (§4.3)                                                                                 |
 | O7  | Pemisahan tugas payroll: siapa boleh menghitung, menyetujui, memfinalisasi, membayar                                                   | Matriks otorisasi dan skenario ABAC minimum; dampak tenant kecil                                    | tidak ada (dulu: gerbang fase 3; ADR-0136 memutuskan O7a) | **Terjawab 2026-10-10:** dapat dikonfigurasi per tenant; default hitung != setujui != bayar; boleh dilonggarkan ke siapkan != setujui, pelonggaran diaudit (§7.5, ADR-0136)                                                                             |
 
 ## 17. Catatan tinjauan fase 3 (Issue #956)
 
-> **Status: tinjauan keamanan tercatat; tinjauan hukum BELUM dilakukan.** Bagian
-> ini adalah bukti yang dituntut gerbang fase 3 (§1). Isinya **tinjauan meja atas
+> **Status: tinjauan keamanan tercatat; pertanyaan hukum dijawab proyek dari teks
+> undang-undang (§17.3), tanpa ahli hukum.** Bagian ini adalah bukti yang dituntut gerbang fase 3 (§1). Isinya **tinjauan meja atas
 > desain sebagaimana tertulis** (paket ini, ADR-0132, ADR-0136, ADR-0137,
 > ADR-0138) terhadap prompt tinjauan keamanan di dokumen 12 (secret, autentikasi,
 > konteks tenant, ABAC default-deny, RLS, audit, idempotensi, masking, error
 > aman) dan tabel ancaman §13.1. **Belum ada kode payroll (kecuali tautan kepegawaian fase 1, PS-14), jadi tidak ada satu pun hasil
-> uji di sini. PS-14 adalah satu-satunya temuan yang sudah berkode: tautan fase 1 kini menolak tautan-diri ke kepegawaian orang lain, mewajibkan profil login cocok, dan memperlakukan penautan ulang sebagai `critical` dengan step-up kondisional bila ada riwayat (#979); hanya separuh slip gajinya (mencabut pemilik lama, `404` untuk slip pengguna lain) yang tersisa untuk #961.** Bagian hukum memerlukan penasihat hukum manusia dan berupa daftar
-> periksa (§17.3) dengan blok tanda tangan (§17.4) yang sengaja kosong. **#957 dan
-> semua issue implementasi payroll berikutnya tetap terblokir sampai (a) penasihat
-> hukum menandatangani §17.4 dan (b) temuan pemblokir §17.2 ditulis ke dalam
-> desain dan kriteria penerimaan issue terkait.** Issue #956 tetap terbuka sampai
-> keduanya selesai. Kontrol C-24 (tinjauan regulasi atas data aturan milik
-> deployment sendiri) berlaku per deployment dan tidak digantikan tinjauan ini.
+> uji di sini. PS-14 adalah satu-satunya temuan yang sudah berkode: tautan fase 1 kini menolak tautan-diri ke kepegawaian orang lain, mewajibkan profil login cocok, dan memperlakukan penautan ulang sebagai `critical` dengan step-up kondisional bila ada riwayat (#979); hanya separuh slip gajinya (mencabut pemilik lama, `404` untuk slip pengguna lain) yang tersisa untuk #961.**
+>
+> **#957 dan issue payroll berikutnya boleh dibangun dengan modul mati dan tanpa data
+> nyata (pemilik, 27 Desember 2026).** Tidak ada tenant yang boleh memakai payroll sebelum
+> butir §17.4 yang menyangkutnya selesai. Kontrol C-24 (tinjauan regulasi atas data aturan
+> milik deployment sendiri) berlaku per deployment dan tidak digantikan tinjauan ini.
 
 ### 17.1 Metode dan skala keparahan
 
@@ -1833,7 +1971,7 @@ _Kolom:_ Id — Keparahan — Temuan — Kontrol yang diwajibkan — Diimplement
 - **PS-04**
   - Keparahan: **Pemblokir**
   - Temuan: **Penilaian dampak terdokumentasi belum ada.** §13.2 menyatakan fase 3 memerlukan penilaian dampak terdokumentasi sebelum implementasi. Tidak ada issue yang melacaknya.
-  - Kontrol yang diwajibkan: DPIA terdokumentasi untuk pemrosesan fase 3, ditautkan dari baris gerbang, sebelum #957. Memerlukan pemilik pelindungan data dan penasihat hukum (§17.3 L-P4).
+  - Kontrol yang diwajibkan: DPIA terdokumentasi untuk pemrosesan fase 3, ditautkan dari baris gerbang, diadopsi pengendali sebelum tenant mengaktifkan payroll (teks pertama: "sebelum #957"; diubah ADR-0201).
   - Diimplementasikan oleh: **#976** (baru)
 - **PS-05**
   - Keparahan: Wajib
@@ -1897,8 +2035,8 @@ _Kolom:_ Id — Keparahan — Temuan — Kontrol yang diwajibkan — Diimplement
   - Diimplementasikan oleh: #960, #961
 - **PS-17**
   - Keparahan: Wajib
-  - Temuan: **Retensi dan cakupan subject-data harus ada saat tiap tabel ada.** Dokumen data-lifecycle masih mencantumkan tabel lain (`awcms_payroll_records`) dengan retensi "belum ditetapkan"; gerbang cakupan ADR-0094 akan gagal terlambat bila tidak, dan "disimpan selama usia tenant" (§13.2) belum punya jangka yang disetujui penasihat hukum.
-  - Kontrol yang diwajibkan: Setiap tabel fase 3 dikirim dengan entri `subjectData` dan deskriptor `data_lifecycle` dalam migrasi yang sama (kelas retensi eksplisit, legal hold menimpa; nilai retensi dari penasihat hukum, §17.3); perbaiki baris usang di `data-lifecycle.md`.
+  - Temuan: **Retensi dan cakupan subject-data harus ada saat tiap tabel ada.** Dokumen data-lifecycle masih mencantumkan tabel lain (`awcms_payroll_records`) dengan retensi "belum ditetapkan"; gerbang cakupan ADR-0094 akan gagal terlambat bila tidak, dan "disimpan selama usia tenant" (§13.2, teks pertama) tidak menyebut masa.
+  - Kontrol yang diwajibkan: Setiap tabel fase 3 dikirim dengan entri `subjectData` dan deskriptor `data_lifecycle` dalam migrasi yang sama (kelas retensi eksplisit, legal hold menimpa; nilai retensinya ada di ADR-0201 bagian 3); perbaiki baris usang di `data-lifecycle.md`.
   - Diimplementasikan oleh: #957 dan tiap issue tabel
 - **PS-18**
   - Keparahan: Wajib
@@ -1934,98 +2072,70 @@ hash); gladi rekonsiliasi payroll §14 setelah merestore kehadiran, komisi, dan
 payroll bersama; gladi restore **tanpa** ring (reveal dan re-enkripsi fail
 closed, pembacaan bertopeng tetap jalan).
 
-### 17.3 Daftar periksa tinjauan hukum (untuk penasihat hukum; tidak dijawab di sini)
+### 17.3 Pertanyaan hukum, dijawab dari teks undang-undang
 
-Setiap butir adalah pertanyaan ya/tidak. "Diputuskan di" menunjuk tempat paket
-atau issue menetapkan perilaku yang dimintakan konfirmasi; **jawaban "tidak" atau
-"ragu" adalah temuan yang menjadi perubahan desain atau issue**, dan kontrol
-terkait tetap tidak dibangun sampai terselesaikan. Paket ini tidak menegaskan
-hukum, tarif, plafon, atau jangka retensi apa pun; mesin tidak membawa satu pun
-(O4).
+Dibaca pada 27 Desember 2026. **Ini pembacaan proyek atas hukum, bukan nasihat hukum**;
+belum ada ahli hukum yang meninjaunya. Pasal dan kutipannya ada di
+[`legal-basis-and-retention.id.md`](legal-basis-and-retention.id.md), keputusannya di
+[ADR-0201](../adr/0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.id.md).
+"Diputuskan, belum dibangun" berarti kodenya belum mengerjakannya. Mesinnya tetap tidak
+membawa tarif dan batas (O4).
 
-**A. Tanggal berlaku versi aturan**
+| #     | Pertanyaan                                             | Jawaban                                                                                                                                                                                                         | Status                                                                                      | Diterapkan di                                        |
+| ----- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| L-A1  | Tanggal mana yang memilih versi aturan?                | Bukan satu tanggal untuk semua jenis: tanggal terutang untuk pajak, periode kerja untuk upah dan lembur, bulan iuran untuk BPJS. Disimpan sebagai `selection_basis` per jenis aturan                            | Diputuskan, belum dibangun                                                                  | #958                                                 |
+| L-A2  | Apakah `effective_from` cukup?                         | Tidak. `effective_to` yang boleh kosong dan `transition_note` ditambahkan; celah membuat run gagal tertutup                                                                                                     | Diputuskan, belum dibangun                                                                  | #958                                                 |
+| L-A3  | Koreksi aturan berlaku surut lewat pembalikan?         | Ya. Pembetulan SPT dikerjakan pemberi kerja sendiri                                                                                                                                                             | Dijawab                                                                                     | §7.4                                                 |
+| L-A4  | Menerbitkan versi bertanggal di dalam periode final?   | Ya, tetapi penerbitannya mendaftar run final yang terdampak dan mewajibkan keputusan tercatat untuk tiap run: koreksi, atau tidak terdampak                                                                     | Diputuskan, belum dibangun                                                                  | #958                                                 |
+| L-A5  | Apakah pembulatan pada versi cukup?                    | Ya, bila titiknya juga boleh dasar antara: penghasilan kena pajak dibulatkan ke bawah hingga ribuan penuh. Titik "base" dan satuan 1.000 ditambahkan                                                            | Diputuskan, belum dibangun                                                                  | #958, PS-08                                          |
+| L-B1  | Kutipan, atau salinan sumbernya?                       | Kutipan dengan tanggal berlaku sudah cukup. Digest sumbernya tambahan opsional                                                                                                                                  | Dijawab                                                                                     | §7.3                                                 |
+| L-B2  | Haruskah peninjaunya punya kualifikasi?                | Tidak ada teks yang dibaca memintanya; pengguna tenant yang bernama sudah cukup. Orang luar yang dibayar untuk urusan pajak mungkin tunduk pada aturan konsultan pajak, yang tidak kami baca                    | Dijawab                                                                                     | §7.3                                                 |
+| L-B3  | Berapa lama versi aturan disimpan?                     | Selama run terlama yang memakainya disimpan                                                                                                                                                                     | Dijawab                                                                                     | #1447                                                |
+| L-B4  | Aturan dan kutipan di slip gaji?                       | Rincian upah wajib pada saat pembayaran; kutipannya opsional                                                                                                                                                    | Diputuskan, belum dibangun                                                                  | #961                                                 |
+| L-C1  | Apakah "versi terbit tidak pernah disunting" cukup?    | Ya. Simpan versi yang salah, terbitkan yang baru, koreksi run-nya                                                                                                                                               | Dijawab                                                                                     | §7.3                                                 |
+| L-C2  | Slip gaji tetap dan hak perbaikan?                     | Sejalan. Perbaikannya dilakukan dalam 72 jam; catatan tambahan pada slip adalah perbaikan itu                                                                                                                   | Diputuskan, belum dibangun                                                                  | #961                                                 |
+| L-C3  | Bolehkah kelebihan bayar dinetto dari gaji berikutnya? | Ya, tanpa persetujuan, tetapi seluruh potongan semacam itu paling banyak 50 persen dari tiap pembayaran; sisanya dibawa ke berikutnya                                                                           | Diputuskan, belum dibangun                                                                  | #957, #960                                           |
+| L-C4  | Potongan lain dan keterlambatan bayar?                 | Tiap potongan butuh dasar hukum dan bukti. Perhitungan untuk keterlambatan bayar belum ada                                                                                                                      | Dasar hukum dan bukti sudah dibangun (#957); keterlambatan bayar diputuskan, belum dibangun | #957, #960                                           |
+| L-D1  | Apakah penerbitan oleh dua orang cukup?                | Ya, sebagai kontrol internal                                                                                                                                                                                    | Dijawab                                                                                     | §7.3                                                 |
+| L-D2  | Bolehkah operator menerbitkan aturan untuk tenant?     | Hanya pengguna tenant yang menerbitkan. Operator boleh menyiapkan draf                                                                                                                                          | Diputuskan pemilik                                                                          | #958                                                 |
+| L-D3  | Perlukah pernyataan penafian?                          | Pernyataan lugas di produk dan ketentuannya: tidak ada tarif yang dikirim; pemberi kerja memeriksa, menerbitkan, dan tetap bertanggung jawab                                                                    | Diputuskan, belum dibangun                                                                  | #958                                                 |
+| L-D4  | Siapa bertanggung jawab atas perhitungan yang salah?   | Pemberi kerja. Operator bertanggung jawab kepada tenant menurut kontrak mereka                                                                                                                                  | Dijawab                                                                                     | ketentuan §11                                        |
+| L-P1  | Peran operator (O5)?                                   | Prosesor secara bawaan; tiap adendum mencatatnya                                                                                                                                                                | Diputuskan pemilik                                                                          | #1449                                                |
+| L-P2  | Dasar hukum?                                           | Kewajiban hukum untuk upah, slip, pajak, dan BPJS; perjanjian untuk rekening pembayaran. Tanpa persetujuan. Mulai 16 Januari 2027 perjanjiannya butuh sembilan butir                                            | Dijawab                                                                                     | §13.2                                                |
+| L-P3  | Apakah rekening pembayaran data spesifik?              | Dibaca sebagai ya (inferensi). Rancangan ADR-0137, yang belum dibangun, ditujukan untuk memenuhi UU PDP Pasal 35; teksnya tidak menetapkan standar teknis                                                       | Dijawab                                                                                     | §11.2                                                |
+| L-P4  | Apakah DPIA wajib?                                     | Ya, oleh pengendali, sebelum data pribadi diproses. Membangun dengan modul mati boleh dimulai                                                                                                                   | Diputuskan pemilik                                                                          | #976                                                 |
+| L-P5  | Masa retensi?                                          | Penggajian: 10 tahun setelah akhir tahun buku saat hubungan kerja berakhir. Baris kehadiran mentah: 10 tahun setelah tahun bukunya sendiri. Audit pembukaan atau ekspor: 5 tahun. Daftar lengkapnya di ADR-0201 | Diputuskan, belum dibangun                                                                  | #1447                                                |
+| L-P6  | "Selama usia tenant"?                                  | Bukan masa, jadi tidak boleh menjadi aturan. Masa tertulis harus ada sebelum run pertama; pemusnahannya boleh menyusul                                                                                          | Diputuskan, belum dibangun                                                                  | #1447                                                |
+| L-P7  | Baris setelah permintaan penghapusan?                  | Tetap ada, dan orangnya diberi tahu alasannya. Bidang identitas yang dibutuhkannya juga tetap; sisa profil dihapus                                                                                              | Diputuskan, belum dibangun                                                                  | #1447                                                |
+| L-P8  | Cadangan?                                              | Kedaluwarsa sendiri; penghapusan diputar ulang setelah pemulihan                                                                                                                                                | Diputuskan, belum dibangun                                                                  | #2404                                                |
+| L-P9  | Kewajiban saat kegagalan data?                         | Pengendali, dalam 72 jam, untuk setiap kegagalan yang terkonfirmasi. Operator memberi tahunya seketika, paling lambat 24 jam setelah T0                                                                         | Dijawab                                                                                     | [runbook](payroll-breach-notification-runbook.id.md) |
+| L-P10 | Hosting di luar negeri? Petugas?                       | Tetap di Indonesia. Badan publik wajib. Adendum memuat tiga pertanyaan tentang petugas                                                                                                                          | Diputuskan pemilik                                                                          | #1449                                                |
+| L-P11 | Apakah pemberitahuan kepada pegawai wajib?             | Ya, sebelum run pertama dan selalu mudah dijangkau. Tanda terima tidak wajib                                                                                                                                    | Diputuskan, belum dibangun                                                                  | #1449                                                |
 
-| #    | Pertanyaan                                                                                                                                                                                                                                                | Diputuskan di     |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| L-A1 | Apakah dapat diterima bahwa versi dipilih oleh satu tanggal per periode (tanggal yang ditetapkan menurut PS-07: awal periode, akhir periode, atau tanggal bayar), bukan per baris pembayaran, untuk setiap jenis aturan yang akan ditranskripsi konsumen? | §7.3, #958, PS-07 |
-| L-A2 | Apakah `effective_from` versi (dengan versi berikutnya menggantikannya) cukup, atau versi juga harus membawa tanggal akhir eksplisit dan aturan transisi?                                                                                                 | §7.3, #958        |
-| L-A3 | Bila suatu regulasi berlaku surut, apakah sah mengoreksi hanya lewat reversal run final yang terdampak dan penghitungan ulang, bukan menyunting riwayat?                                                                                                  | §7.4, §8          |
-| L-A4 | Bolehkah versi diterbitkan dengan tanggal berlaku di dalam periode yang sudah final, mengingat run final tidak pernah berubah dan hanya periode terbuka yang memakainya?                                                                                  | §7.2, §7.3, #958  |
-| L-A5 | Bila hukum menetapkan aturan pembulatan, apakah mencatat mode dan titik pembulatan pada versi (dan menerapkannya per baris atau per total sesuai versi) cukup untuk patuh?                                                                                | PS-08, #958       |
+### 17.4 Yang tetap butuh orang
 
-**B. Kutipan dan asal-usul**
+Tinjauan ahli hukum opsional (ADR-0201). Butir ini tidak:
 
-| #    | Pertanyaan                                                                                                                                                                               | Diputuskan di      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| L-B1 | Apakah kutipan tersimpan (instrumen, nomor, tahun, pasal) ditambah tanggal berlaku cukup sebagai asal-usul versi aturan, atau salinan atau digest teks sumber harus disimpan pada versi? | §7.3, #958         |
-| L-B2 | Apakah "peninjau bernama" yang mentranskripsi versi harus memiliki kualifikasi profesional tertentu, atau pengguna bernama dan terautentikasi dari tenant konsumen cukup sebagai bukti?  | §7.3               |
-| L-B3 | Apakah menyimpan setiap versi terbit, kutipannya, dan jejak auditnya selama usia tenant dapat diterima, dan apakah diperlukan jangka lebih panjang atau lebih pendek?                    | §7.3, §13.2, PS-17 |
-| L-B4 | Bolehkah slip gaji atau ekspor run menampilkan versi aturan dan kutipan di balik suatu angka kepada karyawan, dan apakah itu diwajibkan?                                                 | §7.2, #961         |
-
-**C. Immutability dan koreksi**
-
-| #    | Pertanyaan                                                                                                                                                                                                   | Diputuskan di    |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| L-C1 | Apakah "versi terbit tidak pernah disunting; kesalahan diperbaiki dengan versi baru" cukup untuk audit dan pemeriksaan, termasuk saat run dihitung dengan versi yang kemudian terbukti salah transkripsi?    | §7.3, §7.4, #958 |
-| L-C2 | Apakah slip gaji turunan yang immutable (snapshot yang tidak menulis ulang) konsisten dengan hak karyawan atas perbaikan data, mengingat koreksi mengalir lewat reversal dan slip baru?                      | §7.4, §13.2      |
-| L-C3 | Bila run yang sudah **tercatat terbayar** dibalik, bolehkah pemulihan di-netting pada periode berikutnya, atau jumlahnya harus dipulihkan lewat jalur lain; dan adakah batasan memotong pemulihan dari gaji? | PS-02, §7.4      |
-
-**D. Siapa yang boleh menerbitkan aturan**
-
-| #    | Pertanyaan                                                                                                                                                                                                                           | Diputuskan di          |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
-| L-D1 | Apakah penerbitan dua orang (penulis dan penerbit berbeda, tidak ada yang menyetujui run, SoD U × A) merupakan kontrol maker/checker yang cukup untuk aturan payroll, atau orang berkualifikasi bernama harus menyetujui tiap versi? | §7.3, §7.5, PS-07      |
-| L-D2 | Bolehkah operator platform menulis atau menerbitkan versi aturan atas nama tenant, atau penerbitan harus selalu oleh staf tenant sendiri atau penasihat profesionalnya?                                                              | §7.3, O4               |
-| L-D3 | Mengingat upstream mengirim mesin tanpa tarif (O4), apakah pernyataan bahwa isi aturan dan kebenaran hukumnya menjadi tanggung jawab konsumen diperlukan di produk dan di ketentuan, dan apakah efektif?                             | §7.3, O4, kontrol C-24 |
-| L-D4 | Apakah netralitas mesin (tanpa konstanta yurisdiksi) mengubah siapa yang bertanggung jawab atas kebenaran perhitungan pemotongan atau iuran antara operator, tenant, dan penasihat mana pun?                                         | §7.3, O4, O5           |
-
-**E. Pelindungan data pribadi (UU PDP 27/2022) dan retensi**
-
-| #     | Pertanyaan                                                                                                                                                                                                                                                                                 | Diputuskan di      |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| L-P1  | Apakah operator platform pengendali, prosesor, atau keduanya untuk data payroll, per model deployment, dan apakah itu ditetapkan di setiap perjanjian pemrosesan (O5)?                                                                                                                     | §13.2, O5          |
-| L-P2  | Apakah dasar pemrosesan "hubungan kerja dan kewajiban hukum pemberi kerja" benar untuk gaji, rekening pembayaran, dan slip gaji, tanpa persetujuan terpisah untuk semuanya?                                                                                                                | §13.2              |
-| L-P3  | Apakah rekening bank pembayaran adalah data keuangan pribadi yang menimbulkan kewajiban tambahan di luar data pribadi umum, dan apakah kontrol ADR-0137 (enkripsi, masking, reveal teraudit) cukup?                                                                                        | §11.2, ADR-0137    |
-| L-P4  | Apakah penilaian dampak terdokumentasi (DPIA) diwajibkan untuk fase 3 sebelum implementasi, dan apakah sudah diselesaikan hingga memuaskan penasihat hukum (PS-04, #976)?                                                                                                                  | §13.2, PS-04       |
-| L-P5  | Apakah jangka retensi menurut undang-undang berlaku untuk masing-masing: catatan kepegawaian, kehadiran yang dipakai untuk gaji, run dan slip payroll, data pajak dan pemotongan, serta jejak audit pembacaan dan reveal; dan sudahkah penasihat hukum menetapkan tiap jangka dalam tahun? | §13.2, PS-17       |
-| L-P6  | Apakah menyimpan baris keuangan payroll "selama usia tenant" sampai ada desain arsip-lalu-purge itu sah, atau jalur purge atau arsip harus ada sebelum run payroll pertama?                                                                                                                | §13.2, §15         |
-| L-P7  | Pada permintaan penghapusan, apakah sikap bahwa profil dianonimkan sementara baris HR dan payroll tetap, mengarah ke profil teranonim, dapat diterima selama masa retensi?                                                                                                                 | §3, §13.2          |
-| L-P8  | Apakah backup yang masih memuat subjek yang dipurge atau dianonimkan dapat diterima sampai kedaluwarsa, dan apakah restore ke lingkungan sementara tanpa key ring (reveal fail closed) merupakan bukti perlindungan yang dapat diterima?                                                   | ADR-0137 §6, #968  |
-| L-P9  | Kewajiban dan jangka notifikasi pelanggaran apa yang berlaku, siapa yang harus memberi tahu (operator atau tenant), dan apakah log audit dan keputusan memenuhi "siapa mengakses apa" (PS-18)?                                                                                             | §13.2, O5, PS-18   |
-| L-P10 | Apakah menyimpan data payroll di lokasi yang dipilih deployment (termasuk transfer lintas batas oleh penyedia cloud atau backup) diizinkan, dan apakah petugas pelindungan data diwajibkan bagi tenant yang memproses payroll dalam skala besar?                                           | §13.2              |
-| L-P11 | Apakah pemberitahuan kepada karyawan tentang pemrosesan ini (tujuan, kategori, retensi, hak) memadai sebagaimana dirancang, atau pemberitahuan atau pengakuan khusus harus dibangun?                                                                                                       | §13.2, §4.3 (pola) |
-
-### 17.4 Tanda tangan (diisi penasihat hukum; sengaja dikosongkan)
-
-| Kolom                                                                                                                         | Isian                         |
-| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Nama peninjau dan kapasitas                                                                                                   |                               |
-| Tanggal                                                                                                                       |                               |
-| Cakupan yang ditinjau (centang): A tanggal berlaku, B kutipan, C immutability, D siapa yang menerbitkan, E UU PDP dan retensi | A [ ] B [ ] C [ ] D [ ] E [ ] |
-| Dokumen dan versi yang ditinjau (paket, ADR-0132, ADR-0136, ADR-0137, ADR-0138; commit)                                       |                               |
-| Hasil (disetujui / disetujui dengan syarat / tidak disetujui)                                                                 |                               |
-| Syarat atau temuan pemblokir (masing-masing menjadi issue)                                                                    |                               |
-| Jangka retensi yang ditetapkan (rujukan)                                                                                      |                               |
-| Lokasi bukti (bukan di repositori ini bila memuat nasihat)                                                                    |                               |
-
-Sampai blok ini diisi dan ditautkan dari baris gerbang fase 3, bagian hukum dari
-gerbang **belum terpenuhi**, dan baris gerbang tetap tidak dicentang untuk
-bagian itu.
+| Butir                                                               | Siapa                                  |
+| ------------------------------------------------------------------- | -------------------------------------- |
+| Adopsi DPIA dan adendumnya                                          | Pengendali (#976, #1449)               |
+| Tanda tangan di bawah ketentuan pemrosesan                          | Pengendali dan operator (#1449)        |
+| Adopsi runbook kegagalan data, latihan pertama, saluran ke otoritas | Pengendali dan operator (#1448, #1635) |
+| Nama petugas pelindungan data atau narahubung                       | Pengendali dan operator                |
+| Lokasi sebenarnya dari hosting, cadangan, dan staf dukungan         | Operator, per deployment               |
 
 ### 17.5 Status temuan yang memblokir (pernyataan desain ditulis 28 Oktober 2026)
 
-Catatan ini tidak mengubah tanda tangan di atas, yang tetap kosong dan belum
-terpenuhi. Ia mencatat di mana tiap temuan yang memblokir kini dinyatakan **sebagai
-desain**, agar penasihat hukum membaca desain sebagaimana akan dibangun (Issue #956,
+Bagian ini mencatat di mana tiap temuan yang memblokir kini dinyatakan **sebagai desain**
+(Issue #956,
 komentar dukungan keputusan 24 Oktober 2026).
 
-| Temuan | Ditulis ke dalam desain                                                                                                      | Masih terbuka                                                                                                                                                                                                                      |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PS-01  | §7.5 ("Penerima bayar tidak pernah menjadi aktor"), §9 (baris trigger), §12 S10a, SOD23 dan SOD24                            | Implementasi dan tes di #957 dan #960                                                                                                                                                                                              |
-| PS-02  | §7.4 (pembalikan run berbayar), §7.5 (R × C, R × A, rantai pembalikan), §9 (kolom, `recovery`), §12 S10b, SOD25 sampai SOD27 | **Amendemen A1 ADR-0136 berstatus Diusulkan**, sehingga aturan pemulihan run berbayar adalah rekomendasi sampai maintainer menerimanya **dan** penasihat hukum menjawab L-C3 (§17.3). #957 menetapkan kolom hanya setelah keduanya |
-| PS-03  | §7.5 ("Persetujuan terikat pada perhitungan"), §9 (`calculation_revision`, `totals_digest`), §12 S10c, SOD28, SOD29          | Implementasi dan tes di #957 dan #960                                                                                                                                                                                              |
-| PS-04  | Bukan temuan desain                                                                                                          | #976 (DPIA) butuh manusia; tidak berubah                                                                                                                                                                                           |
+| Temuan | Ditulis ke dalam desain                                                                                                      | Masih terbuka                                                                                                                                                                |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PS-01  | §7.5 ("Penerima bayar tidak pernah menjadi aktor"), §9 (baris trigger), §12 S10a, SOD23 dan SOD24                            | Separuh database dibangun di #957; route dan tesnya di #960                                                                                                                  |
+| PS-02  | §7.4 (pembalikan run berbayar), §7.5 (R × C, R × A, rantai pembalikan), §9 (kolom, `recovery`), §12 S10b, SOD25 sampai SOD27 | Implementasi dan tes di #957 dan #960. Amendemen A1 ADR-0136 diterima (27 Desember 2026); L-C3 terjawab (§17.3): netting boleh, paling banyak 50 persen dari tiap pembayaran |
+| PS-03  | §7.5 ("Persetujuan terikat pada perhitungan"), §9 (`calculation_revision`, `totals_digest`), §12 S10c, SOD28, SOD29          | Separuh database dibangun di #957; route dan tesnya di #960                                                                                                                  |
+| PS-04  | [Draf DPIA 2.0](dpia-hr-payroll-phase-3.id.md)                                                                               | Adopsi oleh pengendali (#976), sebelum tenant mengaktifkan payroll                                                                                                           |
 
-`Refs #956 #957`: perubahan ini **tidak** menutup #956 dan **tidak** membuka blokir
-#957. Yang masih memblokir: tanda tangan penasihat hukum atas §17.4, penerimaan
-Amendemen A1 dengan L-C3 terjawab, dan DPIA #976.
+Amendemen A1 sudah diterima, jadi #957 boleh menetapkan kolom pembalikannya. Yang tersisa
+sebelum go-live: §17.4.

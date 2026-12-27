@@ -6,6 +6,8 @@
 - **Date:** 2026-12-08
 - **Decision maker:** the owner. The retention windows (open question O4 of ADR-0153) were decided on 2026-12-06 (choice dialogue, "accept all recommendations of the crm_leads policy") and made exact on 2026-12-08 05:25 WIB: an unconverted lead with no stage change for **12 months** and a `lost` or `disqualified` lead **6 months** after it closed are anonymised by the sweep (notes, evidence references and extension values included); a converted lead keeps the facts of the funnel and **loses its free text 90 days after it converted**; a tenant may shorten a window and may NOT lengthen the platform's. Recorded on Issue #1682 and #1830.
 - **Builds on:** [ADR-0153](0153-reusable-lead-prospect-pipeline-is-a-pre-customer-context-that-never-owns-the-customer.md) (section 7 and O4), [ADR-0188](0188-profiles-and-identifiers-no-account-owns-are-anonymised-autonomously-90-days-after-a-soft-delete-by-a-definer-function-floored-in-the-database.md) (the pattern reused: a definer function owned by a NOLOGIN role, RESTRICTIVE policies on age and on the values it may write, a referrer registry, a legal hold that pauses the class, a crontab line that waits for a first-run review), [ADR-0184](0184-the-ninety-day-account-anonymization-sweep-proposes-and-a-human-checker-decides.md), [ADR-0094](0094-a-data-subject-is-answered-per-tenant.md) and the data subject's own erasure (`anonymizeLead`), whose effect this sweep reproduces exactly.
+- **Amended:** 2026-12-26 (Issue #2338): the name and the contact points of a converted lead may go after a period the tenant sets. See the amendment at the end; it replaces the last sentence of Context 4, the converted part of Decisions 4 and 5, and open decision 1.
+- **Amended:** 2026-12-27 by [ADR-0201](0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.md), see the amendment at the end.
 - **Related:** Issue [#1682](https://github.com/ahliweb/awcms/issues/1682), [#1830](https://github.com/ahliweb/awcms/issues/1830), [#1843](https://github.com/ahliweb/awcms/issues/1843).
 
 ## Context
@@ -53,7 +55,81 @@ Four facts shape the build:
 
 ## Open decisions
 
-1. **Converted leads: contact points and display name stay.** The owner said "teks bebasnya" (free text) for the converted class; the sweep erases exactly that. Whether a converted lead's contact points and name should also go after a longer window is not decided.
+1. **DECIDED on 2026-12-26, see the amendment below.** Converted leads: contact points and display name stay. The owner said "teks bebasnya" (free text) for the converted class; the sweep erases exactly that. Whether a converted lead's contact points and name should also go after a longer window is not decided.
 2. **Merged leads: DECIDED by the orchestrator (audit of PR #1874, MEDIUM-1), see Decision 13.** They are swept on their own clock once the undo window is closed, because leaving them out would let a merge of a stale lead into a fresh one extend its retention.
 3. **The tenant's windows are not yet exposed.** The columns, their CHECKs and the sweep's reading of them are built and tested; `PATCH /api/v1/crm-leads/settings` and the settings screen do not carry them yet (an OpenAPI and screen change of its own).
 4. **`stage_entered_at` is application-writable.** A trigger that makes it move only forward with a stage change would harden the clock further; it would also change how tests back-date fixtures. Not done here.
+
+## Amendment 2026-12-26 — the name and the contact points of a converted lead go after a period the tenant sets (Issue #2338)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-26, for the starting point, for what is erased, for the 30 days of grace and for the refusal of a new name.
+
+### What is decided
+
+1. **A tenant may set a period, and it is off by default.** `retention_converted_identity_months` (`sql/1008`), 1 to 120 or empty. Empty means what this ADR said before: a converted lead keeps its name and contact points.
+2. **It counts from the REPORTED end of the customer relationship.** The module that owns the relationship reports it through the port (`recordRelationshipEnd`, `crm_lead` 1.5.0), and can report it active again. Without a report nothing is erased. The conversion date is not a substitute: it would erase the name of a customer who is still active.
+3. **Only the display name and the contact points go.** The conversation links and the profile link, the customer and consent references, typed values, milestone evidence and source touches stay, and so does a copy in another module. The lead stays `open` and counts in the funnel as before. It is therefore not anonymous, and `identity_erased_at` says that its name and contact points were erased, for as long as the relationship is reported as ended.
+4. **Thirty days to correct a mistake.** This is the first clock of the sweep that a caller supplies, and it may lie in the past. A lead is due only when the report and the setting have both stood for 30 days. Triggers write both stamps; shortening the period starts its 30 days again, lengthening it does not.
+5. **The floor stays in the database.** The owner role still cannot write the reported end, the stamps or the setting. Two WITH CHECK expressions gain one branch each: the empty name of a converted lead whose period is over, and its contact points. The SELECT and USING floors are unchanged, so a lead is also not due before its 90-day text window has passed. The setting is compared as it is, without a default, so an empty one can never read as one month.
+6. **After the period a new name or contact point is refused** (`409 RELATIONSHIP_ENDED`), because the next pass would erase it. Revoking a contact point is allowed.
+7. **Setting it is guarded like other irreversible settings:** `crm_leads.pipelines.configure`, tenant-wide, and an enrolled MFA factor to switch it on or shorten it.
+8. **A legal hold pauses it** like the rest of the sweep.
+9. **"Active again" is stored with the module off.** The sweep runs whatever the switches say, so a refused correction would let it erase the name of an active customer. This one report can only stop an erasure. It is an exception to ADR-0153 section 1, decided by the owner; an END is still refused with the module off.
+
+### Consequences
+
+- **Positive:** a controller can keep a limit it has promised, and the funnel does not change.
+- **Negative:** the setting does nothing until a product module reports ends. No module in this repository does, and a conversion recorded by hand has no module that could.
+- **Negative:** an erased name does not come back when the period is emptied or the relationship is reported active again. A restore from a backup brings back the names, and also loses the reports made since: the owner of the relationship reports again. Until that is done a legal hold must cover the leads, or the next daily pass acts on an end that was corrected after the backup.
+- **Negative:** the port writes the lead as the request role. A job or an event consumer that runs as `awcms_worker` cannot call it.
+- A lead absorbed by a merge keeps its own clock (Decision 13) and does not follow the relationship of the lead that absorbed it.
+- **Rollback:** empty the setting. That stops further erasure and restores nothing.
+
+### Rejected alternatives
+
+- **Fall back to the conversion date when nothing was reported.** Decided against by the owner.
+- **Erase everything the anonymisation erases.** Decided against by the owner: only the name and the contact points.
+- **Accept a new name and let the sweep erase it again.** The person who typed it would see it vanish without a word.
+
+### Still open
+
+- The profile link of such a lead keeps the linked profile out of the 90-day retention of ADR-0188 for as long as the lead exists.
+
+## Addendum 2026-12-26: the titles of staff follow-up tasks (Issue #2337)
+
+`crm_follow_up` now holds one piece of free text about a lead: the title of a task that staff made (ADR-0159, addendum of the same day). The sweep does not touch it and stays inside `crm_leads`. The title is removed on the side of its owner:
+
+- it is emptied in the statement that completes or cancels the task, so nothing is left of it when a converted lead's task is closed. While a legal hold covers the follow-up records it stays in the row, and the daily step empties it once the hold has ended;
+- a daily step of `crm-follow-up:retention:purge` asks `CrmLeadPort.listErasedLeadIds` (`crm_lead` 1.4.0) which leads of its live staff tasks are anonymized or no longer exist, and empties those titles. An anonymization publishes no event, whoever did it, so such a title can outlive it until the next daily run. A legal hold on the follow-up records pauses the step.
+
+A lead that is converted, and so never anonymized, keeps the title of a live staff task until somebody closes the task. The conversion itself records a stop that cancels it.
+
+## Amendment 2026-12-27 — the duty to tell the person is confirmed (ADR-0201)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-27 (ADR-0201).
+- This is the project's own reading of the law, not legal advice: [`legal-basis-and-retention.md`](../awcms/legal-basis-and-retention.md).
+
+- UU PDP Pasal 45 already asks the controller to tell the person about an erasure. From 16 January 2027, PP 33/2026 Pasal 87(3) and (5) ask for two notices when data is erased at the end of a retention period. The one **before** is sent no later than 72 hours before the erasure (earlier is fine). The one **after** is sent no later than 72 hours after it.
+- Pasal 87(2) lists what a notice contains at least: (a) the person, (b) information about the erasure, (c) the kind of data, (d) the reason, (e) the effective date, and (f) the contact of the controller.
+- **#2378 uses a window of 7 days** (the owner, 27 December 2026, about 11:20 WIB; it replaces 96 hours): the base answers which leads are due for erasure within 7 days. Built in `sql/1080`; the addendum below describes it.
+- **Who sends:** the base answers "due soon" (#2378) and "erased" (`listErasedLeadIds`, already in the port). The application module that sends must send **both** notices.
+- The text of a converted lead is not in the notice. That text can hold personal data, so leaving it out is a small known risk.
+- The retention periods of this ADR do not change.
+
+## Addendum 2026-12-27: who is erased within 7 days can be asked, and the sweep does not wait (Issue #2378)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-27.
+- **7 days, not 96 hours.** The owner chose 96 hours in the morning of 2026-12-27 and replaced them by 7 days the same day. UU PDP names no number for this, and a person needs time to answer before the data is gone.
+
+The duty to tell a person before and after the erasure comes from PP 33/2026, Pasal 87. It was read in a copy, not in the official database of legislation. This addendum describes the build and is not legal advice.
+
+1. **A lead is answered by its due date.** `awcms_crm_lead_erasure_notice_due` (`sql/1080`) takes the condition of `awcms_crm_lead_retention_due`, `clock <= now() - period`, and turns every comparison round to `clock + period <= now() + 7 days`. So each lead has one date, and it is answered from 7 days before that date until it is erased, moves stage or comes under a hold. Asking the sweep's own form 7 days ahead was tried first and is wrong: six months before 31 August is 28 February with the hour of the day kept, so on some mornings it left out a lead that the sweep could take within the 7 days. Whoever changes a condition of the sweep changes the function and the floor of the leads: a test compares the texts, and another checks around the ends of months that everybody whom the sweep takes in the next 7 days is answered now.
+2. **Announced:** `anonymize`, `anonymize_merged` and `erase_identity`. **Not announced:** `erase_text`, the free text of a converted lead after 90 days.
+3. **With the sweep in UTC, the date is a "not before".** The sweep takes the lead at a pass after it. At the end of a month its own condition can be false again for some hours of the day, so a daily sweep can take a lead up to four days after the date. A lead that moves stage or comes under a hold drops out, so a notice is no promise that the data goes.
+4. **The sweep is unchanged and waits for nobody.** A lead that becomes due with less than 7 days' warning (the first run, a shortened window, a hold that ends, a merge that is undone) is answered with its date and, once that has passed, as overdue. An undone merge sets the lead open again with its old `stage_entered_at`: the 30 days after the merge no longer count, so its date moves forward. It can be overdue at once and go at the next sweep, before the date the person was told, or without any notice. The alternative, to erase 7 days later, would have kept data longer for every tenant, also where nobody sends notices.
+5. **The notice counts in UTC, the sweep in the zone of its session.** The function and its floor use `AT TIME ZONE INTERVAL '0'`, whatever zone the caller sets. The name `'UTC'` would not do: PostgreSQL 18 looks it up in the session's own zone first, and with `TimeZone = 'UTC+12'` it means twelve hours behind. Where the sweep's session is not in UTC, it can take a lead BEFORE the date at the end of a month: up to three days before it in a zone behind UTC, and by at most the zone's offset in a zone ahead of UTC. `security:readiness` warns when the default time zone of the database or of `awcms_worker` is not UTC. The sweep is not changed.
+6. **A page does not cost the backlog.** With 100,000 overdue leads in one tenant a page of 100 took 0.14 to 0.17 seconds on average in two runs and 0.42 at most, on a shared machine with 4 processors under load. The settings and the hold are looked up once for a statement, and the existing index `awcms_crm_leads_retention_idx` finds the open leads from the cursor on.
+7. **A daily job has at least 6 days.** A lead comes into the answer 7 days before its date, a job that runs every 24 hours sees it at most 24 hours later, and a sweep in UTC does not take it before the date: 7 days less 24 hours. A test runs such a job over the end of August and asks the sweep every hour: the shortest warning is not under 144 hours. A run that is missed or late takes its delay off. The 6 days do not hold for a lead of point 4 (the first run, a shortened window, a hold that ends, a merge that is undone), nor for a sweep that is not in UTC (point 5).
+8. **The notice AFTER the erasure.** Pasal 87(3) and (5) ask for a second notice, no later than 72 hours after the erasure. For an anonymised lead a job learns of it from `listErasedLeadIds`. After `erase_identity` the lead stays `open` and only `identity_erased_at` tells, which a job may not read. `awcms_crm_lead_identity_erased` (`sql/1081`) therefore answers `awcms_worker` yes or no for one lead id of the transaction's tenant, and the port answers the ids (`listIdentityErasedLeadIds`, `crm_lead` 1.7.0). No date is given: a job that asks daily about the people it told knows that the erasure is not older than its last question. The answer is yes only while the sweep would find nothing to erase: when staff enter a name or a contact again, it is no until that is erased too. Its owner role sees only nameless leads where the erasure happened, and of their contact points only that an unerased one exists. **What stays open:** even a punctual daily job misses somebody whose relationship is reported active, or whose conversion is reversed, between the erasure and the next question. Nobody then tells them, although the erasure cannot be undone. A name or contact entered again in that time delays the notice until a next erasure, if there is one. Closing this needs a mark that survives, which is not decided. A column right on `identity_erased_at` was not chosen: every job could then read the time of every erasure. Somebody who was erased without a first notice cannot be told afterwards either, because the number is gone.
+
+**For the operator of a product that sends notices:** run the notice job for at least 7 days before the first real sweep, so that also a lead that is overdue at the first run has been told 7 days before it goes. Before a window is shortened, or a hold released, expect leads that are overdue at once; keep a hold on, or the sweep's schedule off, for 7 days after the notice job has seen them.

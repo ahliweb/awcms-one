@@ -24,7 +24,6 @@ import {
 } from "../src/modules/telegram-delivery/application/telegram-webhook-guard";
 import { extractUpdateChatKey } from "../src/modules/telegram-delivery/domain/telegram-link-code";
 import { POST } from "../src/pages/api/v1/telegram/webhook";
-import { restoreProcessEnv } from "./support/restore-process-env";
 
 const SECRET = "w".repeat(8) + "0123456789abcdefghijklmnopABCDEFGH_-";
 const HEADER = "x-telegram-bot-api-secret-token";
@@ -67,8 +66,13 @@ beforeEach(() => {
   delete process.env.DATABASE_URL;
 });
 
+// In place. A new object would cut `process.env` off from the runtime, and a
+// test file that runs later could no longer set `TZ`.
 afterEach(() => {
-  restoreProcessEnv(saved);
+  for (const name of Object.keys(process.env)) {
+    if (!(name in saved)) delete process.env[name];
+  }
+  Object.assign(process.env, saved);
 });
 
 describe("the per-chat rate limit", () => {

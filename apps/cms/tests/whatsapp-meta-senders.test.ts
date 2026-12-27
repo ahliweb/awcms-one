@@ -13,6 +13,7 @@ import {
 import { computeMetaSignature } from "../src/modules/channel-accounts/application/webhook-subscription-directory";
 import { validateCreateWebhookSubscription } from "../src/modules/channel-accounts/domain/channel-accounts-validation";
 import {
+  META_WEBHOOK_MAX_ACTIONS,
   META_ENTRY_MAX_AGE_MS,
   classifyMetaAccountUpdate,
   decideMetaSend,
@@ -142,7 +143,7 @@ describe("Meta send rules", () => {
     expect(metaCategoryForPurpose("security")).toBe("AUTHENTICATION");
   });
 
-  test("free text only inside the window, and never for marketing", () => {
+  test("free text only inside the window, and never for marketing or a one-time code", () => {
     const base = {
       hasProviderTemplate: false,
       approval: null
@@ -156,6 +157,10 @@ describe("Meta send rules", () => {
     ).toEqual({ ok: false, reason: "OUTSIDE_SERVICE_WINDOW" });
     expect(
       decideMetaSend({ ...base, purpose: "marketing", windowOpen: true })
+    ).toEqual({ ok: false, reason: "TEMPLATE_NOT_APPROVED" });
+    // Issue #2254.
+    expect(
+      decideMetaSend({ ...base, purpose: "security", windowOpen: true })
     ).toEqual({ ok: false, reason: "TEMPLATE_NOT_APPROVED" });
   });
 
@@ -291,8 +296,10 @@ describe("the webhook payload is read within the token's binding", () => {
       {
         kind: "status",
         providerMessageId: "w3",
+        messageId: null,
         status: "read",
         recipientDigits: "6281234567890",
+        recipientUserId: null,
         failureCode: null
       }
     ]);
@@ -330,13 +337,13 @@ describe("the webhook payload is read within the token's binding", () => {
     expect(parsed.actions).toEqual([
       { kind: "inbound", fromDigits: "6281234567890", at: now }
     ]);
-    expect(JSON.stringify(parsed)).not.toContain("secret words");
+    expect(JSON.stringify(parsed.actions)).not.toContain("secret words");
   });
 
   test("a payload that is not a WhatsApp business account object is ignored", () => {
     expect(
       parseMetaWebhook({ object: "page", entry: [] }, binding, now)
-    ).toEqual({ actions: [], bindingMismatches: 0, ignored: 1 });
+    ).toMatchObject({ actions: [], bindingMismatches: 0, ignored: 1 });
   });
 
   // #1267 audit M3: `entry.time` orders template, limit and account events.
@@ -439,6 +446,202 @@ describe("the webhook payload is read within the token's binding", () => {
 // gone (purged after eight days, or recorded under a rotated token's older
 // subscription). The WABA-level changes need a STATED entry.time inside the
 // horizon, which sits strictly below the receipt retention.
+// Issue #2323: Meta never repeats a delivery that was answered 200, so an item
+// the parser drops WITHOUT counting it is lost and nobody can see it.
+describe("nothing leaves the webhook parser uncounted (#2323)", () => {
+  const binding = { wabaId: "222", phoneNumberId: "111" };
+  const now = new Date("2026-11-11T12:00:00Z");
+  const statuses = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `w${i}`, status: "read" }));
+  const messages = (count: number) =>
+    Array.from({ length: count }, () => ({
+      from: "6281234567890",
+      timestamp: "1700000000"
+    }));
+  const ofTheNumber = (value: Record<string, unknown>) => ({
+    field: "messages",
+    value: { metadata: { phone_number_id: "111" }, ...value }
+  });
+  const parse = (entry: unknown) =>
+    parseMetaWebhook(
+      { object: "whatsapp_business_account", entry },
+      binding,
+      now
+    );
+
+  test("no list in a delivery is cut short", () => {
+    const parsed = parse([
+      {
+        id: "222",
+        changes: [
+          ofTheNumber({ statuses: statuses(501), messages: messages(502) })
+        ]
+      },
+      {
+        id: "222",
+        changes: Array.from({ length: 101 }, () =>
+          ofTheNumber({ statuses: statuses(1) })
+        )
+      },
+      ...Array.from({ length: 101 }, () => ({
+        id: "222",
+        changes: [ofTheNumber({ messages: messages(1) })]
+      }))
+    ]);
+
+    expect(parsed.actions).toHaveLength(501 + 502 + 101 + 101);
+    expect(parsed.ignored).toBe(0);
+    expect(parsed.bindingMismatches).toBe(0);
+  });
+
+  const inBoundEntry = (changes: unknown) => [{ id: "222", changes }];
+
+  test.each([
+    ["an entry list that is not a list", { id: "222" }],
+    ["an empty entry list", []],
+    ["an entry that is not an object", ["x"]],
+    ["a change list that is not a list", inBoundEntry({ field: "messages" })],
+    ["a missing change list", [{ id: "222" }]],
+    ["a change that is not an object", inBoundEntry(["x"])],
+    ["a change without a value", inBoundEntry([{ field: "messages" }])],
+    [
+      "a change of a field that is not handled",
+      inBoundEntry([{ field: "security", value: {} }])
+    ],
+    [
+      "a status list that is not a list",
+      inBoundEntry([ofTheNumber({ statuses: { id: "w1", status: "read" } })])
+    ],
+    [
+      "a message list that is not a list",
+      inBoundEntry([ofTheNumber({ messages: "x" })])
+    ],
+    [
+      "a change with neither statuses nor messages",
+      inBoundEntry([ofTheNumber({ errors: [{ code: 1 }] })])
+    ],
+    [
+      "a status without a message id",
+      inBoundEntry([ofTheNumber({ statuses: [{ status: "read" }] })])
+    ],
+    [
+      "a message that names nobody",
+      inBoundEntry([ofTheNumber({ messages: [{ timestamp: "1700000000" }] })])
+    ],
+    [
+      "a notice from WhatsApp itself, which nobody wrote",
+      inBoundEntry([
+        ofTheNumber({ messages: [{ ...messages(1)[0], type: "system" }] })
+      ])
+    ]
+  ])("%s is counted once as ignored", (_what, entry) => {
+    expect(parse(entry)).toMatchObject({
+      actions: [],
+      bindingMismatches: 0,
+      ignored: 1
+    });
+  });
+
+  test("an unreadable list beside a good one is counted, and the good one is read", () => {
+    const parsed = parse(
+      inBoundEntry([ofTheNumber({ statuses: "x", messages: messages(2) })])
+    );
+
+    expect(parsed.actions).toHaveLength(2);
+    expect(parsed.ignored).toBe(1);
+  });
+
+  test("an entry of another WABA counts what it held", () => {
+    const parsed = parse([
+      { id: "999", changes: [ofTheNumber({}), ofTheNumber({})] },
+      { id: "999" }
+    ]);
+
+    expect(parsed).toMatchObject({
+      actions: [],
+      bindingMismatches: 3,
+      ignored: 0
+    });
+  });
+});
+
+describe("a sender without a phone number (#2323)", () => {
+  const binding = { wabaId: "222", phoneNumberId: "111" };
+  const now = new Date("2026-11-11T12:00:00Z");
+  const at = new Date(1_700_000_000_000);
+  const parseMessage = (message: Record<string, unknown>) =>
+    parseMetaWebhook(
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "222",
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  metadata: { phone_number_id: "111" },
+                  messages: [{ timestamp: "1700000000", ...message }]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      binding,
+      now
+    );
+
+  test("is named by the business-scoped user id Meta sends instead", () => {
+    expect(
+      parseMessage({ from_user_id: "ID.13491208655302741918" }).actions
+    ).toEqual([
+      { kind: "inbound", fromUserId: "ID.13491208655302741918", at }
+    ] as never);
+  });
+
+  test("a phone number wins when both are there: one message, one window", () => {
+    expect(
+      parseMessage({
+        from: "6281234567890",
+        from_user_id: "ID.13491208655302741918"
+      }).actions
+    ).toEqual([{ kind: "inbound", fromDigits: "6281234567890", at }]);
+  });
+
+  test.each([
+    ["no country", "13491208655302741918"],
+    ["a lower-case country", "id.13491208655302741918"],
+    ["nothing after the period", "ID."],
+    ["more than 128 characters after the period", `ID.${"9".repeat(129)}`],
+    ["another character", "ID.1349-1208"],
+    ["a line break at the end", "ID.13491208\n"],
+    ["an object in place of text", { id: "ID.13491208655302741918" }]
+  ])("a user id with %s is ignored", (_what, id) => {
+    expect(parseMessage({ from_user_id: id })).toMatchObject({
+      actions: [],
+      bindingMismatches: 0,
+      ignored: 1,
+      unreadableSenders: 1
+    });
+  });
+
+  test("other things left out are not counted as unreadable senders", () => {
+    const from = "6281234567890";
+
+    for (const message of [
+      { from, type: "system" },
+      { type: "system" },
+      { from, timestamp: "soon" }
+    ]) {
+      expect(parseMessage(message)).toMatchObject({
+        ignored: 1,
+        unreadableSenders: 0
+      });
+    }
+  });
+});
+
 describe("the entry.time replay horizon (#1298 L2)", () => {
   const binding = { wabaId: "222", phoneNumberId: "111" };
   const now = new Date("2026-11-11T12:00:00Z");
@@ -662,5 +865,81 @@ describe("security:readiness pins the worker's purge-only DELETE (review L-2)", 
     for (const mutate of mutations) {
       expect(evaluateWorkerPurgePolicies(mutate(exact)).length).toBe(1);
     }
+  });
+});
+
+describe("what a module of the app is given of the messages (#2323)", () => {
+  const now = new Date("2026-11-11T12:00:00Z");
+  const messagesOf = (messages: unknown, contacts?: unknown) =>
+    parseMetaWebhook(
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "222",
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  metadata: { phone_number_id: "111" },
+                  contacts,
+                  messages
+                }
+              }
+            ]
+          }
+        ]
+      },
+      { wabaId: "222", phoneNumberId: "111" },
+      now
+    ).messages;
+
+  test("a message this module leaves out is handed over too, with null for what is not known", () => {
+    const notice = {
+      from: "6281234567890",
+      id: "wamid.a",
+      timestamp: "1700000000",
+      type: "system"
+    };
+    const unknown = { from_user_id: "new-form-1", id: 7, type: 8 };
+
+    expect(messagesOf([notice, unknown, "x"])).toEqual([
+      {
+        providerMessageId: "wamid.a",
+        sender: { kind: "phone", e164: "+6281234567890" },
+        at: new Date(1_700_000_000_000),
+        type: "system",
+        raw: notice,
+        contacts: []
+      },
+      {
+        providerMessageId: null,
+        sender: null,
+        at: null,
+        type: null,
+        raw: unknown,
+        contacts: []
+      },
+      {
+        providerMessageId: null,
+        sender: null,
+        at: null,
+        type: null,
+        raw: "x",
+        contacts: []
+      }
+    ]);
+  });
+
+  test("one message more than a webhook may have is enough to refuse it, so no more are collected", () => {
+    expect(messagesOf(Array.from({ length: 6_000 }, () => 0))).toHaveLength(
+      META_WEBHOOK_MAX_ACTIONS + 1
+    );
+  });
+
+  test("a time in the future is the time of arrival, as for the window", () => {
+    expect(
+      messagesOf([{ from: "6281234567890", timestamp: "4000000000" }])[0]!.at
+    ).toEqual(now);
   });
 });

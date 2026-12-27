@@ -14,6 +14,7 @@ import {
 import {
   WHATSAPP_ATTEMPTS_LIFECYCLE_KEY,
   WHATSAPP_CONSENTS_LIFECYCLE_KEY,
+  WHATSAPP_MEDIA_REQUESTS_LIFECYCLE_KEY,
   WHATSAPP_MESSAGES_LIFECYCLE_KEY,
   WHATSAPP_SERVICE_WINDOWS_LIFECYCLE_KEY,
   WHATSAPP_SUPPRESSIONS_LIFECYCLE_KEY,
@@ -59,7 +60,7 @@ function retainedDecision(input: {
       rationale:
         "Not performed by any job. A consent or suppression is a decision the recipient made or that was made about them; removal is an explicit, audited operator action (suppression DELETE) or a data-subject erasure that clears the hash, never an age-based sweep."
     },
-    legalHold: { applicable: false, precedence: "not_applicable" },
+    legalHold: { applicable: true, precedence: "overrides_retention" },
     requiredIndexes: [
       {
         columns: ["tenant_id", "recipient_hash"],
@@ -266,6 +267,20 @@ export const whatsappDeliveryModule = defineModule({
       safeInOfflineLan: true
     },
     {
+      command: "bun run whatsapp:media:fetch",
+      schedule: {
+        mode: "cron",
+        expression: "*/2 * * * *",
+        backlog: "bounded"
+      },
+      purpose:
+        "Fetch from Meta the files people sent that a module of the app asked for (requestInboundMedia, Issue #2359), check each one, and hand it to that module. One file at a time, for every active tenant. Keeps no file.",
+      recommendedSchedule: "Every 2 minutes via cron/systemd timer.",
+      environmentNotes:
+        'No-op unless WHATSAPP_ENABLED and WHATSAPP_MEDIA_FETCH_ENABLED are both "true". Needs CHANNEL_SECRETS_ENCRYPTION_KEYS, as whatsapp:dispatch does, and outbound access to lookaside.fbsbx.com besides graph.facebook.com.',
+      safeInOfflineLan: true
+    },
+    {
       command: "bun run whatsapp:queue:purge",
       schedule: {
         mode: "cron",
@@ -313,21 +328,47 @@ export const whatsappDeliveryModule = defineModule({
       exportable: true,
       erasure: "anonymize",
       rationale:
-        "WhatsApp messages addressed to this person's profile (and, as actions the export reports but an erasure does not touch, those they queued for other people), with the recipient number, rendered body and merge variables. A message to a bare number (a guest) is reached only where that number is theirs; the number, hash, body and variables are cleared on erasure because they are a copy no severance reaches.",
+        "WhatsApp messages addressed to this person's profile (and, as actions the export reports but an erasure does not touch, those they queued for other people), with the recipient number, rendered body and merge variables. A message to a bare number, with no profile, is erased when the number is one of theirs; one addressed to another profile is not. One to a business-scoped user id names no profile and is erased by the module that knows the id (Issue #2347). The number, hash, body and variables are cleared on erasure because they are a copy no severance reaches, and a message still waiting is cancelled (Issue #2341).",
       redactedColumns: [
         "recipient",
         "recipient_hash",
         "variables",
         "body",
-        "idempotency_key"
+        "idempotency_key",
+        "attachment_reference",
+        "attachment_sha256"
       ],
       anonymizedColumns: [
         "recipient",
         "recipient_hash",
         "recipient_masked",
         "variables",
-        "body"
-      ]
+        "body",
+        "attachment_reference",
+        "attachment_sha256",
+        "attachment_name"
+      ],
+      eraser: {
+        alsoWrites: [
+          "whatsapp_delivery.whatsapp_consents",
+          "whatsapp_delivery.whatsapp_delivery_attempts",
+          "whatsapp_delivery.whatsapp_media_requests",
+          "whatsapp_delivery.whatsapp_service_windows",
+          "whatsapp_delivery.whatsapp_suppressions"
+        ],
+        blockedBy: async (tx, subject, legalHoldGuard) => {
+          const { whatsappErasureBlockedBy } =
+            await import("./application/whatsapp-recipient-erasure");
+
+          return whatsappErasureBlockedBy(tx, subject, legalHoldGuard);
+        },
+        erase: async (tx, subject) => {
+          const { eraseWhatsappSubject } =
+            await import("./application/whatsapp-recipient-erasure");
+
+          return eraseWhatsappSubject(tx, subject);
+        }
+      }
     },
     {
       key: "whatsapp_delivery.whatsapp_consents",
@@ -346,7 +387,7 @@ export const whatsappDeliveryModule = defineModule({
       exportable: true,
       erasure: "severed_with_subject_row",
       rationale:
-        "Recorded WhatsApp marketing opt-ins and opt-outs, and who recorded them. Keyed by a hash of the number, so it is reached by the operator's stamp; it is NOT erased with the operator, because the hash and masked number are the recipient's consent record and the operator's stamp severs when the identity is anonymised.",
+        "Recorded WhatsApp marketing opt-ins and opt-outs, and who recorded them. Keyed by a hash of the number, so it is reached by the operator's stamp; it is NOT erased with the operator, because the hash and masked number are the recipient's consent record and the operator's stamp severs when the identity is anonymised. When the RECIPIENT is erased, the masked number goes; a withdrawn consent keeps its keyed hash, because it refuses the next message, and a granted one is unlinked (Issue #2341).",
       redactedColumns: ["recipient_hash"]
     },
     {
@@ -362,7 +403,7 @@ export const whatsappDeliveryModule = defineModule({
       exportable: true,
       erasure: "severed_with_subject_row",
       rationale:
-        "Numbers that stopped receiving WhatsApp, why, and who suppressed them. A suppression is itself a privacy decision, so the record survives erasure of the operator who recorded it, with the actor stamp severed; clearing it would let a campaign reach a number that opted out.",
+        "Numbers that stopped receiving WhatsApp, why, and who suppressed them. A suppression is itself a privacy decision, so the record survives erasure of the operator who recorded it, with the actor stamp severed; clearing it would let a campaign reach a number that opted out. When the RECIPIENT is erased, the masked number goes and the keyed hash stays, for the same reason (Issue #2341).",
       redactedColumns: ["recipient_hash"]
     },
     {
@@ -386,6 +427,16 @@ export const whatsappDeliveryModule = defineModule({
         "Issue #1143. Which Meta template is approved on which of the tenant's WABAs. The row describes the business's own template, not a person; its only person-shaped column is the stamp of the operator who last recorded it, which resolves to nobody once that identity is anonymised."
     },
     {
+      key: "whatsapp_delivery.whatsapp_meta_template_identities",
+      tableName: "awcms_whatsapp_meta_template_identities",
+      ownerModuleKey: WHATSAPP_MODULE_KEY,
+      subjectColumns: [{ column: "updated_by", references: "tenant_user" }],
+      exportable: false,
+      erasure: "severed_with_subject_row",
+      rationale:
+        "Issue #2254. The name one of the business's templates has at Meta, per WhatsApp Business Account. The row describes a template, not a person; its only person-shaped column is the stamp of the operator who last set it, which resolves to nobody once that identity is anonymised."
+    },
+    {
       key: "whatsapp_delivery.whatsapp_meta_sender_signals",
       tableName: "awcms_whatsapp_meta_sender_signals",
       ownerModuleKey: WHATSAPP_MODULE_KEY,
@@ -404,7 +455,7 @@ export const whatsappDeliveryModule = defineModule({
       exportable: false,
       erasure: "retain_under_obligation",
       rationale:
-        "Issue #1143. The last time a number wrote to one of the tenant's Meta senders, keyed by the keyed recipient hash only (no number, no content). Nothing joins it to a profile, and it is deleted two days after the 24-hour window closed by the module's own purge, which bounds it far more tightly than an erasure request could.",
+        "Issue #1143. The last time somebody wrote to one of the tenant's Meta senders, under a keyed hash of their number or, when Meta gives no number, of its business-scoped user id (Issue #2323); neither of the two and no content is stored. No column joins it to a profile; an erasure reaches it through the person's number, closes it and unlinks it (Issue #2341). One kept under a user id is reached only by the module that knows the id (`eraseRecipient`, Issue #2347); otherwise it is deleted two days after the 24-hour window closed by the module's own purge.",
       redactedColumns: ["recipient_hash"]
     },
     {
@@ -419,6 +470,18 @@ export const whatsappDeliveryModule = defineModule({
         "Issue #1143. The SHA-256 of each verified webhook body per subscription, kept eight days to drop replays and provider retries. No column names a person and the body is not stored."
     },
     {
+      key: "whatsapp_delivery.whatsapp_media_requests",
+      tableName: "awcms_whatsapp_media_requests",
+      ownerModuleKey: WHATSAPP_MODULE_KEY,
+      subjectColumns: [],
+      unreachableBySubject: true,
+      exportable: false,
+      erasure: "retain_under_obligation",
+      rationale:
+        "Issue #2359. Which file somebody sent was asked for by which module, under a keyed hash of the sender's number or business-scoped user id; no number, id, file, file name or address is stored, and the id and hash of the file are emptied when the request ends. No column joins it to a profile; an erasure reaches it through the person's number, cancels it and unlinks it. One kept under a user id is reached only by the module that knows the id (`eraseRecipient`). It is deleted after eight days by the module's own purge. The file itself belongs to the module that asked for it.",
+      redactedColumns: ["sender_hash"]
+    },
+    {
       key: "whatsapp_delivery.whatsapp_delivery_attempts",
       tableName: "awcms_whatsapp_delivery_attempts",
       ownerModuleKey: WHATSAPP_MODULE_KEY,
@@ -427,7 +490,7 @@ export const whatsappDeliveryModule = defineModule({
       exportable: false,
       erasure: "retain_under_obligation",
       rationale:
-        "Per-attempt provider outcomes hanging off a message row. No column names a person — the link is the message, which the descriptor above answers for — and the provider reply is scrubbed of numbers before it is stored, as operational telemetry the module keeps for its own retention window.",
+        "Per-attempt provider outcomes hanging off a message row. No column names a person: the link is the message, and the provider text is emptied together with it when the person is erased (Issue #2341). Otherwise the reply is scrubbed of numbers before it is stored, as operational telemetry the module keeps for its own retention window.",
       redactedColumns: ["provider_response_snippet", "error_message"]
     }
   ],
@@ -610,6 +673,51 @@ export const whatsappDeliveryModule = defineModule({
           "src/modules/whatsapp-delivery/application/whatsapp-queue-purge.ts#purgeWhatsappQueue",
         description:
           "Deletes receipts older than eight days, in bounded batches. Skips the step when a legal hold covers whatsapp_delivery.webhook_receipts."
+      }
+    },
+    {
+      key: WHATSAPP_MEDIA_REQUESTS_LIFECYCLE_KEY,
+      tableName: "awcms_whatsapp_media_requests",
+      ownerModuleKey: WHATSAPP_MODULE_KEY,
+      scope: "tenant",
+      cursorColumn: "created_at",
+      retentionClass: "operational_queue",
+      retentionMinDays: 8,
+      retentionMaxDays: 30,
+      defaultRetentionDays: 8,
+      partition: {
+        eligible: false,
+        rationale:
+          "One row per file a module asked for (Issue #2359), at most 1,000 waiting per tenant, and only the last eight days are kept."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "Meta deletes the file after seven days, so an old request can fetch nothing. What was handed over is on record in the module that asked."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "Every request older than eight days, whatever its status: one that still waits asks for a file Meta no longer has."
+      },
+      legalHold: { applicable: true, precedence: "overrides_retention" },
+      requiredIndexes: [
+        {
+          columns: ["tenant_id", "created_at"],
+          purpose:
+            "awcms_whatsapp_media_requests_created_idx (sql/1070) — the purge's cursor path."
+        }
+      ],
+      batchLimit: 5000,
+      backupRestoreNotes:
+        "Included in ordinary full-database backup/restore. A request restored as waiting is fetched again and handed over under the same request id, which the receiver has to accept twice.",
+      executionMode: "delegated",
+      existingAdopter: {
+        jobCommand: "bun run whatsapp:queue:purge",
+        purgeFunctionRef:
+          "src/modules/whatsapp-delivery/application/whatsapp-queue-purge.ts#purgeWhatsappQueue",
+        description:
+          "Deletes requests older than eight days, in bounded batches. Skips the step when a legal hold covers whatsapp_delivery.media_requests. The hold also refuses the erasure of a recipient. It does not stop the job that ends a request, which empties the id and hash of the file, as with the message queue."
       }
     },
     retainedDecision({

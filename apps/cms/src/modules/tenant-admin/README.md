@@ -8,7 +8,7 @@ Tenant root, office hierarchy, tenant settings, and the one-time setup wizard.
 
 - `awcms_tenants` — multi-tenant root, unique `tenant_code`, `status` (active/inactive/suspended). **RLS-free** (see `application/tenant-settings-directory.ts` — endpoints must carry an explicit `WHERE id = <tenantId>`).
 - `awcms_offices` — per-tenant office hierarchy, unique `(tenant_id, office_code)` while not soft-deleted, RLS tenant isolation, standard soft delete. The hierarchy parent is guarded by a **composite** FK `(tenant_id, parent_office_id) → (tenant_id, id)` (`sql/020`), not an FK to `id` alone — see "Why the FK is composite" below.
-- `awcms_tenant_settings` — 1:1 per tenant (timezone, generic feature flags), RLS tenant isolation. A field that offers "today" takes the date from `fetchTenantToday()`, which uses this timezone.
+- `awcms_tenant_settings` — 1:1 per tenant (timezone, generic feature flags), RLS tenant isolation. A field that offers "today" takes the date from `fetchTenantToday()`, which uses this timezone. `PATCH /api/v1/settings` accepts only a time zone this runtime knows; a value stored earlier stays readable and can be sent back unchanged.
 - `awcms_setup_state` — singleton (`id boolean PRIMARY KEY DEFAULT true`, no `tenant_id`/RLS), permanently locking setup after one success.
 
 Schema: `sql/002_awcms_tenant_office_schema.sql`, `sql/006_awcms_setup_wizard_schema.sql`.
@@ -17,6 +17,7 @@ Schema: `sql/002_awcms_tenant_office_schema.sql`, `sql/006_awcms_setup_wizard_sc
 
 - `GET /api/v1/setup/status` — public. `{ locked: false }` or `{ locked: true, tenantId, lockedAt }`.
 - `POST /api/v1/setup/initialize` — public, once only. One transaction: claim the lock (`INSERT ... ON CONFLICT DO NOTHING`), create the tenant, `SET LOCAL app.current_tenant_id`, tenant_settings, office (`head_office`), owner profile+identity+tenant_user, the `owner` role (`is_system=true`) holding every permission existing at that moment, the owner assignment, then lock `setup_state`. Orchestration in `application/platform-bootstrap.ts`.
+- With `APP_ENV=production` the call needs the header `X-Setup-Bootstrap-Token` with the value of `SETUP_BOOTSTRAP_TOKEN` (at least 32 characters); unset, too short or different answers `403 SETUP_TOKEN_REQUIRED`. Elsewhere it is checked only when the variable is set. Order: rate limit, token, body, captcha, password hash, database (`domain/setup-bootstrap-token.ts`). Operator steps: `docs/awcms/deploy-coolify.md` §First setup.
 
 ### Owner name (Issue #1940)
 
@@ -35,6 +36,13 @@ The same rule also covers the other two writers of the `office_name` column, `PO
 ## Tenant settings
 
 `GET/PATCH /api/v1/settings` — guard `tenant_admin.tenant_settings.{read,update}`.
+
+## End of service (Issue #1698)
+
+`POST /api/v1/tenants/{id}/end-service` (platform permission
+`tenant_admin.tenant_lifecycle.retire`) sets the tenant `inactive` and records
+`service_ended_at`; `restore` removes it (and then needs `retire` too), and
+`suspend` is refused while it is set. API only. See the [runbook](../../../docs/awcms/tenant-end-of-service-runbook.md).
 
 ## Offices
 

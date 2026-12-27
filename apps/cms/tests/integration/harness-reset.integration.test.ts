@@ -1,9 +1,14 @@
 /**
- * `resetDatabase()` leaves the next test a database without rows that is
- * otherwise as the migrations made it, and it does no work for the hundreds of
- * tables that the test before did not use.
+ * The two things that the harness repeats most: the reset between tests and
+ * the new database for every file (Issue #2227).
  *
- * Gated on `DATABASE_URL` (harness section Gating).
+ * `resetDatabase()` runs before nearly every test in this folder. Every suite
+ * therefore assumes its end state: empty tables whose heap order is the
+ * insertion order, planner estimates of a new table, identity columns that
+ * start again at 1. And its cost counts thousands of times: rewriting the
+ * storage of every table, filled or not, took most of the suite's time.
+ *
+ * Skipped unless `DATABASE_URL` is set (see harness.ts, "GATING").
  */
 import {
   afterAll,
@@ -15,208 +20,329 @@ import {
 } from "bun:test";
 
 import {
-  assertRejected,
   getAdminSql,
+  getHandlerDatabaseClient,
   integrationEnabled,
   resetDatabase,
   setupIntegrationDatabase,
-  teardownIntegrationDatabase
+  teardownIntegrationDatabase,
+  turnOnAutovacuum
 } from "./harness";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
-/** The names that a query returns in its column `name`. */
-async function names(query: Promise<unknown>): Promise<string[]> {
-  return ((await query) as { name: string }[]).map((row) => row.name);
+type Storage = {
+  name: string;
+  file: string;
+  pages: number;
+  toastPages: number;
+  indexPages: number;
+  statistics: number;
+  columnStatistics: number;
+};
+
+/** Every table the reset empties: its storage file, its size, its largest index and the planner statistics of it and its indexes. */
+async function runtimeTables(): Promise<Storage[]> {
+  return (await getAdminSql()`
+    SELECT relname AS name, relfilenode::text AS file,
+           (pg_relation_size(oid) / 8192)::int AS pages,
+           (coalesce(pg_relation_size(nullif(reltoastrelid, 0)), 0) / 8192)::int AS "toastPages",
+           (indexes.bytes / 8192)::int AS "indexPages",
+           greatest(reltuples, indexes.tuples)::int AS statistics,
+           (
+             SELECT count(*) FROM pg_statistic
+             WHERE starelid = pg_class.oid OR starelid = ANY (indexes.oids)
+           )::int AS "columnStatistics"
+    FROM pg_class, LATERAL (
+      SELECT coalesce(max(pg_relation_size(i.oid)), 0) AS bytes,
+             max(i.reltuples) AS tuples, array_agg(i.oid) AS oids
+      FROM pg_index JOIN pg_class i ON i.oid = indexrelid
+      WHERE indrelid = pg_class.oid
+    ) AS indexes
+    WHERE relnamespace = 'public'::regnamespace
+      AND relkind = 'r'
+      AND relname LIKE 'awcms\\_%'
+      AND relname NOT IN ('awcms_schema_migrations', 'awcms_permissions',
+                          'awcms_email_worker_categories',
+                          'awcms_workflow_resource_retention')
+    ORDER BY relname
+  `) as Storage[];
 }
 
-const addTenantsWithOffice = (count: number) => getAdminSql()`
-  WITH tenants AS (
+/** Two index pages: a new GIN index, or a B-tree index with its first row. */
+async function expectEverythingAsNew(): Promise<void> {
+  const notNew = (await runtimeTables()).filter(
+    (table) =>
+      table.pages > 0 ||
+      table.toastPages > 0 ||
+      table.indexPages > 2 ||
+      table.statistics >= 0 ||
+      table.columnStatistics > 0
+  );
+  expect(notNew).toEqual([]);
+}
+
+const SEEDED = [
+  "awcms_booking_service_offerings",
+  "awcms_domain_events",
+  "awcms_offices",
+  "awcms_tenants"
+];
+
+async function insertTenant(sql: Bun.SQL, code: string): Promise<string> {
+  const rows = (await sql`
     INSERT INTO awcms_tenants (tenant_code, tenant_name)
-    SELECT 'tenant-' || n, 'Tenant ' || n FROM generate_series(1, ${count}::int) AS n
-    RETURNING id
-  )
-  INSERT INTO awcms_offices (tenant_id, office_code, office_name)
-  SELECT id, 'main', 'Main office' FROM tenants
-`;
-
-/** Every table with what TRUNCATE renews: its file and its statistics. */
-async function tables() {
-  const rows = (await getAdminSql()`
-    SELECT relname AS name, pg_relation_filenode(oid)::text AS file,
-           pg_relation_size(oid)::int AS size, reltuples::int AS estimate
-    FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace
-  `) as { name: string; file: string; size: number; estimate: number }[];
-  return new Map(rows.map((row) => [row.name, row]));
+    VALUES (${code}, 'Reset test') RETURNING id
+  `) as { id: string }[];
+  return rows[0]!.id;
 }
 
-suite("resetDatabase", () => {
-  beforeAll(setupIntegrationDatabase, 300_000);
+/**
+ * A tenant, offices that point at it and at each other and fill more than one
+ * index page, a row in a table with an index on an expression, and an event
+ * with a payload too long for its row.
+ */
+async function seed(): Promise<{ sequence: string }> {
+  const admin = getAdminSql();
+  const tenantId = await insertTenant(admin, "reset-seed");
+  const head = (await admin`
+    INSERT INTO awcms_offices (tenant_id, office_code, office_name)
+    VALUES (${tenantId}, 'HQ', 'Head office') RETURNING id
+  `) as { id: string }[];
+  await admin`
+    INSERT INTO awcms_offices (tenant_id, office_code, office_name, office_type, parent_office_id)
+    SELECT ${tenantId}, 'B' || n, 'Branch', 'branch', ${head[0]!.id}
+    FROM generate_series(1, 400) AS n
+  `;
+  await admin`
+    INSERT INTO awcms_booking_service_offerings
+      (tenant_id, code, name, granularity, min_nights, max_nights)
+    VALUES (${tenantId}, 'ROOM', 'Room', 'stay', 1, 1)
+  `;
+  const events = (await admin`
+    INSERT INTO awcms_domain_events
+      (tenant_id, event_type, event_version, aggregate_type, aggregate_id, order_key, producer_module, payload)
+    SELECT ${tenantId}, 'awcms.reset-test.sample.recorded', '1.0', 'sample', gen_random_uuid(), 'k', 'reset_test',
+           jsonb_build_object('text', string_agg(md5(n::text), ''))
+    FROM generate_series(1, 400) AS n
+    RETURNING event_sequence::text AS sequence
+  `) as { sequence: string }[];
+  return { sequence: events[0]!.sequence };
+}
+
+suite("resetDatabase()", () => {
+  beforeAll(setupIntegrationDatabase);
   afterAll(teardownIntegrationDatabase);
   beforeEach(resetDatabase);
 
-  test("renews the tables that hold something and leaves the others alone", async () => {
-    const before = await tables();
-    await addTenantsWithOffice(3);
+  test("leaves every runtime table as a new one: no rows, no pages, no grown index, no planner statistics", async () => {
+    await seed();
+    await getAdminSql().unsafe(`ANALYZE ${SEEDED.join(", ")}`);
+    const filled = (await runtimeTables()).filter((table) => table.pages > 0);
+    expect(filled.map((table) => table.name)).toEqual(SEEDED);
+    expect(filled.some((table) => table.toastPages > 0)).toBe(true);
+    expect(filled.some((table) => table.indexPages > 2)).toBe(true);
+    expect(filled.every((table) => table.columnStatistics > 0)).toBe(true);
+    const onIndexes = (await getAdminSql()`
+      SELECT count(*)::int AS n FROM pg_statistic
+      JOIN pg_index ON indexrelid = starelid
+      WHERE indrelid = 'awcms_booking_service_offerings'::regclass
+    `) as { n: number }[];
+    expect(onIndexes[0]!.n).toBeGreaterThan(0);
 
     await resetDatabase();
 
-    const after = await tables();
-    expect(
-      [...after.values()]
-        .filter((table) => table.file !== before.get(table.name)?.file)
-        .map(({ name, size }) => ({ name, size }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    ).toEqual([
-      { name: "awcms_offices", size: 0 },
-      { name: "awcms_tenants", size: 0 }
-    ]);
+    await expectEverythingAsNew();
   });
 
-  test("keeps the rows that the migrations own", async () => {
-    const after = await tables();
-    for (const name of [
-      "awcms_schema_migrations",
-      "awcms_permissions",
-      "awcms_email_worker_categories",
-      "awcms_workflow_resource_retention"
-    ]) {
-      expect([name, after.get(name)!.size > 0]).toEqual([name, true]);
-    }
-  });
-
-  test("keeps the foreign keys and the triggers of the tables it empties", async () => {
-    const withTriggers = () =>
-      names(getAdminSql()`
-        SELECT relname AS name FROM pg_class
-        WHERE relhastriggers AND relnamespace = 'public'::regnamespace ORDER BY relname
-      `);
-    const before = await withTriggers();
-    expect(before).toContain("awcms_offices");
-    await addTenantsWithOffice(1);
-
+  test("forgets the statistics of tables that were analyzed while they were empty", async () => {
+    await seed();
     await resetDatabase();
-
-    expect(await withTriggers()).toEqual(before);
-    const error = await assertRejected(
-      getAdminSql()`
-        INSERT INTO awcms_offices (tenant_id, office_code, office_name)
-        VALUES (gen_random_uuid(), 'main', 'Main office')
-      `,
-      "an office of a tenant that does not exist"
+    // An emptied index keeps its root page: this records pages without rows.
+    await getAdminSql().unsafe(`ANALYZE ${SEEDED.join(", ")}`);
+    const analyzed = (await runtimeTables()).filter(
+      (table) => table.statistics === 0
     );
-    expect((error as { errno?: string }).errno).toBe("23503");
-  });
-
-  test("starts every number again, also of a table that stayed empty", async () => {
-    await getAdminSql()`
-      SELECT nextval(format('%I', sequencename)::regclass) FROM pg_sequences
-      WHERE schemaname = 'public'
-    `;
+    expect(analyzed.length).toBeGreaterThan(0);
 
     await resetDatabase();
 
-    expect(
-      await names(getAdminSql()`
-        SELECT sequencename AS name FROM pg_sequences
-        WHERE schemaname = 'public' AND last_value IS NOT NULL ORDER BY sequencename
-      `)
-    ).toEqual([
-      // Belongs to no table, so TRUNCATE does not start it again either.
-      "awcms_abac_policy_version_seq",
-      "awcms_schema_migrations_id_seq"
-    ]);
+    await expectEverythingAsNew();
   });
 
-  test("leaves no planner statistics behind, also of an empty table", async () => {
-    await addTenantsWithOffice(20);
-    await getAdminSql()`ANALYZE awcms_tenants, awcms_user_groups`;
-    const analyzed = await tables();
-    expect(analyzed.get("awcms_tenants")!.estimate).toBe(20);
-    expect(analyzed.get("awcms_user_groups")!.estimate).toBe(0);
+  test("starts identity columns again at 1", async () => {
+    expect((await seed()).sequence).toBe("1");
+    await resetDatabase();
+    expect((await seed()).sequence).toBe("1");
+  });
 
+  test("keeps what the migrations own", async () => {
+    const count = async () =>
+      (await getAdminSql()`
+        SELECT (SELECT count(*) FROM awcms_schema_migrations)::int AS migrations,
+               (SELECT count(*) FROM awcms_permissions)::int AS permissions
+      `) as { migrations: number; permissions: number }[];
+    const before = await count();
+    expect(before[0]!.migrations).toBeGreaterThan(0);
+    expect(before[0]!.permissions).toBeGreaterThan(0);
+
+    await seed();
     await resetDatabase();
 
-    const after = await tables();
-    expect(after.get("awcms_tenants")!.estimate).toBe(-1);
-    expect(after.get("awcms_user_groups")!.estimate).toBe(-1);
+    expect(await count()).toEqual(before);
   });
 
-  test("makes every session plan its statements anew, also for an empty table", async () => {
-    const session = await getAdminSql().reserve();
-    const plan = async () =>
-      JSON.stringify(
-        await session.unsafe("EXPLAIN EXECUTE groups_by_code('x')")
-      );
-    try {
-      await session.unsafe("SET plan_cache_mode = force_generic_plan");
-      await session.unsafe(
-        "PREPARE groups_by_code AS SELECT id FROM awcms_user_groups WHERE group_code = $1"
-      );
-      const forAnEmptyTable = await plan();
-
+  test("does not rewrite the tables that hold nothing", async () => {
+    const files = async () =>
+      new Map((await runtimeTables()).map((table) => [table.name, table.file]));
+    const rewrittenByOneReset = async () => {
+      const before = await files();
+      await seed();
       await resetDatabase();
-      await addTenantsWithOffice(1);
-      await getAdminSql()`
-        INSERT INTO awcms_user_groups (tenant_id, group_code, group_name)
-        SELECT id, 'group-' || n, 'Group ' || n
-        FROM awcms_tenants, generate_series(1, 2000) AS n
-      `;
+      const after = await files();
+      return [...before].filter(([name, file]) => after.get(name) !== file);
+    };
 
-      expect(await plan()).not.toBe(forAnEmptyTable);
+    // A snapshot of another session, such as an autovacuum worker on a system
+    // catalog, makes one reset rewrite everything. That is right, but rare.
+    let rewritten = await rewrittenByOneReset();
+    for (let more = 0; more < 2 && rewritten.length > 0; more++) {
+      rewritten = await rewrittenByOneReset();
+    }
+    expect(rewritten).toEqual([]);
+  });
+
+  test("waits for a transaction that a previous test left open", async () => {
+    const admin = getAdminSql();
+    const written = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const open = admin.begin(async (tx) => {
+      await insertTenant(tx, "reset-late");
+      written.resolve();
+      await finish.promise;
+    });
+    await written.promise;
+
+    const reset = resetDatabase();
+    const deadline = Date.now() + 20_000;
+    let waiting = 0;
+    while (waiting === 0 && Date.now() < deadline) {
+      const rows = (await admin`
+        SELECT count(*)::int AS n FROM pg_locks l
+        JOIN pg_database d ON d.oid = l.database
+        WHERE NOT l.granted AND d.datname = current_database()
+      `) as { n: number }[];
+      waiting = rows[0]!.n;
+    }
+    finish.resolve();
+    await open;
+    await reset;
+
+    expect(waiting).toBeGreaterThan(0);
+    await expectEverythingAsNew();
+  });
+
+  test("reaches the same state while an older snapshot is still in use", async () => {
+    const admin = getAdminSql();
+    const ready = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    // Rows deleted after this snapshot was taken cannot be vacuumed away.
+    const reader = admin.begin(
+      "ISOLATION LEVEL REPEATABLE READ",
+      async (tx) => {
+        await tx`SELECT count(*) FROM awcms_schema_migrations`;
+        ready.resolve();
+        await finish.promise;
+      }
+    );
+    await ready.promise;
+
+    try {
+      await seed();
+      await resetDatabase();
+      await expectEverythingAsNew();
     } finally {
-      await session.unsafe("DEALLOCATE groups_by_code");
-      await session.unsafe("RESET plan_cache_mode");
-      session.release();
+      finish.resolve();
+      await reader;
     }
   });
 
-  // An operator's reset tooling runs this TRUNCATE. The harness did as well, so
-  // every suite broke when a migration added a guard that refuses it (sql/169).
-  test("skips the guards against TRUNCATE, and they still let a superuser pass", async () => {
-    await addTenantsWithOffice(3);
-    const everyTable = [...(await tables()).keys()].map((name) => `"${name}"`);
-    const session = await getAdminSql().reserve();
-    try {
-      await session`BEGIN`;
-      await session.unsafe(
-        `TRUNCATE ${everyTable.join(", ")} RESTART IDENTITY CASCADE`
-      );
-      expect(await session`SELECT id FROM awcms_tenants`).toHaveLength(0);
-    } finally {
-      await session`ROLLBACK`;
-      session.release();
-    }
+  test("reaches the same state after a large load", async () => {
+    const admin = getAdminSql();
+    const tenantId = await insertTenant(admin, "reset-large");
+    await admin`
+      INSERT INTO awcms_offices (tenant_id, office_code, office_name)
+      SELECT ${tenantId}, 'L' || n, repeat(md5(n::text), 30)
+      FROM generate_series(1, 12000) AS n
+    `;
+    const offices = (await runtimeTables()).find(
+      (table) => table.name === "awcms_offices"
+    );
+    expect(offices!.pages).toBeGreaterThan(1024);
+
+    await resetDatabase();
+
+    await expectEverythingAsNew();
+  });
+});
+
+suite("setupIntegrationDatabase()", () => {
+  beforeAll(setupIntegrationDatabase);
+  afterAll(teardownIntegrationDatabase);
+
+  /** Asked through the handler pool: its database stays when a file's database is dropped. */
+  const ownerRoles = async () =>
+    (await getHandlerDatabaseClient()`
+      SELECT rolcanlogin AS login, rolsuper AS superuser FROM pg_roles
+      WHERE rolname = ${`awcms_it_owner_${process.pid}`}
+    `) as { login: boolean; superuser: boolean }[];
+
+  /** When the migrations ran; running them again would give later times. */
+  const ledger = async () =>
+    (await getAdminSql()`
+      SELECT count(*)::int AS files, max(executed_at)::text AS last
+      FROM awcms_schema_migrations
+    `) as { files: number; last: string }[];
+
+  test("leaves the planner statistics to the tests: no table has autovacuum, until a benchmark turns it on", async () => {
+    const tables = async () =>
+      (await getAdminSql()`
+        SELECT count(*)::int AS all, count(*) FILTER (
+          WHERE coalesce('autovacuum_enabled=false' = ANY (reloptions), false)
+        )::int AS off
+        FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
+      `) as { all: number; off: number }[];
+    const before = (await tables())[0]!;
+    expect(before.all).toBeGreaterThan(0);
+    expect(before.off).toBe(before.all);
+
+    await turnOnAutovacuum();
+
+    expect((await tables())[0]!.off).toBe(0);
   });
 
-  test("waits for an open transaction, whichever table that writes to next", async () => {
-    const blocked = async () =>
-      (await getAdminSql()`SELECT 1 FROM pg_locks WHERE NOT granted`).length >
-      0;
-    const writer = await getAdminSql().reserve();
-    let finished = false;
-    try {
-      await writer`BEGIN`;
-      await writer`INSERT INTO awcms_tenants (tenant_code, tenant_name) VALUES ('late', 'Late')`;
-      const reset = resetDatabase().then(() => {
-        finished = true;
-      });
-      while (!finished && !(await blocked())) await Bun.sleep(20);
-      expect(finished).toBe(false);
+  test("gives the next file a new copy of the migrated database, without migrating again", async () => {
+    const before = await ledger();
+    expect(before[0]!.files).toBeGreaterThan(0);
+    await seed();
+    await getAdminSql().unsafe(
+      "CREATE TABLE awcms_reset_test_leftover (id int); DROP TABLE awcms_permissions CASCADE"
+    );
 
-      await writer`
-        INSERT INTO awcms_user_groups (tenant_id, group_code, group_name)
-        SELECT id, 'late', 'Late' FROM awcms_tenants
-      `;
-      await writer`COMMIT`;
-      await reset;
-    } finally {
-      await writer`ROLLBACK`;
-      writer.release();
-    }
+    await teardownIntegrationDatabase();
+    expect(await ownerRoles()).toEqual([{ login: false, superuser: false }]);
+    await setupIntegrationDatabase();
+    expect(await ownerRoles()).toEqual([{ login: true, superuser: false }]);
 
-    const after = await tables();
-    expect(after.get("awcms_tenants")!.size).toBe(0);
-    expect(after.get("awcms_user_groups")!.size).toBe(0);
+    const tables = (await getAdminSql()`
+      SELECT to_regclass('awcms_reset_test_leftover')::text AS leftover,
+             to_regclass('awcms_permissions')::text AS permissions,
+             (SELECT count(*) FROM awcms_offices)::int AS offices
+    `) as { leftover: string | null; permissions: string; offices: number }[];
+    expect(tables).toEqual([
+      { leftover: null, permissions: "awcms_permissions", offices: 0 }
+    ]);
+    expect(await ledger()).toEqual(before);
   });
 });

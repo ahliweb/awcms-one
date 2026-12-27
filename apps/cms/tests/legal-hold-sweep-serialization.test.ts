@@ -322,10 +322,16 @@ describe("who may consult the legal hold guard", () => {
     "src/lib/retention/manual-purge-legal-hold.ts",
     "src/modules/comments/application/comment-retention.ts",
     "src/modules/crm-follow-up/application/crm-follow-up-retention-purge.ts",
+    // Empties titles, in the transaction that asked (#2337).
+    "src/modules/crm-follow-up/application/staff-title-erasure.ts",
+    // Not a sweep: an erasure by hand asks, and erases in the same transaction.
+    "src/modules/crm-leads/application/lead-legal-hold.ts",
     "src/modules/domain-event-runtime/application/delivery-retention-purge.ts",
     "src/modules/domain-event-runtime/application/event-retention-purge.ts",
     "src/modules/email/application/email-queue-purge.ts",
     "src/modules/form-drafts/application/form-draft-purge.ts",
+    // Not a sweep: an erasure asks, and deletes in the same transaction (#2402).
+    "src/modules/hr-workforce/application/hr-location-evidence-erasure.ts",
     "src/modules/logging/application/audit-purge.ts",
     "src/modules/media-library/application/media-registry-purge.ts",
     "src/modules/push-delivery/application/push-queue-purge.ts",
@@ -334,8 +340,18 @@ describe("who may consult the legal hold guard", () => {
     "src/modules/sync-storage/application/object-queue-purge.ts",
     "src/modules/sync-storage/application/sync-retention-purge.ts",
     "src/modules/telegram-delivery/application/telegram-queue-purge.ts",
+    // Not a sweep: ending a contact by hand asks, and erases in the same transaction.
+    "src/modules/telegram-engagement/application/contact-legal-hold.ts",
     "src/modules/visitor-analytics/application/retention-purge.ts",
-    "src/modules/whatsapp-delivery/application/whatsapp-queue-purge.ts"
+    // Not a sweep: a person's withdrawal asks, and erases in the same transaction (#2355).
+    "src/modules/website-engagement/application/submission-directory.ts",
+    // Not a sweep: one withdrawal asks, and erases in the same transaction (#2340).
+    "src/modules/website-engagement/application/website-submission-withdrawal-port-adapter.ts",
+    // Not a sweep: removing one suppression by hand asks, and deletes in the same transaction.
+    "src/modules/whatsapp-delivery/application/whatsapp-consent-directory.ts",
+    "src/modules/whatsapp-delivery/application/whatsapp-queue-purge.ts",
+    // Not a sweep: an erasure asks, and writes in the same transaction (#2341).
+    "src/modules/whatsapp-delivery/application/whatsapp-recipient-erasure.ts"
   ];
 
   test("the set of files calling isDescriptorHeld( is exactly the reviewed inventory", () => {

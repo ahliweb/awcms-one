@@ -79,6 +79,7 @@ export const TABLE_OWNERSHIP_REGISTRY: Readonly<
     "awcms_channel_provider_connections",
     "awcms_channel_provider_risk_acknowledgements",
     "awcms_channel_secrets",
+    "awcms_channel_webhook_subscription_accounts",
     "awcms_channel_webhook_subscriptions"
   ],
   comments: [
@@ -211,6 +212,7 @@ export const TABLE_OWNERSHIP_REGISTRY: Readonly<
     "awcms_crm_lead_assignments",
     "awcms_crm_extension_fields",
     "awcms_crm_lead_contact_points",
+    "awcms_crm_lead_contact_reveal_budgets",
     "awcms_crm_lead_conversions",
     "awcms_crm_lead_extensions",
     "awcms_crm_lead_funnel_daily",
@@ -234,6 +236,7 @@ export const TABLE_OWNERSHIP_REGISTRY: Readonly<
     "awcms_data_lifecycle_cursors",
     "awcms_data_lifecycle_legal_holds",
     "awcms_data_lifecycle_runs",
+    "awcms_executed_erasures",
     "awcms_subject_requests"
   ],
   domain_event_runtime: [
@@ -265,6 +268,15 @@ export const TABLE_OWNERSHIP_REGISTRY: Readonly<
     "awcms_hr_commission_rules",
     // state-transition log of the commission accrual ledger (sql/188), written by the hr_commission accrual ledger code
     "awcms_hr_commission_transitions"
+  ],
+  hr_payroll: [
+    "awcms_hr_compensation",
+    "awcms_hr_payroll_deduction_types",
+    "awcms_hr_payroll_periods",
+    "awcms_hr_payroll_run_events",
+    "awcms_hr_payroll_run_lines",
+    "awcms_hr_payroll_runs",
+    "awcms_hr_payroll_settings"
   ],
   hr_workforce: [
     "awcms_hr_attendance_corrections",
@@ -504,8 +516,10 @@ export const TABLE_OWNERSHIP_REGISTRY: Readonly<
   whatsapp_delivery: [
     "awcms_whatsapp_consents",
     "awcms_whatsapp_delivery_attempts",
+    "awcms_whatsapp_media_requests",
     "awcms_whatsapp_messages",
     "awcms_whatsapp_meta_sender_signals",
+    "awcms_whatsapp_meta_template_identities",
     "awcms_whatsapp_meta_templates",
     "awcms_whatsapp_sender_policies",
     "awcms_whatsapp_service_windows",

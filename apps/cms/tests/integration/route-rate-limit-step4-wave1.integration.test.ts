@@ -46,7 +46,10 @@ import {
   PATCH as patchSsoProvider,
   DELETE as deleteSsoProvider
 } from "../../src/pages/api/v1/auth/sso-providers/[id]";
-import { hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
 import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
 import { POST as triggerExport } from "../../src/pages/api/v1/reports/exports/trigger";
@@ -257,7 +260,7 @@ suite(
 
       await sql`INSERT INTO awcms_tenant_users (tenant_id, identity_id) VALUES (${tenantId}, ${identity[0]!.id})`;
 
-      noRoleToken = `w1-${Math.random().toString(36).slice(2)}`;
+      noRoleToken = generateSessionToken();
 
       await sql`
       INSERT INTO awcms_sessions (tenant_id, identity_id, token_hash, expires_at)
@@ -436,6 +439,17 @@ suite(
 
       expect(self.status).toBe(403);
       expect(self.body.error?.code).toBe("MFA_SELF_RESET_FORBIDDEN");
+
+      // Ids are compared in normalized form.
+      for (const identityId of [
+        ownerIdentityId.toUpperCase(),
+        ownerIdentityId.replaceAll("-", "")
+      ]) {
+        const spelled = await resetMfaCall(ownerToken, { ...body, identityId });
+
+        expect(spelled.status).toBe(403);
+        expect(spelled.body.error?.code).toBe("MFA_SELF_RESET_FORBIDDEN");
+      }
 
       // An oversize body from a caller with no permission is the permission
       // answer, not a 413 that reveals the body limit was read first.

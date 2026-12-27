@@ -29,11 +29,16 @@
 import { lockTenantRetentionShared } from "../../../lib/database/tenant-retention-lock";
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { recordAuditEvent } from "../../logging/application/audit-log";
-import { WHATSAPP_MESSAGE_EXPIRED_EVENT_TYPE } from "../domain/whatsapp-events";
+import {
+  WHATSAPP_MESSAGE_EXPIRED_EVENT_TYPE,
+  WHATSAPP_MESSAGE_FAILED_EVENT_TYPE
+} from "../domain/whatsapp-events";
+import { OUTCOME_UNKNOWN_FAILURE_CODE } from "../domain/whatsapp-provider-contract";
 import { emitWhatsappMessageEvent } from "./whatsapp-event-emit";
 import type { LegalHoldGuardPort } from "../../_shared/ports/legal-hold-guard-port";
 import {
   WHATSAPP_ATTEMPTS_LIFECYCLE_KEY,
+  WHATSAPP_MEDIA_REQUESTS_LIFECYCLE_KEY,
   WHATSAPP_MESSAGES_LIFECYCLE_KEY,
   WHATSAPP_SERVICE_WINDOWS_LIFECYCLE_KEY,
   WHATSAPP_WEBHOOK_RECEIPTS_LIFECYCLE_KEY
@@ -65,15 +70,21 @@ export type PurgeWhatsappQueueResult = {
   purgedMessages: number;
   /** Non-terminal rows past their expiry that were marked `expired` (secrets cleared). */
   expiredMessages: number;
+  /** Issue #2324: abandoned `at_most_once` sends past their expiry, ended `failed` with `outcome_unknown`. */
+  outcomeUnknownMessages: number;
   /** Issue #1143: 24-hour service windows closed for more than a day. */
   purgedServiceWindows: number;
   /** Issue #1143: webhook body hashes older than Meta's retry period plus a day. */
   purgedWebhookReceipts: number;
+  /** Issue #2359: requests for files people sent, a day after Meta deleted the file. */
+  purgedMediaRequests: number;
 };
 
 /** Issue #1143. */
 export const WHATSAPP_SERVICE_WINDOW_RETENTION_DAYS = 2;
 export const WHATSAPP_WEBHOOK_RECEIPT_RETENTION_DAYS = 8;
+/** Issue #2359. */
+export const WHATSAPP_MEDIA_REQUEST_RETENTION_DAYS = 8;
 
 type IdRow = { id: string };
 
@@ -102,6 +113,10 @@ export async function purgeWhatsappQueue(
     now,
     WHATSAPP_WEBHOOK_RECEIPT_RETENTION_DAYS
   );
+  const mediaRequestCutoff = resolveWhatsappRetentionCutoff(
+    now,
+    WHATSAPP_MEDIA_REQUEST_RETENTION_DAYS
+  );
 
   return withTenantOrThrow(
     sql,
@@ -111,8 +126,10 @@ export async function purgeWhatsappQueue(
         purgedAttempts: 0,
         purgedMessages: 0,
         expiredMessages: 0,
+        outcomeUnknownMessages: 0,
         purgedServiceWindows: 0,
-        purgedWebhookReceipts: 0
+        purgedWebhookReceipts: 0,
+        purgedMediaRequests: 0
       };
 
       // Issue #1938: the SHARED tenant retention lock goes FIRST in this
@@ -124,12 +141,24 @@ export async function purgeWhatsappQueue(
 
       // Not legal-hold gated: this changes a row's state and clears a secret, it
       // deletes nothing.
-      const expired = (await tx`
+      // An `at_most_once` row whose send had begun may have arrived, so it is
+      // not called expired (Issue #2324).
+      const ended = (await tx`
         UPDATE awcms_whatsapp_messages
-        SET status = 'expired', next_attempt_at = NULL, failure_code = 'expired',
-            last_error = 'Message passed its expiry before it was sent.',
-            body = CASE WHEN contains_secret THEN '' ELSE body END,
-            variables = CASE WHEN contains_secret THEN '{}'::jsonb
+        SET status = CASE WHEN status = 'sending' AND send_started_at IS NOT NULL
+                          THEN 'failed' ELSE 'expired' END,
+            next_attempt_at = NULL,
+            failure_code = CASE
+              WHEN status = 'sending' AND send_started_at IS NOT NULL
+              THEN ${OUTCOME_UNKNOWN_FAILURE_CODE} ELSE 'expired' END,
+            last_error = CASE
+              WHEN status = 'sending' AND send_started_at IS NOT NULL
+              THEN 'The provider may have received this message; it was not sent again, to avoid a duplicate.'
+              ELSE 'Message passed its expiry before it was sent.' END,
+            body = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '' ELSE body END,
+            variables = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '{}'::jsonb
                              ELSE variables END,
             updated_at = now()
         WHERE id IN (
@@ -142,33 +171,45 @@ export async function purgeWhatsappQueue(
           LIMIT ${batchLimit}
           FOR UPDATE SKIP LOCKED
         )
-        RETURNING id, template_key, purpose, recipient_masked, correlation_id
+        RETURNING id, template_key, purpose, recipient_masked, correlation_id,
+                  sender_account_id, status, failure_code
       `) as {
         id: string;
         template_key: string;
         purpose: string;
         recipient_masked: string;
         correlation_id: string | null;
+        sender_account_id: string | null;
+        status: "expired" | "failed";
+        failure_code: string;
       }[];
 
-      for (const row of expired) {
+      for (const row of ended) {
         await emitWhatsappMessageEvent(
           tx,
           tenantId,
-          WHATSAPP_MESSAGE_EXPIRED_EVENT_TYPE,
+          row.status === "expired"
+            ? WHATSAPP_MESSAGE_EXPIRED_EVENT_TYPE
+            : WHATSAPP_MESSAGE_FAILED_EVENT_TYPE,
           {
             messageId: row.id,
             templateKey: row.template_key,
             purpose: row.purpose,
             recipientMasked: row.recipient_masked,
-            status: "expired",
-            failureCode: "expired",
+            status: row.status,
+            failureCode: row.failure_code,
+            ...(row.status === "failed"
+              ? { senderAccountId: row.sender_account_id }
+              : {}),
             correlationId: row.correlation_id
           }
         );
       }
 
-      result.expiredMessages = expired.length;
+      result.expiredMessages = ended.filter(
+        (row) => row.status === "expired"
+      ).length;
+      result.outcomeUnknownMessages = ended.length - result.expiredMessages;
 
       if (
         !(await legalHoldGuard.isDescriptorHeld(
@@ -269,12 +310,37 @@ export async function purgeWhatsappQueue(
         result.purgedWebhookReceipts = deleted.length;
       }
 
+      // Issue #2359: whatever its status. Even one that still waits is over by
+      // now, because Meta keeps a file for seven days.
+      if (
+        !(await legalHoldGuard.isDescriptorHeld(
+          tx,
+          tenantId,
+          WHATSAPP_MEDIA_REQUESTS_LIFECYCLE_KEY
+        ))
+      ) {
+        const deleted = (await tx`
+          DELETE FROM awcms_whatsapp_media_requests
+          WHERE id IN (
+            SELECT id FROM awcms_whatsapp_media_requests
+            WHERE tenant_id = ${tenantId} AND created_at < ${mediaRequestCutoff}
+            ORDER BY created_at ASC
+            LIMIT ${batchLimit}
+          )
+          RETURNING id
+        `) as IdRow[];
+
+        result.purgedMediaRequests = deleted.length;
+      }
+
       const total =
         result.purgedAttempts +
         result.purgedMessages +
         result.expiredMessages +
+        result.outcomeUnknownMessages +
         result.purgedServiceWindows +
-        result.purgedWebhookReceipts;
+        result.purgedWebhookReceipts +
+        result.purgedMediaRequests;
 
       if (total > 0) {
         await recordAuditEvent(tx, {
@@ -288,8 +354,10 @@ export async function purgeWhatsappQueue(
             purgedAttempts: result.purgedAttempts,
             purgedMessages: result.purgedMessages,
             expiredMessages: result.expiredMessages,
+            outcomeUnknownMessages: result.outcomeUnknownMessages,
             purgedServiceWindows: result.purgedServiceWindows,
             purgedWebhookReceipts: result.purgedWebhookReceipts,
+            purgedMediaRequests: result.purgedMediaRequests,
             messageCutoffIso: messageCutoff.toISOString(),
             attemptCutoffIso: attemptCutoff.toISOString()
           },

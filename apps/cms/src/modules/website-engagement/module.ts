@@ -3,10 +3,12 @@ import type { SubjectDataDescriptor } from "../_shared/module-contract";
 import {
   SOURCES_ACTIVITY_CODE,
   SUBMISSIONS_ACTIVITY_CODE,
+  SUBMISSIONS_LIFECYCLE_KEY,
   WEBSITE_ENGAGEMENT_MODULE_KEY,
   WEBSITE_ENGAGEMENT_SUBMISSION_RECEIVED_EVENT_TYPE,
   WEBSITE_ENGAGEMENT_SUBMISSION_WITHDRAWN_EVENT_TYPE
 } from "./domain/website-engagement-constants";
+import { WEBSITE_SUBMISSION_CAPABILITY } from "./domain/submission-port-consumer";
 
 function stamps(input: {
   key: string;
@@ -72,7 +74,11 @@ export const websiteEngagementModule = defineModule({
   // `website_source` (Issue #1943): "does this source exist for this tenant?",
   // asked by `crm_leads` before it stores an intake rule naming the source.
   // Port `_shared/ports/website-source-port.ts`.
-  capabilities: { provides: ["website_source"] },
+  // `website_submission` (Issue #2340): another module withdraws one submission
+  // without a person, or finds the submissions of a contact. Nothing in this
+  // repository consumes it; a module that does declares it.
+  // Port `_shared/ports/website-submission-port.ts`.
+  capabilities: { provides: ["website_source", WEBSITE_SUBMISSION_CAPABILITY] },
   dependencies: [
     "tenant_admin",
     "identity_access",
@@ -148,7 +154,7 @@ export const websiteEngagementModule = defineModule({
   ],
   dataLifecycle: [
     {
-      key: "website_engagement.submissions",
+      key: SUBMISSIONS_LIFECYCLE_KEY,
       tableName: "awcms_engagement_submissions",
       ownerModuleKey: WEBSITE_ENGAGEMENT_MODULE_KEY,
       scope: "tenant",
@@ -167,12 +173,12 @@ export const websiteEngagementModule = defineModule({
       archive: {
         archivable: false,
         rationale:
-          "The rows are a visitor's own words and identifiers, held under their consent for a stated purpose. Archiving them would keep personal data beyond the window the controller set, which is exactly what retention exists to stop; the downstream CRM, not this intake, is where a lead that became a customer is kept."
+          "The rows are a visitor's own words and identifiers, held for the purpose the website stated. Archiving them would keep personal data beyond the window the controller set, which is exactly what retention exists to stop; the downstream CRM, not this intake, is where a lead that became a customer is kept."
       },
       deletion: {
         mode: "hard_delete",
         rationale:
-          "Once the retention window passes, the consent that justified holding the contact details has lapsed. The outbox event carries only an opaque reference, so nothing else needs the row. A withdrawn submission is removed by the same purge; withdrawal marks it and stops downstream use immediately."
+          "Once the retention window passes, the reason to hold the contact details has lapsed. The outbox event carries only an opaque reference, so nothing else needs the row. A withdrawn submission is removed by the same purge; withdrawal marks it and stops downstream use immediately."
       },
       legalHold: { applicable: true, precedence: "overrides_retention" },
       requiredIndexes: [
@@ -185,7 +191,13 @@ export const websiteEngagementModule = defineModule({
       batchLimit: 500,
       backupRestoreNotes:
         "A restore without the WEBSITE_ENGAGEMENT_ENCRYPTION_KEYS ring (every key id the restored rows carry) keeps the rows but cannot decrypt contact details (fail closed; masked reads still work); without the WEBSITE_ENGAGEMENT_HASH_KEYS ring (or, for tokens hashed before Issue #1262, WEBSITE_ENGAGEMENT_LEGACY_HASH_KEYS) no source token verifies. Back both rings up OUTSIDE the database. A restore must not resurrect rows past their retention window: run the retention purge after restoring.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "all",
+        stateColumns: ["status", "withdrawn_at", "challenge_outcome"],
+        reason:
+          "The period is the one the visitor was told. A withdrawn submission is no reason to keep the others longer."
+      }
     }
   ],
   subjectData: [
@@ -210,14 +222,15 @@ export const websiteEngagementModule = defineModule({
       // A website visitor has no account, no session and no tenant membership,
       // so there is no `tenant_user_id` to reach them by. ADR-0094 scopes a
       // subject request to a MEMBER; a visitor is not one. The visitor is
-      // reachable only through the keyed email/phone hashes, which a controller
-      // uses with the withdraw endpoint, not through this registry.
+      // reachable only through the keyed email/phone hashes, which a module
+      // searches through `website_submission` (Issue #2340), not through this
+      // registry.
       unreachableBySubject: true,
       subjectColumns: [],
       exportable: false,
       erasure: "retain_under_obligation",
       rationale:
-        "What a visitor typed into a website form, held under the explicit consent recorded on the same row (the purpose, the exact consent copy version, the page and the moment). Personal data, and `retain_under_obligation` here means 'until the controller-set retention window, or a withdrawal by the controller which stops downstream use at once': the registry cannot find a visitor by tenant user, so a subject request is answered by the controller through the keyed email/phone hashes and the withdraw endpoint, then removed by retention.",
+        "What a visitor typed into a website form, held under the consent, or after the notice, recorded on the same row (the purposes ticked, the exact copy version, the page and the moment of a consent). Personal data, and `retain_under_obligation` here means 'until the controller-set retention window, or a withdrawal by the controller which stops downstream use at once': the registry cannot find a visitor by tenant user, so a subject request can be answered by a module that uses the keyed email/phone hashes (the `website_submission` port) and a withdrawal; the row is then removed by retention.",
       redactedColumns: [
         "contact_encrypted",
         "email_hash",

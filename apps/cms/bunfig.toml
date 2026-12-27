@@ -1,9 +1,4 @@
 [test]
 # Every test process is a composition root of the descriptor-declared extension
 # points (ADR-0164), like `src/middleware.ts` is for the web process.
-#
-# The second file runs clean-up after the last test file of the process.
-preload = [
-  "./tests/preload-extension-point-source.ts",
-  "./tests/preload-after-all-files.ts",
-]
+preload = ["./tests/preload-extension-point-source.ts"]

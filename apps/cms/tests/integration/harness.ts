@@ -91,30 +91,22 @@
  * database for that reason; both scope to `tests/integration/` explicitly.
  *
  * ------------------------------------------------------------------------
- * LIFECYCLE — one migration run per process, a single-use copy per file
+ * LIFECYCLE — one template per process, one copy of it per file
  * ------------------------------------------------------------------------
  * World-1 files call `setupIntegrationDatabase()` in `beforeAll` and
  * `teardownIntegrationDatabase()` in `afterAll` (ref-counted: the first
- * provisions the database, the last drops it). The database/role names are
- * `<pid>`-suffixed and STABLE per process — load-bearing, because a later file
- * in the same process re-acquires and a `Bun.SQL` pool transparently
- * reconnects after `DROP DATABASE ... WITH (FORCE)` + `CREATE DATABASE` of the
- * same name (verified empirically). `awcms_app` is cluster-scoped and created
+ * provisions the database, the last drops it). The migrations run once per
+ * process, into a template database; each file's database is a copy of it. The
+ * database/role names are `<pid>`-suffixed and STABLE per process —
+ * load-bearing, because a later file in the same process re-acquires and a
+ * `Bun.SQL` pool transparently reconnects after `DROP DATABASE ... WITH (FORCE)`
+ * + `CREATE DATABASE` of the same name (verified empirically). `awcms_app` is cluster-scoped and created
  * by the real migration, so it is only de-LOGIN'd on teardown, never dropped.
  *
- * The migrations run ONCE per process, for the first file, into a TEMPLATE
- * database. Every file gets a copy of it (`CREATE DATABASE ... TEMPLATE`): the
- * same virgin schema, in about a second instead of a migration run of its own.
- * A run that fails is tried again by the next file. A copy holds everything
- * that belongs to one database. What belongs to the CLUSTER (roles, their
- * settings and memberships) is shared by all files, so a test that changes a
- * role puts it back.
- *
  * `bun test` fires neither `process.on("exit")` nor `"beforeExit"` (verified),
- * so `afterAll` is the only teardown hook — hence the ref-count. The template
- * and the owner role go after the LAST file, in the `afterAll` of a preload
- * (`tests/support/after-all-files.ts`). A process without that hook, such as a
- * benchmark, drops them with the database.
+ * so `afterAll` is the only teardown hook — hence the ref-count, and hence the
+ * template and the owner role (without its LOGIN) outlive the process. The next
+ * process on the same cluster removes them.
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -144,7 +136,6 @@ import {
   applyRequestHooks,
   type RegisteredHarnessHook
 } from "./harness-request-hooks";
-import { afterAllFiles } from "../support/after-all-files";
 
 // Every harness-based suite is a composition root of its own process (ADR-0164).
 installExtensionPointSource(listModules);
@@ -227,8 +218,8 @@ function buildUrl(database: string, user?: string, password?: string): string {
 }
 
 /** Connection string of the ephemeral database, as the schema OWNER. */
-function ownerUrl(database = EPHEMERAL_DATABASE): string {
-  return buildUrl(database, OWNER_ROLE, OWNER_ROLE_PASSWORD);
+function ownerUrl(): string {
+  return buildUrl(EPHEMERAL_DATABASE, OWNER_ROLE, OWNER_ROLE_PASSWORD);
 }
 
 /**
@@ -273,21 +264,8 @@ let appRoleSql: Bun.SQL | undefined;
 let workerRoleSql: Bun.SQL | undefined;
 let handlerAdminSql: Bun.SQL | undefined;
 let refCount = 0;
-let databaseIsReady = false;
-let templateIsReady = false;
-/** Whether the template stays for the next file; undefined until there is one. */
-let templateIsKept: boolean | undefined;
-let lastTurn: Promise<void> = Promise.resolve();
-
-/**
- * Runs set-up, teardown and the final clean-up one after the other. A time limit
- * ends a hook but not its work, and the next hook starts beside it.
- */
-function inTurn(work: () => Promise<void>): Promise<void> {
-  const turn = lastTurn.then(work);
-  lastTurn = turn.catch(() => undefined);
-  return turn;
-}
+let setupPromise: Promise<void> | undefined;
+let templatePromise: Promise<void> | undefined;
 
 function getRootSql(): Bun.SQL {
   if (!rootSql) {
@@ -429,9 +407,10 @@ export async function roleExists(roleName: string): Promise<boolean> {
 }
 
 /**
- * Runs the REAL migration runner (`bun scripts/db-migrate.ts`) as the owner
- * role, in a subprocess. The owner is still SUPERUSER at this point; see the
- * header for why (migration 019's `ALTER ROLE ... SET app.current_tenant_id`).
+ * Runs the REAL migration runner (`bun scripts/db-migrate.ts`) on the template
+ * database as the owner role, in a subprocess. The owner is still SUPERUSER at
+ * this point; see the header for why (migration 019's `ALTER ROLE ... SET
+ * app.current_tenant_id`).
  */
 async function applyMigrationsAsOwner(): Promise<void> {
   const startedAt = Date.now();
@@ -439,7 +418,10 @@ async function applyMigrationsAsOwner(): Promise<void> {
     cwd: new URL("../..", import.meta.url).pathname,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, DATABASE_URL: ownerUrl(TEMPLATE_DATABASE) }
+    env: {
+      ...process.env,
+      DATABASE_URL: buildUrl(TEMPLATE_DATABASE, OWNER_ROLE, OWNER_ROLE_PASSWORD)
+    }
   });
   const exitCode = await proc.exited;
 
@@ -514,45 +496,55 @@ async function dropEphemeralDatabase(): Promise<void> {
     await root.unsafe(`ALTER ROLE "${WORKER_ROLE_NAME}" NOLOGIN PASSWORD NULL`);
   }
 
+  // The owner role stays, because it owns the template, but nobody can log in.
+  if (await roleExists(OWNER_ROLE)) {
+    await root.unsafe(`ALTER ROLE "${OWNER_ROLE}" NOSUPERUSER NOLOGIN`);
+  }
+
   appRoleActivated = false;
   workerRoleActivated = false;
 }
 
-/** Drops the template and the role that owns it. No copy may be left. */
-async function dropTemplateDatabase(): Promise<void> {
+/** Everything a harness process with this pid may have left on the cluster. */
+async function dropLeftoversOf(pid: number): Promise<void> {
   const root = getRootSql();
 
+  await root.unsafe(`DROP DATABASE IF EXISTS "awcms_it_${pid}" WITH (FORCE)`);
   await root.unsafe(
-    `DROP DATABASE IF EXISTS "${TEMPLATE_DATABASE}" WITH (FORCE)`
+    `DROP DATABASE IF EXISTS "awcms_it_template_${pid}" WITH (FORCE)`
   );
   // After DROP DATABASE: a role cannot be dropped while it still owns objects.
-  await root.unsafe(`DROP ROLE IF EXISTS "${OWNER_ROLE}"`);
+  await root.unsafe(`DROP ROLE IF EXISTS "awcms_it_owner_${pid}"`);
 }
 
-async function closeRootSql(): Promise<void> {
-  await rootSql?.close({ timeout: 1 });
-  rootSql = undefined;
-}
-
-/** The migration run of this process, into the database that every file copies. */
+/**
+ * Migrates the database that every file's database is copied from. Applying all
+ * migrations takes seconds and a copy a fraction of one, and a full suite needs
+ * a new database hundreds of times (Issue #2227).
+ *
+ * An advisory lock tells other processes that a template is in use. It lives as
+ * long as the root connection, which stays open until the process ends. Every
+ * file takes it again, in case that connection was replaced.
+ */
 async function createTemplateDatabase(): Promise<void> {
   const root = getRootSql();
+  const templates = (await root`
+    SELECT substring(datname FROM '[0-9]+$')::int AS pid FROM pg_database
+    WHERE datname ~ '^awcms_it_template_[0-9]+$'
+  `) as { pid: number }[];
 
-  templateIsKept ??= afterAllFiles(() =>
-    inTurn(async () => {
-      // Still there when the teardown of the last file never ran.
-      await dropEphemeralDatabase();
-      await dropTemplateDatabase();
-      await closeRootSql();
-    })
-  );
+  for (const { pid } of templates) {
+    const lock = (await root`
+      SELECT pg_try_advisory_lock(hashtext('awcms_it'), ${pid}::int) AS free
+    `) as { free: boolean }[];
 
-  // A previous run of THIS pid's databases may survive a hard kill (bun test
-  // fires no exit hook), and so may an attempt that failed. Drop first — the
-  // deterministic names make this both the leftover sweep and the precondition
-  // for a virgin schema.
-  await dropEphemeralDatabase();
-  await dropTemplateDatabase();
+    if (lock[0]!.free) {
+      await dropLeftoversOf(pid);
+      await root`SELECT pg_advisory_unlock(hashtext('awcms_it'), ${pid}::int)`;
+    }
+  }
+
+  await dropLeftoversOf(process.pid);
 
   // SUPERUSER only for the migration run; demoted immediately after.
   await root.unsafe(
@@ -562,19 +554,75 @@ async function createTemplateDatabase(): Promise<void> {
     `CREATE DATABASE "${TEMPLATE_DATABASE}" OWNER "${OWNER_ROLE}"`
   );
   await applyMigrationsAsOwner();
+  await turnOffAutovacuum();
   await demoteOwnerRole();
 }
 
-async function createEphemeralDatabase(): Promise<void> {
-  if (!templateIsReady) {
-    await createTemplateDatabase();
-    templateIsReady = true;
-  }
-
-  await dropEphemeralDatabase();
-  await getRootSql().unsafe(
-    `CREATE DATABASE "${EPHEMERAL_DATABASE}" OWNER "${OWNER_ROLE}" TEMPLATE "${TEMPLATE_DATABASE}"`
+/**
+ * Autovacuum analyzes a table at a moment that no test chooses: while a test
+ * holds a few rows, or during a bulk INSERT, when no row is committed yet. The
+ * planner then expects few rows per tenant, a foreign key check may read a
+ * whole tenant for every row, and a load of one minute takes ten (Issue #2227).
+ * Without it, only the ANALYZE of a test changes what the planner knows.
+ * The handler database (world 2) is no copy of the template and keeps it; the
+ * benchmarks turn it on again.
+ */
+async function turnOffAutovacuum(): Promise<void> {
+  const template = new Bun.SQL(
+    buildUrl(TEMPLATE_DATABASE, OWNER_ROLE, OWNER_ROLE_PASSWORD),
+    { max: 1 }
   );
+
+  try {
+    await setAutovacuum(template, false);
+  } finally {
+    await template.close();
+  }
+}
+
+/**
+ * Gives the tables of this file's database autovacuum back, as in production.
+ * For the benchmarks: they run for minutes and measure with the statistics
+ * that it keeps up to date.
+ */
+export async function turnOnAutovacuum(): Promise<void> {
+  await setAutovacuum(getAdminSql(), true);
+}
+
+async function setAutovacuum(sql: Bun.SQL, enabled: boolean): Promise<void> {
+  await sql.unsafe(`
+    DO $$
+    DECLARE name text;
+    BEGIN
+      FOR name IN
+        SELECT oid::regclass FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
+      LOOP
+        EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = ${enabled})', name);
+      END LOOP;
+    END
+    $$
+  `);
+}
+
+async function createEphemeralDatabase(): Promise<void> {
+  await getRootSql()`
+    SELECT pg_advisory_lock(hashtext('awcms_it'), ${process.pid}::int)
+  `;
+  templatePromise ??= createTemplateDatabase().catch((error) => {
+    templatePromise = undefined; // the next file tries again
+    throw error;
+  });
+  await templatePromise;
+  // A file whose teardown failed may have left its database behind.
+  await dropEphemeralDatabase();
+  // FILE_COPY: a WAL-logged copy of all these small tables takes longer, both
+  // to make and to drop.
+  await getRootSql().unsafe(
+    `CREATE DATABASE "${EPHEMERAL_DATABASE}" TEMPLATE "${TEMPLATE_DATABASE}" ` +
+      `OWNER "${OWNER_ROLE}" STRATEGY FILE_COPY`
+  );
+  await getRootSql().unsafe(`ALTER ROLE "${OWNER_ROLE}" LOGIN`);
 }
 
 /** Strips the migration-time superuser bit — the owner is now exactly a plain non-superuser role that happens to own every table, the posture `FORCE` exists for. */
@@ -634,66 +682,57 @@ export async function reassertRuntimeRoleLogins(): Promise<void> {
 
 /**
  * `beforeAll` entry point for WORLD-1 files. Ref-counted + memoized: the first
- * caller provisions the database + `awcms_app`; later callers reuse it until
- * the ref-count drops to zero. The first file of the process also runs the
- * migrations. Does NOT touch `process.env`.
+ * caller provisions database + schema + `awcms_app`; later files reuse
+ * it until the ref-count drops to zero. Does NOT touch `process.env`.
  */
 export async function setupIntegrationDatabase(): Promise<void> {
   if (!integrationEnabled) {
     return;
   }
 
-  await inTurn(async () => {
-    refCount += 1;
+  refCount += 1;
 
-    if (!databaseIsReady) {
+  if (!setupPromise) {
+    setupPromise = (async () => {
       await createEphemeralDatabase();
       await activateAppRole();
       await activateWorkerRole();
-      databaseIsReady = true;
-    }
-  });
+    })();
+  }
+
+  await setupPromise;
 }
 
 /**
  * `afterAll` entry point for WORLD-1 files. The last to release drops the
- * database — a single-use database cleaned up after itself, exactly as the
- * `postgres:18.7` CI service is thrown away after the job. The template and the
- * owner role stay for the next file when something drops them at the end.
+ * database. The template and the owner role stay for the next file.
  */
 export async function teardownIntegrationDatabase(): Promise<void> {
   if (!integrationEnabled) {
     return;
   }
 
-  await inTurn(async () => {
-    refCount -= 1;
+  refCount -= 1;
 
-    if (refCount > 0) {
-      return;
-    }
+  if (refCount > 0) {
+    return;
+  }
 
-    await adminSql?.close({ timeout: 1 });
-    await ownerSql?.close({ timeout: 1 });
-    await appRoleSql?.close({ timeout: 1 });
-    await workerRoleSql?.close({ timeout: 1 });
-    adminSql = undefined;
-    ownerSql = undefined;
-    appRoleSql = undefined;
-    workerRoleSql = undefined;
-    databaseIsReady = false;
+  await adminSql?.close({ timeout: 1 });
+  await ownerSql?.close({ timeout: 1 });
+  await appRoleSql?.close({ timeout: 1 });
+  await workerRoleSql?.close({ timeout: 1 });
+  adminSql = undefined;
+  ownerSql = undefined;
+  appRoleSql = undefined;
+  workerRoleSql = undefined;
+  setupPromise = undefined;
 
-    await dropEphemeralDatabase();
-    if (!templateIsKept) {
-      templateIsReady = false;
-      await dropTemplateDatabase();
-    }
-    await closeRootSql();
-  });
+  await dropEphemeralDatabase();
 }
 
 /**
- * Truncates every runtime table in the EPHEMERAL database between tests,
+ * Empties every runtime table in the EPHEMERAL database between tests,
  * preserving exactly the two things the MIGRATIONS own and no test may
  * recreate: `awcms_schema_migrations` (the runner's ledger — wiping it would
  * make the next migration run replay everything) and `awcms_permissions` (the
@@ -709,9 +748,9 @@ export async function teardownIntegrationDatabase(): Promise<void> {
  *
  * ALSO resets the two pieces of PROCESS-GLOBAL in-memory state `withTenant`
  * consults on every call: the database circuit breaker and the work-class
- * gates. Both live in module memory, not Postgres, so TRUNCATE does not touch
- * them — and both are shared across every file in the one process `bun test`
- * uses. Without this reset, a PRIOR file that tripped the breaker (e.g.
+ * gates. Both live in module memory, not Postgres, so emptying tables does not
+ * touch them — and both are shared across every file in the one process
+ * `bun test` uses. Without this reset, a PRIOR file that tripped the breaker (e.g.
  * `tenant-context-circuit-breaker.test.ts`, or any DB-gated test that saw real
  * failures) leaves it OPEN, and the first `withTenant` here returns `503
  * DATABASE_BUSY` before touching the database at all — turning a green suite
@@ -723,78 +762,120 @@ export async function resetDatabase(): Promise<void> {
   resetWorkClassGatesForTests();
   resetRateLimitForTests();
 
-  await truncateAwcmsTables(getAdminSql());
+  await emptyRuntimeTables(getAdminSql());
 }
 
 /**
- * Truncates the tables that are in use: those with a page or with planner
- * statistics. A TRUNCATE of all of them writes a new file for each of about 400
- * tables and 2,400 indexes, which took a second before every test. A test cannot
- * tell the difference: a table that is left alone is as the migrations made it,
- * and every session plans its statements anew.
- *
- * TRUNCATE refuses a table that another one references, even an empty one, unless
- * the statement names both. It first looks at `relhastriggers`, because foreign
- * keys are triggers. So this takes that mark away and puts it back, in the same
- * transaction and while it holds every table. Without the mark a trigger that
- * refuses a TRUNCATE does not fire either: `harness-reset.integration.test.ts`
- * runs the full statement once.
- *
- * All of it is one statement: on a busy server each round trip has to wait.
+ * More table data than this (without TOAST and indexes) is emptied with
+ * TRUNCATE: rewriting all tables is then cheaper than deleting row by row.
  */
-const TRUNCATE_USED_TABLES = `
-  DO $$
-  DECLARE
-    tables regclass[] := ARRAY(
-      SELECT oid::regclass FROM pg_class
-      WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace
-        AND relname LIKE 'awcms\\_%'
-        AND relname NOT IN ('awcms_schema_migrations', 'awcms_permissions',
-                            'awcms_email_worker_categories',
-                            'awcms_workflow_resource_retention')
-      ORDER BY oid
-    );
-    used regclass[];
-    marked regclass[];
-  BEGIN
-    IF tables = '{}' THEN
-      RETURN;
-    END IF;
+const DELETE_LIMIT_BYTES = 8 * 1024 * 1024;
 
-    -- Waits for a transaction that a test left open. In the order of creation,
-    -- so that it waits at awcms_tenants, which nearly every transaction uses,
-    -- before it holds a table that the other transaction still needs.
-    EXECUTE format('LOCK TABLE %s IN ACCESS EXCLUSIVE MODE',
-                   array_to_string(tables, ', '));
+/** Two pages: a new GIN index, or a B-tree index with its first row. */
+const NEW_INDEX_BYTES = 2 * 8192;
 
-    used := ARRAY(
-      SELECT oid::regclass FROM pg_class
-      WHERE oid = ANY (tables) AND (pg_relation_size(oid) > 0 OR reltuples >= 0)
-    );
-    IF used <> '{}' THEN
-      marked := ARRAY(
-        SELECT oid::regclass FROM pg_class
-        WHERE oid = ANY (used) AND relhastriggers
-      );
-      UPDATE pg_class SET relhastriggers = false WHERE oid = ANY (marked);
-      EXECUTE format('TRUNCATE %s', array_to_string(used, ', '));
-      UPDATE pg_class SET relhastriggers = true WHERE oid = ANY (marked);
-    END IF;
+/**
+ * Same end state as `TRUNCATE <all runtime tables> RESTART IDENTITY CASCADE`,
+ * without its price. That statement gives every table, index and TOAST table
+ * new storage, filled or not (about 2,500 files), and makes every connection
+ * reload its catalog cache. Before every test, that was most of the suite's
+ * time (Issue #2227). A test fills a few tables, so only those are emptied.
+ * One thing is stricter: TRUNCATE leaves the column statistics of an earlier
+ * test behind, and a bulk load that is planned with them can take ten times
+ * as long.
+ *
+ * Suites rely on more than "no rows": without pages the heap order is the
+ * insertion order again, and without statistics the planner treats the table
+ * as a new one. VACUUM and the `pg_clear_*_stats` functions restore both. The
+ * planner also reads the size of an index, which VACUUM never reduces, so an
+ * index that has grown is rebuilt. If a snapshot that is still in use keeps
+ * VACUUM from its work, TRUNCATE runs after all.
+ */
+async function emptyRuntimeTables(sql: Bun.SQL): Promise<void> {
+  const tables = (await sql`
+    SELECT oid::text AS oid, quote_ident(relname) AS name FROM pg_class
+    WHERE relnamespace = 'public'::regnamespace
+      AND relkind IN ('r', 'p')
+      AND relname LIKE 'awcms\\_%'
+      AND relname NOT IN ('awcms_schema_migrations', 'awcms_permissions',
+                          'awcms_email_worker_categories',
+                          'awcms_workflow_resource_retention')
+  `) as { oid: string; name: string }[];
 
-    -- Of every table: a refused INSERT takes a number and leaves no row.
-    PERFORM setval(seqrelid::regclass, seqstart, false)
-    FROM pg_sequence JOIN pg_depend
-      ON classid = 'pg_class'::regclass AND objid = seqrelid
-      AND refclassid = 'pg_class'::regclass AND refobjid = ANY (tables)
-      AND deptype IN ('a', 'i');
+  if (tables.length === 0) {
+    return;
+  }
 
-    -- A plan that a session made for an empty table would stay when the next
-    -- test fills that table. A change of a schema makes every session plan anew.
-    UPDATE pg_namespace SET nspname = nspname WHERE nspname = 'public';
-  END $$`;
+  const names = (list: readonly { name: string }[]) =>
+    list.map((t) => t.name).join(", ");
+  const oids = (list: readonly { oid: string }[]) =>
+    `'{${list.map((t) => t.oid).join(",")}}'::oid[]`;
+  const truncateAll = `TRUNCATE ${names(tables)} RESTART IDENTITY CASCADE`;
 
-async function truncateAwcmsTables(sql: Bun.SQL): Promise<void> {
-  await sql.unsafe(TRUNCATE_USED_TABLES);
+  const filled = await sql.begin(async (tx) => {
+    // Like TRUNCATE, wait for a transaction that an earlier test left open.
+    await tx.unsafe(`LOCK TABLE ${names(tables)} IN ACCESS EXCLUSIVE MODE`);
+    const found = (await tx.unsafe(`
+      SELECT oid::text AS oid, quote_ident(relname) AS name,
+             pg_relation_size(oid)::float8 AS bytes
+      FROM pg_class
+      WHERE oid = ANY (${oids(tables)}) AND pg_relation_size(oid) > 0
+    `)) as { oid: string; name: string; bytes: number }[];
+
+    if (found.reduce((sum, t) => sum + t.bytes, 0) > DELETE_LIMIT_BYTES) {
+      await tx.unsafe(truncateAll);
+      return [];
+    }
+
+    if (found.length > 0) {
+      // As with TRUNCATE: no DELETE triggers and no foreign key checks.
+      await tx.unsafe("SET LOCAL session_replication_role = replica");
+      await tx.unsafe(found.map((t) => `DELETE FROM ${t.name}`).join("; "));
+    }
+    await tx.unsafe(`
+      SELECT setval(d.objid::regclass, s.seqstart, false)
+      FROM pg_depend d JOIN pg_sequence s ON s.seqrelid = d.objid
+      WHERE d.classid = 'pg_class'::regclass
+        AND d.refclassid = 'pg_class'::regclass
+        AND d.refobjid = ANY (${oids(tables)})
+    `);
+    return found;
+  });
+
+  if (filled.length > 0) {
+    await sql.unsafe(`VACUUM (TRUNCATE) ${names(filled)}`);
+
+    const grown = (await sql.unsafe(`
+      SELECT indexrelid::regclass::text AS name FROM pg_index
+      WHERE indrelid = ANY (${oids(filled)})
+        AND pg_relation_size(indexrelid) > ${NEW_INDEX_BYTES}
+    `)) as { name: string }[];
+
+    if (grown.length > 0) {
+      await sql.unsafe(grown.map((i) => `REINDEX INDEX ${i.name}`).join("; "));
+    }
+  }
+  // Also of tables that were empty already: a test may have analyzed them.
+  const tablesAndIndexes = `
+    SELECT unnest(${oids(tables)})
+    UNION ALL SELECT indexrelid FROM pg_index WHERE indrelid = ANY (${oids(tables)})`;
+  await sql.unsafe(`
+    SELECT pg_clear_relation_stats('public', relname) FROM pg_class
+    WHERE reltuples >= 0 AND oid IN (${tablesAndIndexes});
+    SELECT pg_clear_attribute_stats('public', relname, attname, stainherit)
+    FROM pg_statistic
+    JOIN pg_class ON pg_class.oid = starelid
+    JOIN pg_attribute ON attrelid = starelid AND attnum = staattnum
+    WHERE starelid IN (${tablesAndIndexes})
+  `);
+  const left = (await sql.unsafe(`
+    SELECT count(*)::int AS tables FROM unnest(${oids(filled)}) AS oid
+    WHERE pg_relation_size(oid) > 0
+  `)) as { tables: number }[];
+
+  if (left[0]!.tables > 0) {
+    await sql.unsafe(truncateAll);
+  }
 }
 
 // ===========================================================================
@@ -897,7 +978,7 @@ export async function teardownHandlerDatabase(): Promise<void> {
     return;
   }
 
-  await truncateAwcmsTables(getHandlerAdminSql());
+  await emptyRuntimeTables(getHandlerAdminSql());
   await handlerAdminSql?.close({ timeout: 1 });
   handlerAdminSql = undefined;
   handlerDatabaseReady = false;
@@ -910,7 +991,7 @@ export async function resetHandlerDatabase(): Promise<void> {
   resetWorkClassGatesForTests();
   resetRateLimitForTests();
 
-  await truncateAwcmsTables(getHandlerAdminSql());
+  await emptyRuntimeTables(getHandlerAdminSql());
 }
 
 // ===========================================================================

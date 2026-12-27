@@ -133,11 +133,16 @@ describe("sendEdgeCachePurge on the wire", () => {
   });
 
   test("the status says whether the key, the caller or Varnish is at fault (Issue #2248)", async () => {
-    // The job parks one row for the first, and stops for the other two.
+    // The job parks one row for the first, and stops for the others.
     for (const [status, kind] of [
       [400, "rejected"],
       [401, "auth"],
       [403, "auth"],
+      // Issue #2270: the VCL never answers these to a purge, so they say
+      // nothing about the key.
+      [404, "unexpected"],
+      [405, "unexpected"],
+      [429, "unexpected"],
       [500, "unavailable"],
       [503, "unavailable"]
     ] as const) {
@@ -148,6 +153,50 @@ describe("sendEdgeCachePurge on the wire", () => {
       });
 
       expect(outcome, `status ${status}`).toMatchObject({ ok: false, kind });
+    }
+  });
+
+  test("only status 200 is success", async () => {
+    for (const status of [201, 202, 204]) {
+      respondWith = status;
+
+      expect(
+        await sendEdgeCachePurge("t:abc", { config: configFor(endpoint()) })
+      ).toMatchObject({ ok: false, kind: "unexpected" });
+    }
+  });
+
+  test("a redirect is not followed and is not success", async () => {
+    let followed = 0;
+    const redirecting = Bun.serve({
+      port: 0,
+      fetch(request) {
+        if (new URL(request.url).pathname === "/elsewhere") {
+          followed += 1;
+          return new Response("", { status: 200 });
+        }
+
+        return new Response("", {
+          status: respondWith,
+          headers: { location: "/elsewhere" }
+        });
+      }
+    });
+
+    try {
+      for (const status of [301, 302, 303, 307, 308]) {
+        respondWith = status;
+
+        expect(
+          await sendEdgeCachePurge("t:abc", {
+            config: configFor(`http://127.0.0.1:${redirecting.port}`)
+          })
+        ).toMatchObject({ ok: false, kind: "unexpected" });
+      }
+
+      expect(followed).toBe(0);
+    } finally {
+      redirecting.stop(true);
     }
   });
 
@@ -213,5 +262,9 @@ describe("the VCL accepts what the client sends", () => {
     expect(vcl).toContain('synth(403, "Not allowed")');
     expect(vcl).toContain('synth(403, "Bad purge token")');
     expect(vcl).toContain('synth(400, "Bad purge key")');
+    // 400 is the only 4xx that may concern a key (Issue #2270).
+    expect(new Set(vcl.match(/synth\(4\d\d/g))).toEqual(
+      new Set(["synth(400", "synth(403"])
+    );
   });
 });

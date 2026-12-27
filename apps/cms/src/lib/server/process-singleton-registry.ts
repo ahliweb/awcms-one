@@ -52,6 +52,11 @@ const coord = (
 });
 
 export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
+  "src/modules/hr-workforce/domain/hr-geolocation-availability.ts#erasureLinked":
+    pure(
+      "A constant of the build (Issue #2401): the same value in every process. Only tests reassign it, and a test refuses any caller under src/ or scripts/.",
+      "Konstanta build (Issue #2401): nilainya sama di setiap proses. Hanya uji yang mengubahnya, dan sebuah uji menolak pemanggil di bawah src/ atau scripts/."
+    ),
   "src/lib/auth/generic-oidc-client.ts#discoveryCache": bounded(
     "Read-through cache of a remote OIDC document with a TTL; another process refetches within the TTL.",
     "Cache baca-tembus dokumen OIDC jarak jauh dengan TTL; proses lain mengambil ulang dalam TTL."
@@ -79,6 +84,18 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
   "src/lib/composition/crm-lead-port.ts#port": pure(
     "The composed CRM lead port, built once from code on first use; it holds no state, so every process has the same one.",
     "Port lead CRM hasil komposisi, dibangun sekali dari kode saat pemakaian pertama; tanpa state, sehingga sama di setiap proses."
+  ),
+  "src/lib/auth/presented-credential.ts#verified": bounded(
+    "Hashes of credentials this process verified in the last 15 minutes, at most 10,000. An entry only skips the wait of a slowed source; the database lookup still decides, so a revoked credential is refused in every process.",
+    "Hash kredensial yang diverifikasi proses ini dalam 15 menit terakhir, paling banyak 10.000. Sebuah entri hanya melewati antrean sumber yang diperlambat; pembacaan basis data tetap yang memutuskan, sehingga kredensial yang dicabut ditolak di setiap proses."
+  ),
+  "src/lib/auth/presented-credential.ts#slowed": bounded(
+    "Sources this process slows for the rest of a one-minute window. It protects this process's own connection pool, so another process that has not seen the failures yet starts slowing on its own count.",
+    "Sumber yang diperlambat proses ini selama sisa jendela satu menit. Yang dilindungi adalah pool koneksi proses ini sendiri, sehingga proses lain yang belum melihat kegagalannya mulai memperlambat menurut hitungannya sendiri."
+  ),
+  "src/lib/auth/presented-credential.ts#lanes": pure(
+    "One request at a time per slowed source in THIS process; a capacity gate of this process's pool, like the work-class gates.",
+    "Satu permintaan pada satu waktu per sumber yang diperlambat di proses INI; gerbang kapasitas pool proses ini, seperti gerbang work-class."
   ),
   "src/lib/database/circuit-breaker.ts#providerCircuitBreakers": bounded(
     "One breaker per provider per process; each opens on its own failure sample and half-open lets one probe per process. Accepted by design in ADR-0172; processes may disagree for seconds.",
@@ -116,6 +133,15 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
     "Memoized dedicated-role pool used only by a job (a separate container, never the app process); per process by design.",
     "Pool peran khusus yang dimemo dan hanya dipakai satu job (container terpisah, bukan proses aplikasi); per proses menurut desain."
   ),
+  "src/modules/channel-accounts/application/secret-store.ts#missingFunctionReported":
+    pure(
+      "Keeps one warning per process about a database without sql/1085; each process says it once by design. Goes with the fallback of Issue #2352 in the next release.",
+      "Menjaga satu peringatan per proses tentang basis data tanpa sql/1085; setiap proses mengatakannya sekali menurut desain. Hilang bersama fallback Issue #2352 pada rilis berikutnya."
+    ),
+  "src/lib/database/channel-secrets-rekey-client.ts#client": pure(
+    "Memoized dedicated-role pool used only by the channel-accounts:secrets:rekey job (a separate container, never the app process); per process by design.",
+    "Pool peran khusus yang dimemo dan hanya dipakai job channel-accounts:secrets:rekey (container terpisah, bukan proses aplikasi); per proses menurut desain."
+  ),
   "src/lib/database/crm-leads-rekey-client.ts#client": pure(
     "Memoized dedicated-role pool used only by the crm-leads:contacts:rekey job (a separate container, never the app process); per process by design.",
     "Pool peran khusus yang dimemo dan hanya dipakai job crm-leads:contacts:rekey (container terpisah, bukan proses aplikasi); per proses menurut desain."
@@ -123,6 +149,10 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
   "src/lib/database/workflow-purge-client.ts#client": pure(
     "Memoized dedicated-role pool used only by the workflow:purge job (a separate container, never the app process); per process by design.",
     "Pool peran khusus yang dimemo dan hanya dipakai job workflow:purge (container terpisah, bukan proses aplikasi); per proses menurut desain."
+  ),
+  "src/lib/database/tenant-context.ts#rolledBackResponses": pure(
+    "WeakSet keyed by Response: marks one answer until it is sent, never across requests or processes.",
+    "WeakSet berkunci Response: menandai satu jawaban sampai terkirim, tak pernah lintas request atau proses."
   ),
   "src/lib/database/work-class.ts#gates": pure(
     "Work-class gates cap THIS process's concurrency; sizes stay per process and non-tunable (ADR-0172 Decision 6).",
@@ -262,6 +292,10 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
   "src/modules/commerce/domain/sales-report-deltas.ts#dayFormatterCache": pure(
     "Memoized Intl formatters, a pure function of time zone and options.",
     "Formatter Intl yang dimemo, fungsi murni dari zona waktu dan opsi."
+  ),
+  "src/modules/sync-storage/application/sync-auth.ts#legacyWarnedAt": pure(
+    "Throttle of the v1-signature warning, at most one line per node per hour in each process; holds no decision.",
+    "Pembatas peringatan tanda tangan v1, paling banyak satu baris per node per jam di tiap proses; tidak menyimpan keputusan apa pun."
   ),
   "src/modules/email/domain/email-recipient-ring-source.ts#source": pure(
     "Ring source installed once by the composition root at startup; it resolves the same environment ring in every process.",
@@ -511,6 +545,11 @@ export const PROCESS_SINGLETONS: Record<string, SingletonRegistryEntry> = {
     "Composed from the reviewed base themes; immutable for the life of the process.",
     "Disusun dari tema dasar yang telah ditinjau; tak berubah selama hidup proses."
   ),
+  "src/modules/whatsapp-delivery/application/whatsapp-meta-directory.ts#templateIdentityTableSeen":
+    pure(
+      "Remembers that sql/1060 has created its table. Only a yes is kept, and it stays true; a process without it asks the database again on every send.",
+      "Mengingat bahwa sql/1060 sudah membuat tabelnya. Hanya jawaban ya yang disimpan, dan itu tetap benar; proses yang belum memilikinya bertanya lagi ke basis data pada setiap pengiriman."
+    ),
   "src/modules/whatsapp-delivery/domain/whatsapp-templates.ts#loadedDescriptors":
     pure(
       "Per-process memo of which descriptors were already loaded into the registry.",

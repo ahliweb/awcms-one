@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:8e83019750e8cfee41b627fdadd041147bd5fab467ba267db93497fed9c6b021 -->
+<!-- i18n-source-hash: sha256:d146b1d708b872c24d1ea2d0abe7ee5ecc0945dc2e445763e5cec3700f35b5af -->
 
 # `hr_commission`
 
@@ -94,6 +94,11 @@ PUBLISH_BY_AUTHOR_FORBIDDEN`) — kontrol yang diminta desain payroll untuk atur
   `defineTenantRoute`), dan lima permission di-seed oleh `sql/183`; sebuah tes
   membuktikan tiap guard menggigit (memegang semua permission lain ditolak,
   memegang hanya itu berhasil).
+- **Tanpa sesi dukungan.** Sesi dukungan dari partner atau platform ditolak pada setiap
+  permission modul ini (`403 SUPPORT_SESSION_FORBIDDEN`), peran apa pun yang diberikan
+  tenant, di setiap route dan di halaman "Komisi saya"; ekspor subjek menahan akrual dari
+  sesi itu. Komisi adalah penghasilan (keputusan pemilik, 27 Desember 2026, Issue #957;
+  hr-payroll.md bagian 7.5).
 
 ## Buku besar akrual (Issue #951)
 
@@ -303,9 +308,10 @@ LOCKED`, PS-19), dan `paid` berarti pembayaran tercatat. Belum ada mekanisme
 - **Disimpan tanpa batas waktu, tanpa periode yang diklaim.** Sengaja tidak ada
   descriptor `dataLifecycle` (ia harus mengklaim periode retensi): tabel dijawab
   oleh entri `BOUNDED_BY_DESIGN` di
-  `scripts/data-lifecycle-table-coverage-check.ts`. Periode untuk syarat komersial
-  yang dikutip akrual nanti adalah milik penasihat hukum tenant dan tidak ada
-  pemiliknya di sini; arsip-lalu-purge untuk baris HR adalah tindak lanjut
+  `scripts/data-lifecycle-table-coverage-check.ts`. Versi aturan hidup selama masih dikutip
+  akrual atau proses penggajian
+  ([ADR-0201](../../../docs/adr/0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.id.md)
+  bagian 3, pembacaan proyek atas hukum, bukan nasihat hukum); purge-nya tindak lanjut
   (hr-payroll.md bagian 15).
 - **Reversal adalah langkah berikutnya buku besar.** Reversal akrual yang payable
   atau paid adalah baris negatif BARU (`operation = reversal`,
@@ -347,9 +353,10 @@ LOCKED`, PS-19), dan `paid` berarti pembayaran tercatat. Belum ada mekanisme
   TIDAK ada descriptor `dataLifecycle` untuk aturan, akrual, dan transisi (descriptor harus
   mengklaim periode dan mode purge, dan tak ada yang mem-purge): tabel buku besar
   dijawab oleh entri `BOUNDED_BY_DESIGN` di
-  `scripts/data-lifecycle-table-coverage-check.ts`. Periodenya milik penasihat
-  hukum pemberi kerja; arsip-lalu-purge akrual PAID dan VOIDED adalah tindak lanjut
-  (hr-payroll.md bagian 15).
+  `scripts/data-lifecycle-table-coverage-check.ts`. Periodenya sudah
+  diputuskan dan belum dibangun: sampai 10 tahun setelah akhir tahun buku saat hubungan
+  kerja berakhir (ADR-0201 bagian 3, #1447); arsip-lalu-purge akrual PAID dan VOIDED adalah
+  tindak lanjut (hr-payroll.md bagian 15).
 - **Descriptor subjek hanya stempel aktor** dan `exportable: false`: sebuah aturan
   tidak menamai subjek data.
 

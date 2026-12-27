@@ -460,6 +460,55 @@ is registered at `1.3.0`, and `channel_account` at `1.2.0` (the refusal reason
 `CONTAINER_BINDING_INVALID`, the optional container identity of a resolved
 sender, and the exported `ChannelWebhookVerifierPort` for signed Meta webhooks).
 
+**Version 1.4.0 (Issue #2324) is additive.** The refusal reasons gain
+`TEXT_TOO_LONG`: a variable over 1,000 characters (4,096 for one the template
+lists in `multilineVariables`), or a whole text over 4,096, is refused and
+nothing is queued. Before, it was cut and sent without a word. A template may
+also declare `deliveryPolicy: "at_most_once"`; its messages can end `failed` with
+the failure code `outcome_unknown`, and a later status from Meta can still turn
+that row into `sent`. No field or signature of the port changed.
+`whatsapp_delivery` is registered at `1.4.0`.
+
+**Version 1.5.0 (Issue #2341) is additive.** `eraseRecipient(tx, { tenantId,
+phone, legalHoldGuard })` empties every message to one number and cancels what
+still waits, but keeps the ban of somebody who asked to stop. It answers
+`erased` with counts, or `invalid_phone`, `misconfigured` or `held`, and then
+nothing was written. It runs as the application role only, makes no access check
+and writes its own audit row. A message can now end `cancelled` with the failure
+code `recipient_erased`. `whatsapp_delivery` is registered at `1.5.0`.
+
+**Version 1.6.0 (Issue #2342) is additive.** The optional input `attachment`
+sends one PDF, JPEG or PNG with a reply, through a tenant-owned Meta number and
+inside the 24-hour window. The template declares `attachment: "required"`. The
+file stays with the consumer, which declares a source for it in its descriptor
+(`whatsappAttachmentSources`, module contract 4.28.0); the dispatcher asks for it
+just before the send. New refusals: `ATTACHMENT_INVALID` and
+`ATTACHMENT_NOT_SUPPORTED`. `whatsapp_delivery` is registered at `1.6.0`.
+
+**Issue #2254 changes when two refusals are given, not the version.** Through a
+tenant-owned Meta number a `security` message without a usable template name is
+refused `TEMPLATE_NOT_APPROVED`, also inside an open 24-hour window, where it used
+to go out as free text; a code over 15 characters is refused `TEXT_TOO_LONG`. A
+code that is empty or too long at the send ends `failed` with the new failure code
+`authentication_code_invalid`.
+
+**Version 1.7.0 (Issue #2347) is additive.** The recipient
+`{ kind: "user_id", userId }` is somebody Meta names only by a business-scoped
+user id, the one an inbound handler gets as its sender. It works through a
+tenant-owned Meta number only, for a `transactional` template only, and only with
+`WHATSAPP_USER_ID_RECIPIENTS_ENABLED=true`; otherwise `RECIPIENT_NOT_SUPPORTED`. `eraseRecipient` takes a `userId` in place of a
+`phone` (`invalid_user_id` for a bad one). A message can now end `failed` with
+the failure code `recipient_not_supported`. `whatsapp_delivery` is registered at
+`1.7.0`.
+
+**Version 1.8.0 (Issue #2359) is additive.** `requestInboundMedia` asks for one
+file somebody sent, and `getInboundMediaStatus` says how far it is. The file
+comes later, to a receiver the module declares in its descriptor
+(`whatsappMediaReceivers`, module contract 4.29.0). The module never sees the
+token or the address of the file. Off by default. `eraseRecipient` also cancels
+such requests and counts them (`mediaRequests`). `whatsapp_delivery` is
+registered at `1.8.0`.
+
 ### 5.1 Telegram delivery port (live, #965)
 
 - **Status:** **live since Issue #965** (ADR-0140, inert behind `TELEGRAM_ENABLED`). Unlike §5 it carries **operational and staff alerts only**, to a member of staff who bound their own private chat; it is never a fallback for WhatsApp or e-mail and no other channel falls back to it (ADR-0139).

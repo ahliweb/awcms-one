@@ -51,6 +51,35 @@
  * oracle, including the case above.
  */
 
+/** Stripped texts of the evaluation in progress; null outside one. */
+let remembered: Map<string, string> | null = null;
+
+/**
+ * Runs `evaluate` with every text that {@link stripComments} returns kept until
+ * it ends, so a rule set that asks for the same file again does not scan it
+ * again. `sensitive-reads:check` asked about ten times for each file.
+ *
+ * The memory is keyed by the whole source text, so it cannot change a result.
+ * It belongs to the outermost call and is dropped when that call returns or
+ * throws, because it holds a second copy of every source.
+ */
+export function withRememberedSources<Result>(evaluate: () => Result): Result {
+  if (remembered) return evaluate();
+
+  remembered = new Map();
+
+  try {
+    return evaluate();
+  } finally {
+    remembered = null;
+  }
+}
+
+/** How many sources are remembered now; 0 outside an evaluation. For tests. */
+export function rememberedSourceCount(): number {
+  return remembered?.size ?? 0;
+}
+
 const stripped = new Map<string, string>();
 
 /** Remembered per text: tracing every job asks for the same files hundreds of times. */
@@ -60,6 +89,7 @@ export function stripComments(source: string): string {
     text = blankComments(source);
     stripped.set(source, text);
   }
+  remembered?.set(source, text);
   return text;
 }
 

@@ -31,7 +31,7 @@
  * (ADR-0191 step 3b): role to a person, role to a group, permission to a custom
  * role, adding ANOTHER person to a group that holds roles, invitation creation,
  * delegated-grant approval, registration approval and role restore (ADR-0191
- * amendment 1). Business-scope assignment is NOT yet bounded (ADR-0191 Q5).
+ * amendment 1), and business-scope assignment (ADR-0191 amendment 4, below).
  * The impact report (step 4, `bun run identity-access:granter-bounds:report`,
  * `granter-bounds-impact-report.ts`) must be read before moving to `enforce`;
  * it also lists pending invitations and unredeemed delegated grants that exceed
@@ -43,6 +43,29 @@
  * administrator at that moment (invitation acceptance, delegated-access
  * redemption) are bounded where the role was chosen, not where it lands; the
  * static gate `access:granter-bounds:check` pins that classification.
+ *
+ * ## A business-scope assignment (ADR-0191 amendment 4)
+ *
+ * The one grant here that is confined to a scope, so it has two rules, both
+ * behind the switch:
+ *
+ *   - KEYS: the bound is the tenant-wide keys PLUS the keys of the granter's
+ *     scoped grants at the assigned scope or an ancestor of it. A grant at a
+ *     descendant is narrower than what is given and does not count.
+ *   - SCOPE ({@link assertScopeWithinGranterBounds}): a granter confined to some
+ *     scopes gives away only a scope they hold, or one under it. This is the
+ *     rule that limits access today: a scope assignment says WHERE a person may
+ *     act, and its role confers no permission key by itself (ADR-0080).
+ *
+ * ## Ending a business-scope assignment (ADR-0191 amendment 5)
+ *
+ * An assignment also confines, so ending a person's LAST live confinement lifts
+ * the limit on them. The last one is the one that ends last: a second one that
+ * ends earlier only delays the moment. Somebody who is confined may not do that,
+ * for anybody, themselves included ({@link assertLastConfinementKept}). Who is
+ * confined, and that a tenant-wide `owner` is free, is one definition for this
+ * rule and the scope rule above. An end date is set when the assignment is made
+ * and is not a revocation, so the expiry job is outside the rule.
  *
  * ## What the audit row carries
  *
@@ -64,10 +87,32 @@
  */
 import { resolvePlatformTenant } from "../../../lib/tenant/platform-tenant";
 import { recordAuditEvent } from "../../logging/application/audit-log";
+import type { BusinessScopeReference } from "../../_shared/ports/business-scope-hierarchy-port";
+import { SCOPE_NARROWING_ENABLED } from "../domain/scope-narrowing";
+import {
+  endingLiftsConfinement,
+  holdsAssignmentAtAny,
+  queryCallerScopeConfined,
+  scopeRefKey
+} from "./business-scope-confinement";
+import { holdsTenantWidePermissionKey } from "./auth-context";
 import { activeRoleGrants } from "./grant-source";
 import { log } from "../../../lib/logging/logger";
 
 const AUDIT_MODULE_KEY = "identity_access";
+
+/** `attributes.rule` of the scope rule's audit rows. */
+export const SCOPE_BOUND_RULE = "scope_not_within_holdings";
+
+/** The key `POST .../business-scope/assignments` requires of the granter. */
+const ASSIGN_SCOPE_KEY = "identity_access.business_scope_assignments.create";
+
+/** `attributes.rule` of the audit rows about ending a confinement. */
+export const LAST_CONFINEMENT_RULE = "last_confinement";
+
+/** The key `POST .../business-scope/assignments/{id}/revoke` requires. */
+export const REVOKE_SCOPE_KEY =
+  "identity_access.business_scope_assignments.revoke";
 
 export const GRANTER_BOUND_MODE_ENV = "IDENTITY_ACCESS_GRANTER_BOUND_MODE";
 
@@ -121,6 +166,49 @@ export class RoleNotWithinHoldingsError extends Error {
   }
 }
 
+/**
+ * A granter confined to some scopes would give away a scope they do not hold.
+ * Raised before any write. The caller maps it to 409
+ * `SCOPE_NOT_WITHIN_HOLDINGS`. Names no scope.
+ */
+export class ScopeNotWithinHoldingsError extends Error {
+  constructor() {
+    super("You do not hold this scope.");
+    this.name = "ScopeNotWithinHoldingsError";
+  }
+}
+
+/**
+ * Somebody who is confined would end the live confinement of a person that no
+ * other one outlasts or equals, which leaves them without a limit. Raised
+ * before any write. The caller maps it to 409 `LAST_SCOPE_ASSIGNMENT`.
+ */
+export class LastConfinementError extends Error {
+  constructor() {
+    super("This would leave the person without a scope limit, now or later.");
+    this.name = "LastConfinementError";
+  }
+}
+
+/**
+ * The business scope a grant is confined to, with its ancestors. Build it only
+ * from a RESOLVED hierarchy answer: every ancestor listed here widens the bound.
+ */
+export type GranterBoundScope = BusinessScopeReference & {
+  ancestorScopes: readonly BusinessScopeReference[];
+};
+
+/** The scopes at which a holding covers `scope`: itself and its ancestors. */
+function coveringScopes(scope: GranterBoundScope): BusinessScopeReference[] {
+  return [
+    { scopeType: scope.scopeType, scopeId: scope.scopeId },
+    ...scope.ancestorScopes
+  ];
+}
+
+const refKey = (scope: BusinessScopeReference): string =>
+  scopeRefKey({ type: scope.scopeType, id: scope.scopeId });
+
 /** Which grant path asked; recorded in the audit row. */
 export type GranterBoundPath =
   | "assign_role"
@@ -131,7 +219,8 @@ export type GranterBoundPath =
   | "resend_invitation"
   | "approve_delegated_access"
   | "approve_registration"
-  | "restore_role";
+  | "restore_role"
+  | "assign_business_scope";
 
 export type GranterBoundInput = {
   tenantId: string;
@@ -141,6 +230,11 @@ export type GranterBoundInput = {
   /** Single permissions about to be added to a custom role. */
   permissionIds?: readonly string[];
   path: GranterBoundPath;
+  /**
+   * The scope the grant is confined to (a business-scope assignment). Omitted
+   * for a tenant-wide grant, which only tenant-wide holdings can cover.
+   */
+  scope?: GranterBoundScope;
   /**
    * The audit row's subject: the person, group, role or request that receives.
    * Omitted when the receiving record does not exist yet (an invitation is
@@ -181,6 +275,54 @@ export async function fetchTenantWidePermissionKeySet(
   return new Set(rows.map(keyOf));
 }
 
+/**
+ * The keys the granter's SCOPED grants in force now confer at exactly one of
+ * `scopes` (the caller adds the ancestors). Empty while scope-qualified
+ * evaluation is rolled back: a scoped grant covers no scope then, so it must not
+ * widen a bound either. `enabled` exists so both states are tested.
+ */
+export async function fetchScopedPermissionKeySet(
+  tx: Bun.SQL,
+  tenantId: string,
+  tenantUserId: string,
+  scopes: readonly BusinessScopeReference[],
+  enabled: boolean = SCOPE_NARROWING_ENABLED
+): Promise<Set<string>> {
+  if (!enabled || scopes.length === 0) return new Set();
+
+  const rows = (await tx`
+    SELECT DISTINCT p.module_key, p.activity_code, p.action
+    FROM (${activeRoleGrants(tx, tenantId)}) grants
+    JOIN awcms_role_permissions rp ON rp.role_id = grants.role_id AND rp.tenant_id = ${tenantId}
+    JOIN awcms_permissions p ON p.id = rp.permission_id
+    JOIN awcms_roles r ON r.id = grants.role_id AND r.tenant_id = ${tenantId}
+    WHERE grants.tenant_user_id = ${tenantUserId}
+      AND grants.scope_type <> 'tenant'
+      AND grants.scope_type || ':' || grants.scope_id::text IN (
+        SELECT jsonb_array_elements_text(${scopes.map(refKey)}::jsonb)
+      )
+      AND r.deleted_at IS NULL
+  `) as Array<{ module_key: string; activity_code: string; action: string }>;
+
+  return new Set(rows.map(keyOf));
+}
+
+/**
+ * Everybody who holds the `owner` system role through a tenant-wide grant in
+ * force: a fragment for `FROM (...)`, never awaited alone.
+ */
+export function tenantWideOwners(tx: Bun.SQL, tenantId: string) {
+  return tx`
+    SELECT grants.tenant_user_id
+    FROM (${activeRoleGrants(tx, tenantId)}) grants
+    JOIN awcms_roles r ON r.id = grants.role_id AND r.tenant_id = ${tenantId}
+    WHERE grants.scope_type = 'tenant'
+      AND r.deleted_at IS NULL
+      AND r.is_system = true
+      AND r.role_code = 'owner'
+  `;
+}
+
 /** Whether the granter holds the `owner` system role through a tenant-wide grant in force. */
 export async function holdsOwnerRoleTenantWide(
   tx: Bun.SQL,
@@ -188,14 +330,8 @@ export async function holdsOwnerRoleTenantWide(
   tenantUserId: string
 ): Promise<boolean> {
   const rows = (await tx`
-    SELECT 1
-    FROM (${activeRoleGrants(tx, tenantId)}) grants
-    JOIN awcms_roles r ON r.id = grants.role_id AND r.tenant_id = ${tenantId}
-    WHERE grants.tenant_user_id = ${tenantUserId}
-      AND grants.scope_type = 'tenant'
-      AND r.deleted_at IS NULL
-      AND r.is_system = true
-      AND r.role_code = 'owner'
+    SELECT 1 FROM (${tenantWideOwners(tx, tenantId)}) owners
+    WHERE owners.tenant_user_id = ${tenantUserId}
     LIMIT 1
   `) as unknown[];
 
@@ -344,9 +480,9 @@ export type GranterHoldings = {
 };
 
 /**
- * How many of `targets` the granter's CURRENT tenant-wide holdings do not
- * cover: the one place the owner exception, the tenant-wide bound and the
- * platform-scope rule are combined. Both the write paths
+ * How many of `targets` the granter's CURRENT holdings do not cover (tenant-wide
+ * ones only, unless `scopes` is given): the one place the owner exception, the
+ * bound and the platform-scope rule are combined. Both the write paths
  * ({@link assertRolesWithinGranterBounds}) and the read-only impact report
  * (ADR-0191 step 4) call it, so the report cannot drift from the check.
  */
@@ -361,9 +497,21 @@ export async function countKeysOverGranterBound(
    * transaction: never share one across tenants, requests or transactions, since
    * it holds the holdings read at that moment and the platform-tenant answer.
    */
-  memo?: Map<string, GranterHoldings>
+  memo?: Map<string, GranterHoldings>,
+  /**
+   * For a grant confined to a business scope: that scope and its ancestors. The
+   * keys of the granter's scoped grants there count too. Omit it for a
+   * tenant-wide grant.
+   */
+  scopes: readonly BusinessScopeReference[] = []
 ): Promise<number> {
-  let holdings = memo?.get(granterTenantUserId);
+  // The scopes are part of the memo key: a scoped set must never answer a
+  // tenant-wide question, or a question about another scope.
+  const memoKey =
+    scopes.length === 0
+      ? granterTenantUserId
+      : JSON.stringify([granterTenantUserId, ...scopes.map(refKey)]);
+  let holdings = memo?.get(memoKey);
 
   if (holdings === undefined) {
     const isOwner = await holdsOwnerRoleTenantWide(
@@ -382,7 +530,19 @@ export async function countKeysOverGranterBound(
             granterTenantUserId
           )
     };
-    memo?.set(granterTenantUserId, holdings);
+
+    if (!isOwner && scopes.length > 0) {
+      for (const key of await fetchScopedPermissionKeySet(
+        tx,
+        tenantId,
+        granterTenantUserId,
+        scopes
+      )) {
+        holdings.bound.add(key);
+      }
+    }
+
+    memo?.set(memoKey, holdings);
   }
 
   const { isOwner, bound } = holdings;
@@ -432,7 +592,9 @@ export async function assertRolesWithinGranterBounds(
     tx,
     input.tenantId,
     input.granterTenantUserId,
-    targets
+    targets,
+    undefined,
+    input.scope === undefined ? [] : coveringScopes(input.scope)
   );
 
   if (over === 0) return;
@@ -456,12 +618,208 @@ export async function assertRolesWithinGranterBounds(
       path: input.path,
       roleIds: input.roleIds ?? [],
       permissionIds: input.permissionIds ?? [],
-      keysOverBound: over
+      keysOverBound: over,
+      ...(input.scope === undefined ? {} : { scopeType: input.scope.scopeType })
     },
     correlationId: input.correlationId
   });
 
   if (enforcing) throw new RoleNotWithinHoldingsError();
+}
+
+export type GranterScopeBoundInput = {
+  tenantId: string;
+  granterTenantUserId: string;
+  scope: GranterBoundScope;
+  path: "assign_business_scope";
+  resourceType: string;
+  resourceId: string;
+  correlationId?: string;
+  /** Judges which of the granter's own scope assignments are in force. */
+  now: Date;
+};
+
+/**
+ * Whether the scope rule and the last-confinement rule limit the actor: the one
+ * definition for both. Confined is asked as the row-confining modules ask it: a
+ * scope assignment of their own that has not ended (one that has not started yet
+ * confines and holds nothing), OR `actionKey` not held through a tenant-wide
+ * grant. A tenant-wide `owner` is free all the same.
+ */
+async function isLimitedByConfinement(
+  tx: Bun.SQL,
+  tenantId: string,
+  actorTenantUserId: string,
+  actionKey: string,
+  now: Date
+): Promise<boolean> {
+  const confined =
+    (await queryCallerScopeConfined(tx, tenantId, actorTenantUserId, now)) ||
+    !(await holdsTenantWidePermissionKey(
+      tx,
+      tenantId,
+      actorTenantUserId,
+      actionKey
+    ));
+
+  return (
+    confined &&
+    !(await holdsOwnerRoleTenantWide(tx, tenantId, actorTenantUserId))
+  );
+}
+
+/**
+ * Refuses (`enforce`) or reports (`report`) a scope assignment by a granter who
+ * is CONFINED to scopes that do not cover it. Same placement as
+ * {@link assertRolesWithinGranterBounds}, and a no-op in `off`.
+ *
+ * Free: a granter who is not confined, and a tenant-wide `owner`. Only the
+ * granter's own scope ASSIGNMENTS count as held: an assignment covers every
+ * action at its scope, a scoped role grant only the actions of its role, so the
+ * second does not justify handing out the first.
+ *
+ * The audit row carries the scope type, never the scope id.
+ *
+ * @throws {ScopeNotWithinHoldingsError} `enforce` only.
+ */
+export async function assertScopeWithinGranterBounds(
+  tx: Bun.SQL,
+  input: GranterScopeBoundInput,
+  mode: GranterBoundMode = resolveGranterBoundMode()
+): Promise<void> {
+  if (mode === "off") return;
+
+  const { tenantId, granterTenantUserId, now } = input;
+
+  if (
+    !(await isLimitedByConfinement(
+      tx,
+      tenantId,
+      granterTenantUserId,
+      ASSIGN_SCOPE_KEY,
+      now
+    ))
+  ) {
+    return;
+  }
+
+  if (
+    await holdsAssignmentAtAny(
+      tx,
+      tenantId,
+      granterTenantUserId,
+      now,
+      coveringScopes(input.scope).map((scope) => ({
+        type: scope.scopeType,
+        id: scope.scopeId
+      }))
+    )
+  ) {
+    return;
+  }
+
+  const enforcing = mode === "enforce";
+
+  await recordAuditEvent(tx, {
+    tenantId,
+    actorTenantUserId: granterTenantUserId,
+    moduleKey: AUDIT_MODULE_KEY,
+    action: enforcing ? "grant_bound_refused" : "grant_bound_would_refuse",
+    resourceType: input.resourceType,
+    resourceId: input.resourceId,
+    severity: "warning",
+    message: enforcing
+      ? "Grant refused: it gives a scope the granter does not hold."
+      : "Grant would be refused: it gives a scope the granter does not hold (report mode).",
+    attributes: {
+      rule: SCOPE_BOUND_RULE,
+      mode,
+      path: input.path,
+      scopeType: input.scope.scopeType
+    },
+    correlationId: input.correlationId
+  });
+
+  if (enforcing) throw new ScopeNotWithinHoldingsError();
+}
+
+export type LastConfinementInput = {
+  tenantId: string;
+  actorTenantUserId: string;
+  /** The assignment about to be ended, as the database holds it. */
+  assignment: { id: string; tenantUserId: string; scopeType: string };
+  correlationId?: string;
+  /** Judges whether the ACTOR is confined; the target is judged by the database. */
+  now: Date;
+};
+
+/**
+ * Refuses (`enforce`) or reports (`report`) the revocation of a person's LAST
+ * live confinement by an actor who is confined (ADR-0191 amendment 5). Run
+ * inside the transaction, before the first write. A no-op in `off`.
+ *
+ * Free: an actor who is not confined; a tenant-wide `owner`; an assignment that
+ * confines nobody (ended, or tenant-wide); and one that leaves another
+ * confinement in place that ends no earlier, which may be one that has not
+ * started yet. A permanent one is outlasted by a permanent one only.
+ *
+ * @throws {LastConfinementError} `enforce` only.
+ */
+export async function assertLastConfinementKept(
+  tx: Bun.SQL,
+  input: LastConfinementInput,
+  mode: GranterBoundMode = resolveGranterBoundMode()
+): Promise<void> {
+  if (mode === "off") return;
+
+  const { tenantId, actorTenantUserId, assignment, now } = input;
+
+  if (
+    !(await isLimitedByConfinement(
+      tx,
+      tenantId,
+      actorTenantUserId,
+      REVOKE_SCOPE_KEY,
+      now
+    ))
+  ) {
+    return;
+  }
+
+  if (
+    !(await endingLiftsConfinement(
+      tx,
+      tenantId,
+      assignment.tenantUserId,
+      assignment.id
+    ))
+  ) {
+    return;
+  }
+
+  const enforcing = mode === "enforce";
+
+  await recordAuditEvent(tx, {
+    tenantId,
+    actorTenantUserId,
+    moduleKey: AUDIT_MODULE_KEY,
+    action: enforcing ? "grant_bound_refused" : "grant_bound_would_refuse",
+    resourceType: "tenant_user",
+    resourceId: assignment.tenantUserId,
+    severity: "warning",
+    message: enforcing
+      ? "Revocation refused: it leaves the person without a confinement, now or later, and the actor is confined."
+      : "Revocation would be refused: it leaves the person without a confinement, now or later, and the actor is confined (report mode).",
+    attributes: {
+      rule: LAST_CONFINEMENT_RULE,
+      mode,
+      path: "revoke_business_scope",
+      scopeType: assignment.scopeType
+    },
+    correlationId: input.correlationId
+  });
+
+  if (enforcing) throw new LastConfinementError();
 }
 
 /** The grant paths that can raise a self-assignment refusal (ADR-0191 section 2). */

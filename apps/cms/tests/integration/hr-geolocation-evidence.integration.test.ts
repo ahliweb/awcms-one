@@ -18,8 +18,11 @@
  *
  * Gated on `DATABASE_URL` (harness section Gating).
  */
+import { setGeolocationErasureLinkedForTesting } from "../../src/modules/hr-workforce/domain/hr-geolocation-availability";
+import { checkGeolocationSwitchedOn } from "../../scripts/security-readiness";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -38,7 +41,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { grantRolePolicy } from "../../src/modules/identity-access/application/access-policy-writer";
 import { runOwnerPermissionBackfill } from "../../src/modules/identity-access/application/owner-permission-backfill-job";
@@ -67,6 +73,11 @@ import {
 import { GET as getNotice } from "../../src/pages/api/v1/hr-workforce/geolocation/notice";
 import { POST as acknowledge } from "../../src/pages/api/v1/hr-workforce/geolocation/notice-acknowledgements";
 import { GET as listEvidence } from "../../src/pages/api/v1/hr-workforce/geolocation/evidence";
+import { POST as decideRequest } from "../../src/pages/api/v1/data-lifecycle/subject-requests/[id]/decide";
+import {
+  createLegalHold,
+  releaseLegalHold
+} from "../../src/modules/data-lifecycle/application/legal-hold-service";
 
 // Built at runtime: GitGuardian scans every committed literal.
 const OWNER_PASSWORD = randomBytes(12).toString("hex") + "-Aa1!";
@@ -212,7 +223,7 @@ async function seedUser(
     VALUES (${env.tenantId}, ${identity[0]!.id})
     RETURNING id
   `) as { id: string }[];
-  const token = `geo-${tag}-${Math.random().toString(36).slice(2)}`;
+  const token = generateSessionToken();
 
   await sql`
     INSERT INTO awcms_sessions (tenant_id, identity_id, token_hash, expires_at)
@@ -450,6 +461,9 @@ const suite = integrationEnabled ? describe : describe.skip;
 let handlerReady = false;
 
 suite("hr_workforce geolocation evidence (Issue #970, ADR-0138)", () => {
+  /** Set by a case that brings the block of #2401 back. */
+  let restoreBlock: (() => void) | undefined;
+
   beforeAll(async () => {
     handlerReady = await ensureHandlerDatabaseReady();
   });
@@ -462,6 +476,273 @@ suite("hr_workforce geolocation evidence (Issue #970, ADR-0138)", () => {
     if (!handlerReady) return;
     await resetHandlerDatabase();
     env = await bootstrap();
+  });
+
+  afterEach(() => {
+    restoreBlock?.();
+    restoreBlock = undefined;
+  });
+
+  test("#2401: with the block back, the switch cannot be turned on; one stored as on records nothing and can be turned off", async () => {
+    if (!handlerReady) return;
+    const emp = await employee("emp", [CLOCK]);
+    const hr = await configurer();
+    const noticeId = await enable(hr.token);
+    restoreBlock = setGeolocationErasureLinkedForTesting(false);
+
+    const put = (body: unknown) =>
+      call<{ enabled: boolean }>(putSettings, {
+        method: "PUT",
+        path: "/api/v1/hr-workforce/geolocation/settings",
+        token: hr.token,
+        body
+      });
+    const refused = await put({ enabled: true });
+
+    expect([refused.status, refused.body.error?.code]).toEqual([
+      409,
+      "GEOLOCATION_ERASURE_NOT_LINKED"
+    ]);
+
+    // The operator still reads the stored value; the employee is told "off".
+    const stored = await call<{ enabled: boolean }>(getSettings, {
+      path: "/api/v1/hr-workforce/geolocation/settings",
+      token: hr.token
+    });
+
+    expect(stored.body.data!.enabled).toBe(true);
+    expect(
+      (await acknowledgeNotice(emp.employmentId, noticeId, emp.token)).status
+    ).not.toBe(200);
+
+    const clocked = await clock(
+      emp.employmentId,
+      { positionSample: SAMPLE },
+      emp.token
+    );
+
+    expect(clocked.status).toBe(201);
+    expect(clocked.body.data!.locationVerdict).toBeNull();
+    expect(await evidenceRows()).toHaveLength(0);
+
+    // Readiness runs as the application role, which sees a FORCE RLS table only
+    // inside a tenant: a count without one would read as "none".
+    const app = new Bun.SQL(process.env.DATABASE_URL!, {
+      max: 2,
+      // The role, and the setting `sql/019` gives its own login.
+      connection: {
+        role: "awcms_app",
+        "app.current_tenant_id": "00000000-0000-0000-0000-000000000000"
+      }
+    });
+    const whoAmI = (await app`SELECT current_user::text AS role`) as {
+      role: string;
+    }[];
+    const unscoped = (await app`
+      SELECT count(*)::int AS n FROM awcms_hr_geolocation_settings
+    `) as { n: number }[];
+
+    expect(whoAmI[0]!.role).toBe("awcms_app");
+    expect(unscoped[0]!.n).toBe(0);
+
+    const readiness = await checkGeolocationSwitchedOn({ client: app });
+
+    expect(readiness.status).toBe("fail");
+    expect(readiness.evidence).toContain("1 tenant(s)");
+
+    expect((await put({ enabled: false })).status).toBe(200);
+    expect((await checkGeolocationSwitchedOn({ client: app })).status).toBe(
+      "pass"
+    );
+    await app.close();
+  });
+
+  const clockWithKey = async (employmentId: string, token: string) => {
+    const key = nextKey();
+    const body = {
+      employmentId,
+      kind: "clock_in",
+      occurredAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+      source: "self",
+      clientEventKey: key,
+      positionSample: aroundSite(0),
+      officeId: env.officeId
+    };
+    const send = () =>
+      call<Clocked>(recordEvent, {
+        method: "POST",
+        path: "/api/v1/hr-workforce/attendance-events",
+        body,
+        token,
+        idempotencyKey: key
+      });
+
+    return { first: await send(), replay: send, key };
+  };
+
+  const storedBody = async (key: string) =>
+    (
+      (await admin()`
+        SELECT response_body AS body FROM awcms_idempotency_keys
+        WHERE tenant_id = ${env.tenantId} AND idempotency_key = ${key}
+      `) as { body: { data: Record<string, unknown> } }[]
+    )[0]!.body;
+
+  test("#2402: the stored response of a clock-in holds no verdict, and a replay answers what the evidence table holds now", async () => {
+    if (!handlerReady) return;
+    const emp = await employee("emp", [CLOCK]);
+    const hr = await configurer();
+    const noticeId = await enable(hr.token);
+    await acknowledgeNotice(emp.employmentId, noticeId, emp.token);
+
+    const { first, replay, key } = await clockWithKey(
+      emp.employmentId,
+      emp.token
+    );
+
+    expect([first.status, first.body.data!.locationVerdict]).toEqual([
+      201,
+      "inside"
+    ]);
+    expect((await storedBody(key)).data).not.toHaveProperty("locationVerdict");
+
+    // The same answer as before, field for field.
+    const again = await replay();
+    expect(again.status).toBe(201);
+    expect(again.body).toEqual(first.body);
+
+    // A row of the previous release carries the field: a verdict, or the `null`
+    // that sql/1162 leaves in place. Neither is used.
+    for (const stored of ['"outside"', "null"]) {
+      await admin()`
+        UPDATE awcms_idempotency_keys
+        SET response_body = jsonb_set(response_body, '{data,locationVerdict}', ${stored}::text::jsonb)
+        WHERE idempotency_key = ${key}`;
+      expect((await storedBody(key)).data).toHaveProperty(
+        "locationVerdict",
+        JSON.parse(stored)
+      );
+      expect((await replay()).body).toEqual(first.body);
+    }
+
+    // Once the verdict is gone, the clock-in is still answered as recorded.
+    await admin()`DELETE FROM awcms_hr_attendance_location_evidence`;
+    const erased = await replay();
+    expect(erased.status).toBe(201);
+    expect(erased.body).toEqual({
+      ...first.body,
+      data: { ...first.body.data!, locationVerdict: null }
+    });
+    expect(await evidenceRows()).toHaveLength(0);
+  });
+
+  test("#2402: approving an erasure request deletes the verdicts, says how many, and a legal hold stops it first", async () => {
+    if (!handlerReady) return;
+    const emp = await employee("emp", [CLOCK]);
+    const other = await employee("other", [CLOCK]);
+    const checker = await seedUser("checker", [
+      "data_lifecycle.subject_erasure.approve"
+    ]);
+    const hr = await configurer();
+    const noticeId = await enable(hr.token);
+
+    for (const person of [emp, other]) {
+      await acknowledgeNotice(person.employmentId, noticeId, person.token);
+      await clockWithKey(person.employmentId, person.token);
+    }
+    expect(await evidenceRows()).toHaveLength(2);
+
+    const request = (await admin()`
+      INSERT INTO awcms_subject_requests
+        (tenant_id, subject_tenant_user_id, request_type, status, reason, requested_by)
+      VALUES (${env.tenantId}, ${emp.tenantUserId}, 'erasure', 'pending_approval',
+              'The person asked for it.', ${env.ownerTenantUserId})
+      RETURNING id`) as { id: string }[];
+    const approve = () =>
+      call<{ erasedTables: { tableName: string; rowsAffected: number }[] }>(
+        decideRequest,
+        {
+          method: "POST",
+          path: `/api/v1/data-lifecycle/subject-requests/${request[0]!.id}/decide`,
+          params: { id: request[0]!.id },
+          token: checker.token,
+          body: { decision: "approve", reason: "Decided in the test." }
+        }
+      );
+    const state = async () => ({
+      request: (
+        (await admin()`
+          SELECT status FROM awcms_subject_requests WHERE id = ${request[0]!.id}
+        `) as { status: string }[]
+      )[0]!.status,
+      name: (
+        (await admin()`
+          SELECT display_name FROM awcms_profiles WHERE id = ${emp.profileId}
+        `) as { display_name: string }[]
+      )[0]!.display_name
+    });
+    const before = await state();
+
+    const held = await withTenantOrThrow(
+      getHandlerDatabaseClient(),
+      env.tenantId,
+      (tx) =>
+        createLegalHold(tx, env.tenantId, env.ownerTenantUserId, {
+          descriptorKey: "hr_workforce.attendance_location_evidence",
+          scopeDescription: "Preserve attendance evidence for a dispute.",
+          reason: "Dispute opened over a disputed clock-in.",
+          authorityReference: "Case 2026-GEO-001",
+          endsAt: null
+        })
+    );
+    if (!held.ok) throw new Error(JSON.stringify(held));
+
+    const blocked = await approve();
+    expect([blocked.status, blocked.body.error?.code]).toEqual([
+      409,
+      "ERASURE_BLOCKED"
+    ]);
+    expect(await state()).toEqual(before);
+    expect(await evidenceRows()).toHaveLength(2);
+
+    await withTenantOrThrow(getHandlerDatabaseClient(), env.tenantId, (tx) =>
+      releaseLegalHold(tx, env.tenantId, checker.tenantUserId, held.hold.id, {
+        releaseReason: "Dispute settled."
+      })
+    );
+    const approved = await approve();
+
+    expect(approved.status).toBe(200);
+    expect(
+      approved.body.data!.erasedTables.filter(
+        (row) => row.tableName === "awcms_hr_attendance_location_evidence"
+      )
+    ).toEqual([
+      expect.objectContaining({
+        tableName: "awcms_hr_attendance_location_evidence",
+        rowsAffected: 1
+      })
+    ]);
+    expect((await state()).request).toBe("completed");
+    expect((await evidenceRows()).map((row) => row.employment_id)).toEqual([
+      other.employmentId
+    ]);
+
+    // The audit trail says which table and how many rows, never a verdict.
+    const audit = (await admin()`
+      SELECT action, attributes FROM awcms_audit_events
+      WHERE tenant_id = ${env.tenantId} AND action LIKE 'subject_erasure.%'
+      ORDER BY created_at`) as { action: string; attributes: unknown }[];
+    expect(audit.map((row) => row.action)).toEqual([
+      "subject_erasure.blocked",
+      "subject_erasure.approved"
+    ]);
+    const approvedAudit = JSON.stringify(audit[1]!.attributes);
+    expect(approvedAudit).toContain("awcms_hr_attendance_location_evidence");
+    expect(approvedAudit).not.toMatch(/inside|outside|not_provided/);
+    expect(
+      (await admin()`SELECT 1 FROM awcms_hr_attendance_events`).length
+    ).toBe(2);
   });
 
   test("1. OFF by default: a sample records nothing; enabling needs the dedicated permission, and a DPIA, a notice and a geofence", async () => {

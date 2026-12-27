@@ -216,6 +216,11 @@ export const BOUNDED_BY_DESIGN: readonly {
       "ADR-0148 / Issue #1140. A unique key per (account, capability) and a closed list of nine capabilities, so at most nine rows per account, upserted by an administrator and never appended."
   },
   {
+    table: "awcms_channel_webhook_subscription_accounts",
+    reason:
+      "ADR-0148 / Issue #2332. The primary key is (tenant, account), so at most one row per registered account, and the row is deleted when the account or its subscription ends."
+  },
+  {
     table: "awcms_channel_webhook_subscriptions",
     reason:
       "ADR-0148 / Issue #1140. Written only by an authorised administrator or a connector for an account the tenant registered; a revoked subscription is a status change on the same row. The ceiling is the number of accounts times the few callback modes a provider offers."
@@ -256,6 +261,11 @@ export const BOUNDED_BY_DESIGN: readonly {
       "Issue #1143. A unique key per (WABA, template name, language): the ceiling is the templates a business registers at Meta on its own WABAs, upserted (never appended) by an operator or by a signed status webhook for an existing template. An age-based purge would silently un-approve a template still in use, refusing every message that uses it."
   },
   {
+    table: "awcms_whatsapp_meta_template_identities",
+    reason:
+      "Issue #2254. A unique key per (WABA, template key), and only a registered template may be named: the ceiling is the templates of the installed modules times the tenant's WABAs, upserted by an operator, never by traffic. An age-based purge would silently give a template back the name its module declares, and refuse every message that uses it."
+  },
+  {
     table: "awcms_whatsapp_meta_sender_signals",
     reason:
       "Issue #1143. One row per WABA account by primary key (tenant, container account), upserted by the latest restriction or messaging-limit event: the ceiling is the tenant's WABA accounts. An age-based purge would silently lift a recorded ban or restriction."
@@ -278,12 +288,12 @@ export const BOUNDED_BY_DESIGN: readonly {
   {
     table: "awcms_hr_commission_rules",
     reason:
-      "ADR-0132 / Issue #950. Every row is AUTHORED by an administrator — a draft saved, then published — never accumulated by traffic: a tenant has a handful of rules and a version is added only when its terms actually change, so the ceiling is rules x the number of times the scheme changed. RETAINED INDEFINITELY and never purged: no retention period is asserted, because the period for commercial terms that later commission accruals cite belongs to the tenant's own counsel and no owner of that decision exists in this repository yet. An age-based purge would be actively WRONG rather than merely unnecessary: `executionMode: 'generic'` deletes purely by age with no status predicate, so it would delete the version CURRENTLY IN FORCE for any rule that has not changed in years (the healthy case). A published version is immutable and every row undeletable by trigger and by privileges (`sql/182`), the opposite of what a purge needs. A reviewed, privileged archive-then-purge job, with a retention period set by whoever owns it, is a recorded follow-up (docs/awcms/hr-payroll.md section 15)."
+      "ADR-0132 / Issue #950. Every row is AUTHORED by an administrator — a draft saved, then published — never accumulated by traffic: a tenant has a handful of rules and a version is added only when its terms actually change, so the ceiling is rules x the number of times the scheme changed. Never purged today. ADR-0201 section 3 lists no period of its own for these commercial terms; later commission accruals cite them, so a version has to be kept at least as long as the accruals that cite it. An age-based purge would be actively WRONG rather than merely unnecessary: `executionMode: 'generic'` deletes purely by age with no status predicate, so it would delete the version CURRENTLY IN FORCE for any rule that has not changed in years (the healthy case). A published version is immutable and every row undeletable by trigger and by privileges (`sql/182`), the opposite of what a purge needs. A reviewed, privileged archive-then-purge job, with a period decided for these terms, is a recorded follow-up (docs/awcms/hr-payroll.md section 15)."
   },
   {
     table: "awcms_hr_commission_accruals",
     reason:
-      "ADR-0132 / Issue #951. One row per (source event, employee) that a commission rule covers, written only through a permissioned, audited, idempotent call (`accruals.accrue`) or the neutral port from an authenticated adapter, and held to one row by a database unique key: growth is the number of commissionable business events, a business quantity and not a request loop (a redelivery is a no-op). RETAINED FOR THE LIFE OF THE TENANT and never purged: no retention period is asserted, because the period for records of earnings belongs to the tenant's own counsel and no owner of that decision exists in this repository. A generic age-based purge would be actively WRONG: it deletes by age with no status predicate, so it would delete accruals still pending, approved or payable, i.e. earnings not yet paid. The rows are undeletable by trigger and by privileges (`sql/188`). A reviewed, privileged archive-then-purge of PAID and VOIDED accruals, with a period set by whoever owns it, is a recorded follow-up (docs/awcms/hr-payroll.md section 15)."
+      "ADR-0132 / Issue #951. One row per (source event, employee) that a commission rule covers, written only through a permissioned, audited, idempotent call (`accruals.accrue`) or the neutral port from an authenticated adapter, and held to one row by a database unique key: growth is the number of commissionable business events, a business quantity and not a request loop (a redelivery is a no-op). Never purged today. ADR-0201 section 3 keeps paid commission until 10 years after the end of the financial year in which the employment ended; that is decided, not built (Issue #1447). It lists no period for an accrual that is voided. A generic age-based purge would be actively WRONG: it deletes by age with no status predicate, so it would delete accruals still pending, approved or payable, i.e. earnings not yet paid. The rows are undeletable by trigger and by privileges (`sql/188`). A reviewed, privileged archive-then-purge of PAID and VOIDED accruals is a recorded follow-up (docs/awcms/hr-payroll.md section 15)."
   },
   {
     table: "awcms_hr_commission_transitions",
@@ -293,7 +303,7 @@ export const BOUNDED_BY_DESIGN: readonly {
   {
     table: "awcms_tax_rule_versions",
     reason:
-      "ADR-0127. Every row is AUTHORED by an administrator — a draft saved, then published — never accumulated by traffic: a tenant has a handful of profiles and a version is added only when a rate or a rounding rule actually changes, so the ceiling is profiles x the number of times the law moved. An age-based purge would be actively WRONG rather than merely unnecessary: `executionMode: 'generic'` deletes purely by age with no status predicate, so it would delete the rule version CURRENTLY IN FORCE for any profile that has not changed in years (the healthy case), and every snapshot cites its version by foreign key, so the delete would be refused for exactly the versions that matter. A published version is also immutable and undeletable by trigger (`sql/171`), which is the opposite of what a purge needs. What DOES grow with traffic — `awcms_tax_snapshots` — carries its own `dataLifecycle` descriptor (`financial_tax`, 1826-day floor) in `tax/module.ts`."
+      "ADR-0127. Every row is AUTHORED by an administrator — a draft saved, then published — never accumulated by traffic: a tenant has a handful of profiles and a version is added only when a rate or a rounding rule actually changes, so the ceiling is profiles x the number of times the law moved. An age-based purge would be actively WRONG rather than merely unnecessary: `executionMode: 'generic'` deletes purely by age with no status predicate, so it would delete the rule version CURRENTLY IN FORCE for any profile that has not changed in years (the healthy case), and every snapshot cites its version by foreign key, so the delete would be refused for exactly the versions that matter. A published version is also immutable and undeletable by trigger (`sql/171`), which is the opposite of what a purge needs. What DOES grow with traffic — `awcms_tax_snapshots` — carries its own `dataLifecycle` descriptor (`financial_tax`, 4018-day floor) in `tax/module.ts`."
   },
   {
     table: "awcms_principal_preferences",
@@ -443,7 +453,6 @@ export const TABLES_PREDATING_THE_RULE: readonly string[] = [
   "awcms_tenant_modules",
   "awcms_tenant_settings",
   "awcms_tenant_status_transitions",
-  "awcms_tenants",
   "awcms_theming_config_versions",
   "awcms_theming_preview_sessions",
   "awcms_theming_tenant_state",

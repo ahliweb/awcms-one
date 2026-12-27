@@ -151,7 +151,11 @@ const showActions = canUpdate || canDelete;
   )}
 
   {canCreate && (
-    <form id="office-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="office-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create an office")}</p>
       <p
         id="office-create-error"
@@ -256,7 +260,9 @@ const showActions = canUpdate || canDelete;
                       class="office-name-input"
                       type="text"
                       value={office.officeName}
-                      aria-label={`Office name for ${office.officeCode}`}
+                      aria-label={t("Office name for {code}", {
+                        code: office.officeCode
+                      })}
                       data-office-name={office.id}
                     />
                   ) : (
@@ -276,7 +282,9 @@ const showActions = canUpdate || canDelete;
                   {canUpdate ? (
                     <select
                       class="office-status-select"
-                      aria-label={`Status for ${office.officeCode}`}
+                      aria-label={t("Status for {code}", {
+                        code: office.officeCode
+                      })}
                       data-office-status={office.id}
                     >
                       {OFFICE_STATUS_OPTIONS.map((value) => (

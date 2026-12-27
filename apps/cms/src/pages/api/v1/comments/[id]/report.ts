@@ -4,6 +4,7 @@ import { getDatabaseClient } from "../../../../../lib/database/client";
 import { recordCounter } from "../../../../../lib/observability/metrics-port";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../../lib/security/rate-limit";
 import {
@@ -11,6 +12,7 @@ import {
   readJsonBody
 } from "../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../modules/_shared/api-response";
+import { textFieldProblem } from "../../../../../modules/_shared/body-fields";
 import { isKeysetCursorId } from "../../../../../modules/_shared/keyset-pagination";
 import {
   reportComment,
@@ -46,10 +48,13 @@ export const POST: APIRoute = async ({ request, clientAddress, params }) => {
     return fail(400, "VALIDATION_ERROR", "Invalid comment id.");
 
   const clientIp = resolveClientIp(request, clientAddress);
-  const rate = await checkSharedRateLimit(`comments:report:${clientIp}`, {
-    maxAttempts: 30,
-    windowMs: 60 * 60 * 1000
-  });
+  const rate = await checkSharedRateLimit(
+    `comments:report:${rateLimitKeyForIp(clientIp)}`,
+    {
+      maxAttempts: 30,
+      windowMs: 60 * 60 * 1000
+    }
+  );
   if (!rate.allowed) {
     return fail(
       429,
@@ -66,12 +71,18 @@ export const POST: APIRoute = async ({ request, clientAddress, params }) => {
   const bodyRead = await readJsonBody(request);
   if (bodyRead.tooLarge) return bodyTooLargeResponse(bodyRead.limitBytes);
   const body = bodyRead.value;
-  const reason =
-    isRecord(body) &&
-    typeof body.reason === "string" &&
-    VALID_REASONS.includes(body.reason as ReportReason)
-      ? (body.reason as ReportReason)
-      : "other";
+  const given = isRecord(body) ? body.reason : undefined;
+  if (given !== undefined && !VALID_REASONS.includes(given as ReportReason)) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      `reason must be one of ${VALID_REASONS.join("|")}.`
+    );
+  }
+  const detailProblem = textFieldProblem(body, [], ["detail"]);
+  if (detailProblem) return fail(400, "VALIDATION_ERROR", detailProblem);
+
+  const reason = (given as ReportReason | undefined) ?? "other";
   const detail =
     isRecord(body) && typeof body.detail === "string"
       ? body.detail.slice(0, 1000)

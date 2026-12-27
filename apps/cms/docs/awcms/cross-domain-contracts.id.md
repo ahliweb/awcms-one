@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cross-domain-contracts.md)
 
-<!-- i18n-source-hash: sha256:eb4825ae11337266b4fb2f76420f257f3213eeabfe871037bb5d735060a4dc84 -->
+<!-- i18n-source-hash: sha256:940ee26aa098aff05f3a72a897d27309ac90ae988ea4c96259687145d6f85ef1 -->
 
 # Kontrak lintas-domain — capability port, event provisional, dan idempotensi consumer
 
@@ -475,6 +475,58 @@ berubah. `whatsapp_delivery` didaftarkan pada `1.3.0`, dan `channel_account` pad
 `1.2.0` (alasan penolakan `CONTAINER_BINDING_INVALID`, identitas container
 opsional dari pengirim yang di-resolve, dan `ChannelWebhookVerifierPort` yang
 diekspor untuk webhook Meta bertanda tangan).
+
+**Versi 1.4.0 (Issue #2324) bersifat aditif.** Alasan penolakan mendapat
+`TEXT_TOO_LONG`: variabel di atas 1.000 karakter (4.096 untuk variabel yang
+didaftarkan template di `multilineVariables`), atau teks utuh di atas 4.096,
+ditolak dan tidak ada yang diantrekan. Sebelumnya teks itu dipotong dan dikirim
+tanpa pemberitahuan. Template juga boleh menyatakan `deliveryPolicy:
+"at_most_once"`; pesannya dapat berakhir `failed` dengan kode kegagalan
+`outcome_unknown`, dan status Meta yang datang kemudian masih dapat mengubah baris
+itu menjadi `sent`. Tidak ada field atau signature port yang berubah.
+`whatsapp_delivery` didaftarkan pada `1.4.0`.
+
+**Versi 1.5.0 (Issue #2341) bersifat aditif.** `eraseRecipient(tx, { tenantId,
+phone, legalHoldGuard })` mengosongkan setiap pesan ke satu nomor dan membatalkan
+yang masih menunggu, tetapi mempertahankan larangan bagi orang yang meminta
+berhenti. Jawabannya `erased` beserta hitungan, atau `invalid_phone`,
+`misconfigured`, atau `held`, dan dalam ketiga hal itu tidak ada yang ditulis. Ia
+hanya berjalan sebagai role aplikasi, tidak memeriksa akses, dan menulis baris
+auditnya sendiri. Pesan kini dapat berakhir `cancelled` dengan kode kegagalan
+`recipient_erased`. `whatsapp_delivery` didaftarkan pada `1.5.0`.
+
+**Versi 1.6.0 (Issue #2342) bersifat aditif.** Input opsional `attachment`
+mengirim satu PDF, JPEG, atau PNG bersama balasan, lewat nomor Meta milik tenant
+dan di dalam jendela 24 jam. Template menyatakan `attachment: "required"`. Berkas
+tetap berada di modul pemakai, yang mendeklarasikan sumbernya di deskriptor
+(`whatsappAttachmentSources`, kontrak modul 4.28.0); dispatcher memintanya tepat
+sebelum mengirim. Penolakan baru: `ATTACHMENT_INVALID` dan
+`ATTACHMENT_NOT_SUPPORTED`. `whatsapp_delivery` didaftarkan pada `1.6.0`.
+
+**Issue #2254 mengubah kapan dua penolakan diberikan, bukan versinya.** Lewat nomor
+Meta milik tenant, pesan `security` tanpa nama template yang bisa dipakai ditolak
+`TEMPLATE_NOT_APPROVED`, juga di dalam jendela 24 jam yang terbuka, tempat dulu ia
+terkirim sebagai teks bebas; kode lebih dari 15 karakter ditolak `TEXT_TOO_LONG`.
+Kode yang kosong atau terlalu panjang saat dikirim berakhir `failed` dengan kode
+kegagalan baru `authentication_code_invalid`.
+
+**Versi 1.7.0 (Issue #2347) bersifat aditif.** Penerima
+`{ kind: "user_id", userId }` adalah orang yang disebut Meta hanya dengan
+business-scoped user id, yaitu id yang diterima penangan pesan masuk sebagai
+pengirimnya. Ia hanya berfungsi lewat nomor Meta milik tenant,
+hanya untuk template `transactional`, dan hanya dengan
+`WHATSAPP_USER_ID_RECIPIENTS_ENABLED=true`; selain itu `RECIPIENT_NOT_SUPPORTED`. `eraseRecipient`
+menerima `userId` sebagai ganti `phone` (`invalid_user_id` bila bentuknya salah).
+Pesan kini dapat berakhir `failed` dengan kode kegagalan
+`recipient_not_supported`. `whatsapp_delivery` didaftarkan pada `1.7.0`.
+
+**Versi 1.8.0 (Issue #2359) bersifat aditif.** `requestInboundMedia` meminta satu
+berkas yang dikirim seseorang, dan `getInboundMediaStatus` menyebut sudah sampai
+mana. Berkasnya datang belakangan, ke penerima yang dideklarasikan modul di
+descriptor-nya (`whatsappMediaReceivers`, kontrak modul 4.29.0). Modul tidak
+pernah melihat token atau alamat berkasnya. Bawaan mati. `eraseRecipient` juga
+membatalkan permintaan seperti itu dan menghitungnya (`mediaRequests`).
+`whatsapp_delivery` didaftarkan pada `1.8.0`.
 
 ### 5.1 Port pengiriman Telegram (live, #965)
 

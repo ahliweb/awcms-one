@@ -14,6 +14,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ACTOR_ROW_COLUMN_EXCEPTIONS,
+  JOINED_ERASURE_KEYS,
   findSubjectRegistryProblems,
   parseAppRolePrivileges,
   parseForeignKeyTargets,
@@ -75,7 +76,8 @@ const SEVERANCE_ANCHOR: SubjectDataDescriptor = {
 
 function run(
   descriptors: readonly SubjectDataDescriptor[],
-  moduleKey = "m"
+  moduleKey = "m",
+  appRolePrivileges: ReadonlyMap<string, Set<string>> = PRIVILEGES
 ): string[] {
   return findSubjectRegistryProblems({
     modules: [
@@ -83,7 +85,7 @@ function run(
     ],
     columns: COLUMNS,
     foreignKeys: FOREIGN_KEYS,
-    appRolePrivileges: PRIVILEGES
+    appRolePrivileges
   }).map((problem) => problem.message);
 }
 
@@ -552,6 +554,70 @@ describe("`subjectVia` (ADR-0142) is proved, not trusted", () => {
     }
   });
 
+  test("only a module's own eraser may delete the rows a join finds (#2402)", () => {
+    const eraser = {
+      alsoWrites: [],
+      blockedBy: async () => null,
+      erase: async () => ({ rowsAffected: {}, notReached: [] })
+    };
+    // The runtime role has no DELETE here: the eraser's own function does it.
+    const appendOnly = new Map([
+      ["awcms_things", ALL_PRIVILEGES],
+      ["awcms_child_things", new Set(["SELECT", "INSERT"])],
+      ["awcms_identities", ALL_PRIVILEGES]
+    ]);
+
+    const owner = "hr_workforce";
+    const parent = {
+      ...VALID,
+      key: `${owner}.things`,
+      ownerModuleKey: owner
+    };
+    const listed = {
+      ...CHILD,
+      key: JOINED_ERASURE_KEYS[0]!,
+      ownerModuleKey: owner,
+      subjectVia: { ...CHILD.subjectVia!, parentKey: parent.key },
+      erasure: "hard_delete",
+      eraser
+    } as const;
+
+    const problems = (descriptor: SubjectDataDescriptor) =>
+      findSubjectRegistryProblems({
+        modules: [
+          { key: "m", subjectData: [SEVERANCE_ANCHOR] },
+          { key: owner, subjectData: [parent, descriptor] }
+        ],
+        columns: COLUMNS,
+        foreignKeys: FOREIGN_KEYS,
+        appRolePrivileges: appendOnly
+      }).map((problem) => problem.message);
+
+    expect(JOINED_ERASURE_KEYS).toEqual([
+      "hr_workforce.attendance_location_evidence"
+    ]);
+    expect(problems(listed)).toEqual([]);
+    // Another table needs a decision of its own.
+    expect(
+      problems({ ...listed, key: `${owner}.child_things` }).join("\n")
+    ).toContain("TIDAK mengikuti join");
+
+    for (const erasure of [
+      "anonymize",
+      "severed_with_subject_row",
+      "status_transition_then_purge",
+      "retain_under_obligation"
+    ] as const) {
+      expect(
+        problems({
+          ...listed,
+          erasure,
+          anonymizedColumns: ["created_by"]
+        }).join("\n")
+      ).toMatch(/TIDAK mengikuti join|declares an `eraser`/);
+    }
+  });
+
   test("a join column that is not a foreign key to the parent is refused", () => {
     const problems = run([
       VALID,
@@ -640,15 +706,23 @@ describe("`subjectVia` (ADR-0142) is proved, not trusted", () => {
       expect(plan.entries).toEqual([]);
     });
 
-    test("erasureTargets never contains a join entry, even if one claimed to anonymise", () => {
-      const planted: SubjectDataDescriptor = {
-        ...CHILD,
-        erasure: "hard_delete"
+    test("erasureTargets contains a join entry only when its own eraser deletes it", () => {
+      const eraser = {
+        alsoWrites: [],
+        blockedBy: async () => null,
+        erase: async () => ({ rowsAffected: {}, notReached: [] })
       };
-      const plan = buildSubjectPlan([parent, planted], ids);
-      expect(erasureTargets(plan).map((e) => e.key)).not.toContain(
-        "m.child_things"
+      const targeted = (planted: Partial<SubjectDataDescriptor>) =>
+        erasureTargets(
+          buildSubjectPlan([parent, { ...CHILD, ...planted }], ids)
+        ).some((entry) => entry.key === "m.child_things");
+
+      expect(targeted({ erasure: "hard_delete" })).toBe(false);
+      expect(targeted({ erasure: "anonymize", eraser })).toBe(false);
+      expect(targeted({ erasure: "retain_under_obligation", eraser })).toBe(
+        false
       );
+      expect(targeted({ erasure: "hard_delete", eraser })).toBe(true);
     });
   });
 });
@@ -917,5 +991,89 @@ describe("an EXPORTABLE descriptor must classify its columns too (Issue #1845, c
 
     expect(problems.join(" ")).toContain("actorRowColumns");
     expect(problems.join(" ")).toContain("redactedColumns");
+  });
+});
+
+describe("a module's own eraser (#2341)", () => {
+  const eraser = (...alsoWrites: string[]) => ({
+    alsoWrites,
+    blockedBy: async () => null,
+    erase: async () => ({ rowsAffected: {}, notReached: [] })
+  });
+  const writing: SubjectDataDescriptor = {
+    ...VALID,
+    erasure: "anonymize",
+    anonymizedColumns: ["name"]
+  };
+  const check = (
+    descriptor: SubjectDataDescriptor,
+    privileges: string[] = ["SELECT", "UPDATE"],
+    otherModule = "m"
+  ) =>
+    findSubjectRegistryProblems({
+      modules: [
+        { key: "m", subjectData: [SEVERANCE_ANCHOR, descriptor] },
+        {
+          key: otherModule === "m" ? "unused" : otherModule,
+          subjectData: []
+        },
+        {
+          key: otherModule,
+          subjectData: [
+            {
+              ...VALID,
+              key: `${otherModule}.more`,
+              tableName: "awcms_more",
+              ownerModuleKey: otherModule
+            }
+          ]
+        }
+      ],
+      columns: new Map([
+        ["awcms_things", new Set(["tenant_id", "tenant_user_id", "name"])],
+        ["awcms_more", new Set(["tenant_id", "tenant_user_id"])],
+        ["awcms_identities", COLUMNS.get("awcms_identities")!]
+      ]),
+      foreignKeys: FOREIGN_KEYS,
+      appRolePrivileges: new Map([
+        ["awcms_things", ALL_PRIVILEGES],
+        ["awcms_more", new Set(privileges)],
+        ["awcms_identities", ALL_PRIVILEGES]
+      ])
+    })
+      .map((problem) => problem.message)
+      .filter((message) => message.includes("eraser"));
+
+  test("another table of the same module that the runtime role may update is accepted", () => {
+    expect(check({ ...writing, eraser: eraser("m.more") })).toEqual([]);
+  });
+
+  test("on a table that names the person itself, it only adds to `anonymize`", () => {
+    for (const erasure of [
+      "severed_with_subject_row",
+      "hard_delete"
+    ] as const) {
+      expect(
+        check({ ...VALID, erasure, eraser: eraser() }).join(" ")
+      ).toContain("only `anonymize`");
+    }
+  });
+
+  test("an unknown key, its own key and a table of another module are refused", () => {
+    for (const [key, owner] of [
+      ["m.nothing", "m"],
+      ["m.things", "m"],
+      ["other.more", "other"]
+    ] as const) {
+      expect(
+        check({ ...writing, eraser: eraser(key) }, undefined, owner).join(" ")
+      ).toContain("not another descriptor of the same module");
+    }
+  });
+
+  test("a table the runtime role may not update is refused", () => {
+    expect(
+      check({ ...writing, eraser: eraser("m.more") }, ["SELECT"]).join(" ")
+    ).toContain("may not UPDATE");
   });
 });

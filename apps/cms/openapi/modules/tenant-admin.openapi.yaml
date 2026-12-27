@@ -380,6 +380,10 @@ paths:
                     - system
                 timezone:
                   type: string
+                  description: >-
+                    A known IANA time zone, such as `Asia/Jakarta`. An unknown
+                    name is answered with `400`, unless it is the value already
+                    stored.
                 featureFlags:
                   type: object
       responses:
@@ -411,6 +415,16 @@ paths:
         - Tenant Admin
       summary: Bootstrap the first tenant, owner, office, role, and access assignment. Rejected once already locked.
       security: []
+      parameters:
+        - name: X-Setup-Bootstrap-Token
+          in: header
+          required: false
+          schema:
+            type: string
+          description: >-
+            The value of `SETUP_BOOTSTRAP_TOKEN` on the server. Required when the
+            deployment runs with `APP_ENV=production`, and wherever that variable
+            is set. Checked before the body is read.
       requestBody:
         required: true
         content:
@@ -464,26 +478,28 @@ paths:
                     (also with a Unicode lookalike of `@`) is rejected with `400 VALIDATION_ERROR` (one
                     fixed message, the value is never echoed). An `@` elsewhere is accepted.
                 turnstileToken:
-                  type: string
+                  type: [string, "null"]
                   description: >-
-                    Cloudflare Turnstile response token (Issue #186). Required
-                    only on a full-online deployment where Turnstile is enabled;
-                    absent and ignored on every LAN/offline deployment. Verified
-                    server-side before the tenant/owner bootstrap.
+                    Cloudflare Turnstile response token (Issue #186). Required only on a
+                    full-online deployment where Turnstile is enabled. Verified server-side
+                    before the tenant/owner bootstrap. Leave it out, or send null or a text;
+                    a value of any other type is refused with 400, also when Turnstile is
+                    off.
                 challengeId:
-                  type: string
+                  type: [string, "null"]
                   maxLength: 4096
                   description: >-
                     Public-form challenge field (Issue #1353). Sent only when a challenge
-                    provider is switched on (off by default); absent and ignored otherwise.
-                    Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider
-                    reads is that provider's own contract.
+                    provider is switched on (off by default). Null counts as not sent. A
+                    value of any other type is refused with 400 `VALIDATION_ERROR`, also
+                    when no provider is on. Which of `challengeId`, `challengeAnswer` and
+                    `challengeToken` a provider reads is that provider's own contract.
                 challengeAnswer:
-                  type: string
+                  type: [string, "null"]
                   maxLength: 4096
                   description: "Public-form challenge field (Issue #1353); see `challengeId`."
                 challengeToken:
-                  type: string
+                  type: [string, "null"]
                   maxLength: 4096
                   description: >-
                     Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare
@@ -529,6 +545,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                alreadyCompleted:
+                  summary: Setup has already been completed.
+                  value:
+                    success: false
+                    error:
+                      code: ACCESS_DENIED
+                      message: Setup has already been completed.
+                tokenRequired:
+                  summary: The bootstrap token is missing or wrong, or the server has none.
+                  value:
+                    success: false
+                    error:
+                      code: SETUP_TOKEN_REQUIRED
+                      message: >-
+                        Setup needs the X-Setup-Bootstrap-Token header with the value of
+                        SETUP_BOOTSTRAP_TOKEN on the server. The server log names the
+                        reason of a refusal.
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -624,7 +658,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The PLATFORM tenant cannot be suspended (PLATFORM_TENANT_PROTECTED) — it would be refused every action, including the one that lifts the suspension.
+          description: The PLATFORM tenant cannot be suspended (PLATFORM_TENANT_PROTECTED) — it would be refused every action, including the one that lifts the suspension. Or the tenant's service has ended (TENANT_SERVICE_ENDED).
           content:
             application/json:
               schema:
@@ -637,7 +671,7 @@ paths:
       tags:
         - Tenant Admin
       summary: Lift a tenant suspension and resume service (PLATFORM-scoped).
-      description: "ADR-0073. Gated by tenant_admin.tenant_lifecycle.restore — a SEPARATE permission from disable, on purpose: during an incident you want someone who can bring a customer back without being able to cut one off, the same split machine_credentials already draws between create and revoke. Restoring an already-active tenant returns 200 with changed=false."
+      description: "ADR-0073. Gated by tenant_admin.tenant_lifecycle.restore — a SEPARATE permission from disable, on purpose: during an incident you want someone who can bring a customer back without being able to cut one off, the same split machine_credentials already draws between create and revoke. Restoring an already-active tenant returns 200 with changed=false. A tenant whose service has ended (Issue #1698) also needs tenant_admin.tenant_lifecycle.retire, because restoring it removes the end date: without it the answer is 403 SERVICE_END_AUTHORITY_REQUIRED. Every change is audited in the target tenant and in the platform tenant."
       parameters:
         - name: id
           in: path
@@ -676,9 +710,102 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
+          description: The caller lacks tenant_admin.tenant_lifecycle.restore, or the tenant's service has ended and the caller lacks retire (SERVICE_END_AUTHORITY_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/tenants/{id}/end-service:
+    post:
+      operationId: endTenantService
+      tags:
+        - Tenant Admin
+      summary: End a tenant's service and record the date (PLATFORM-scoped).
+      description: "Issue #1698, ADR-0201 section 3. Gated by tenant_admin.tenant_lifecycle.retire (scope: platform). The tenant becomes inactive, so it is refused from its next request like a suspended one, and service_ended_at is set on the database clock: the retention period of the tenant's own row counts from it. Only this action sets the date (a suspension does not) and only restore removes it. Asking again keeps the first date and returns changed=false. Nothing is deleted or anonymized. Requires Idempotency-Key. The platform tenant returns 409."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Recorded in the tenant's status-transition log and audit trail.
+      responses:
+        "200":
+          description: The tenant's service has ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    required:
+                      - tenantId
+                      - status
+                      - serviceEndedAt
+                      - changed
+                    properties:
+                      tenantId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                          - inactive
+                      serviceEndedAt:
+                        type: string
+                        format: date-time
+                      changed:
+                        type: boolean
+              example:
+                success: true
+                data:
+                  tenantId: 00000000-0000-4000-8000-000000000001
+                  status: inactive
+                  serviceEndedAt: "2026-12-31T00:00:00.000Z"
+                  changed: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: PLATFORM_TENANT_PROTECTED, or IDEMPOTENCY_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/v1/tenants:

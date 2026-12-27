@@ -1,7 +1,15 @@
 import type { AstroCookies } from "astro";
 
+import { getTranslatorFor } from "../i18n";
+import type { Locale } from "../i18n/locales";
+import { fail } from "../../modules/_shared/api-response";
 import { getDatabaseClient } from "../database/client";
-import { withTenant } from "../database/tenant-context";
+import {
+  normalizeTenantId,
+  withTenant,
+  isPostgresInfrastructureError
+} from "../database/tenant-context";
+import { log } from "../logging/logger";
 import {
   fetchGrantedPermissionKeys,
   resolveTenantPrincipal
@@ -11,6 +19,10 @@ import {
   readPreferences,
   resolvePrincipalIdForIdentity
 } from "../../modules/identity-access/application/principal-preference-store";
+import {
+  presentCredential,
+  rejectPresentedCredential
+} from "./presented-credential";
 import { hashSessionToken } from "./session-token";
 import type { TransactionSQL } from "bun";
 
@@ -120,15 +132,25 @@ export type SsrContext = {
  * Resolves the authenticated tenant/session context for an SSR page render
  * from the two auth cookies. Returns null (never throws) whenever cookies
  * are missing or the session is invalid/expired/revoked.
+ *
+ * Returns a `Response` when the session could not be looked at: the `429` of an
+ * address that has to wait for its turn (`presented-credential.ts`), the `503`
+ * of a database that declines the work, or a `503` for a failed lookup. A
+ * redirect to `/login` would tell a signed-in user that they are signed out.
+ * Nothing is rendered either way.
  */
 export async function resolveSsrContext(
   cookies: AstroCookies,
-  now: Date
-): Promise<SsrContext | null> {
-  const tenantId = cookies.get(TENANT_COOKIE_NAME)?.value ?? null;
+  now: Date,
+  locale?: Locale
+): Promise<SsrContext | Response | null> {
+  // A value that is not an id names no tenant: no session, not a failed lookup.
+  const tenantId = normalizeTenantId(cookies.get(TENANT_COOKIE_NAME)?.value);
   const sessionToken = cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
 
-  if (!tenantId || !sessionToken) return null;
+  if (!tenantId || !sessionToken || !presentCredential(sessionToken)) {
+    return null;
+  }
 
   try {
     const sql = getDatabaseClient();
@@ -141,7 +163,11 @@ export async function resolveSsrContext(
         tokenHash,
         now
       );
-      if (!principal) return null;
+      if (!principal) {
+        // The caller answers with a redirect, so no `401` says it.
+        rejectPresentedCredential();
+        return null;
+      }
 
       // ADR-0073 — a suspended tenant's admin shell does not render.
       //
@@ -196,17 +222,31 @@ export async function resolveSsrContext(
       };
     });
 
-    // When the DB circuit breaker is open / a work-class queue is saturated,
-    // `withTenant` answers with a `503` `Response` instead of running the
-    // callback — which the return type now says out loud, so this branch is
-    // checked rather than remembered. For SSR session resolution it means
-    // "can't confirm the session right now": degrade to unauthenticated (the
-    // SSR guard then redirects to /login) rather than leak a `Response` where
-    // an `SsrContext` is expected.
-    if (result instanceof Response) return null;
-
+    // A `Response` here is the refusal `withTenant` answers with instead of
+    // running the callback (429 or 503); the caller sends it.
     return result;
-  } catch {
-    return null;
+  } catch (error) {
+    // Only an unavailable database is worth another try. Any other failure ends
+    // at `/login`, never at a page that reloads itself.
+    const unavailable = isPostgresInfrastructureError(error);
+
+    // Name only: a database error message can carry the values of a query.
+    log("error", "auth.ssr_session.lookup_failed", {
+      moduleKey: "identity_access",
+      errorName: error instanceof Error ? error.name : typeof error
+    });
+
+    if (!unavailable) return null;
+
+    return fail(
+      503,
+      "SERVICE_UNAVAILABLE",
+      getTranslatorFor(locale).t(
+        "The session could not be checked. Try again in a moment."
+      ),
+      {},
+      undefined,
+      { "Retry-After": "5", "Cache-Control": "no-store" }
+    );
   }
 }

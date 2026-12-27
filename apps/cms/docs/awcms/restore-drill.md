@@ -3,9 +3,10 @@
 # Backup, restore and business-continuity drill (generic half)
 
 > **Status:** the automated, synthetic half is built (Issue #968, owner decision
-> K13 of 22 Nov 2026). The **payroll half is not**: `hr_payroll` is blocked by the
-> DPIA (#976) and its tables (#957) do not exist, so its checks are listed as
-> `deferred` in every report (section 6) and the issue stays open. The drill
+> K13 of 22 Nov 2026). The **payroll half is not**: `hr_payroll`
+> has its first tables (#957), but nothing writes a run yet and there is no payslip or
+> payout account to check, so its checks are listed as `deferred` in every report (section 6). A rehearsal that
+> includes payroll is a condition for enabling the module, not for building it. The drill
 > **against a production deployment is the operator's** (section 5), not
 > automated here.
 
@@ -13,6 +14,8 @@ Companion to [`deploy/backup/README.md`](../../deploy/backup/README.md) (the
 backup and restore scripts and the encryption/manifest design, ADR-0123),
 [`resilience-dr-verification.md`](resilience-dr-verification.md) and
 [`production-preflight-runbook.md`](production-preflight-runbook.md).
+
+**Its legal statements are the project's reading of the law, not legal advice:** [`legal-basis-and-retention.md`](legal-basis-and-retention.md).
 
 ## 1. What the drill proves
 
@@ -206,7 +209,10 @@ backup, encryption or role set-up). The drill never targets production itself.
    `--disable-triggers`, or an `INSERT ... SELECT` import of principals into
    another instance, rotates every handle and silently disables every
    registered passkey (the credentials stay, but no assertion maps back to its
-   principal). Check afterwards that the handles equal the source's.
+   principal). Check afterwards that the handles equal the source's. A data-only
+   restore of a dump older than `sql/1170` is refused for
+   `awcms_idempotency_keys` where it holds a subject export answer with rows, on
+   purpose (#2417): leave those rows out.
 4. **Migrate forward:** `bun run db:migrate` against the restored database to
    prove the current release applies on the restored data
    ([`production-preflight-runbook.md`](production-preflight-runbook.md)).
@@ -223,7 +229,29 @@ pg_class WHERE relrowsecurity` for FORCE.
    back from the same point in time, `drift` 0. After any restore also run
    `bun run security:readiness` with the production environment (not a local
    `.env`).
-7. **Record** in the drill log: date, artifact and `sha256`, backup age (the
+7. **Replay the erasures.** A backup still holds people who were erased after it was made.
+   Before the restored database serves anybody, erase them again (ADR-0202):
+   - stop the scheduled `export-erasures.sh` until this step is done: the restored ledger
+     holds only what the backup held;
+   - take the `*.erasures.jsonl.age` list named in the restore output, or the newest one
+     written BEFORE the restore (after a disaster, on the other host). Verify and decrypt it
+     as a dump (`manifest.sh verify`, then `age --decrypt`);
+   - for every entry, erase that record again through the application (data subject
+     request for `subject_tenant_user_id`, lead anonymization, lead note erase, form
+     withdrawal, Telegram contact erase). A
+     `whatsapp_recipient` entry holds no number, only its keyed hashes, and the request it
+     came from may be gone: take the number from a restored message whose
+     `recipient_hash` is listed and have it erased again by the module that asked
+     for it. A consent, suppression or reply window found only by its hash has no number,
+     and there is no command for it yet (#2404). Keep the old keys in
+     `WHATSAPP_RECIPIENT_HASH_KEYS` until the erasure is repeated, so that rows
+     restored under them are still matched (ADR-0202 explains a rotated key);
+   - note the list's `generated_at`: erasures made after it are not listed, so check the
+     requests received since then.
+     **Not built (#2404):** a command that replays the list; until then this step is by hand.
+     Enter legal holds placed after the backup first: the restore removed them.
+     Opt-outs and revoked access return with the restore too: review them by hand.
+8. **Record** in the drill log: date, artifact and `sha256`, backup age (the
    observed RPO of that backup) and the policy RPO, measured RTO by phase, the
    data volume, who ran it, and every discrepancy. Destroy the scratch cluster.
 
@@ -239,8 +267,9 @@ report until then, section 6):
   ciphertext authenticates);
 - run the payroll reconciliation (hr-payroll.md section 14) after attendance,
   commission and payroll are restored from the same point in time;
-- counsel question L-P8 (backups that still contain purged data subjects)
-  depends on this drill's evidence.
+- show that an erased person is still erased after the replay of step 7. Question L-P8 is
+  answered: encrypted backups age out, and erasures are repeated after a restore, by hand
+  until #2404 has a command.
 
 ## 6. Payroll: deferred, with its hook
 
@@ -261,12 +290,13 @@ absent and never counted as passed (`PAYROLL_DEFERRED_CHECKS` in
 add the check ids to `REQUIRED_CHECK_IDS` and implement them in
 `scripts/lib/restore-drill-verify.ts`, and move the entries out of
 `PAYROLL_DEFERRED_CHECKS`. The integration test's tamper list is where a
-"key ring missing" and "wrong key id" tamper belongs. Until then the issue stays
-open.
+"key ring missing" and "wrong key id" tamper belongs. Until then the checks stay
+`deferred`.
 
 ## 7. Open points
 
 - The production drill (section 5) has not been run: it needs the operator's
   deployment and backups.
 - The target RPO is 24 hours (ADR-0197), which the daily schedule delivers; the RTO (provisional) of 4 hours is unmeasured until the first production drill.
+- The replay of erasures after a restore (section 5, step 7) is by hand: the list is exported, the replay command is not built (#2404).
 - The owner of `awcms_setup_state` decides whether it needs row-level security.

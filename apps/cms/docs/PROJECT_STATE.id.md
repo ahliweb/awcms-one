@@ -6251,6 +6251,8 @@ process.env`, `env: NodeJS.ProcessEnv = process.env`) alih-alih mencocokkan
      node v1 yang sudah ter-deploy di instalasi lain; laten di sini karena sync
      mati. Butuh keputusan sadar, bukan efek samping putaran ini.
 
+     Tindak lanjut, 26 Desember 2026: sudah diputuskan dan dikerjakan. v1 kini ditolak kecuali `SYNC_HMAC_ALLOW_LEGACY=true`.
+
   **Batas yang WAJIB dibaca.** Gerbang env yang kini melihat 173 variabel TETAP
   buta terhadap pembacaan terkomputasi (`process.env[prefix + suffix]`). Dan
   `EMAIL_ENABLED` default `false` + `APP_URL` default `http://localhost:4321`

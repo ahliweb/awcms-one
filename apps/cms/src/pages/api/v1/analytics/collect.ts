@@ -1,9 +1,11 @@
 import type { APIRoute } from "astro";
 
 import { fail, jsonResponse } from "../../../../modules/_shared/api-response";
+import { textFieldProblem } from "../../../../modules/_shared/body-fields";
 import { getDatabaseClient } from "../../../../lib/database/client";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../lib/security/rate-limit";
 import {
@@ -153,7 +155,7 @@ export const POST: APIRoute = async ({
   > | null = null;
   const consumeRateLimit = async () => {
     rateLimitDecision ??= await checkSharedRateLimit(
-      `analytics-collect:${resolveClientIp(request, clientAddress)}`,
+      `analytics-collect:${rateLimitKeyForIp(resolveClientIp(request, clientAddress))}`,
       {
         maxAttempts:
           Number.isFinite(COLLECT_RATE_LIMIT_MAX) && COLLECT_RATE_LIMIT_MAX > 0
@@ -229,6 +231,7 @@ export const POST: APIRoute = async ({
   const tenantCode =
     typeof body?.tenantCode === "string" ? body.tenantCode.trim() : "";
   const path = typeof body?.path === "string" ? body.path.trim() : "";
+  const referrerProblem = textFieldProblem(body, [], ["referrer"]);
   const referrer = typeof body?.referrer === "string" ? body.referrer : null;
 
   if (
@@ -244,6 +247,10 @@ export const POST: APIRoute = async ({
         "tenantCode (non-empty, <=128 chars) and path (must start with '/', <=2048 chars) are required."
       )
     );
+  }
+
+  if (referrerProblem) {
+    return withCors(fail(400, "VALIDATION_ERROR", referrerProblem));
   }
 
   const accepted = () =>
@@ -402,7 +409,7 @@ export const OPTIONS: APIRoute = async ({ request, clientAddress }) => {
   // key, so a preflight and the POST it precedes share one budget rather than
   // doubling it. `Access-Control-Max-Age` keeps that from mattering in practice.
   const preflightBudget = await checkSharedRateLimit(
-    `analytics-collect:${resolveClientIp(request, clientAddress)}`,
+    `analytics-collect:${rateLimitKeyForIp(resolveClientIp(request, clientAddress))}`,
     {
       maxAttempts:
         Number.isFinite(COLLECT_RATE_LIMIT_MAX) && COLLECT_RATE_LIMIT_MAX > 0

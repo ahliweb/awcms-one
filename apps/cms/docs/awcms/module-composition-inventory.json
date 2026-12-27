@@ -189,7 +189,7 @@
           "optional": true
         }
       ],
-      "permissionCount": 5,
+      "permissionCount": 6,
       "navigationCount": 2,
       "jobCount": 2,
       "hasHealthCheck": false,
@@ -228,7 +228,7 @@
           "optional": true
         }
       ],
-      "permissionCount": 26,
+      "permissionCount": 27,
       "navigationCount": 5,
       "jobCount": 3,
       "hasHealthCheck": false,
@@ -317,6 +317,22 @@
       "permissionCount": 14,
       "navigationCount": 1,
       "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "hr_payroll",
+      "name": "HR Payroll",
+      "version": "0.2.0",
+      "status": "experimental",
+      "type": "domain",
+      "dependencies": ["tenant_admin", "identity_access", "hr_workforce"],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 12,
+      "navigationCount": 0,
+      "jobCount": 0,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -798,7 +814,7 @@
       "dependencies": [],
       "capabilitiesProvided": ["business_scope_hierarchy"],
       "capabilitiesConsumed": [],
-      "permissionCount": 10,
+      "permissionCount": 11,
       "navigationCount": 2,
       "jobCount": 0,
       "hasHealthCheck": false,
@@ -880,7 +896,7 @@
         "domain_event_runtime",
         "profile_identity"
       ],
-      "capabilitiesProvided": ["website_source"],
+      "capabilitiesProvided": ["website_source", "website_submission"],
       "capabilitiesConsumed": [],
       "permissionCount": 5,
       "navigationCount": 2,
@@ -911,7 +927,7 @@
       ],
       "permissionCount": 16,
       "navigationCount": 1,
-      "jobCount": 3,
+      "jobCount": 4,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null

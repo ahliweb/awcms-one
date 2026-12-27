@@ -13400,7 +13400,10 @@
                     {
                       "kind": "example",
                       "container": true,
-                      "parentKind": "example"
+                      "parentKind": "example",
+                      "deniedCapabilities": [
+                        "publish"
+                      ]
                     }
                   ],
                   "capabilityCells": {}
@@ -14016,6 +14019,9 @@
             }
           }
         },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
         },
@@ -14041,7 +14047,14 @@
           }
         }
       },
-      "operationId": "archiveComment"
+      "operationId": "archiveComment",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "note": "example"
+        }
+      }
     },
     "POST /api/v1/comments/admin/{id}/delete": {
       "responses": {
@@ -14055,6 +14068,9 @@
               "status": "pending"
             }
           }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
         },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
@@ -14084,7 +14100,14 @@
           "$ref": "#/sharedResponses/RateLimited"
         }
       },
-      "operationId": "deleteCommentAsModerator"
+      "operationId": "deleteCommentAsModerator",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "note": "example"
+        }
+      }
     },
     "POST /api/v1/comments/admin/{id}/moderate": {
       "responses": {
@@ -14151,6 +14174,9 @@
             }
           }
         },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
         "401": {
           "$ref": "#/sharedResponses/Unauthorized"
         },
@@ -14176,7 +14202,14 @@
           }
         }
       },
-      "operationId": "restoreComment"
+      "operationId": "restoreComment",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "note": "example"
+        }
+      }
     },
     "PATCH /api/v1/comments/{id}": {
       "responses": {
@@ -35741,6 +35774,96 @@
         }
       }
     },
+    "POST /api/v1/crm-follow-up/leads/{leadId}/tasks": {
+      "responses": {
+        "201": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "5f0c2a1e-7b64-4d0b-9a53-1f6f0e9b7c21",
+              "leadId": "0b9f6f0e-52a7-4c5e-8b1d-6f2d7c3a9e10",
+              "source": "staff",
+              "dueAt": "2027-03-02T02:00:00.000Z",
+              "assigneeTenantUserId": "3c1d9a72-0e4f-4b8a-9d65-7a2e5b8c4f33",
+              "version": 1
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "422": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "createCrmFollowUpStaffTask",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "title": "example",
+          "dueAt": "2026-01-01T00:00:00Z",
+          "assigneeTenantUserId": "00000000-0000-4000-8000-000000000000"
+        }
+      }
+    },
     "GET /api/v1/crm-follow-up/rules": {
       "responses": {
         "200": {
@@ -36737,10 +36860,13 @@
                 {
                   "id": "00000000-0000-4000-8000-000000000000",
                   "leadId": "00000000-0000-4000-8000-000000000000",
+                  "source": "rule",
                   "ruleId": "00000000-0000-4000-8000-000000000000",
                   "ruleRevisionId": "00000000-0000-4000-8000-000000000000",
                   "triggerKind": "lead_created",
                   "title": "example",
+                  "titleErasedAt": "2026-01-01T00:00:00Z",
+                  "createdBy": "00000000-0000-4000-8000-000000000000",
                   "status": "open",
                   "overdue": true,
                   "assigneeMode": "lead_owner",
@@ -36800,10 +36926,13 @@
               "task": {
                 "id": "00000000-0000-4000-8000-000000000000",
                 "leadId": "00000000-0000-4000-8000-000000000000",
+                "source": "rule",
                 "ruleId": "00000000-0000-4000-8000-000000000000",
                 "ruleRevisionId": "00000000-0000-4000-8000-000000000000",
                 "triggerKind": "lead_created",
                 "title": "example",
+                "titleErasedAt": "2026-01-01T00:00:00Z",
+                "createdBy": "00000000-0000-4000-8000-000000000000",
                 "status": "open",
                 "overdue": true,
                 "assigneeMode": "lead_owner",
@@ -36887,10 +37016,13 @@
             "data": {
               "id": "00000000-0000-4000-8000-000000000000",
               "leadId": "00000000-0000-4000-8000-000000000000",
+              "source": "rule",
               "ruleId": "00000000-0000-4000-8000-000000000000",
               "ruleRevisionId": "00000000-0000-4000-8000-000000000000",
               "triggerKind": "lead_created",
               "title": "example",
+              "titleErasedAt": "2026-01-01T00:00:00Z",
+              "createdBy": "00000000-0000-4000-8000-000000000000",
               "status": "open",
               "overdue": true,
               "assigneeMode": "lead_owner",
@@ -36974,10 +37106,13 @@
             "data": {
               "id": "00000000-0000-4000-8000-000000000000",
               "leadId": "00000000-0000-4000-8000-000000000000",
+              "source": "rule",
               "ruleId": "00000000-0000-4000-8000-000000000000",
               "ruleRevisionId": "00000000-0000-4000-8000-000000000000",
               "triggerKind": "lead_created",
               "title": "example",
+              "titleErasedAt": "2026-01-01T00:00:00Z",
+              "createdBy": "00000000-0000-4000-8000-000000000000",
               "status": "open",
               "overdue": true,
               "assigneeMode": "lead_owner",
@@ -38971,6 +39106,71 @@
         }
       },
       "operationId": "listCrmLeadCandidates"
+    },
+    "POST /api/v1/crm-leads/leads/{id}/contact-points/{contactPointId}/reveal": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "contactPointId": "0b5d1c7e-1a2f-4f6b-8c3d-5e9a7b1c2d40",
+              "leadId": "3f6c2f0e-6b1d-4c53-9d0a-2f6a1f0b7a11",
+              "kind": "email",
+              "platform": null,
+              "value": "alice@example.com"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        },
+        "500": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "revealCrmLeadContactPoint"
     },
     "POST /api/v1/crm-leads/leads/{id}/conversions": {
       "responses": {
@@ -41235,6 +41435,7 @@
             "data": {
               "enabled": true,
               "mergeUndoHours": 1,
+              "retentionConvertedIdentityMonths": 1,
               "updatedAt": "2026-01-01T00:00:00Z"
             },
             "meta": {}
@@ -41277,6 +41478,7 @@
             "data": {
               "enabled": true,
               "mergeUndoHours": 1,
+              "retentionConvertedIdentityMonths": 1,
               "updatedAt": "2026-01-01T00:00:00Z"
             },
             "meta": {}
@@ -41316,7 +41518,8 @@
         "source": "generated",
         "value": {
           "enabled": true,
-          "mergeUndoHours": 1
+          "mergeUndoHours": 1,
+          "retentionConvertedIdentityMonths": 1
         }
       }
     },
@@ -41580,7 +41783,19 @@
                   "retentionMaxDays": 1,
                   "defaultRetentionDays": 1,
                   "batchLimit": 1,
-                  "executionMode": "delegated"
+                  "executionMode": "delegated",
+                  "purgeableRows": {
+                    "rows": "all",
+                    "reason": "example",
+                    "stateColumns": [
+                      "example"
+                    ],
+                    "anyOf": [
+                      [
+                        {}
+                      ]
+                    ]
+                  }
                 }
               ],
               "infrastructureDescriptors": [
@@ -44228,7 +44443,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "hrCommissionAccrualsList"
@@ -44298,7 +44525,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -44411,7 +44650,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -44836,7 +45087,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "hrCommissionIntakeExceptionsList"
@@ -44861,7 +45124,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "hrCommissionIntakeSettingGet"
@@ -44889,7 +45164,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "409": {
           "contentType": "application/json",
@@ -44964,7 +45251,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "hrCommissionMyAccrualsList"
@@ -45019,7 +45318,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -45085,7 +45396,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         }
       },
       "operationId": "hrCommissionRulesList"
@@ -45131,7 +45454,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "409": {
           "contentType": "application/json",
@@ -45214,7 +45549,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -45275,7 +45622,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -45472,7 +45831,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "contentType": "application/json",
@@ -45509,6 +45880,1210 @@
         }
       },
       "operationId": "hrCommissionRuleRetire"
+    },
+    "GET /api/v1/hr-payroll/compensation": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "compensation": [
+                {
+                  "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+                  "employmentId": "2b8a4e90-5d3c-4f17-8e62-7c9b1a0d4e35",
+                  "version": 2,
+                  "effectiveFrom": "2027-02-01",
+                  "payBasis": "monthly",
+                  "currencyCode": "IDR",
+                  "reasonCode": null,
+                  "status": "approved",
+                  "proposedAt": "2027-01-10T02:00:00.000Z",
+                  "proposedBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+                  "approvedAt": "2027-01-11T03:00:00.000Z",
+                  "approvedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+                  "rejectedAt": null,
+                  "rejectedBy": null
+                }
+              ],
+              "nextCursor": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollCompensationList"
+    },
+    "POST /api/v1/hr-payroll/compensation": {
+      "responses": {
+        "201": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "masked": true,
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "version": 2,
+              "status": "proposed",
+              "effectiveFrom": "2027-02-01",
+              "payBasis": "monthly",
+              "currencyCode": "IDR",
+              "proposedAt": "2027-01-10T02:00:00.000Z",
+              "approvedAt": null,
+              "rejectedAt": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollCompensationPropose",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "employmentId": "00000000-0000-4000-8000-000000000000",
+          "effectiveFrom": "2026-01-01",
+          "payBasis": "monthly",
+          "baseAmount": "1",
+          "currencyCode": "USD",
+          "reasonCode": "example"
+        }
+      }
+    },
+    "GET /api/v1/hr-payroll/compensation/{id}": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "employmentId": "2b8a4e90-5d3c-4f17-8e62-7c9b1a0d4e35",
+              "version": 2,
+              "effectiveFrom": "2027-02-01",
+              "payBasis": "monthly",
+              "currencyCode": "IDR",
+              "reasonCode": null,
+              "status": "approved",
+              "proposedAt": "2027-01-10T02:00:00.000Z",
+              "proposedBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "approvedAt": "2027-01-11T03:00:00.000Z",
+              "approvedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+              "rejectedAt": null,
+              "rejectedBy": null,
+              "baseAmount": "1000000.0000"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollCompensationGet"
+    },
+    "POST /api/v1/hr-payroll/compensation/{id}/approve": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "masked": true,
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "version": 2,
+              "status": "approved",
+              "effectiveFrom": "2027-02-01",
+              "payBasis": "monthly",
+              "currencyCode": "IDR",
+              "proposedAt": "2027-01-10T02:00:00.000Z",
+              "approvedAt": "2027-01-11T03:00:00.000Z",
+              "rejectedAt": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollCompensationApprove"
+    },
+    "POST /api/v1/hr-payroll/compensation/{id}/reject": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "masked": true,
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "version": 2,
+              "status": "rejected",
+              "effectiveFrom": "2027-02-01",
+              "payBasis": "monthly",
+              "currencyCode": "IDR",
+              "proposedAt": "2027-01-10T02:00:00.000Z",
+              "approvedAt": null,
+              "rejectedAt": "2027-01-11T03:00:00.000Z"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollCompensationReject"
+    },
+    "GET /api/v1/hr-payroll/deduction-types": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "deductionTypes": [
+                {
+                  "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+                  "code": "staff_loan",
+                  "version": 1,
+                  "legalGround": "Invented Act, article 1",
+                  "evidenceScope": "line",
+                  "evidenceRef": null,
+                  "status": "published",
+                  "createdAt": "2027-01-10T02:00:00.000Z",
+                  "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+                  "publishedAt": "2027-01-11T03:00:00.000Z",
+                  "publishedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+                  "retiredAt": null,
+                  "retiredBy": null
+                }
+              ],
+              "nextCursor": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollDeductionTypesList"
+    },
+    "POST /api/v1/hr-payroll/deduction-types": {
+      "responses": {
+        "201": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "code": "staff_loan",
+              "version": 1,
+              "legalGround": "Invented Act, article 1",
+              "evidenceScope": "line",
+              "evidenceRef": null,
+              "status": "draft",
+              "createdAt": "2027-01-10T02:00:00.000Z",
+              "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "publishedAt": null,
+              "publishedBy": null,
+              "retiredAt": null,
+              "retiredBy": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollDeductionTypeCreate",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "code": "example",
+          "legalGround": "example",
+          "evidenceScope": "type",
+          "evidenceRef": "example"
+        }
+      }
+    },
+    "POST /api/v1/hr-payroll/deduction-types/{id}/publish": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "code": "staff_loan",
+              "version": 1,
+              "legalGround": "Invented Act, article 1",
+              "evidenceScope": "line",
+              "evidenceRef": null,
+              "status": "published",
+              "createdAt": "2027-01-10T02:00:00.000Z",
+              "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "publishedAt": "2027-01-11T03:00:00.000Z",
+              "publishedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+              "retiredAt": null,
+              "retiredBy": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollDeductionTypePublish"
+    },
+    "POST /api/v1/hr-payroll/deduction-types/{id}/retire": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "code": "staff_loan",
+              "version": 1,
+              "legalGround": "Invented Act, article 1",
+              "evidenceScope": "line",
+              "evidenceRef": null,
+              "status": "retired",
+              "createdAt": "2027-01-10T02:00:00.000Z",
+              "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "publishedAt": "2027-01-11T03:00:00.000Z",
+              "publishedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+              "retiredAt": "2027-03-01T03:00:00.000Z",
+              "retiredBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollDeductionTypeRetire"
+    },
+    "GET /api/v1/hr-payroll/periods": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "periods": [
+                {
+                  "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+                  "periodKey": "2027-02",
+                  "startsOn": "2027-02-01",
+                  "endsOn": "2027-02-28",
+                  "payDate": "2027-02-26",
+                  "status": "open",
+                  "createdAt": "2027-01-10T02:00:00.000Z",
+                  "lockedAt": null,
+                  "voidedAt": null,
+                  "voidReasonCode": null
+                }
+              ],
+              "nextCursor": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollPeriodsList"
+    },
+    "POST /api/v1/hr-payroll/periods": {
+      "responses": {
+        "201": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "periodKey": "2027-02",
+              "startsOn": "2027-02-01",
+              "endsOn": "2027-02-28",
+              "payDate": "2027-02-26",
+              "status": "open",
+              "createdAt": "2027-01-10T02:00:00.000Z",
+              "lockedAt": null,
+              "voidedAt": null,
+              "voidReasonCode": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollPeriodCreate"
+    },
+    "POST /api/v1/hr-payroll/periods/{id}/void": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "periodKey": "2027-02",
+              "startsOn": "2027-02-01",
+              "endsOn": "2027-02-28",
+              "payDate": "2027-02-26",
+              "status": "voided",
+              "createdAt": "2027-01-10T02:00:00.000Z",
+              "lockedAt": null,
+              "voidedAt": "2027-01-10T02:05:00.000Z",
+              "voidReasonCode": "typed_wrong_dates"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollPeriodVoid",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "reasonCode": "example"
+        }
+      }
+    },
+    "GET /api/v1/hr-payroll/runs": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "runs": [
+                {
+                  "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+                  "periodId": "2b8a4e90-5d3c-4f17-8e62-7c9b1a0d4e35",
+                  "runNo": 1,
+                  "kind": "regular",
+                  "currencyCode": "IDR",
+                  "status": "approved",
+                  "sodMode": "strict",
+                  "calculationRevision": 2,
+                  "lineCount": 2,
+                  "employeeCount": 1,
+                  "totals": {
+                    "gross": "1000000.0000",
+                    "deductions": "50000.0000",
+                    "withholding": "0.0000",
+                    "employerContributions": "0.0000",
+                    "net": "950000.0000"
+                  },
+                  "createdAt": "2027-02-20T02:00:00.000Z",
+                  "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+                  "calculatedAt": "2027-02-21T02:00:00.000Z",
+                  "calculatedBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+                  "approvedAt": "2027-02-22T03:00:00.000Z",
+                  "approvedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+                  "finalizedAt": null,
+                  "finalizedBy": null,
+                  "paidAt": null,
+                  "paidBy": null,
+                  "cancelledAt": null,
+                  "cancelledBy": null,
+                  "cancelReasonCode": null
+                }
+              ],
+              "nextCursor": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollRunsList"
+    },
+    "GET /api/v1/hr-payroll/runs/{id}": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+              "periodId": "2b8a4e90-5d3c-4f17-8e62-7c9b1a0d4e35",
+              "runNo": 1,
+              "kind": "regular",
+              "currencyCode": "IDR",
+              "status": "approved",
+              "sodMode": "strict",
+              "calculationRevision": 2,
+              "lineCount": 2,
+              "employeeCount": 1,
+              "totals": {
+                "gross": "1000000.0000",
+                "deductions": "50000.0000",
+                "withholding": "0.0000",
+                "employerContributions": "0.0000",
+                "net": "950000.0000"
+              },
+              "createdAt": "2027-02-20T02:00:00.000Z",
+              "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "calculatedAt": "2027-02-21T02:00:00.000Z",
+              "calculatedBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14",
+              "approvedAt": "2027-02-22T03:00:00.000Z",
+              "approvedBy": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+              "finalizedAt": null,
+              "finalizedBy": null,
+              "paidAt": null,
+              "paidBy": null,
+              "cancelledAt": null,
+              "cancelledBy": null,
+              "cancelReasonCode": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollRunGet"
+    },
+    "GET /api/v1/hr-payroll/runs/{id}/lines": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "lines": [
+                {
+                  "id": "6f1d7c1e-0b57-4c8e-9a53-0d6a3c1f7b21",
+                  "employmentId": "2b8a4e90-5d3c-4f17-8e62-7c9b1a0d4e35",
+                  "elementKind": "deduction",
+                  "elementCode": "staff_loan",
+                  "amount": "50000.0000",
+                  "basis": "fixed",
+                  "workedMinutes": null,
+                  "units": null,
+                  "deductionTypeId": "d47a2b68-7e9f-4c03-a5d1-8b6f0e3c9a57",
+                  "evidenceRef": "doc:agreement-7",
+                  "compensationId": null,
+                  "createdAt": "2027-02-20T02:05:00.000Z",
+                  "createdBy": "9c3e5f72-1a6b-4d84-b0f9-3e2d7c8a6b14"
+                }
+              ],
+              "nextCursor": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollRunLinesList"
+    },
+    "GET /api/v1/hr-payroll/sod-policy": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "mode": "strict",
+              "reasonCode": null,
+              "updatedAt": null
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "hrPayrollSodPolicyGet"
+    },
+    "PUT /api/v1/hr-payroll/sod-policy": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "mode": "relaxed",
+              "reasonCode": "two_person_office",
+              "updatedAt": "2027-01-10T02:00:00.000Z",
+              "changed": true
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "hrPayrollSodPolicyPut",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "mode": "strict",
+          "reasonCode": "example"
+        }
+      }
     },
     "GET /api/v1/hr-workforce/attendance-corrections": {
       "responses": {
@@ -48303,16 +49878,12 @@
         },
         "409": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": false,
             "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
+              "code": "ROLE_NOT_WITHIN_HOLDINGS",
+              "message": "The role confers more than you hold."
             }
           }
         },
@@ -48381,16 +49952,12 @@
         },
         "409": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": false,
             "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
+              "code": "LAST_SCOPE_ASSIGNMENT",
+              "message": "Ending this scope assignment would leave the person without a scope limit, now or later. Only an owner, or someone who is not confined to a scope, can revoke it."
             }
           }
         },
@@ -60872,16 +62439,12 @@
         },
         "403": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": false,
             "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
+              "code": "ACCESS_DENIED",
+              "message": "Setup has already been completed."
             }
           }
         },
@@ -66552,6 +68115,61 @@
         }
       }
     },
+    "POST /api/v1/tenants/{id}/end-service": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "tenantId": "00000000-0000-4000-8000-000000000001",
+              "status": "inactive",
+              "serviceEndedAt": "2026-12-31T00:00:00.000Z",
+              "changed": true
+            }
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "endTenantService",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "reason": "example"
+        }
+      }
+    },
     "POST /api/v1/tenants/{id}/restore": {
       "responses": {
         "200": {
@@ -66573,7 +68191,19 @@
           "$ref": "#/sharedResponses/Unauthorized"
         },
         "403": {
-          "$ref": "#/sharedResponses/Forbidden"
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
@@ -67411,6 +69041,9 @@
                     "contact"
                   ],
                   "consentCopyVersion": "example",
+                  "consentMode": "consent",
+                  "noticeLawfulBasis": "pre_contract_request",
+                  "noticeLawfulBasisReference": "example",
                   "challengeMode": "turnstile",
                   "challengeEffective": "turnstile",
                   "tokenPrefix": "example",
@@ -67457,6 +69090,9 @@
                 "contact"
               ],
               "consentCopyVersion": "example",
+              "consentMode": "consent",
+              "noticeLawfulBasis": "pre_contract_request",
+              "noticeLawfulBasisReference": "example",
               "challengeMode": "turnstile",
               "challengeEffective": "turnstile",
               "tokenPrefix": "example",
@@ -67543,6 +69179,9 @@
           "code": "example",
           "name": "example",
           "consentCopyVersion": "example",
+          "consentMode": "consent",
+          "noticeLawfulBasis": "pre_contract_request",
+          "noticeLawfulBasisReference": "example",
           "challengeMode": "turnstile",
           "acceptedKinds": [
             "contact"
@@ -67570,6 +69209,9 @@
                 "contact"
               ],
               "consentCopyVersion": "example",
+              "consentMode": "consent",
+              "noticeLawfulBasis": "pre_contract_request",
+              "noticeLawfulBasisReference": "example",
               "challengeMode": "turnstile",
               "challengeEffective": "turnstile",
               "tokenPrefix": "example",
@@ -67620,6 +69262,9 @@
                 "contact"
               ],
               "consentCopyVersion": "example",
+              "consentMode": "consent",
+              "noticeLawfulBasis": "pre_contract_request",
+              "noticeLawfulBasisReference": "example",
               "challengeMode": "turnstile",
               "challengeEffective": "turnstile",
               "tokenPrefix": "example",
@@ -67691,6 +69336,9 @@
         "value": {
           "name": "example",
           "consentCopyVersion": "example",
+          "consentMode": "consent",
+          "noticeLawfulBasis": "pre_contract_request",
+          "noticeLawfulBasisReference": "example",
           "challengeMode": "turnstile",
           "acceptedKinds": [
             "contact"
@@ -67751,6 +69399,9 @@
                 "contact"
               ],
               "consentCopyVersion": "example",
+              "consentMode": "consent",
+              "noticeLawfulBasis": "pre_contract_request",
+              "noticeLawfulBasisReference": "example",
               "challengeMode": "turnstile",
               "challengeEffective": "turnstile",
               "tokenPrefix": "example",
@@ -67804,6 +69455,9 @@
                 "contact"
               ],
               "consentCopyVersion": "example",
+              "consentMode": "consent",
+              "noticeLawfulBasis": "pre_contract_request",
+              "noticeLawfulBasisReference": "example",
               "challengeMode": "turnstile",
               "challengeEffective": "turnstile",
               "tokenPrefix": "example",
@@ -67896,6 +69550,9 @@
                   "emailMasked": "example",
                   "phoneMasked": "example",
                   "consent": {
+                    "mode": "consent",
+                    "noticeLawfulBasis": "pre_contract_request",
+                    "noticeLawfulBasisReference": "example",
                     "purposes": [
                       "respond_to_inquiry"
                     ],
@@ -68141,6 +69798,9 @@
               "emailMasked": "example",
               "phoneMasked": "example",
               "consent": {
+                "mode": "consent",
+                "noticeLawfulBasis": "pre_contract_request",
+                "noticeLawfulBasisReference": "example",
                 "purposes": [
                   "respond_to_inquiry"
                 ],
@@ -68274,6 +69934,9 @@
               "emailMasked": "example",
               "phoneMasked": "example",
               "consent": {
+                "mode": "consent",
+                "noticeLawfulBasis": "pre_contract_request",
+                "noticeLawfulBasisReference": "example",
                 "purposes": [
                   "respond_to_inquiry"
                 ],
@@ -68737,6 +70400,194 @@
         }
       },
       "operationId": "clearWhatsappMetaRestriction"
+    },
+    "GET /api/v1/whatsapp/meta-template-identities": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "items": [
+                {
+                  "containerAccountId": "5b0c1a52-7d0e-4a53-9a64-0c2f4b8d1e11",
+                  "templateKey": "booking.reminder",
+                  "name": "example_visit_reminder",
+                  "language": "id",
+                  "approval": {
+                    "providerStatus": "APPROVED",
+                    "category": "UTILITY"
+                  },
+                  "sendable": true,
+                  "updatedAt": "2026-12-27T03:00:00.000Z"
+                }
+              ],
+              "itemsTruncated": false
+            },
+            "meta": {}
+          }
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        }
+      },
+      "operationId": "listWhatsappMetaTemplateIdentities"
+    },
+    "PUT /api/v1/whatsapp/meta-template-identities": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "containerAccountId": "5b0c1a52-7d0e-4a53-9a64-0c2f4b8d1e11",
+              "templateKey": "booking.reminder",
+              "name": "example_visit_reminder",
+              "language": "id",
+              "approval": {
+                "providerStatus": "APPROVED",
+                "category": "UTILITY"
+              },
+              "sendable": true,
+              "updatedAt": "2026-12-27T03:00:00.000Z"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "422": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "setWhatsappMetaTemplateIdentity",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "containerAccountId": "00000000-0000-4000-8000-000000000000",
+          "templateKey": "booking.reminder",
+          "name": "example",
+          "language": "USD"
+        }
+      }
+    },
+    "DELETE /api/v1/whatsapp/meta-template-identities": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "declared",
+          "value": {
+            "success": true,
+            "data": {
+              "containerAccountId": "5b0c1a52-7d0e-4a53-9a64-0c2f4b8d1e11",
+              "templateKey": "booking.reminder",
+              "removed": true
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "422": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
+        }
+      },
+      "operationId": "removeWhatsappMetaTemplateIdentity"
     },
     "GET /api/v1/whatsapp/meta-templates": {
       "responses": {
@@ -69249,7 +71100,7 @@
         "contentType": "application/json",
         "source": "generated",
         "value": {
-          "phone": "example",
+          "phone": "+12025550123",
           "reason": "manual"
         }
       }
@@ -69279,6 +71130,21 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "429": {
           "$ref": "#/sharedResponses/RateLimited"
@@ -69374,6 +71240,21 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "408": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
         },
         "413": {
           "contentType": "application/json",

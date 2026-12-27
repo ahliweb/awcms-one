@@ -59,6 +59,7 @@ export type ProviderEntry = {
 /** Hostnames that identify a provider call site in source. */
 export const PROVIDER_HOSTS: readonly string[] = [
   "graph.facebook.com",
+  "lookaside.fbsbx.com",
   "graph.instagram.com",
   "api.instagram.com",
   "api.telegram.org",
@@ -139,28 +140,31 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
   },
   {
     id: "meta-whatsapp-cloud",
-    hosts: ["graph.facebook.com"],
+    hosts: ["graph.facebook.com", "lookaside.fbsbx.com"],
     provider: "Meta WhatsApp Business Cloud API",
-    surface: "Message send (`/{phone-number-id}/messages`) and webhooks",
+    surface:
+      "Message send (`/{phone-number-id}/messages`), webhooks, and files people sent (`/{media-id}`, then its download address)",
     status: "active",
     usedVersion:
-      "Graph API v21.0 (default; WHATSAPP_META_API_VERSION overrides)",
+      "Graph API v27.0 (default; WHATSAPP_META_API_VERSION overrides)",
     changelogUrl:
       "https://developers.facebook.com/docs/whatsapp/cloud-api/changelog",
     pins: [
       {
         file: "src/modules/whatsapp-delivery/domain/whatsapp-config.ts",
-        literal: 'WHATSAPP_META_DEFAULT_API_VERSION = "v21.0"'
+        literal: 'WHATSAPP_META_DEFAULT_API_VERSION = "v27.0"'
       }
     ],
     files: [
-      "src/modules/whatsapp-delivery/infrastructure/meta-cloud-provider.ts"
+      "src/modules/whatsapp-delivery/infrastructure/meta-cloud-provider.ts",
+      "src/modules/whatsapp-delivery/infrastructure/meta-media-client.ts",
+      "src/modules/whatsapp-delivery/module.ts"
     ],
     recordedOn: "2026-11-14",
     lastReview: null,
     maxAgeDays: 90,
     owner: "maintainer",
-    note: "The pin is the code default only: a deployment may override it with `WHATSAPP_META_API_VERSION`, which the gate cannot see, so at review also ask what the deployed value is. The default here (v21.0) is older than the Graph version the Facebook Pages connector uses (v27.0). Whether that gap is intended is a question for the first review."
+    note: "The pin is the code default only: a deployment may override it with `WHATSAPP_META_API_VERSION`, which the gate cannot see, so at review also ask what the deployed value is. Raised from v21.0, which Meta ends on 2027-01-21, to v27.0 on 2026-12-27 (Issue #2380) after comparing the changelogs v22.0 to v27.0 with the endpoints used here; the README of the module lists the result. No real Meta account was called. Meta's page shows the download host `lookaside.fbsbx.com` only in examples (read on 2026-12-27): check it at each review."
   },
   {
     id: "telegram-bot-api",

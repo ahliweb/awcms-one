@@ -55,6 +55,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:fixtures:generate`                             | `api-contract-fixtures.ts`                          | —    |
 | `api:session-free:check`                            | `api-session-free-generate.ts`                      | ✅   |
 | `api:session-free:generate`                         | `api-session-free-generate.ts`                      | —    |
+| `api:silent-defaults:check`                         | `silent-default-check.ts`                           | ✅   |
 | `api:spec:check`                                    | `api-spec-check.ts`                                 | ✅   |
 | `api:tenant-route:check`                            | `tenant-route-factory-check.ts`                     | ✅   |
 | `asyncapi:provisional:check`                        | `asyncapi-provisional-check.ts`                     | ✅   |
@@ -257,6 +258,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `ui:single-flight:audit`                            | `ui-single-flight-audit.ts`                         | —    |
 | `version:check`                                     | `version-check.ts`                                  | ✅   |
 | `whatsapp:dispatch`                                 | `whatsapp-dispatch.ts`                              | —    |
+| `whatsapp:media:fetch`                              | `whatsapp-media-fetch.ts`                           | —    |
 | `whatsapp:meta:preflight`                           | `whatsapp-meta-preflight.ts`                        | —    |
 | `whatsapp:queue:purge`                              | `whatsapp-queue-purge.ts`                           | —    |
 | `workflow:escalations:dispatch`                     | `workflow-escalations-dispatch.ts`                  | —    |

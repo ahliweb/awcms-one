@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:279ae888f36fa1d1494e4a152c2628c2b4a1fe826f3bfd4148dba13f00a07480 -->
+<!-- i18n-source-hash: sha256:03fbdee9fcb5bb49b39b9a8eb56041f0892938e08ee5c4b44147198f030607ee -->
 
 # `whatsapp_delivery`
 
@@ -21,7 +21,7 @@ ADR-0074 sudah menjadikan `push_delivery` outbox kedua, sehingga batasan di issu
 `_shared/ports/whatsapp-delivery-port.ts`, adapter `whatsappDeliveryPortAdapter` di `application/whatsapp-enqueue.ts`:
 
 - `enqueue(tx, input)` adalah **satu INSERT di transaksi pemanggil** (sehingga booking yang di-rollback tidak mengirim pengingat). Tidak ada `send`: provider dipanggil hanya oleh dispatcher, di luar transaksi. Pemanggil tidak pernah tahu jawaban provider secara sinkron.
-- Penolakan dan penekanan **dikembalikan**, tidak dilempar: `refused` (`CONSENT_REQUIRED`, `CONSENT_SCOPE_REQUIRED`, `BUSINESS_SCOPE_UNRESOLVED`, `TEMPLATE_UNKNOWN`, `DISABLED`, `RATE_LIMITED`, ditambah `RECIPIENT_INVALID`, `RECIPIENT_UNRESOLVED`, `EXPIRY_REQUIRED`) dan `suppressed` (`hard_failure`, `opt_out`). Kunci idempotensi wajib dan unik per tenant; pengulangan dijawab `duplicate`.
+- Penolakan dan penekanan **dikembalikan**, tidak dilempar: `refused` (`CONSENT_REQUIRED`, `CONSENT_SCOPE_REQUIRED`, `BUSINESS_SCOPE_UNRESOLVED`, `TEMPLATE_UNKNOWN`, `DISABLED`, `RATE_LIMITED`, ditambah `RECIPIENT_INVALID`, `RECIPIENT_UNRESOLVED`, `RECIPIENT_NOT_SUPPORTED`, `EXPIRY_REQUIRED`, `TEXT_TOO_LONG`) dan `suppressed` (`hard_failure`, `opt_out`). Kunci idempotensi wajib dan unik per tenant; pengulangan dijawab `duplicate`.
 - `getStatusByCorrelation` membaca kembali status lewat id rekaman milik pemanggil sendiri (penerima disamarkan, tidak pernah nomornya); `cancelByCorrelation` membatalkan pesan yang masih menunggu dan tidak berbuat apa-apa setelah terkirim.
 - Port **tidak melakukan pemeriksaan akses dan tidak menulis baris audit**: konsumen mengotorisasi dan mengaudit aksi bisnisnya sendiri.
 
@@ -43,6 +43,18 @@ Pesan `security` yang melewati `expires_at` menjadi `expired`, **tidak dicoba ul
 
 Dinormalisasi ke E.164 atau **ditolak, tidak pernah ditebak** (nomor nasional `08…` dibaca hanya bila `WHATSAPP_DEFAULT_COUNTRY_CODE` diatur). Disimpan mentah di **satu kolom** (`awcms_whatsapp_messages.recipient`) karena tidak ada adapter yang bisa mengirim ke sebuah hash; `recipient_hash` (HMAC berkunci, lihat di bawah) menggerakkan persetujuan, penekanan, dan pembatasan laju; `recipient_masked` adalah yang dibawa setiap daftar, baris log, baris audit, dan event. Tabel persetujuan dan penekanan hanya menyimpan hash dan bentuk yang disamarkan.
 
+### Orang tanpa nomor (Issue #2347)
+
+Orang yang memakai username bisa menulis tanpa nomornya; Meta lalu memberikan **business-scoped user id** seperti `US.13491208655302741918`. Konsumen membalas dengan penerima `{ kind: "user_id", userId }` dan menyebut pengirim yang dihubungi orang itu.
+
+- Id disimpan di kolom yang sama, dengan `recipient_kind = 'user_id'`. Di semua tempat lain terbaca `US.****1918`. Hash-nya berjenis sendiri dan tidak pernah sama dengan hash nomor.
+- **Bawaan mati** (`WHATSAPP_USER_ID_RECIPIENTS_ENABLED`). Dibaca saat pesan diantrekan. Urutannya: `bun run db:migrate` (`sql/1065`), lalu aplikasi web dan job versi baru, lalu saklarnya. Dispatcher versi lama akan menganggap id itu nomor. Mematikannya menghentikan pesan baru; yang menunggu tetap dikirim. Larangan dan penghapusan tidak bergantung padanya.
+- **Hanya lewat nomor Meta milik tenant, dan hanya template `transactional`**: selain itu `RECIPIENT_NOT_SUPPORTED`, dan pengirim lain tidak dicoba. Meta tidak menerima kode sekali pakai untuk sebuah id, dan opt-in pemasaran tidak bisa dicatat di bawahnya. Parent id (`US.ENT.…`) atau bentuk lain adalah `RECIPIENT_INVALID`.
+- Larangan, jendela 24 jam, batas laju, utas, berkas, dan template yang disetujui bekerja seperti untuk nomor. `POST /api/v1/whatsapp/suppressions` menerima `userId` sebagai ganti `phone`. Formulir admin hanya menerima nomor, karena tidak ada yang bisa melihat id utuh di sini.
+- **Larangan tidak menjangkau dari nomor ke id atau sebaliknya**: nomor mana yang dimiliki sebuah id tidak dicatat di mana pun. Orang yang mengganti nomornya mendapat id baru, dan larangan lama tidak mengikutinya. Modul yang mengetahui keduanya melarang dan menghapus keduanya. Modul yang mengirim ke sebuah id wajib menghapus dengan id itu: permintaan subjek data tidak menemukan pesan ini.
+- Galat Meta `131062` mengakhiri pesan sebagai `recipient_not_supported` dan tidak melarang siapa pun.
+- **Sebelum dipakai pertama kali**, kirim satu balasan ke pengguna uji yang memakai username: ini belum pernah dijalankan terhadap Meta.
+
 ## Provider
 
 **Pengirim deployment** (`senderAccountId = null`) dipilih per **deployment** dari environment, tidak pernah per permintaan (token yang dikirim dalam permintaan akan membuat admin satu tenant bisa membuat deployment berbicara sebagai pihak lain). Tidak pernah di database, log, atau teks galat. **Pengirim milik tenant** adalah jalur yang berbeda: lihat [Perutean pengirim](#perutean-pengirim-issue-1141) di bawah.
@@ -50,6 +62,8 @@ Dinormalisasi ke E.164 atau **ditolak, tidak pernah ditebak** (nomor nasional `0
 - `WHATSAPP_PROVIDER=log` — mencatat "akan dikirim", tidak memanggil apa pun.
 - `fonnte` (`WHATSAPP_FONNTE_TOKEN`) — teks bebas lewat API HTTP Fonnte.
 - `meta` (`WHATSAPP_META_ACCESS_TOKEN`, `WHATSAPP_META_PHONE_NUMBER_ID`) — pesan **templat** WhatsApp Cloud API. Templat tanpa `providerTemplate` yang disetujui gagal secara final; ia tidak pernah jatuh kembali ke teks bebas.
+  - **Versi Graph API.** Bawaannya `v27.0` (Issue #2380). `WHATSAPP_META_API_VERSION` menggantikannya. Deployment yang mengisi nilainya sendiri harus menaikkannya sebelum Meta mengakhiri versi itu; `v21.0` berakhir 21 Januari 2027.
+  - **Yang berubah sejak `v21.0`**, dibaca di changelog Meta pada 2026-12-27. `v23.0` menambah galat `132018` untuk templat dengan parameter yang salah: ditangani sebagai penolakan yang tidak diulang. `v24.0` menghapus objek `conversation` dari sebagian besar webhook status, mengubah `messaging_limit_tier` pada `GET /{phone-number-id}`, dan menambah galat `131059` pada daftar templat: tidak satu pun dibaca di sini. Belum ada akun Meta nyata yang dipanggil dengan `v27.0`, jadi kirim satu pesan uji sesudah upgrade.
 
 Provider yang hilang atau tidak dikenal tidak membuat dispatcher crash dan tidak diam-diam menjadi `log`: ia menjadi provider yang menggagalkan setiap pengiriman **tanpa coba ulang**, dan `config:validate` menolak `WHATSAPP_ENABLED=true` tanpa provider. Setiap panggilan melewati `ssrfSafeFetch` dengan batas waktu total; hanya **adapter** yang mengisi circuit breaker, sehingga penolakan per pesan (nomor buruk, templat buruk) tidak pernah memicunya. Provider yang melaporkan sebuah nomor tidak bisa menerima WhatsApp membuat dispatcher mencatat penekanan `hard_failure`.
 
@@ -59,7 +73,7 @@ Tanpa `WHATSAPP_ENABLED=true`, `enqueue` menjawab `refused: DISABLED` dan tidak 
 
 ## Retensi: `delegated`
 
-Purge lebih dulu mengedaluwarsakan baris non-terminal yang basi (mengosongkan OTP), lalu hanya menghapus baris terminal. DELETE-nya menyebut status akhir (`sent`, `failed`, `cancelled`, `expired`) dan memakai `updated_at` sebagai kursor, sehingga pesan yang menunggu gangguan provider berlalu — atau pengingat yang dijadwalkan berhari-hari ke depan — tidak pernah dihapus. Percobaan dihapus sebelum pesan (urutan FK). Persetujuan dan penekanan tidak pernah dipurge: keduanya adalah keputusan privasi, dan menghapus penekanan akan melanjutkan pengiriman ke orang yang meminta berhenti.
+Purge lebih dulu mengedaluwarsakan baris non-terminal yang basi (mengosongkan OTP), lalu hanya menghapus baris terminal. DELETE-nya menyebut status akhir (`sent`, `failed`, `cancelled`, `expired`) dan memakai `updated_at` sebagai kursor, sehingga pesan yang menunggu gangguan provider berlalu — atau pengingat yang dijadwalkan berhari-hari ke depan — tidak pernah dihapus. Percobaan dihapus sebelum pesan (urutan FK). Persetujuan dan penekanan tidak pernah dipurge: keduanya adalah keputusan privasi, dan menghapus penekanan akan melanjutkan pengiriman ke orang yang meminta berhenti. Permintaan berkas yang dikirim orang ([di bawah](#berkas-yang-dikirim-seseorang-issue-2359)) juga dihapus setelah delapan hari, apa pun statusnya.
 
 ## Permukaan admin
 
@@ -68,14 +82,94 @@ Purge lebih dulu mengedaluwarsakan baris non-terminal yang basi (mengosongkan OT
 ## Catatan keamanan dan batas yang diketahui (audit PR #975)
 
 - **Hash penerima berkunci.** `HMAC-SHA256(key, tenantId 0x00 "whatsapp:recipient" 0x00 e164)` di bawah ring rahasia `WHATSAPP_RECIPIENT_HASH_KEYS` (pasangan `keyId:base64`, yang pertama menulis, semuanya dibaca, id kunci disimpan di dalam nilai sebagai `k1:<hex>`; bentuk ADR-0137 bagian 2). Hash yang hanya digarami dengan id tenant dapat dibalik dalam sekitar satu milidetik (ruang nomor kecil dan mask membocorkan empat digit terakhir), dan baris persetujuan serta penekanan tidak menyimpan plaintext, sehingga ini tidak akan pernah bisa dimigrasikan kemudian. Tanpa ring yang dapat dipakai, enqueue, persetujuan, dan penekanan **menolak** dan dispatcher tidak mengklaim apa pun (gagal-tertutup); `config:validate` mewajibkan ring saat `WHATSAPP_ENABLED=true`. **Id kunci tidak boleh dihentikan selama masih ada baris persetujuan atau penekanan, atau backup yang dapat dipulihkan, yang membawanya**: baris itu tidak dapat di-hash ulang. Rotasi adalah "tambahkan kunci baru di depan"; sengaja tidak ada job hash ulang.
-- **Satu pemilik per baris.** Lease klaim disesuaikan dengan seluruh batch (`limit` kali batas waktu provider), lease diperbarui dan diverifikasi tepat sebelum tiap baris, dan finalisasi mencocokkan nilai lease persis yang ditulis oleh pass ini, sehingga lease yang kedaluwarsa di tengah batch dilewati, bukan dikirim dua kali. Klaim ulang atas baris `sending` yang kedaluwarsa dihitung sebagai percobaan, baris yang melewati batas retry digagalkan, dan lemparan saat memproses satu baris hanya menggagalkan baris itu. Sisa risiko: at-least-once ke provider tetap ada (crash setelah provider menerima dan sebelum finalisasi dapat mengirim ulang).
+- **Satu pemilik per baris.** Lease klaim disesuaikan dengan seluruh batch (`limit` kali batas waktu provider), lease diperbarui dan diverifikasi tepat sebelum tiap baris (sebuah pass hanya memperbarui lease yang diklaimnya sendiri), dan finalisasi mencocokkan nilai lease persis yang ditulis oleh pass ini, sehingga lease yang kedaluwarsa di tengah batch dilewati, bukan dikirim dua kali. Klaim ulang atas baris `sending` yang kedaluwarsa dihitung sebagai percobaan, baris yang melewati batas retry digagalkan, dan lemparan saat memproses satu baris hanya menggagalkan baris itu. Sisa risiko: at-least-once ke provider tetap menjadi bawaan (crash setelah provider menerima dan sebelum finalisasi dapat mengirim ulang); template dapat memilih `at_most_once` (Issue #2324, di bawah).
 - **Opt-out dilindungi.** Memberi persetujuan ulang di atas baris yang dicabut ditolak kecuali permintaan menyatakan `reinstateWithdrawn`, membawa `evidenceRef`, bukan `source: "import"`, dan pemanggil memegang `consents.restore` yang berisiko tinggi sebagai ganti `consents.create`. Pencabutan tetap ada di `withdrawal_history`, dan pemulihan diaudit dengan severity warning serta dipancarkan sebagai event.
-- **Kedaluwarsa tidak bergantung pada dispatcher.** `whatsapp:queue:purge` menandai setiap baris non-terminal yang melewati `expires_at` sebagai `expired` dan mengosongkan OTP, untuk setiap tenant, terlepas dari flag, breaker, dan keadaan tenant.
-- **Teks provider disunting sebelum disimpan.** Baris yang membawa rahasia tidak menyimpan detail provider (`Provider reported <code>.`); baris lain dibuang nilai persis body dan variabelnya sendiri. Adapter Fonnte tidak punya sinyal "penerima tidak valid" terstruktur, sehingga tidak pernah membuat penekanan hard-failure dari teks bebas; kode numerik Meta tetap mempertahankan vonis itu.
+- **Kedaluwarsa tidak bergantung pada dispatcher.** `whatsapp:queue:purge` menandai setiap baris non-terminal yang melewati `expires_at` sebagai `expired` dan mengosongkan OTP, untuk setiap tenant, terlepas dari flag, breaker, dan keadaan tenant. Satu pengecualian: baris `at_most_once` yang kirimannya sudah dimulai berakhir `failed` dengan `outcome_unknown`, karena mungkin sudah tiba (Issue #2324).
+- **Teks provider disunting sebelum disimpan.** Baris yang membawa rahasia tidak menyimpan detail provider (`Provider reported <code>.`); baris lain dibuang nilai persis body dan variabelnya sendiri. Adapter Fonnte tidak punya sinyal "penerima tidak valid" terstruktur, sehingga tidak pernah membuat penekanan hard-failure dari teks bebas; kode Meta 131026 dan 131021 tetap mempertahankan vonis itu. 131009 (parameter tidak valid) tidak: itu kesalahan pada permintaan kita, dan larangan karenanya akan mengunci orang dari kodenya sendiri (Issue #2254).
 - **Pembatasan laju.** Pesan `security` punya bucket per penerima sendiri (`WHATSAPP_RATE_SECURITY_PER_RECIPIENT_PER_HOUR`, default 5), sehingga pemberitahuan tidak dapat menghabiskannya dan banjir OTP tidak dapat diarahkan ke satu nomor. Hitungannya sengaja bersifat racy saat konkurensi.
 - **Pengulangan idempoten mengabaikan payload.** `enqueue` kedua dengan `(tenant, idempotencyKey)` yang sama mengembalikan `duplicate` apa pun templat, variabel, atau penerimanya; pemanggil yang memakai ulang kunci untuk pesan lain kehilangannya secara diam-diam. Kunci harus diturunkan dari id rekaman pemanggil sendiri.
 - **Opt-out versus pesan yang sedang berjalan.** Pencabutan membatalkan baris `queued` dan `retry_wait` dan dispatcher memeriksa ulang persetujuan sebelum setiap pengiriman, tetapi baris yang sudah `sending` sedang dalam panggilan provider dan tidak dapat ditarik; jendela itu dibatasi oleh batas waktu provider.
-- **Erasure belum diimplementasikan.** Deskriptor `subjectData` menyatakan `anonymize` untuk keempat tabel, tetapi belum ada jalur eksekutor yang diuji untuknya; erasure subjek data untuk penerima WhatsApp adalah item terbuka (dan mengosongkan `recipient_hash` menghapus penekanan, sehingga tidak boleh dijalankan pada nomor yang ditekan tanpa keputusan).
+- **Penerima dapat dihapus; larangan mengirim kepadanya tetap berlaku (Issue #2341).** Lihat bagian berikutnya.
+
+## Menghapus penerima (Issue #2341)
+
+| Jalan masuk                                                       | Yang terjangkau                                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `WhatsappDeliveryPort.eraseRecipient(tx, { phone, ... })`         | semua hal tentang nomor itu, untuk siapa pun pesannya dikirim; bagi konsumen yang menghapus lead atau tamu               |
+| `WhatsappDeliveryPort.eraseRecipient(tx, { userId, ... })`        | hal yang sama untuk satu business-scoped user id (Issue #2347); permintaan subjek data tidak menemukan pesan seperti itu |
+| permintaan subjek data yang disetujui (`/admin/subject-requests`) | pesan milik profil orang itu, dan pesan ke nomornya yang tidak menyebut profil; usulan retensi tidak menjangkaunya       |
+
+- **Dikosongkan:** nomor, hash, bentuk tersamar, isi, variabel, teks penyedia, dan id pesan penyedia. Status, waktu, template, dan pengirim tetap.
+- **Dihentikan:** pesan yang menunggu menjadi `cancelled` dengan `recipient_erased`. Pesan yang sedang dikirim menjadi `failed` dengan `outcome_unknown`.
+- **Berkas yang dikirim orang itu:** permintaan yang menunggu dibatalkan (`sender_erased`), yang lain dilepas tautannya. Berkas yang sudah diserahkan harus dihapus oleh modulnya. Modul memanggil `eraseRecipient` dulu dan menghapus berkasnya sendiri sesudahnya, dalam transaksi yang sama: panggilan itu menunggu berkas yang sedang dicatat saat itu. Permintaan subjek data yang disetujui tidak menjaga urutan itu; lihat "Berkas yang dikirim seseorang".
+- **Disimpan:** hash berkunci dari supresi atau persetujuan yang ditarik, sehingga nomor itu tetap ditolak. Daftar admin menampilkan baris seperti itu sebagai `[erased]`. Menghapus barisnya mencabut larangan, dan tidak ada lagi yang dapat melihat milik siapa baris itu. Penahanan hukum atas daftar itu atau atas seluruh tenant menolak penghapusannya (`409 LEGAL_HOLD_ACTIVE`).
+- **Dilepas tautannya:** persetujuan yang masih berlaku. Pemasaran butuh persetujuan baru.
+- **Ditolak:** saat ada penahanan hukum atas pesan, percobaan kirim, jendela balasan, permintaan media, persetujuan, atau supresi (`held`, atau `409 ERASURE_BLOCKED`), dan oleh port bila `WHATSAPP_RECIPIENT_HASH_KEYS` tidak dapat dipakai (`misconfigured`). Pada keduanya tidak ada yang dihapus.
+- **Jangan mencabut kunci dari ring** selama larangan yang dibuat dengannya harus berlaku: setelah penghapusan, hash-nya tidak dapat dihitung ulang.
+
+Port hanya berjalan sebagai `awcms_app`, tidak memeriksa akses, dan menulis satu baris audit berisi hitungan. Panggil sebelum Anda melupakan nomornya, di transaksi yang sama, dan hentikan dulu pengantrean untuk orang itu. Yang tidak terjangkau (salinan di penyedia, cadangan, log dengan nomor tersamar) tercantum di [ADR-0133](../../../docs/adr/0133-generic-delivery-capability-whatsapp-promotion.id.md).
+
+**`clearContentAtEnd: true`** pada template mengosongkan isi dan variabel begitu pesan terkirim, gagal, dibatalkan, atau kedaluwarsa. Pakai untuk teks yang tidak dibutuhkan lagi sesudahnya, misalnya balasan yang diketik orang. Pesan dengan rahasia selalu melakukannya.
+
+## Pesan yang tidak boleh tiba dua kali, dan teks yang harus tiba utuh (Issue #2324)
+
+Template menyatakan keduanya di deskriptornya; nilai bawaannya sama dengan perilaku semua template sebelumnya.
+
+**`deliveryPolicy`** menentukan apa yang terjadi bila kiriman MUNGKIN sudah sampai ke penyedia dan tidak ada yang tahu pasti (batas waktu habis, koneksi putus, HTTP 5xx, worker mati di tengah panggilan). Nilainya disalin ke baris saat enqueue.
+
+| Nilai                    | Hasil tidak diketahui                                                                 | Dipakai untuk                                |
+| ------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `at_least_once` (bawaan) | kiriman diulang; orang itu bisa menerima pesan dua kali                               | pengingat, kode                              |
+| `at_most_once`           | tidak pernah diulang: baris berakhir `failed` dengan kode kegagalan `outcome_unknown` | balasan yang diketik orang, pesan percakapan |
+
+Untuk `at_most_once`:
+
+- `send_started_at` di-commit tepat sebelum penyedia dipanggil. Baris bertanda yang ditinggalkan worker mati tidak dikirim lagi; baris tanpa tanda dikirim seperti biasa.
+- Hanya kegagalan yang membuktikan penyedia tidak memegang pesan itu yang diulang: HTTP 429, kredensial pengirim milik tenant yang ditolak, nama host yang tidak ter-resolve, atau alamat yang ditolak penjaga koneksi keluar. Adapter melaporkannya sebagai `outcome`; `outcome` yang kosong dihitung tidak diketahui.
+- **`outcome_unknown` berarti "orang itu mungkin sudah menerimanya".** Pemanggil tidak boleh mengantrekan teks itu lagi atas inisiatif sendiri; tanyakan ke orang.
+- Nomor Meta milik tenant masih dapat mengetahuinya: id baris ikut dikirim sebagai `biz_opaque_callback_data`, dan status bertanda tangan yang mengembalikannya mengubah baris menjadi `sent` (diaudit sebagai `whatsapp_meta_webhook.message_settled`, dengan event `message.sent`). Status itu wajib untuk nomor, tenant, dan penerima yang sama, dan kiriman baris itu wajib sudah dimulai. Status `failed` juga dihitung: Meta sudah memegang pesannya, jadi status antrean menjadi `sent` dan `provider_status` menjadi `failed`. **Untuk pengirim deployment, Fonnte, dan StarSender, `outcome_unknown` bersifat final.**
+
+Dokumentasi Meta (dibaca 26 Desember 2026) menyebut field ini di changelog Cloud API ("free-form messages", maksimal 512 karakter) dan di webhook status, tetapi tidak menampilkan contoh permintaan kirim yang memuatnya dan tidak menyebut apakah status `failed` mengembalikannya. Karena itu field ini hanya dikirim untuk pesan `at_most_once`. Kirim satu pesan lewat nomor uji sebelum template semacam itu pertama kali dipakai, dan mulai ulang `whatsapp:dispatch` dengan versi ini lebih dulu: dispatcher lama mengabaikan kebijakan ini.
+
+**Panjang teks.** Tidak ada yang dipotong. Satu variabel boleh 1.000 karakter dan teks utuh 4.096; lebih dari itu ditolak saat enqueue sebagai `TEXT_TOO_LONG` dan tidak ada yang diantrekan. **`multilineVariables`** menyebut variabel yang mempertahankan ganti baris dan boleh memakai seluruh 4.096 karakter. Ini tidak dapat digabung dengan `providerTemplate`, yang parameternya satu baris di sini.
+
+## Balasan dengan satu berkas (Issue #2342)
+
+Satu PDF (maksimal 16 MB), JPEG, atau PNG (maksimal 5 MB) dengan teks opsional maksimal 1.024 karakter. Hanya lewat nomor Meta milik tenant, hanya di dalam jendela 24 jam, hanya dengan `WHATSAPP_ATTACHMENTS_ENABLED=true` (bawaan mati). Fonnte, StarSender, dan pengirim deployment menjawab `ATTACHMENT_NOT_SUPPORTED`.
+
+**Yang dikerjakan modul pemilik berkas:**
+
+1. Mendeklarasikan template dengan key sendiri, `attachment: "required"`, dan `deliveryPolicy: "at_most_once"`. Isinya menjadi teks di bawah berkas.
+2. Mendeklarasikan sumber di `whatsappAttachmentSources`. Kewajibannya tertulis pada `ModuleWhatsappAttachmentSource` di [`whatsapp-attachment-contract.ts`](../_shared/whatsapp-attachment-contract.ts).
+3. Memindai berkas dari malware. `scannedClean: true` adalah pernyataan modul itu; di sini tidak ada pemindaian.
+4. Memanggil `enqueue` dengan `attachment`, dan menyimpan berkas sampai pesan berakhir.
+
+**Yang dikerjakan dispatcher**, sesudah teks semua tenant, satu berkas setiap kali (tidak ada yang baru dimulai sesudah 30 detik dari satu run): memeriksa pengirim, persetujuan, dan jendela; meminta berkas ke sumber (20 detik); membandingkan ukuran, jenis menurut isi, dan SHA-256; mengunggah ke Meta (60 detik); memeriksa pengirim, persetujuan, dan jendela **sekali lagi**; mengirim satu pesan. Pembacaan dan pengunggahan diulang setelah gagal, karena keduanya bukan pesan. Pesannya sendiri tidak pernah dikirim dua kali.
+
+| Kode kegagalan            | Artinya                                                                                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attachment_unavailable`  | sumber menjawab `null`, tidak lagi dideklarasikan, atau modulnya dimatikan                                                                                                        |
+| `attachment_mismatch`     | berkas bukan yang diantrekan                                                                                                                                                      |
+| `attachment_rejected`     | Meta menolak berkas                                                                                                                                                               |
+| `attachment_unsupported`  | penyedia pengirim ini, atau kini templatenya, tidak menerima berkas                                                                                                               |
+| `attachment_source_error` | sumber melempar galat atau terlalu lama; dicoba lagi. Dalam run yang sama, yang melempar galat tidak ditanya lagi untuk tenant itu, yang terlalu lama tidak untuk tenant mana pun |
+
+- **Yang disimpan:** referensi, hash, dan nama berkas hilang pada setiap akhir pesan, untuk setiap role (trigger, `sql/1004`). Sumber, jenis, dan ukuran tetap ada. Meta menerima nama berkas hanya bersama pesan, tidak saat unggahan.
+- **Di Meta:** berkas yang pesannya tidak jadi dikirim dihapus di sana, sejauh Meta menjawab. Selain itu Meta menghapusnya setelah 30 hari.
+- **Unggahan punya circuit breaker sendiri**, sehingga gangguan penyimpanan berkas Meta tidak menghentikan teks.
+- **Teks bisa menunggu berkas.** Run berikutnya dimulai setelah run ini selesai. Berkas biasa butuh beberapa detik; satu berkas yang lambat bisa menunda teks berikutnya, termasuk kode sekali pakai, sampai sekitar dua menit.
+- **Kedaluwarsa 24 jam sesudah jatuh tempo** kecuali pemanggil mengisi `expiresAt`: jendelanya sudah tertutup saat itu.
+- **Sumber adalah kode di dalam job yang memegang ring kunci kredensial pengirim semua tenant.** `runInTenant` adalah jalan yang disepakati ke database, bukan sandbox. Modul yang mendeklarasikan sumber butuh tinjauan keamanan.
+- **Unggahan yang gagal untuk seterusnya** berakhir dengan kode unggahannya (`provider_error`, `network_error`, `rate_limited`, `unauthorized`), dan `last_error` menyebut bahwa penyebabnya berkas.
+- **Menyalakan:** migrasi, deploy web dan job, lalu nyalakan sakelarnya. Dispatcher lama mengirim teks tanpa berkas. **Kembali:** matikan sakelar, tunggu sampai hitungan ini 0, lalu deploy versi lama (paling lama 24 jam, kecuali pemanggil mengisi kedaluwarsa yang lebih jauh):
+
+  ```sql
+  SELECT count(*) FROM awcms_whatsapp_messages
+  WHERE attachment_source IS NOT NULL
+    AND status NOT IN ('sent', 'failed', 'cancelled', 'expired');
+  ```
+
+- Pesan yang berkasnya sedang diunggah dapat dihapus tetapi tidak dapat dibatalkan, sama seperti teks yang sedang dikirim.
 
 ## Perutean pengirim (Issue #1141)
 
@@ -241,8 +335,13 @@ Field permintaan dan respons diambil dari satu halaman dokumentasi publik (dibac
 | registrasi dengan `providerTemplate` | baris pada WABA **nomor itu**, status `APPROVED` atau `REINSTATED`, kategori = tujuan (marketing MARKETING, transactional UTILITY, security AUTHENTICATION) | `TEMPLATE_NOT_APPROVED` / `template_not_approved`   |
 | registrasi tanpa `providerTemplate`  | pesan layanan teks bebas, hanya selama **jendela 24 jam penerima dengan nomor itu** terbuka (dibuka oleh pesan masuk terverifikasi)                         | `OUTSIDE_SERVICE_WINDOW` / `outside_service_window` |
 | marketing tanpa `providerTemplate`   | tidak pernah: konten marketing adalah template MARKETING yang disetujui (opt-in perlu, tetapi tidak cukup)                                                  | `TEMPLATE_NOT_APPROVED`                             |
+| security tanpa `providerTemplate`    | tidak pernah, juga tidak di dalam jendela yang terbuka: kode sekali pakai hanya dikirim dengan template AUTHENTICATION yang disetujui (Issue #2254)         | `TEMPLATE_NOT_APPROVED` / `template_not_approved`   |
 
 Diperiksa saat enqueue dan **lagi tepat sebelum pengiriman** (webhook mungkin menjeda template, jendela mungkin tertutup). Tidak pernah teks bebas sebagai pengganti template, tidak pernah nomor lain. Persetujuan marketing (per brand, #1231 M4) tidak berubah dan tetap wajib.
+
+**Kode sekali pakai (Issue #2254).** Meta menulis sendiri teks template AUTHENTICATION dan menerima satu nilai, yaitu kodenya, yang dibawa permintaan dua kali: di body dan di tombol yang menyalinnya. Karena itu template `security` dengan `providerTemplate` punya tepat satu variabel rahasia. Variabel lainnya tidak dikirim ke Meta; provider yang mengirim teks bebas tetap memakainya. `bun run extension-points:check` melaporkan template dengan beberapa rahasia. Kode boleh sampai 15 karakter: yang lebih panjang ditolak saat enqueue (`TEXT_TOO_LONG`), atau berakhir `authentication_code_invalid` tanpa panggilan bila nomor Meta milik deployment yang mengirimnya. Kode yang kosong atau tidak ada tidak ditolak saat enqueue: ia masuk antrean dan berakhir `authentication_code_invalid` tanpa panggilan. Bentuk permintaannya dari [halaman copy code](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/authentication-templates/copy-code-button-authentication-templates) Meta, dibaca 27 Desember 2026; tidak ada akun Meta yang dipakai, jadi kirim dulu satu kode ke nomor Anda sendiri.
+
+**Nama per WABA (Issue #2254).** Di mana bagian ini menyebut `providerTemplate`, operator bisa sudah menetapkan nama dan bahasa lain untuk satu template pada satu WABA: `PUT /api/v1/whatsapp/meta-template-identities`, disimpan di `awcms_whatsapp_meta_template_identities` (`sql/1060`), dengan izin, `Idempotency-Key`, dan audit `warning` yang sama dengan persetujuan. Ini hanya berlaku untuk nomor di WABA itu, juga untuk template yang tidak menyatakan nama. Nama itu perlu baris persetujuannya sendiri pada WABA itu. Bila tidak ada, pesannya ditolak; nama yang dinyatakan modul **tidak** dipakai sebagai gantinya. Enqueue, dispatcher, dan preflight bertanya pada satu fungsi (`resolveMetaTemplateIdentity`), dan dispatcher mengirim nama yang ditemukan disetujui. Template dengan berkas atau teks multi-baris tidak bisa punya nama (`422 TEMPLATE_NOT_SUPPORTED`). `DELETE` kembali ke nama yang dinyatakan modul. Nama tetap tersimpan saat akun WABA dihapus, dan berlaku lagi saat WABA yang sama didaftarkan lagi di tenant itu; di antaranya ia tidak tampil di daftar. Nomor Meta milik deployment selalu memakai nama yang dinyatakan modul. Sebelum `sql/1060` dijalankan, nama yang dinyatakan modul yang berlaku dan pesan tetap terkirim.
 
 Persetujuan ditulis dua cara: `PUT /api/v1/whatsapp/meta-templates` (operator, `meta_templates.configure`, `Idempotency-Key`, audit `warning`; `APPROVED`/`REINSTATED` memerlukan `evidenceRef`, ditegakkan CHECK database), karena Meta mengirim webhook status hanya ketika status **berubah**; dan webhook `message_template_status_update` bertanda tangan dari nomor di WABA itu. Urutannya adalah `entry.time` Meta, dibatasi ke saat webhook terverifikasi tiba (yang di masa depan akan mengalahkan setiap event asli berikutnya dan membekukan state; yang melewati rentang Date tidak terbaca; audit #1267 M3): event lebih lama tidak pernah menimpa yang lebih baru, dan saat seri, status yang tidak dapat dikirim menang. **Pemanggil yang terkurung business scope** tidak melihat persetujuan dan sinyal WABA **tenant-wide** (`GET`), tidak dapat mencatat atau menghapusnya (`PUT` dijawab `422 CONTAINER_NOT_FOUND` yang sama, `clear-restriction` `404` yang sama dengan id tak dikenal), dan tidak dapat membuat langganan webhook untuk salah satu nomornya (`404` yang sama): state tenant-wide bukan miliknya (audit #1267 M2).
 
@@ -252,18 +351,40 @@ Persetujuan ditulis dua cara: `PUT /api/v1/whatsapp/meta-templates` (operator, `
 
 **Siapa yang boleh membuatnya (tinjauan keamanan M-1).** Siapa pun yang memegang app secret sebuah langganan dapat memasok keadaan TINGKAT WABA (persetujuan template, pembatasan yang menghentikan setiap nomor saudara, jendela 24 jam). Maka membuat atau merotasinya memerlukan `channel_accounts.webhooks.configure` **dan** `whatsapp_delivery.meta_templates.configure` **dan** `whatsapp_delivery.meta_signals.configure`, penugasan `owner` pada nomor **dan pada container WABA-nya**. Setiap perubahan tingkat WABA yang dibuat webhook (status template, pembatasan dipasang atau dicabut, jendela tertutup yang dibuka) **diaudit** (`whatsapp_meta_webhook.*`, hanya id dan kode tetap, tanpa orang, dengan langganan dan nomornya disebut). **App secret tidak diverifikasi ke Meta** (ia pernyataan operator tentang secret mana yang menandatangani webhook nomor ini; secret yang salah hanya membuat setiap pengiriman ditolak), karena itulah izin di atas, bukan secret-nya, yang membatasi apa yang dapat dilakukan sebuah langganan.
 
-`GET`/`POST /api/v1/whatsapp/webhooks/meta/{token}` publik secara sengaja (terdaftar di `SESSION_FREE_BODY_ENDPOINTS` beserta alasannya) dan berurutan: `404` bila `WHATSAPP_ENABLED` mati; dua bucket **sebelum kerja database apa pun**: satu berkunci **alamat saja** yang menghitung request yang token callback-nya belum cocok (request terverifikasi dikembalikan, begitu pula penolakan yang terjadi setelah token cocok: app secret yang salah atau basi, langganan yang dicabut, pengikatan yang rusak dibebankan ke bucket penolakan tenant itu sendiri, sehingga satu tenant yang salah konfigurasi tidak dapat membuat alamat Meta menerima `429` untuk pengiriman asli tenant lain; audit #1267 M1), sehingga pemanggil tidak dapat menghindarinya dengan memilih uuid tenant pada token palsu (tinjauan keamanan M-2: 300 tenant acak dari satu alamat kini bertemu `429` setelah 120), dan satu per (tenant dari token, alamat) agar volume asli satu tenant tidak menghabiskan jatah tenant lain (`429`; Meta mengulang, sehingga status atau pesan masuk **tertunda, tidak pernah dibuang**); body berbatas (128 KiB) sebagai **byte mentah**, yang di atasnya HMAC dihitung sebelum apa pun di-decode (tinjauan L-5; body bertanda tangan yang bukan JSON UTF-8 diterima sebagai malformed dan tidak diterapkan ke mana pun); lalu, dalam transaksi tenant milik token, verifikasi oleh `ChannelWebhookVerifierPort` (hash token dan HMAC dibandingkan constant-time; setiap penolakan satu `401`, dihitung pada bucket penolakan yang lebih kecil); **dedupe hash body** (`awcms_whatsapp_webhook_receipts`, 8 hari); dan aksinya, dibaca hanya **di dalam pengikatan**:
+`GET`/`POST /api/v1/whatsapp/webhooks/meta/{token}` publik secara sengaja (terdaftar di `SESSION_FREE_BODY_ENDPOINTS` beserta alasannya) dan berurutan: `404` bila `WHATSAPP_ENABLED` mati; dua bucket **sebelum kerja database apa pun**: satu berkunci **alamat saja** yang menghitung request yang token callback-nya belum cocok (request terverifikasi dikembalikan, begitu pula penolakan yang terjadi setelah token cocok: app secret yang salah atau basi, langganan yang dicabut, pengikatan yang rusak dibebankan ke bucket penolakan tenant itu sendiri, sehingga satu tenant yang salah konfigurasi tidak dapat membuat alamat Meta menerima `429` untuk pengiriman asli tenant lain; audit #1267 M1), sehingga pemanggil tidak dapat menghindarinya dengan memilih uuid tenant pada token palsu (tinjauan keamanan M-2: 300 tenant acak dari satu alamat kini bertemu `429` setelah 120), dan satu per (tenant dari token, alamat) agar volume asli satu tenant tidak menghabiskan jatah tenant lain (`429`; Meta mengulang, sehingga status atau pesan masuk **tertunda, tidak pernah dibuang**); body sebagai **byte mentah**, dibatasi dalam dua tahap ([Webhook besar dan webhook penuh](#webhook-besar-dan-webhook-penuh-issue-2323)), yang di atasnya HMAC dihitung sebelum apa pun di-decode (tinjauan L-5; body bertanda tangan yang bukan JSON UTF-8 diterima sebagai malformed dan tidak diterapkan ke mana pun); lalu, dalam transaksi tenant milik token, verifikasi oleh `ChannelWebhookVerifierPort` (hash token dan HMAC dibandingkan constant-time; setiap penolakan satu `401`, dihitung pada bucket penolakan yang lebih kecil); **dedupe hash body** (`awcms_whatsapp_webhook_receipts`, 8 hari); dan aksinya, dibaca hanya **di dalam pengikatan**:
 
-- `messages.statuses[]` merekonsiliasi hanya baris **pengirim terikat** dengan provider message id itu, dan, bila Meta menyebut penerima, hanya bila hash-nya cocok dengan penerima baris. Hanya maju (`sent` < `delivered` < `read`; `failed` hanya sebelum terkirim): status berulang atau terlambat tidak mengubah apa pun dan tidak memancarkan apa pun. Perpindahan memancarkan `awcms.whatsapp.message.provider_status_changed`. Status antrean tetap `sent`: diterima provider tidak pernah berarti "delivered", dan "delivered" adalah fakta terpisah.
-- `messages.messages[]` membuka jendela 24 jam untuk (nomor itu, hash berkunci pengirim pesan). **Tidak ada konten yang dibaca atau disimpan**, dan tidak ada balasan yang dikirim.
+- `messages.statuses[]` merekonsiliasi hanya baris **pengirim terikat** dengan provider message id itu, dan, bila Meta menyebut penerima, hanya bila hash-nya cocok dengan penerima baris. Hanya maju (`sent` < `delivered` < `read`; `failed` hanya sebelum terkirim): status berulang atau terlambat tidak mengubah apa pun dan tidak memancarkan apa pun. Perpindahan memancarkan `awcms.whatsapp.message.provider_status_changed`. Baris yang hasilnya tidak diketahui juga dapat ditemukan lewat id-nya sendiri ([Issue #2324](#pesan-yang-tidak-boleh-tiba-dua-kali-dan-teks-yang-harus-tiba-utuh-issue-2324)) lalu menjadi `sent`; selain itu status antrean tetap `sent`: diterima provider tidak pernah berarti "delivered", dan "delivered" adalah fakta terpisah.
+- `messages.messages[]` membuka jendela 24 jam untuk (nomor itu, hash berkunci nomor pengirim pesan, atau user id-nya bila Meta tidak mengirim nomor). **Tidak ada konten yang dibaca atau disimpan**, dan tidak ada balasan yang dikirim.
 - `message_template_status_update` memperbarui baris template WABA terikat; `phone_number_quality_update` mencatat tier batas pesannya; `account_update` membatasi atau membersihkan WABA terikat (di bawah).
 - Entry WABA lain, atau perubahan `messages` dari phone number id lain, **dibuang dan dihitung**, tidak pernah diterapkan ke "baris mana pun yang cocok".
+
+### Webhook besar dan webhook penuh (Issue #2323)
+
+Meta mendokumentasikan body sampai 3 MB (`webhooks/overview`) dan sampai 1.000 pembaruan dalam satu `POST` (`webhooks/create-webhook-endpoint`), keduanya dibaca 25 Desember 2026. Meta mengulang webhook yang ditolak sampai 7 hari dan tidak pernah mengulang yang dijawab `200`. Karena itu sebuah webhook diterapkan **seluruhnya atau ditolak seluruhnya**. Tidak ada yang dipotong, dan yang sengaja dilewati (WABA lain, jenis yang tidak dikenal) dihitung di log.
+
+| Batas                                                                        | Nilai        | Bila terlampaui                                                                                             |
+| ---------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
+| Body yang dibaca untuk pemanggil mana pun                                    | 128 KiB      | dibaca terus hanya bila token menunjuk langganan yang hidup dan bertanda tangan (`ChannelWebhookTokenPort`) |
+| Body yang dibaca untuk token yang sah                                        | 3 MiB        | `413`, log `BODY_TOO_LARGE`                                                                                 |
+| Body di atas 128 KiB milik satu tenant yang bukan webhook baru terverifikasi | 30 per menit | `429`, log `TOO_MANY_LARGE_BODIES`                                                                          |
+| Waktu sampai seluruh body tiba                                               | 30 detik     | `408`, log `BODY_INCOMPLETE`                                                                                |
+| Pembaruan dalam satu webhook                                                 | 5.000        | `413`, log galat `whatsapp.meta_webhook.too_many_updates`; tidak ada yang diterapkan atau dicatat darinya   |
+
+- **Jatah body besar milik tenant, bukan milik alamat.** Token ada di URL callback, jadi log sebuah proxy bisa memuatnya. Token yang bocor saja tidak menerapkan apa pun, tetapi setiap body besar yang dikirim dengannya berada di memori sampai tanda tangannya diperiksa, dan batas per alamat tidak membatasi itu. Harganya: siapa pun yang memegang token itu bisa menghabiskan jatahnya, lalu webhook besar tenant ini tertunda sampai URL callback-nya dirotasi. Webhook kecil dan tenant lain berjalan terus. Jatahnya per menit, bukan serentak: di pergantian menit bisa ada 60 body yang sedang tiba, sekitar 180 MiB selama paling lama 30 detik.
+- **Webhook sah juga bisa menghabiskannya**, bila banyak yang besar tiba serentak dan tidak ada slot basis data yang kosong: yang dijawab `503` tetap terhitung. Meta mengulangnya, jadi terlambat, bukan hilang.
+- **5.000 pembaruan** adalah lima kali yang didokumentasikan Meta. Webhook yang memuat lebih dari itu tidak akan pernah bisa diterapkan dan hilang begitu Meta berhenti mengulang, jadi baris lognya berupa galat.
+- **Webhook penuh tidak menahan layar orang.** Pengolahannya makan beberapa detik. Karena itu webhook berjalan di kelas kerja `background_sync` dan menyisakan slot `interactive` untuk orang. Keempat slotnya dipakai bersama sinkronisasi node, pengumpul analitik pengunjung, dan webhook lain, yang harus menunggu atau ditolak selama empat webhook penuh sedang diterapkan. Tidak ada webhook yang menunggu webhook lain hanya untuk mencatat `last_event_at`, dan baris dikunci dalam satu urutan tetap sehingga dua webhook tentang pesan yang sama tidak saling mengunci. Bila tidak ada slot kosong, jawabannya `503` dengan `Retry-After`.
+- **Jawaban yang diberikan sebelum seluruh body tiba menutup koneksinya**, sehingga sisanya tidak pernah dibaca sebagai permintaan berikutnya.
+- **Reverse proxy harus meloloskan 3 MB** di jalur ini (nginx berhenti di 1 MB bila tidak diatur).
+- **Pengirim tanpa nomor telepon.** Meta bisa tidak menyertakan nomor orang yang memakai username, dan menyebutnya dengan business-scoped user id (`from_user_id`, misalnya `US.13491208655302741918`). Jendelanya disimpan di bawah hash berkunci atas id itu, di kolom yang sama dengan hash nomor dan tidak pernah sama dengannya. Id-nya sendiri tidak disimpan, dan tidak ada catatan nomor mana miliknya. Bila Meta mengirim keduanya, nomor yang dipakai. Balasan untuk orang itu dikirim ke id-nya ([di atas](#orang-tanpa-nomor-issue-2347)). Pesan yang pengirimnya tidak berbentuk salah satu dari keduanya dihitung sebagai `unreadableSenders`, dan baris log `whatsapp.meta_webhook.accepted` menjadi peringatan: mungkin Meta mengubah bentuk id-nya.
+- **Pemberitahuan dari WhatsApp sendiri** (`type: "system"`, misalnya tentang nomor yang berganti) tidak ditulis siapa pun dan tidak membuka jendela.
 
 ### Pemantauan, batas laju, pembatasan
 
 - **Pembatasan.** `DISABLED_UPDATE` (ban atau ban terjadwal, atau status ban tak dikenal), `ACCOUNT_RESTRICTION`, `ACCOUNT_DELETED`, `ACCOUNT_OFFBOARDED`, `PARTNER_APP_UNINSTALLED` membatasi WABA: nomornya ditolak saat enqueue (`SENDER_UNAVAILABLE`) dan **ditahan** saat dispatch (`SENDER_RESTRICTED`, dihitung pada anggaran retry, lalu terminal). `REINSTATE` dan `ACCOUNT_RECONNECTED` hanya mencabut pembatasan yang dibaliknya, dan hanya bila lebih baru. Selebihnya dibersihkan operator (`POST /api/v1/whatsapp/meta-signals/{id}/clear-restriction`, `meta_signals.configure`, audit `warning`) setelah memeriksa di Meta. WABA lain milik tenant tidak terpengaruh; tidak ada perutean ulang.
 - **Batas laju.** Jawaban `rate_limited` dari Meta (`429`, kode 4, 80007, 130429, 131056) mengulang baris itu dengan backoff dan menahan **sisa lajur pengirim itu** selama 60 detik, tanpa dihitung; pengirim lain berlanjut. Batas per jam dan per hari per pengirim dari #1141 tetap berlaku. Riwayat batas laju dibaca dari antrean itu sendiri (`failure_code`), sehingga tidak ada tulisan worker baru.
 - **Kedaluwarsa kredensial dan perubahan izin.** `401`/kode 190 tetap menahan lajur dengan retry terbatas (#1233 L1); grant yang dicabut atau akun yang diputus bersifat terminal (#1141).
+- `GET /api/v1/whatsapp/meta-template-identities` mengembalikan nama yang ditetapkan per WABA, masing-masing dengan apa yang tercatat untuknya dan `sendable` (Issue #2254); visibilitas dan batasnya sama dengan baris berikut.
 - `GET /api/v1/whatsapp/meta-templates` mengembalikan persetujuan dan sinyal tiap WABA (pembatasan, tier batas pesan) untuk WABA yang boleh dilihat pemanggil, paling banyak 500 masing-masing, dengan `itemsTruncated`/`signalsTruncated` yang menyatakan bila ada lebih banyak (tinjauan L-6).
 
 ### Kompatibilitas mundur (deployment satu pengirim)
@@ -292,12 +413,100 @@ Pengirim deployment (`WHATSAPP_PROVIDER=meta`, `WHATSAPP_META_ACCESS_TOKEN`, `WH
 - **LOW-2, preflight memakai aturan binding dispatcher sendiri.** Preflight tidak lagi menurunkan "punya parent WABA hidup" dengan JOIN tiruan: untuk tiap nomor Meta yang connected ia bertanya ke port sender (`resolveWhatsappSender`, kapabilitas `dm`, putusan lane yang diambil dispatcher) dan mengklasifikasikan jawabannya dengan `classifySenderUnavailable` milik dispatcher. Parent revoked/disabled, parent yang scope bisnisnya tidak memuat scope nomor (`CONTAINER_BINDING_INVALID`), atau kapabilitas yang hilang menjadi temuan `number_unusable` **terminal**; yang degraded atau pending dilaporkan sebagai **hold** (baris menunggu; tidak dihitung terblokir). Temuan "nomor tanpa parent WABA" dipertahankan. Preflight butuh control plane channel-accounts menyala di lingkungannya, seperti dispatcher: bila mati, setiap nomor terbaca hold (`CHANNEL_ACCOUNTS_DISABLED`), sama seperti dispatcher.
 - **LOW-3, dedupe receipt atomik.** `recordWebhookReceipt` mengambil `pg_advisory_xact_lock(hashtextextended(tenant, hash body))` sebelum `NOT EXISTS`, sehingga body bertanda tangan yang sama yang tiba serentak di dua subscription satu tenant diterapkan sekali (yang kedua menunggu yang pertama commit lalu melihat receipt-nya). Indeks unik `(tenant_id, payload_sha256)` **tidak** dipilih: tabel dipurge dengan jam 8 hari, data yang ada perlu didedupe dulu, dan kunci itu mencapai hasil yang sama tanpa constraint yang tidak dibutuhkan hitungan jendela replay.
 
+### Isi pesan masuk untuk modul aplikasi (Issue #2323)
+
+Modul ini tidak membaca dan tidak menyimpan isi pesan. Modul yang menginginkannya mendeklarasikan handler, dan tidak ada berkas hulu yang perlu diubah (ADR-0164, addendum ADR-0150 tanggal 26 Desember 2026):
+
+```ts
+// module.ts of the module that wants the messages
+dependencies: ["whatsapp_delivery"],
+whatsappInboundHandlers: [
+  {
+    key: "helpdesk.inbox",
+    description: "Stores what customers write in the helpdesk inbox.",
+    handle: storeInboundMessages // (tx, input) => Promise<void>
+  }
+]
+```
+
+Apa yang diterima handler, yang wajib dilakukan, dan yang dilarang tertulis di tipenya, `src/modules/_shared/whatsapp-inbound-contract.ts`. Ringkasnya:
+
+- Handler dipanggil sekali untuk setiap webhook baru yang berisi pesan, di transaksi webhook itu sendiri, setelah tanda tangannya diverifikasi.
+- Handler menerima setiap pesan ke nomor yang terikat, juga yang tidak membuka jendela balas, seperti pemberitahuan `system` atau pengirim dengan bentuk yang tidak dikenal. Bagian yang diperiksa modul ini bertipe; `raw` dan `contacts` adalah objek asli Meta dan merupakan **masukan tidak tepercaya**.
+- Handler menyimpan secara idempoten berdasarkan `providerMessageId`, dengan satu pernyataan untuk semua pesan. Resi mengenali webhook yang sama, bukan pesan yang sama di webhook lain.
+- Handler tidak pernah gagal karena satu pesan. Yang tidak bisa dipakainya (tanpa id, bentuk lain, karakter NUL) dilewati atau disimpan sebagai tidak terbaca: Meta mengulang webhook yang sama, jadi ia akan gagal selama tujuh hari lalu hilang bersama isi webhook lainnya.
+- Bila handler melempar galat, menyembunyikan pernyataan yang gagal, atau memakan lebih dari dua detik, seluruh webhook dibatalkan dan Meta mengulangnya sampai tujuh hari. Cari `whatsapp.meta_webhook.handler_failed` di log: ia menyebut handlernya, tidak pernah isinya. Sampai handler diperbaiki, status dan jendela balas tenant itu di webhook yang sama ikut menunggu.
+- Tenant yang menonaktifkan modul itu tidak memberinya apa pun, dan pesan-pesan itu tidak dikirim lagi kemudian. `handlersSkipped` di `whatsapp.meta_webhook.accepted` menghitungnya.
+
+`bun run extension-points:check` memeriksa deklarasinya.
+
+### Berkas yang dikirim seseorang (Issue #2359)
+
+Penangan menerima id berkas, bukan berkasnya. Modul yang menginginkan berkasnya mendeklarasikan penerima dan memintanya satu per satu (ADR-0133 dan ADR-0150, adendum 27 Desember 2026):
+
+```ts
+// module.ts of the module that wants the file
+dependencies: ["whatsapp_delivery"],
+whatsappMediaReceivers: [
+  {
+    key: "helpdesk.files",
+    description: "Stores files customers send to the helpdesk.",
+    receive: storeCustomerFile // (input) => Promise<void>
+  }
+]
+
+// in its own job, or when a member of staff opens the message
+await whatsapp.requestInboundMedia(tx, {
+  tenantId, receiver: "helpdesk.files", reference: attachment.id,
+  accountId, mediaId, sha256, // of the inbound message
+  sender, sentAt // `sender` and `at` of the inbound message
+});
+```
+
+Apa yang wajib dan dilarang bagi penerima tertulis pada tipenya, [`whatsapp-media-contract.ts`](../_shared/whatsapp-media-contract.ts). Ringkasnya: simpan byte-nya, lalu catat berkasnya dengan `runInTenant`, dan buang byte-nya bila itu melempar `WhatsappMediaWithdrawnError`; jangan buka apa pun, terima `requestId` yang sama dua kali, pindai malware sendiri, hapus berkasnya ketika orangnya dihapus.
+
+| Jawaban                 | Artinya                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `requested`             | berkasnya datang belakangan                                                                                         |
+| `duplicate`             | sudah pernah diminta dengan rujukan ini; `getInboundMediaStatus` menyebut hasilnya                                  |
+| `DISABLED`              | `WHATSAPP_ENABLED` atau `WHATSAPP_MEDIA_FETCH_ENABLED` tidak menyala, atau tenant itu mematikan `whatsapp_delivery` |
+| `INPUT_INVALID`         | nilai dalam bentuk lain, atau kunci yang tidak dikenal                                                              |
+| `RECEIVER_UNKNOWN`      | tidak ada modul yang mendeklarasikannya                                                                             |
+| `ACCOUNT_NOT_SUPPORTED` | bukan nomor Meta aktif milik tenant ini                                                                             |
+| `EXPIRED`               | lebih dari tujuh hari; Meta sudah menghapusnya                                                                      |
+| `RATE_LIMITED`          | sudah 1.000 berkas milik tenant yang menunggu                                                                       |
+| `MISCONFIGURED`         | `WHATSAPP_RECIPIENT_HASH_KEYS` tidak ada: penghapusan tidak akan menemukan permintaannya                            |
+
+- **Jangan meminta dari penangan pesan masuk**: ia hanya boleh menulis tabelnya sendiri, dan cara itu akan mengambil semua yang dikirim orang asing.
+- **Teruskan `sender` dan `accountId` persis seperti diterima.** Tidak ada yang mengikat berkas itu padanya: dengan pengirim lain, penghapusan melewatkan permintaan itu, atau membatalkan milik orang lain.
+- **Periksa bahwa staf itu boleh melihat pesannya sebelum Anda meminta.** Modul ini tidak tahu siapa yang membukanya.
+- **Yang disimpan** ada di `sql/1070`: id, hash yang diumumkan, rujukan Anda, dan hash berkunci dari pengirim. Tidak pernah berkasnya, namanya, atau alamatnya.
+- **Jawaban `failed` bisa datang setelah berkasnya sudah dicatat** dengan `requestId` yang sama, bila job berhenti tepat setelah pencatatan. Pertahankan berkasnya.
+- **Permintaan subjek data yang disetujui bisa menghapus baris milik modul lebih dulu**, dan membatalkan permintaan hanya lewat nomor yang diketahui milik orang itu dan bukan milik orang lain. Karena itu modul mencatat berkasnya dengan satu pembaruan pada barisnya sendiri yang disebut `reference`, dan membuang byte-nya bila pembaruan itu tidak menemukan baris atau gagal karena sebab apa pun. Penghapusnya mengambil kunci berkas yang tersimpan dari baris yang ia kunci. Tinjauan keamanan sebuah penerima memeriksa ini.
+- **Modul penerima membersihkan sisanya sendiri.** Bila sebuah run berhenti di antara menyimpan byte dan mencatat berkasnya, tertinggal byte tanpa catatan. Modul ini tidak tahu letaknya: job modul itu sendiri yang menghapus sisa yang lebih tua dari satu hari.
+- **Jalankan `bun run db:migrate` (`sql/1070`) sebelum aplikasi web dan job versi baru.** Tanpa tabelnya pesan tetap terkirim, tetapi penghapusan penerima gagal, begitu juga seluruh purge antrean sebuah tenant, termasuk pesan lama: keduanya tidak boleh melewati sebuah tabel diam-diam.
+
+`bun run whatsapp:media:fetch` mengambil berkasnya, setiap dua menit, satu per satu, terpisah dari `whatsapp:dispatch` supaya berkas yang lambat tidak pernah menahan pesan:
+
+| Yang terjadi                                                                                                                | Permintaannya                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| berkasnya datang, sama dengan yang diumumkan webhook, dan jenisnya dikenal                                                  | `delivered`; penerima mendapat byte-nya, jenis yang ditemukan di dalamnya, dan hash-nya              |
+| `expired`, `too_large`, `account_unavailable`, `type_not_supported`, `hash_mismatch`, `refused`                             | `failed`, dan penerima diberi tahu. `refused`: Meta menyebut alamat yang bukan host berkasnya        |
+| Meta tidak menjawab, atau penerima melempar galat atau memakan lebih dari satu menit                                        | lima percobaan, setelah 2, 20, 180, dan 720 menit; lalu `failed` dengan `not_fetched`                |
+| nomornya sedang tidak bisa dipakai, Meta menolak tokennya, ring kunci tidak ada, atau saklar modul tenant itu tidak terbaca | semua berkas nomor itu menunggu 15 menit, tanpa menghabiskan percobaan, sampai tujuh hari Meta habis |
+| modul penerima tidak ada lagi, atau modul itu atau `whatsapp_delivery` dimatikan untuk tenant itu                           | `cancelled` (`receiver_unavailable`); tidak ada yang diambil                                         |
+| orangnya dihapus sementara itu                                                                                              | `cancelled` (`sender_erased`); tidak ada yang diserahkan, atau modul tidak bisa mencatatnya          |
+
+Akhirnya baru ditulis setelah penerima menerima jawabannya, kegagalan juga. Penerima tidak dipanggil untuk permintaan `cancelled`: hanya `getInboundMediaStatus` yang memberi tahu. Legal hold menghentikan purge dan penghapusan baris ini, bukan pengakhirannya, seperti pada antrean pesan. `getInboundMediaStatus` tidak mengatakan mengapa sebuah permintaan menunggu; log mengatakannya (`whatsapp.media.held`, `whatsapp.media.retried`).
+
+Untuk menyalakannya: jadwalkan job-nya, izinkan akses keluar ke `lookaside.fbsbx.com`, setel `WHATSAPP_MEDIA_FETCH_ENABLED=true` untuk proses web dan job, lalu kirim satu berkas dari ponsel Anda sendiri. Halaman Meta menyebut host itu hanya dalam sebuah contoh; bila berubah, setiap berkas berakhir sebagai `refused` dan log menyebut `whatsapp.media.address_refused`. Mematikannya menghentikan permintaan dan job; pesan tidak terpengaruh.
+
 ### Belum dikerjakan di sini (langkah manusia dan tindak lanjut)
 
 - **Bukti bisnis adalah langkah manusia dan TIDAK disediakan perubahan ini:** aplikasi Meta, verifikasi bisnis, dan kepemilikan WABA untuk tenant uji (issue tetap terbuka sampai dibuktikan). Setiap id, token, dan secret dalam tes adalah fixture.
 - Belum ada layar admin untuk langganan webhook, persetujuan template, atau pembersihan pembatasan (API lengkap; tercantum di `NOT_YET_SCREENED`).
 - Tidak ada sinkronisasi dari API template Meta (operator mencatat keadaan awal; webhook menjaganya mutakhir) dan tidak ada penanganan `template_category_update` (template yang dikategorikan ulang mempertahankan kategori tercatat sampai dicatat lagi).
-- "STOP" yang masuk **tidak** diubah menjadi opt-out di sini: konten masuk sengaja tidak dibaca. Opt-out tetap berupa penarikan persetujuan eksplisit.
+- "STOP" yang masuk **tidak** diubah menjadi opt-out di sini: modul ini sengaja tidak membaca konten masuk. Opt-out tetap berupa penarikan persetujuan eksplisit.
 - **Keputusan terbuka (fail-closed sampai diputuskan):** apakah template `FLAGGED` boleh dikirim; saat ini ditolak.
 
 ## Bukan bagian fase ini

@@ -195,12 +195,78 @@ export function validateWhatsappTemplateDeclarations(
       }
 
       if (
+        template.deliveryPolicy !== undefined &&
+        template.deliveryPolicy !== "at_most_once" &&
+        template.deliveryPolicy !== "at_least_once"
+      ) {
+        issues.push({
+          moduleKey: module.key,
+          message: `${label} has an unknown delivery policy.`
+        });
+      }
+
+      if (
+        template.clearContentAtEnd !== undefined &&
+        typeof template.clearContentAtEnd !== "boolean"
+      ) {
+        issues.push({
+          moduleKey: module.key,
+          message: `${label} must say clearContentAtEnd with true or false.`
+        });
+      }
+
+      if (
+        template.attachment !== undefined &&
+        (template.attachment !== "required" ||
+          template.purpose !== "transactional" ||
+          template.deliveryPolicy !== "at_most_once" ||
+          template.providerTemplate)
+      ) {
+        issues.push({
+          moduleKey: module.key,
+          message: `${label} has an attachment: it must say "required", be transactional and at_most_once, and have no provider template.`
+        });
+      }
+
+      for (const name of template.multilineVariables ?? []) {
+        if (!template.variables.includes(name)) {
+          issues.push({
+            moduleKey: module.key,
+            message: `${label} marks "${name}" multi-line but does not allow it.`
+          });
+        }
+      }
+
+      if (
+        template.providerTemplate &&
+        (template.multilineVariables ?? []).length > 0
+      ) {
+        issues.push({
+          moduleKey: module.key,
+          message: `${label} has a provider template and cannot have multi-line variables.`
+        });
+      }
+
+      if (
         template.purpose === "security" &&
         (template.secretVariables ?? []).length === 0
       ) {
         issues.push({
           moduleKey: module.key,
           message: `${label} is a security template and must declare at least one secret variable.`
+        });
+      }
+
+      // Issue #2254. Not refused at start-up: the same template may go out
+      // through a provider that sends its text.
+      if (
+        template.purpose === "security" &&
+        template.providerTemplate &&
+        new Set(template.secretVariables ?? []).size > 1
+      ) {
+        issues.push({
+          moduleKey: module.key,
+          message: `${label} is a security template with a provider template: Meta sends the code only, so it must declare exactly one secret variable.`
         });
       }
     }
@@ -221,6 +287,99 @@ const CHALLENGE_RESERVED_FIELDS = [
   "challengeAnswer",
   "challengeToken"
 ];
+
+export function validateWhatsappInboundHandlerDeclarations(
+  modules: readonly ModuleDescriptor[]
+): ExtensionPointIssue[] {
+  return validateWhatsappFunctionDeclarations(
+    modules,
+    "whatsappInboundHandlers",
+    "WhatsApp inbound handler",
+    "handle"
+  );
+}
+
+/** Issue #2342. */
+export function validateWhatsappAttachmentSourceDeclarations(
+  modules: readonly ModuleDescriptor[]
+): ExtensionPointIssue[] {
+  return validateWhatsappFunctionDeclarations(
+    modules,
+    "whatsappAttachmentSources",
+    "WhatsApp attachment source",
+    "fetch"
+  );
+}
+
+/** Issue #2359. */
+export function validateWhatsappMediaReceiverDeclarations(
+  modules: readonly ModuleDescriptor[]
+): ExtensionPointIssue[] {
+  return validateWhatsappFunctionDeclarations(
+    modules,
+    "whatsappMediaReceivers",
+    "WhatsApp media receiver",
+    "receive"
+  );
+}
+
+function validateWhatsappFunctionDeclarations(
+  modules: readonly ModuleDescriptor[],
+  field:
+    | "whatsappInboundHandlers"
+    | "whatsappAttachmentSources"
+    | "whatsappMediaReceivers",
+  what: string,
+  method: "handle" | "fetch" | "receive"
+): ExtensionPointIssue[] {
+  const issues: ExtensionPointIssue[] = [];
+  const seen = new Set<string>();
+
+  for (const module of modules) {
+    const declared: readonly {
+      key: string;
+      description: string;
+      handle?: unknown;
+      fetch?: unknown;
+      receive?: unknown;
+    }[] = module[field] ?? [];
+    const report = (message: string) =>
+      issues.push({ moduleKey: module.key, message });
+
+    if (
+      declared.length > 0 &&
+      !dependsOnOrConsumes(module, "whatsapp_delivery", true)
+    ) {
+      report(
+        `declares ${field} but neither lists "whatsapp_delivery" in dependencies nor consumes its capability.`
+      );
+    }
+
+    for (const handler of declared) {
+      const label = `${what} "${handler.key}"`;
+
+      if (
+        !WHATSAPP_KEY_PATTERN.test(handler.key) ||
+        !handler.key.startsWith(`${module.key}.`)
+      ) {
+        report(
+          `${label} must be "${module.key}.<name>" in lower-case snake case.`
+        );
+      }
+
+      if (seen.has(handler.key)) report(`${label} is declared twice.`);
+      seen.add(handler.key);
+
+      if (!handler.description?.trim()) report(`${label} needs a description.`);
+
+      if (typeof handler[method] !== "function") {
+        report(`${label} must implement ${method}().`);
+      }
+    }
+  }
+
+  return issues;
+}
 
 /**
  * Public-form challenge providers (Issue #1353): unique snake_case keys across
