@@ -6,8 +6,8 @@
  * ## Retention
  *
  * - `commerce.documents` (receipts/invoices) are tax-relevant commercial
- *   records: `financial_tax`, five-year floor, ten-year ceiling (the window
- *   `commerce.orders` uses). Cursor `created_at`; `awcms_app` has no DELETE and
+ *   records: `financial_tax`, kept for 4,018 days (the period of
+ *   `FINANCIAL_RECORD_WINDOW`). Cursor `created_at`; `awcms_app` has no DELETE and
  *   a trigger forbids UPDATE, so only the retention worker, past the ceiling,
  *   can remove one.
  * - Quotations, their versions and work orders are commercial records that
@@ -34,10 +34,13 @@
  * `unreachableBySubject` reasoning applies to every snapshot that carries a
  * customer name/phone (quotation versions, documents, held-sale carts).
  */
+import { FINANCIAL_RECORD_RETENTION_DAYS } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
+  LifecyclePurgeableRows,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows, softDeletedRows } from "./purgeable-rows";
 
 const NO_PARTITION = (rationale: string) =>
   ({ eligible: false, rationale }) as const;
@@ -67,6 +70,7 @@ type Spec = {
   partitionWhy: string;
   deletionWhy: string;
   indexName: string;
+  purgeableRows: LifecyclePurgeableRows;
   /** The migration that created the index; defaults to `sql/980`. */
   migration?: string;
 };
@@ -94,7 +98,8 @@ function descriptor(spec: Spec): HighVolumeTableDescriptor {
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: spec.purgeableRows
   };
 }
 
@@ -114,7 +119,10 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
       "At most four rows per tenant per year (one per document type) - human-scale, never traffic-generated: the counter is bumped, not appended to.",
     deletionWhy:
       "The generic engine's only mode. Safe by construction: allocation (application/document-numbering.ts) only ever touches the row of the CURRENT UTC year, so a counter whose last bump is more than 366 days old belongs to a finished year that can never be allocated from again; deleting it cannot restart a number. awcms_app has no DELETE (sql/980's REVOKE), a guard trigger allows only +1 per update, and only the retention worker may remove a row.",
-    indexName: "awcms_commerce_document_sequences_tenant_updated_idx"
+    indexName: "awcms_commerce_document_sequences_tenant_updated_idx",
+    purgeableRows: pastRows(
+      "Only the counter of the present year is used. An older one never gives a number again."
+    )
   }),
   descriptor({
     key: "commerce.held_sales",
@@ -128,7 +136,13 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
       "A handful of parked carts per cashier, each expiring within seven days - bounded by shop activity.",
     deletionWhy:
       "The generic engine's only mode. A parked cart is transient and its cart JSON is already wiped when the sale leaves held; the row itself is only a 'a sale was parked here' record. awcms_app has no DELETE (sql/980's REVOKE).",
-    indexName: "awcms_commerce_held_sales_tenant_held_idx"
+    indexName: "awcms_commerce_held_sales_tenant_held_idx",
+    purgeableRows: pastRows(
+      "A parked sale ends after seven days at the latest, and the shortest period is as long.",
+      "status",
+      "expires_at",
+      "closed_at"
+    )
   }),
   descriptor({
     key: "commerce.quotations",
@@ -141,7 +155,8 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     partitionWhy:
       "One header per quotation - bounded by a tenant's quoting volume.",
     deletionWhy: UNREACHABLE,
-    indexName: "awcms_commerce_quotations_tenant_deleted_idx"
+    indexName: "awcms_commerce_quotations_tenant_deleted_idx",
+    purgeableRows: softDeletedRows("status", "accepted_at")
   }),
   descriptor({
     key: "commerce.quotation_versions",
@@ -154,7 +169,8 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     partitionWhy:
       "A few versions per quotation - bounded by a tenant's quoting volume.",
     deletionWhy: `${UNREACHABLE} An append-only trigger forbids every UPDATE, so it can never be set.`,
-    indexName: "awcms_commerce_quotation_versions_tenant_deleted_idx"
+    indexName: "awcms_commerce_quotation_versions_tenant_deleted_idx",
+    purgeableRows: softDeletedRows("valid_until")
   }),
   descriptor({
     key: "commerce.work_orders",
@@ -166,7 +182,8 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     def: 3650,
     partitionWhy: "One header per job - bounded by a tenant's service volume.",
     deletionWhy: UNREACHABLE,
-    indexName: "awcms_commerce_work_orders_tenant_deleted_idx"
+    indexName: "awcms_commerce_work_orders_tenant_deleted_idx",
+    purgeableRows: softDeletedRows("status", "completed_at", "cancelled_at")
   }),
   descriptor({
     key: "commerce.work_order_events",
@@ -180,21 +197,27 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
       "A handful of status moves per job - bounded by service volume.",
     deletionWhy:
       "The generic engine's only mode. Reachable only past the ceiling and only by the retention worker: awcms_app has no DELETE and a trigger forbids every UPDATE.",
-    indexName: "awcms_commerce_work_order_events_tenant_created_idx"
+    indexName: "awcms_commerce_work_order_events_tenant_created_idx",
+    purgeableRows: pastRows(
+      "The history of a work order. The work order holds its present status itself.",
+      "from_status",
+      "to_status"
+    )
   }),
   descriptor({
     key: "commerce.documents",
     tableName: "awcms_commerce_documents",
     cursorColumn: "created_at",
     retentionClass: "financial_tax",
-    min: 1825,
-    max: 3650,
-    def: 3650,
+    min: FINANCIAL_RECORD_RETENTION_DAYS,
+    max: FINANCIAL_RECORD_RETENTION_DAYS,
+    def: FINANCIAL_RECORD_RETENTION_DAYS,
     partitionWhy:
       "At most two documents per order - proportional to orders, which are not partitioned either.",
     deletionWhy:
-      "The generic engine's only mode. Reachable only past the ten-year ceiling and only by the retention worker: awcms_app has no DELETE (sql/980's REVOKE) and a trigger forbids every UPDATE, so a numbered legal document is immutable for every runtime path.",
-    indexName: "awcms_commerce_documents_tenant_created_idx"
+      "The generic engine's only mode. Reachable only past the period of a financial record and only by the retention worker: awcms_app has no DELETE (sql/980's REVOKE) and a trigger forbids every UPDATE, so a numbered legal document is immutable for every runtime path.",
+    indexName: "awcms_commerce_documents_tenant_created_idx",
+    purgeableRows: pastRows("A receipt or an invoice that was issued.")
   }),
   // Issue #295 (ADR-0034): the delivery REQUESTS. Shorter than the documents
   // they point at on purpose - a request is a record that a message was handed
@@ -212,6 +235,11 @@ export const DOCUMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     deletionWhy:
       "The generic engine's only mode. Reachable only past the ninety-day floor and only by the retention worker: awcms_app has no DELETE or UPDATE (sql/965's REVOKE and append-only trigger). The outbox rows a request points at have their own, independent retention.",
     indexName: "awcms_commerce_document_deliveries_tenant_created_idx",
+    purgeableRows: pastRows(
+      "A message that was handed to the outbox. Its link works for days, the shortest period is 90.",
+      "status",
+      "link_expires_at"
+    ),
     migration: "sql/965"
   })
 ];

@@ -7,8 +7,9 @@
  * ## Retention
  *
  * A gift card / store credit is a LIABILITY and its ledger a fiscal record:
- * five-year floor, ten-year ceiling (the window `commerce.payment_allocations`
- * uses, because every redemption is one of those payments). The parents
+ * kept for 4,018 days (`FINANCIAL_RECORD_WINDOW`), like
+ * `commerce.payment_allocations`, because every redemption is one of those
+ * payments. The parents
  * (`programs`, `accounts`) are keyed on `deleted_at`, which `sql/985`'s guard
  * trigger FORBIDS ever setting - so the purge predicate can never match a live
  * liability, the same "unreachable by construction" shape `commerce.orders`
@@ -32,16 +33,16 @@
  * code is never stored (only its hash and last four), and free-text reasons are
  * tenant-typed and never exported.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows, softDeletedRows } from "./purgeable-rows";
 
 const WINDOW = {
   retentionClass: "financial_tax",
-  retentionMinDays: 1825,
-  retentionMaxDays: 3650,
-  defaultRetentionDays: 3650
+  ...FINANCIAL_RECORD_WINDOW
 } as const;
 
 const NO_PARTITION = (rationale: string) =>
@@ -88,7 +89,8 @@ export const STORED_VALUE_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows("enabled")
   },
   {
     key: "commerce.stored_value_accounts",
@@ -116,7 +118,8 @@ export const STORED_VALUE_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows("status", "expires_at")
   },
   {
     key: "commerce.stored_value_ledger",
@@ -134,7 +137,7 @@ export const STORED_VALUE_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     deletion: {
       mode: "hard_delete",
       rationale:
-        "The generic engine's only mode. Reachable only past the ten-year ceiling and only by the retention worker: awcms_app has no UPDATE or DELETE (sql/985's REVOKE) and a trigger forbids every UPDATE, so the table is append-only for every runtime path. A row past the ceiling is deleted even if its account still holds a balance (ADR-0030 records the consequence: reconcile then reports that account)."
+        "The generic engine's only mode. Reachable only past the period of a financial record and only by the retention worker: awcms_app has no UPDATE or DELETE (sql/985's REVOKE) and a trigger forbids every UPDATE, so the table is append-only for every runtime path. A row past the ceiling is deleted even if its account still holds a balance (ADR-0030 records the consequence: reconcile then reports that account)."
     },
     legalHold: NO_LEGAL_HOLD,
     requiredIndexes: [
@@ -146,7 +149,10 @@ export const STORED_VALUE_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows(
+      "An entry of the store-credit ledger. ADR-0030 says what an old entry of a card with a balance means."
+    )
   }
 ];
 

@@ -7,9 +7,9 @@
  * ## Retention
  *
  * A refund is a fiscal record of money leaving the business, and a return is
- * the document that justifies it: five-year floor, ten-year ceiling, the
- * window `commerce.payment_allocations` uses (every refund settles as one of
- * those payment-ledger reversals). All four tables are append-only or
+ * the document that justifies it: both are kept for 4,018 days
+ * (`FINANCIAL_RECORD_WINDOW`), like `commerce.payment_allocations` (every refund
+ * settles as one of those payment-ledger reversals). All four tables are append-only or
  * history-only and keyed on `created_at`; `awcms_app` has no DELETE on any of
  * them (`sql/994`'s REVOKE), only the retention worker does (`sql/997`).
  *
@@ -17,9 +17,8 @@
  * tables cascade from the payment allocation / return they hang off
  * (`ON DELETE CASCADE`, so a purge batch can never split a pair or trip a
  * foreign key), which means a refund of an order whose ORIGINAL payment is
- * older than the ceiling is purged with that payment even if the refund itself
- * is younger. A tenant that needs the refund kept longer keeps
- * `retentionMaxDays` above the longest return window it offers.
+ * older than the period is purged with that payment even if the refund itself
+ * is younger.
  *
  * ## Subject data
  *
@@ -29,16 +28,17 @@
  * tenant-user / identity id (ADR-0016 D1), so no customer column is a subject
  * column here. Free-text notes are tenant-typed and never exported.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
+  LifecyclePurgeableRows,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows } from "./purgeable-rows";
 
 const WINDOW = {
   retentionClass: "financial_tax",
-  retentionMinDays: 1825,
-  retentionMaxDays: 3650,
-  defaultRetentionDays: 3650
+  ...FINANCIAL_RECORD_WINDOW
 } as const;
 
 const NO_PARTITION = (rationale: string) =>
@@ -62,7 +62,8 @@ function table(
   key: string,
   tableName: string,
   rationale: string,
-  indexName: string
+  indexName: string,
+  purgeableRows: LifecyclePurgeableRows
 ): HighVolumeTableDescriptor {
   return {
     key,
@@ -87,7 +88,8 @@ function table(
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows
   };
 }
 
@@ -95,26 +97,33 @@ export const RETURNS_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
   table(
     "commerce.returns",
     "awcms_commerce_returns",
-    "The generic engine's only mode. Reachable only past the ten-year ceiling and only by the retention worker: awcms_app has no DELETE (sql/994's REVOKE) and a trigger freezes everything but the status and the one-time exchange link. Its lines, refunds and compensations cascade with it.",
-    "awcms_commerce_returns_tenant_created_idx"
+    "The generic engine's only mode. Reachable only past the period of a financial record and only by the retention worker: awcms_app has no DELETE (sql/994's REVOKE) and a trigger freezes everything but the status and the one-time exchange link. Its lines, refunds and compensations cascade with it.",
+    "awcms_commerce_returns_tenant_created_idx",
+    pastRows("Goods that came back.", "status", "completed_at")
   ),
   table(
     "commerce.return_lines",
     "awcms_commerce_return_lines",
     "The generic engine's only mode. awcms_app has no UPDATE or DELETE (sql/994's REVOKE) and a trigger refuses every UPDATE, so the table is append-only for every runtime path.",
-    "awcms_commerce_return_lines_tenant_created_idx"
+    "awcms_commerce_return_lines_tenant_created_idx",
+    pastRows("Goods that came back.")
   ),
   table(
     "commerce.refunds",
     "awcms_commerce_refunds",
     "The generic engine's only mode. awcms_app has no DELETE (sql/994's REVOKE); a settled refund never changes again. A refund cascades with the payment allocation it refunds (see this file's header for the consequence).",
-    "awcms_commerce_refunds_tenant_created_idx"
+    "awcms_commerce_refunds_tenant_created_idx",
+    pastRows(
+      "Money that went back. `status` says how far it got, which is over by then.",
+      "status"
+    )
   ),
   table(
     "commerce.refund_compensations",
     "awcms_commerce_refund_compensations",
     "The generic engine's only mode. awcms_app has no UPDATE or DELETE (sql/994's REVOKE) and a trigger refuses every UPDATE; rows cascade with the refund they belong to.",
-    "awcms_commerce_refund_compensations_tenant_created_idx"
+    "awcms_commerce_refund_compensations_tenant_created_idx",
+    pastRows("What a refund gave in place of money.")
   )
 ];
 

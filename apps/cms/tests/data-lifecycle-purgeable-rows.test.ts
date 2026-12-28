@@ -204,8 +204,15 @@ describe("the decisions", () => {
       .sort();
 
   test("the tables that keep some or all old rows", () => {
-    expect(keys("none")).toEqual(["omes_control.repository_progress_config"]);
+    // awcms-one: two `commerce` tables keep every old row and two keep some.
+    expect(keys("none")).toEqual([
+      "commerce.loyalty_redemption_settings",
+      "commerce.protected_media_links",
+      "omes_control.repository_progress_config"
+    ]);
     expect(keys("only")).toEqual([
+      "commerce.loyalty_accounts",
+      "commerce.loyalty_programs",
       "data_lifecycle.subject_requests",
       "identity_access.delegated_access_grants",
       "identity_access.invitations",
@@ -219,7 +226,7 @@ describe("the decisions", () => {
       "omes_control.operation_requests",
       "omes_control.servers"
     ]);
-    expect(keys("all").length).toBe(generic.length - 13);
+    expect(keys("all").length).toBe(generic.length - 17);
   });
 });
 

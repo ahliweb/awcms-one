@@ -28,6 +28,7 @@ import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows, softDeletedRows } from "./purgeable-rows";
 
 const WINDOW = {
   retentionClass: "system_event",
@@ -80,7 +81,8 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows("active")
   },
   {
     key: "commerce.register_sessions",
@@ -108,7 +110,8 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows("status", "closed_at")
   },
   {
     key: "commerce.register_movements",
@@ -143,7 +146,8 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows("Money that went into or out of a drawer.")
   },
   {
     key: "commerce.register_close_requests",
@@ -171,7 +175,12 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows(
+      "One attempt to close a shift that ended years ago, decided or not.",
+      "decision",
+      "decided_at"
+    )
   },
   {
     key: "commerce.register_close_lines",
@@ -199,7 +208,8 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows("What was counted in one attempt to close a shift.")
   },
   {
     key: "commerce.register_corrections",
@@ -227,7 +237,8 @@ export const REGISTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows("A correction of a shift that was closed.")
   }
 ];
 

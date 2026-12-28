@@ -1,3 +1,5 @@
+import { FINANCIAL_RECORD_WINDOW } from "../_shared/financial-record-retention";
+import { pastRows, softDeletedRows } from "./domain/purgeable-rows";
 import {
   CUSTOMER_PUSH_DATA_LIFECYCLE,
   CUSTOMER_PUSH_SUBJECT_DATA
@@ -1575,7 +1577,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact (archive.archivable is false above). A purge is irreversible outside a restore — the API-level restore (Issue #23) only un-deletes a row that HAS NOT yet been purged.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.products",
@@ -1615,7 +1618,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact (archive.archivable is false above). A purge is irreversible outside a restore — the API-level restore (Issue #23) only un-deletes a row that HAS NOT yet been purged.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status", "is_featured", "is_recommended")
     },
     {
       key: "commerce.product_images",
@@ -1656,7 +1660,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. A purge is irreversible; re-adding the image reference is the only recovery.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.product_variants",
@@ -1694,7 +1699,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. A purge is irreversible.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.flash_sales",
@@ -1732,7 +1738,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status", "ends_at")
     },
     {
       key: "commerce.flash_sale_products",
@@ -1770,7 +1777,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.vouchers",
@@ -1808,7 +1816,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status", "is_public", "ends_at")
     },
     {
       key: "commerce.sliders",
@@ -1846,7 +1855,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("is_active", "ends_at")
     },
     {
       key: "commerce.testimonials",
@@ -1884,7 +1894,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("is_active")
     },
     {
       key: "commerce.popups",
@@ -1922,7 +1933,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("is_active", "ends_at")
     },
     {
       // One row per tenant, and `deleted_at` means "an owner reset the store to
@@ -1969,7 +1981,8 @@ export const commerceModule = defineModule({
       batchLimit: 100,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. A purged reset row is indistinguishable from a tenant that never saved settings — both read as the defaults.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     /**
      * Issue #29's eight transactional tables. `commerce.orders` is the one
@@ -2026,7 +2039,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     {
       key: "commerce.customer_addresses",
@@ -2064,7 +2078,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("is_default")
     },
     {
       key: "commerce.orders",
@@ -2105,7 +2120,14 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. An order is never expected to reach this engine's purge predicate in practice.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows(
+        "status",
+        "payment_status",
+        "completed_at",
+        "cancelled_at",
+        "expires_at"
+      )
     },
     {
       key: "commerce.order_items",
@@ -2142,7 +2164,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.bundle_components",
@@ -2185,7 +2208,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.order_item_components",
@@ -2229,7 +2253,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows("What a bundle consisted of when it was sold.")
     },
     {
       key: "commerce.order_events",
@@ -2276,7 +2301,12 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "The history of an order. The order holds its present status itself.",
+        "from_status",
+        "to_status"
+      )
     },
     {
       key: "commerce.payment_confirmations",
@@ -2314,7 +2344,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status", "reviewed_at")
     },
     {
       key: "commerce.reviews",
@@ -2351,7 +2382,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     {
       key: "commerce.wishlists",
@@ -2389,7 +2421,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.affiliates",
@@ -2426,7 +2459,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     {
       key: "commerce.affiliate_commissions",
@@ -2466,7 +2500,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. A commission is never expected to reach this engine's purge predicate in practice.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     /**
      * Issue #87 (C1) — `awcms_commerce_customer_accounts` never soft-deletes
@@ -2514,7 +2549,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. An account is never expected to reach this engine's purge predicate in practice.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     {
       key: "commerce.customer_otps",
@@ -2646,7 +2682,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. This table has no dedicated purge job today — resolved_at is retained for a future staleness sweep, and rows are otherwise only ever upserted, never deleted, by application code.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A copy of what the courier answered. The next quote for the district asks again.",
+        "resolved_at"
+      )
     },
     {
       key: "commerce.shipping_rates",
@@ -2733,7 +2773,13 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. `data-lifecycle:archive-purge` deletes a row 90 days after its `expires_at`.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "The cursor is the end of the payment page, so an old session is over.",
+        "status",
+        "raw_status",
+        "expires_at"
+      )
     },
     {
       key: "commerce.payment_events",
@@ -2774,7 +2820,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. Nothing in this issue's scope writes to this table yet — the webhook INTAKE route (#113) is its first writer.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A notice of the payment provider, with what became of it. The payment itself is in the payment ledger.",
+        "outcome"
+      )
     },
     {
       key: "commerce.webhook_endpoints",
@@ -2812,7 +2862,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. The generic purge (`data-lifecycle:archive-purge`) judges a row by revoked_at alone: a live (non-revoked) endpoint's revoked_at stays NULL forever and can never match that age-based predicate.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "The cursor is the time an address was revoked. One in use has none, so it is never old.",
+        "revoked_at"
+      )
     },
     // Issue #108, contract #106/ADR-0017 D5 — the WhatsApp outbox, same
     // "queue-shaped, purge-only, legalHold not applicable" treatment
@@ -2950,7 +3004,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact (archive.archivable is false above).",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status")
     },
     {
       key: "commerce.messages",
@@ -2993,7 +3048,10 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A message that was sent or received. Nothing waits in this table."
+      )
     },
     // Issue #114, contract #106 D9 — customer campaigns. `campaigns` follows
     // the usual `deleted_at`-cursor convention (no admin route ever sets it
@@ -3038,7 +3096,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact (archive.archivable is false above).",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("status", "sent_at")
     },
     {
       key: "commerce.campaign_recipients",
@@ -3081,7 +3140,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A campaign is sent within hours, long before the shortest period ends.",
+        "status"
+      )
     },
     {
       key: "commerce.sales_daily",
@@ -3128,7 +3191,10 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact — a rebuild from the order-event log is the restore path.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A figure of one past day. A rebuild computes it again."
+      )
     },
     {
       key: "commerce.sales_by_product",
@@ -3180,7 +3246,10 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact — a rebuild from the order-event log is the restore path.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A figure of one past day. A rebuild computes it again."
+      )
     },
     {
       key: "commerce.sales_by_category",
@@ -3232,7 +3301,10 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact — a rebuild from the order-event log is the restore path.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A figure of one past day. A rebuild computes it again."
+      )
     },
     {
       key: "commerce.entitlements",
@@ -3281,7 +3353,12 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "The cursor is the time the access was revoked. Access that still holds has none, so it is never old.",
+        "status",
+        "revoked_at"
+      )
     },
     {
       key: "commerce.payment_allocations",
@@ -3294,12 +3371,11 @@ export const commerceModule = defineModule({
       cursorColumn: "created_at",
       // Fiscal record: every row is evidence of money that changed hands, the
       // same reasoning `commerce.orders` states for its own widest window. The
-      // floor is five years (a payment must outlive any billing/tax dispute
-      // about the order it settled) and the ceiling ten.
+      // refunds and the store-credit ledger point at these rows, and both are
+      // kept for the period of a financial record. A shorter period here would
+      // delete a refund with its payment, too early.
       retentionClass: "system_event",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3313,7 +3389,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode. Reachable only past the ten-year ceiling, and only by the retention worker: awcms_app has no DELETE on this table (sql/940's REVOKE) and a trigger freezes every column of a row, so the ledger is append-only for every runtime path."
+          "The generic engine's only mode. Reachable only past the period of a financial record, and only by the retention worker: awcms_app has no DELETE on this table (sql/940's REVOKE) and a trigger freezes every column of a row, so the ledger is append-only for every runtime path."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
@@ -3331,7 +3407,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. The ledger is the source of truth for settlement: restore it WITH awcms_commerce_orders (payment_status is a cache of it).",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A payment or its reversal. The period is that of the refunds and the store credit that point at it.",
+        "status"
+      )
     },
     // Issue #284 (ADR-0028) - the six POS register tables; see
     // `domain/register-lifecycle.ts`.
@@ -3389,15 +3469,8 @@ export const commerceModule = defineModule({
       // `commerce.entitlements` above states for its own row. Unlike that
       // table, THIS one has a real, reachable hard-delete path
       // (`clearProtectedMediaLinkForProduct`), so a purge descriptor is not
-      // a fiction here — it just needs a ceiling long enough that the
-      // generic engine's age-based sweep never fires against a link a
-      // product still actively uses. `retentionMaxDays: 3650` (10 years) is
-      // that ceiling: a product whose protected-media link has not been
-      // touched in a decade is, in practice, a discontinued product, not a
-      // live entitlement gate an operator is relying on — the same
-      // "long enough that the theoretical risk is not the practical one"
-      // reasoning `commerce.sales_daily`/`_by_product`/`_by_category`'s own
-      // descriptors state for their identical 3650-day ceiling.
+      // a fiction here. Age alone never deletes a link (`purgeableRows`): one
+      // that a product still uses looks the same as one set years ago.
       retentionClass: "system_event",
       retentionMinDays: 365,
       retentionMaxDays: 3650,
@@ -3428,7 +3501,12 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "none",
+        reason:
+          "The row is in use for as long as the product has a private file. `updated_at` says when it was set, not that it is over."
+      }
     },
     {
       key: "commerce.loyalty_ledger",
@@ -3439,18 +3517,14 @@ export const commerceModule = defineModule({
       // Issue #289 / ADR-0026. An append-only points ledger: every row is a
       // balance-affecting fact (earn, redeem, expire, adjustment, reversal)
       // and `awcms_commerce_loyalty_accounts.balance` is the SUM of it. The
-      // retention floor is FIVE years and the ceiling/default TEN — the same
-      // fiscal-record class `commerce.orders` states, because a point is a
-      // liability the merchant owes the customer and a redemption is a
-      // discount on a taxable sale. The floor is also an integrity floor: a
+      // period is that of a financial record (`FINANCIAL_RECORD_WINDOW`),
+      // because a point is a liability the merchant owes the customer and a
+      // redemption is a discount on a taxable sale. It also protects the sum: a
       // purge removes whole old rows, so `commerce:loyalty:reconcile` (which
       // checks `balance = SUM(points)`) would report drift for an account
-      // whose early history was purged. Ten years is long enough that the
-      // purge is a deliberate operator choice, never a surprise.
+      // whose early history was purged.
       retentionClass: "financial_tax",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3464,7 +3538,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here — awcms_app is REVOKEd UPDATE and DELETE by sql/950, and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (default ten years); a reversal is deleted together with the earn it compensates (ON DELETE CASCADE on reverses_entry_id, sql/950), so a purge batch can never split the pair. See the retention note above for the reconcile consequence."
+          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here — awcms_app is REVOKEd UPDATE and DELETE by sql/950, and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (4,018 days); a reversal is deleted together with the earn it compensates (ON DELETE CASCADE on reverses_entry_id, sql/950), so a purge batch can never split the pair. See the retention note above for the reconcile consequence."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
@@ -3482,7 +3556,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. The account projection is rebuilt from this table (commerce:loyalty:reconcile), so a restore of the ledger alone is sufficient.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "An entry of the points ledger. `expires_at` belongs to the points of the entry, which end with it at the latest.",
+        "expires_at"
+      )
     },
     {
       key: "commerce.loyalty_accounts",
@@ -3494,13 +3572,10 @@ export const commerceModule = defineModule({
       // so only an account UNTOUCHED for the whole window is ever eligible:
       // its newest ledger row is at most that old, and the ledger descriptor
       // above purges that history first. The ledger's FK to this table is
-      // RESTRICT, so a pass that races ahead of the ledger purge fails that
-      // batch harmlessly and succeeds on a later run, once the history is gone.
+      // RESTRICT, so `purgeableRows` leaves an account alone until then.
       cursorColumn: "updated_at",
       retentionClass: "financial_tax",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3514,7 +3589,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode. Reaches only an account idle for the full retention window (default ten years); the composite RESTRICT foreign key from the ledger makes it impossible to delete an account that still has history."
+          "The generic engine's only mode. Reaches only an account idle for the full retention window (4,018 days); the composite RESTRICT foreign key from the ledger makes it impossible to delete an account that still has history."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
@@ -3527,7 +3602,24 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact. Rebuilt from the ledger by commerce:loyalty:reconcile.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "only",
+        anyOf: [
+          [
+            {
+              noRowIn: "awcms_commerce_loyalty_ledger",
+              match: { account_id: "id" }
+            },
+            {
+              noRowIn: "awcms_commerce_loyalty_redemptions",
+              match: { account_id: "id" }
+            }
+          ]
+        ],
+        reason:
+          "An account goes once its history is gone. Before that the database refuses the delete, and one refusal would stop the whole table."
+      }
     },
     {
       key: "commerce.loyalty_redemption_settings",
@@ -3535,17 +3627,12 @@ export const commerceModule = defineModule({
       ownerModuleKey: "commerce",
       scope: "tenant",
       // Issue #363 / ADR-0043. One row per tenant: what a loyalty point is
-      // worth. The cursor is `updated_at`, so only a point value nobody has
-      // touched for the whole window (default and ceiling ten years) is ever
-      // eligible - and a deleted value FAILS CLOSED: redemption becomes
-      // unavailable until a tenant administrator sets it again, never a
-      // default. Every redemption row snapshots the terms it used, so nothing
-      // already given is affected by the purge.
+      // worth. Age never removes it (`purgeableRows`): a value that nobody
+      // changed for years is still in force. Every redemption row snapshots the
+      // terms it used.
       cursorColumn: "updated_at",
       retentionClass: "financial_tax",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3559,7 +3646,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode, run as awcms_worker. Reaches only a point value untouched for the whole window (default ten years); deleting it makes redemption unavailable (fail closed), it never invents a value."
+          "The generic engine's only mode, and it never runs here: the setting stays in force until somebody changes it."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
@@ -3572,7 +3659,12 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "none",
+        reason:
+          "The value of a point, a setting of the store. It stays until somebody changes it, also when that is long ago."
+      }
     },
     {
       key: "commerce.loyalty_redemptions",
@@ -3582,14 +3674,12 @@ export const commerceModule = defineModule({
       // Issue #363 / ADR-0043. The write-once discount line of a points
       // redemption: it records a discount actually given on an order, so it
       // is a fiscal record of the same class as the ledger row it pairs with
-      // (floor five years, default and ceiling ten). Its ledger FK is ON
+      // (`FINANCIAL_RECORD_WINDOW`). Its ledger FK is ON
       // DELETE CASCADE (sql/1010): a ledger purge batch can never be blocked
       // by, or split from, its redemption.
       cursorColumn: "created_at",
       retentionClass: "financial_tax",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3603,7 +3693,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here - awcms_app is REVOKEd UPDATE and DELETE by sql/1010 and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (default ten years)."
+          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here - awcms_app is REVOKEd UPDATE and DELETE by sql/1010 and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (4,018 days)."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [
@@ -3616,7 +3706,11 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows(
+        "A discount that was given on an order.",
+        "restore_expires_at"
+      )
     },
     {
       key: "commerce.loyalty_programs",
@@ -3633,9 +3727,7 @@ export const commerceModule = defineModule({
       // table is RESTRICT for the same reason as accounts above.
       cursorColumn: "effective_to",
       retentionClass: "financial_tax",
-      retentionMinDays: 1825,
-      retentionMaxDays: 3650,
-      defaultRetentionDays: 3650,
+      ...FINANCIAL_RECORD_WINDOW,
       partition: {
         eligible: false,
         rationale:
@@ -3662,7 +3754,20 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "only",
+        anyOf: [
+          [
+            {
+              noRowIn: "awcms_commerce_loyalty_ledger",
+              match: { program_id: "id" }
+            }
+          ]
+        ],
+        reason:
+          "The cursor is the end of the version, so a draft and the version in force are never old. A version that the ledger still names stays with its entries."
+      }
     },
     {
       key: "commerce.attribute_definitions",
@@ -3703,7 +3808,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows("is_searchable", "is_filterable")
     },
     {
       key: "commerce.product_attribute_values",
@@ -3747,7 +3853,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: softDeletedRows()
     },
     {
       key: "commerce.catalog_import_batches",
@@ -3787,7 +3894,8 @@ export const commerceModule = defineModule({
       batchLimit: 5000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore; no standalone archive artifact.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: pastRows("The report of an import that has run.")
     }
   ],
   /**

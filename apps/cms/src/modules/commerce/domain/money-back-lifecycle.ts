@@ -10,6 +10,7 @@ import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows } from "./purgeable-rows";
 
 export const MONEY_BACK_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
   {
@@ -50,7 +51,11 @@ export const MONEY_BACK_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     batchLimit: 5000,
     backupRestoreNotes:
       "Included in ordinary full-database backup/restore. Restore with awcms_commerce_orders (composite foreign key).",
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows(
+      "The cursor is the time somebody closed the mark. An open mark has none, so it is never old.",
+      "reviewed_at"
+    )
   }
 ];
 

@@ -25,6 +25,7 @@ import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows } from "./purgeable-rows";
 
 const WINDOW = {
   retentionClass: "system_event",
@@ -69,7 +70,10 @@ function descriptor(
     batchLimit: 5000,
     backupRestoreNotes:
       "Included in ordinary full-database backup/restore; no standalone archive artifact - a rebuild from the order ledger is the restore path.",
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows(
+      "A figure of one past day or month. A rebuild computes it again."
+    )
   };
 }
 
