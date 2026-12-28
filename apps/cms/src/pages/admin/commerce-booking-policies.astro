@@ -437,6 +437,7 @@ const errorMessages = JSON.stringify({
 
   {canRead && !loadError && bookingEnabled && canCreate && (
     <form
+      method="post"
       id="booking-policy-form"
       class="admin-create-form fade-in-up"
       data-product-id={productScope ?? ""}

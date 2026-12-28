@@ -689,7 +689,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
               )}
 
               {canRecordPayment && (
-                <form class="admin-form" id="order-payment-form">
+                <form method="post" class="admin-form" id="order-payment-form">
                   <h3>{t("Record a payment")}</h3>
                   <p
                     id="order-payment-error"
@@ -785,7 +785,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
               )}
 
               {canRecordReversal && reversiblePayments.length > 0 && (
-                <form class="admin-form" id="order-reversal-form">
+                <form method="post" class="admin-form" id="order-reversal-form">
                   <h3>{t("Record a reversal")}</h3>
                   <p
                     id="order-reversal-error"
@@ -938,6 +938,7 @@ const reversiblePayments = (payments?.allocations ?? []).filter((leg) => {
     cancelLabel={t("Cancel")}
     reasonLabel={t("Reason")}
     defaultSubmitLabel={t("Confirm")}
+    defaultBusyLabel={t("Please wait…")}
     defaultFailureMessage={t("Could not save this action. Please try again.")}
   />
 </AdminLayout>

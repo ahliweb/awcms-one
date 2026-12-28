@@ -552,7 +552,11 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
   )}
 
   {canCreate && (
-    <form id="product-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="product-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a product")}</p>
       <p
         id="product-create-error"
@@ -957,6 +961,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                         <summary>{t("Edit")}</summary>
 
                         <form
+                          method="post"
                           class="admin-create-form product-edit-form"
                           autocomplete="off"
                           data-product-id={product.id}
@@ -1213,6 +1218,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                               </span>
                             </h3>
                             <form
+                              method="post"
                               class="admin-create-form attributes-form"
                               data-product-id={product.id}
                               data-failure={t(
@@ -1277,6 +1283,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             ))}
                           </ul>
                           <form
+                            method="post"
                             class="admin-create-form product-image-add-form"
                             data-product-id={product.id}
                           >
@@ -1351,6 +1358,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                                   <details class="admin-section">
                                     <summary>{t("Attributes")}</summary>
                                     <form
+                                      method="post"
                                       class="admin-create-form attributes-form"
                                       data-product-id={product.id}
                                       data-variant-id={variant.id}
@@ -1388,6 +1396,7 @@ const totalTableColumns = 6 + (showActions ? 2 : 0);
                             ))}
                           </ul>
                           <form
+                            method="post"
                             class="admin-create-form product-variant-add-form"
                             data-product-id={product.id}
                           >

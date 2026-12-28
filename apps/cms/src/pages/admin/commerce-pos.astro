@@ -809,7 +809,11 @@ const tenderLabel = (method: string): string =>
           </p>
         </div>
 
-        <form class="admin-panel pos-panel admin-form" id="pos-checkout-form">
+        <form
+          method="post"
+          class="admin-panel pos-panel admin-form"
+          id="pos-checkout-form"
+        >
           <fieldset>
             <legend>{t("Customer (optional)")}</legend>
             <label for="pos-customer-name">
@@ -1005,7 +1009,7 @@ const tenderLabel = (method: string): string =>
             <span>{t("Customer")}</span> <span data-receipt="customer" />
           </p>
           <div
-            class="pos-receipt-table-scroll"
+            class="pos-receipt-table-scroll table-scroll"
             role="region"
             tabindex="0"
             aria-label={t("Products")}
@@ -1484,9 +1488,13 @@ const tenderLabel = (method: string): string =>
     flex: none;
   }
   /* An amount never breaks, so a long one with enlarged text can be wider than
-     a phone. */
+     a phone and scrolls (`.table-scroll`). A receipt has no frame around it. */
   .pos-receipt-table-scroll {
-    overflow-x: auto;
+    margin-block: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
   }
   .pos-receipt-lines {
     width: 100%;

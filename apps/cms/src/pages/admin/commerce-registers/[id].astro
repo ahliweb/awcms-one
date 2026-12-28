@@ -428,10 +428,9 @@ const cashTender =
                 labels.registerCloseDecision,
                 report.variance.decision
               )}
-            </span>
+            </span>{" "}
             {report.variance.reason && (
               <span id="session-variance-reason">
-                {" "}
                 {t("Reason: {reason}", { reason: report.variance.reason })}
               </span>
             )}
@@ -451,7 +450,7 @@ const cashTender =
           hidden
         />
         {isOpen && isCurrentCashier && canUpdate && (
-          <form id="movement-form" class="admin-create-form">
+          <form method="post" id="movement-form" class="admin-create-form">
             <label for="movement-type">
               {t("Movement")}
               <select id="movement-type" name="movementType" required>
@@ -617,7 +616,7 @@ const cashTender =
             role="alert"
             hidden
           />
-          <form id="handover-form" class="admin-create-form">
+          <form method="post" id="handover-form" class="admin-create-form">
             <label for="handover-user">
               {t("New cashier's user ID")}
               <input
@@ -661,7 +660,7 @@ const cashTender =
             role="alert"
             hidden
           />
-          <form id="cashup-form">
+          <form method="post" id="cashup-form">
             <div
               class="data-table-scroll"
               role="region"
@@ -903,7 +902,7 @@ const cashTender =
             hidden
           />
           {canCorrect && (
-            <form id="correction-form" class="admin-create-form">
+            <form method="post" id="correction-form" class="admin-create-form">
               <label for="correction-tender">
                 {t("Payment method")}
                 <select id="correction-tender" name="tenderType" required>

@@ -168,7 +168,11 @@ const selectedSegmentName =
   )}
 
   {canRead && !loadError && canUpdate && (
-    <form id="campaign-create-form" class="admin-panel admin-form fade-in-up">
+    <form
+      method="post"
+      id="campaign-create-form"
+      class="admin-panel admin-form fade-in-up"
+    >
       <h2 class="form-legend">{t("New campaign")}</h2>
       <div class="admin-field">
         <label for="campaign-create-channel">{t("Channel")}</label>
@@ -377,6 +381,7 @@ const selectedSegmentName =
 
           {canUpdate && selected.status === "draft" ? (
             <form
+              method="post"
               id="campaign-edit-form"
               class="admin-form"
               data-campaign-id={selected.id}

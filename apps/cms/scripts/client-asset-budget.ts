@@ -2613,8 +2613,15 @@ export const READER_BUDGET_BYTES = 39_000;
  *
  * Rounded up to the next 100 B plus a 100 B margin for the local/CI build
  * difference.
+ *
+ * **The `d97423d1` sync (AWCMS v12.0.0 and Bun 1.5.0) then lowers it to
+ * 609,300 B**, MEASURED 609,088 B on the merged build (an APP surface of
+ * 636,618 B less the same 27,530 B; 640,322 B before, so -3,704 B). Upstream
+ * took the rules that no screen used out of the shared stylesheets
+ * (ahliweb/awcms#2318) and its own constant did not move. Rounded up to the next
+ * 100 B plus a 200 B margin for the local/CI build difference.
  */
-export const APP_BUDGET_BYTES = 612_900;
+export const APP_BUDGET_BYTES = 609_300;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.

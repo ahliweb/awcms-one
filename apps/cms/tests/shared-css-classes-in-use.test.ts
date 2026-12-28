@@ -22,19 +22,16 @@ import { stripComments } from "../scripts/lib/source-text";
  * Classes without a user in this repository that stay, because screens of
  * derived repositories, which copy these stylesheets, use them. Take a class
  * off this list, and delete its rules, when no derived repository needs it.
+ *
+ * awcms-one: upstream lists six more, `admin-toggle*` and `admin-two-pane*`. The
+ * `commerce` screens of this repository use them.
  */
 const KEPT_FOR_DERIVED_REPOSITORIES = new Set([
   "admin-chip",
   "admin-dl",
   "admin-stat-card-head",
   "admin-tile",
-  "admin-toggle",
-  "admin-toggle-thumb",
-  "admin-toggle-track",
   "admin-toolbar-row",
-  "admin-two-pane",
-  "admin-two-pane-detail",
-  "admin-two-pane-list",
   "skeleton"
 ]);
 

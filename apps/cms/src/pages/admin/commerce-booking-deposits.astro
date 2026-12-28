@@ -221,6 +221,7 @@ const policyText = (policy: PolicyView): string => {
                           {t("Edit deposit for {name}", { name: product.name })}
                         </summary>
                         <form
+                          method="post"
                           class="admin-create-form deposit-policy-form"
                           data-product-id={product.productId}
                           data-failure={t(

@@ -95,7 +95,11 @@ const showActions = canUpdate || canDelete;
   )}
 
   {canCreate && (
-    <form id="testimonial-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="testimonial-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a testimonial")}</p>
       <p
         id="testimonial-create-error"

@@ -77,6 +77,9 @@ describe("no native form POST survives Astro's origin check", () => {
     expect(scriptless).toEqual([
       // A card whose pages bind the form they pass an id to.
       "src/components/AdminFormCard.astro",
+      // awcms-one: forms of the store that the script of their page binds.
+      "src/components/CommerceDeliveryDialog.astro",
+      "src/components/CommerceFrontDesk.astro",
       // Loaded by AdminLayout; checked below.
       "src/components/LanguageSwitcher.astro",
       // A sample form in a theme preview; it does nothing.

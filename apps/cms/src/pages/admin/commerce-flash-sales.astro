@@ -127,7 +127,11 @@ const moment = (instant: string) =>
   )}
 
   {canCreate && (
-    <form id="flash-sale-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="flash-sale-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a flash sale")}</p>
       <p
         id="flash-sale-create-error"
@@ -380,7 +384,11 @@ const moment = (instant: string) =>
         ))}
       </select>
 
-      <form id="flash-sale-product-add-form" class="admin-create-form">
+      <form
+        method="post"
+        id="flash-sale-product-add-form"
+        class="admin-create-form"
+      >
         <p
           id="flash-sale-product-add-error"
           class="admin-create-error"
