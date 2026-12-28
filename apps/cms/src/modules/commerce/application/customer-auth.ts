@@ -64,6 +64,7 @@ import {
   saveOtpVerifyRecord
 } from "./customer-otp-verify-idempotency";
 import { isWhatsappOtpChannelAvailableForTenant } from "./whatsapp-otp-channel-adapter";
+import { validateOptionalText } from "../domain/optional-text";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE_OTP = "customer_otp";
@@ -571,10 +572,10 @@ async function verifyCustomerOtpOnce(
     });
   }
 
-  const rawEmail = typeof input.email === "string" ? input.email : "";
-  const rawPhone = typeof input.phone === "string" ? input.phone : "";
-  const hasEmail = rawEmail.trim().length > 0;
-  const hasPhone = rawPhone.trim().length > 0;
+  const rawEmail = validateOptionalText(input.email, "email", errors) ?? "";
+  const rawPhone = validateOptionalText(input.phone, "phone", errors) ?? "";
+  const hasEmail = rawEmail.length > 0;
+  const hasPhone = rawPhone.length > 0;
 
   if (!hasEmail && !hasPhone) {
     errors.push({

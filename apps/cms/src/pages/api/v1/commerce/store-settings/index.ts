@@ -73,13 +73,6 @@ export const GET = defineTenantRoute({
   }
 });
 
-/** Body keys backed by real columns of the settings row, not by the jsonb blob. */
-const SIDE_COLUMN_KEYS: ReadonlySet<string> = new Set([
-  "affiliateCommissionRate",
-  "bookingServiceTenantUserId",
-  "checkinRequiresSettlement"
-]);
-
 type PreparedSettingsUpdate = {
   settings: StoreSettingsData;
   affiliateCommissionRate: string | null;
@@ -100,16 +93,12 @@ export const PUT = defineTenantRoute({
     // `bookingServiceTenantUserId`) are validated and saved separately below;
     // the blob's own validator rejects any key it does not own, so they are
     // taken out of the body it sees.
-    const blobBody =
-      bodyRead.value &&
-      typeof bodyRead.value === "object" &&
-      !Array.isArray(bodyRead.value)
-        ? Object.fromEntries(
-            Object.entries(bodyRead.value as Record<string, unknown>).filter(
-              ([key]) => !SIDE_COLUMN_KEYS.has(key)
-            )
-          )
-        : bodyRead.value;
+    const {
+      affiliateCommissionRate: _rate,
+      bookingServiceTenantUserId: _serviceUser,
+      checkinRequiresSettlement: _checkIn,
+      ...blobBody
+    } = (bodyRead.value ?? {}) as Record<string, unknown>;
     const validation = validateStoreSettingsInput(blobBody);
     if (!validation.valid) {
       return fail(

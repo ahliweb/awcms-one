@@ -25,6 +25,10 @@
 import path from "node:path";
 
 import {
+  COMMERCE_NOT_FOLLOWED,
+  COMMERCE_NOT_REPLACED
+} from "./commerce-silent-default-ledger";
+import {
   NOT_FOLLOWED,
   NOT_REPLACED,
   SILENT_DEFAULTS
@@ -46,8 +50,9 @@ export type Ledger = {
 
 export const LEDGER: Ledger = {
   silentDefaults: SILENT_DEFAULTS,
-  notReplaced: NOT_REPLACED,
-  notFollowed: NOT_FOLLOWED
+  // awcms-one: the `commerce` lists of this repository stand beside the core's.
+  notReplaced: [...NOT_REPLACED, ...COMMERCE_NOT_REPLACED],
+  notFollowed: { ...NOT_FOLLOWED, ...COMMERCE_NOT_FOLLOWED }
 };
 
 /** How many fields or routes each list holds. */

@@ -6,6 +6,8 @@
  * from a real customer's own words) — see `module.ts`'s `subjectData` entry
  * for this table for why that still leaves the table `unreachableBySubject`.
  */
+import { validateOptionalBoolean } from "./optional-boolean";
+
 export type ValidationError = { field: string; message: string };
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -126,7 +128,12 @@ export function validateCreateTestimonialInput(
     }
   }
 
-  const isActive = record.isActive !== false;
+  const isActive = validateOptionalBoolean(
+    record.isActive,
+    "isActive",
+    errors,
+    true
+  );
 
   if (errors.length > 0) return { valid: false, errors };
 

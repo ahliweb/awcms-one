@@ -17,6 +17,8 @@ import {
 import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { BookingOrderUseAdapterError } from "../../../../../../modules/commerce/application/booking-order-guards";
 import { inventoryErrorResponse } from "../../../../../../modules/commerce/application/commerce-inventory-http";
+import { textFieldProblem } from "../../../../../../modules/_shared/body-fields";
+import { normalizeOptionalText } from "../../../../../../modules/commerce/domain/optional-text";
 
 /** `PATCH /api/v1/commerce/orders/{id}/status` — admin status transition, enforced through `domain/order-status.ts`'s legal-transition table (Issue #29). */
 const UPDATE_GUARD = {
@@ -49,9 +51,11 @@ export const PATCH = defineTenantRoute({
       );
     }
 
-    const note =
-      typeof record.note === "string" ? record.note.trim().slice(0, 500) : null;
-    return { status: record.status as OrderStatus, note: note || null };
+    const noteProblem = textFieldProblem(record, [], ["note"]);
+    if (noteProblem) return fail(400, "VALIDATION_ERROR", noteProblem);
+
+    const note = normalizeOptionalText(record.note)?.slice(0, 500) ?? null;
+    return { status: record.status as OrderStatus, note };
   },
   machineWrite: "refuse",
   authorize: UPDATE_GUARD,

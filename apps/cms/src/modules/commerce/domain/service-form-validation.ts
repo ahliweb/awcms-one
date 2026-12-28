@@ -10,6 +10,8 @@
  * renders one form control per entry, in array order, when it needs to
  * collect intake details before a service booking.
  */
+import { validateOptionalBoolean } from "./optional-boolean";
+
 export type ServiceFormFieldType =
   "text" | "textarea" | "select" | "number" | "date";
 
@@ -128,7 +130,12 @@ export function validateServiceForm(
       label = record.label.trim();
     }
 
-    const required = record.required === true;
+    const required = validateOptionalBoolean(
+      record.required,
+      `${prefix}.required`,
+      errors,
+      false
+    );
 
     let options: string[] | null = null;
     if (type === "select") {

@@ -16,6 +16,8 @@ import {
 } from "../../../../../modules/commerce/application/webhook-endpoint-directory";
 import { COMMERCE_WEBHOOK_ENDPOINTS_ACTIVITY_CODE } from "../../../../../modules/commerce/domain/commerce-permissions";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../modules/commerce/application/commerce-feature-gate";
+import { textFieldProblem } from "../../../../../modules/_shared/body-fields";
+import { normalizeOptionalText } from "../../../../../modules/commerce/domain/optional-text";
 
 const GUARD = {
   moduleKey: "commerce",
@@ -77,10 +79,13 @@ export const POST = defineTenantRoute<CreateWebhookEndpointBody>({
       );
     }
 
-    const label =
-      typeof body.label === "string" && body.label.trim().length > 0
-        ? body.label.trim().slice(0, 100)
-        : null;
+    const labelProblem = textFieldProblem(body, [], ["label"]);
+    if (labelProblem) {
+      return fail(400, "VALIDATION_ERROR", labelProblem, {}, [
+        { field: "label", message: labelProblem }
+      ]);
+    }
+    const label = normalizeOptionalText(body.label)?.slice(0, 100) ?? null;
 
     return { provider: body.provider as WebhookEndpointProvider, label };
   },

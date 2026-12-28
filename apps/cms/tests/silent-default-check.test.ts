@@ -358,12 +358,14 @@ describe("the repository", () => {
     // is swapped for another leaves the number as it is: only a review sees it.
     expect(sizeOf(LEDGER)).toEqual({
       silentDefaults: 17,
-      notReplaced: 26,
-      notFollowed: 7
+      // 26 and 7 are the core's; 12 and 1 are `commerce`'s own (awcms-one).
+      notReplaced: 26 + 12,
+      notFollowed: 7 + 1
     });
     // A route lands here when the scan finds no reader of its body. Before the
     // number goes up, look whether the new route really reads none.
-    expect(scan.withoutBody).toHaveLength(108);
+    // 108 are the core's, 45 are `commerce`'s own (awcms-one).
+    expect(scan.withoutBody).toHaveLength(108 + 45);
   });
 
   test("every provider webhook that is left out exists", () => {

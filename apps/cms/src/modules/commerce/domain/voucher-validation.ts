@@ -6,6 +6,7 @@
  * end (the same "check the next state before the write" rule
  * `size-chart.ts`'s `reconcileSizeChart` established for this module).
  */
+import { validateOptionalBoolean } from "./optional-boolean";
 
 export type ValidationError = { field: string; message: string };
 type ValidationResult<T> =
@@ -286,7 +287,12 @@ export function validateCreateVoucherInput(
     }
   }
 
-  const isPublic = record.isPublic === true;
+  const isPublic = validateOptionalBoolean(
+    record.isPublic,
+    "isPublic",
+    errors,
+    false
+  );
 
   const startsAt = parseIsoDate(record.startsAt);
   if (!startsAt) {
