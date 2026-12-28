@@ -1,14 +1,14 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "c472db69a3273755592f43c32ca48c4d41e3b09c2a7d750f8174ec4936b3add4",
-  "contentSha256": "c267c4ebaa1633c0297c2a7544ae886f1954932cd7ca7747e753a0288b77be87",
+  "contractSha256": "d06f6d282371a6ba1d412bd832b9f7b8ee75e8d065120a69b8f57f2318964fe6",
+  "contentSha256": "04490162acce3cc2b2aa71a106f71a41b3ee3a407c46e207a8a7881549123dd2",
   "summary": {
-    "operations": 1120,
-    "fixtures": 2820,
-    "declared": 249,
-    "generated": 2571,
-    "skipped": 23
+    "operations": 1143,
+    "fixtures": 2916,
+    "declared": 275,
+    "generated": 2641,
+    "skipped": 24
   },
   "sharedResponses": {
     "BadRequest": {
@@ -72082,6 +72082,11 @@
       "operation": "POST /api/v1/commerce/products/import",
       "slot": "request",
       "reason": "media type text/csv is not JSON"
+    },
+    {
+      "operation": "POST /api/v1/hr-payroll/periods",
+      "slot": "request",
+      "reason": "no placeholder satisfies pattern ^[0-9]{4}-(?:0[1-9]|1[0-2])$"
     }
   ]
 }

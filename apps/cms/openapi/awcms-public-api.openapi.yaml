@@ -94622,6 +94622,7 @@ components:
                   type: string
               hasApprovedProviderTemplate:
                 type: boolean
+                description: The module declares a name at Meta. It does not say that Meta approved it, and not whether an operator set another name (`GET /api/v1/whatsapp/meta-template-identities`).
     WishlistItem:
       type: object
       description: "Issue #91 (implemented, contract #86). One entry of the account's wishlist, projected from the referenced product at read time — published, non-deleted products only."

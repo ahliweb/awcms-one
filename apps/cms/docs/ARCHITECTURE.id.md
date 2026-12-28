@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ARCHITECTURE.md)
 
-<!-- i18n-source-hash: sha256:4b34278e21e6c7d1330a441c27d6986afb8b146917bbcb71f8f20bb109e0e68a -->
+<!-- i18n-source-hash: sha256:148626a176840b65898416912f6428926b97743aa163e1b242f98404d12f836b -->
 
 # Arsitektur AWCMS
 
@@ -21,7 +21,7 @@ Sebagai template yang di-ship, base menyediakan **modul fondasi reusable + kontr
 modul domain ERP (finance, inventory, procurement, manufacturing, hr-payroll, dst.)
 **ditambahkan langsung di `src/modules/` template ini** saat dipakai, bukan di repo
 ekstensi/turunan terpisah (jalur aplikasi-turunan DIHAPUS — lihat §Komposisi modul di
-bawah). Repo ini punya **41 modul terdaftar**, migration `sql/001-sql/1075` (berkas upstream dan berkas `*_awcms_commerce_*` milik modul `commerce`, yang berbagi sebagian nomor mulai `sql/920`), RLS
+bawah). Repo ini punya **42 modul terdaftar**, migration `sql/001-sql/1210` (berkas upstream dan berkas `*_awcms_commerce_*` milik modul `commerce`, yang berbagi sebagian nomor mulai `sql/920`), RLS
 `FORCE` di seluruh tabel tenant-scoped, pemisahan role database, dan admin UI read+write
 (Issue #166, #171). Dokumen ini menjelaskan apa yang **ada di kode saat ini**. Untuk detail
 per modul, lihat `README.md` masing-masing di `src/modules/<module>/`.
