@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](CONTRIBUTING.md)
 
-<!-- i18n-source-hash: sha256:aa23aaa9a33414826aa13fc56287e89ee39795526c76f00e883d5f887d224692 -->
+<!-- i18n-source-hash: sha256:ca5306f39367afd3b525b213d1b848c5ae8e4724ade42bc64ae1683c9582c018 -->
 
 # Panduan Kontribusi
 
@@ -11,7 +11,7 @@ Kontributor agen AI: `AGENTS.md` ditulis untuk Anda sama seriusnya dengan untuk 
 ## Menyiapkan lingkungan
 
 ```bash
-bun --version          # >= 1.4.5, sesuai engines.bun
+bun --version          # >= 1.5.0, sesuai engines.bun
 cp .env.example .env
 bun install
 bun test                # rangkaian gerbang akar
