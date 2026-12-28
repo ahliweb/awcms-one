@@ -174,7 +174,7 @@ describe("ops/run-job-compose.sh: a job sees its own secrets only", () => {
   });
 
   test("the set of jobs that need a host file is pinned: a new one needs its file in docs/deployment.md", () => {
-    expect(secretFileTargets).toEqual([TOKEN_JOB, "social-publishing:token-refresh"]);
+    expect(secretFileTargets).toEqual(["channel-accounts:secrets:rekey", TOKEN_JOB, "social-publishing:token-refresh"]);
   });
 });
 

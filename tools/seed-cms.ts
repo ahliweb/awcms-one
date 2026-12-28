@@ -220,7 +220,7 @@ type ApiResult<T = unknown> = { status: number; ok: boolean; data: T; raw: unkno
 async function apiCall<T = unknown>(
   method: string,
   urlPath: string,
-  options: { session?: Session; body?: unknown; idempotencyKey?: string } = {}
+  options: { session?: Session; body?: unknown; idempotencyKey?: string; setupToken?: string } = {}
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { "content-type": "application/json" };
 
@@ -229,6 +229,8 @@ async function apiCall<T = unknown>(
     headers["x-awcms-tenant-id"] = options.session.tenantId;
   }
   if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
+  // Asked for by apps/cms with APP_ENV=production only.
+  if (options.setupToken) headers["x-setup-bootstrap-token"] = options.setupToken;
 
   const response = await fetch(`${BASE_URL}${urlPath}`, {
     method,
@@ -316,7 +318,8 @@ async function ensureTenantAndSession(defaults: ProfileDefaults): Promise<{
           ownerDisplayName,
           ownerLoginIdentifier: ownerEmail,
           ownerPassword
-        }
+        },
+        setupToken: process.env.SETUP_BOOTSTRAP_TOKEN?.trim() || undefined
       }
     );
     assertOk("POST /api/v1/setup/initialize", initialize);

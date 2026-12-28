@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # ops/run-backup-compose.sh — issue #213.
 #
-# The `ops/run-job-compose.sh` shape (issue #150) applied to the three
+# The `ops/run-job-compose.sh` shape (issue #150) applied to the four
 # backup-assurance profiles `compose.production.yaml` defines —
-# `backup`/`restore-drill`/`offsite-copy` — none of which are AWCMS module
+# `backup`/`export-erasures`/`restore-drill`/`offsite-copy` — none of which are AWCMS module
 # jobs (they wrap apps/cms/deploy/backup/*.sh, upstream tooling, never
 # forked here — see that file's own header comments and
 # docs/deployment.md's "Backup assurance" section). A thin wrapper around
 # `docker compose ... run --rm <task>`, so a host crontab has one stable
-# command to call regardless of which of the three tasks it is scheduling.
+# command to call regardless of which of the four tasks it is scheduling.
 #
 # Usage (from a host crontab — see ops/awcms-one-backup.crontab):
-#   run-backup-compose.sh <backup|restore-drill|offsite-copy>
+#   run-backup-compose.sh <backup|export-erasures|restore-drill|offsite-copy>
 #
 # Exit code is exactly the wrapped service's own exit code — 0 only if that
 # task genuinely succeeded. `restore-drill` in particular is safe to run
@@ -27,12 +27,12 @@
 #                             default (the directory name) applies.
 set -euo pipefail
 
-TASK="${1:?usage: run-backup-compose.sh <backup|restore-drill|offsite-copy>}"
+TASK="${1:?usage: run-backup-compose.sh <backup|export-erasures|restore-drill|offsite-copy>}"
 
 case "$TASK" in
-  backup | restore-drill | offsite-copy) ;;
+  backup | export-erasures | restore-drill | offsite-copy) ;;
   *)
-    echo "run-backup-compose: unknown task '$TASK' — must be backup, restore-drill, or offsite-copy" >&2
+    echo "run-backup-compose: unknown task '$TASK' — must be backup, export-erasures, restore-drill, or offsite-copy" >&2
     exit 1
     ;;
 esac
