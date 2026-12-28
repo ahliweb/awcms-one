@@ -314,8 +314,13 @@ const LEAD_STATE: CrmLeadState = {
   firstSourceKind: "api",
   firstTouchId: UUID_D,
   externalCustomerRef: null,
+  identityErasedAt: null,
   version: 1
 };
+
+async function refuseCall(method: string): Promise<never> {
+  throw new Error(`commerce must not call CrmLeadPort.${method}`);
+}
 
 function fakePort(
   state: CrmLeadState | null,
@@ -347,7 +352,13 @@ function fakePort(
       async listActiveContactLinks() {
         calls.push("listActive");
         return { links: [], next: null };
-      }
+      },
+      // The link never asks for a contact value, an erasure or an end.
+      listErasedLeadIds: () => refuseCall("listErasedLeadIds"),
+      listIdentityErasedLeadIds: () => refuseCall("listIdentityErasedLeadIds"),
+      resolveContactDestination: () => refuseCall("resolveContactDestination"),
+      listLeadsNearingErasure: () => refuseCall("listLeadsNearingErasure"),
+      recordRelationshipEnd: () => refuseCall("recordRelationshipEnd")
     }
   };
 }

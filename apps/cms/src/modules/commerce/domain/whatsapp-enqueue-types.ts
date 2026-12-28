@@ -35,7 +35,9 @@ export type EnqueueWhatsappMessageInput = {
  * additive ones (`CONSENT_SCOPE_REQUIRED` and `BUSINESS_SCOPE_UNRESOLVED`, port
  * 1.2.0, awcms#1231; `TEMPLATE_NOT_APPROVED` and `OUTSIDE_SERVICE_WINDOW`, port
  * 1.3.0, awcms#1143) are in the union so the adapter's `satisfies` check stays
- * total. Commerce never passes `senderAccountId`, `inReplyToMessageId` or
+ * total. So are the four of the ports 1.4.0 to 1.7.0: `TEXT_TOO_LONG`
+ * (awcms#2324), `ATTACHMENT_INVALID` and `ATTACHMENT_NOT_SUPPORTED` (awcms#2342),
+ * and `RECIPIENT_NOT_SUPPORTED` (awcms#2347, a user id; commerce sends to numbers). Commerce never passes `senderAccountId`, `inReplyToMessageId` or
  * `businessScope`, and its messages go through the deployment or tenant sender
  * with commerce's own templates, so it does not receive the sender-side ones
  * today; if one ever arrives it is a sending-side refusal (`TEMPLATE_UNAVAILABLE`),
@@ -59,6 +61,10 @@ export type WhatsappNotQueuedReason =
   | "BUSINESS_SCOPE_UNRESOLVED"
   | "TEMPLATE_NOT_APPROVED"
   | "OUTSIDE_SERVICE_WINDOW"
+  | "TEXT_TOO_LONG"
+  | "ATTACHMENT_INVALID"
+  | "ATTACHMENT_NOT_SUPPORTED"
+  | "RECIPIENT_NOT_SUPPORTED"
   | "SUPPRESSED_HARD_FAILURE"
   | "SUPPRESSED_OPT_OUT";
 

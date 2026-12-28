@@ -68,6 +68,28 @@ const NOT_TAKEN: Reviewed[] = [
     reason: "read for a profile recipient; commerce passes a phone number"
   },
   {
+    entryPoints: ["commerce:campaigns:dispatch"],
+    needs: [
+      "awcms_whatsapp_consents UPDATE",
+      "awcms_whatsapp_delivery_attempts UPDATE",
+      "awcms_whatsapp_media_requests UPDATE",
+      "awcms_whatsapp_messages UPDATE in whatsapp-recipient-erasure.ts#eraseTarget",
+      "awcms_whatsapp_service_windows UPDATE",
+      "awcms_whatsapp_suppressions UPDATE"
+    ],
+    reason:
+      "`eraseRecipient` of the WhatsApp port, which runs as the application role; a campaign only enqueues"
+  },
+  {
+    entryPoints: ["commerce:campaigns:dispatch"],
+    needs: [
+      "awcms_channel_accounts SELECT in whatsapp-media-requests.ts#requestInboundMedia",
+      "awcms_tenant_modules SELECT in whatsapp-extension-call.ts#hasSwitchedOff"
+    ],
+    reason:
+      "`requestInboundMedia` of the WhatsApp port; no commerce code asks for a file somebody sent"
+  },
+  {
     entryPoints: [
       "commerce:orders:expire",
       "commerce.booking_expired_order_canceller",
@@ -325,8 +347,10 @@ describe("commerce worker entry points", () => {
     expect([...called]).toContain("awcms_commerce_booking_reservation_facts");
     // A campaign asks the channel account adapter for its WhatsApp sender. The
     // social publisher uses the same adapter and reports to it through these two,
-    // as a role of its own; no commerce entry point does.
+    // as a role of its own; no commerce entry point does. The first one belongs
+    // to `eraseRecipient` of the WhatsApp port (see NOT_TAKEN).
     expect([...called].filter((name) => !executable.has(name)).sort()).toEqual([
+      "awcms_record_erased_whatsapp_recipient",
       "awcms_social_report_credential_rejected",
       "awcms_social_report_telegram_channel_check"
     ]);
