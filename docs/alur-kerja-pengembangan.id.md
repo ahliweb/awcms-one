@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:3c839a652470bd7a67b73edd2624743d2d78bec8f2d2e0ca84e7545c78bbe1e4 -->
+<!-- i18n-source-hash: sha256:4f233bef78d91d5f431fdfec294191e136a122ee825b6071c80f526a48d0e681 -->
 
 # Alur kerja pengembangan
 
@@ -95,7 +95,7 @@ Mendorong (push) tag itu tidak lagi mempublikasikan apa pun dengan sendirinya (i
 1. `bun update` di root repositori (bisa dipersempit ke satu paket, mis. `bun update <name>`), yang menaikkan rentang `package.json` dan `bun.lock` bersamaan.
 2. `bun run check:lockfile`, untuk memastikan `bun.lock` masih cocok persis dengan `package.json` setiap workspace — gate yang sama yang harus dilewati sebuah PR Dependabot — dan bahwa tidak ada paket yang terpasang di bawah versi yang diminta salah satu pemakainya.
 3. `bun run ci:pr -- <pr-number>` (atau leg individual `bun run ci`/`ci:cms`/`ci:e2e`), sama seperti perubahan lainnya — tidak ada lagi run Actions terpisah untuk ditunggu.
-4. Versi Bun sendiri tidak pernah disentuh oleh alur ini: ia dipin di dua tempat yang harus berpindah bersama (`packageManager`/`engines.bun` di `package.json` root — bagian "Configuration and toolchain" AGENTS.md), ditegakkan saat runtime oleh `tools/ci/lib/bun-pin.ts`, dan menaikkannya adalah perubahan sengaja, sekaligus-di-keduanya, bukan efek samping `bun update`.
+4. Versi Bun sendiri tidak pernah disentuh oleh alur ini: ia dipin oleh `packageManager` di `package.json` root, ditegakkan saat runtime oleh `tools/ci/lib/bun-pin.ts`; `engines.bun` adalah batas minimum yang didukung, bukan pin, dan dinaikkan bersamaan dengannya (bagian "Configuration and toolchain" AGENTS.md). Menaikkan versi adalah perubahan sengaja, bukan efek samping `bun update`.
 
 **Advisory keamanan** mengikuti jalur manual yang sama. Advisory transitif yang punya rilis perbaikan *di dalam* rentang yang dideklarasikan setiap dependennya ditutup dengan `bun audit fix` (hanya lockfile — begitulah `devalue` 5.9.3 dan `fast-uri` 3.1.8 diambil pada 3 Oktober 2026); yang berada di luar semua rentang ditutup dengan entri `overrides` di root yang kuncinya menyebut versi yang tidak aman (`"smol-toml@<1.9.0": "^1.9.0"`), karena tanpa syarat itu Bun juga mengganti permintaan yang lebih baru dan paketnya tertinggal (isu #757); dan hanya advisory yang **tidak diperbaiki oleh rilis terbitan mana pun** yang boleh diterima, sebagai entri bertanggal dan beralasan di **kedua** `tools/ci/dependency-audit-exceptions.json` (dibaca lewat `tools/ci/lib/audit-exceptions.ts` oleh setiap run `bun audit` yang dibuat repositori ini — leg `local-ci/check-toko` dan `local-ci/security`, serta alat rilis `tools/rilis.mjs` — yang masing-masing menolak lanjut begitu `reviewDate` sebuah entri terlewati) dan `apps/cms/scripts/dependency-audit-exceptions.ts` (dibaca `deps:audit:check` milik `apps/cms` sendiri — divergensi lokal yang terdaftar, lihat AGENTS.md). Saat ini kedua daftar kosong. Satu entri 2026-11-18, `picomatch` `GHSA-fc5q-39xc-vjpf`, dihapus bersama tambalan lokalnya setelah GitHub dan OSV menarik advisory itu (pemelihara: bukan kerentanan pustaka); pengecualian yang tidak lagi cocok dengan advisory mana pun dilaporkan usang dan harus dihapus. Perubahan daftar `apps/cms` datang lewat sinkronisasi subtree atas perubahan upstream, bukan dengan mengedit `apps/cms` di sini.
 
