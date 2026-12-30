@@ -9,6 +9,7 @@ import {
   updateCampaign
 } from "../../../../../../modules/commerce/application/campaign-directory";
 import {
+  WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH,
   validateUpdateCampaignInput,
   type UpdateCampaignInput
 } from "../../../../../../modules/commerce/domain/campaign-validation";
@@ -161,6 +162,14 @@ export const PATCH = defineTenantRoute<UpdateCampaignInput>({
         "CAMPAIGN_NOT_EDITABLE",
         "Only a draft campaign may be edited."
       );
+    }
+    if (outcome.kind === "body_too_long") {
+      return fail(400, "VALIDATION_ERROR", "Invalid campaign.", {}, [
+        {
+          field: "body",
+          message: `body must be at most ${WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH} characters for channel: whatsapp.`
+        }
+      ]);
     }
     return ok(outcome.campaign);
   }
