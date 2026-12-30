@@ -62,7 +62,10 @@ import {
   teardownHandlerDatabase
 } from "./harness";
 import { hashPassword } from "../../src/lib/auth/password";
-import { generateSessionToken, hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { grantRolePolicy } from "../../src/modules/identity-access/application/access-policy-writer";
 import {

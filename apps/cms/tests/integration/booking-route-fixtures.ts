@@ -14,7 +14,10 @@ import {
   integrationEnabled,
   invoke
 } from "./harness";
-import { generateSessionToken, hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { getDatabaseClient } from "../../src/lib/database/client";
 import { dispatchDomainEventsForTenant } from "../../src/modules/domain-event-runtime/application/dispatch-domain-events";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";

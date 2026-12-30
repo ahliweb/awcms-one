@@ -35,7 +35,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { generateSessionToken, hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { enqueueWhatsappMessage } from "../../src/modules/commerce/application/whatsapp-enqueue";
 import { GET, POST } from "../../src/pages/api/v1/commerce/whatsapp/mode";

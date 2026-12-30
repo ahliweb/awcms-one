@@ -34,7 +34,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { generateSessionToken, hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { getDatabaseClient } from "../../src/lib/database/client";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { attachSegmentToDraft } from "../../src/modules/commerce/application/campaign-segment-http";
