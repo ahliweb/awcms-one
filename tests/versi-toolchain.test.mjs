@@ -7,12 +7,11 @@
  * `AGENTS.md`'s "Configuration and toolchain" states it as a rule that
  * cannot be broken: Bun's version moves in `packageManager` and
  * `engines.bun` in the root `package.json` TOGETHER. There is no
- * `.github/workflows/ci.yml` `bun-version` line to keep in step with any
- * more — GitHub Actions was removed entirely for this repo (ADR-0021,
- * issue #225) — so the only enforced check left is `tools/ci/lib/
- * bun-pin.ts`'s `enforceBunPinOrThrow`, which every local-ci leg runs
- * against whatever Bun is actually on the operator's or server's PATH
- * before doing anything else. `tests/local-ci-bun-pin.test.mjs` exercises
+ * `bun-version:` line to keep in step with: `.github/workflows/ci.yml`
+ * (ADR-0063) reads the version from `package.json`, so the enforced check
+ * is `tools/ci/lib/bun-pin.ts`'s `enforceBunPinOrThrow`, which every leg
+ * runs against whatever Bun is actually on the PATH before doing anything
+ * else. `tests/local-ci-bun-pin.test.mjs` exercises
  * that module's logic directly with fixtures; this file only owns the
  * root `package.json` shape and that `tools/ci/lib/orchestrate.ts` still
  * calls the enforcement function.
