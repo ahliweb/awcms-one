@@ -5224,9 +5224,6 @@ msgstr ""
 msgid "Minimum order"
 msgstr ""
 
-msgid "Max discount (percentage only)"
-msgstr ""
-
 msgid "Quota (0 = unlimited)"
 msgstr ""
 
@@ -5236,16 +5233,65 @@ msgstr ""
 msgid "Create voucher"
 msgstr ""
 
+msgid "Search vouchers"
+msgstr ""
+
+msgid "Code or name"
+msgstr ""
+
+msgid "The voucher was created."
+msgstr ""
+
+msgid "The voucher was saved."
+msgstr ""
+
+msgid "The voucher was deleted."
+msgstr ""
+
+msgid "Write an amount like {example}."
+msgstr ""
+
+msgid "Check these fields:"
+msgstr ""
+
+msgid "Another voucher already has this code."
+msgstr ""
+
+msgid "This voucher does not exist or was deleted."
+msgstr ""
+
+msgid "You do not have permission to create or change vouchers."
+msgstr ""
+
+msgid "Edit voucher {code}"
+msgstr ""
+
+msgid "3 to 40 letters, digits, - or _. Shoppers type it at checkout."
+msgstr ""
+
+msgid "Percent, up to 100, for a percentage; rupiah for a fixed amount."
+msgstr ""
+
+msgid "Highest discount"
+msgstr ""
+
+msgid "In rupiah. Leave it empty for no upper limit."
+msgstr ""
+
+msgid "In rupiah. Leave it empty for no minimum."
+msgstr ""
+
+msgid "Both times are in the time zone of your device."
+msgstr ""
+
+msgid "Period (WIB)"
+msgstr ""
+
 msgid "No vouchers yet"
 msgstr ""
 
 msgid "Vouchers created for this tenant will appear here."
 msgstr ""
-
-msgid "{count} voucher"
-msgid_plural "{count} vouchers"
-msgstr[0] ""
-msgstr[1] ""
 
 msgid "Quota / Used"
 msgstr ""
@@ -6092,6 +6138,12 @@ msgid "Campaigns could not be loaded right now. Please try again later."
 msgstr ""
 
 msgid "New campaign"
+msgstr ""
+
+msgid "WhatsApp: at most 1,000 characters. E-mail: at most 4,000."
+msgstr ""
+
+msgid "This message is too long for WhatsApp and cannot be sent. Shorten it to at most 1,000 characters."
 msgstr ""
 
 msgid "Subject (e-mail only)"
@@ -20550,9 +20602,6 @@ msgstr ""
 msgid "Could not create the testimonial. Please try again."
 msgstr ""
 
-msgid "Could not create the voucher. Check the code is unique and the window is valid."
-msgstr ""
-
 msgid "Could not create the webhook endpoint. Try again."
 msgstr ""
 
@@ -20719,4 +20768,31 @@ msgid "Voiding…"
 msgstr ""
 
 msgid "{count} recipient(s)"
+msgstr ""
+
+msgid "{value}%, up to {amount}"
+msgstr ""
+
+msgid "{value}%, no upper limit"
+msgstr ""
+
+msgid "Minimum order {amount}"
+msgstr ""
+
+msgid "No minimum order"
+msgstr ""
+
+msgid "{used} of {quota}"
+msgstr ""
+
+msgid "{count}, unlimited"
+msgstr ""
+
+msgid "Not started yet"
+msgstr ""
+
+msgid "Has ended"
+msgstr ""
+
+msgid "Used up"
 msgstr ""

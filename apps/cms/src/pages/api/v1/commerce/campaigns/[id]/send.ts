@@ -9,6 +9,7 @@ import {
   userIdempotencyActor
 } from "../../../../../../modules/_shared/idempotency";
 import { sendCampaign } from "../../../../../../modules/commerce/application/campaign-directory";
+import { WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH } from "../../../../../../modules/commerce/domain/campaign-validation";
 import { COMMERCE_CAMPAIGNS_ACTIVITY_CODE } from "../../../../../../modules/commerce/domain/commerce-permissions";
 import { isUuid } from "../../../../../../modules/commerce/domain/register";
 import { requireCommerceFeatureForOwnerRoute } from "../../../../../../modules/commerce/application/commerce-feature-gate";
@@ -134,6 +135,13 @@ export const POST = defineTenantRoute<Prepared>({
         409,
         "CAMPAIGN_NOT_SENDABLE",
         "Only a draft or scheduled campaign may be sent."
+      );
+    }
+    if (outcome.kind === "body_too_long") {
+      return fail(
+        409,
+        "CAMPAIGN_TEXT_TOO_LONG",
+        `A WhatsApp campaign may have at most ${WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH} characters. Shorten the text before sending it.`
       );
     }
 

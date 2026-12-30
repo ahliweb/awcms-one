@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:cbee0e7ace6af374465d2962aab5d5a6509efa646ba7e3ed4df9c7d845e92a02 -->
+<!-- i18n-source-hash: sha256:0381bc3577e4a063982239473d5ccab4d4532027d0ee1c2e1ed479b9e41e8545 -->
 
 # `commerce`
 
@@ -1156,7 +1156,9 @@ diandalkan pengiriman parsial. Seed permission `sql/930`
 validasi bentuk audiens (`{levels[], hasAccount, lastOrderSince}`),
 kewajiban `subject` bersyarat kanal (wajib untuk `email`, diabaikan untuk
 `whatsapp`), dan rendering `{{name}}`/`{{storeName}}` yang di-allowlist —
-placeholder yang tak dikenal dibiarkan sebagai literal, fail-closed.
+placeholder yang tak dikenal dibiarkan sebagai literal, fail-closed. Batas
+teks bergantung pada kanal (`campaignBodyMaxLength`): 1.000 karakter untuk
+`whatsapp`, 4.000 untuk `email`.
 
 **Aplikasi** (`application/campaign-directory.ts`): CRUD (`create` selalu
 `draft`, `update` hanya selagi `draft`), `resolveCampaignAudiencePage`/

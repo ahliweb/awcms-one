@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:ec580d411e6d792978971b962f7df526d14d8c903472cb177c14e180fc75dc90 -->
+<!-- i18n-source-hash: sha256:215c96ef012dfb55059cf66852871e298e390aff93f3d89e710d7bba343fbac8 -->
 
 # Deployment
 
@@ -589,7 +589,7 @@ Deployment produksi baru, yang belum pernah menjalankan setup pertama, juga memb
 
 1. **Beri tahu integrasi bahwa nilai yang salah kini ditolak.** Kolom opsional dengan nilai bertipe salah dulu diganti dengan nilai bawaannya, dan jawabannya sukses. Kini jawabannya `400 VALIDATION_ERROR` dengan nama kolomnya, di inti dan di toko: misalnya `"isActive": "no"` pada popup, `"insurance": 1` pada pesanan, atau teks di tempat sebuah bagian pengaturan toko. Kolom yang tidak dikirim, atau `null`, tetap memakai nilai bawaannya. Storefront dan layar admin repo ini tidak mengirim nilai seperti itu.
 2. **Catatan keuangan disimpan lebih lama.** Kredit toko, pengembalian dana, retur, poin loyalitas, faktur, pembayaran, dan perhitungan pajak kini disimpan 4.018 hari, sebelumnya 3.650. Nilai poin sebuah toko dan tautan produk ke berkas privatnya tidak lagi dihapus karena umur.
-3. **Teks WhatsApp yang panjang ditolak, bukan dipotong.** Untuk toko yang mengirim lewat antrean inti, teks kampanye lebih dari 1.000 karakter dulu tiba terpotong. Kini tidak ada yang menerimanya: kampanyenya berakhir sebagai terkirim, dengan setiap penerima dihitung sebagai dilewati. Buat teks seperti itu lebih pendek.
+3. **Teks WhatsApp yang panjang ditolak, bukan dipotong.** Kampanye WhatsApp kini paling banyak 1.000 karakter, di setiap toko; kampanye e-mail tetap 4.000. Teks yang lebih panjang ditolak saat kampanye disimpan. Draf yang sudah telanjur lebih panjang tetap bisa dibaca, tetapi tidak bisa dikirim sampai dipendekkan. Kampanye yang dikirim sebelum pembaruan dan belum keluar tidak diperiksa lagi: di toko yang memakai antrean inti, teks yang lebih panjang tidak sampai ke siapa pun dan kampanyenya berakhir sebagai terkirim. `{{name}}` dan `{{storeName}}` dihitung sebagaimana ditulis, jadi sisakan ruang: penerima yang teksnya melewati batas setelah nama diisi akan dilewati.
 4. **Memutar kunci rahasia kanal butuh login sendiri.** `channel-accounts:secrets:rekey` membaca `CHANNEL_SECRETS_REKEY_DATABASE_URL` dari sebuah berkas di host (lihat "Job terjadwal" di bawah). Perintah ini dijalankan dengan tangan, jadi tidak ada yang perlu dilakukan sebelum Anda memutar kunci.
 5. **CMS butuh sampai 40 detik untuk berhenti.** Ia menyelesaikan permintaan yang sedang berjalan lebih dulu.
 

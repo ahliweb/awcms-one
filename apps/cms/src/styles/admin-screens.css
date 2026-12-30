@@ -328,6 +328,11 @@
   white-space: pre-line;
 }
 
+/* The rows of a store list while the next ones are on their way. */
+.data-table-scroll[aria-busy="true"] {
+  opacity: 0.6;
+}
+
 @media (max-width: 767.98px) {
   /* A stacked cell that holds a full-width control (input/select) or a row of
      buttons reads better as label-on-top than as a squeezed right column. */

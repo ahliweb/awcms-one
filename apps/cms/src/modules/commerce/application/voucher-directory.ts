@@ -6,6 +6,11 @@ import {
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
 import {
+  containsPattern,
+  type DirectionalCursor
+} from "../../_shared/keyset-search";
+import { keysetPage } from "../domain/keyset-page";
+import {
   evaluateVoucher,
   type VoucherEvaluationReason
 } from "../domain/voucher-arithmetic";
@@ -127,6 +132,88 @@ export async function listVouchers(
       : null;
 
   return { items: rows.map(toRecord), nextCursor };
+}
+
+/**
+ * What a voucher is worth at one moment: the switch, the window and the quota
+ * together. The order is the one of the checkout (`evaluateVoucher`).
+ */
+export const VOUCHER_STATES = [
+  "active",
+  "scheduled",
+  "ended",
+  "used_up",
+  "inactive"
+] as const;
+export type VoucherState = (typeof VOUCHER_STATES)[number];
+
+export type VoucherListFilter = {
+  /** Part of a code or a name. */
+  q: string | null;
+  type: VoucherType | null;
+  state: VoucherState | null;
+  limit: number;
+  cursor: DirectionalCursor | null;
+  /** The moment that decides the state. */
+  now: Date;
+};
+
+export type VoucherListItem = VoucherRecord & { state: VoucherState };
+
+/** One page of the voucher screen, newest first. */
+export async function listVouchersPage(
+  tx: Bun.SQL,
+  tenantId: string,
+  filter: VoucherListFilter
+): Promise<{
+  items: VoucherListItem[];
+  nextCursor: string | null;
+  prevCursor: string | null;
+}> {
+  const { cursor, limit, now, state, type } = filter;
+  const pattern = containsPattern(filter.q);
+  const goingBack = cursor?.direction === "before";
+  const createdAt = cursor?.cursor.createdAt ?? null;
+  const id = cursor?.cursor.id ?? null;
+  const order = tx.unsafe(goingBack ? "ASC" : "DESC");
+
+  const fetched = (await tx`
+    SELECT voucher.*
+    FROM (
+      SELECT ${tx.unsafe(VOUCHER_COLUMNS)}, created_at,
+             ${tx.unsafe(keysetCursorCreatedAtSql())} AS created_at_cursor,
+             CASE
+               WHEN status = 'inactive' THEN 'inactive'
+               WHEN ${now}::timestamptz < starts_at THEN 'scheduled'
+               WHEN ${now}::timestamptz > ends_at THEN 'ended'
+               WHEN quota > 0 AND used_count >= quota THEN 'used_up'
+               ELSE 'active'
+             END AS state
+      FROM awcms_commerce_vouchers
+      WHERE tenant_id = ${tenantId} AND deleted_at IS NULL
+    ) AS voucher
+    WHERE (${state}::text IS NULL OR voucher.state = ${state})
+      AND (${type}::text IS NULL OR voucher.type = ${type})
+      AND (
+        ${pattern}::text IS NULL
+        OR voucher.code ILIKE ${pattern} ESCAPE '\\'
+        OR voucher.name ILIKE ${pattern} ESCAPE '\\'
+      )
+      AND (
+        ${createdAt}::timestamptz IS NULL
+        OR (voucher.created_at, voucher.id) ${tx.unsafe(goingBack ? ">" : "<")}
+           (${createdAt}::timestamptz, ${id}::uuid)
+      )
+    ORDER BY voucher.created_at ${order}, voucher.id ${order}
+    LIMIT ${limit + 1}
+  `) as (VoucherRow & { state: VoucherState; created_at_cursor: string })[];
+
+  const { rows, ...way } = keysetPage(fetched, limit, cursor);
+
+  return {
+    items: rows.map((row) => ({ ...toRecord(row), state: row.state })),
+    ...way
+  };
 }
 
 export async function fetchVoucherById(

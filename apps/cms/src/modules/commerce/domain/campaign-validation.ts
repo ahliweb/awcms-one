@@ -116,8 +116,34 @@ const SEGMENT_EXCLUSIVE_MESSAGE =
   "A segment is the whole audience: clear audience.levels, audience.hasAccount and audience.lastOrderSince, or detach the segment.";
 
 const MAX_SUBJECT_LENGTH = 200;
-const MAX_BODY_LENGTH = 4000;
 const MIN_BODY_LENGTH = 1;
+
+/** What the column holds (`sql/929`), and the limit of an e-mail campaign. */
+export const EMAIL_CAMPAIGN_BODY_MAX_LENGTH = 4000;
+
+/**
+ * Owner decision, 30 December 2026. The WhatsApp queue of the core refuses a
+ * variable over 1,000 characters (`TEXT_TOO_LONG`), so a longer campaign would
+ * reach nobody and still end as sent. Counted as the queue counts it: UTF-16
+ * units, which is also what `maxlength` counts. `{{name}}` and
+ * `{{storeName}}` are counted as written; a long name can still take one
+ * recipient's text over the limit, and that recipient is skipped.
+ */
+export const WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH = 1000;
+
+export function campaignBodyMaxLength(channel: CampaignChannel): number {
+  return channel === "whatsapp"
+    ? WHATSAPP_CAMPAIGN_BODY_MAX_LENGTH
+    : EMAIL_CAMPAIGN_BODY_MAX_LENGTH;
+}
+
+export function isCampaignBodyTooLong(
+  channel: CampaignChannel,
+  body: string
+): boolean {
+  return body.length > campaignBodyMaxLength(channel);
+}
+
 const VALID_LEVELS = [1, 2, 3, 4];
 
 export type ValidateAudienceResult =
@@ -276,14 +302,18 @@ export function validateCreateCampaignInput(
   }
 
   const body = input.body;
+  const isWhatsapp = channel === "whatsapp";
+  const maxBodyLength = campaignBodyMaxLength(
+    isWhatsapp ? "whatsapp" : "email"
+  );
   if (
     typeof body !== "string" ||
     body.length < MIN_BODY_LENGTH ||
-    body.length > MAX_BODY_LENGTH
+    body.length > maxBodyLength
   ) {
     errors.push({
       field: "body",
-      message: `body is required and must be between ${MIN_BODY_LENGTH} and ${MAX_BODY_LENGTH} characters.`
+      message: `body is required and must be between ${MIN_BODY_LENGTH} and ${maxBodyLength} characters${isWhatsapp ? " for channel: whatsapp" : ""}.`
     });
   }
 
@@ -376,11 +406,13 @@ export function validateUpdateCampaignInput(
     if (
       typeof input.body !== "string" ||
       input.body.length < MIN_BODY_LENGTH ||
-      input.body.length > MAX_BODY_LENGTH
+      input.body.length > EMAIL_CAMPAIGN_BODY_MAX_LENGTH
     ) {
+      // The body does not name the channel: `updateCampaign` applies the lower
+      // limit of a WhatsApp campaign, from the stored row.
       errors.push({
         field: "body",
-        message: `body must be between ${MIN_BODY_LENGTH} and ${MAX_BODY_LENGTH} characters.`
+        message: `body must be between ${MIN_BODY_LENGTH} and ${EMAIL_CAMPAIGN_BODY_MAX_LENGTH} characters.`
       });
     } else {
       value.body = input.body;
