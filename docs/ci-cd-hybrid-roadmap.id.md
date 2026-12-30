@@ -1,14 +1,14 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ci-cd-hybrid-roadmap.md)
 
-<!-- i18n-source-hash: sha256:6b322a24e95ae5b775b6a30405a85fc186bb6565914088773f5167fdee3a3f70 -->
+<!-- i18n-source-hash: sha256:cb70e0cca94618a9fc7864cfa97a36bfe8c66ad2ffd4447fe72f851bab543d31 -->
 
 # CI/CD portabel untuk template AWCMS-One
 
 ## Metadata
 
-- Version: `v1.2.0`
-- Last updated: `2026-12-12`
-- Changeset: `Ditulis ulang dalam bahasa Inggris dengan cermin Indonesia; klaim runner dikoreksi sesuai ADR-0021 (tanpa GitHub Actions, status local-ci); lingkup Ansible dan DevSecOps direkonsiliasi.`
+- Version: `v1.3.0`
+- Last updated: `2026-12-31`
+- Changeset: `Model runner mengikuti ADR-0063: leg berjalan di GitHub Actions, dan gerbang lokal menjadi pelengkap. Kode keluar ditautkan.`
 - Type: `reference`
 
 Status: usulan implementasi; tidak ada isi dokumen ini yang mengubah workflow, host, atau rahasia. Issue pelacak: https://github.com/ahliweb/awcms-one/issues/652.
@@ -17,11 +17,11 @@ Status: usulan implementasi; tidak ada isi dokumen ini yang mengubah workflow, h
 
 - Petakan CI yang sudah ada di `tools/ci/` dan `bun run ci:pr`; jangan ditulis ulang. Tabel leg di `tools/ci/legs.ts` adalah satu-satunya sumber kebenaran dua belas konteks `local-ci/*` yang diwajibkan branch protection.
 - Pisahkan kebutuhan per leg: lint dan typecheck, CMS dengan RLS dan ABAC PostgreSQL, isolasi tenant, integrasi dan E2E Playwright, keamanan (`local-ci/security`), serta leg build dan template Astro/React/Bun.
-- Model runner (ADR-0021): repositori ini tidak punya workflow GitHub Actions dan tidak boleh menambahnya tanpa ADR baru, persetujuan eksplisit pemilik, dan pembaruan branch protection. Leg berjalan di server CI tepercaya dan memposting status commit pada SHA persis. Mesin kerja hanya menjalankan gerbang murah sebelum push (lihat `AGENTS.md`, "Where the legs run"). Runner GitHub-hosted publik karena itu BUKAN cara repositori ini diverifikasi saat ini; jangan menuliskannya seolah begitu.
+- Model runner ([ADR-0063](adr/0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.id.md), yang mengamandemen ADR-0021): `.github/workflows/ci.yml` menjalankan dua belas leg sebagai dua belas job di runner standar GitHub. Runner leg yang sama juga berjalan di server CI tepercaya lewat `bun run ci:pr`, yang memposting status `local-ci/*` untuk commit yang persis. Branch protection masih mewajibkan status itu; mengubahnya ke nama job Actions adalah hak pemilik. Workflow kedua butuh ADR sendiri dan persetujuan pemilik. Mesin kerja hanya menjalankan gerbang murah sebelum push (lihat `AGENTS.md`, "Where the legs run").
 - Ikuti arsitektur data di ADR (PostgreSQL dengan RLS, R2 dan Workers bila diterima ADR); jangan menambah SQLite atau Supabase Storage. Pakai data sintetis dan mock layanan eksternal.
 - Pertahankan profil integrasi Docker terisolasi dan catat bukti terhadap SHA commit persis.
 - Bukti rilis: digest artefak, SBOM, dan materi tanda tangan image rilis sudah dihasilkan `tools/release/` (`evidence.mjs`, `images.ts`); klaim provenance butuh sumber terverifikasi sebelum ditulis. Staging dan UAT hanya di repo produk pelaksana yang memilikinya: UAT tidak dijalankan di repositori ini.
-- Validasi turunan: jalankan leg template (`local-ci/template-*`) dan dokumentasikan kode keluarnya.
+- Validasi turunan: jalankan leg template (`local-ci/template-*`). Kode keluar didokumentasikan di [`pengujian.id.md`](pengujian.id.md) untuk `ci` dan `ci:pr`, dan di [`template.id.md`](template.id.md) untuk `template:init`.
 
 ## Kontrak dan kriteria penerimaan
 
@@ -49,6 +49,10 @@ Bila operator memakai Ansible, ia memakai role dan inventory yang sudah ditinjau
 Referensi: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
 
 ## Changelog
+
+### 2026-12-31 - v1.3.0
+
+- Model runner dikoreksi ke ADR-0063: GitHub Actions menjalankan leg, gerbang lokal menjadi pelengkap. Tautan ke kode keluar yang sudah didokumentasikan.
 
 ### 2026-12-12 - v1.2.0
 

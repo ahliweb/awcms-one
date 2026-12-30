@@ -4,9 +4,9 @@
 
 ## Metadata
 
-- Version: `v1.2.0`
-- Last updated: `2026-12-12`
-- Changeset: `Rewritten in English with an Indonesian mirror; corrected the runner claim to match ADR-0021 (zero GitHub Actions, local-ci statuses); Ansible and DevSecOps scope reconciled.`
+- Version: `v1.3.0`
+- Last updated: `2026-12-31`
+- Changeset: `The runner model follows ADR-0063: the legs run on GitHub Actions, and the local gate is a supplement. The exit codes are linked.`
 - Type: `reference`
 
 Status: implementation proposal; nothing in this document changes a workflow, host or secret. Tracking issue: https://github.com/ahliweb/awcms-one/issues/652.
@@ -15,11 +15,11 @@ Status: implementation proposal; nothing in this document changes a workflow, ho
 
 - Map the CI that already exists under `tools/ci/` and `bun run ci:pr`; do not rewrite it. The leg table in `tools/ci/legs.ts` is the single source of truth for the twelve `local-ci/*` contexts that branch protection requires.
 - Keep the concerns separated by leg: lint and typecheck, CMS with PostgreSQL RLS and ABAC, tenant isolation, integration and Playwright E2E, security (`local-ci/security`), and the Astro/React/Bun build and template legs.
-- Runner model (ADR-0021): this repository has no GitHub Actions workflows and must not gain any without a new ADR, the owner's explicit approval and a branch-protection update. The legs run on a trusted CI server and post exact-SHA commit statuses. A work machine runs only the cheap gates before a push (see `AGENTS.md`, "Where the legs run"). Public GitHub-hosted runners are therefore NOT how this repository is verified today; do not describe them as if they were.
+- Runner model ([ADR-0063](adr/0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md), which amends ADR-0021): `.github/workflows/ci.yml` runs the twelve legs as twelve jobs on standard GitHub-hosted runners. The same leg runners also run on a trusted CI server with `bun run ci:pr`, which posts the `local-ci/*` statuses for the exact commit. Branch protection still requires those statuses; the change to the names of the Actions jobs is the owner's. A second workflow needs its own ADR and the owner's approval. A work machine runs only the cheap gates before a push (see `AGENTS.md`, "Where the legs run").
 - Follow the data architecture in the ADRs (PostgreSQL with RLS, R2 and Workers where an ADR admits them); do not add SQLite or Supabase Storage. Use synthetic data and mock external services.
 - Keep an isolated Docker integration profile and record evidence against the exact commit SHA.
 - Release evidence: artifact digest, SBOM and signature material for release images are already produced by `tools/release/` (`evidence.mjs`, `images.ts`); provenance claims need a verified source before they are written down. Staging and UAT only where an implementing product repository has them: UAT is not run in this repository.
-- Downstream validation: exercise the template legs (`local-ci/template-*`) and document the exit codes.
+- Downstream validation: exercise the template legs (`local-ci/template-*`). The exit codes are documented in [`pengujian.md`](pengujian.md) for `ci` and `ci:pr` and in [`template.md`](template.md) for `template:init`.
 
 ## Contract and acceptance
 
@@ -47,6 +47,10 @@ If an operator uses Ansible, it uses a reviewed role and inventory and a pinned,
 References: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
 
 ## Changelog
+
+### 2026-12-31 - v1.3.0
+
+- Runner model corrected to ADR-0063: GitHub Actions runs the legs, the local gate is a supplement. Links to the documented exit codes.
 
 ### 2026-12-12 - v1.2.0
 
