@@ -1409,6 +1409,40 @@ suite("loyalty redemption integration (Issue #363)", () => {
     expect(report.ledgerBreaks).toHaveLength(0);
   }, 60000);
 
+  test("a refund gives nothing back when an earlier restore was purged", async () => {
+    const created = await place(
+      TENANT_A,
+      orderInput(productId, { loyaltyRedemption: { points: 5000 } }),
+      siti
+    );
+    expect(created.kind).toBe("created");
+    if (created.kind !== "created") return;
+    const [order] = (await inTenant(
+      TENANT_A,
+      (tx) =>
+        tx`SELECT id FROM awcms_commerce_orders WHERE order_code = ${created.order.orderCode}`
+    )) as { id: string }[];
+    const refund = (refundId: string, cumulative: bigint) =>
+      inTenant(TENANT_A, (tx) =>
+        restoreRedemptionForRefund(tx, TENANT_A, {
+          orderId: order!.id,
+          refundId,
+          cumulativeRefundedCents: cumulative,
+          orderTotalCents: 1_200_000n
+        })
+      );
+    await refund("11111111-aaaa-4aaa-8aaa-000000000011", 300_000n);
+    await getAdminSql()`
+      DELETE FROM awcms_commerce_loyalty_ledger
+      WHERE tenant_id = ${TENANT_A} AND kind = 'restore'
+    `;
+    const before = await balanceOf(TENANT_A, siti);
+    expect(
+      (await refund("11111111-aaaa-4aaa-8aaa-000000000012", 1_200_000n)).kind
+    ).toBe("nothing_to_restore");
+    expect(await balanceOf(TENANT_A, siti)).toBe(before);
+  }, 60000);
+
   test("the ledger itself refuses a malformed restore: negative points, or no redeem to point at", async () => {
     const account = await grantPoints(TENANT_A, budi, 10);
     await mustReject(

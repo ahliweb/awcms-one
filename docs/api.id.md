@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:03ccf66db920776abf476341621668423c2c4bfd7a43a350dae78b4eeee04951 -->
+<!-- i18n-source-hash: sha256:fdfb078ed6f9b5a4fd5321fe2aa36cd931e7f86c8478243336147b179d92f93b -->
 
 # API
 
@@ -514,7 +514,7 @@ Semua route pemilik memakai `defineTenantRoute`, di balik feature flag `loyalty`
 | `GET`           | `commerce/loyalty/accounts/{customerId}/ledger` | `.read`                               | Riwayat append-only, terbaru dulu, dipaginasi keyset; tampilan staf (aktor dan alasan disertakan)                                                                                                                                     |
 | `POST`          | `commerce/loyalty/accounts/{customerId}/redeem` | `commerce.loyalty_redemptions.create` | **`Idempotency-Key` wajib.** `{points (int >= 1), reason?}`. Berjalan di bawah kunci akun: `409 INSUFFICIENT_POINTS` (`details.balance`/`requested`) untuk request yang akan overdraw. Hanya mencatat pengurangan poin — tanpa diskon |
 | `POST`          | `commerce/loyalty/accounts/{customerId}/adjust` | `commerce.loyalty_adjustments.create` | **`Idempotency-Key` wajib.** `{points (int non-nol), reason (wajib, <= 500)}`. `409 WOULD_GO_NEGATIVE` untuk pengurangan di bawah nol. Diaudit                                                                                        |
-| `GET`           | `commerce/loyalty/summary`                      | `.read`                               | `?from&to` (instant ISO atau `YYYY-MM-DD`): `period.{earned,redeemed,expired,adjustmentsNet,reversed,net}` plus `outstanding` sepanjang waktu, masing-masing `SUM` atas ledger menurut `kind`                                         |
+| `GET`           | `commerce/loyalty/summary`                      | `.read`                               | `?from&to` (instant ISO atau `YYYY-MM-DD`): `period.{earned,redeemed,expired,adjustmentsNet,reversed,net}` masing-masing `SUM` atas ledger menurut `kind`, plus `outstanding`, saldo sesudah baris ledger terbaru                                         |
 | `POST`          | `commerce/loyalty/reconcile`                    | `.manage` (berisiko tinggi)           | `{repair?: boolean}`. Melaporkan drift proyeksi dan ledger break; `repair: true` menulis ulang hanya proyeksi yang drift, satu event audit per akun                                                                                   |
 | `GET`           | `commerce/storefront/account/loyalty`           | bearer pelanggan                      | `balance` milik sendiri, aturan yang berlaku, dan riwayat milik sendiri (`?cursor&limit`). Id pelanggan hanya dari sesi terverifikasi; item riwayat `{id, kind, points, balanceAfter, expiresAt, createdAt}`                          |
 

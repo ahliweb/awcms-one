@@ -396,28 +396,41 @@ describe("loyalty lot reversal arithmetic", () => {
   });
 
   test("a refund takes back its proportion, then only what is left", () => {
-    expect(computeRefundReversalPoints([earn], "earn-1", 50n, 100n)).toBe(50);
+    expect(computeRefundReversalPoints([earn], "earn-1", 50n, 100n, 1)).toBe(
+      50
+    );
     const afterHalf = [earn, reversal(2, -50)];
     expect(pointsReversedFromLot(afterHalf, "earn-1")).toBe(50);
     // Cumulative 75% -> target 75, already 50 -> 25 more.
-    expect(computeRefundReversalPoints(afterHalf, "earn-1", 75n, 100n)).toBe(
+    expect(computeRefundReversalPoints(afterHalf, "earn-1", 75n, 100n, 2)).toBe(
       25
     );
     // Fully refunded -> the rest.
-    expect(computeRefundReversalPoints(afterHalf, "earn-1", 100n, 100n)).toBe(
-      50
-    );
+    expect(
+      computeRefundReversalPoints(afterHalf, "earn-1", 100n, 100n, 2)
+    ).toBe(50);
     // Replaying the same cumulative figure takes back nothing more.
     const afterThreeQuarters = [...afterHalf, reversal(3, -25)];
     expect(
-      computeRefundReversalPoints(afterThreeQuarters, "earn-1", 75n, 100n)
+      computeRefundReversalPoints(afterThreeQuarters, "earn-1", 75n, 100n, 3)
     ).toBe(0);
   });
 
+  test("a refund takes nothing when an earlier reversal was purged", () => {
+    const entries = [earn, reversal(3, -10)];
+    expect(computeRefundReversalPoints(entries, "earn-1", 100n, 100n, 3)).toBe(
+      0
+    );
+  });
+
   test("a later cancellation reverses only what the refunds left", () => {
-    expect(computeReversalPoints([earn], "earn-1")).toBe(100);
-    expect(computeReversalPoints([earn, reversal(2, -40)], "earn-1")).toBe(60);
-    expect(computeReversalPoints([earn, reversal(2, -100)], "earn-1")).toBe(0);
+    expect(computeReversalPoints([earn], "earn-1", 1)).toBe(100);
+    expect(computeReversalPoints([earn, reversal(2, -40)], "earn-1", 2)).toBe(
+      60
+    );
+    expect(computeReversalPoints([earn, reversal(2, -100)], "earn-1", 2)).toBe(
+      0
+    );
   });
 });
 

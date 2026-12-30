@@ -344,7 +344,8 @@ export async function prepareRedemption(
   const restoreExpiresAt = soonestExpiryConsumedBy(
     entries,
     input.points,
-    input.now.getTime()
+    input.now.getTime(),
+    account.version
   );
 
   return {
@@ -500,6 +501,30 @@ async function restoredPointsFor(
   return assertPoints(rows[0]?.restored ?? 0, "restored");
 }
 
+/**
+ * Whether the account lost a ledger row after the redemption to the age purge.
+ * That row may be an earlier `restore`, so what is left to give back is unknown.
+ */
+async function lostRowSinceRedemption(
+  tx: Bun.SQL,
+  tenantId: string,
+  account: { id: string; version: number },
+  ledgerEntryId: string
+): Promise<boolean> {
+  const rows = (await tx`
+    SELECT redeem.account_seq AS redeem_seq,
+      (SELECT COUNT(*) FROM awcms_commerce_loyalty_ledger later
+        WHERE later.tenant_id = redeem.tenant_id
+          AND later.account_id = redeem.account_id
+          AND later.account_seq > redeem.account_seq) AS later_rows
+    FROM awcms_commerce_loyalty_ledger redeem
+    WHERE redeem.tenant_id = ${tenantId} AND redeem.id = ${ledgerEntryId}
+  `) as { redeem_seq: string | bigint; later_rows: string | bigint }[];
+  const row = rows[0];
+  if (!row) return true;
+  return Number(row.redeem_seq) + Number(row.later_rows) < account.version;
+}
+
 export async function fetchRedemptionForOrder(
   tx: Bun.SQL,
   tenantId: string,
@@ -564,11 +589,26 @@ async function restoreRedemption(
   if (prior) return { kind: "already_restored", entry: prior };
 
   // Re-read under the lock: the restored total is a function of the ledger.
+  // It comes before the check for lost rows: the purge does not take that lock,
+  // and the later read notices every row that this one may have missed.
   const restoredSoFar = await restoredPointsFor(
     tx,
     tenantId,
     redemption.ledgerEntryId
   );
+
+  // Never give the same points back twice (issue #788).
+  if (
+    await lostRowSinceRedemption(
+      tx,
+      tenantId,
+      account,
+      redemption.ledgerEntryId
+    )
+  ) {
+    return { kind: "nothing_to_restore" };
+  }
+
   const target = Math.min(wantedTotal(redemption), redemption.points);
   const points = target - restoredSoFar;
   if (points <= 0) return { kind: "nothing_to_restore" };

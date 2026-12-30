@@ -285,7 +285,7 @@ describe("soonestExpiryConsumedBy", () => {
       earn("b", 2, 100, 10),
       earn("c", 3, 100, null)
     ];
-    expect(soonestExpiryConsumedBy(entries, 50, t0)?.getTime()).toBe(
+    expect(soonestExpiryConsumedBy(entries, 50, t0, 3)?.getTime()).toBe(
       t0 + 10 * day
     );
   });
@@ -296,7 +296,7 @@ describe("soonestExpiryConsumedBy", () => {
       earn("b", 2, 100, 10),
       earn("c", 3, 100, null)
     ];
-    expect(soonestExpiryConsumedBy(entries, 150, t0)?.getTime()).toBe(
+    expect(soonestExpiryConsumedBy(entries, 150, t0, 3)?.getTime()).toBe(
       t0 + 10 * day
     );
   });
@@ -305,15 +305,23 @@ describe("soonestExpiryConsumedBy", () => {
     const entries = [earn("a", 1, 100, null), earn("b", 2, 100, 10)];
     // 'b' expires first, so it is consumed first - pin the other direction too:
     const permanentOnly = [earn("a", 1, 100, null)];
-    expect(soonestExpiryConsumedBy(permanentOnly, 40, t0)).toBeNull();
-    expect(soonestExpiryConsumedBy(entries, 40, t0)?.getTime()).toBe(
+    expect(soonestExpiryConsumedBy(permanentOnly, 40, t0, 1)).toBeNull();
+    expect(soonestExpiryConsumedBy(entries, 40, t0, 2)?.getTime()).toBe(
       t0 + 10 * day
     );
   });
 
   test("skips a lot that had already lapsed when the spend is made", () => {
     const entries = [earn("a", 1, 100, 1), earn("b", 2, 100, null)];
-    expect(soonestExpiryConsumedBy(entries, 40, t0 + 2 * day)).toBeNull();
+    expect(soonestExpiryConsumedBy(entries, 40, t0 + 2 * day, 2)).toBeNull();
+  });
+
+  test("a lot that lost a debit to the purge does not lend its expiry", () => {
+    // Entry 2 spent lot "a" and was purged.
+    const entries = [earn("a", 1, 100, 10), earn("b", 3, 100, 30)];
+    expect(soonestExpiryConsumedBy(entries, 40, t0, 3)?.getTime()).toBe(
+      t0 + 30 * day
+    );
   });
 });
 
