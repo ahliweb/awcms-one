@@ -534,7 +534,7 @@ const EXCLUDED_PATHS = new Map([
     "tests/tanpa-github-actions.test.mjs",
     {
       reason:
-        "ADR-0063 renamed this test to tests/github-actions-policy.test.mjs when the twelve legs moved to standard GitHub-hosted runners (issue #657); CHANGELOG.md's released entry still names the old file as history. Exception chosen by the owner on 2026-12-13.",
+        "ADR-0063 renamed this test to tests/github-actions-policy.test.mjs when the twelve legs moved to standard GitHub-hosted runners (issue #657); CHANGELOG.md's released entry still names the old file as history. Exception chosen by the owner on 2026-12-13 (comment on PR #658 of 2026-12-12T23:24:21Z).",
       onlyIn: ["CHANGELOG.md"]
     }
   ],

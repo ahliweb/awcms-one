@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0021-zero-github-actions-local-ci-with-exact-sha-statuses.md)
 
-<!-- i18n-source-hash: sha256:48cd88467fa387013364db24cf101e7578c794544f2aa0e0713eb2555cc39601 -->
+<!-- i18n-source-hash: sha256:72fe4b342f594b9deabaa24bcf5eb53038293e1cffa167b0e608e45dc58180c4 -->
 
 # ADR-0021 — Nol GitHub Actions: CI lokal dengan status komit ber-SHA-eksak
 
@@ -87,7 +87,7 @@ PR ini (#225 bagian 1) sengaja belum lengkap sendirian: `.github/workflows/*.yml
 
 `.github/workflows/images.yml` dan `release.yml` di luar lingkup migrasi ini; keduanya bukan status check wajib dan ADR ini tidak menyentuhnya (lihat [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.id.md) untuk pengganti keduanya).
 
-**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Tidak ada lagi run GitHub Actions paralel yang memeriksa commit yang sama — `tests/github-actions-policy.test.mjs` (bernama `tanpa-github-actions` sampai ADR-0063) kini menjaga agar itu tidak diperkenalkan ulang.
+**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Langkah-langkah itu menghapus run GitHub Actions paralel. Selama ADR-0063 berstatus Diusulkan, keputusan ini tetap berlaku dan dua belas context `local-ci/*` adalah check wajib. Pull request yang mengimplementasikan ADR-0063 menambah satu workflow akar yang berjalan di sampingnya, dan hanya di-merge bila ahliweb menyetujui ADR itu. `tests/github-actions-policy.test.mjs` (bernama `tanpa-github-actions` sampai ADR-0063) menggagalkan rangkaian tes akar bila ada workflow akar kedua, atau `ci.yml` yang berbeda dari yang diharapkan.
 
 ## Konsekuensi
 

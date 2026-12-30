@@ -85,7 +85,7 @@ This PR (#225 part 1) is deliberately incomplete on its own: `.github/workflows/
 
 `.github/workflows/images.yml` and `release.yml` are out of scope for this migration; they are not required status checks and this ADR does not touch them (see [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.md) for their own replacement).
 
-**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. There is no longer a parallel GitHub Actions run checking the same commits — `tests/github-actions-policy.test.mjs` (named `tanpa-github-actions` until ADR-0063) now guards against one being reintroduced.
+**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. Those steps removed the parallel GitHub Actions run. While ADR-0063 is Proposed, this decision stands and the twelve `local-ci/*` contexts are the required checks. The pull request that implements ADR-0063 adds one root workflow that runs beside them, and it is merged only if ahliweb approves that ADR. `tests/github-actions-policy.test.mjs` (named `tanpa-github-actions` until ADR-0063) fails the root suite on a second root workflow, or on a `ci.yml` that differs from the expected one.
 
 ## Consequences
 

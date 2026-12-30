@@ -1,12 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md)
 
-<!-- i18n-source-hash: sha256:c82f869239f4b473f821eb26d5fd4be7a662bab35a96b9acdc89c9ac85143ebd -->
+<!-- i18n-source-hash: sha256:87428286a00f1039a46032d57bfa923b70b152aeb6b6cdb7155b6241135e88ab -->
 
 # ADR-0063 — CI berjalan di runner standar yang dihosting GitHub, dan gerbang lokal menjadi pelengkap
 
 - **Status:** Diusulkan
 - **Tanggal:** 30 Desember 2026
-- **Pengambil keputusan:** diusulkan di pull request pelaksana untuk ditinjau ahliweb. Menyetujui ADR ini dan mengubah branch protection adalah tindakan ahliweb, sebelum dan sesudah merge seperti disebut D4.
+- **Pengambil keputusan:** diusulkan di pull request pelaksana untuk ditinjau ahliweb. Menyetujui ADR ini adalah tindakan ahliweb dan mendahului merge. Mengubah branch protection juga tindakan ahliweb (D4).
 - **Terkait:** issue [#657](https://github.com/ahliweb/awcms-one/issues/657) dan pull request [#658](https://github.com/ahliweb/awcms-one/pull/658) (versi pertama pekerjaan ini, yang dipindahkan ADR ini ke `main` terkini); [ADR-0021](0021-zero-github-actions-local-ci-with-exact-sha-statuses.id.md) (keputusan yang diubah ADR ini); [ADR-0060](0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.id.md) dan [ADR-0062](0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.id.md) (leg keamanan, yang kini juga memeriksa workflow ini); `tools/ci/legs.ts`, `.github/workflows/ci.yml`, `tests/github-actions-policy.test.mjs`
 
 ## Konteks
@@ -32,4 +32,5 @@ Standar lintas-portofolio internal DL-170 (13 Desember 2026) menyatakan bahwa se
 - **Fork.** Pull request dari fork menjalankan kode sembarang di job, dengan token hanya-baca, tanpa secret, dan tanpa cache bersama dari workflow ini. Job-nya aman sejauh tidak ada apa pun yang bisa diambil, jadi secret tidak boleh ditambahkan ke workflow ini. Karena fork bisa mengubah workflow, tidak boleh ada runner self-hosted yang didaftarkan ke repositori ini, dan pemilik perlu memeriksa setelan yang meminta persetujuan sebelum workflow dari fork berjalan.
 - **Run `pull_request` memvalidasi komit merge,** bukan hanya SHA head, yang divalidasi gerbang lokal.
 - **Repositori turunan mewarisi workflow.** Di repositori publik runner standar gratis; repositori privat ditagih GitHub, sehingga pemeliharanya memutuskan mempertahankan, memangkas, atau menghapusnya (`docs/template.md`).
+- **Gerbang lokal tidak dapat meloloskan pull request yang satu ini dari branch default.** `bun run ci:pr` membaca `tools/ci/sast/rules.lock` dari checkout runner, sedangkan direktori aturan dan workflow berasal dari pohon pull request. Lock di branch default tidak mendaftar aturan workflow, sehingga leg `security` gagal pada pull request ini. Karena itu ia memerlukan run dari head pull request, yang diputuskan oleh pemilik. Pemeriksaan lock tidak dilemahkan untuknya.
 - **Rollback.** Revert pull request: workflow, aturan workflow yang disalin, dan uji kebijakan ikut bersama, dan gerbang nol-Actions ADR-0021 kembali. Context wajib yang sudah dipindahkan ke nama job harus dikembalikan lebih dulu.

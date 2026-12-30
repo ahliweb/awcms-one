@@ -6,8 +6,8 @@
  * statuses. This repository is public, and the standard now says that every
  * public repository runs all CI jobs, the required per-PR checks included, on
  * standard GitHub-hosted runners, which are free for public repositories.
- * ADR-0063 (status Proposed until the owner approves it) therefore brings back exactly one root workflow, `ci.yml`, with one
- * job per leg of `tools/ci/legs.ts`; each job runs the same leg runner the
+ * ADR-0063 (Proposed until the owner approves it) therefore brings back exactly
+ * one root workflow, `ci.yml`, with one job per leg of `tools/ci/legs.ts`; each job runs the same leg runner the
  * local gate runs, so there is no second implementation of any leg.
  *
  * This test is what keeps that workflow inside the policy, so a change cannot
@@ -21,6 +21,7 @@
  * under a repository's OWN root `.github/workflows/`, so those files are inert
  * here and are never edited locally (AGENTS.md, "The subtree embed").
  */
+import { isDeepStrictEqual } from "node:util";
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -32,10 +33,7 @@ const WORKFLOWS_DIR = join(REPO_ROOT, ".github", "workflows");
 const CI_WORKFLOW = join(WORKFLOWS_DIR, "ci.yml");
 
 /** Runner labels a public repository may use: the standard GitHub-hosted ones. */
-const STANDARD_RUNNERS = new Set(["ubuntu-24.04"]);
-
-/** The only actions the workflow may use. A new one is a reviewed change to this list. */
-const ALLOWED_ACTIONS = ["actions/checkout", "actions/upload-artifact", "oven-sh/setup-bun"];
+const STANDARD_RUNNER = "ubuntu-24.04";
 
 function workflowFiles() {
   if (!existsSync(WORKFLOWS_DIR)) return [];
@@ -53,116 +51,330 @@ function workflowFiles() {
 }
 
 const ciText = readFileSync(CI_WORKFLOW, "utf8");
-const ci = Bun.YAML.parse(ciText);
+const securityRunnerSource = readFileSync(
+  join(REPO_ROOT, "tools/ci/runners/security.ts"),
+  "utf8",
+);
+
+const EVIDENCE_PATH = "${{ runner.temp }}/ci-state/awcms-one-ci/evidence";
+
+/** Every step of the job, key for key. `uses` holds the action name only; its pin is checked apart. */
+const EXPECTED_STEPS = [
+  {
+    name: "Check out the commit under test",
+    uses: "actions/checkout",
+    with: { "fetch-depth": 0, "persist-credentials": false },
+  },
+  {
+    name: "Set up Bun",
+    uses: "oven-sh/setup-bun",
+    with: { "bun-version-file": "package.json", "no-cache": true },
+  },
+  {
+    name: "Install the PostgreSQL 18 client",
+    if: "matrix.leg == 'check-cms'",
+    run: [
+      "sudo apt-get update -qq",
+      "sudo apt-get install -y -qq postgresql-common",
+      "sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y",
+      "sudo apt-get install -y -qq postgresql-client-18",
+      'echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"',
+      "",
+    ].join("\n"),
+  },
+  {
+    name: "Run leg",
+    env: { LEG: "${{ matrix.leg }}" },
+    run: [
+      "# Keep the leg runner's state (evidence, tool caches) under the",
+      "# runner temp directory so the evidence upload below can find it.",
+      'export XDG_STATE_HOME="${RUNNER_TEMP}/ci-state"',
+      'bun tools/ci/cli/ci.ts --leg "local-ci/${LEG}"',
+      "",
+    ].join("\n"),
+  },
+  {
+    name: "Upload leg evidence",
+    if: "always()",
+    uses: "actions/upload-artifact",
+    with: {
+      name: "evidence-${{ matrix.leg }}",
+      // The gitleaks report holds matched values, so it never leaves the runner.
+      path: `${EVIDENCE_PATH}\n!${EVIDENCE_PATH}/**/gitleaks-report.json\n`,
+      "if-no-files-found": "ignore",
+      overwrite: true,
+      "retention-days": 7,
+    },
+  },
+];
+
+/**
+ * Everything that is wrong with a workflow text, judged on the parsed
+ * document. The comparisons are exact on purpose: a key or a line that is not
+ * expected here can leave a job green while it checks nothing.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function policyProblems(text) {
+  /** @type {string[]} */
+  const problems = [];
+  const expect = (what, actual, expected) => {
+    if (!isDeepStrictEqual(actual, expected)) {
+      problems.push(
+        `${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+      );
+    }
+  };
+  const ci = Bun.YAML.parse(text);
+
+  expect("top-level keys", Object.keys(ci).sort(), [
+    "concurrency",
+    "jobs",
+    "name",
+    "on",
+    "permissions",
+  ]);
+  expect("name", ci.name, "CI");
+  // No paths, branches or types filter under pull_request: a filtered check never runs.
+  expect("on", ci.on, {
+    pull_request: null,
+    push: { branches: ["main"] },
+    workflow_dispatch: null,
+  });
+  expect("permissions", ci.permissions, { contents: "read" });
+  expect("concurrency", ci.concurrency, {
+    group: "ci-${{ github.event.pull_request.number || github.sha }}",
+    "cancel-in-progress": true,
+  });
+  expect("jobs", Object.keys(ci.jobs ?? {}), ["leg"]);
+  if (/\bsecrets\b/i.test(JSON.stringify(ci)))
+    problems.push("pull request jobs may not read secrets");
+
+  const job = ci.jobs?.leg ?? {};
+  expect("job keys", Object.keys(job).sort(), [
+    "name",
+    "runs-on",
+    "steps",
+    "strategy",
+    "timeout-minutes",
+  ]);
+  expect("job name", job.name, "${{ matrix.leg }}");
+  expect("runs-on", job["runs-on"], STANDARD_RUNNER);
+  expect("timeout-minutes", job["timeout-minutes"], "${{ matrix.timeout }}");
+  expect("strategy keys", Object.keys(job.strategy ?? {}).sort(), [
+    "fail-fast",
+    "matrix",
+  ]);
+  expect("fail-fast", job.strategy?.["fail-fast"], false);
+  expect("matrix keys", Object.keys(job.strategy?.matrix ?? {}), ["include"]);
+
+  const include = job.strategy?.matrix?.include ?? [];
+  expect(
+    "legs",
+    include.map((entry) => `local-ci/${entry.leg}`),
+    LEGS.map((leg) => leg.context),
+  );
+  for (const entry of include) {
+    expect(`matrix entry ${entry.leg} keys`, Object.keys(entry).sort(), [
+      "leg",
+      "timeout",
+    ]);
+    if (!(entry.timeout > 0 && entry.timeout <= 360)) {
+      problems.push(
+        `${entry.leg}: timeout ${entry.timeout} minutes is outside 1..360`,
+      );
+    }
+  }
+
+  const steps = job.steps ?? [];
+  expect("step count", steps.length, EXPECTED_STEPS.length);
+  steps.forEach((step, index) => {
+    const actual = { ...step };
+    if (actual.uses !== undefined) {
+      const ref = String(actual.uses);
+      if (!/^[\w.-]+\/[\w.-]+(?:\/[\w./-]+)?@[0-9a-f]{40}$/.test(ref)) {
+        problems.push(`${ref} is not pinned to a full commit SHA`);
+      } else {
+        const commented = new RegExp(
+          `${ref.replaceAll(".", "\\.")}[^\\n]*#\\s*v\\d+(\\.\\d+)*`,
+        );
+        if (!commented.test(text))
+          problems.push(`${ref} has no version comment`);
+      }
+      actual.uses = ref.split("@")[0];
+    }
+    expect(`step ${index + 1}`, actual, EXPECTED_STEPS[index]);
+  });
+
+  return problems;
+}
 
 describe("root workflows are exactly the one the policy allows", () => {
   test("ci.yml is the only file under root .github/workflows/", () => {
     assert.deepEqual(
       workflowFiles().map((file) => file.slice(WORKFLOWS_DIR.length + 1)),
       ["ci.yml"],
-      "ADR-0063 allows one root workflow, ci.yml. Another workflow needs its own ADR and a review of this gate."
+      "ADR-0063 allows one root workflow, ci.yml. Another workflow needs its own ADR and a review of this gate.",
     );
   });
 
   test("this gate never looks at apps/cms/.github, which is upstream's own subtree and cannot execute here", () => {
     assert.ok(
       !WORKFLOWS_DIR.includes(`${join("apps", "cms")}${sep}`),
-      "WORKFLOWS_DIR must point at the repository root's .github/workflows/, never apps/cms's"
+      "WORKFLOWS_DIR must point at the repository root's .github/workflows/, never apps/cms's",
     );
   });
 });
 
 describe("ci.yml follows the public-repository policy (DL-170)", () => {
-  test("the matrix job is the only job, with no container or service of its own", () => {
-    assert.deepEqual(Object.keys(ci.jobs), ["leg"]);
-    assert.equal(ci.jobs.leg.container, undefined);
-    assert.equal(ci.jobs.leg.services, undefined);
+  test("the parsed workflow is exactly the expected one", () => {
+    assert.deepEqual(policyProblems(ciText), []);
   });
 
-  test("every job runs on a standard GitHub-hosted runner", () => {
-    for (const [id, job] of Object.entries(ci.jobs)) {
-      const labels = Array.isArray(job["runs-on"]) ? job["runs-on"] : [job["runs-on"]];
-      assert.ok(labels.length > 0 && labels.every((label) => STANDARD_RUNNERS.has(label)), `job ${id}: runs-on ${JSON.stringify(job["runs-on"])} is not a standard runner (${[...STANDARD_RUNNERS].join(", ")})`);
-    }
-    assert.doesNotMatch(ciText.replace(/^\s*#.*$/gm, ""), /self-hosted|-(\d+-core|large|xlarge|xl)\b|\bgpu\b/i, "no self-hosted or larger-runner label may appear");
-  });
-
-  test("triggers are pull_request, push to main, and workflow_dispatch, and never a privileged trigger", () => {
-    assert.deepEqual(Object.keys(ci.on).sort(), ["pull_request", "push", "workflow_dispatch"]);
-    assert.deepEqual(ci.on.push.branches, ["main"]);
-    assert.doesNotMatch(ciText, /pull_request_target|workflow_run/);
-  });
-
-  test("least privilege: read-only contents at the top level, no job widens it, no secrets", () => {
-    assert.deepEqual(ci.permissions, { contents: "read" });
-    for (const [id, job] of Object.entries(ci.jobs)) {
-      assert.equal(job.permissions, undefined, `job ${id} must not set its own permissions`);
-    }
-    assert.doesNotMatch(ciText, /secrets\.|secrets:|\$\{\{\s*secrets/, "pull request jobs need no secrets");
-  });
-
-  test("a newer push to a pull request cancels the older run, and every commit on main keeps its own", () => {
-    assert.equal(ci.concurrency["cancel-in-progress"], true);
-    assert.equal(ci.concurrency.group, "ci-${{ github.event.pull_request.number || github.sha }}");
-  });
-
-  test("every third-party action is pinned to a full commit SHA with a version comment", () => {
-    const uses = [...ciText.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gm)];
-    assert.ok(uses.length > 0, "the workflow uses no action at all, which is not what this test expects");
-    for (const [, ref, rest] of uses) {
-      assert.match(ref, /^[\w.-]+\/[\w.-]+(?:\/[\w./-]+)?@[0-9a-f]{40}$/, `${ref} is not pinned to a full commit SHA`);
-      assert.match(rest, /#\s*v\d+(\.\d+)*/, `${ref} has no version comment`);
-    }
-  });
-
-  test("only the listed actions are used, and nothing is cached between runs", () => {
-    const used = ci.jobs.leg.steps.filter((step) => step.uses).map((step) => String(step.uses).split("@")[0]);
-    assert.deepEqual([...used].sort(), ALLOWED_ACTIONS);
-    const setup = ci.jobs.leg.steps.find((step) => String(step.uses).startsWith("oven-sh/setup-bun@"));
-    assert.equal(setup.with["no-cache"], true);
-  });
-
-  test("no expression is expanded inside a shell script", () => {
-    for (const step of ci.jobs.leg.steps) {
-      if (step.run) assert.doesNotMatch(step.run, /\$\{\{/, `step "${step.name}" must take values through env`);
-    }
-  });
-
-  test("the uploaded evidence leaves out the gitleaks report, which holds matched values", () => {
-    const upload = ci.jobs.leg.steps.find((step) => String(step.uses).startsWith("actions/upload-artifact@"));
-    assert.match(upload.with.path, /^!.*\/evidence\/\*\*\/gitleaks-report\.json$/m);
-    const runner = readFileSync(join(REPO_ROOT, "tools/ci/runners/security.ts"), "utf8");
-    assert.match(runner, /join\(evidenceDir, "gitleaks-report\.json"\)/, "the security leg renamed its report; update the exclusion");
-  });
-
-  test("checkout does not keep the token in the working tree", () => {
-    const checkout = ci.jobs.leg.steps.find((step) => String(step.uses).startsWith("actions/checkout@"));
-    assert.ok(checkout, "no checkout step");
-    assert.equal(checkout.with["persist-credentials"], false);
-  });
-
-  test("the Bun version is read from the packageManager pin the leg runners enforce", () => {
-    const setup = ci.jobs.leg.steps.find((step) => String(step.uses).startsWith("oven-sh/setup-bun@"));
-    assert.ok(setup, "no setup-bun step");
-    assert.equal(setup.with["bun-version-file"], "package.json");
-    assert.equal(setup.with["bun-version"], undefined, "a second copy of the version would drift from the pin");
-  });
-
-  test("the legs are exactly the leg table (LEGS, which a derived product narrows through derived-product.ts): one job per leg, named without the local-ci/ prefix, no job timeout over the six-hour limit", () => {
-    const include = ci.jobs.leg.strategy.matrix.include;
-    assert.deepEqual(
-      include.map((entry) => `local-ci/${entry.leg}`),
-      LEGS.map((leg) => leg.context)
+  test("no self-hosted or larger-runner label appears anywhere", () => {
+    assert.doesNotMatch(
+      ciText.replace(/^\s*#.*$/gm, ""),
+      /self-hosted|-(\d+-core|large|xlarge|xl)\b|\bgpu\b/i,
+      "no self-hosted or larger-runner label may appear",
     );
-    assert.equal(ci.jobs.leg.name, "${{ matrix.leg }}", "the check name must be the leg name so it can be marked required");
-    for (const entry of include) assert.ok(entry.timeout > 0 && entry.timeout <= 360, `${entry.leg}: timeout ${entry.timeout} minutes is outside 1..360`);
-    assert.equal(ci.jobs.leg.strategy["fail-fast"], false, "one failing leg must not cancel the others");
   });
 
-  test("the run step reuses the existing leg runner and posts no status", () => {
-    const run = ci.jobs.leg.steps.find((step) => step.name === "Run leg");
-    assert.ok(run, "no Run leg step");
-    assert.match(run.run, /bun tools\/ci\/cli\/ci\.ts --leg "local-ci\/\$\{LEG\}"/);
-    assert.doesNotMatch(run.run, /--report/, "an Actions job must not post local-ci/* statuses");
+  test("the excluded report is the one the security leg writes", () => {
+    assert.match(
+      securityRunnerSource,
+      /join\(evidenceDir, "gitleaks-report\.json"\)/,
+      "the security leg renamed its report; update the exclusion",
+    );
   });
+});
+
+describe("the policy rejects a workflow that could stay green while checking nothing", () => {
+  const LEG_COMMAND = 'bun tools/ci/cli/ci.ts --leg "local-ci/${LEG}"';
+  /** @type {Array<[string, string | RegExp, string]>} */
+  const mutations = [
+    [
+      "continue-on-error on the job",
+      "    runs-on: ubuntu-24.04\n",
+      "    runs-on: ubuntu-24.04\n    continue-on-error: true\n",
+    ],
+    [
+      "continue-on-error on a step",
+      "      - name: Run leg\n",
+      "      - name: Run leg\n        continue-on-error: true\n",
+    ],
+    [
+      "if: false on the job",
+      "    runs-on: ubuntu-24.04\n",
+      "    runs-on: ubuntu-24.04\n    if: false\n",
+    ],
+    [
+      "if: false on a step",
+      "      - name: Run leg\n",
+      "      - name: Run leg\n        if: false\n",
+    ],
+    ["|| true after the leg command", LEG_COMMAND, `${LEG_COMMAND} || true`],
+    [
+      "exit 0 before the leg command",
+      LEG_COMMAND,
+      `exit 0\n          ${LEG_COMMAND}`,
+    ],
+    [
+      "a shell that ignores failures",
+      "      - name: Run leg\n",
+      "      - name: Run leg\n        shell: bash {0}\n",
+    ],
+    ["a status report from the job", LEG_COMMAND, `${LEG_COMMAND} --report`],
+    [
+      "a paths filter on pull_request",
+      "  pull_request:\n",
+      "  pull_request:\n    paths: [docs/**]\n",
+    ],
+    [
+      "a branches filter on pull_request",
+      "  pull_request:\n",
+      "  pull_request:\n    branches: [release]\n",
+    ],
+    [
+      "a types filter on pull_request",
+      "  pull_request:\n",
+      "  pull_request:\n    types: [closed]\n",
+    ],
+    ["a privileged trigger", "  pull_request:\n", "  pull_request_target:\n"],
+    [
+      "ref on checkout",
+      "          fetch-depth: 0\n",
+      "          fetch-depth: 0\n          ref: main\n",
+    ],
+    [
+      "repository on checkout",
+      "          fetch-depth: 0\n",
+      "          fetch-depth: 0\n          repository: someone/else\n",
+    ],
+    [
+      "persisted credentials",
+      "persist-credentials: false",
+      "persist-credentials: true",
+    ],
+    [
+      "toJSON(secrets)",
+      "          LEG: ${{ matrix.leg }}\n",
+      "          LEG: ${{ matrix.leg }}\n          ALL: ${{ toJSON(secrets) }}\n",
+    ],
+    [
+      "Secrets.X in another case",
+      "          LEG: ${{ matrix.leg }}\n",
+      "          LEG: ${{ matrix.leg }}\n          KEY: ${{ Secrets.X }}\n",
+    ],
+    ["a wider token", "  contents: read\n", "  contents: write\n"],
+    [
+      "job permissions",
+      "    runs-on: ubuntu-24.04\n",
+      "    runs-on: ubuntu-24.04\n    permissions: write-all\n",
+    ],
+    ["a self-hosted runner", "runs-on: ubuntu-24.04", "runs-on: self-hosted"],
+    [
+      "an extra upload path",
+      "          if-no-files-found: ignore\n",
+      "            ${{ runner.temp }}/ci-state\n          if-no-files-found: ignore\n",
+    ],
+    [
+      "the gitleaks report re-included",
+      "          if-no-files-found: ignore\n",
+      "            ${{ runner.temp }}/ci-state/awcms-one-ci/evidence/**/gitleaks-report.json\n          if-no-files-found: ignore\n",
+    ],
+    [
+      "an extra run step",
+      "      - name: Run leg\n",
+      "      - run: rm -rf tools/ci\n      - name: Run leg\n",
+    ],
+    [
+      "a flow-style step with a tag pin",
+      "      - name: Run leg\n",
+      "      - { uses: actions/cache@v4 }\n      - name: Run leg\n",
+    ],
+    [
+      "a tag instead of a SHA",
+      /actions\/checkout@[0-9a-f]{40}/,
+      "actions/checkout@v7",
+    ],
+    [
+      "a matrix exclude",
+      "        include:\n",
+      "        exclude: [{ leg: security }]\n        include:\n",
+    ],
+    ["a dropped leg", /\n {10}- \{ leg: security, timeout: \d+ \}/, ""],
+  ];
+
+  for (const [label, from, to] of mutations) {
+    test(`rejects ${label}`, () => {
+      // A replacement function keeps `$` in the new text literal.
+      const mutated = ciText.replace(from, () => to);
+      assert.notEqual(
+        mutated,
+        ciText,
+        "the mutation did not apply; update its anchor",
+      );
+      assert.notDeepEqual(policyProblems(mutated), []);
+    });
+  }
 });
