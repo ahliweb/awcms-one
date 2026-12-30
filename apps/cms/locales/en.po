@@ -6140,6 +6140,12 @@ msgstr ""
 msgid "New campaign"
 msgstr ""
 
+msgid "WhatsApp: at most 1,000 characters. E-mail: at most 4,000."
+msgstr ""
+
+msgid "This message is too long for WhatsApp and cannot be sent. Shorten it to at most 1,000 characters."
+msgstr ""
+
 msgid "Subject (e-mail only)"
 msgstr ""
 
