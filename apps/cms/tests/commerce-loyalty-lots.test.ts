@@ -217,6 +217,19 @@ describe("findExpirableLots", () => {
     expect(remainingOf(entries, 2)).toEqual([["a", 0]]);
   });
 
+  test("an older lot with a lost debit does not inflate a newer lot", () => {
+    // Seq 2, a redemption that emptied "a", was purged. The refund reversal of
+    // "a" spilled onto "b", so only 60 points are left there.
+    const entries = [
+      earn(1, 100, 0, 3650, "a"),
+      earn(3, 100, 1000, 3650, "b"),
+      entry(4, "reversal", -40, 1001, { reversesEntryId: "a" }),
+      entry(5, "expire", 0, 3650, { sourceId: "a" })
+    ];
+    const due = findExpirableLots(entries, new Date(T0 + 4650 * DAY), 5);
+    expect(due.map((lot) => [lot.lotId, lot.remaining])).toEqual([["b", 60]]);
+  });
+
   test("a row missing before the lot leaves its amount unchanged", () => {
     const entries = [earn(3, 100, 2, 10, "a"), entry(4, "redeem", -30, 3)];
     expect(remainingOf(entries, 4)).toEqual([["a", 70]]);

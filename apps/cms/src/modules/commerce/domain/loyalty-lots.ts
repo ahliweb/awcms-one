@@ -183,10 +183,14 @@ export type ExpirableLot = {
  * the expiry scan terminates (`sql/950`'s `expire_lot_key`).
  *
  * `accountVersion` is the account's last `accountSeq`; the sequence has no
- * gaps. When fewer entries are loaded from a lot's own entry to that number,
- * the retention job has removed one of them, and it may have been a debit of
- * this lot (issue #787). Its points are then unknown, so the lot gets
- * `remaining: 0`: nothing is taken twice, and the marker ends the scan.
+ * gaps, so a missing number is a row that the retention job removed, possibly a
+ * debit. Only the unbroken run of entries that ends at the newest one is
+ * trusted for amounts (issue #787). A lot older than that run gets
+ * `remaining: 0`: the marker ends the scan and nothing is taken twice. Trusting
+ * only the gap-free history of each lot is not enough: an older lot that lost a
+ * debit looks fuller than it is and absorbs debits that belong to a newer one.
+ * Leaving the older lots out can only move debits onto newer lots, so an amount
+ * can be too low but never too high.
  */
 export function findExpirableLots(
   entries: readonly ReplayEntry[],
@@ -203,15 +207,14 @@ export function findExpirableLots(
     }
   }
 
-  /** Lot ids whose history, from their own entry on, is missing a row. */
-  const incomplete = new Set<string>();
-  [...entries]
-    .sort((a, b) => b.accountSeq - a.accountSeq)
-    .forEach((entry, newerEntries) => {
-      if (newerEntries + 1 < accountVersion - entry.accountSeq + 1) {
-        incomplete.add(entry.id);
-      }
-    });
+  const newestFirst = [...entries].sort((a, b) => b.accountSeq - a.accountSeq);
+  const top = Math.max(accountVersion, newestFirst[0]?.accountSeq ?? 0);
+  const gap = newestFirst.findIndex(
+    (entry, index) => entry.accountSeq < top - index
+  );
+  const trusted = replayLoyaltyLots(
+    gap === -1 ? newestFirst : newestFirst.slice(0, gap)
+  ).lots;
 
   const result: ExpirableLot[] = [];
   for (const lot of lots.values()) {
@@ -219,7 +222,7 @@ export function findExpirableLots(
     if (alreadyExpired.has(lot.lotId)) continue;
     result.push({
       lotId: lot.lotId,
-      remaining: incomplete.has(lot.lotId) ? 0 : lot.remaining,
+      remaining: trusted.get(lot.lotId)?.remaining ?? 0,
       expiresAt: new Date(lot.expiresAtMs)
     });
   }
