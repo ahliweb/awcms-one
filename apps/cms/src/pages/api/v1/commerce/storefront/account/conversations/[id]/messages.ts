@@ -14,7 +14,7 @@ import {
 } from "../../../../../../../../modules/_shared/api-response";
 import { requireCustomerSession } from "../../../../../../../../modules/commerce/application/customer-session-auth";
 import { fetchCommerceFeatures } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
-import { validateConversationMessageInput } from "../../../../../../../../modules/commerce/domain/conversation-validation";
+import { validateCustomerMessageInput } from "../../../../../../../../modules/commerce/domain/conversation-validation";
 import { commerceIdempotentPreflightHeaders } from "../../../../../../../../modules/commerce/domain/commerce-cors";
 import { isUuid } from "../../../../../../../../modules/commerce/domain/register";
 import {
@@ -107,7 +107,7 @@ export const POST: APIRoute = async ({
   const conversationId = params.id;
   const bodyRead = await readJsonBody(request);
   if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
-  const validation = validateConversationMessageInput(bodyRead.value);
+  const validation = validateCustomerMessageInput(bodyRead.value);
 
   const sql = getDatabaseClient();
 

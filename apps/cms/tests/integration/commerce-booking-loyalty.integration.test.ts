@@ -546,10 +546,7 @@ suite(
         payment: { method: "dp" },
         loyaltyRedemption: { points: 100 }
       });
-      if (withPoints.valid) {
-        // Unknown keys are not read: whatever it parses to has no points field.
-        expect(JSON.stringify(withPoints.value)).not.toContain("loyalty");
-      }
+      expect(withPoints.valid).toBe(false);
 
       const view = await created(fx, { req: { paymentMethod: "dp" } });
       expect((await orderRow(view.orderId)).dp_amount).not.toBeNull();

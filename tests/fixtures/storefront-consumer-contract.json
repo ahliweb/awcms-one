@@ -4041,6 +4041,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "subject",
@@ -4271,6 +4272,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "body"
@@ -4661,6 +4663,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "properties": {
                   "name": {
@@ -5122,6 +5125,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "code"
@@ -5248,6 +5252,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "code"
@@ -5352,6 +5357,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "type"
@@ -5971,6 +5977,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "productIds"
@@ -7035,6 +7042,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "phone"
@@ -7069,6 +7077,15 @@
                       "$ref": "#/components/schemas/CommerceOrder"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -7113,6 +7130,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "phone",
@@ -7216,6 +7234,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "properties": {
                   "phone": {
@@ -7342,6 +7361,15 @@
           }
         },
         "responses": {
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -7390,6 +7418,15 @@
           }
         },
         "responses": {
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -7419,6 +7456,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "orderCode",
@@ -9040,6 +9078,7 @@
         }
       },
       "CommerceAccountAddressRequest": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "label",
@@ -9343,6 +9382,7 @@
         }
       },
       "CommerceBookingReservationCreate": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "offeringId",
@@ -9649,6 +9689,7 @@
         }
       },
       "CommerceCartQuoteRequest": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "lines"
@@ -10071,6 +10112,7 @@
         }
       },
       "CommerceCreateOrderRequest": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "idempotencyKey",
@@ -10921,6 +10963,7 @@
         }
       },
       "CommercePaymentProofFinalizeRequest": {
+        "additionalProperties": false,
         "type": "object",
         "properties": {
           "phone": {
@@ -10932,6 +10975,7 @@
         }
       },
       "CommercePaymentProofUploadSessionRequest": {
+        "additionalProperties": false,
         "type": "object",
         "properties": {
           "phone": {
@@ -12682,19 +12726,31 @@
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
           },
           "challengeId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 4096
           },
           "challengeAnswer": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 4096
           },
           "challengeToken": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 4096
           },
           "turnstileToken": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 4096
           }
         }
@@ -12713,6 +12769,7 @@
         }
       },
       "OtpRequest": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "purpose"
@@ -12746,6 +12803,7 @@
         }
       },
       "OtpVerify": {
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "code",

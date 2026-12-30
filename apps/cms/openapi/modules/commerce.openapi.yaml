@@ -8215,6 +8215,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - phone
@@ -8280,8 +8281,9 @@ paths:
       description: >-
         The request body is the shape the storefront client already sends
         (`apps/storefront/src/lib/toko-klien.ts`), declared so the contract can
-        be consumed; the handler reads no body today and answers `503` (or `404`
-        for an unknown tenant) whatever it holds, so the body is optional.
+        be consumed. The handler stores nothing and answers `503` (or `404`
+        for an unknown tenant), so the body is optional. A body that names an
+        unknown field is `400 VALIDATION_ERROR` (Issue 760).
       security: []
       parameters:
         - name: orderCode
@@ -8296,6 +8298,12 @@ paths:
             schema:
               $ref: "#/components/schemas/CommercePaymentProofUploadSessionRequest"
       responses:
+        "400":
+          description: The body names an unknown field, or fails validation (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "503":
           description: Media upload is not available on this deployment.
           content:
@@ -8312,9 +8320,10 @@ paths:
       summary: Reserved for a future increment (Issue 29) — always 503 MEDIA_UNAVAILABLE today.
       description: >-
         The request body is the shape the storefront client already sends
-        (`apps/storefront/src/lib/toko-klien.ts`); the handler reads no body
-        today and answers `503` (or `404` for an unknown tenant) whatever it
-        holds, so the body is optional.
+        (`apps/storefront/src/lib/toko-klien.ts`). The handler stores nothing
+        and answers `503` (or `404` for an unknown tenant), so the body is
+        optional. A body that names an unknown field is `400
+        VALIDATION_ERROR` (Issue 760).
       security: []
       parameters:
         - name: orderCode
@@ -8334,6 +8343,12 @@ paths:
             schema:
               $ref: "#/components/schemas/CommercePaymentProofFinalizeRequest"
       responses:
+        "400":
+          description: The body names an unknown field, or fails validation (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "503":
           description: Media upload is not available on this deployment.
           content:
@@ -8378,6 +8393,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - phone
@@ -8388,6 +8404,12 @@ paths:
                   type: string
                   nullable: true
       responses:
+        "400":
+          description: The body names an unknown field, or fails validation (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/RateLimited"
         "200":
@@ -8454,6 +8476,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               properties:
                 phone:
@@ -8561,6 +8584,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - orderCode
@@ -8919,6 +8943,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               properties:
                 name:
@@ -9846,6 +9871,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - productIds
@@ -10544,6 +10570,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - subject
@@ -10740,6 +10767,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - body
@@ -21274,6 +21302,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - type
@@ -21358,6 +21387,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - code
@@ -21461,6 +21491,7 @@ paths:
         content:
           application/json:
             schema:
+              additionalProperties: false
               type: object
               required:
                 - code
@@ -25091,6 +25122,7 @@ components:
           additionalProperties:
             type: string
     CommerceCartQuoteRequest:
+      additionalProperties: false
       type: object
       required:
         - lines
@@ -25308,6 +25340,7 @@ components:
           type: string
           format: date-time
     CommerceCreateOrderRequest:
+      additionalProperties: false
       type: object
       required:
         - idempotencyKey
@@ -27877,6 +27910,7 @@ components:
           format: date-time
           nullable: true
     OtpRequest:
+      additionalProperties: false
       type: object
       description: 'Issue #86/#108 (implemented, contract #86/#106 D2/D5). Body of `POST /account/otp/request`. `email` is required unless `via` is `"whatsapp"`, in which case `phone` is required instead and `purpose` must be `"login"` (registration stays e-mail OTP only).'
       required:
@@ -27905,6 +27939,7 @@ components:
           default: email
           description: 'Issue #108 (implemented, contract #106/ADR-0017 D5). `"whatsapp"` only supports `purpose: "login"` (the phone is looked up through the account''s linked customer row) and answers `409 CHANNEL_UNAVAILABLE` when the tenant has no WhatsApp channel configured (`COMMERCE_WHATSAPP_PROVIDER` unset).'
     OtpVerify:
+      additionalProperties: false
       type: object
       description: 'Issue #86/#108 (implemented, contract #86/#106 D2/D5). Body of `POST /account/otp/verify`. Exactly one of `email`/`phone` is required — `phone` proves a `via: "whatsapp"` login OTP and only ever supports `purpose: "login"`.'
       required:
@@ -28287,8 +28322,9 @@ components:
               withdrawn:
                 type: integer
     CommercePaymentProofUploadSessionRequest:
+      additionalProperties: false
       type: object
-      description: Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof-of-payment upload. The route ignores the body today and always answers `503 MEDIA_UNAVAILABLE`.
+      description: Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof-of-payment upload. The route stores nothing and answers `503 MEDIA_UNAVAILABLE`; an unknown property is refused first (`400`, Issue 760).
       properties:
         phone:
           type: string
@@ -28300,8 +28336,9 @@ components:
           type: integer
           minimum: 1
     CommercePaymentProofFinalizeRequest:
+      additionalProperties: false
       type: object
-      description: Reserved (Issue 29). The shape the storefront client sends for step 3 of a proof-of-payment upload. The route ignores the body today and always answers `503 MEDIA_UNAVAILABLE`.
+      description: Reserved (Issue 29). The shape the storefront client sends for step 3 of a proof-of-payment upload. The route stores nothing and answers `503 MEDIA_UNAVAILABLE`; an unknown property is refused first (`400`, Issue 760).
       properties:
         phone:
           type: string
@@ -28310,8 +28347,9 @@ components:
           type: string
           description: Hex SHA-256 of the uploaded file.
     CommerceAccountAddressRequest:
+      additionalProperties: false
       type: object
-      description: "`validateAccountAddressInput` (`domain/address-validation.ts`). The order-creation address shape plus a required `label`; unlike that snapshot, `postalCode` is required. Text fields are trimmed and a blank required one is `400 VALIDATION_ERROR`. Unknown properties are ignored."
+      description: "`validateAccountAddressInput` (`domain/address-validation.ts`). The order-creation address shape plus a required `label`; unlike that snapshot, `postalCode` is required. Text fields are trimmed and a blank required one is `400 VALIDATION_ERROR`. An unknown property is refused (`400`, Issue 760)."
       required:
         - label
         - recipientName
@@ -30009,6 +30047,7 @@ components:
           type: string
           nullable: true
     CommerceBookingReservationCreate:
+      additionalProperties: false
       type: object
       description: "Issue #380. Exactly one of `stay` and `startsAt`, by the offering's granularity (`stay` for a night-based offering, `startsAt` for a time slot). No amount, price, deposit, total, order id or customer id is accepted (400)."
       required:

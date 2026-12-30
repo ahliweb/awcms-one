@@ -1,6 +1,10 @@
 import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
+import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../modules/commerce/domain/unknown-field";
 import { checkSharedRateLimit } from "../../../../../../../lib/security/rate-limit";
 import { readJsonBody } from "../../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../../modules/_shared/api-response";
@@ -57,6 +61,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (!limit.allowed) {
         return { kind: "limited", retryAfterSec: limit.retryAfterSec } as const;
       }
+      // Before the code is consumed or anything else is written (Issue #760).
+      const unknown = unknownFieldError(
+        body,
+        STOREFRONT_BODY_FIELDS.privacyCode
+      );
+      if (unknown) return { kind: "unknown_field", error: unknown } as const;
       if (!isWellFormedSubjectOtpCode(body.code)) {
         return { kind: "otp_invalid" } as const;
       }
@@ -84,6 +94,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
       {},
       undefined,
       { ...corsHeaders, "retry-after": String(result.retryAfterSec) }
+    );
+  }
+  if (result.kind === "unknown_field") {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      "Invalid request.",
+      {},
+      [result.error],
+      corsHeaders
     );
   }
   if (result.kind === "otp_invalid") {

@@ -364,8 +364,8 @@ describe("the repository", () => {
     });
     // A route lands here when the scan finds no reader of its body. Before the
     // number goes up, look whether the new route really reads none.
-    // 108 are the core's, 45 are `commerce`'s own (awcms-one).
-    expect(scan.withoutBody).toHaveLength(108 + 45);
+    // 108 are the core's, 43 are `commerce`'s own (awcms-one).
+    expect(scan.withoutBody).toHaveLength(108 + 43);
   });
 
   test("every provider webhook that is left out exists", () => {

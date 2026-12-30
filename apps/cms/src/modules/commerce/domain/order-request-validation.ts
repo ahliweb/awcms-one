@@ -22,6 +22,7 @@ import { readLoyaltyRedemptionInput } from "./loyalty-redemption";
 import { optionalId, requiredId } from "./request-ids";
 import { validateOptionalBoolean } from "./optional-boolean";
 import { validateOptionalText } from "./optional-text";
+import { STOREFRONT_BODY_FIELDS, unknownFieldError } from "./unknown-field";
 
 export type { ValidationError };
 type ValidationResult<T> =
@@ -259,6 +260,9 @@ export function validateCreateOrderInput(
 ): ValidationResult<CreateOrderInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+
+  const unknown = unknownFieldError(body, STOREFRONT_BODY_FIELDS.order);
+  if (unknown) errors.push(unknown);
 
   const idempotencyKey = requiredText(
     record.idempotencyKey,
