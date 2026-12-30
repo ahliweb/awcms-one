@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:1b980bb358769c95e9db87371c8dd22ba5e13180ca90d50cc4b0b6634d124166 -->
+<!-- i18n-source-hash: sha256:215c96ef012dfb55059cf66852871e298e390aff93f3d89e710d7bba343fbac8 -->
 
 # Deployment
 
@@ -915,9 +915,9 @@ Setiap pemeriksaan mencetak satu baris `PASS|FAIL|SKIP` dan alasannya, tidak per
 
 Yang penting, secara persis, adalah mana dari ketiga hal ini yang sedang terjadi pada titik mana pun di jalur delivery platform ini — mencampuradukkannya di bawah satu deskripsi "Registry/CI-push" adalah persis ambiguitas yang ingin ditutup ADR-0022:
 
-1. **Pemeriksaan CI** — dua belas leg `local-ci/*` milik `bun run ci` (`tools/ci/`, sebelumnya `.github/workflows/ci.yml`/`e2e.yml`/`codeql.yml`/`template-init-smoke.yml`, semua dihapus oleh issue #225/ADR-0021) melakukan lint, type-check, test, dan menjalankan analisis keamanan. Mereka tidak pernah menyentuh kredensial produksi dan tidak pernah memutasi apa pun yang berjalan.
+1. **Pemeriksaan CI** — dua belas leg `tools/ci/` (berjalan sebagai job `.github/workflows/ci.yml` di runner standar yang dihosting GitHub menurut ADR-0063, dan sebagai leg `local-ci/*` milik `bun run ci`; mereka menggantikan empat workflow yang dihapus issue #225/ADR-0021) melakukan lint, type-check, test, dan menjalankan analisis keamanan. Mereka tidak pernah menyentuh kredensial produksi dan tidak pernah memutasi apa pun yang berjalan.
 2. **Publikasi artefak** — `bun run release:images -- --publish`/`release:publish` (`tools/release/`, ADR-0023, sebelumnya `.github/workflows/images.yml`/`release.yml`, "Image yang dipublikasikan" di atas) membangun dan mempublikasikan image `apps/cms` yang ditandatangani dan diatestasi ke GHCR beserta GitHub Release yang cocok, dijalankan dengan tangan dari server rilis terpercaya. Ini adalah engineering rilis: menghasilkan artefak imutabel yang dapat diverifikasi independen. Ia tetap tidak pernah men-deploy apa pun — tidak ada yang mengonsumsi image yang dipublikasikan sampai manusia atau agent secara eksplisit memberi tahu host produksi untuk melakukannya.
-3. **Deployment produksi** — `tools/deploy/deploy-production.sh`, dijelaskan tepat di bawah. Ini adalah SATU-SATUNYA langkah dalam daftar ini yang memutasi sistem produksi yang berjalan, dan ia tidak pernah berjalan di dalam GitHub Actions — tidak ada eksekusi GitHub Actions sama sekali di repositori ini lagi (issue #225, ADR-0021): **tidak ada runner GitHub-hosted atau self-hosted yang menjadi bagian dari control plane produksi, dan tidak ada host produksi yang pernah didaftarkan sebagai self-hosted runner GitHub** — repositori ini publik, dan panduan resmi GitHub tegas bahwa self-hosted runner repositori publik terekspos ke eksekusi kode PR-fork dengan kredensial dan jangkauan jaringan milik runner itu sendiri.
+3. **Deployment produksi** — `tools/deploy/deploy-production.sh`, dijelaskan tepat di bawah. Ini adalah SATU-SATUNYA langkah dalam daftar ini yang memutasi sistem produksi yang berjalan, dan ia tidak pernah berjalan di dalam GitHub Actions — satu-satunya workflow repositori ini hanya menjalankan leg CI (ADR-0063), tanpa secret (issue #225, ADR-0021): **tidak ada runner GitHub-hosted atau self-hosted yang menjadi bagian dari control plane produksi, dan tidak ada host produksi yang pernah didaftarkan sebagai self-hosted runner GitHub** — repositori ini publik, dan panduan resmi GitHub tegas bahwa self-hosted runner repositori publik terekspos ke eksekusi kode PR-fork dengan kredensial dan jangkauan jaringan milik runner itu sendiri.
 
 ### Deployment produksi (server-side, eksplisit) — `tools/deploy/deploy-production.sh` (issue #224, ADR-0022)
 

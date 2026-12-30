@@ -6,9 +6,9 @@ These are the rules the `local-ci/security` leg runs with the OpenGrep engine (`
 | --- | --- |
 | Source | <https://github.com/opengrep/opengrep-rules> (archived upstream) |
 | Commit | `f1d2b562b414783763fd02a6ed2736eaed622efa` (2025-01-26) |
-| Scope | every `.yaml` and `.yml` rule file under `javascript/` and `typescript/` at that commit, test fixtures (`*.test.yaml`, `*.fixed.yaml`) excluded: 203 rule files, same relative paths. `yaml/github-actions/` is not vendored: this repository has no root `.github/workflows/` (ADR-0021) |
+| Scope | every `.yaml` and `.yml` rule file under `javascript/`, `typescript/` and `yaml/github-actions/` at that commit, test fixtures (`*.test.yaml`, `*.test.yml`, `*.fixed.yaml`) excluded: 203 JS/TS rule files and the 9 workflow rule files, same relative paths. The workflow rules became mandatory when the repository got a root `.github/workflows/ci.yml` (ADR-0063; the leg requires all nine whenever a workflow exists) |
 | Licence | `LICENSE` in this directory, byte-identical to the one at that commit: "Commons Clause" License Condition v1.0 over LGPL-2.1. Licensor of the original `semgrep-rules`: Semgrep, Inc. |
-| Integrity | `../rules.lock` pins the commit and lists, per file (the licence and each of the 203 rules), a sha256 and the git blob id, both taken over the content with CRLF normalised to LF; the blob ids are the ones of that commit's tree. The `local-ci/security` leg checks this directory against the lock before it runs the engine (`tools/ci/lib/sast-rules.ts`) and fails closed on a missing, changed or foreign file; `bun tools/ci/cli/sast-rules-lock.ts` runs the same check by hand |
+| Integrity | `../rules.lock` pins the commit and lists, per file (the licence and each of the 212 rules), a sha256 and the git blob id, both taken over the content with CRLF normalised to LF; the blob ids are the ones of that commit's tree. The `local-ci/security` leg checks this directory against the lock before it runs the engine (`tools/ci/lib/sast-rules.ts`) and fails closed on a missing, changed or foreign file; `bun tools/ci/cli/sast-rules-lock.ts` runs the same check by hand |
 
 ## This directory is not under the repository's MIT licence
 
