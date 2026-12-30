@@ -14,6 +14,7 @@ import {
 } from "bun:test";
 
 import { resetProviderCircuitBreakersForTests } from "../../src/lib/database/circuit-breaker";
+import { resetTemplateIdentityTableProbeForTests } from "../../src/modules/whatsapp-delivery/application/whatsapp-meta-directory";
 import { setMetaTemplateIdentity } from "../../src/modules/whatsapp-delivery/application/whatsapp-meta-template-identities";
 import { registerWhatsappTemplate } from "../../src/modules/whatsapp-delivery/domain/whatsapp-templates";
 import {
@@ -66,6 +67,8 @@ suite("template names on a database without sql/1060 (#2254)", () => {
   beforeAll(async () => {
     await setupIntegrationDatabase();
     await requireWorkerRole();
+    // Other files of the same process may have sent through Meta already.
+    resetTemplateIdentityTableProbeForTests();
   }, 60_000);
 
   afterAll(async () => {

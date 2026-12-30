@@ -127,6 +127,11 @@ export async function readMetaRestriction(
 
 let templateIdentityTableSeen = false;
 
+/** Test-only: forget that the table was seen, as a process that just started. */
+export function resetTemplateIdentityTableProbeForTests(): void {
+  templateIdentityTableSeen = false;
+}
+
 /**
  * Whether `sql/1060` has run. This code may start before it, and a query on a
  * missing table would end the caller's transaction and with it every send. Asked
