@@ -20720,3 +20720,30 @@ msgstr ""
 
 msgid "{count} recipient(s)"
 msgstr ""
+
+msgid "{value}%, up to {amount}"
+msgstr ""
+
+msgid "{value}%, no upper limit"
+msgstr ""
+
+msgid "Minimum order {amount}"
+msgstr ""
+
+msgid "No minimum order"
+msgstr ""
+
+msgid "{used} of {quota}"
+msgstr ""
+
+msgid "{count}, unlimited"
+msgstr ""
+
+msgid "Not started yet"
+msgstr ""
+
+msgid "Has ended"
+msgstr ""
+
+msgid "Used up"
+msgstr ""
