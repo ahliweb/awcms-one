@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](AGENTS.md)
 
-<!-- i18n-source-hash: sha256:dc2f2cea6e5980293ad7319d5fdc344506e36c6e772e9f94bbf2eda7031d1b77 -->
+<!-- i18n-source-hash: sha256:c05f6ef1790c134f4c45eaf3f7b58e8d7cd98f299c09ab45a192d5dc416d3de7 -->
 
 # AGENTS.md — kontrak kerja awcms-one
 

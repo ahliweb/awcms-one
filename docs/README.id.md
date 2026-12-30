@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:43cdc701646b6b5ad7634be303440f59776a3f0d5a04e79417216476fee3aa75 -->
+<!-- i18n-source-hash: sha256:f1853c428318a9a34ee5d9205d0508c265fae6deaddd1f416dcf95133ae070d7 -->
 
 # Dokumentasi
 
@@ -48,6 +48,9 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`booking-commerce-adapter-contracts.md`](booking-commerce-adapter-contracts.id.md)   | Draf kontrak OpenAPI dan AsyncAPI (belum live) adapter booking-commerce, termasuk event yang dikonsumsi dan diterbitkan                                                                                                     |
 | [`research/independent-intelligence-reference-2026-11-28.md`](research/independent-intelligence-reference-2026-11-28.id.md) | Usulan riset (issue #598): riset kapabilitas orisinal yang independen untuk dasbor intelligence generik di template, dengan register penerimaan lisensi, register rujukan beserta status verifikasi, dan uji keselamatan yang diusulkan. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
 | [`research/agentic-engineering-loop-2026-12-02.md`](research/agentic-engineering-loop-2026-12-02.id.md) | Usulan riset (issue #629): loop agentic engineering dipetakan ke template, dengan register sumber dan standar yang dikoreksi serta usulan pilot sintetis profil, init, dan paritas kontrak. Hanya usulan; bukan gerbang, bukan dependensi, bukan implementasi. |
+| [`research/ai-value-evidence-2026-12-26.md`](research/ai-value-evidence-2026-12-26.id.md) | Usulan riset (isu #779): protokol bukti untuk membandingkan inisialisasi template pada ketiga profil build. Baru usulan; semua profil NOT RUN. |
+| [`ci-cd-hybrid-roadmap.md`](ci-cd-hybrid-roadmap.id.md) | Usulan (isu #652): CI/CD portabel yang memetakan leg `local-ci` yang ada tanpa menulis ulang. Tidak mengubah workflow, host, atau secret. |
+| [`podman-compatibility-plan.md`](podman-compatibility-plan.id.md) | Usulan (isu #784): cara mengevaluasi Compose di Podman rootless, beserta bukti yang dibutuhkan tiap kasus. Runtime NOT_RUN. |
 | [`gateway-resilience-adoption.md`](gateway-resilience-adoption.id.md) | Catatan adopsi dan matriks keputusan (issue #566): perubahan ketahanan upstream mana (#1409, #1410, #1411) yang dibawa repositori ini, sinkronisasi yang membawanya, area integrasi lokal, uji yang membuktikannya, lanjut/tidak, dan apa yang hanya terbukti di server CI |
 
 ## Standar kebutuhan CRM Omnichannel

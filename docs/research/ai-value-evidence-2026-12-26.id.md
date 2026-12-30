@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ai-value-evidence-2026-12-26.md)
 
-<!-- i18n-source-hash: sha256:2b95eca502f4c5bfa00c47d2987426f4e0b0a4a9b0292eb8c01a3b47f0745217 -->
+<!-- i18n-source-hash: sha256:1a0a645f57ff0fb0f240c165be18a1165eb9da93201b1ec80af99bc60bddcd3a -->
 
 # bukti nilai template lintas profil AWCMS-One
 

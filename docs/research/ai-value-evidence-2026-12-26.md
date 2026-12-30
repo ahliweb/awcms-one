@@ -45,7 +45,6 @@ Current evidence: source/repository inspection only; pilot NOT RUN, no measured 
 
 ## References (checked 2026-12-26)
 
-
 - Peng et al. (2023), controlled HTTP-server task: https://arxiv.org/abs/2302.06590
 - METR (2025), experienced open-source developers: https://arxiv.org/abs/2507.09089 ; 2026 methodological update: https://metr.org/blog/2026-02-24-uplift-update/
 - DORA (2025), AI as organizational amplifier: https://dora.dev/research/2025/dora-report/
@@ -53,7 +52,6 @@ Current evidence: source/repository inspection only; pilot NOT RUN, no measured 
 - ILO (2026), ASEAN exposure brief: https://www.ilo.org/sites/default/files/2026-07/ILO%20Brief%20ASEAN%20AI%20v11%20clean.pdf
 - NIST SSDF: https://csrc.nist.gov/projects/ssdf ; AI RMF GenAI profile: https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence
 - ISO/IEC 42001:2023: https://www.iso.org/standard/42001 ; UU 27/2022: https://peraturan.bpk.go.id/Details/229798/uu-no-27-tahun-2022 ; PP 71/2019: https://peraturan.bpk.go.id/Details/122030/pp-no-71-tahun-2019
-
 
 ## Changelog
 
