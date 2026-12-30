@@ -232,27 +232,39 @@ const WAITS_FOR: Readonly<Record<string, readonly Reference[]>> = {
 };
 
 /**
- * A ledger entry takes its reversal and its redemption with it (`ON DELETE
- * CASCADE`, `sql/950` and `sql/1010`). Each is unique per entry and is written
- * after it. So the entry goes when it has none, or when the one it has is past
- * the period too: the pair then leaves together, and a younger one holds both.
+ * A ledger entry takes the rows that name it (`ON DELETE CASCADE`, `sql/950`
+ * and `sql/1010`), and they are written after it.
+ *
+ * Reversals: the entry waits until none is left. There is no limit to their
+ * number, because `sql/995` leaves refund reversals out of the unique index, so
+ * one that is past the period says nothing about the others.
+ *
+ * Redemption: unique per entry (`sql/1010`). So the entry goes when it has
+ * none, or when the one it has is past the period too: the pair then leaves
+ * together.
  */
 function loyaltyLedgerGroups(): LifecycleRowCondition[][] {
-  const noneOrPast = ([table, match]: Reference): LifecycleRowCondition[] => [
-    { noRowIn: table, match },
-    {
-      rowIn: table,
-      match,
-      where: [{ column: "created_at", before: "cutoff" }]
-    }
-  ];
-
-  return noneOrPast(by("loyalty_ledger", "reverses_entry_id")).flatMap(
-    (reversal) =>
-      noneOrPast(by("loyalty_redemptions", "ledger_entry_id")).map(
-        (redemption) => [reversal, redemption]
-      )
+  const [reversals, reversesEntry] = by("loyalty_ledger", "reverses_entry_id");
+  const [redemptions, namesEntry] = by(
+    "loyalty_redemptions",
+    "ledger_entry_id"
   );
+  const unreversed: LifecycleRowCondition = {
+    noRowIn: reversals,
+    match: reversesEntry
+  };
+
+  return [
+    [unreversed, { noRowIn: redemptions, match: namesEntry }],
+    [
+      unreversed,
+      {
+        rowIn: redemptions,
+        match: namesEntry,
+        where: [{ column: "created_at", before: "cutoff" }]
+      }
+    ]
+  ];
 }
 
 /** Adds what a row waits for to the statement its descriptor makes. */

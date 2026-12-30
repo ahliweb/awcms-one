@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0033-returns-refunds-and-exchanges-are-additive-records-that-compensate-through-the-existing-ledgers.md)
 
-<!-- i18n-source-hash: sha256:571f53ad3696e21302e283b0aef03cf62f36225a4a8a7084f2fce61d4a8c39ba -->
+<!-- i18n-source-hash: sha256:34664b5c265e255480669e8cfe609b36e0864fdc5ef0568cd8a0672824898aa6 -->
 
 # ADR-0033 — Pengembalian barang, pengembalian dana, dan penukaran adalah catatan tambahan yang mengompensasi lewat ledger yang sudah ada: tidak ada yang final diubah, uang kembali melalui pembayaran asal, penyedia dipanggil di luar setiap transaksi
 
@@ -99,7 +99,7 @@ Setiap mutasi memerlukan `Idempotency-Key` lewat penyimpanan bersama (hash mengi
 
 ### D12 — Izin, event, audit, kontrak
 
-Lima izin pada tiga kode aktivitas, hanya kata kerja yang ada (`AccessAction` tidak diperluas — ADR-0025 D9): `commerce.returns.read|create`, `commerce.refunds.read|create`, `commerce.refunds_offline.approve`. Leg refund juga memerlukan `commerce.payments.revoke` lewat chokepoint yang sama; hibah kasir tak mendapat satu pun dari kelimanya. Event `awcms.commerce.return.recorded` dan `awcms.commerce.refund.settled` pada agregat return (hanya id, jenis, dan uang — tak pernah nama, telepon, catatan, atau referensi penyedia); audit `return.create`, `return.refund`, `return.link_exchange`, `refund.settle`. OpenAPI dan AsyncAPI diperbarui dalam perubahan yang sama. Retensi: batas bawah lima tahun, batas atas sepuluh tahun, `financial_tax` (jendela ledger pembayaran); tabel refund ikut terhapus bersama alokasi pembayaran yang dikembalikannya, sehingga batch purge tak pernah memecah sepasang.
+Lima izin pada tiga kode aktivitas, hanya kata kerja yang ada (`AccessAction` tidak diperluas — ADR-0025 D9): `commerce.returns.read|create`, `commerce.refunds.read|create`, `commerce.refunds_offline.approve`. Leg refund juga memerlukan `commerce.payments.revoke` lewat chokepoint yang sama; hibah kasir tak mendapat satu pun dari kelimanya. Event `awcms.commerce.return.recorded` dan `awcms.commerce.refund.settled` pada agregat return (hanya id, jenis, dan uang — tak pernah nama, telepon, catatan, atau referensi penyedia); audit `return.create`, `return.refund`, `return.link_exchange`, `refund.settle`. OpenAPI dan AsyncAPI diperbarui dalam perubahan yang sama. Retensi: `financial_tax`, 4.018 hari (jendela ledger pembayaran); tabel refund ber-cascade dari alokasi pembayaran, retur, dan refund tempatnya bergantung, sehingga job retensi baru menghapus induk seperti itu setelah tidak ada lagi refund atau kompensasi yang menunjuknya.
 
 ### D13 — UX admin
 
@@ -108,7 +108,7 @@ Detail pesanan mendapat panel "Pengembalian barang dan dana" dan wizard tiga lan
 ## Konsekuensi
 
 - Positif: retur adalah satu tindakan yang dapat diaudit dan aman diulang yang mengikat stok, uang, loyalitas, komisi afiliasi, dan laporan penjualan; tiga kegagalan klasik (kelebihan retur, kelebihan refund, refund dua kali) masing-masing ditolak database dan aplikasi; penyedia tak pernah dipanggil di dalam transaksi; ketergantungan inventori pada #282 adalah pertukaran satu berkas.
-- Biaya: empat tabel dan enam trigger untuk dirawat; jaminan "satu reversal per earn" ledger loyalitas dilonggarkan untuk baris berasal-refund (keunikan per kunci dan aritmetika kumulatif menggantikannya); refund yang dikonfirmasi penyedia tetapi tak bisa dibukukan ledger memerlukan manusia; refund atas pesanan yang _pembayaran asalnya_ lebih tua dari batas atas retensi ikut terhapus bersama pembayaran itu (kaskade), walau refund itu sendiri lebih muda.
+- Biaya: empat tabel dan enam trigger untuk dirawat; jaminan "satu reversal per earn" ledger loyalitas dilonggarkan untuk baris berasal-refund (keunikan per kunci dan aritmetika kumulatif menggantikannya); refund yang dikonfirmasi penyedia tetapi tak bisa dibukukan ledger memerlukan manusia; pembayaran atau retur lama disimpan melewati masa retensinya sendiri selama masih ditunjuk refund yang lebih muda.
 - Kompatibilitas: murni aditif. Fitur MATI adalah commerce hari ini; tak ada payload, hash, atau respons yang berubah (`awcms_commerce_affiliate_commissions.amount` tak tersentuh; pembaca event-pesanan melihat satu `to_status` baru).
 
 ## Adendum — pajak atas unit yang dikembalikan dikembalikan (isu #323)

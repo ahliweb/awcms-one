@@ -13,12 +13,12 @@
  * history-only and keyed on `created_at`; `awcms_app` has no DELETE on any of
  * them (`sql/994`'s REVOKE), only the retention worker does (`sql/997`).
  *
- * The honest consequence, recorded in ADR-0033: the refund and compensation
- * tables cascade from the payment allocation / return they hang off
- * (`ON DELETE CASCADE`, so a purge batch can never split a pair or trip a
- * foreign key), which means a refund of an order whose ORIGINAL payment is
- * older than the period is purged with that payment even if the refund itself
- * is younger.
+ * The keys of the refund and compensation tables cascade from the payment
+ * allocation / return / refund they hang off (`ON DELETE CASCADE`), and such a
+ * child can be younger than its parent. So the parent waits until no refund or
+ * compensation names it (`WAITS_FOR` in `purgeable-rows.ts`): a refund of an
+ * old payment is kept for its own full period, and the payment and the return
+ * go after it.
  *
  * ## Subject data
  *
@@ -97,7 +97,7 @@ export const RETURNS_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
   table(
     "commerce.returns",
     "awcms_commerce_returns",
-    "The generic engine's only mode. Reachable only past the period of a financial record and only by the retention worker: awcms_app has no DELETE (sql/994's REVOKE) and a trigger freezes everything but the status and the one-time exchange link. Its lines, refunds and compensations cascade with it.",
+    "The generic engine's only mode. Reachable only past the period of a financial record and only by the retention worker: awcms_app has no DELETE (sql/994's REVOKE) and a trigger freezes everything but the status and the one-time exchange link. Its lines cascade with it; it waits until no refund names it.",
     "awcms_commerce_returns_tenant_created_idx",
     pastRows("Goods that came back.", "status", "completed_at")
   ),
@@ -111,7 +111,7 @@ export const RETURNS_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
   table(
     "commerce.refunds",
     "awcms_commerce_refunds",
-    "The generic engine's only mode. awcms_app has no DELETE (sql/994's REVOKE); a settled refund never changes again. A refund cascades with the payment allocation it refunds (see this file's header for the consequence).",
+    "The generic engine's only mode. awcms_app has no DELETE (sql/994's REVOKE); a settled refund never changes again. The payment allocation and the return it hangs off wait for it, and it waits for its compensations (see this file's header).",
     "awcms_commerce_refunds_tenant_created_idx",
     pastRows(
       "Money that went back. `status` says how far it got, which is over by then.",
@@ -121,7 +121,7 @@ export const RETURNS_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
   table(
     "commerce.refund_compensations",
     "awcms_commerce_refund_compensations",
-    "The generic engine's only mode. awcms_app has no UPDATE or DELETE (sql/994's REVOKE) and a trigger refuses every UPDATE; rows cascade with the refund they belong to.",
+    "The generic engine's only mode. awcms_app has no UPDATE or DELETE (sql/994's REVOKE) and a trigger refuses every UPDATE; the refund they belong to waits for them.",
     "awcms_commerce_refund_compensations_tenant_created_idx",
     pastRows("What a refund gave in place of money.")
   )

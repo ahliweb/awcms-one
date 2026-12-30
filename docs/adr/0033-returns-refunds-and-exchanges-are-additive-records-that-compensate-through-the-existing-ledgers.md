@@ -97,7 +97,7 @@ Every mutation requires `Idempotency-Key` through the shared store (the hash bin
 
 ### D12 — Permissions, events, audit, contracts
 
-Five permissions on three activity codes, existing verbs only (`AccessAction` is not widened — ADR-0025 D9): `commerce.returns.read|create`, `commerce.refunds.read|create`, `commerce.refunds_offline.approve`. A refund leg also requires `commerce.payments.revoke` through the same chokepoint; a cashier grant gains none of the five. Events `awcms.commerce.return.recorded` and `awcms.commerce.refund.settled` on the return aggregate (ids, kinds and money only — never a name, phone, note or provider reference); audit `return.create`, `return.refund`, `return.link_exchange`, `refund.settle`. OpenAPI and AsyncAPI are updated in the same change. Retention: five-year floor, ten-year ceiling, `financial_tax` (the payment ledger's window); the refund tables cascade from the payment allocation they refund, so a purge batch can never split a pair.
+Five permissions on three activity codes, existing verbs only (`AccessAction` is not widened — ADR-0025 D9): `commerce.returns.read|create`, `commerce.refunds.read|create`, `commerce.refunds_offline.approve`. A refund leg also requires `commerce.payments.revoke` through the same chokepoint; a cashier grant gains none of the five. Events `awcms.commerce.return.recorded` and `awcms.commerce.refund.settled` on the return aggregate (ids, kinds and money only — never a name, phone, note or provider reference); audit `return.create`, `return.refund`, `return.link_exchange`, `refund.settle`. OpenAPI and AsyncAPI are updated in the same change. Retention: `financial_tax`, 4,018 days (the payment ledger's window); the refund tables cascade from the payment allocation, return and refund they hang off, so the retention job deletes such a parent only once no refund or compensation names it.
 
 ### D13 — Admin UX
 
@@ -106,7 +106,7 @@ The order detail gains a "Returns and refunds" panel and a three-step wizard (wh
 ## Consequences
 
 - Positive: a return is one auditable, retry-safe act that ties stock, money, loyalty, affiliate commission and the sales reports together; the three classic failures (over-return, over-refund, refund-twice) are each refused by the database as well as the application; the provider is never called inside a transaction; the inventory dependency on #282 is a one-file swap.
-- Cost: four tables and six triggers to maintain; the loyalty ledger's "one reversal per earn" guarantee is relaxed for refund-sourced rows (the per-key uniqueness and the cumulative arithmetic replace it); a provider-confirmed refund the ledger cannot book needs a human; a refund of an order whose _original payment_ is older than the retention ceiling is purged with that payment (the cascade), even if the refund itself is younger.
+- Cost: four tables and six triggers to maintain; the loyalty ledger's "one reversal per earn" guarantee is relaxed for refund-sourced rows (the per-key uniqueness and the cumulative arithmetic replace it); a provider-confirmed refund the ledger cannot book needs a human; an old payment or return is kept past its own retention period for as long as a younger refund names it.
 - Compatibility: purely additive. Feature OFF is today's commerce; no existing payload, hash or response changes (`awcms_commerce_affiliate_commissions.amount` is untouched; the order-event reader sees one new `to_status`).
 
 ## Addendum — the tax on returned units is refunded (issue #323)

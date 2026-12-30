@@ -74,29 +74,34 @@ describe("the retention job in commerce", () => {
     }
   });
 
-  test("a ledger entry goes with its cascading rows only when they are past too", () => {
+  test("a ledger entry waits for every reversal, and keeps its redemption pair", () => {
     const statement = find("loyalty_ledger").purgeableRows;
 
     if (statement?.rows !== "only") throw new Error("expected conditions");
-    // Reversal (none, or past) times redemption (none, or past).
-    expect(statement.anyOf.length).toBe(4);
+    // No reversal, times redemption (none, or past). Refund reversals are not
+    // unique per entry (sql/995), so "one is past" is never enough.
+    expect(statement.anyOf.length).toBe(2);
     for (const group of statement.anyOf) {
-      expect(
-        group.map((condition) => {
-          if ("noRowIn" in condition) return condition.noRowIn;
-          if ("rowIn" in condition) {
-            expect(condition.where).toEqual([
-              { column: "created_at", before: "cutoff" }
-            ]);
-            return condition.rowIn;
-          }
-          return "column";
-        })
-      ).toEqual([
-        "awcms_commerce_loyalty_ledger",
-        "awcms_commerce_loyalty_redemptions"
-      ]);
+      expect(group[0]).toEqual({
+        noRowIn: "awcms_commerce_loyalty_ledger",
+        match: { reverses_entry_id: "id" }
+      });
     }
+    expect(statement.anyOf.map((group) => group.slice(1))).toEqual([
+      [
+        {
+          noRowIn: "awcms_commerce_loyalty_redemptions",
+          match: { ledger_entry_id: "id" }
+        }
+      ],
+      [
+        {
+          rowIn: "awcms_commerce_loyalty_redemptions",
+          match: { ledger_entry_id: "id" },
+          where: [{ column: "created_at", before: "cutoff" }]
+        }
+      ]
+    ]);
   });
 
   test("a table that keeps rows in use beside deleted ones goes by the soft delete", () => {

@@ -3542,7 +3542,7 @@ export const commerceModule = defineModule({
       deletion: {
         mode: "hard_delete",
         rationale:
-          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here — awcms_app is REVOKEd UPDATE and DELETE by sql/950, and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (4,018 days); a reversal is deleted together with the earn it compensates (ON DELETE CASCADE on reverses_entry_id, sql/950), so a purge batch can never split the pair. See the retention note above for the reconcile consequence."
+          "The generic engine's only mode, run as awcms_worker (the only role that may DELETE here — awcms_app is REVOKEd UPDATE and DELETE by sql/950, and a trigger rejects every UPDATE). Rows are deleted whole and only past the retention window (4,018 days); an entry waits until no reversal names it (ON DELETE CASCADE on reverses_entry_id, sql/950, would take a younger one with it), so a reversal goes first and its entry in a later pass. See the retention note above for the reconcile consequence."
       },
       legalHold: { applicable: false, precedence: "not_applicable" },
       requiredIndexes: [

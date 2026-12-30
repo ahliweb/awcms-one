@@ -73,25 +73,59 @@ async function foreignKeys(): Promise<ForeignKey[]> {
   `) as ForeignKey[];
 }
 
-/** The references a statement waits for, in every one of its groups. */
-function guards(tableName: string): { child: string; pairs: string[] }[] {
+/**
+ * Whether every group of a table's statement waits for the reference: by
+ * `noRowIn`, or by a row that is past the period where the child can only have
+ * one such row (`uniqueChild`), so that no younger one is left behind.
+ */
+function waits(
+  tableName: string,
+  child: string,
+  columns: readonly string[],
+  uniqueChild: boolean
+): boolean {
   const statement = generic.find(
     (one) => one.tableName === tableName
   )?.purgeableRows;
-  if (statement?.rows !== "only") return [];
+  if (statement?.rows !== "only") return false;
 
-  return statement.anyOf[0]!.flatMap((condition) =>
-    "noRowIn" in condition
-      ? [
-          {
-            child: condition.noRowIn,
-            pairs: Object.entries(condition.match).map(
-              ([theirs, ours]) => `${theirs}=${ours}`
-            )
-          }
-        ]
-      : []
+  const names = (match: Readonly<Record<string, string>>): boolean =>
+    Object.entries(match).every(([theirs, ours]) =>
+      columns.includes(`${theirs}=${ours}`)
+    );
+
+  return statement.anyOf.every((group) =>
+    group.some((condition) => {
+      if ("noRowIn" in condition) {
+        return condition.noRowIn === child && names(condition.match);
+      }
+
+      return (
+        uniqueChild &&
+        "rowIn" in condition &&
+        condition.rowIn === child &&
+        names(condition.match) &&
+        condition.where.some(
+          (where) => "before" in where && where.column === "created_at"
+        )
+      );
+    })
   );
+}
+
+/** A non-partial unique index on `tenant_id` and this column. */
+async function isUniqueChild(table: string, column: string): Promise<boolean> {
+  const rows = (await getAdminSql()`
+    SELECT 1 FROM pg_index i
+    WHERE i.indrelid = to_regclass(${table}) AND i.indisunique AND i.indpred IS NULL
+      AND (SELECT string_agg(a.attname, ',' ORDER BY a.attname)
+             FROM unnest(i.indkey) AS k(num)
+             JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.num)
+          = (SELECT string_agg(name, ',' ORDER BY name)
+               FROM unnest(ARRAY['tenant_id', ${column}]::text[]) AS n(name))
+  `) as unknown[];
+
+  return rows.length > 0;
 }
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -129,15 +163,15 @@ suite("the age purge and the foreign keys of commerce", () => {
         .split(",")
         .map((column, index) => `${column}=${targets[index]}`);
       const own = pairs.filter((pair) => !pair.startsWith("tenant_id="));
-      // The ledger states its two cascading keys group by group (unit test).
-      const waited =
-        key.parent === "awcms_commerce_loyalty_ledger" ||
-        guards(key.parent).some(
-          (guard) =>
-            guard.child === key.child &&
-            guard.pairs.every((pair) => own.includes(pair))
-        );
       const name = `${key.child}(${own.map((pair) => pair.split("=")[0]).join(",")})`;
+
+      const waited = waits(
+        key.parent,
+        key.child,
+        pairs,
+        own.length === 1 &&
+          (await isUniqueChild(key.child, own[0]!.split("=")[0]!))
+      );
 
       if (waited) continue;
       if (key.on_delete === "c" && CASCADES_WITH_PARENT.includes(name)) {
@@ -263,12 +297,13 @@ suite("the age purge and the foreign keys of commerce", () => {
     ]);
   });
 
-  test("a ledger entry leaves with its reversal or redemption, never before them", async () => {
+  test("a ledger entry waits for its reversals and never takes a younger row", async () => {
     const account = crypto.randomUUID();
     const entry = (
       kind: "earn" | "redeem" | "reversal",
       createdAt: Date,
-      reverses: string | null = null
+      reverses: string | null = null,
+      sourceType: "manual" | "refund" = "manual"
     ) =>
       seed("awcms_commerce_loyalty_ledger", {
         account_id: account,
@@ -276,7 +311,8 @@ suite("the age purge and the foreign keys of commerce", () => {
         kind,
         points: kind === "earn" ? 5 : -5,
         balance_after: 0,
-        source_type: "manual",
+        source_type: sourceType,
+        source_id: sourceType === "refund" ? crypto.randomUUID() : null,
         idempotency_key: `l-${sequence}`,
         reverses_entry_id: reverses,
         created_at: createdAt
@@ -284,6 +320,8 @@ suite("the age purge and the foreign keys of commerce", () => {
 
     const earnHeld = await entry("earn", old());
     const earnPast = await entry("earn", old());
+    // Refund reversals are not unique: a past one must not release the young one.
+    const refunded = await entry("earn", old());
     const redeemed = await entry("redeem", old());
     const rows = {
       alone: await entry("earn", old()),
@@ -291,6 +329,9 @@ suite("the age purge and the foreign keys of commerce", () => {
       youngReversal: await entry("reversal", young(), earnHeld),
       earnPast,
       oldReversal: await entry("reversal", old(), earnPast),
+      refunded,
+      oldRefund: await entry("reversal", old(), refunded, "refund"),
+      youngRefund: await entry("reversal", young(), refunded, "refund"),
       redeemed
     };
     await seed("awcms_commerce_loyalty_redemptions", {
@@ -307,9 +348,23 @@ suite("the age purge and the foreign keys of commerce", () => {
 
     await purge("awcms_commerce_loyalty_ledger");
 
+    // The past reversals go; their entries stay for this pass.
     expect(await left("awcms_commerce_loyalty_ledger", rows)).toEqual([
       "earnHeld",
       "youngReversal",
+      "earnPast",
+      "refunded",
+      "youngRefund",
+      "redeemed"
+    ]);
+
+    await purge("awcms_commerce_loyalty_ledger");
+
+    expect(await left("awcms_commerce_loyalty_ledger", rows)).toEqual([
+      "earnHeld",
+      "youngReversal",
+      "refunded",
+      "youngRefund",
       "redeemed"
     ]);
   });
