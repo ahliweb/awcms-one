@@ -242,6 +242,12 @@ const WAITS_FOR: Readonly<Record<string, readonly Reference[]>> = {
  * Redemption: unique per entry (`sql/1010`). So the entry goes when it has
  * none, or when the one it has is past the period too: the pair then leaves
  * together.
+ *
+ * Expire marker: its `source_id` names its lot, without a foreign key, and it
+ * is what says that the lot is closed. So it waits until the lot is gone, or
+ * the expiry job would expire that lot again (issue #787). The `source_id` of
+ * any other entry names no ledger row. A lot does not wait for its marker, so
+ * neither blocks the other: reversal, lot, marker, one pass each.
  */
 function loyaltyLedgerGroups(): LifecycleRowCondition[][] {
   const [reversals, reversesEntry] = by("loyalty_ledger", "reverses_entry_id");
@@ -253,11 +259,16 @@ function loyaltyLedgerGroups(): LifecycleRowCondition[][] {
     noRowIn: reversals,
     match: reversesEntry
   };
+  const lotGone: LifecycleRowCondition = {
+    noRowIn: "awcms_commerce_loyalty_ledger",
+    match: { id: "source_id" }
+  };
 
   return [
-    [unreversed, { noRowIn: redemptions, match: namesEntry }],
+    [unreversed, lotGone, { noRowIn: redemptions, match: namesEntry }],
     [
       unreversed,
+      lotGone,
       {
         rowIn: redemptions,
         match: namesEntry,

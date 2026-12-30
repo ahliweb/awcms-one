@@ -74,7 +74,7 @@ describe("the retention job in commerce", () => {
     }
   });
 
-  test("a ledger entry waits for every reversal, and keeps its redemption pair", () => {
+  test("a ledger entry waits for every reversal and for its lot, and keeps its redemption pair", () => {
     const statement = find("loyalty_ledger").purgeableRows;
 
     if (statement?.rows !== "only") throw new Error("expected conditions");
@@ -86,8 +86,13 @@ describe("the retention job in commerce", () => {
         noRowIn: "awcms_commerce_loyalty_ledger",
         match: { reverses_entry_id: "id" }
       });
+      // An expire marker names its lot in `source_id` and waits for it.
+      expect(group[1]).toEqual({
+        noRowIn: "awcms_commerce_loyalty_ledger",
+        match: { id: "source_id" }
+      });
     }
-    expect(statement.anyOf.map((group) => group.slice(1))).toEqual([
+    expect(statement.anyOf.map((group) => group.slice(2))).toEqual([
       [
         {
           noRowIn: "awcms_commerce_loyalty_redemptions",

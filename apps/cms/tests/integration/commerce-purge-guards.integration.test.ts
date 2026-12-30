@@ -14,6 +14,7 @@ import {
   test
 } from "bun:test";
 
+import { expireDueLoyaltyPointsForTenant } from "../../src/modules/commerce/application/loyalty-ledger";
 import { commerceModule } from "../../src/modules/commerce/module";
 import { runGenericPurgePass } from "../../src/modules/data-lifecycle/application/archive-purge-job";
 import {
@@ -367,6 +368,171 @@ suite("the age purge and the foreign keys of commerce", () => {
       "youngRefund",
       "redeemed"
     ]);
+  });
+
+  const LEDGER = "awcms_commerce_loyalty_ledger";
+
+  function ledgerEntry(values: {
+    account_id: string;
+    account_seq: number;
+    kind: "earn" | "redeem" | "reversal" | "expire";
+    points: number;
+    created_at: Date;
+    source_type?: "order" | "refund" | "expiry" | "manual";
+    source_id?: string;
+    reverses_entry_id?: string;
+    expires_at?: Date;
+  }): Promise<string> {
+    return seed(LEDGER, {
+      source_type: "manual",
+      balance_after: 0,
+      idempotency_key: `m-${++sequence}`,
+      ...values
+    });
+  }
+
+  /** An old earn, its reversal and its old expire marker. */
+  async function expiredLot(
+    reversedAt: Date
+  ): Promise<Record<"lot" | "reversal" | "marker", string>> {
+    const account_id = crypto.randomUUID();
+    const lot = await ledgerEntry({
+      account_id,
+      account_seq: 1,
+      kind: "earn",
+      points: 5,
+      created_at: old()
+    });
+
+    return {
+      lot,
+      reversal: await ledgerEntry({
+        account_id,
+        account_seq: 2,
+        kind: "reversal",
+        points: -2,
+        reverses_entry_id: lot,
+        created_at: reversedAt
+      }),
+      marker: await ledgerEntry({
+        account_id,
+        account_seq: 3,
+        kind: "expire",
+        points: -3,
+        source_type: "expiry",
+        source_id: lot,
+        created_at: old()
+      })
+    };
+  }
+
+  test("a lot held by a young reversal keeps its old expire marker", async () => {
+    const rows = await expiredLot(young());
+
+    await purge(LEDGER);
+    await purge(LEDGER);
+
+    expect(await left(LEDGER, rows)).toEqual(["lot", "reversal", "marker"]);
+  });
+
+  test("an old reversal goes first, then its lot, then the expire marker", async () => {
+    const rows = await expiredLot(old());
+
+    await purge(LEDGER);
+    expect(await left(LEDGER, rows)).toEqual(["lot", "marker"]);
+
+    await purge(LEDGER);
+    expect(await left(LEDGER, rows)).toEqual(["marker"]);
+
+    await purge(LEDGER);
+    expect(await left(LEDGER, rows)).toEqual([]);
+  });
+
+  test("a marker without its lot and an earn of an order go by age", async () => {
+    const rows = {
+      marker: await ledgerEntry({
+        account_id: crypto.randomUUID(),
+        account_seq: 2,
+        kind: "expire",
+        points: 0,
+        source_type: "expiry",
+        source_id: crypto.randomUUID(),
+        created_at: old()
+      }),
+      earn: await ledgerEntry({
+        account_id: crypto.randomUUID(),
+        account_seq: 1,
+        kind: "earn",
+        points: 5,
+        source_type: "order",
+        source_id: crypto.randomUUID(),
+        created_at: old()
+      })
+    };
+
+    await purge(LEDGER);
+
+    expect(await left(LEDGER, rows)).toEqual([]);
+  });
+
+  test("a lot whose redemption was purged is closed with zero points, once", async () => {
+    const account_id = await seed("awcms_commerce_loyalty_accounts", {
+      customer_id: crypto.randomUUID(),
+      balance: -40,
+      version: 3
+    });
+    const lot = await ledgerEntry({
+      account_id,
+      account_seq: 1,
+      kind: "earn",
+      points: 100,
+      source_type: "order",
+      source_id: crypto.randomUUID(),
+      expires_at: new Date(old().getTime() + 30 * DAY_MS),
+      created_at: old()
+    });
+    const rows = {
+      lot,
+      redeem: await ledgerEntry({
+        account_id,
+        account_seq: 2,
+        kind: "redeem",
+        points: -100,
+        created_at: old()
+      }),
+      reversal: await ledgerEntry({
+        account_id,
+        account_seq: 3,
+        kind: "reversal",
+        points: -40,
+        source_type: "refund",
+        source_id: crypto.randomUUID(),
+        reverses_entry_id: lot,
+        created_at: young()
+      })
+    };
+
+    await purge(LEDGER);
+    expect(await left(LEDGER, rows)).toEqual(["lot", "reversal"]);
+
+    const expire = () =>
+      expireDueLoyaltyPointsForTenant(getWorkerRoleSql(), TENANT, new Date());
+
+    expect((await expire()).entriesWritten).toBe(1);
+    expect((await expire()).entriesWritten).toBe(0);
+
+    const markers = (await getAdminSql()`
+      SELECT points::int AS points FROM awcms_commerce_loyalty_ledger
+      WHERE tenant_id = ${TENANT} AND kind = 'expire' AND source_id = ${lot}
+    `) as { points: number }[];
+    const [account] = (await getAdminSql()`
+      SELECT balance::int AS balance, version::int AS version
+      FROM awcms_commerce_loyalty_accounts
+      WHERE tenant_id = ${TENANT} AND id = ${account_id}
+    `) as { balance: number; version: number }[];
+
+    expect(markers).toEqual([{ points: 0 }]);
+    expect(account).toEqual({ balance: -40, version: 4 });
   });
 
   test("a deleted parent waits for its child and goes one pass later", async () => {

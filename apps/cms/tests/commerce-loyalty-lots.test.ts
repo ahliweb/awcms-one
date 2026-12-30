@@ -148,7 +148,7 @@ describe("findExpirableLots", () => {
       earn(2, 100, 1, 5, "b"),
       entry(3, "redeem", -30, 2) // consumes from "b" (earlier expiry)
     ];
-    const due = findExpirableLots(entries, new Date(T0 + 20 * DAY));
+    const due = findExpirableLots(entries, new Date(T0 + 20 * DAY), 3);
     expect(due.map((lot) => [lot.lotId, lot.remaining])).toEqual([
       ["b", 70],
       ["a", 100]
@@ -157,8 +157,10 @@ describe("findExpirableLots", () => {
 
   test("a lot not yet due is not returned; one exactly at its expiry is", () => {
     const entries = [earn(1, 100, 0, 10, "a")];
-    expect(findExpirableLots(entries, new Date(T0 + 9 * DAY))).toEqual([]);
-    expect(findExpirableLots(entries, new Date(T0 + 10 * DAY))).toHaveLength(1);
+    expect(findExpirableLots(entries, new Date(T0 + 9 * DAY), 1)).toEqual([]);
+    expect(findExpirableLots(entries, new Date(T0 + 10 * DAY), 1)).toHaveLength(
+      1
+    );
   });
 
   test("a lot that already has an expire entry is not returned again (idempotent)", () => {
@@ -166,19 +168,19 @@ describe("findExpirableLots", () => {
       earn(1, 100, 0, 10, "a"),
       entry(2, "expire", -100, 11, { sourceId: "a" })
     ];
-    expect(findExpirableLots(entries, new Date(T0 + 30 * DAY))).toEqual([]);
+    expect(findExpirableLots(entries, new Date(T0 + 30 * DAY), 2)).toEqual([]);
   });
 
   test("a fully-spent due lot is returned with remaining 0 (it still needs its marker)", () => {
     const entries = [earn(1, 100, 0, 10, "a"), entry(2, "redeem", -100, 1)];
-    const due = findExpirableLots(entries, new Date(T0 + 30 * DAY));
+    const due = findExpirableLots(entries, new Date(T0 + 30 * DAY), 2);
     expect(due).toHaveLength(1);
     expect(due[0]!.remaining).toBe(0);
   });
 
   test("a lot with no expiry is never returned", () => {
     expect(
-      findExpirableLots([earn(1, 100, 0, null)], new Date(T0 + 9999 * DAY))
+      findExpirableLots([earn(1, 100, 0, null)], new Date(T0 + 9999 * DAY), 1)
     ).toEqual([]);
   });
 
@@ -190,9 +192,47 @@ describe("findExpirableLots", () => {
       earn(2, 100, 1, 100, "b"),
       entry(3, "redeem", -100, 15)
     ];
-    const due = findExpirableLots(entries, new Date(T0 + 20 * DAY));
+    const due = findExpirableLots(entries, new Date(T0 + 20 * DAY), 3);
     expect(due).toHaveLength(1);
     expect(due[0]).toMatchObject({ lotId: "a", remaining: 100 });
+  });
+
+  const remainingOf = (entries: ReplayEntry[], accountVersion: number) =>
+    findExpirableLots(entries, new Date(T0 + 20 * DAY), accountVersion).map(
+      (lot) => [lot.lotId, lot.remaining]
+    );
+
+  test("a missing row after the lot may be its debit: nothing is left to take", () => {
+    // Entry 2, a redemption, is gone; entry 3 is still there.
+    const entries = [
+      earn(1, 100, 0, 10, "a"),
+      entry(3, "reversal", -40, 3, { reversesEntryId: "a" })
+    ];
+    expect(remainingOf(entries, 3)).toEqual([["a", 0]]);
+  });
+
+  test("a missing newest row shows only in the account version", () => {
+    const entries = [earn(1, 100, 0, 10, "a")];
+    expect(remainingOf(entries, 1)).toEqual([["a", 100]]);
+    expect(remainingOf(entries, 2)).toEqual([["a", 0]]);
+  });
+
+  test("an older lot with a lost debit does not inflate a newer lot", () => {
+    // Seq 2, a redemption that emptied "a", was purged. The refund reversal of
+    // "a" spilled onto "b", so only 60 points are left there.
+    const entries = [
+      earn(1, 100, 0, 3650, "a"),
+      earn(3, 100, 1000, 3650, "b"),
+      entry(4, "reversal", -40, 1001, { reversesEntryId: "a" }),
+      entry(5, "expire", 0, 3650, { sourceId: "a" })
+    ];
+    const due = findExpirableLots(entries, new Date(T0 + 4650 * DAY), 5);
+    expect(due.map((lot) => [lot.lotId, lot.remaining])).toEqual([["b", 60]]);
+  });
+
+  test("a row missing before the lot leaves its amount unchanged", () => {
+    const entries = [earn(3, 100, 2, 10, "a"), entry(4, "redeem", -30, 3)];
+    expect(remainingOf(entries, 4)).toEqual([["a", 70]]);
   });
 });
 
@@ -265,7 +305,11 @@ describe("the accounting identity holds for any generated ledger", () => {
           );
         } else if (roll < 0.85) {
           // Expire whatever is due right now, exactly as the job would.
-          const due = findExpirableLots(entries, new Date(T0 + day * DAY));
+          const due = findExpirableLots(
+            entries,
+            new Date(T0 + day * DAY),
+            entries.length
+          );
           for (const lot of due) {
             entries.push(
               entry(seq, "expire", -lot.remaining, day, { sourceId: lot.lotId })

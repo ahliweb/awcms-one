@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](aw-business-platform-standards-map.md)
 
-<!-- i18n-source-hash: sha256:d3a73bf0a61c3f0c927d8a7cf8efb662a411788459051373423b17b28d1922fb -->
+<!-- i18n-source-hash: sha256:d18af1c7ce34560db9be68c05e3eb96a7be63ce049d80ad2bfb229df0b2ecf3f -->
 
 # AW Business Platform — peta bukti standar
 
@@ -108,7 +108,7 @@ Celah: mengikat segmen dan kampanye ke WhatsApp multi-pengirim dan akun sosial b
 | ISO A.8.15, A.8.9, A.5.37; ASVS V7.1.2             | Flip dijaga dan dibuktikan: diaudit dengan aktor, alasan, hitungan dan peringatan; penolakan mengaudit percobaannya; dry run tidak menulis apa pun; flip ke kanal mati ditolak; runbook punya prosedur status, dry-run, tunggu dan rollback.                                                                                                                              | T: `apps/cms/tests/integration/commerce-whatsapp-cutover.integration.test.ts` ("a flip is audited: actor, reason, counts, severity"; "TARGET_CHANNEL_UNAVAILABLE"), `apps/cms/tests/integration/commerce-whatsapp-cutover-routes.integration.test.ts`, `apps/cms/tests/commerce-whatsapp-cutover.test.ts`. I: `apps/cms/scripts/commerce-whatsapp-cutover.ts`. Operator: [`deployment.md`](deployment.md) (cutover WhatsApp). A: ADR-0047 D13, D14.                                     |
 | ISO A.5.19 sampai A.5.22, A.8.24                   | Penyedia (Fonnte, Meta) adalah pemasok yang ketentuannya milik operator; token mereka dicakup per job ke `commerce:whatsapp:dispatch`. Dengan `WHATSAPP_PROVIDER=meta` template commerce tidak membawa identitas template penyedia dan gagal terminal (celah dikenal 3), tidak pernah sebagai teks bebas.                                                                 | I: `apps/cms/scripts/jobs-env-allowlist.ts`. T: `apps/cms/tests/jobs-env-scoped-reach.test.ts`. A: ADR-0047 "Known gaps".                                                                                                                                                                                                                                                                                                                                                               |
 
-Celah: menghapus jalur legacy paling lambat v0.26.0 ([#394](https://github.com/ahliweb/awcms-one/issues/394), ADR-0070, yang memindahkan tanggal v0.24.0 dari ADR-0061); isi dokumen multi-baris yang panjang diratakan oleh renderer upstream (celah dikenal 2); batas upstream per penerima adalah 10 per jam dan 5 untuk `security` (celah dikenal 4).
+Celah: menghapus jalur legacy paling lambat v1.0.0 ([#394](https://github.com/ahliweb/awcms-one/issues/394), ADR-0073, yang memindahkan tanggal v0.26.0 dari ADR-0070); isi dokumen multi-baris yang panjang diratakan oleh renderer upstream (celah dikenal 2); batas upstream per penerima adalah 10 per jam dan 5 untuk `security` (celah dikenal 4).
 
 ## C6. Web Push pelanggan
 

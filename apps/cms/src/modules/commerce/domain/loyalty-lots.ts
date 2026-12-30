@@ -181,10 +181,21 @@ export type ExpirableLot = {
  * with the points each still holds — soonest-expiry first. A lot with
  * `remaining === 0` is returned too: it still needs its zero-point marker so
  * the expiry scan terminates (`sql/950`'s `expire_lot_key`).
+ *
+ * `accountVersion` is the account's last `accountSeq`; the sequence has no
+ * gaps, so a missing number is a row that the retention job removed, possibly a
+ * debit. Only the unbroken run of entries that ends at the newest one is
+ * trusted for amounts (issue #787). A lot older than that run gets
+ * `remaining: 0`: the marker ends the scan and nothing is taken twice. Trusting
+ * only the gap-free history of each lot is not enough: an older lot that lost a
+ * debit looks fuller than it is and absorbs debits that belong to a newer one.
+ * Leaving the older lots out can only move debits onto newer lots, so an amount
+ * can be too low but never too high.
  */
 export function findExpirableLots(
   entries: readonly ReplayEntry[],
-  asOf: Date
+  asOf: Date,
+  accountVersion: number
 ): ExpirableLot[] {
   const asOfMs = asOf.getTime();
   const { lots } = replayLoyaltyLots(entries);
@@ -196,13 +207,22 @@ export function findExpirableLots(
     }
   }
 
+  const newestFirst = [...entries].sort((a, b) => b.accountSeq - a.accountSeq);
+  const top = Math.max(accountVersion, newestFirst[0]?.accountSeq ?? 0);
+  const gap = newestFirst.findIndex(
+    (entry, index) => entry.accountSeq < top - index
+  );
+  const trusted = replayLoyaltyLots(
+    gap === -1 ? newestFirst : newestFirst.slice(0, gap)
+  ).lots;
+
   const result: ExpirableLot[] = [];
   for (const lot of lots.values()) {
     if (lot.expiresAtMs === null || lot.expiresAtMs > asOfMs) continue;
     if (alreadyExpired.has(lot.lotId)) continue;
     result.push({
       lotId: lot.lotId,
-      remaining: lot.remaining,
+      remaining: trusted.get(lot.lotId)?.remaining ?? 0,
       expiresAt: new Date(lot.expiresAtMs)
     });
   }
