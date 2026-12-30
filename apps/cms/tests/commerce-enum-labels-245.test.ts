@@ -391,7 +391,7 @@ describe("commerce-campaigns.astro — channel/status are labelled in the list a
 });
 
 describe("commerce-vouchers.astro — type/status are labelled, and the create-form type <select> reuses the shared map", () => {
-  test("the create-form type <select> iterates labels.voucherType instead of three hand-written <option>s", async () => {
+  test("the form's type <select> iterates labels.voucherType instead of three hand-written <option>s", async () => {
     const source = await readFile(VOUCHERS_PAGE, "utf8");
 
     expect(source).not.toContain(
@@ -410,16 +410,12 @@ describe("commerce-vouchers.astro — type/status are labelled, and the create-f
     ).toBe(true);
   });
 
-  test("the read-only Status fallback renders through commerceLabel(labels.voucherStatus, …) and carries data-status", async () => {
+  test("the Status column renders through commerceLabel(labels.voucherState, …) and carries data-state", async () => {
     const source = await readFile(VOUCHERS_PAGE, "utf8");
 
-    expect(hasNormalized(source, ") : ( voucher.status )}")).toBe(false);
-    expect(source).toContain("data-status={voucher.status}");
+    expect(source).toContain("data-state={voucher.state}");
     expect(
-      hasNormalized(
-        source,
-        "commerceLabel(labels.voucherStatus, voucher.status)"
-      )
+      hasNormalized(source, "commerceLabel(labels.voucherState, voucher.state)")
     ).toBe(true);
   });
 });

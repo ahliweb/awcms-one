@@ -154,10 +154,10 @@ export function createListPage<Filters extends Record<string, Filter>>({
     }),
 
     /**
-     * Where to go when the rows behind a position are gone (the last row of the
-     * last page was deleted), or `null`.
+     * The rows behind this position are gone (the last row of the last page was
+     * deleted), so the list has to be read again from its start.
      */
-    startAgainHref: (page: Page): string | null =>
-      cursor !== null && page.items.length === 0 ? href({}) : null
+    isPastTheEnd: (page: Page): boolean =>
+      cursor !== null && page.items.length === 0
   };
 }

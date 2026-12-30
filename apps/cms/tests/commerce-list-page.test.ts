@@ -139,14 +139,12 @@ describe("createListPage", () => {
     });
   });
 
-  test("a position behind the last row leads to the start of the list", () => {
+  test("a position behind the last row is told from a list without rows", () => {
     const page = { items: [], nextCursor: null, prevCursor: null };
-    expect(list(`q=kopi&cursor=${OLDER}`).startAgainHref(page)).toBe(
-      "/admin/things?q=kopi"
-    );
-    expect(list("q=kopi").startAgainHref(page)).toBeNull();
+    expect(list(`q=kopi&cursor=${OLDER}`).isPastTheEnd(page)).toBe(true);
+    expect(list("q=kopi").isPastTheEnd(page)).toBe(false);
     expect(
-      list(`cursor=${OLDER}`).startAgainHref({ ...page, items: ["one"] })
-    ).toBeNull();
+      list(`cursor=${OLDER}`).isPastTheEnd({ ...page, items: ["one"] })
+    ).toBe(false);
   });
 });

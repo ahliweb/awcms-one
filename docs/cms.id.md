@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](cms.md)
 
-<!-- i18n-source-hash: sha256:78c3bd3f13ba2fe80b4db936b3b7c594bd460319179b5918b1f411e9afeb10d1 -->
+<!-- i18n-source-hash: sha256:17746ab8ed454ae278a9a24f9099b16eda7b06fd462ac143542bc0f4d7d3bd9c -->
 
 # CMS: authoring, publikasi, izin, audit, media, taksonomi
 
@@ -176,6 +176,7 @@ Setiap layar admin commerce di atas (kecuali layout dua-panel khusus POS — lih
 - **POS** (`/admin/commerce-pos`) — tetap memakai grid dua-panel `.pos-layout` sendiri alih-alih primitive generik `.admin-two-pane`, karena sisi keranjang butuh kontrol khusus POS (stepper, jumlah dibayar/kembalian, blok resi `@media print`) yang tak dimodelkan primitive generik; angka uang memakai ulang `.admin-status-pill` untuk indikator kembalian/dibayar.
 - **Laporan** (`/admin/commerce-reports`) — `.admin-stat-card` untuk pesanan-lunas/kotor/dsb. plus rentang `.admin-segmented` dan tab Per produk/Per kategori yang sudah ada.
 - **Marketing** (flash sale, voucher, slider, popup, testimoni) — komponen `CommerceMarketingTabs.astro` baru yang dibagikan (`apps/cms/src/components/`) merender satu strip tab `.admin-segmented` dengan tautan navigasi `aria-current` di kelima layar, menggantikan lima header hasil tulis-tangan yang nyaris identik.
+- **Voucher** (`/admin/commerce-vouchers`, issue #726) — daftar tampil lebih dulu selebar halaman: cari menurut kode atau nama, saring menurut tipe dan status, 10, 25 atau 50 baris. Status menyebut apakah pembeli bisa memakai voucher sekarang (aktif, belum mulai, sudah berakhir, sudah habis, nonaktif). "Buat voucher" dan "Ubah" membuka satu formulir di tampilan sendiri (`?view=new`, `?id=`), dan perubahan hanya mengirim isian yang diubah. Nominal ditulis menurut bahasa pembaca; notasi lain ditolak, tidak ditebak. Daftar menampilkan waktu dalam WIB, formulir dalam zona waktu perangkat.
 - **Kotak masuk** (`/admin/commerce-inbox`) — `.admin-two-pane` (daftar thread + percakapan), dengan filter status `.admin-segmented` dan state thread-tertutup yang sudah ada dipertahankan.
 - **Afiliasi** (`/admin/commerce-affiliates`) — `.admin-stat-card` untuk afiliasi aktif dan komisi yang tertunda, dihitung dari seluruh toko apa pun yang sedang ditampilkan tabel (`fetchAffiliateFigures`); strip `.admin-segmented` menyaring tabel komisi menurut status.
 - **Pengaturan** (`/admin/commerce-settings`) — toggle fitur yang sudah ada kini dirender sebagai sakelar `.admin-toggle`, dan setiap provider integrasi (WhatsApp, Midtrans, RajaOngkir) mendapat `.admin-stat-card` dengan `.admin-status-pill` yang menunjukkan terkonfigurasi/tidak, diturunkan hanya dari keberadaan env — tak pernah nilai secret.

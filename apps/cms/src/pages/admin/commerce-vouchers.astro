@@ -1,21 +1,76 @@
 ---
-/** Commerce voucher CRUD screen (Issue #26). `status` is a plain on/off switch — see `domain/voucher-validation.ts`'s header for why it is never in the public `reason` enum. */
+/**
+ * The vouchers of the store (Issue #26, redrawn for Issue #726): the list on the
+ * whole width of the page, and one form for a new and a stored voucher in a view
+ * of its own (`?view=new`, `?id=`). The address of a form keeps what the list was
+ * narrowed to, so that the way back leads to the same list.
+ */
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminFormCard from "../../components/AdminFormCard.astro";
+import DataEmptyState from "../../components/admin/DataEmptyState.astro";
+import DataListToolbar from "../../components/admin/DataListToolbar.astro";
+import KeysetPager from "../../components/admin/KeysetPager.astro";
 import CommerceConfirmDialog from "../../components/CommerceConfirmDialog.astro";
+import MarketingTabs from "../../components/CommerceMarketingTabs.astro";
 import "../../styles/admin-screens.css";
 import { loadAdminScreen } from "../../lib/auth/admin-screen";
+import { formatDateTime, getTranslatorFor } from "../../lib/i18n";
 import { logAdminPageError } from "../../lib/logging/error-log";
-import { getTranslatorFor } from "../../lib/i18n";
 import {
   commerceLabel,
   createCommerceLabels
 } from "../../lib/ui/commerce-admin-labels";
-import MarketingTabs from "../../components/CommerceMarketingTabs.astro";
-import { listVouchers } from "../../modules/commerce/application/voucher-directory";
+import { amountToType } from "../../lib/ui/commerce-amount-field";
+import { createListPage } from "../../lib/ui/commerce-list-page";
+import { voucherText } from "../../lib/ui/commerce-voucher-text";
+import {
+  fetchVoucherById,
+  listVouchersPage,
+  type VoucherState
+} from "../../modules/commerce/application/voucher-directory";
+import { isUuid } from "../../modules/commerce/domain/register";
+import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 
+const PATH = "/admin/commerce-vouchers";
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const { t, locale } = getTranslatorFor(Astro.locals.locale);
 const labels = createCommerceLabels(t);
+const params = Astro.url.searchParams;
+
+const list = createListPage({
+  path: PATH,
+  params,
+  t,
+  idPrefix: "vouchers",
+  searchName: t("Search vouchers"),
+  searchHint: t("Code or name"),
+  filters: {
+    type: {
+      label: t("Type"),
+      allLabel: t("All types"),
+      options: labels.voucherType
+    },
+    state: {
+      label: t("Status"),
+      allLabel: t("All statuses"),
+      options: labels.voucherState
+    }
+  }
+});
+
+/** This list, with a form or a message opened on it. */
+function address(change: Record<string, string> = {}): string {
+  const next = new URLSearchParams(params);
+  for (const name of ["id", "view", "notice"]) next.delete(name);
+  for (const [name, value] of Object.entries(change)) next.set(name, value);
+  const search = next.toString();
+
+  return search === "" ? PATH : `${PATH}?${search}`;
+}
+
+const id = params.get("id");
+const isNew = id === null && params.get("view") === "new";
+const isForm = id !== null || isNew;
 
 const screen = await loadAdminScreen({
   ssr,
@@ -26,7 +81,14 @@ const screen = await loadAdminScreen({
     action: "read"
   },
   load: async ({ tx, can }) => {
-    const page = await listVouchers(tx, ssr.tenantId, null);
+    const readPage = async () => {
+      const request = { ...list.request, now: new Date() };
+      const asked = await listVouchersPage(tx, ssr.tenantId, request);
+
+      return list.isPastTheEnd(asked)
+        ? listVouchersPage(tx, ssr.tenantId, { ...request, cursor: null })
+        : asked;
+    };
     const canCreate = await can({
       moduleKey: "commerce",
       activityCode: "vouchers",
@@ -43,11 +105,20 @@ const screen = await loadAdminScreen({
       action: "delete"
     });
 
-    return { vouchers: page.items, canCreate, canUpdate, canDelete };
+    return {
+      canCreate,
+      canUpdate,
+      canDelete,
+      voucher:
+        canUpdate && id !== null && isUuid(id)
+          ? await fetchVoucherById(tx, ssr.tenantId, id)
+          : null,
+      page: isForm ? null : await readPage()
+    };
   },
   onError: (error) => {
     logAdminPageError(
-      "admin/commerce-vouchers.astro: failed to list vouchers",
+      "admin/commerce-vouchers.astro: failed to load vouchers",
       error,
       {
         correlationId: Astro.locals.correlationId
@@ -56,29 +127,64 @@ const screen = await loadAdminScreen({
   }
 });
 
-const canRead = screen.state !== "denied";
-const loadError = screen.state === "error";
-const vouchers = screen.state === "allowed" ? screen.data.vouchers : [];
-const canCreate = screen.state === "allowed" && screen.data.canCreate;
-const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
-const canDelete = screen.state === "allowed" && screen.data.canDelete;
+const data = screen.state === "allowed" ? screen.data : null;
+const page = data?.page ?? null;
+const voucher = data?.voucher ?? null;
+const canCreate = data?.canCreate ?? false;
+const canUpdate = data?.canUpdate ?? false;
+const canDelete = data?.canDelete ?? false;
 const showActions = canUpdate || canDelete;
+const mayOpenForm = isNew ? canCreate : canUpdate;
+const showForm = isNew ? canCreate : voucher !== null;
+
+const NOTICES: Record<string, string> = {
+  created: t("The voucher was created."),
+  saved: t("The voucher was saved."),
+  deleted: t("The voucher was deleted.")
+};
+const noticeKey = params.get("notice") ?? "";
+const notice =
+  page && Object.hasOwn(NOTICES, noticeKey) ? NOTICES[noticeKey] : null;
+
+const STATE_TONE: Record<VoucherState, string> = {
+  active: "success",
+  scheduled: "warning",
+  ended: "neutral",
+  used_up: "neutral",
+  inactive: "neutral"
+};
+const moment = (iso: string) =>
+  formatDateTime(locale, iso, SALES_REPORT_TIME_ZONE);
+const amount = (stored: string | undefined | null) =>
+  amountToType(stored ?? null, locale);
+const amountHint = t("Write an amount like {example}.", {
+  example: amount("20000.00")
+});
 ---
 
 <AdminLayout
   title={t("Vouchers")}
   description={t("Discount codes: percentage, nominal, or free shipping.")}
 >
+  {page && canCreate && (
+    <a
+      slot="page-actions"
+      class="btn btn-primary"
+      id="voucher-new-link"
+      href={address({ view: "new" })}
+    >
+      {t("Create voucher")}
+    </a>
+  )}
   <div
     id="commerce-screen-text"
     hidden
-    data-msg-create-failed={t(
-      "Could not create the voucher. Check the code is unique and the window is valid."
-    )}
-    data-msg-save-failed={t("Could not save the voucher. Please try again.")}
-    data-msg-save-refused={t(
+    data-msg-refused={t("Check these fields:")}
+    data-msg-percentage-refused={t(
       "Could not save the voucher. Check the value: a percentage goes up to 100."
     )}
+    data-msg-code-taken={t("Another voucher already has this code.")}
+    data-msg-save-failed={t("Could not save the voucher. Please try again.")}
     data-msg-nothing-changed={t("Nothing to change.")}
     data-msg-saving={t("Saving…")}
     data-msg-delete-failed={t(
@@ -87,360 +193,524 @@ const showActions = canUpdate || canDelete;
     data-msg-deleting={t("Deleting…")}
   />
   <MarketingTabs active="vouchers" locale={Astro.locals.locale} />
-  {!canRead && (
+
+  {screen.state === "denied" && (
     <p class="state-notice fade-in-up" id="vouchers-denied">
       {t("You do not have permission to view vouchers.")}
     </p>
   )}
-  {canRead && loadError && (
-    <p class="state-notice fade-in-up" id="vouchers-error">
+  {screen.state === "error" && (
+    <p class="state-notice fade-in-up" id="vouchers-error" role="alert">
       {t("Vouchers could not be loaded right now. Please try again later.")}
     </p>
   )}
+  {notice && (
+    <p class="state-notice fade-in-up" id="vouchers-notice" role="status">
+      {notice}
+    </p>
+  )}
 
-  {canCreate && (
-    <form
-      method="post"
-      id="voucher-create-form"
-      class="admin-create-form fade-in-up"
+  {data && isForm && (
+    <p>
+      <a id="voucher-form-back" href={address()}>
+        ← {t("Back to the list")}
+      </a>
+    </p>
+  )}
+  {data && isForm && !showForm && (
+    <p class="state-notice fade-in-up" id="voucher-form-closed">
+      {mayOpenForm
+        ? t("This voucher does not exist or was deleted.")
+        : t("You do not have permission to create or change vouchers.")}
+    </p>
+  )}
+
+  {data && isForm && showForm && (
+    <AdminFormCard
+      formId="voucher-form"
+      headingId="voucher-form-heading"
+      title={
+        voucher
+          ? t("Edit voucher {code}", { code: voucher.code })
+          : t("Create a voucher")
+      }
     >
-      <p class="form-legend">{t("Create a voucher")}</p>
+      <div class="admin-field">
+        <label for="voucher-code">{t("Code")}</label>
+        <input
+          id="voucher-code"
+          name="code"
+          type="text"
+          required
+          maxlength="40"
+          autocomplete="off"
+          placeholder="HEMAT10"
+          value={voucher?.code}
+          aria-describedby="voucher-code-hint"
+        />
+        <p class="admin-field-hint" id="voucher-code-hint">
+          {t("3 to 40 letters, digits, - or _. Shoppers type it at checkout.")}
+        </p>
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-name">{t("Name")}</label>
+        <input
+          id="voucher-name"
+          name="name"
+          type="text"
+          required
+          maxlength="200"
+          autocomplete="off"
+          value={voucher?.name}
+        />
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-type">{t("Type")}</label>
+        <select id="voucher-type" name="type" autocomplete="off">
+          {Object.entries(labels.voucherType).map(([value, label]) => (
+            <option value={value} selected={value === voucher?.type}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div class="admin-field" data-voucher-types="percentage nominal">
+        <label for="voucher-value">{t("Value")}</label>
+        <input
+          id="voucher-value"
+          name="value"
+          type="text"
+          inputmode="decimal"
+          required
+          autocomplete="off"
+          value={amount(voucher?.value)}
+          aria-describedby="voucher-value-hint"
+        />
+        <p class="admin-field-hint" id="voucher-value-hint">
+          {t(
+            "Percent, up to 100, for a percentage; rupiah for a fixed amount."
+          )}
+        </p>
+      </div>
+
+      <div class="admin-field" data-voucher-types="percentage">
+        <label for="voucher-maxDiscount">{t("Highest discount")}</label>
+        <input
+          id="voucher-maxDiscount"
+          name="maxDiscount"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value={amount(voucher?.maxDiscount)}
+          aria-describedby="voucher-maxDiscount-hint"
+        />
+        <p class="admin-field-hint" id="voucher-maxDiscount-hint">
+          {t("In rupiah. Leave it empty for no upper limit.")} {amountHint}
+        </p>
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-minOrder">{t("Minimum order")}</label>
+        <input
+          id="voucher-minOrder"
+          name="minOrder"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value={amount(voucher?.minOrder)}
+          aria-describedby="voucher-minOrder-hint"
+        />
+        <p class="admin-field-hint" id="voucher-minOrder-hint">
+          {t("In rupiah. Leave it empty for no minimum.")} {amountHint}
+        </p>
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-quota">{t("Quota (0 = unlimited)")}</label>
+        <input
+          id="voucher-quota"
+          name="quota"
+          type="number"
+          min="0"
+          step="1"
+          autocomplete="off"
+          value={voucher?.quota ?? 0}
+        />
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-startsAt">{t("Starts at")}</label>
+        <input
+          id="voucher-startsAt"
+          name="startsAt"
+          type="datetime-local"
+          required
+          autocomplete="off"
+          data-instant={voucher?.startsAt}
+          aria-describedby="voucher-time-hint"
+        />
+      </div>
+
+      <div class="admin-field">
+        <label for="voucher-endsAt">{t("Ends at")}</label>
+        <input
+          id="voucher-endsAt"
+          name="endsAt"
+          type="datetime-local"
+          required
+          autocomplete="off"
+          data-instant={voucher?.endsAt}
+          aria-describedby="voucher-time-hint"
+        />
+        <p class="admin-field-hint" id="voucher-time-hint">
+          {t("Both times are in the time zone of your device.")}
+        </p>
+      </div>
+
+      {voucher && (
+        <div class="admin-field">
+          <label for="voucher-status">{t("Status")}</label>
+          <select id="voucher-status" name="status" autocomplete="off">
+            {Object.entries(labels.voucherStatus).map(([value, label]) => (
+              <option value={value} selected={value === voucher.status}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <label>
+        <input
+          id="voucher-isPublic"
+          name="isPublic"
+          type="checkbox"
+          autocomplete="off"
+          checked={voucher?.isPublic}
+        />{" "}
+        {t("Show on the public voucher strip")}
+      </label>
+
       <p
-        id="voucher-create-error"
+        id="voucher-form-error"
+        class="admin-create-error"
+        role="alert"
+        hidden
+      ></p>
+
+      <Fragment slot="actions">
+        <button type="submit" class="btn btn-primary" id="voucher-submit">
+          {voucher ? t("Save changes") : t("Create voucher")}
+        </button>
+        <a class="btn btn-secondary" href={address()}>
+          {t("Cancel")}
+        </a>
+      </Fragment>
+    </AdminFormCard>
+  )}
+
+  {page && (
+    <>
+      <DataListToolbar {...list.toolbar} />
+      <p
+        id="voucher-action-error"
         class="admin-create-error"
         role="alert"
         hidden
       />
-
-      <label for="voucher-code">{t("Code")}</label>
-      <input
-        id="voucher-code"
-        name="code"
-        type="text"
-        required
-        autocomplete="off"
-        placeholder="HEMAT10"
-      />
-
-      <label for="voucher-name">{t("Name")}</label>
-      <input
-        id="voucher-name"
-        name="name"
-        type="text"
-        required
-        autocomplete="off"
-      />
-
-      <label for="voucher-type">{t("Type")}</label>
-      <select id="voucher-type" name="type">
-        {Object.entries(labels.voucherType).map(([value, label]) => (
-          <option value={value}>{label}</option>
-        ))}
-      </select>
-
-      <label for="voucher-value">{t("Value")}</label>
-      <input
-        id="voucher-value"
-        name="value"
-        type="text"
-        inputmode="decimal"
-        placeholder="10.00"
-        value="0.00"
-      />
-
-      <label for="voucher-minOrder">{t("Minimum order")}</label>
-      <input
-        id="voucher-minOrder"
-        name="minOrder"
-        type="text"
-        inputmode="decimal"
-        placeholder="0.00"
-      />
-
-      <label for="voucher-maxDiscount">
-        {t("Max discount (percentage only)")}
-      </label>
-      <input
-        id="voucher-maxDiscount"
-        name="maxDiscount"
-        type="text"
-        inputmode="decimal"
-        placeholder="20000.00"
-      />
-
-      <label for="voucher-quota">{t("Quota (0 = unlimited)")}</label>
-      <input
-        id="voucher-quota"
-        name="quota"
-        type="number"
-        min="0"
-        step="1"
-        value="0"
-      />
-
-      <label for="voucher-startsAt">{t("Starts at")}</label>
-      <input
-        id="voucher-startsAt"
-        name="startsAt"
-        type="datetime-local"
-        required
-      />
-
-      <label for="voucher-endsAt">{t("Ends at")}</label>
-      <input id="voucher-endsAt" name="endsAt" type="datetime-local" required />
-
-      <label>
-        <input id="voucher-isPublic" name="isPublic" type="checkbox" />{" "}
-        {t("Show on the public voucher strip")}
-      </label>
-
-      <button type="submit" id="voucher-create-submit">
-        {t("Create voucher")}
-      </button>
-    </form>
-  )}
-
-  {canRead && !loadError && (
-    <p
-      id="voucher-action-error"
-      class="admin-create-error"
-      role="alert"
-      hidden
-    />
-  )}
-
-  {canRead && !loadError && (
-    <div
-      class="data-table-scroll fade-in-up"
-      role="region"
-      tabindex="0"
-      aria-label={t("Vouchers")}
-    >
-      <table class="data-table data-table--stack" id="commerce-vouchers-table">
-        <caption>
-          {tn("{count} voucher", "{count} vouchers", vouchers.length, {
-            count: vouchers.length
-          })}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("Code")}</th>
-            <th scope="col">{t("Type")}</th>
-            <th scope="col">{t("Value")}</th>
-            <th scope="col">{t("Quota / Used")}</th>
-            <th scope="col">{t("Public")}</th>
-            <th scope="col">{t("Status")}</th>
-            {showActions && <th scope="col">{t("Actions")}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {vouchers.length === 0 ? (
+      <div
+        class="data-table-scroll fade-in-up"
+        id="vouchers-region"
+        role="region"
+        aria-busy="false"
+        tabindex="0"
+        aria-label={t("Vouchers")}
+      >
+        <table
+          class="data-table data-table--stack"
+          id="commerce-vouchers-table"
+        >
+          <thead>
             <tr>
-              <td class="data-table-empty" colspan={showActions ? 7 : 6}>
-                <div class="empty-state">
-                  <span class="empty-state-icon" aria-hidden="true">
-                    ◇
-                  </span>
-                  <span class="empty-state-title">{t("No vouchers yet")}</span>
-                  <span class="empty-state-text">
-                    {t("Vouchers created for this tenant will appear here.")}
-                  </span>
-                </div>
-              </td>
+              <th scope="col">{t("Code")}</th>
+              <th scope="col">{t("Type")}</th>
+              <th scope="col">{t("Value")}</th>
+              <th scope="col">{t("Quota / Used")}</th>
+              <th scope="col">{t("Period (WIB)")}</th>
+              <th scope="col">{t("Public")}</th>
+              <th scope="col">{t("Status")}</th>
+              {showActions && <th scope="col">{t("Actions")}</th>}
             </tr>
-          ) : (
-            vouchers.map((voucher) => (
-              <tr data-voucher-row={voucher.id}>
-                <td data-label={t("Code")}>
-                  <span class="cell-code">{voucher.code}</span>
-                </td>
-                <td data-label={t("Type")} data-type={voucher.type}>
-                  {commerceLabel(labels.voucherType, voucher.type)}
-                </td>
-                <td
-                  data-label={t("Value")}
-                  class={canUpdate ? "stacked-block" : ""}
-                >
-                  {canUpdate ? (
-                    <input
-                      class="voucher-value-input"
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      value={voucher.value}
-                      aria-label={`${t("Value")}: ${voucher.code}`}
-                      data-voucher-value={voucher.id}
-                    />
-                  ) : (
-                    voucher.value
-                  )}
-                </td>
-                <td data-label={t("Quota / Used")}>
-                  {voucher.quota === 0
-                    ? t("Unlimited")
-                    : `${voucher.usedCount} / ${voucher.quota}`}
-                </td>
-                <td data-label={t("Public")}>
-                  {voucher.isPublic ? t("Yes") : t("No")}
-                </td>
-                <td
-                  data-label={t("Status")}
-                  class={canUpdate ? "stacked-block" : ""}
-                >
-                  {canUpdate ? (
-                    <select
-                      class="voucher-status-input"
-                      aria-label={`${t("Status")}: ${voucher.code}`}
-                      data-voucher-status={voucher.id}
-                    >
-                      <option
-                        value="active"
-                        selected={voucher.status === "active"}
+          </thead>
+          <tbody>
+            {page.items.length === 0 ? (
+              <DataEmptyState
+                {...list.empty}
+                colspan={showActions ? 8 : 7}
+                title={t("No vouchers yet")}
+                text={t("Vouchers created for this tenant will appear here.")}
+              />
+            ) : (
+              page.items.map((voucher) => {
+                const text = voucherText(voucher, locale, t);
+
+                return (
+                  <tr data-voucher-row={voucher.id}>
+                    <td data-label={t("Code")}>
+                      <div>
+                        <span class="cell-code">{voucher.code}</span>
+                        <div class="cell-muted">{voucher.name}</div>
+                      </div>
+                    </td>
+                    <td data-label={t("Type")} data-type={voucher.type}>
+                      {commerceLabel(labels.voucherType, voucher.type)}
+                    </td>
+                    <td data-label={t("Value")}>
+                      <div>
+                        {voucher.type === "free_shipping" ? "—" : text.discount}
+                        <div class="cell-muted">{text.minimum}</div>
+                      </div>
+                    </td>
+                    <td data-label={t("Quota / Used")}>{text.use}</td>
+                    <td data-label={t("Period (WIB)")}>
+                      {moment(voucher.startsAt)} – {moment(voucher.endsAt)}
+                    </td>
+                    <td data-label={t("Public")}>
+                      {voucher.isPublic ? t("Yes") : t("No")}
+                    </td>
+                    <td data-label={t("Status")}>
+                      <span
+                        class="admin-status-pill"
+                        data-tone={STATE_TONE[voucher.state]}
+                        data-state={voucher.state}
                       >
-                        {t("Active")}
-                      </option>
-                      <option
-                        value="inactive"
-                        selected={voucher.status === "inactive"}
-                      >
-                        {t("Inactive")}
-                      </option>
-                    </select>
-                  ) : (
-                    <span data-status={voucher.status}>
-                      {commerceLabel(labels.voucherStatus, voucher.status)}
-                    </span>
-                  )}
-                </td>
-                {showActions && (
-                  <td data-label={t("Actions")} class="stacked-block">
-                    <div class="row-actions">
-                      {canUpdate && (
-                        <button
-                          type="button"
-                          class="module-toggle voucher-save-btn"
-                          data-voucher-id={voucher.id}
-                        >
-                          {t("Save")}
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          class="module-toggle voucher-delete-btn"
-                          data-voucher-id={voucher.id}
-                          data-confirm-title={t("Delete this voucher?")}
-                          data-confirm-message={t(
-                            "Voucher {code} will no longer be usable.",
-                            { code: voucher.code }
+                        <span
+                          class="admin-status-pill-dot"
+                          aria-hidden="true"
+                        ></span>
+                        {commerceLabel(labels.voucherState, voucher.state)}
+                      </span>
+                    </td>
+                    {showActions && (
+                      <td data-label={t("Actions")} class="stacked-block">
+                        <div class="row-actions">
+                          {canUpdate && (
+                            <a
+                              class="btn btn-secondary voucher-edit-link"
+                              href={address({ id: voucher.id })}
+                              aria-label={t("Edit voucher {code}", {
+                                code: voucher.code
+                              })}
+                            >
+                              {t("Edit")}
+                            </a>
                           )}
-                          data-confirm-label={t("Delete voucher")}
-                          data-confirm-danger="true"
-                        >
-                          {t("Delete")}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              class="btn-inline btn-inline--danger voucher-delete-btn"
+                              data-voucher-id={voucher.id}
+                              data-confirm-title={t("Delete this voucher?")}
+                              data-confirm-message={t(
+                                "Voucher {code} will no longer be usable.",
+                                { code: voucher.code }
+                              )}
+                              data-confirm-label={t("Delete voucher")}
+                              data-confirm-danger="true"
+                            >
+                              {t("Delete")}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+      <KeysetPager {...list.pager(page)} />
+    </>
   )}
   <CommerceConfirmDialog locale={Astro.locals.locale} />
 </AdminLayout>
 
 <script>
-  import { screenText } from "../../lib/ui/commerce-screen-text-client";
+  import type { Locale } from "../../lib/i18n/locales";
+  import { sendJsonWithFieldErrors } from "../../lib/ui/admin-field-errors-client";
   import {
     checkboxChecked,
     field,
-    integerValue,
+    holdForNavigation,
     localDateTimeToInstant,
+    lockElement,
     messageBox,
-    mutateAndReload,
     onAction,
     onSubmit,
-    sendJson
+    sendJson,
+    showStoredDateTimes
   } from "../../lib/ui/admin-form-client";
   import { confirmFromTrigger } from "../../lib/ui/commerce-confirm-dialog-client";
+  import { markListLoading } from "../../lib/ui/commerce-list-client";
   import {
+    changedCheck,
     changedChoice,
-    changedFields,
     changedText
   } from "../../lib/ui/commerce-row-edit";
+  import { screenText } from "../../lib/ui/commerce-screen-text-client";
+  import {
+    voucherRequest,
+    type VoucherFormValues
+  } from "../../lib/ui/commerce-voucher-form";
 
-  const createError = messageBox("voucher-create-error");
+  type Control = HTMLInputElement | HTMLSelectElement;
 
-  onSubmit("voucher-create-form", async ({ data, submit }) => {
-    await mutateAndReload(
-      submit,
-      createError,
-      () =>
-        sendJson("POST", "/api/v1/commerce/vouchers", {
-          code: field(data, "code"),
-          name: field(data, "name"),
-          type: field(data, "type"),
-          value: field(data, "value") || "0.00",
-          minOrder: field(data, "minOrder") || "0.00",
-          maxDiscount: field(data, "maxDiscount") || null,
-          quota: integerValue("voucher-quota", 0),
-          isPublic: checkboxChecked("voucher-isPublic"),
-          startsAt: localDateTimeToInstant("voucher-startsAt"),
-          endsAt: localDateTimeToInstant("voucher-endsAt")
-        }),
-      screenText("msgCreateFailed")
+  const COLLECTION = "/api/v1/commerce/vouchers";
+  const control = (name: string) =>
+    document.getElementById(`voucher-${name}`) as Control | null;
+
+  /** Leaves for the list as it was, with a message above it. */
+  function openList(notice: string, href = window.location.href): void {
+    const list = new URL(href);
+    list.searchParams.set("notice", notice);
+    holdForNavigation();
+    window.location.assign(list);
+  }
+
+  // ---- The form -----------------------------------------------------------
+  showStoredDateTimes();
+
+  const formError = messageBox("voucher-form-error");
+  const type = control("type");
+
+  /** Shows the figures that the chosen type has. A disabled field is not checked. */
+  function showFiguresOfType(): void {
+    for (const row of document.querySelectorAll<HTMLElement>(
+      "[data-voucher-types]"
+    )) {
+      row.hidden = !row.dataset.voucherTypes!.split(" ").includes(type!.value);
+      row.querySelector("input")!.disabled = row.hidden;
+    }
+  }
+  if (type) {
+    type.addEventListener("change", showFiguresOfType);
+    showFiguresOfType();
+  }
+
+  function isChanged(field: Control): boolean {
+    if (field instanceof HTMLSelectElement) {
+      return changedChoice(field) !== undefined;
+    }
+    return field.type === "checkbox"
+      ? changedCheck(field) !== undefined
+      : changedText(field) !== undefined;
+  }
+
+  /** Marks the refused fields, goes to the first and says which they are. */
+  function refuse(names: string[], message?: string): void {
+    const refused = names
+      .map(control)
+      .filter((field): field is Control => field !== null);
+    for (const field of refused) field.setAttribute("aria-invalid", "true");
+    refused[0]?.focus();
+    const labels = refused.map((field) => field.labels?.[0]?.textContent);
+    formError.show(
+      message ?? `${screenText("msgRefused")} ${labels.join(", ")}`
     );
-  });
+  }
 
-  const actionError = messageBox("voucher-action-error");
+  onSubmit("voucher-form", async ({ form, data, submit }) => {
+    const controls = [
+      ...form.querySelectorAll<Control>("input[name], select[name]")
+    ];
+    for (const field of controls) field.removeAttribute("aria-invalid");
+    formError.clear();
 
-  onAction(".voucher-save-btn", async (button) => {
-    const id = button.dataset.voucherId;
-    if (!id) return;
-
-    const change = changedFields({
-      value: changedText(
-        document.querySelector<HTMLInputElement>(`[data-voucher-value="${id}"]`)
-      ),
-      status: changedChoice(
-        document.querySelector<HTMLSelectElement>(
-          `[data-voucher-status="${id}"]`
-        )
-      )
-    });
-    if (!change) {
-      actionError.show(screenText("msgNothingChanged"));
+    const id = new URLSearchParams(window.location.search).get("id");
+    const changed = controls.filter(isChanged).map(({ name }) => name);
+    if (id !== null && changed.length === 0) {
+      formError.show(screenText("msgNothingChanged"));
       return;
     }
 
-    await mutateAndReload(
-      button,
-      actionError,
-      () => sendJson("PATCH", `/api/v1/commerce/vouchers/${id}`, change),
-      (errorCode) =>
-        errorCode === "VALIDATION_ERROR"
-          ? screenText("msgSaveRefused")
-          : screenText("msgSaveFailed"),
-      screenText("msgSaving")
+    const request = voucherRequest(
+      {
+        code: field(data, "code"),
+        name: field(data, "name"),
+        type: field(data, "type") as VoucherFormValues["type"],
+        value: field(data, "value"),
+        minOrder: field(data, "minOrder"),
+        maxDiscount: field(data, "maxDiscount"),
+        quota: field(data, "quota"),
+        isPublic: checkboxChecked("voucher-isPublic"),
+        status: field(data, "status") || undefined,
+        startsAt: localDateTimeToInstant("voucher-startsAt"),
+        endsAt: localDateTimeToInstant("voucher-endsAt")
+      },
+      document.documentElement.lang as Locale,
+      id === null ? undefined : changed
     );
+    if (!request.ok) {
+      refuse(request.fields);
+      return;
+    }
+
+    const unlock = submit
+      ? lockElement(submit, screenText("msgSaving"))
+      : () => {};
+    const result = await (id === null
+      ? sendJsonWithFieldErrors("POST", COLLECTION, request.body)
+      : sendJsonWithFieldErrors(
+          "PATCH",
+          `${COLLECTION}/${encodeURIComponent(id)}`,
+          request.body
+        ));
+
+    if (result.ok) {
+      const back = document.getElementById("voucher-form-back");
+      openList(
+        id === null ? "created" : "saved",
+        (back as HTMLAnchorElement).href
+      );
+      return;
+    }
+
+    unlock();
+    const refused = result.fieldErrors.map((error) => error.field);
+    if (result.errorCode === "VOUCHER_CODE_ALREADY_EXISTS") {
+      refuse(["code"], screenText("msgCodeTaken"));
+    } else if (refused.includes("value") && type?.value === "percentage") {
+      refuse(refused, screenText("msgPercentageRefused"));
+    } else if (refused.some((name) => control(name) !== null)) {
+      refuse(refused);
+    } else {
+      formError.show(screenText("msgSaveFailed"));
+    }
   });
+
+  // ---- The list -----------------------------------------------------------
+  markListLoading("vouchers-region");
+
+  const actionError = messageBox("voucher-action-error");
 
   onAction(".voucher-delete-btn", async (button) => {
     const id = button.dataset.voucherId;
     if (!id) return;
-    const confirmed = await confirmFromTrigger(button);
-    if (!confirmed) return;
+    if (!(await confirmFromTrigger(button))) return;
 
-    await mutateAndReload(
-      button,
-      actionError,
-      () => sendJson("DELETE", `/api/v1/commerce/vouchers/${id}`),
-      screenText("msgDeleteFailed"),
-      screenText("msgDeleting")
-    );
+    actionError.clear();
+    const unlock = lockElement(button, screenText("msgDeleting"));
+    const result = await sendJson("DELETE", `${COLLECTION}/${id}`);
+    if (result.ok) {
+      openList("deleted");
+      return;
+    }
+    actionError.show(screenText("msgDeleteFailed"));
+    unlock();
   });
 </script>
