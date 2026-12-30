@@ -1,6 +1,6 @@
 ---
 bump: minor
-type: feature
+type: structure
 impact: public
 ---
 
