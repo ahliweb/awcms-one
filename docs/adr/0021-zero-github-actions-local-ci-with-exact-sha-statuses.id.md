@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0021-zero-github-actions-local-ci-with-exact-sha-statuses.md)
 
-<!-- i18n-source-hash: sha256:49dcbda74a1b77fba32dba0b2fe99d8fcfb06625f0cd0c50e25b44c4fd4e7552 -->
+<!-- i18n-source-hash: sha256:48cd88467fa387013364db24cf101e7578c794544f2aa0e0713eb2555cc39601 -->
 
 # ADR-0021 — Nol GitHub Actions: CI lokal dengan status komit ber-SHA-eksak
 
@@ -10,6 +10,8 @@
 - **Tanggal:** 26 September 2026
 - **Pengambil keputusan:** ahliweb
 - **Terkait:** [ADR-0019](0019-production-topology-two-images-a-jobs-sidecar-and-a-fail-closed-preflight.md) (gerbang `codeql`/`e2e`/`check-cms` yang permukaan eksekusinya digantikan ADR ini, bukan maksudnya); [ADR-0020](0020-publish-only-the-cms-images-to-ghcr-with-sbom-and-provenance.md) (workflow terpisah, non-wajib, yang tidak disentuh ADR ini); "The gates" milik AGENTS.md (dua belas status check wajib yang direproduksi 1:1 oleh bagian 1 ini); issue [#225](https://github.com/ahliweb/awcms-one/issues/225)
+
+**Perubahan diusulkan oleh [ADR-0063](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.id.md):** repositori ini publik, dan standar lintas-portofolio internal DL-170 mewajibkan setiap repositori publik menjalankan CI-nya, termasuk check wajib, di runner standar yang dihosting GitHub. Menurut ADR-0063, `.github/workflows/ci.yml` menjalankan dua belas leg di sana dengan runner leg yang sama, dan `bun run ci:pr` beserta status `local-ci/*` tetap ada sebagai pelengkap. Alasan di bawah adalah catatan keputusan 26 September 2026.
 
 ## Konteks
 
@@ -85,7 +87,7 @@ PR ini (#225 bagian 1) sengaja belum lengkap sendirian: `.github/workflows/*.yml
 
 `.github/workflows/images.yml` dan `release.yml` di luar lingkup migrasi ini; keduanya bukan status check wajib dan ADR ini tidak menyentuhnya (lihat [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.id.md) untuk pengganti keduanya).
 
-**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Tidak ada lagi run GitHub Actions paralel yang memeriksa commit yang sama — `tests/tanpa-github-actions.test.mjs` kini menjaga agar itu tidak diperkenalkan ulang.
+**Status: ketiga langkah sudah mendarat.** Langkah 2 (branch protection dialihkan ke dua belas context `local-ci/*`) dan langkah 3 (setiap berkas workflow root, termasuk `images.yml`/`release.yml`, dan `.github/dependabot.yml`, dihapus) keduanya mendarat di issue #225 bagian 3. Tidak ada lagi run GitHub Actions paralel yang memeriksa commit yang sama — `tests/github-actions-policy.test.mjs` (bernama `tanpa-github-actions` sampai ADR-0063) kini menjaga agar itu tidak diperkenalkan ulang.
 
 ## Konsekuensi
 
