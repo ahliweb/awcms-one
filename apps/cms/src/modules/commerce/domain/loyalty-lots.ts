@@ -265,8 +265,28 @@ export function computeReversalPoints(
   if (!lot) return 0;
   return Math.max(
     0,
-    lot.points - lot.expired - pointsReversedFromLot(entries, lotId)
+    lot.points -
+      pointsExpiredFromLot(entries, lotId) -
+      pointsReversedFromLot(entries, lotId)
   );
+}
+
+/**
+ * Points that the lot's own `expire` entries took. Read from those entries, not
+ * from the replay: after a purge the replay can put an older debit on this lot,
+ * and its expiry then looks smaller than it was (issue #788).
+ */
+function pointsExpiredFromLot(
+  entries: readonly ReplayEntry[],
+  lotId: string
+): number {
+  let expired = 0;
+  for (const entry of entries) {
+    if (entry.kind === "expire" && entry.sourceId === lotId) {
+      expired += -entry.points;
+    }
+  }
+  return expired;
 }
 
 /**
@@ -310,7 +330,8 @@ export function computeRefundReversalPoints(
       ? lot.points
       : Number((BigInt(lot.points) * refundedCents) / totalCents);
   const wanted = target - alreadyReversed;
-  const room = lot.points - lot.expired - alreadyReversed;
+  const room =
+    lot.points - pointsExpiredFromLot(entries, lotId) - alreadyReversed;
   return Math.max(0, Math.min(wanted, room));
 }
 

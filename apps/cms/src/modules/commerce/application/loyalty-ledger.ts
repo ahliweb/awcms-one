@@ -39,6 +39,7 @@
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { appendDomainEvent } from "../../domain-event-runtime/application/append-domain-event";
 import { recordAuditEvent } from "../../logging/application/audit-log";
+import { FINANCIAL_RECORD_RETENTION_DAYS } from "../../_shared/financial-record-retention";
 import {
   computeRequestHash,
   saveIdempotencyRecord,
@@ -1463,7 +1464,8 @@ export type LoyaltySummary = {
  * the newest ledger row of each account says, NOT the projection — so it stays
  * right even if a projection has drifted (`reconcile` reports that separately).
  * It is not a sum of the rows: the retention job removes old ones (issue #788).
- * Only an account without any row left is read from its projection.
+ * An account whose newest rows were removed, or all of them, is read from its
+ * projection.
  */
 export async function fetchLoyaltySummary(
   tx: Bun.SQL,
@@ -1495,10 +1497,16 @@ export async function fetchLoyaltySummary(
 
   const totals = (await tx`
     SELECT
-      (SELECT COALESCE(SUM(COALESCE(newest.balance_after, a.balance)), 0)
+      (SELECT COALESCE(SUM(
+          CASE WHEN newest.account_seq IS NULL
+              OR (newest.account_seq < a.version AND newest.past_retention)
+            THEN a.balance ELSE newest.balance_after END
+        ), 0)
         FROM awcms_commerce_loyalty_accounts a
         LEFT JOIN LATERAL (
-          SELECT l.balance_after FROM awcms_commerce_loyalty_ledger l
+          SELECT l.account_seq, l.balance_after,
+            l.created_at < now() - make_interval(days => ${FINANCIAL_RECORD_RETENTION_DAYS}) AS past_retention
+          FROM awcms_commerce_loyalty_ledger l
           WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id
           ORDER BY l.account_seq DESC
           LIMIT 1
@@ -1555,8 +1563,8 @@ export type LoyaltyReconcileReport = {
   ledgerBreaks: { accountId: string; badRows: number }[];
   /**
    * Drifted accounts whose surviving ledger is NOT a complete history (it does
-   * not start at `account_seq = 1`, has gaps, or is empty while the projection
-   * is not) — a retention purge aged the early rows out. `SUM(ledger)` is then
+   * not start at `account_seq = 1`, has gaps, lost its newest rows, or is empty
+   * while the projection is not) — a retention purge aged the early rows out. `SUM(ledger)` is then
    * not the balance, so these are never repaired, only reported. A subset of
    * `drifted`.
    */
@@ -1667,26 +1675,42 @@ export async function reconcileLoyaltyForTenant(
       reason: "unrepairable_history_purged"
     });
   };
-  // A history is complete only when it starts at 1 and has no gaps.
+  // A history is complete only when it starts at 1, has no gaps, and did not
+  // lose its end: a reversal is purged before the earn it points at, so for a
+  // while the older row stands alone (issue #788).
   const isCompleteHistory = (stats: {
     count: number;
     minSeq: number;
     maxSeq: number;
-  }) => stats.count > 0 && stats.minSeq === 1 && stats.maxSeq === stats.count;
+    version: number;
+    pastRetention: boolean;
+  }) =>
+    stats.count > 0 &&
+    stats.minSeq === 1 &&
+    stats.maxSeq === stats.count &&
+    !(stats.maxSeq < stats.version && stats.pastRetention);
 
   for (const drift of drifted) {
     const stats = (await tx`
       SELECT COUNT(*)::int AS count,
         COALESCE(MIN(account_seq), 0)::int AS min_seq,
-        COALESCE(MAX(account_seq), 0)::int AS max_seq
+        COALESCE(MAX(account_seq), 0)::int AS max_seq,
+        COALESCE(MAX(created_at) < now() - make_interval(days => ${FINANCIAL_RECORD_RETENTION_DAYS}), false) AS past_retention
       FROM awcms_commerce_loyalty_ledger
       WHERE tenant_id = ${tenantId} AND account_id = ${drift.accountId}
-    `) as { count: number; min_seq: number; max_seq: number }[];
+    `) as {
+      count: number;
+      min_seq: number;
+      max_seq: number;
+      past_retention: boolean;
+    }[];
     if (
       !isCompleteHistory({
         count: Number(stats[0]!.count),
         minSeq: Number(stats[0]!.min_seq),
-        maxSeq: Number(stats[0]!.max_seq)
+        maxSeq: Number(stats[0]!.max_seq),
+        version: drift.projectedVersion,
+        pastRetention: stats[0]!.past_retention
       })
     ) {
       markUnrepairable(drift.accountId);
@@ -1703,7 +1727,8 @@ export async function reconcileLoyaltyForTenant(
         SELECT COALESCE(SUM(points), 0) AS balance,
           COALESCE(MAX(account_seq), 0) AS version,
           COUNT(*)::int AS count,
-          COALESCE(MIN(account_seq), 0)::int AS min_seq
+          COALESCE(MIN(account_seq), 0)::int AS min_seq,
+          COALESCE(MAX(created_at) < now() - make_interval(days => ${FINANCIAL_RECORD_RETENTION_DAYS}), false) AS past_retention
         FROM awcms_commerce_loyalty_ledger
         WHERE tenant_id = ${tenantId} AND account_id = ${drift.accountId}
       `) as {
@@ -1711,6 +1736,7 @@ export async function reconcileLoyaltyForTenant(
         version: string | number | bigint;
         count: number;
         min_seq: number;
+        past_retention: boolean;
       }[];
       const balance = Number(fresh[0]!.balance);
       const version = assertPoints(fresh[0]!.version);
@@ -1718,7 +1744,9 @@ export async function reconcileLoyaltyForTenant(
         !isCompleteHistory({
           count: Number(fresh[0]!.count),
           minSeq: Number(fresh[0]!.min_seq),
-          maxSeq: version
+          maxSeq: version,
+          version: locked.version,
+          pastRetention: fresh[0]!.past_retention
         })
       ) {
         markUnrepairable(drift.accountId);

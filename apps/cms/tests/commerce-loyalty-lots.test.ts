@@ -282,6 +282,16 @@ describe("computeReversalPoints", () => {
     expect(computeReversalPoints(entries.slice(0, 1), "a", 2)).toBe(0);
   });
 
+  test("points that lapsed stay lapsed when an older lot was purged", () => {
+    // Entry 1 was a lot of 50 that the redemption really spent; it was purged.
+    const entries = [
+      earn(2, 100, 0, 10, "a"),
+      entry(3, "redeem", -50, 1),
+      entry(4, "expire", -100, 11, { sourceId: "a" })
+    ];
+    expect(computeReversalPoints(entries, "a", 4)).toBe(0);
+  });
+
   test("a row purged before the lot changes nothing", () => {
     expect(
       computeReversalPoints(
