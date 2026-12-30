@@ -18132,9 +18132,15 @@ export const INVENTORY_RECONCILER_COLUMN_GRANTS: Readonly<
 
 /**
  * Findings for sql/950: the role holds no table-level privilege and exactly the
- * pinned column privileges, and `awcms_worker` holds NO privilege of any kind on
- * the ledger, the balances or the verdict table (it reaches them only through
- * the two pinned functions).
+ * pinned column privileges, and `awcms_worker` holds on the ledger, the balances
+ * and the verdict table no verb beyond its `WORKER_ROLE_GRANTS` row, on the
+ * table or on any column.
+ *
+ * awcms-one (issue #790): upstream requires no privilege at all. Here
+ * `commerce`'s `sql/947` lets the worker post ledger movements for the restock
+ * of an expired order (ADR-0038 D9), so the rows of those two tables are not
+ * empty. The verdict table has no row: the worker reaches it only through the
+ * two pinned functions.
  */
 export async function checkInventoryReconcilerPrivileges(
   db: Bun.SQL
@@ -18191,27 +18197,37 @@ export async function checkInventoryReconcilerPrivileges(
     }
   }
 
+  // Every verb held on the table or on any of its columns. Only four verbs
+  // exist per column, so the others are asked of the table alone.
   const workerHeld = (await db`
-    SELECT c.relname AS table_name
+    SELECT c.relname AS table_name, v.verb AS privilege_type
     FROM pg_class c
+    CROSS JOIN unnest(ARRAY[
+      'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+    ]) AS v(verb)
     WHERE c.relname IN (
         'awcms_inventory_movements', 'awcms_inventory_balances',
         'awcms_inventory_reconciliation_verdicts'
       )
       AND c.relnamespace = current_schema()::regnamespace
       AND to_regrole(${WORKER_ROLE}) IS NOT NULL
-      AND (
-        has_table_privilege(${WORKER_ROLE}, c.oid,
-          'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-        OR has_any_column_privilege(${WORKER_ROLE}, c.oid,
-          'SELECT, INSERT, UPDATE, REFERENCES')
-      )
-  `) as { table_name: string }[];
+      AND CASE
+        WHEN v.verb IN ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') THEN
+          has_table_privilege(${WORKER_ROLE}, c.oid, v.verb)
+          OR has_any_column_privilege(${WORKER_ROLE}, c.oid, v.verb)
+        ELSE has_table_privilege(${WORKER_ROLE}, c.oid, v.verb)
+      END
+    ORDER BY 1, 2
+  `) as { table_name: string; privilege_type: string }[];
 
   for (const row of workerHeld) {
-    findings.push(
-      `${WORKER_ROLE} holds a privilege on ${row.table_name}; it may reach it only through the two pinned inventory reconcile functions`
-    );
+    if (
+      !(WORKER_ROLE_GRANTS[row.table_name] ?? []).includes(row.privilege_type)
+    ) {
+      findings.push(
+        `${WORKER_ROLE} holds ${row.privilege_type} on ${row.table_name}, which is not in its WORKER_ROLE_GRANTS row`
+      );
+    }
   }
 
   return findings;
@@ -18243,7 +18259,7 @@ export async function checkInventoryReconcileBoundary(): Promise<SecurityCheckRe
           name,
           severity,
           status: "pass",
-          evidence: `The two reconcile functions match their pins (owner, search_path, EXECUTE for ${WORKER_ROLE} alone and not PUBLIC, body), ${INVENTORY_RECONCILER_ROLE} holds exactly its reviewed column privileges, and ${WORKER_ROLE} holds none on the ledger, the balances or the verdict table.`
+          evidence: `The two reconcile functions match their pins (owner, search_path, EXECUTE for ${WORKER_ROLE} alone and not PUBLIC, body), ${INVENTORY_RECONCILER_ROLE} holds exactly its reviewed column privileges, and ${WORKER_ROLE} holds on the ledger, the balances and the verdict table no verb beyond its WORKER_ROLE_GRANTS row (none on the verdict table).`
         }
       : { name, severity, status: "fail", evidence: findings.join("; ") };
   } catch (error) {

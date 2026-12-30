@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0038-commerce-stock-is-a-write-through-cache-of-the-inventory-ledger.md)
 
-<!-- i18n-source-hash: sha256:af66de92d7ddf65e7aa06405a002a443496656a0a75f5c0ef33fe60fc1ca7953 -->
+<!-- i18n-source-hash: sha256:0cb6cdd3150b49073cd4f634246dba979990509384bfa77d84991306f85db022 -->
 
 # ADR-0038 — Stok commerce adalah cache write-through dari ledger inventori: mode per tenant, cut-over atomik, dan satu rekonsiliasi
 
@@ -72,7 +72,7 @@ ADR-0035 D1 menunda "saldo stok, riwayat mutasi stok, dan kandidat stok menipis"
 
 ### D9 — Worker memposting sebagai dirinya sendiri, dengan hak seminimal mungkin
 
-`commerce:orders:expire` melakukan restock sebagai `awcms_worker`, dan proyektor cache berjalan sebagai peran yang sama. `sql/947` memberi SELECT pada pengaturan dan lokasi, SELECT/INSERT/UPDATE pada saldo (tidak pernah DELETE), SELECT/INSERT pada mutasi, INSERT pada sinyal stok-menipis (sudah punya SELECT). Inti posting membaca lokasi `FOR SHARE`, dan PostgreSQL mewajibkan hak UPDATE pada sedikitnya satu kolom untuk klausa penguncian baris apa pun; hibah itu karenanya **tingkat kolom, `UPDATE (updated_at)`**, yang memenuhi penguncian tanpa membiarkan worker mengubah kode, nama, status, atau kebijakan lokasi (`has_table_privilege(…, 'UPDATE')` tetap salah). Matriks worker di `security-readiness.ts` mencatat hibah tingkat tabel.
+`commerce:orders:expire` melakukan restock sebagai `awcms_worker`, dan proyektor cache berjalan sebagai peran yang sama. `sql/947` memberi SELECT pada pengaturan dan lokasi, SELECT/INSERT/UPDATE pada saldo (tidak pernah DELETE), SELECT/INSERT pada mutasi, INSERT pada sinyal stok-menipis (sudah punya SELECT). Inti posting membaca lokasi `FOR SHARE`, dan PostgreSQL mewajibkan hak UPDATE pada sedikitnya satu kolom untuk klausa penguncian baris apa pun; hibah itu karenanya **tingkat kolom, `UPDATE (updated_at)`**, yang memenuhi penguncian tanpa membiarkan worker mengubah kode, nama, status, atau kebijakan lokasi (`has_table_privilege(…, 'UPDATE')` tetap salah). Matriks worker di `security-readiness.ts` mencatat hibah tingkat tabel. Hibah ini berarti worker yang dibobol dapat memposting mutasi dan saldo yang cocok dan tidak akan ditandai oleh rekonsiliasi; karena itu pemeriksaan batas rekonsiliasi hanya mengizinkan kata kerja di matriks tersebut dan tidak lebih (issue #790).
 
 ### D10 — Deskriptor modul
 
