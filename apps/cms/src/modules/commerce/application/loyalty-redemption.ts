@@ -588,6 +588,15 @@ async function restoreRedemption(
   const prior = await findEntryByKey(tx, tenantId, source.key);
   if (prior) return { kind: "already_restored", entry: prior };
 
+  // Re-read under the lock: the restored total is a function of the ledger.
+  // It comes before the check for lost rows: the purge does not take that lock,
+  // and the later read notices every row that this one may have missed.
+  const restoredSoFar = await restoredPointsFor(
+    tx,
+    tenantId,
+    redemption.ledgerEntryId
+  );
+
   // Never give the same points back twice (issue #788).
   if (
     await lostRowSinceRedemption(
@@ -600,12 +609,6 @@ async function restoreRedemption(
     return { kind: "nothing_to_restore" };
   }
 
-  // Re-read under the lock: the restored total is a function of the ledger.
-  const restoredSoFar = await restoredPointsFor(
-    tx,
-    tenantId,
-    redemption.ledgerEntryId
-  );
   const target = Math.min(wantedTotal(redemption), redemption.points);
   const points = target - restoredSoFar;
   if (points <= 0) return { kind: "nothing_to_restore" };
