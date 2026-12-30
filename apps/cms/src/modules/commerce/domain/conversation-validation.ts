@@ -4,6 +4,8 @@
  * `ValidationError`/`ValidationResult` shape so every route in this module
  * switches on the same `{field, message}[]` list.
  */
+import { STOREFRONT_BODY_FIELDS, unknownFieldError } from "./unknown-field";
+
 export type ValidationError = { field: string; message: string };
 export type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -25,6 +27,12 @@ export function validateOpenConversationInput(
 ): ValidationResult<OpenConversationInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+
+  const unknown = unknownFieldError(
+    body,
+    STOREFRONT_BODY_FIELDS.conversationOpen
+  );
+  if (unknown) errors.push(unknown);
 
   const subjectRaw =
     typeof record.subject === "string" ? record.subject.trim() : "";
@@ -80,6 +88,25 @@ export function validateConversationMessageInput(
   return {
     valid: true,
     value: { body: bodyRaw.slice(0, CONVERSATION_MESSAGE_MAX_LENGTH) }
+  };
+}
+
+/**
+ * The shopper's reply: {@link validateConversationMessageInput}, and an unknown
+ * field is refused (Issue #760). The staff reply does not refuse one yet.
+ */
+export function validateCustomerMessageInput(
+  body: unknown
+): ValidationResult<{ body: string }> {
+  const message = validateConversationMessageInput(body);
+  const unknown = unknownFieldError(
+    body,
+    STOREFRONT_BODY_FIELDS.conversationMessage
+  );
+  if (!unknown) return message;
+  return {
+    valid: false,
+    errors: [...(message.valid ? [] : message.errors), unknown]
   };
 }
 

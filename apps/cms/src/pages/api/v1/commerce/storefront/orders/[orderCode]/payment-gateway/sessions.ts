@@ -2,6 +2,10 @@ import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../../lib/database/client";
 import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../../modules/commerce/domain/unknown-field";
+import {
   checkSharedRateLimit,
   rateLimitKeyForIp,
   resolveClientIp
@@ -138,6 +142,20 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
           message: "The amount is computed by the server."
         }
       ],
+      earlyRefusalHeaders(request)
+    );
+  }
+  const unknown = unknownFieldError(
+    body,
+    STOREFRONT_BODY_FIELDS.gatewaySession
+  );
+  if (unknown) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      unknown.message,
+      {},
+      [unknown],
       earlyRefusalHeaders(request)
     );
   }

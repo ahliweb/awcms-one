@@ -2,6 +2,10 @@ import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../modules/commerce/domain/unknown-field";
+import {
   otpEmailRateLimitKey,
   otpPhoneRateLimitKey
 } from "../../../../../../../modules/commerce/domain/otp-rate-limit-key";
@@ -125,8 +129,17 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const { result, corsHeaders } = await withPublicCommerceTenant(
     sql,
     request,
-    async (tx, tenant) =>
-      requestCustomerOtp(
+    async (tx, tenant) => {
+      // Before a code is created or sent (Issue #760).
+      const unknown = unknownFieldError(
+        body,
+        STOREFRONT_BODY_FIELDS.otpRequest
+      );
+      if (unknown) {
+        return { kind: "validation_error" as const, errors: [unknown] };
+      }
+
+      return requestCustomerOtp(
         tx,
         tenant.tenantId,
         tenant.tenantName,
@@ -139,7 +152,8 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
         },
         channel,
         locals.correlationId
-      )
+      );
+    }
   );
 
   // Unresolved tenant (already latency-padded by `withPublicCommerceTenant`)

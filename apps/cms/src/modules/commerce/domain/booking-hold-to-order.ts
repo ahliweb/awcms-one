@@ -22,6 +22,7 @@
 import type { BookingRefusal } from "../../_shared/ports/booking-port";
 import { isRecord, type ValidationError } from "./payment-allocation";
 import { isUuid } from "./register";
+import { STOREFRONT_BODY_FIELDS, unknownFieldError } from "./unknown-field";
 import type { PaymentMethod } from "./commerce-order-types";
 
 export type { ValidationError };
@@ -113,25 +114,15 @@ export function validateBookingReservationRequest(
 ): ValidationResult<BookingReservationRequest> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
-  const allowed = [
-    "offeringId",
-    "resourceId",
-    "startsAt",
-    "stay",
-    "partySize",
-    "guest",
-    "payment",
-    "notes"
-  ];
-  for (const key of Object.keys(record)) {
-    if (allowed.includes(key)) continue;
-    errors.push({
-      field: key,
-      message: (FORBIDDEN_KEYS as readonly string[]).includes(key)
-        ? `${key} is not accepted: the server derives it.`
-        : `${key} is not a known field.`
-    });
-  }
+  const unknown = unknownFieldError(
+    record,
+    STOREFRONT_BODY_FIELDS.bookingReservation,
+    (name) =>
+      (FORBIDDEN_KEYS as readonly string[]).includes(name)
+        ? `${name} is not accepted: the server derives it.`
+        : `${name} is not a known field.`
+  );
+  if (unknown) errors.push(unknown);
 
   if (!isUuid(record.offeringId)) {
     errors.push({ field: "offeringId", message: "offeringId must be a uuid." });

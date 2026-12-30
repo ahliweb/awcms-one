@@ -2,6 +2,10 @@ import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../modules/commerce/domain/unknown-field";
+import {
   checkSharedRateLimit,
   rateLimitKeyForIp,
   resolveClientIp
@@ -72,6 +76,11 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     async (tx, tenant) => {
       const auth = await requireCustomerSession(request, tx, tenant.tenantId);
       if (!auth.ok) return { kind: "unauthenticated" } as const;
+      const unknown = unknownFieldError(
+        body,
+        STOREFRONT_BODY_FIELDS.privacyOtp
+      );
+      if (unknown) return { kind: "unknown_field", error: unknown } as const;
       if (type !== "export" && type !== "erasure") {
         return { kind: "invalid_type" } as const;
       }
@@ -115,6 +124,16 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
       "Missing, invalid, or expired session.",
       {},
       undefined,
+      corsHeaders
+    );
+  }
+  if (result.kind === "unknown_field") {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      "Invalid request.",
+      {},
+      [result.error],
       corsHeaders
     );
   }

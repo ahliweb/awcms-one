@@ -16461,6 +16461,9 @@ Naturally idempotent: cancelling an order that is already `cancelled` answers `2
 - **200**
   - Description: Order cancelled, or already cancelled (the same answer). `data.replayed` is `true` when the answer replays an earlier success for the same `Idempotency-Key`.
   - Schema: object
+- **400**
+  - Description: The body names an unknown field, or fails validation (`VALIDATION_ERROR`).
+  - Schema: [`ApiError`](#standard-error-envelope)
 - **404**
   - Description: Resource not found.
   - Schema: [`ApiError`](#standard-error-envelope)
@@ -16548,7 +16551,7 @@ Issue #379 (ADR-0041): the body may carry `purpose` (`full`, the default, is exa
 - **operationId**: `createCommerceStorefrontPaymentProofUploadSession`
 - **Security**: none (public endpoint)
 
-The request body is the shape the storefront client already sends (`apps/storefront/src/lib/toko-klien.ts`), declared so the contract can be consumed; the handler reads no body today and answers `503` (or `404` for an unknown tenant) whatever it holds, so the body is optional.
+The request body is the shape the storefront client already sends (`apps/storefront/src/lib/toko-klien.ts`), declared so the contract can be consumed. The handler stores nothing and answers `503` (or `404` for an unknown tenant), so the body is optional. A body that names an unknown field is `400 VALIDATION_ERROR` (Issue 760).
 
 **Parameters**
 
@@ -16560,17 +16563,18 @@ The request body is the shape the storefront client already sends (`apps/storefr
 
 **Responses**
 
-| Status | Description                                       | Schema                                 |
-| ------ | ------------------------------------------------- | -------------------------------------- |
-| 404    | Resource not found.                               | [`ApiError`](#standard-error-envelope) |
-| 503    | Media upload is not available on this deployment. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                | Schema                                 |
+| ------ | -------------------------------------------------------------------------- | -------------------------------------- |
+| 400    | The body names an unknown field, or fails validation (`VALIDATION_ERROR`). | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                        | [`ApiError`](#standard-error-envelope) |
+| 503    | Media upload is not available on this deployment.                          | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions/{sessionId}/finalize` — Reserved for a future increment (Issue 29) — always 503 MEDIA_UNAVAILABLE today.
 
 - **operationId**: `finalizeCommerceStorefrontPaymentProofUploadSession`
 - **Security**: none (public endpoint)
 
-The request body is the shape the storefront client already sends (`apps/storefront/src/lib/toko-klien.ts`); the handler reads no body today and answers `503` (or `404` for an unknown tenant) whatever it holds, so the body is optional.
+The request body is the shape the storefront client already sends (`apps/storefront/src/lib/toko-klien.ts`). The handler stores nothing and answers `503` (or `404` for an unknown tenant), so the body is optional. A body that names an unknown field is `400 VALIDATION_ERROR` (Issue 760).
 
 **Parameters**
 
@@ -16583,10 +16587,11 @@ The request body is the shape the storefront client already sends (`apps/storefr
 
 **Responses**
 
-| Status | Description                                       | Schema                                 |
-| ------ | ------------------------------------------------- | -------------------------------------- |
-| 404    | Resource not found.                               | [`ApiError`](#standard-error-envelope) |
-| 503    | Media upload is not available on this deployment. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                | Schema                                 |
+| ------ | -------------------------------------------------------------------------- | -------------------------------------- |
+| 400    | The body names an unknown field, or fails validation (`VALIDATION_ERROR`). | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                        | [`ApiError`](#standard-error-envelope) |
+| 503    | Media upload is not available on this deployment.                          | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/reviews` — Anonymous review submission (Issue 29), with an optional customer bearer (Issue #91). Requires a completed order containing the product; lands pending for moderation.
 
@@ -29707,7 +29712,7 @@ Per-tenant comment configuration. Every numeric bound mirrors a CHECK constraint
 
 ### Schema: CommerceAccountAddressRequest
 
-`validateAccountAddressInput` (`domain/address-validation.ts`). The order-creation address shape plus a required `label`; unlike that snapshot, `postalCode` is required. Text fields are trimmed and a blank required one is `400 VALIDATION_ERROR`. Unknown properties are ignored.
+`validateAccountAddressInput` (`domain/address-validation.ts`). The order-creation address shape plus a required `label`; unlike that snapshot, `postalCode` is required. Text fields are trimmed and a blank required one is `400 VALIDATION_ERROR`. An unknown property is refused (`400`, Issue 760).
 
 | Field           | Type    | Required | Nullable | Description |
 | --------------- | ------- | -------- | -------- | ----------- |
@@ -30546,7 +30551,7 @@ Issue #363 (ADR-0043). Spend whole loyalty points on this order. The ONLY figure
 
 ### Schema: CommercePaymentProofFinalizeRequest
 
-Reserved (Issue 29). The shape the storefront client sends for step 3 of a proof-of-payment upload. The route ignores the body today and always answers `503 MEDIA_UNAVAILABLE`.
+Reserved (Issue 29). The shape the storefront client sends for step 3 of a proof-of-payment upload. The route stores nothing and answers `503 MEDIA_UNAVAILABLE`; an unknown property is refused first (`400`, Issue 760).
 
 | Field    | Type   | Required | Nullable | Description                          |
 | -------- | ------ | -------- | -------- | ------------------------------------ |
@@ -30564,7 +30569,7 @@ Reserved (Issue 29). The shape the storefront client sends for step 3 of a proof
 
 ### Schema: CommercePaymentProofUploadSessionRequest
 
-Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof-of-payment upload. The route ignores the body today and always answers `503 MEDIA_UNAVAILABLE`.
+Reserved (Issue 29). The shape the storefront client sends for step 1 of a proof-of-payment upload. The route stores nothing and answers `503 MEDIA_UNAVAILABLE`; an unknown property is refused first (`400`, Issue 760).
 
 | Field         | Type    | Required | Nullable | Description                          |
 | ------------- | ------- | -------- | -------- | ------------------------------------ |
