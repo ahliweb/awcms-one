@@ -32,6 +32,11 @@ import type {
   SubjectPlanMatch
 } from "../domain/subject-data-plan";
 import { erasureTargets } from "../domain/subject-data-plan";
+import { listModules } from "../../index";
+import { collectAllLifecycleDescriptorTables } from "../domain/infrastructure-lifecycle-registry";
+import { isLegalHoldActive } from "../domain/legal-hold";
+import { legalHoldGuardPortAdapter } from "./legal-hold-guard-port-adapter";
+import { fetchActiveLegalHoldsForSweep } from "./legal-hold-service";
 
 /** `[a-z_][a-z0-9_]*` and nothing else. See this file's header. */
 const SAFE_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
@@ -629,9 +634,193 @@ export type SubjectErasureResult = {
    * Returned rather than swallowed. An erasure that silently skipped a column
    * would report success while leaving the very value the descriptor's author
    * singled out as the personal one.
+   *
+   * Also what a module's own eraser could not reach, as a fixed code (#2341).
    */
   skippedColumns: readonly string[];
 };
+
+/**
+ * A module's eraser failed. It carries no message and no `cause` of the original
+ * error: PostgreSQL quotes the failing row, which holds what is being erased.
+ */
+export class SubjectEraserError extends Error {
+  constructor(key: string, error: unknown) {
+    const name =
+      error instanceof Error && /^[A-Za-z]{1,64}$/.test(error.name)
+        ? error.name
+        : "unknown";
+    const state =
+      error instanceof Bun.SQL.PostgresError &&
+      /^[0-9A-Z]{5}$/.test(error.errno ?? "")
+        ? ` (${error.errno})`
+        : "";
+
+    super(`The eraser of ${key} failed: ${name}${state}.`);
+    this.name = "SubjectEraserError";
+  }
+}
+
+async function runEraser<T>(key: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw new SubjectEraserError(key, error);
+  }
+}
+
+/**
+ * Why this erasure must not run now, as a fixed code, or `null` (Issue #2341).
+ *
+ * The approval route asks BEFORE it claims the request, so a refusal leaves the
+ * request pending and it can be approved again. The holds are read under the
+ * tenant's retention lock, which stays until the transaction ends.
+ */
+export async function findSubjectErasureBlock(
+  tx: Bun.TransactionSQL,
+  plan: SubjectPlan
+): Promise<string | null> {
+  for (const entry of erasureTargets(plan)) {
+    const eraser = entry.eraser;
+
+    if (!eraser) continue;
+
+    const block = await runEraser(entry.key, () =>
+      eraser.run.blockedBy(tx, eraser.subject, legalHoldGuardPortAdapter)
+    );
+
+    if (block !== null) return block;
+  }
+
+  return null;
+}
+
+export type SubjectErasureHold = {
+  /** Keys of the lifecycle descriptors under hold that reach the erasure, sorted. */
+  descriptorKeys: readonly string[];
+  /** A hold that names no descriptor is active. */
+  tenantWide: boolean;
+};
+
+/** A hold keeps data this erasure wrote or would write. Roll the erasure back. */
+export class SubjectErasureHeldError extends Error {
+  constructor(readonly hold: SubjectErasureHold) {
+    super("The erasure must not run now: LEGAL_HOLD.");
+    this.name = "SubjectErasureHeldError";
+  }
+}
+
+const moduleOf = (key: string) => key.split(".")[0];
+
+/**
+ * For each table the erasure writes, the active holds that keep it.
+ *
+ * A table with lifecycle descriptors is kept by a hold that names one of them,
+ * whatever it declares in `legalHold.applicable`. A table without one is kept
+ * by a hold on any descriptor of its module, as the scheduled paths treat a
+ * module (sql/881, sql/940). A tenant-wide hold keeps every table.
+ *
+ * The holds are read under the tenant's shared retention lock, which stays
+ * until `tx` ends, so a hold cannot be committed between this answer and the
+ * erasure of the same transaction (`createLegalHold` takes the exclusive
+ * form).
+ */
+async function heldTables(
+  tx: Bun.TransactionSQL,
+  tenantId: string,
+  plan: SubjectPlan
+): Promise<ReadonlyMap<string, SubjectErasureHold>> {
+  const holds = (await fetchActiveLegalHoldsForSweep(tx, tenantId)).filter(
+    isLegalHoldActive
+  );
+  const held = new Map<string, SubjectErasureHold>();
+
+  if (holds.length === 0) return held;
+
+  const descriptors = collectAllLifecycleDescriptorTables(listModules());
+  const tenantWide = holds.some((hold) => hold.descriptorKey === null);
+  const named = holds.flatMap((hold) => hold.descriptorKey ?? []);
+
+  for (const entry of erasureTargets(plan)) {
+    for (const table of [entry, ...(entry.eraser?.alsoWrites ?? [])]) {
+      const own = descriptors
+        .filter(({ tableName }) => tableName === table.tableName)
+        .map(({ key }) => key);
+      const descriptorKeys = named.filter((key) =>
+        own.length > 0
+          ? own.includes(key)
+          : moduleOf(key) === moduleOf(table.key)
+      );
+
+      if (tenantWide || descriptorKeys.length > 0) {
+        held.set(table.tableName, { descriptorKeys, tenantWide });
+      }
+    }
+  }
+
+  return held;
+}
+
+function combineHolds(
+  holds: readonly SubjectErasureHold[]
+): SubjectErasureHold | null {
+  if (holds.length === 0) return null;
+
+  return {
+    descriptorKeys: [
+      ...new Set(holds.flatMap((hold) => hold.descriptorKeys))
+    ].sort(),
+    tenantWide: holds.some((hold) => hold.tenantWide)
+  };
+}
+
+/**
+ * The legal holds that reach this erasure, or `null`: those that keep a table
+ * in which it would write a row of this person (see `heldTables`).
+ */
+export async function findSubjectErasureHold(
+  tx: Bun.TransactionSQL,
+  tenantId: string,
+  plan: SubjectPlan
+): Promise<SubjectErasureHold | null> {
+  const held = await heldTables(tx, tenantId, plan);
+
+  if (held.size === 0) return null;
+
+  const reached: SubjectErasureHold[] = [];
+
+  for (const entry of erasureTargets(plan)) {
+    const eraser = entry.eraser;
+    const tables = [entry, ...(eraser?.alsoWrites ?? [])]
+      .map(({ tableName }) => held.get(tableName))
+      .filter((hold) => hold !== undefined);
+
+    if (tables.length === 0) continue;
+
+    let found = false;
+
+    if (eraser) {
+      // The eraser finds its rows in its own way, in all of its tables.
+      found =
+        (await runEraser(entry.key, () =>
+          eraser.run.blockedBy(tx, eraser.subject, legalHoldGuardPortAdapter)
+        )) !== null;
+    } else if (!entry.via && entry.erasureMatches.length > 0) {
+      const predicate = subjectPredicate(entry, 2);
+      const [row] = (await tx.unsafe(
+        `SELECT EXISTS (SELECT 1 FROM ${quoted(entry.tableName)} ` +
+          `WHERE ${quoted(entry.tenantColumn)} = $1::uuid AND ${predicate.sql}) AS found`,
+        [tenantId, ...predicate.values]
+      )) as { found: boolean }[];
+
+      found = row?.found === true;
+    }
+
+    if (found) reached.push(...tables);
+  }
+
+  return combineHolds(reached);
+}
 
 /**
  * Run the erasure.
@@ -643,7 +832,7 @@ export type SubjectErasureResult = {
  * stamp columns and destroy the tenant's own record of who did what.
  */
 export async function runSubjectErasure(
-  tx: Bun.SQL,
+  tx: Bun.TransactionSQL,
   tenantId: string,
   plan: SubjectPlan,
   columnTypes: ReadonlyMap<string, ColumnType[]>,
@@ -664,12 +853,68 @@ export async function runSubjectErasure(
 
   const outcomes: SubjectErasureOutcome[] = [];
   const skipped: string[] = [];
+  const block = await findSubjectErasureBlock(tx, plan);
+
+  if (block !== null) {
+    throw new Error(`The erasure must not run now: ${block}.`);
+  }
+
+  const before = await findSubjectErasureHold(tx, tenantId, plan);
+
+  if (before !== null) throw new SubjectErasureHeldError(before);
+
+  // Before every generic write: an eraser may need what those overwrite (the
+  // phone number of the profile).
+  const erasedByModule = new Map<string, number>();
+
+  for (const entry of erasureTargets(plan)) {
+    const eraser = entry.eraser;
+
+    if (!eraser) continue;
+
+    const result = await runEraser(entry.key, () =>
+      eraser.run.erase(tx, eraser.subject)
+    );
+
+    const erased = result.rowsAffected[entry.key];
+
+    // This eraser is the whole deletion (#2402). Without a count there is no
+    // proof that it ran, so the approval fails.
+    if (entry.via && erased === undefined) {
+      throw new Error(
+        `The eraser of ${entry.key} did not report how many rows it deleted.`
+      );
+    }
+
+    skipped.push(...result.notReached);
+    erasedByModule.set(entry.key, erased ?? 0);
+    for (const other of eraser.alsoWrites) {
+      outcomes.push({
+        ...other,
+        erasure: "anonymize",
+        rowsAffected: result.rowsAffected[other.key] ?? 0
+      });
+    }
+  }
 
   for (const entry of erasureTargets(plan)) {
     if (entry.via) {
-      throw new Error(
-        `Subject-data entry ${entry.key} reaches the subject through a join; erasure does not follow a join (ADR-0142).`
-      );
+      const erased = erasedByModule.get(entry.key);
+
+      if (erased === undefined) {
+        throw new Error(
+          `Subject-data entry ${entry.key} reaches the subject through a join; erasure does not follow a join (ADR-0142).`
+        );
+      }
+
+      // The module's own eraser was the whole deletion (#2402).
+      outcomes.push({
+        key: entry.key,
+        tableName: entry.tableName,
+        erasure: entry.erasure,
+        rowsAffected: erased
+      });
+      continue;
     }
 
     const table = quoted(entry.tableName);
@@ -803,9 +1048,21 @@ export async function runSubjectErasure(
       key: entry.key,
       tableName: entry.tableName,
       erasure: entry.erasure,
-      rowsAffected
+      // The generic write only repeats rows the eraser already counted.
+      rowsAffected: Math.max(rowsAffected, erasedByModule.get(entry.key) ?? 0)
     });
   }
+
+  // A row can have appeared in a held table since the check above. Nothing
+  // stops that insert, so what was really written is checked too.
+  const held = await heldTables(tx, tenantId, plan);
+  const written = combineHolds(
+    outcomes.flatMap((outcome) =>
+      outcome.rowsAffected > 0 ? (held.get(outcome.tableName) ?? []) : []
+    )
+  );
+
+  if (written !== null) throw new SubjectErasureHeldError(written);
 
   return { outcomes, skippedColumns: skipped };
 }

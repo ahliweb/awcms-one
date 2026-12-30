@@ -472,7 +472,11 @@ const cashierLabel = (id: string): string =>
             hidden
           />
           {can.quotationsCreate && (
-            <form id="quotation-form" class="admin-create-form admin-panel">
+            <form
+              method="post"
+              id="quotation-form"
+              class="admin-create-form admin-panel"
+            >
               <h3 id="quotation-form-title">{t("New quotation")}</h3>
               <input
                 type="hidden"
@@ -779,7 +783,11 @@ const cashierLabel = (id: string): string =>
             hidden
           />
           {can.workOrdersCreate && (
-            <form id="work-order-form" class="admin-create-form admin-panel">
+            <form
+              method="post"
+              id="work-order-form"
+              class="admin-create-form admin-panel"
+            >
               <h3>{t("New work order")}</h3>
               <label for="work-order-title">
                 {t("Title")}
@@ -963,7 +971,11 @@ const cashierLabel = (id: string): string =>
             hidden
           />
           {can.documentsCreate && (
-            <form id="document-form" class="admin-create-form admin-panel">
+            <form
+              method="post"
+              id="document-form"
+              class="admin-create-form admin-panel"
+            >
               <h3>{t("Issue a document")}</h3>
               <label for="document-order">
                 {tx("commerce", "Order")}

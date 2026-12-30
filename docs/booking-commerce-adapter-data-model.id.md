@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](booking-commerce-adapter-data-model.md)
 
-<!-- i18n-source-hash: sha256:fc052d2f59ca6651d884464106cfe6fc02461fc21c64567ea4bddfe790f131e5 -->
+<!-- i18n-source-hash: sha256:1707c7dad3c657c044d4bc97c857b300cfcd2e5757ae40f507bee529d4ad612c -->
 
 # Adapter booking-commerce — usulan ERD dan kamus data
 
@@ -358,7 +358,7 @@ Diimplementasikan di `sql/1045` (satu migrasi: satu tabel, bukti tamu tidak hadi
 | 3   | 4.5    | keputusan tamu tidak hadir "boleh memiliki `hours_before_start` negatif", jumlah seperti pembatalan | `awcms_commerce_booking_refund_decisions` mendapat `retained_amount` (terisi untuk `trigger_kind = 'no_show'`, null selain itu). CHECK menjaga refund hitung dan akhir keputusan tamu tidak hadir tetap nol dan jumlah ditahannya di antara nol dan jumlah dibayar; fungsi penjaga (diterbitkan ulang, `search_path` dipaku) juga menolak memberi keputusan tamu tidak hadir sebuah `return_id` |
 | 4   | 3.x    | kunci jadwal ulang diusulkan                                                                        | `commerce.booking_reservation_links.update` di-seed pada migrasi yang sama dengan tabel, bersama rute yang menegakkannya                                                                                                                                                                                                                                                                        |
 
-Batasan yang perlu diketahui (milik tabel sendiri, bukan aplikasi): `UNIQUE (tenant_id, from_link_id)` dan `(tenant_id, to_link_id)` membuat tautan digantikan sekali dan dibuat sekali; pesanan tambahan tepat untuk penambahan dan return tepat untuk refund positif; refund tidak pernah di atas harga malam yang dihapus; bukti kebijakan tepat untuk refund. Trigger menolak setiap `UPDATE`; `awcms_app` tidak punya `UPDATE` maupun `DELETE`; `awcms_worker` punya `SELECT, DELETE` untuk mesin retensi (jendela finansial, lantai lima tahun).
+Batasan yang perlu diketahui (milik tabel sendiri, bukan aplikasi): `UNIQUE (tenant_id, from_link_id)` dan `(tenant_id, to_link_id)` membuat tautan digantikan sekali dan dibuat sekali; pesanan tambahan tepat untuk penambahan dan return tepat untuk refund positif; refund tidak pernah di atas harga malam yang dihapus; bukti kebijakan tepat untuk refund. Trigger menolak setiap `UPDATE`; `awcms_app` tidak punya `UPDATE` maupun `DELETE`; `awcms_worker` punya `SELECT, DELETE` untuk mesin retensi (disimpan 4.018 hari, masa simpan catatan keuangan).
 
 ## 12. Catatan implementasi (issue #383)
 

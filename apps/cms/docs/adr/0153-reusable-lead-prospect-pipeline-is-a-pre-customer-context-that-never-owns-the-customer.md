@@ -7,6 +7,7 @@
 - **Decision maker:** ahliweb (owner, "Setuju" (2026-11-02, answering the pending-decision summary); the maintainer approval this ADR requires, accepted 2026-11-02)
 - **Resolves:** Issue #1163 (the admission of a generic lead/prospect pipeline)
 - **Extends:** [ADR-0148](0148-omnichannel-foundation-is-five-gated-capabilities-with-fail-closed-per-account-capability.md) (invariants I1 to I13 are binding; C4 and C5 define where the conversation and the customer live), [ADR-0094](0094-a-data-subject-is-answered-per-tenant.md) (a data subject is answered per tenant), [ADR-0137](0137-payout-account-encryption-at-rest-and-keyed-hashing.md) (ciphertext plus keyed hash for personal values), [ADR-0134](0134-descriptor-declared-domain-event-consumers.md), [ADR-0011](0011-capability-ports-for-cross-module-collaboration.md), [ADR-0055](0055-development-confined-to-awcms-and-awcms-astro.md) (upstream first), [ADR-0063](0063-ownership-grants-run-through-the-authorization-chokepoint.md), [ADR-0139](0139-cross-channel-notification-orchestration-not-admitted.md) (no facade, no fallback)
+- **Amended:** 2026-12-27 by [ADR-0201](0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.md), see the amendment at the end.
 - **Related:** Issues #1139, #1140 (channel accounts), #1144 (inbound boundary), #1153 (website lead source), [ADR-0155](0155-website-engagement-is-an-intake-only-system-module-with-token-and-origin-provenance.md) (the `website_engagement` intake module, Proposed), #1164 (conversation projection and SLA), #1165 (follow-up cadence), #1166 (implementation), ADR-0152 (Proposed, Issue #1155) (Telegram contacts); downstream `ahliweb/awcms-one` #462 (CRM requirements standard), #463 (customer mapping), #464 (report projection) and its AW Business PRD; the `profile_identity` module and the `booking` module's opaque `external_customer_ref` ([ADR-0131](0131-generic-booking-module-admission.md))
 
 **Docs and governance only.** This ADR adds no module, table, migration, route, OpenAPI path, AsyncAPI channel or dependency. Table, route, event and permission names below are **illustrative working names** so that the invariants can be stated; #1166 fixes the real ones. It contains no stakeholder quotation: the requirement source (the five-page LPP ENTER stakeholder SRS, reached through `awcms-one` #462) was **not readable from this repository's session** when this ADR was written, and the issue itself records that its sections 4 and 5 are absent, so the pipeline below is an **analyst-derived platform admission**, not a verbatim source item. Reconciling it to #462 and the PRD is an acceptance item for the maintainer (O12).
@@ -57,7 +58,7 @@ Admit a **system module `crm_leads`** (working name; O1) with its own permission
 ### 4. Intake, source attribution and the duplicate rule
 
 - **Intake paths** are a closed list: `website_form` (#1153), `inbound_message` (explicit tenant rule only, #1144), `import`, `manual`, `api`. Each carries `source_kind`, an optional `channel_account_id` (#1140), an opaque campaign reference and bounded attribution fields.
-- **Website seam (ADR-0155).** The website path is an **event subscription**, not a shared table: `crm_leads` consumes `website_engagement.submission.received` (opaque submission reference, `source_id`, `event_id`, provenance, consent block and attribution) and reads details through ADR-0155's sanctioned port with its own permission. The intake key for this path is `(tenant, website_engagement source_id, event_id)`, the same replay key ADR-0155 defines, so a replayed submission yields the same lead. A source maps to a pipeline only by an explicit tenant rule (a source with no rule creates no lead; `kind` `contact` and `interaction` do not create leads unless the rule says so). The submission's consent block is **referenced** as consent evidence (N3), never copied into a grant. If ADR-0155 is amended or rejected, only this paragraph and the `website_form` source kind change; the rest of this ADR does not depend on it.
+- **Website seam (ADR-0155).** The website path is an **event subscription**, not a shared table: `crm_leads` consumes `website_engagement.submission.received` (opaque submission reference, `source_id`, `event_id`, provenance, consent block and attribution) and reads details through ADR-0155's sanctioned port with its own permission. The intake key for this path is `(tenant, website_engagement source_id, event_id)`, the same replay key ADR-0155 defines, so a replayed submission yields the same lead. A source maps to a pipeline only by an explicit tenant rule (a source with no rule creates no lead; `kind` `contact` and `interaction` do not create leads unless the rule says so). The submission's consent block is **referenced** as consent evidence (N3), never copied into a grant. If ADR-0155 is amended or rejected, only this paragraph and the `website_form` source kind change; the rest of this ADR does not depend on it. _Since Issue #2335 (26 December 2026) the `lead.created` event of such a lead carries the opaque submission id (`source.submissionId`); the content of the submission stays out of the event._
 - **First touch is immutable**; later touches are appended. A lead keeps the source of its creation forever, and a re-contact from another channel adds a touch, not a new lead, **only when the identity rule of §5 says it is the same lead**.
 - **The intake duplicate rule is separate from the identity rule.** Intake is idempotent on `(tenant, source_kind, account, external_event_id)`: a replayed webhook, a double-submitted form or a re-uploaded CSV row yields the **same** lead creation, never two. Whether two _different_ events describe the same person is §5, and is never decided silently.
 - **Time.** All instants are `timestamptz` (UTC). A fact has `occurred_at` (effective, from the source) and `recorded_at` (when we learned it); a correction is a new event that references the one it corrects. "Day", "week" and cohort buckets use the **business scope's IANA time zone**, stored on the scope, so a report is reproducible whatever the viewer's zone.
@@ -230,7 +231,7 @@ erDiagram
 - **O2.** Is an **opportunity** object admitted now? Recommended: not in v1; a product that needs deal value gets its own ADR, so the lead does not grow a money field.
 - **O3.** One pipeline per business scope, or several (for example one per offering)? Recommended: several, each with its own revisions, a lead belongs to exactly one.
 - **O4.** Retention windows for unconverted, `lost` and `disqualified` leads, and the undo window for a merge. Recommended starting point: a tenant-set period within platform bounds, a shorter window for `lost`, a short merge-undo window of days.
-- **O5.** The deployment's controller or processor role and the **lawful basis** options the intake configuration offers (consent, contract steps, legitimate interest where the law allows). Needs the controller or counsel.
+- **O5.** The deployment's controller or processor role and the **lawful basis** options the intake configuration offers (consent, contract steps, legitimate interest where the law allows). **Decided on 2026-12-27**, see the amendment at the end.
 - **O6.** Is the optional `profile_id` link admitted in v1? Recommended: yes, as a human-verified, evidence-carrying step through `profile_identity`'s port, never automatic.
 - **O7.** Is lead-level SLA (first response, overdue) owned by #1164 (recommended) or by this module?
 - **O8.** May a tenant enable "create a lead from an inbound message" at all, and for which providers? Recommended: off by default, enabled per source with a stated lawful basis.
@@ -243,3 +244,102 @@ erDiagram
 ## Follow-up links
 
 - #1166 implements the module and carries T-L1 to T-U1 after this ADR is Accepted; #1165 consumes the events as stop signals and waits for this ADR; #1164 links conversations by reference after #1144; #1153 is the website intake source; #1140 and #1144 supply the account and inbound contracts; awcms-one #463 and #464 consume the port and the reporting projection and wait for the upstream issues **and** a subtree sync as a merge commit. Each is built, reviewed and gated as an ordinary change.
+
+## Addendum 2026-12-26 — a contact value may leave in clear, one at a time, by two ways (Issue #2336)
+
+The module stored every contact point encrypted and answered the masked form only. Staff who had to call a prospect kept the number somewhere else, where no permission, erasure or audit reaches it, and a product module that has to send a message had no way to the address. Until now the README said that a reveal needs its own admission. This is it.
+
+### What is decided
+
+1. **A reveal for a person.** `POST /api/v1/crm-leads/leads/{id}/contact-points/{contactPointId}/reveal` answers one value of one lead. It needs `crm_leads.contact_points.reveal` **and** `crm_leads.leads.read` for that lead, each in the lead's scope (ADR-0181), as the CSV export already needs its own key and `leads.read` (#1675). `leads.read` is also asked for on its own, before anything is counted: the scope decisions answer yes to everybody while the rollback switch `CRM_LEADS_SCOPE_ENFORCED` is `false`, so they alone would let the new key reveal without it. After that both scope decisions always run. **Who holds the new key:** `sql/1022` gives it to no role. The owner role of a tenant created afterwards holds it from the start, like every tenant permission, and the owner role of an existing tenant gets it from `identity-access:permissions:backfill`. Every other role holds it only when somebody grants it. A partner or another delegated actor is a user of the tenant (ADR-0090), so with both keys it can reveal too, under its own limit and named in the audit row.
+2. **The limit is 30 attempts per person in 60 minutes, and it refuses** (owner decision of 26 December 2026). It is a rolling hour, not a clock hour, which would let 60 through around the change of the hour. The attempts are counted in PostgreSQL (`sql/1021`), by one statement that counts and adds under a row lock. The shared limiter is not used: it counts per process when Redis is away, and the limit of the route class only reports by default (ADR-0193).
+3. **An attempt is counted before the lookup,** and a miss or a failed decryption counts too, so the limit also bounds guessing and at the limit an unknown id is answered like a real one. A request that is refused before that point (`400`, `401`, `403`, `503`) is not an attempt.
+4. **One `404`** for an unknown id, a lead of another tenant or outside the scope, a deleted or anonymised lead, a revoked or erased contact point and a contact point of another lead. For a caller who holds both keys for the same offices, a lead outside them also runs the same statements as an unknown id. **A merged and a converted lead are answered:** a merge leaves the contact points on the absorbed lead and does not copy them, so refusing it would lose the number.
+5. **Audit.** Every value that leaves is one row at warning with the person, the lead, the contact point and the kind, never the value, in the same transaction. Of the refusals the first per person per hour is written; a metric counts all of them.
+6. **Every kind of contact point can be revealed,** the identifier on a platform (`platform_id`) included: the issue speaks of the contact of a lead without a limit to phone and e-mail, and staff need the handle to find the person there. The send destination of the next item answers phone and e-mail only.
+7. **A destination for a product module that sends.** The port `crm_lead` 1.3.0 adds `resolveContactDestination`. It answers one value inside the caller's transaction and holds the lead until that ends. With several live contact points it answers their ids and does not choose. A converted lead is answered. For a merged lead it answers `not_open`, unlike the reveal: a person can judge an old number, a module should send to the survivor.
+8. **L6 is narrowed.** "The port carries opaque ids and attribution references only" now has one exception, `resolveContactDestination`. The rest of L6 is unchanged: no contact value in an event, an audit row, a log, an idempotency record or an AI context. L11 is unchanged too: a contact point is not a consent, and the caller asks the channel's own ledger.
+
+### What a consumer of the destination owes
+
+It decides its actor's permission and writes its own audit row (the port does neither). It commits before it sends. When it stores the value, it does so encrypted under its own keys, with its own subject-data and retention descriptors, with the lead id and the contact point id beside it, and it erases the copy when the lead is anonymised. The anonymisation publishes no event today, so the consumer asks `readLeadState`. The files that may import the adapter that decrypts are a list in a test (`tests/crm-leads-contact-reveal.test.ts`), empty at the time of this addendum.
+
+### Consequences
+
+- **Positive:** a number is read where the permission, the scope, the erasure and the audit are. A leaked session reads at most 30 values an hour.
+- **Negative:** the requests of one person for a reveal run one after the other (they share a row). The limit is per tenant user, so an administrator who can create users can multiply it; those users are in the audit trail.
+- **Negative:** an audit row says that a value was shown, not what was done with it.
+- `crm_follow_up` cannot use the new adapter without a change of its own gate, which allows `crm-lead-port-adapter` by name only (`crm-follow-up:scope:check`). That is intended.
+- The generic erasure of a staff member (ADR-0094) empties the times of their attempts. Otherwise the last ones stay until the person asks again.
+- **Rollback:** take the permission away from the roles (at once, no release), or revert the code. The table can stay; nothing else reads it.
+
+### Rejected alternatives
+
+- **An enrolled second factor or a step-up for the reveal.** The two reveals that exist (`website_engagement`, `procurement`) ask for none, and the flag would lock the feature out where `AUTH_MFA_ENABLED` is off, which is the default. A later decision can add the flag to the permission.
+- **The value in the lead's own answer for a holder of the permission.** It would leave with every list and every page load, uncounted.
+- **An `Idempotency-Key`.** The stored answer would keep the value for 30 days where the erasure does not reach.
+- **An audit row for every refusal.** A client that keeps asking could fill the audit table.
+- **A send destination for background jobs.** `awcms_worker` has no right on the contact table and no job container has the keys. Giving it both would let one job read every contact of every tenant; that needs its own ADR. A module resolves while the request runs.
+- **A button on the lead screen now.** Issue #2336 leaves the screens alone. Until there is one, the reveal is used through the API.
+
+## Addendum 2026-12-26: a staff link is not enough for a profile (Issue #2331)
+
+ADR-0148 section 6 now admits two link methods that record an act of a staff member. A profile link (section 5, N2) still accepts evidence of the customer's own act only: `first_party_form` or `reply_to_addressed_message`. Other evidence is refused with `409 PROFILE_LINK_EVIDENCE_NOT_ACCEPTED`, and the CHECK of `sql/941` stays as it was.
+
+A contact has one live link per channel account. To link such a lead to a profile, revoke the staff link and record one that rests on the customer's own act.
+
+N2 asks for a human who verified the profile and does not name the methods, so this is the narrower reading. Whether a staff link may ever be enough is an open question for the owner.
+
+## Addendum 2026-12-26 — one report of the port is stored with the module off (Issue #2338)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-26.
+
+The port refuses every write while the deployment or the tenant has the module switched off. `recordRelationshipEnd` with `endedAt: null` ("the relationship is active again") is the one exception: it can only stop an erasure, and the retention sweep runs with the module off too. Reporting an END is still refused. The reason and the rest of the retention period are in [ADR-0189](0189-leads-past-their-retention-window-are-anonymised-autonomously-by-a-definer-function-floored-in-the-database-and-a-converted-lead-only-loses-its-free-text.md), amendment of the same date.
+
+## Amendment 2026-12-27 — O5 is decided (ADR-0201)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-27 (ADR-0201).
+- This is the project's own reading of the law, not legal advice: [`legal-basis-and-retention.md`](../awcms/legal-basis-and-retention.md).
+
+- **Roles:** the tenant is controller of its leads, the operator is processor.
+- **Bases an intake or import may state:** `consent`, `pre_contract_request`, `contract`, `legal_obligation` and `legitimate_interest`. A request before a contract counts only when both sides intend to make an agreement (PP 33/2026 Pasal 42(1), in force from 16 January 2027).
+- **Import (#1675):** each file states consent (date, source, proof) or a request by the person. A file without it is refused, and so is `not_stated`. A task reminds the tenant to tell people whose data came from somebody else, within 30 working days (PP 33/2026 Pasal 64, in force from 16 January 2027).
+- Decided, not built: `crm_leads` still accepts `not_stated` as the default of an intake.
+- **The basis of a real list** is a fact only the tenant knows.
+
+## Addendum 2026-12-27 — one job may learn a number shortly before it is erased (Issue #2378)
+
+- **Decision maker:** the owner, in the choice dialogue of 2026-12-27, for the job that may hold the key, for which erasures are answered, for a sweep that does not wait, and for the 7 days. They replace the 96 hours decided the same morning; ADR-0189 gives the reason.
+
+A product module that must tell a person before their data is erased had no way to know whom to tell, or where. The addendum for #2336 rejected a send destination for background jobs until a decision of its own, because one job could then have read every contact of every tenant. This is that decision, and it does not give a job that reach.
+
+### What is decided
+
+1. **One job of a product may hold `CRM_LEADS_ENCRYPTION_KEYS`** and turn a stored value into a number. It gets that one ring, not the lookup ring. AWCMS has no such job and sends nothing.
+2. **The database decides whom it can ask about.** `awcms_crm_lead_erasure_notice_due` (`sql/1080`) answers `awcms_worker` with the leads of the transaction's tenant whose personal data the sweep erases within 7 days. It takes no lead id and no period. A tenant under a legal hold gets no answer.
+3. **It answers ciphertext** of the newest live phone, and how many live phones there are. A lead without one is answered too, with no destination, so that the controller can use another channel.
+4. **Two floors on the owner role.** `awcms_crm_lead_notice_reader` cannot log in, has no member and may only read named columns. RESTRICTIVE policies show it only those leads and their contact points that are not erased, so a changed function body reaches no further. `security:readiness` pins the function, the role and the policies.
+5. **The port `crm_lead` 1.6.0 adds `listLeadsNearingErasure`.** L6 now has two exceptions: this method and `resolveContactDestination`. The rest of L6 is unchanged.
+6. **One audit row for each page that is not empty,** with counts only: no lead id and no value.
+7. **The files that may import the adapter are a list in a test** (`tests/crm-leads-erasure-notice.test.ts`), empty now and of one job at most. The same test holds the list of jobs that get the key to that length.
+
+### What the job owes
+
+It tells one tenant at a time, commits before it sends, and keeps its own record of whom it told. It never writes the value to an event, an audit row, a log or a URL. When it stores the number for the notice after the erasure, it does so encrypted under its own keys, with its own retention and subject-data descriptors. The text of the notice is the product's.
+
+### Consequences
+
+- **Positive:** the number of a lead with more than 7 days left, under a hold or of another tenant cannot be reached this way, with the key or without it.
+- **Negative:** 7 days open more numbers at a time than 96 hours did: the erasures of a week instead of four days.
+- **Negative:** every job that runs as `awcms_worker` can call the function and read the ciphertext of those leads, tenant by tenant. Without the key it is no number. A login of its own for the notice job was offered and not chosen.
+- **Afterwards:** a job learns that the name and the contact points of a former customer were erased by a yes or no for one lead id (`sql/1081`, port 1.7.0; ADR-0189, point 8 of its addendum). No value and no date is answered, so L6 gets no new exception.
+- **Negative:** the container of the notice job holds a key that opens every stored contact value. It must have no other way to that ciphertext, such as a copy of the database.
+- **Rollback:** take the key away from the job, or revoke EXECUTE in a new migration. Nothing is stored here.
+
+### Rejected alternatives
+
+- **No key for any job,** only ids and dates. Staff would have to send each notice by hand.
+- **The number in clear from the database.** The key would have to be there.
+- **An event for each lead that comes near.** An event is stored and read by others, and the lead can still move.
+
+The dates are in [ADR-0189](0189-leads-past-their-retention-window-are-anonymised-autonomously-by-a-definer-function-floored-in-the-database-and-a-converted-lead-only-loses-its-free-text.md), addendum of the same date.

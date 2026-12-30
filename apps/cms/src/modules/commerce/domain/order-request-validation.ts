@@ -20,6 +20,8 @@ import type { CartQuoteLineInput, CartQuoteShippingInput } from "./cart-quote";
 import type { PaymentMethod } from "./commerce-order-types";
 import { readLoyaltyRedemptionInput } from "./loyalty-redemption";
 import { optionalId, requiredId } from "./request-ids";
+import { validateOptionalBoolean } from "./optional-boolean";
+import { validateOptionalText } from "./optional-text";
 
 export type { ValidationError };
 type ValidationResult<T> =
@@ -97,11 +99,13 @@ function requiredText(
   return value.trim().slice(0, max);
 }
 
-function optionalText(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  return trimmed.slice(0, max);
+function optionalText(
+  value: unknown,
+  field: string,
+  max: number,
+  errors: ValidationError[]
+): string | null {
+  return validateOptionalText(value, field, errors)?.slice(0, max) ?? null;
 }
 
 function validateCustomer(
@@ -112,7 +116,7 @@ function validateCustomer(
   return {
     name: requiredText(record.name, "customer.name", 200, errors),
     phone: requiredText(record.phone, "customer.phone", 30, errors),
-    email: optionalText(record.email, 320)
+    email: optionalText(record.email, "customer.email", 320, errors)
   };
 }
 
@@ -293,8 +297,13 @@ export function validateCreateOrderInput(
     }
   }
 
-  const insurance = record.insurance === true;
-  const notes = optionalText(record.notes, 1000);
+  const insurance = validateOptionalBoolean(
+    record.insurance,
+    "insurance",
+    errors,
+    false
+  );
+  const notes = optionalText(record.notes, "notes", 1000, errors);
 
   let affiliateCode: string | null = null;
   if (record.affiliateCode !== undefined && record.affiliateCode !== null) {

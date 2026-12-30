@@ -3,20 +3,24 @@ import {
   jsonResponse,
   ok
 } from "../../../../../modules/_shared/api-response";
+import { evaluatePayrollAddendumRequirement } from "../../../../../modules/_shared/payroll-dpia-addendum-gate";
 import { defineTenantRoute } from "../../../../../modules/_shared/tenant-route";
 import {
   computeRequestHash,
   findIdempotencyRecord,
+  IdempotencyRaceLostError,
   saveIdempotencyRecord,
   userIdempotencyActor
 } from "../../../../../modules/_shared/idempotency";
 import { recordAuditEvent } from "../../../../../modules/logging/application/audit-log";
 import { recordSensitiveRead } from "../../../../../modules/logging/application/sensitive-read-audit";
 import { authorizeInTransaction } from "../../../../../modules/identity-access/application/access-guard";
+import { holdsTenantWidePermissionKey } from "../../../../../modules/identity-access/application/auth-context";
+import { queryCallerScopeConfined } from "../../../../../modules/identity-access/application/business-scope-confinement";
 import type { AccessRequest } from "../../../../../modules/identity-access/domain/access-control";
 import {
   isPayrollBoundaryTable,
-  stripPayrollRows,
+  stripExportRows,
   storedRowIds,
   type ExportedTable
 } from "../../../../../modules/data-lifecycle/domain/subject-export-payroll";
@@ -29,6 +33,7 @@ import {
   readSubjectRowsByIds
 } from "../../../../../modules/data-lifecycle/application/subject-data-executor";
 import {
+  readSubjectRequest,
   recordExportDisclosure,
   resolveSubject
 } from "../../../../../modules/data-lifecycle/application/subject-request-service";
@@ -53,11 +58,21 @@ import {
  *
  * ## Pay is gated twice (Issue #1018)
  *
- * A payroll-boundary table (today `awcms_hr_commission_accruals`) is read only
- * for a caller who ALSO holds that table's own read permission
- * (`PAYROLL_EXPORT_GUARDS`); otherwise it is WITHHELD and named in `withheld`,
- * and a read that does happen is recorded through `recordSensitiveRead`. A
- * stored replay is a read as well and re-checks both.
+ * A payroll-boundary table (`awcms_hr_commission_accruals` and, since Issue #957,
+ * `awcms_hr_compensation` and `awcms_hr_payroll_run_lines`) is read only for a caller
+ * who ALSO holds that table's own read permission (`PAYROLL_EXPORT_GUARDS`). For the
+ * two `hr_payroll` tables that permission must be tenant-wide and the caller not
+ * confined to a business scope, as on the payroll routes. Otherwise the table is
+ * WITHHELD and named in `withheld`, and a read that does happen is recorded through
+ * `recordSensitiveRead`. A replay is a read as well and re-checks all of it.
+ *
+ * ## A replay reads again (Issue #2417)
+ *
+ * The stored Idempotency-Key record is a receipt without content: no row of any
+ * table, only ids. A replay reads those rows from the database, so it shows
+ * what is there NOW. A value erased since the first answer does not come back,
+ * a deleted row is absent, and a table without row ids is named under
+ * `withheld` (a new request reads it). `sql/1170` refuses rows in the store.
  *
  * ## The response states its own coverage
  *
@@ -67,8 +82,10 @@ import {
  * not say so is worse than none, because it is signed.
  *
  * High-risk mutation in the audit sense even though it only reads: it requires
- * `Idempotency-Key`, so a retried disclosure replays rather than producing a
- * second `disclosed` row that reads like a second disclosure.
+ * `Idempotency-Key`, so a retry does not produce a second request record. A
+ * replay hands out current values, so it is recorded as a `disclosed` event of
+ * the SAME request, marked `replay: true`. Of two concurrent first requests one
+ * is answered; the other gets a 409 and its retry is a replay.
  */
 const IDEMPOTENCY_SCOPE = "data_lifecycle_subject_export";
 
@@ -91,12 +108,25 @@ const PAYROLL_EXPORT_GUARDS: Readonly<Record<string, AccessRequest>> = {
     moduleKey: "hr_commission",
     activityCode: "accruals",
     action: "read"
+  },
+  // These guards also pass the switch of Issue #1449, so the tables are withheld
+  // from everybody while the deployment has no approved DPIA addendum.
+  awcms_hr_compensation: {
+    moduleKey: "hr_payroll",
+    activityCode: "compensation",
+    action: "read"
+  },
+  awcms_hr_payroll_run_lines: {
+    moduleKey: "hr_payroll",
+    activityCode: "run_lines",
+    action: "read"
   }
 };
 
 async function authorizePayrollTable(
   tx: Bun.SQL,
   tenantId: string,
+  tenantUserId: string,
   tokenHash: string,
   now: Date,
   tableName: string
@@ -119,18 +149,51 @@ async function authorizePayrollTable(
     guard
   );
 
-  return decision.allowed
-    ? { allowed: true }
-    : {
-        allowed: false,
-        reason: `payroll_boundary: the caller does not hold ${guard.moduleKey}.${guard.activityCode}.${guard.action}`
-      };
+  if (decision.allowed) {
+    // The rule of every payroll route (Issue #957): no filter by office exists, so a
+    // caller confined to one, or holding the permission for one, gets no pay here.
+    const confined =
+      guard.moduleKey === "hr_payroll" &&
+      ((await queryCallerScopeConfined(tx, tenantId, tenantUserId, now)) ||
+        !(await holdsTenantWidePermissionKey(
+          tx,
+          tenantId,
+          tenantUserId,
+          `${guard.moduleKey}.${guard.activityCode}.${guard.action}`
+        )));
+
+    return confined
+      ? {
+          allowed: false,
+          reason: "payroll_boundary: the caller is confined to a business scope"
+        }
+      : { allowed: true };
+  }
+
+  if (decision.code === "SUPPORT_SESSION_FORBIDDEN") {
+    return {
+      allowed: false,
+      reason:
+        "payroll_boundary: a support session has no access to payroll or commission"
+    };
+  }
+
+  return {
+    allowed: false,
+    reason: evaluatePayrollAddendumRequirement(
+      guard.moduleKey,
+      process.env,
+      now
+    )
+      ? "payroll_boundary: payroll is switched off in this deployment"
+      : `payroll_boundary: the caller does not hold ${guard.moduleKey}.${guard.activityCode}.${guard.action}`
+  };
 }
 
 /**
- * Records the sensitive read for a payroll table that was actually handed out.
- * Today only the commission accruals have a policy; any other payroll-boundary
- * table is withheld before it gets here (no registered guard).
+ * Records the sensitive read for a payroll table that was actually handed out,
+ * under the permission that opened it. A table that has a guard above but no
+ * record here is an error, not a silent disclosure: it aborts the export.
  */
 async function recordPayrollRead(
   tx: Bun.SQL,
@@ -142,16 +205,34 @@ async function recordPayrollRead(
     correlationId: string | undefined;
   }
 ): Promise<void> {
-  if (input.tableName !== "awcms_hr_commission_accruals") return;
-
-  await recordSensitiveRead(tx, {
+  const read = {
     tenantId: input.tenantId,
     actorTenantUserId: input.actorTenantUserId,
-    permission: "hr_commission.accruals.read",
     itemCount: input.rows.length,
     resourceIds: input.rows.map((row) => String(row.id)),
     correlationId: input.correlationId
-  });
+  };
+
+  if (input.tableName === "awcms_hr_commission_accruals") {
+    await recordSensitiveRead(tx, {
+      permission: "hr_commission.accruals.read",
+      ...read
+    });
+  } else if (input.tableName === "awcms_hr_compensation") {
+    await recordSensitiveRead(tx, {
+      permission: "hr_payroll.compensation.read",
+      ...read
+    });
+  } else if (input.tableName === "awcms_hr_payroll_run_lines") {
+    await recordSensitiveRead(tx, {
+      permission: "hr_payroll.run_lines.read",
+      ...read
+    });
+  } else {
+    throw new Error(
+      `No sensitive-read record is defined for payroll table ${input.tableName ?? "(unnamed)"}.`
+    );
+  }
 }
 
 type Prepared = {
@@ -242,13 +323,13 @@ export const POST = defineTenantRoute<Prepared>({
           "Idempotency-Key was already used with a different request."
         );
       }
-      // A replay hands back a body that stands for a person's earnings. The
-      // STORED body holds no payroll rows (audit M2, only their ids), so the
-      // rows are RE-READ here, after the caller's permission is checked NOW (it
-      // may have been revoked since), and the read is recorded again (the same
+      // The stored body is a receipt (Issues #1018, #2417): the rows are READ
+      // here, after the caller's permissions are checked NOW (they may have
+      // been revoked since), and a payroll read is recorded again (the same
       // rule the accrual replays follow, #978 re-audit L-A).
       const stored = existing.responseBody as {
         data?: {
+          request?: { id?: string };
           subject?: { tenantUserId?: string };
           tables?: ExportedTable[];
           truncatedTables?: string[];
@@ -257,23 +338,19 @@ export const POST = defineTenantRoute<Prepared>({
       } | null;
       const storedTables = stored?.data?.tables;
 
-      if (
-        !stored ||
-        !storedTables ||
-        !storedTables.some((table) => isPayrollBoundaryTable(table))
-      ) {
+      if (!stored?.data || !storedTables) {
         return jsonResponse(existing.responseBody, {
           status: existing.responseStatus
         });
       }
 
       const kept: ExportedTable[] = [];
-      const replayWithheld = [...(stored.data?.withheld ?? [])];
-      const replayTruncated = new Set(stored.data?.truncatedTables ?? []);
+      const replayWithheld = [...(stored.data.withheld ?? [])];
+      const replayTruncated = new Set(stored.data.truncatedTables ?? []);
       const replayResolution = await resolveSubject(
         tx,
         tenantId,
-        stored.data?.subject?.tenantUserId ?? prepared.subjectTenantUserId
+        stored.data.subject?.tenantUserId ?? prepared.subjectTenantUserId
       );
       const replayPlan = replayResolution.resolved
         ? buildSubjectPlan(
@@ -281,23 +358,25 @@ export const POST = defineTenantRoute<Prepared>({
             replayResolution.subject
           )
         : null;
+      const replayColumnTypes = await loadColumnTypes(
+        tx,
+        replayPlan?.exportEntries.map((entry) => entry.tableName) ?? []
+      );
 
       for (const table of storedTables) {
         const name = table.tableName ?? "";
         const key = table.key ?? name;
-
-        if (!isPayrollBoundaryTable(table)) {
-          kept.push(table);
-          continue;
-        }
-
-        const verdict = await authorizePayrollTable(
-          tx,
-          tenantId,
-          tokenHash,
-          now,
-          name
-        );
+        const isPayroll = isPayrollBoundaryTable(table);
+        const verdict = isPayroll
+          ? await authorizePayrollTable(
+              tx,
+              tenantId,
+              auth.context.tenantUserId,
+              tokenHash,
+              now,
+              name
+            )
+          : ({ allowed: true } as const);
         const entry = replayPlan?.exportEntries.find(
           (candidate) => candidate.key === key
         );
@@ -306,10 +385,26 @@ export const POST = defineTenantRoute<Prepared>({
           replayWithheld.push({
             key,
             reason: verdict.allowed
-              ? "payroll_boundary: the table is no longer exportable for this subject"
+              ? `${isPayroll ? "payroll_boundary: " : ""}the table is no longer exportable for this subject`
               : verdict.reason
           });
           // A table that is withheld was not cut short: never both lists.
+          replayTruncated.delete(key);
+          continue;
+        }
+
+        const ids = storedRowIds(table);
+        // Decided by the table's columns as well as by the record, so a table
+        // that was empty at first answers the same as one that was not.
+        const hasRowIds = replayColumnTypes
+          .get(entry.tableName)
+          ?.some((column) => column.column === "id");
+
+        if (!hasRowIds || ids === null) {
+          replayWithheld.push({
+            key,
+            reason: "rows carry no id; make a new request"
+          });
           replayTruncated.delete(key);
           continue;
         }
@@ -318,35 +413,80 @@ export const POST = defineTenantRoute<Prepared>({
           tx,
           tenantId,
           entry,
-          await loadColumnTypes(tx, [entry.tableName]),
-          storedRowIds(table)
+          replayColumnTypes,
+          ids
         );
+        // The order of the first answer, which the database does not keep.
+        const position = new Map(ids.map((id, index) => [id, index]));
+        const inOrder = (rows: readonly Record<string, unknown>[]) =>
+          [...rows].sort(
+            (left, right) =>
+              (position.get(String(left.id)) ?? 0) -
+              (position.get(String(right.id)) ?? 0)
+          );
 
-        await recordPayrollRead(tx, {
-          tenantId,
-          actorTenantUserId: auth.context.tenantUserId,
-          tableName: name,
-          rows: [...replayed.rows, ...replayed.actorStampedRows],
-          correlationId: locals.correlationId ?? undefined
-        });
+        if (isPayroll) {
+          await recordPayrollRead(tx, {
+            tenantId,
+            actorTenantUserId: auth.context.tenantUserId,
+            tableName: name,
+            rows: [...replayed.rows, ...replayed.actorStampedRows],
+            correlationId: locals.correlationId ?? undefined
+          });
+        }
 
         const {
-          payrollRowIds: _ids,
-          payrollRowsStripped: _marker,
+          rowIds: _rowIds,
+          rowIdsMissing: _noIds,
+          rowsStripped: _marker,
+          payrollRowIds: _legacyIds,
+          payrollRowsStripped: _legacyMarker,
           ...rest
         } = table;
         kept.push({
           ...rest,
-          rows: replayed.rows,
-          actorStampedRows: replayed.actorStampedRows
+          redactedColumns: entry.redactedColumns,
+          rows: inOrder(replayed.rows),
+          actorStampedRows: inOrder(replayed.actorStampedRows)
         });
       }
+
+      const requestId = stored.data.request?.id;
+      const withheldKeys = replayWithheld.map((entry) => entry.key);
+
+      // A replay hands out current values, so it is a disclosure of its own.
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: auth.context.tenantUserId,
+        moduleKey: "data_lifecycle",
+        action: "subject_data.disclosed",
+        resourceType: "subject_request",
+        resourceId: requestId,
+        severity: "critical",
+        message: `Subject-access export replayed for tenant user ${prepared.subjectTenantUserId}`,
+        attributes: {
+          subjectTenantUserId: prepared.subjectTenantUserId,
+          replay: true,
+          rowCount: kept.reduce(
+            (sum, table) =>
+              sum +
+              (table.rows?.length ?? 0) +
+              (table.actorStampedRows?.length ?? 0),
+            0
+          ),
+          tablesWithheld: withheldKeys
+        },
+        correlationId: locals.correlationId ?? undefined
+      });
 
       return jsonResponse(
         {
           ...(existing.responseBody as object),
           data: {
             ...stored.data,
+            request: requestId
+              ? await readSubjectRequest(tx, tenantId, requestId)
+              : null,
             tables: kept,
             truncatedTables: [...replayTruncated],
             withheld: replayWithheld
@@ -388,6 +528,7 @@ export const POST = defineTenantRoute<Prepared>({
       const verdict = await authorizePayrollTable(
         tx,
         tenantId,
+        auth.context.tenantUserId,
         tokenHash,
         now,
         entry.tableName
@@ -492,26 +633,48 @@ export const POST = defineTenantRoute<Prepared>({
     const successBody = (await successResponse.clone().json()) as {
       data: { tables: ExportedTable[] };
     };
-    // Audit M2: the idempotency store lives 30 days outside the payroll
-    // boundary, so it keeps payroll ids and a marker, never the rows.
+    // Issue #2417: the idempotency store lives outside every table it was read
+    // from, and an erasure does not reach it, so it keeps ids, never rows, and
+    // only the id of the disclosure record (its reason is free text).
     const storedBody = {
       ...successBody,
       data: {
         ...successBody.data,
-        tables: stripPayrollRows(successBody.data.tables)
+        request: { id: record.id },
+        tables: stripExportRows(successBody.data.tables)
       }
     };
 
-    await saveIdempotencyRecord(
-      tx,
-      tenantId,
-      IDEMPOTENCY_SCOPE,
-      prepared.idempotencyKey,
-      userIdempotencyActor(auth.context.tenantUserId),
-      prepared.requestHash,
-      200,
-      storedBody
-    );
+    try {
+      await saveIdempotencyRecord(
+        tx,
+        tenantId,
+        IDEMPOTENCY_SCOPE,
+        prepared.idempotencyKey,
+        userIdempotencyActor(auth.context.tenantUserId),
+        prepared.requestHash,
+        200,
+        storedBody
+      );
+    } catch (error) {
+      if (!(error instanceof IdempotencyRaceLostError) || !error.replay) {
+        throw error;
+      }
+      // The winner's stored body is a receipt, not an answer. Rolled back like
+      // any lost race; the retry reads it through the replay above.
+      throw new IdempotencyRaceLostError(
+        IDEMPOTENCY_SCOPE,
+        prepared.idempotencyKey,
+        {
+          responseStatus: 409,
+          responseBody: await fail(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Another request with this Idempotency-Key finished first. Retry to read its answer."
+          ).json()
+        }
+      );
+    }
 
     return successResponse;
   }

@@ -24,6 +24,9 @@
  */
 import { randomUUID } from "node:crypto";
 
+import type { LegalHoldGuardPort } from "../../_shared/ports/legal-hold-guard-port";
+import { isLeadErasureHeld } from "./lead-legal-hold";
+
 import { severContactLinksOfLead } from "./contact-link-evidence-directory";
 import { unlinkLeadFromProfile } from "./profile-link-directory";
 import {
@@ -32,6 +35,7 @@ import {
   keyedHashPrimary
 } from "../../../lib/security/field-encryption";
 import type { CrmLeadsRings } from "../domain/crm-leads-config";
+import { containsPattern } from "../../_shared/keyset-search";
 import { maskIdentifierValue } from "../../profile-identity/domain/identifier";
 import {
   CONTACT_POINT_AAD_PURPOSE,
@@ -521,6 +525,8 @@ export type LeadListFilter = {
    * already loaded.
    */
   sourceKind?: SourceKind | null;
+  /** Only leads whose display name contains this text, in any case (Issue #2339). */
+  name?: string | null;
   includeDeleted: boolean;
   /**
    * Only leads still in play (`status = 'open'`): a merged lead is a duplicate
@@ -596,6 +602,27 @@ function sourcePredicate(tx: Sql, sourceKind: SourceKind | null | undefined) {
     : tx`TRUE`;
 }
 
+/**
+ * The name filter (Issue #2339); `TRUE` when absent. `%`, `_` and `\` in the text
+ * match themselves. No index serves it: `ILIKE` is not leakproof, so under
+ * row-level security PostgreSQL runs it only on the rows the tenant policy let
+ * through. The other predicates (the covered pipelines above all) decide how
+ * many rows that is.
+ */
+function namePredicate(tx: Sql, name: string | null | undefined) {
+  if (!name) return tx`TRUE`;
+
+  // A name is stored as it was sent, so an accent may be composed or not. Two
+  // patterns cost less than `normalize()` on every row.
+  const composed = containsPattern(name);
+  const decomposed = containsPattern(name.normalize("NFD"));
+
+  return composed === decomposed
+    ? tx`l.display_name ILIKE ${composed} ESCAPE '\\'`
+    : tx`(l.display_name ILIKE ${composed} ESCAPE '\\'
+          OR l.display_name ILIKE ${decomposed} ESCAPE '\\')`;
+}
+
 /** Keyset page, newest first, live rows unless asked. Masked contact points only. */
 export async function listLeads(
   tx: Sql,
@@ -643,6 +670,7 @@ export async function listLeads(
       AND (${filter.stageCategory}::text IS NULL OR l.stage_category = ${filter.stageCategory}::text)
       AND ${ownerPredicate(tx, filter)}
       AND ${sourcePredicate(tx, filter.sourceKind)}
+      AND ${namePredicate(tx, filter.name)}
       AND (${filter.cursor?.createdAt ?? null}::timestamptz IS NULL
            OR (l.created_at, l.id) < (${filter.cursor?.createdAt ?? null}::timestamptz,
                                       ${filter.cursor?.id ?? null}::uuid))
@@ -782,6 +810,8 @@ export type StageCountsFilter = {
   ownerTenantUserId: string | null;
   unassigned?: boolean;
   sourceKind?: SourceKind | null;
+  /** As in {@link LeadListFilter.name}. */
+  name?: string | null;
   /**
    * As in {@link LeadListFilter.pipelineIds}: the confined caller's covered
    * pipelines, `null` = no restriction, `[]` = no query and all zeros.
@@ -840,6 +870,7 @@ export async function countLeadsByStage(
       AND (${filter.pipelineId}::uuid IS NULL OR l.pipeline_id = ${filter.pipelineId}::uuid)
       AND ${ownerPredicate(tx, filter)}
       AND ${sourcePredicate(tx, filter.sourceKind)}
+      AND ${namePredicate(tx, filter.name)}
   `;
   const categories = (await tx`
     SELECT l.stage_category, count(*)::int AS count
@@ -1105,7 +1136,35 @@ export function writeRefusal(
 export type UpdateLeadResult =
   | { outcome: "updated"; lead: LeadView; changed: string[] }
   | LeadWriteRefusal
-  | { outcome: "contact_point_not_found" };
+  | { outcome: "contact_point_not_found" }
+  | { outcome: "relationship_ended" };
+
+/**
+ * Whether the tenant's period for this lead's name and contact points has
+ * passed, so that the sweep erases them and a new one must not be stored. The
+ * condition is the one of `awcms_crm_lead_retention_due` (`sql/1008`), without
+ * the text window. `false` for every lead with no reported end and for every
+ * tenant that set no period.
+ */
+async function isIdentityPeriodOver(
+  tx: Sql,
+  tenantId: string,
+  leadId: string
+): Promise<boolean> {
+  const rows = (await tx`
+    SELECT 1 AS present
+    FROM awcms_crm_leads l
+    JOIN awcms_crm_leads_settings s ON s.tenant_id = l.tenant_id
+    WHERE l.tenant_id = ${tenantId} AND l.id = ${leadId}
+      AND s.retention_converted_identity_months BETWEEN 1 AND 120
+      AND s.retention_converted_identity_changed_at <= now() - interval '30 days'
+      AND l.relationship_end_recorded_at <= now() - interval '30 days'
+      AND l.relationship_ended_at
+          <= now() - make_interval(months => s.retention_converted_identity_months)
+  `) as unknown[];
+
+  return rows.length > 0;
+}
 
 export async function updateLead(
   tx: Sql,
@@ -1119,6 +1178,16 @@ export async function updateLead(
   const refused = writeRefusal(lead, input.expectedVersion);
 
   if (refused) return refused;
+
+  // Issue #2338: the sweep erases the name and the contact points of this lead,
+  // so a new one would only disappear again at its next pass. Taking data away
+  // stays possible.
+  if (
+    (input.displayName || input.addContactPoints.length > 0) &&
+    (await isIdentityPeriodOver(tx, tenantId, leadId))
+  ) {
+    return { outcome: "relationship_ended" };
+  }
 
   if (input.revokeContactPointIds.length > 0) {
     const live = (await tx`
@@ -1459,6 +1528,7 @@ export async function restoreLead(
 }
 
 export type AnonymizeResult =
+  | { outcome: "held" }
   | {
       outcome: "anonymized";
       erasedContactPoints: number;
@@ -1487,12 +1557,16 @@ export async function anonymizeLead(
   tx: Sql,
   tenantId: string,
   actor: string,
-  leadId: string
+  leadId: string,
+  legalHoldGuard: LegalHoldGuardPort
 ): Promise<AnonymizeResult> {
   const lead = await lockLead(tx, tenantId, leadId);
 
   if (!lead) return { outcome: "not_found" };
   if (lead.status === "anonymized") return { outcome: "already_anonymized" };
+  if (await isLeadErasureHeld(tx, tenantId, legalHoldGuard)) {
+    return { outcome: "held" };
+  }
 
   const erased = (await tx`
     UPDATE awcms_crm_lead_contact_points

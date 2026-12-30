@@ -12,6 +12,8 @@
  * itself rejects an unapproved template).
  */
 import type { WhatsappPurpose } from "../../_shared/ports/whatsapp-delivery-port";
+import type { WhatsappInboundMessage } from "../../_shared/whatsapp-inbound-contract";
+import { isWhatsappRecordId } from "./whatsapp-record-id";
 
 // ---------------------------------------------------------------------------
 // Templates (approved per WABA)
@@ -129,7 +131,8 @@ export type MetaSendDecision =
  *   recipient writing to THIS number. Outside it: `OUTSIDE_SERVICE_WINDOW`.
  *   Marketing is never sent as free text (`TEMPLATE_NOT_APPROVED`): an opt-in
  *   is necessary for marketing but the content still has to be an approved
- *   marketing template.
+ *   marketing template. Neither is a one-time code (Issue #2254): a missing
+ *   identity must not turn it into a chat message.
  */
 export function decideMetaSend(input: {
   purpose: WhatsappPurpose;
@@ -152,7 +155,7 @@ export function decideMetaSend(input: {
     return { ok: true, mode: "template" };
   }
 
-  if (input.purpose === "marketing") {
+  if (input.purpose === "marketing" || input.purpose === "security") {
     return { ok: false, reason: "TEMPLATE_NOT_APPROVED" };
   }
 
@@ -327,8 +330,15 @@ export function parseMessagingLimitTier(
 // The webhook payload
 // ---------------------------------------------------------------------------
 
-/** Most actions one webhook may produce; the rest are dropped and counted. Meta batches far fewer. */
-export const META_WEBHOOK_MAX_ACTIONS = 500;
+/**
+ * Most actions one webhook may be applied with. Meta documents at most 1,000
+ * updates per request; the rest is room for a change of theirs. A webhook with
+ * more is refused WHOLE by its caller, so that Meta repeats it: Meta never
+ * repeats one that was answered 200, so an action dropped here would be lost
+ * (#2323). That is why the parser drops no action; of the messages for the
+ * modules it collects one more than this, which is refused just the same.
+ */
+export const META_WEBHOOK_MAX_ACTIONS = 5_000;
 
 /**
  * #1298 L2. The oldest `entry.time` whose WABA-level changes (template status,
@@ -345,6 +355,18 @@ export const META_ENTRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const WAMID = /^[A-Za-z0-9._=:+/-]{1,200}$/;
 const PHONE_DIGITS = /^[1-9][0-9]{6,14}$/;
+/** Meta's business-scoped user id: country code, period, up to 128 letters and digits. */
+const BUSINESS_SCOPED_USER_ID = /^[A-Z]{2}\.[A-Za-z0-9]{1,128}$/;
+
+/**
+ * The only form a message, a ban or an erasure accepts (Issue #2347). Not a
+ * parent id (`US.ENT.…`): webhooks give the plain one, and a parent id stands
+ * for the person in several business portfolios.
+ */
+export function isBusinessScopedUserId(value: unknown): value is string {
+  return typeof value === "string" && BUSINESS_SCOPED_USER_ID.test(value);
+}
+
 const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
 const LANGUAGE = /^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8}){0,2}$/;
 
@@ -352,13 +374,19 @@ export type MetaWebhookAction =
   | {
       kind: "status";
       providerMessageId: string;
+      /** The queue row's own id, when Meta handed back the one it was sent with (Issue #2324). */
+      messageId: string | null;
       status: MetaDeliveryStatus;
       /** Digits without `+`, when Meta sent one. */
       recipientDigits: string | null;
+      /** The business-scoped user id, when Meta sent one (Issue #2347). */
+      recipientUserId: string | null;
       /** `meta_<code>` of the first error of a failed status. */
       failureCode: string | null;
     }
   | { kind: "inbound"; fromDigits: string; at: Date }
+  /** Somebody who adopted a username: Meta may leave the phone number out. */
+  | { kind: "inbound"; fromUserId: string; at: Date }
   | {
       kind: "template";
       name: string;
@@ -374,13 +402,35 @@ export type ParsedMetaWebhook = {
   actions: MetaWebhookAction[];
   /** Changes that named another WABA or phone number id than the token's binding: dropped, never applied. */
   bindingMismatches: number;
-  /** Changes or items that were malformed, of an unhandled field, or over the action cap. */
+  /** What was malformed, of an unhandled kind or stale. Every part of the webhook is an action, a mismatch or counted here; nothing goes missing silently (#2323). */
   ignored: number;
+  /** Of `ignored`: messages somebody wrote, but whose sender has no form known here. Meta may have changed it. */
+  unreadableSenders: number;
+  /** Every message to the bound number, also one that is `ignored`: for the modules that take content (#2323). */
+  messages: WhatsappInboundMessage[];
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** The items of a list in the payload. An empty list, or something else in its place, is ONE unreadable item, so that it is counted. */
+function itemsOf(value: unknown): unknown[] {
+  return Array.isArray(value) && value.length > 0 ? value : [null];
+}
+
+/** Who wrote an inbound message: the phone number when Meta gives it, otherwise the user id. */
+function inboundSender(
+  message: Record<string, unknown>
+): { fromDigits: string } | { fromUserId: string } | null {
+  if (typeof message.from === "string" && PHONE_DIGITS.test(message.from)) {
+    return { fromDigits: message.from };
+  }
+
+  return isBusinessScopedUserId(message.from_user_id)
+    ? { fromUserId: message.from_user_id }
     : null;
 }
 
@@ -410,8 +460,8 @@ function unixSeconds(value: unknown): Date | null {
  * never applied to "whichever row matches": tenant and account come from the
  * token, the payload only selects WITHIN that binding.
  *
- * Inbound message CONTENT is never read: only the sender's number (for the
- * window) and its timestamp.
+ * Inbound message CONTENT is never read here: only the sender (for the window),
+ * the id, the timestamp and the type. It is passed on untouched in `messages`.
  */
 export function parseMetaWebhook(
   payload: unknown,
@@ -421,7 +471,9 @@ export function parseMetaWebhook(
   const result: ParsedMetaWebhook = {
     actions: [],
     bindingMismatches: 0,
-    ignored: 0
+    unreadableSenders: 0,
+    ignored: 0,
+    messages: []
   };
   const root = asRecord(payload);
 
@@ -431,18 +483,7 @@ export function parseMetaWebhook(
     return result;
   }
 
-  const entries = Array.isArray(root.entry) ? root.entry : [];
-  const push = (action: MetaWebhookAction) => {
-    if (result.actions.length >= META_WEBHOOK_MAX_ACTIONS) {
-      result.ignored += 1;
-
-      return;
-    }
-
-    result.actions.push(action);
-  };
-
-  for (const rawEntry of entries.slice(0, 100)) {
+  for (const rawEntry of itemsOf(root.entry)) {
     const entry = asRecord(rawEntry);
 
     if (!entry) {
@@ -451,10 +492,10 @@ export function parseMetaWebhook(
     }
 
     const entryId = typeof entry.id === "string" ? entry.id : null;
-    const changes = Array.isArray(entry.changes) ? entry.changes : [];
+    const changes = itemsOf(entry.changes);
 
     if (entryId !== binding.wabaId) {
-      result.bindingMismatches += Math.max(1, changes.length);
+      result.bindingMismatches += changes.length;
       continue;
     }
 
@@ -474,7 +515,7 @@ export function parseMetaWebhook(
       statedTime !== null &&
       now.getTime() - statedTime.getTime() <= META_ENTRY_MAX_AGE_MS;
 
-    for (const rawChange of changes.slice(0, 100)) {
+    for (const rawChange of changes) {
       const change = asRecord(rawChange);
       const value = asRecord(change?.value);
 
@@ -492,9 +533,17 @@ export function parseMetaWebhook(
             continue;
           }
 
-          for (const rawStatus of Array.isArray(value.statuses)
-            ? value.statuses.slice(0, META_WEBHOOK_MAX_ACTIONS)
-            : []) {
+          const { statuses, messages } = value;
+
+          // Meta sends one of the two lists.
+          if (statuses === undefined && messages === undefined) {
+            result.ignored += 1;
+            continue;
+          }
+
+          for (const rawStatus of statuses === undefined
+            ? []
+            : itemsOf(statuses)) {
             const status = asRecord(rawStatus);
             const parsedStatus = parseMetaDeliveryStatus(status?.status);
             const id = status?.id;
@@ -514,6 +563,7 @@ export function parseMetaWebhook(
               PHONE_DIGITS.test(status.recipient_id)
                 ? status.recipient_id
                 : null;
+            const rowId = status.biz_opaque_callback_data as string | undefined;
             const firstError = Array.isArray(status.errors)
               ? asRecord(status.errors[0])
               : null;
@@ -525,34 +575,60 @@ export function parseMetaWebhook(
                 ? `meta_${firstError.code}`
                 : null;
 
-            push({
+            result.actions.push({
               kind: "status",
               providerMessageId: id,
+              messageId: isWhatsappRecordId(rowId) ? rowId.toLowerCase() : null,
               status: parsedStatus,
               recipientDigits: recipient,
+              recipientUserId: isBusinessScopedUserId(status.recipient_user_id)
+                ? status.recipient_user_id
+                : null,
               failureCode: parsedStatus === "failed" ? code : null
             });
           }
 
-          for (const rawMessage of Array.isArray(value.messages)
-            ? value.messages.slice(0, META_WEBHOOK_MAX_ACTIONS)
-            : []) {
+          for (const rawMessage of messages === undefined
+            ? []
+            : itemsOf(messages)) {
             const message = asRecord(rawMessage);
-            const from = message?.from;
-            const at = unixSeconds(message?.timestamp);
+            const from = message && inboundSender(message);
+            const statedAt = unixSeconds(message?.timestamp);
+            // A timestamp in the future would extend the window; it is clamped
+            // to the moment the verified webhook arrived.
+            const at =
+              statedAt && statedAt.getTime() > now.getTime() ? now : statedAt;
 
-            if (typeof from !== "string" || !PHONE_DIGITS.test(from) || !at) {
+            // One too many is enough for the caller to refuse the webhook.
+            if (result.messages.length <= META_WEBHOOK_MAX_ACTIONS) {
+              result.messages.push({
+                providerMessageId:
+                  typeof message?.id === "string" && WAMID.test(message.id)
+                    ? message.id
+                    : null,
+                sender: !from
+                  ? null
+                  : "fromDigits" in from
+                    ? { kind: "phone", e164: `+${from.fromDigits}` }
+                    : { kind: "user_id", userId: from.fromUserId },
+                at,
+                type: typeof message?.type === "string" ? message.type : null,
+                raw: rawMessage,
+                contacts: Array.isArray(value.contacts) ? value.contacts : []
+              });
+            }
+
+            // `system` is WhatsApp's own notice (a changed number or user id)
+            // under the person's OLD number: nobody wrote, so no window opens.
+            if (!message || message.type === "system" || !from || !at) {
               result.ignored += 1;
+              if (message && message.type !== "system" && !from) {
+                result.unreadableSenders += 1;
+              }
               continue;
             }
 
-            // A timestamp in the future would extend the window; it is clamped
-            // to the moment the verified webhook arrived.
-            push({
-              kind: "inbound",
-              fromDigits: from,
-              at: at.getTime() > now.getTime() ? now : at
-            });
+            result.actions.push({ kind: "inbound", ...from, at });
           }
 
           break;
@@ -581,7 +657,7 @@ export function parseMetaWebhook(
             continue;
           }
 
-          push({
+          result.actions.push({
             kind: "template",
             name,
             language,
@@ -605,7 +681,7 @@ export function parseMetaWebhook(
             continue;
           }
 
-          push({ kind: "limit", tier, eventAt: entryTime });
+          result.actions.push({ kind: "limit", tier, eventAt: entryTime });
           break;
         }
 
@@ -622,7 +698,7 @@ export function parseMetaWebhook(
             continue;
           }
 
-          push({ kind: "account", signal, eventAt: entryTime });
+          result.actions.push({ kind: "account", signal, eventAt: entryTime });
           break;
         }
 

@@ -57,6 +57,7 @@ describe("compose.production.yaml", () => {
       [
         "backup",
         "cms",
+        "export-erasures",
         "jobs",
         "jobs-app",
         "jobs-dedicated",
@@ -207,14 +208,15 @@ describe("compose.production.yaml", () => {
  * variables or arguments a caller might supply.
  */
 describe("compose.production.yaml — backup assurance (issue #213)", () => {
-  test("backup, restore-drill, and offsite-copy are each gated behind their own profile", () => {
+  test("backup, export-erasures, restore-drill, and offsite-copy are each gated behind their own profile", () => {
     expect(doc.services.backup.profiles).toEqual(["backup"]);
+    expect(doc.services["export-erasures"].profiles).toEqual(["export-erasures"]);
     expect(doc.services["restore-drill"].profiles).toEqual(["restore-drill"]);
     expect(doc.services["offsite-copy"].profiles).toEqual(["offsite-copy"]);
   });
 
-  test("backup and restore-drill connect with the SAME migration-owner DSN as migrate, never awcms_app/awcms_worker", () => {
-    for (const name of ["backup", "restore-drill"]) {
+  test("backup, export-erasures and restore-drill connect with the SAME migration-owner DSN as migrate, never awcms_app/awcms_worker", () => {
+    for (const name of ["backup", "export-erasures", "restore-drill"]) {
       expect(doc.services[name].environment.DATABASE_URL).toMatch(
         /SETUP_DATABASE_URL/,
       );
@@ -232,6 +234,26 @@ describe("compose.production.yaml — backup assurance (issue #213)", () => {
       "bash",
       "/scripts/backup-postgres.sh",
     ]);
+  });
+
+  test("the erasure list is written where restore-drill looks for it, under the same label", () => {
+    const { volumes, environment, command } = doc.services["export-erasures"];
+    const drill = doc.services["restore-drill"];
+    expect(command).toEqual(["bash", "/scripts/export-erasures.sh"]);
+    expect(volumes).toEqual(drill.volumes);
+    expect([environment.BACKUP_DIR, environment.BACKUP_LABEL]).toEqual([
+      drill.environment.BACKUP_DIR,
+      drill.environment.BACKUP_LABEL,
+    ]);
+    // The drill fails when the newest list is older than three hours.
+    expect(
+      readFileSync(new URL("../ops/awcms-one-backup.crontab", import.meta.url), "utf8"),
+    ).toMatch(/^\d+ \* \* \* \* .*run-backup-compose\.sh export-erasures /m);
+  });
+
+  test("cms gets more time to stop than its server takes to finish the requests in flight", () => {
+    // APP_SHUTDOWN_TIMEOUT_MS is 30000 by default.
+    expect(Number.parseInt(doc.services.cms.stop_grace_period, 10)).toBeGreaterThan(30);
   });
 
   test("no compose service anywhere in this file passes --target to a backup script", () => {
@@ -254,7 +276,7 @@ describe("compose.production.yaml — backup assurance (issue #213)", () => {
   });
 
   test("backup/restore-drill/offsite-copy read their secrets from /run/secrets, never a literal value in `environment:`", () => {
-    for (const name of ["backup", "restore-drill", "offsite-copy"]) {
+    for (const name of ["backup", "export-erasures", "restore-drill", "offsite-copy"]) {
       const strings = walkStrings(doc.services[name].environment ?? {});
       for (const value of strings) {
         if (/AGE|HMAC|SSH_KEY/.test(value)) {

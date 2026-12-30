@@ -5,6 +5,8 @@
  * row's own shape; `application/popup-directory.ts` maps the resulting
  * unique-violation to `409 POPUP_ALREADY_ACTIVE`.
  */
+import { validateOptionalBoolean } from "./optional-boolean";
+
 export type ValidationError = { field: string; message: string };
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -155,7 +157,12 @@ export function validateCreatePopupInput(
     }
   }
 
-  const isActive = record.isActive !== false;
+  const isActive = validateOptionalBoolean(
+    record.isActive,
+    "isActive",
+    errors,
+    true
+  );
 
   const startsAt = parseIsoDateOrNull(record.startsAt, "startsAt", errors);
   const endsAt = parseIsoDateOrNull(record.endsAt, "endsAt", errors);

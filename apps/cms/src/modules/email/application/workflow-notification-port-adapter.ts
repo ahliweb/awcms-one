@@ -20,10 +20,9 @@
  *
  * ## Locale
  *
- * The subject is rendered here, at enqueue, and the dispatcher keeps the stored
- * subject. So it is rendered in the TENANT's default locale (the same one the
- * dispatcher renders the body in), not a fixed "en": an Indonesian tenant gets
- * an Indonesian subject over an Indonesian body.
+ * None is passed, so the title and the body are both in the tenant's default
+ * language and the queue row carries no language of its own. This adapter runs
+ * as `awcms_worker` too, which may not write that column (Issue #2315).
  */
 import { enqueueAnnouncement } from "./announcement-directory";
 import { isEmailRecipientRingAvailable } from "../domain/email-recipient-hash";
@@ -33,8 +32,6 @@ import type {
   WorkflowNotificationPort,
   WorkflowNotificationRequest
 } from "../../_shared/ports/workflow-notification-port";
-
-const DEFAULT_RENDER_LOCALE = "en";
 
 export function createEmailWorkflowNotificationAdapter(): WorkflowNotificationPort {
   return {
@@ -50,19 +47,13 @@ export function createEmailWorkflowNotificationAdapter(): WorkflowNotificationPo
         return { queued: 0 };
       }
 
-      // `awcms_tenants` has no RLS (the root table), as in `email-dispatch.ts`.
-      const locales = (await tx`
-        SELECT default_locale FROM awcms_tenants WHERE id = ${request.tenantId}
-      `) as { default_locale: string }[];
-
       const result = await enqueueAnnouncement(
         tx,
         request.tenantId,
         request.templateKey,
         request.variables,
         { type: "users", userIds: request.recipientTenantUserIds },
-        request.correlationId ?? crypto.randomUUID(),
-        locales[0]?.default_locale ?? DEFAULT_RENDER_LOCALE
+        request.correlationId ?? crypto.randomUUID()
       );
 
       // `null` = no active template for this tenant: nothing was queued.

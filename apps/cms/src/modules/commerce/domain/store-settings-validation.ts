@@ -25,6 +25,9 @@
  * checkout is #29's job; this issue only owns the schema.
  */
 
+import { validateOptionalBoolean } from "./optional-boolean";
+import { validateOptionalText } from "./optional-text";
+
 export type ValidationError = { field: string; message: string };
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -72,11 +75,30 @@ function rejectUnknownKeys(
   }
 }
 
-function text(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  return trimmed.slice(0, max);
+function text(
+  value: unknown,
+  field: string,
+  max: number,
+  errors: ValidationError[]
+): string | null {
+  return validateOptionalText(value, field, errors)?.slice(0, max) ?? null;
+}
+
+/**
+ * A section or list entry. One that is left out or `null` gets its defaults; a
+ * value that is no object is refused, or a full replace would empty the section.
+ */
+function section(
+  value: unknown,
+  field: string,
+  errors: ValidationError[]
+): Record<string, unknown> {
+  if (value === undefined || value === null) return {};
+  if (!isRecord(value)) {
+    errors.push({ field, message: `${field} must be an object, or null.` });
+    return {};
+  }
+  return value;
 }
 
 function requiredText(
@@ -98,10 +120,6 @@ function requiredText(
     return value.trim().slice(0, max);
   }
   return value.trim();
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
 }
 
 function money(
@@ -210,14 +228,14 @@ function validateSocial(
   errors: ValidationError[]
 ): StoreSettingsSocial {
   rejectUnknownKeys(value, SOCIAL_KEYS, "social", errors);
-  const record = isRecord(value) ? value : {};
+  const record = section(value, "social", errors);
   return {
-    facebook: text(record.facebook, 300),
-    instagram: text(record.instagram, 300),
-    tiktok: text(record.tiktok, 300),
-    x: text(record.x, 300),
-    youtube: text(record.youtube, 300),
-    linkedin: text(record.linkedin, 300)
+    facebook: text(record.facebook, "social.facebook", 300, errors),
+    instagram: text(record.instagram, "social.instagram", 300, errors),
+    tiktok: text(record.tiktok, "social.tiktok", 300, errors),
+    x: text(record.x, "social.x", 300, errors),
+    youtube: text(record.youtube, "social.youtube", 300, errors),
+    linkedin: text(record.linkedin, "social.linkedin", 300, errors)
   };
 }
 
@@ -248,24 +266,43 @@ function validateCustomerLevels(
   errors: ValidationError[]
 ): StoreSettingsCustomerLevel[] {
   const absent = value === undefined || value === null;
+  if (!absent && !Array.isArray(value)) {
+    errors.push({
+      field: "customerLevels",
+      message: "customerLevels must be an array, or null."
+    });
+    // One error for the list, not one more for each of the four names.
+    return validateCustomerLevels(null, errors);
+  }
   const input = Array.isArray(value) ? value : [];
   const levels: StoreSettingsCustomerLevel[] = [];
   for (let level = 1; level <= 4; level += 1) {
-    const record = isRecord(input[level - 1]) ? input[level - 1] : {};
+    const path = `customerLevels[${level - 1}]`;
+    const record = section(input[level - 1], path, errors);
     const type = record.type === "nominal" ? "nominal" : "percentage";
+    if (
+      record.type !== undefined &&
+      record.type !== null &&
+      record.type !== type
+    ) {
+      errors.push({
+        field: `${path}.type`,
+        message: `${path}.type must be "percentage" or "nominal".`
+      });
+    }
     levels.push({
       level,
       name: absent
         ? DEFAULT_CUSTOMER_LEVEL_NAMES[level - 1]!
         : requiredText(
             record.name,
-            `customerLevels[${level - 1}].name`,
+            `${path}.name`,
             100,
             errors,
             `Level ${level}`
           ),
       type,
-      value: money(record.value, `customerLevels[${level - 1}].value`, errors)
+      value: money(record.value, `${path}.value`, errors)
     });
   }
   return levels;
@@ -297,7 +334,13 @@ function validateAlternativeServices(
   }
   return value.slice(0, 20).map((entry, index) => {
     const record = isRecord(entry) ? entry : {};
-    const id = text(record.id, 50) ?? crypto.randomUUID();
+    const id =
+      text(
+        record.id,
+        `shipping.alternativeServices[${index}].id`,
+        50,
+        errors
+      ) ?? crypto.randomUUID();
     return {
       id,
       name: requiredText(
@@ -397,10 +440,20 @@ function validateCourier(
   errors: ValidationError[]
 ): StoreSettingsCourier {
   rejectUnknownKeys(value, COURIER_KEYS, "shipping.courier", errors);
-  const record = isRecord(value) ? value : {};
+  const record = section(value, "shipping.courier", errors);
   return {
-    enabled: bool(record.enabled, false),
-    originDestinationId: text(record.originDestinationId, 100),
+    enabled: validateOptionalBoolean(
+      record.enabled,
+      "shipping.courier.enabled",
+      errors,
+      false
+    ),
+    originDestinationId: text(
+      record.originDestinationId,
+      "shipping.courier.originDestinationId",
+      100,
+      errors
+    ),
     couriers: validateCourierCodes(record.couriers, errors)
   };
 }
@@ -410,10 +463,12 @@ function validateShipping(
   errors: ValidationError[]
 ): StoreSettingsShipping {
   rejectUnknownKeys(value, SHIPPING_KEYS, "shipping", errors);
-  const record = isRecord(value) ? value : {};
-  const freeShippingRecord = isRecord(record.freeShipping)
-    ? record.freeShipping
-    : {};
+  const record = section(value, "shipping", errors);
+  const freeShippingRecord = section(
+    record.freeShipping,
+    "shipping.freeShipping",
+    errors
+  );
   rejectUnknownKeys(
     record.freeShipping,
     FREE_SHIPPING_KEYS,
@@ -426,11 +481,31 @@ function validateShipping(
       record.alternativeServices,
       errors
     ),
-    selfPickup: bool(record.selfPickup, false),
-    courierEnabled: bool(record.courierEnabled, false),
-    pinpointEnabled: bool(record.pinpointEnabled, false),
+    selfPickup: validateOptionalBoolean(
+      record.selfPickup,
+      "shipping.selfPickup",
+      errors,
+      false
+    ),
+    courierEnabled: validateOptionalBoolean(
+      record.courierEnabled,
+      "shipping.courierEnabled",
+      errors,
+      false
+    ),
+    pinpointEnabled: validateOptionalBoolean(
+      record.pinpointEnabled,
+      "shipping.pinpointEnabled",
+      errors,
+      false
+    ),
     freeShipping: {
-      active: bool(freeShippingRecord.active, false),
+      active: validateOptionalBoolean(
+        freeShippingRecord.active,
+        "shipping.freeShipping.active",
+        errors,
+        false
+      ),
       minOrder: money(
         freeShippingRecord.minOrder,
         "shipping.freeShipping.minOrder",
@@ -442,8 +517,18 @@ function validateShipping(
         errors
       )
     },
-    originCityName: text(record.originCityName, 200),
-    originSubdistrictName: text(record.originSubdistrictName, 200),
+    originCityName: text(
+      record.originCityName,
+      "shipping.originCityName",
+      200,
+      errors
+    ),
+    originSubdistrictName: text(
+      record.originSubdistrictName,
+      "shipping.originSubdistrictName",
+      200,
+      errors
+    ),
     courier: validateCourier(record.courier, errors)
   };
 }
@@ -536,13 +621,17 @@ function validatePayment(
   errors: ValidationError[]
 ): StoreSettingsPayment {
   rejectUnknownKeys(value, PAYMENT_KEYS, "payment", errors);
-  const record = isRecord(value) ? value : {};
-  const manualBank = isRecord(record.manualBank) ? record.manualBank : {};
-  const manualQris = isRecord(record.manualQris) ? record.manualQris : {};
-  const downPayment = isRecord(record.downPayment) ? record.downPayment : {};
-  const tax = isRecord(record.tax) ? record.tax : {};
-  const insurance = isRecord(record.insurance) ? record.insurance : {};
-  const gateway = isRecord(record.gateway) ? record.gateway : {};
+  const record = section(value, "payment", errors);
+  const manualBank = section(record.manualBank, "payment.manualBank", errors);
+  const manualQris = section(record.manualQris, "payment.manualQris", errors);
+  const downPayment = section(
+    record.downPayment,
+    "payment.downPayment",
+    errors
+  );
+  const tax = section(record.tax, "payment.tax", errors);
+  const insurance = section(record.insurance, "payment.insurance", errors);
+  const gateway = section(record.gateway, "payment.gateway", errors);
   rejectUnknownKeys(record.gateway, GATEWAY_KEYS, "payment.gateway", errors);
   rejectUnknownKeys(
     record.manualBank,
@@ -588,11 +677,21 @@ function validatePayment(
 
   return {
     manualBank: {
-      active: bool(manualBank.active, false),
+      active: validateOptionalBoolean(
+        manualBank.active,
+        "payment.manualBank.active",
+        errors,
+        false
+      ),
       accounts: validateBankAccounts(manualBank.accounts, errors)
     },
     manualQris: {
-      active: bool(manualQris.active, false),
+      active: validateOptionalBoolean(
+        manualQris.active,
+        "payment.manualQris.active",
+        errors,
+        false
+      ),
       mediaObjectId: optionalUuid(
         manualQris.mediaObjectId,
         "payment.manualQris.mediaObjectId",
@@ -600,7 +699,12 @@ function validatePayment(
       )
     },
     downPayment: {
-      active: bool(downPayment.active, false),
+      active: validateOptionalBoolean(
+        downPayment.active,
+        "payment.downPayment.active",
+        errors,
+        false
+      ),
       percent: percent0to100(
         downPayment.percent,
         "payment.downPayment.percent",
@@ -608,16 +712,31 @@ function validatePayment(
       )
     },
     tax: {
-      active: bool(tax.active, false),
+      active: validateOptionalBoolean(
+        tax.active,
+        "payment.tax.active",
+        errors,
+        false
+      ),
       percent: percent0to100(tax.percent, "payment.tax.percent", errors)
     },
     insurance: {
-      active: bool(insurance.active, false),
+      active: validateOptionalBoolean(
+        insurance.active,
+        "payment.insurance.active",
+        errors,
+        false
+      ),
       ratePercent,
       minFee: money(insurance.minFee, "payment.insurance.minFee", errors)
     },
     gateway: {
-      enabled: bool(gateway.enabled, false)
+      enabled: validateOptionalBoolean(
+        gateway.enabled,
+        "payment.gateway.enabled",
+        errors,
+        false
+      )
     }
   };
 }
@@ -661,17 +780,37 @@ function validatePromoItems(
           .map((tag) => tag.trim().slice(0, 30))
       : [];
     return {
-      badge: text(record.badge, 50),
+      badge: text(
+        record.badge,
+        `promoSection.items[${index}].badge`,
+        50,
+        errors
+      ),
       title: requiredText(
         record.title,
         `promoSection.items[${index}].title`,
         100,
         errors
       ),
-      subtitle: text(record.subtitle, 200),
+      subtitle: text(
+        record.subtitle,
+        `promoSection.items[${index}].subtitle`,
+        200,
+        errors
+      ),
       tags,
-      buttonText: text(record.buttonText, 50),
-      buttonLink: text(record.buttonLink, 500)
+      buttonText: text(
+        record.buttonText,
+        `promoSection.items[${index}].buttonText`,
+        50,
+        errors
+      ),
+      buttonLink: text(
+        record.buttonLink,
+        `promoSection.items[${index}].buttonLink`,
+        500,
+        errors
+      )
     };
   });
 }
@@ -693,10 +832,10 @@ function validateMetaPage(
   errors: ValidationError[]
 ): StoreSettingsMetaPage {
   rejectUnknownKeys(value, META_PAGE_KEYS, path, errors);
-  const record = isRecord(value) ? value : {};
+  const record = section(value, path, errors);
   return {
-    title: text(record.title, 200),
-    description: text(record.description, 500)
+    title: text(record.title, `${path}.title`, 200, errors),
+    description: text(record.description, `${path}.description`, 500, errors)
   };
 }
 
@@ -773,7 +912,7 @@ function validateOrdersSettings(
   errors: ValidationError[]
 ): StoreSettingsOrders {
   rejectUnknownKeys(value, ORDERS_KEYS, "orders", errors);
-  const record = isRecord(value) ? value : {};
+  const record = section(value, "orders", errors);
 
   if (record.expiryHours === undefined || record.expiryHours === null) {
     return { expiryHours: DEFAULT_ORDER_EXPIRY_HOURS };
@@ -809,7 +948,7 @@ export function validateStoreSettingsInput(
     errors,
     "Store"
   );
-  const tagline = text(record.tagline, 300);
+  const tagline = text(record.tagline, "tagline", 300, errors);
   const logoMediaObjectId = optionalUuid(
     record.logoMediaObjectId,
     "logoMediaObjectId",
@@ -820,11 +959,11 @@ export function validateStoreSettingsInput(
     "faviconMediaObjectId",
     errors
   );
-  const address = text(record.address, 1000);
-  const phone = text(record.phone, 50);
-  const whatsapp = text(record.whatsapp, 50);
-  const email = text(record.email, 320);
-  const mapsEmbedUrl = text(record.mapsEmbedUrl, 2000);
+  const address = text(record.address, "address", 1000, errors);
+  const phone = text(record.phone, "phone", 50, errors);
+  const whatsapp = text(record.whatsapp, "whatsapp", 50, errors);
+  const email = text(record.email, "email", 320, errors);
+  const mapsEmbedUrl = text(record.mapsEmbedUrl, "mapsEmbedUrl", 2000, errors);
   const faqs = validateFaqs(record.faqs, errors);
   const social = validateSocial(record.social, errors);
   const customerLevels = validateCustomerLevels(record.customerLevels, errors);
@@ -837,25 +976,25 @@ export function validateStoreSettingsInput(
     "promoSection",
     errors
   );
-  const promoSectionRecord = isRecord(record.promoSection)
-    ? record.promoSection
-    : {};
+  const promoSectionRecord = section(
+    record.promoSection,
+    "promoSection",
+    errors
+  );
   const promoSection: StoreSettingsPromoSection = {
-    active: bool(promoSectionRecord.active, false),
+    active: validateOptionalBoolean(
+      promoSectionRecord.active,
+      "promoSection.active",
+      errors,
+      false
+    ),
     items: validatePromoItems(promoSectionRecord.items, errors)
   };
   rejectUnknownKeys(record.meta, META_KEYS, "meta", errors);
+  const metaRecord = section(record.meta, "meta", errors);
   const meta: StoreSettingsMeta = {
-    home: validateMetaPage(
-      isRecord(record.meta) ? record.meta.home : undefined,
-      "meta.home",
-      errors
-    ),
-    contact: validateMetaPage(
-      isRecord(record.meta) ? record.meta.contact : undefined,
-      "meta.contact",
-      errors
-    )
+    home: validateMetaPage(metaRecord.home, "meta.home", errors),
+    contact: validateMetaPage(metaRecord.contact, "meta.contact", errors)
   };
 
   if (errors.length > 0) return { valid: false, errors };

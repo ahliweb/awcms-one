@@ -170,6 +170,9 @@ async function receipt(
 ): Promise<Message> {
   const updateId = (updateCounter += 1);
 
+  // The default is the database's clock, as for a rule's `enabled_at`. A
+  // JavaScript date is cut to the millisecond, so a message stored in the same
+  // millisecond as the rule would seem to be older than the rule.
   if (options.seed !== false) {
     await admin().begin(async (tx) => {
       await tx`SET LOCAL session_replication_role = replica`;
@@ -180,7 +183,7 @@ async function receipt(
         VALUES (${TENANT}, ${options.account ?? ACCOUNT}, ${crypto.randomUUID()}, ${updateId},
                 ${options.kind ?? "message"}, ${options.outcome ?? "published"},
                 ${contactId}, 'conversation_meta', ${`sha256:${"d".repeat(64)}`},
-                ${options.receivedAt ?? new Date()})
+                COALESCE(${options.receivedAt ?? null}::timestamptz, clock_timestamp()))
       `;
     });
   }
@@ -386,6 +389,8 @@ suite("crm_leads inbound-message intake (Issue #1674, sql/945)", () => {
       kind: "inbound_message",
       channelAccountId: ACCOUNT
     });
+    // Only a lead from a form names a submission (#2335).
+    expect(events[0]!.payload.source).not.toHaveProperty("submissionId");
     expect(events[0]!.payload.contactPointKinds).toEqual([]);
 
     const audit = (await admin()`

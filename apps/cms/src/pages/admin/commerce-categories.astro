@@ -122,7 +122,11 @@ const showActions = canUpdate || canDelete;
   )}
 
   {canCreate && (
-    <form id="category-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="category-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a category")}</p>
       <p
         id="category-create-error"

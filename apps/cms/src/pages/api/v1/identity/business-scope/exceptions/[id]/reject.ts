@@ -15,6 +15,7 @@ import {
   bodyTooLargeResponse,
   readJsonBody
 } from "../../../../../../../lib/security/request-body-limit";
+import { malformedIdProblem } from "../../../../../../../modules/identity-access/domain/business-scope-id";
 
 const IDEMPOTENCY_SCOPE = "identity_access_sod_conflict_exception_reject";
 
@@ -31,6 +32,7 @@ type DecideExceptionBody = {
 type RejectPrepared = {
   idempotencyKey: string | null;
   malformed: boolean;
+  fieldProblem: string | null;
   decisionReason: string | null;
   requestHash: string;
 };
@@ -59,12 +61,16 @@ export const POST = defineTenantRoute<RejectPrepared>({
     }
 
     const body = (bodyRead.value ?? {}) as DecideExceptionBody;
+    const decisionReason = body.decisionReason ?? null;
 
     return {
       idempotencyKey,
       malformed: Boolean(bodyRead.malformed),
-      decisionReason:
-        typeof body.decisionReason === "string" ? body.decisionReason : null,
+      fieldProblem:
+        decisionReason === null || typeof decisionReason === "string"
+          ? null
+          : "decisionReason must be a string or null.",
+      decisionReason: decisionReason as string | null,
       requestHash: computeRequestHash({
         ...body,
         id: exceptionId,
@@ -90,6 +96,16 @@ export const POST = defineTenantRoute<RejectPrepared>({
 
     if (prepared.malformed) {
       return fail(400, "VALIDATION_ERROR", "Request body must be valid JSON.");
+    }
+
+    if (prepared.fieldProblem) {
+      return fail(400, "VALIDATION_ERROR", prepared.fieldProblem);
+    }
+
+    const idProblem = malformedIdProblem({ id: exceptionId });
+
+    if (idProblem) {
+      return fail(400, "VALIDATION_ERROR", idProblem);
     }
 
     const existingIdempotency = await findIdempotencyRecord(

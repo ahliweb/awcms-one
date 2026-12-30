@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:cfed508da52093c854d5c6557509e7b3ccc91bc1871ee15c518fc2188f82fcf6 -->
+<!-- i18n-source-hash: sha256:dc0e0aa2e3ae2fe42c997a757789166b9b3085d4d10d371c0df6be43c7b8917b -->
 
 # Data Lifecycle
 
@@ -95,14 +95,43 @@ diubah.
 - **`"generic"`** — belum ada mekanisme; modul pemilik meng-opt-in-kan tabelnya
   ke eksekusi archive/purge terbatas milik `data_lifecycle`, memakai HANYA
   metadata yang dideklarasikan di sini (nama tabel/tenant/kolom cursor, batas
-  batch). TIDAK BOLEH sekaligus mendeklarasikan `existingAdopter`.
+  batch, dan baris mana yang boleh dihapus). TIDAK BOLEH sekaligus
+  mendeklarasikan `existingAdopter`.
 
-**Satu-satunya adopter `"generic"` adalah tabel riwayat jalannya `data_lifecycle`
-sendiri** (`data_lifecycle.data_lifecycle_runs`, dideklarasikan di `module.ts`
-modul ini sendiri) — modul ini memakan makanan anjingnya sendiri dengan
-menjalankan engine generik-nya di atas data yang sepenuhnya ia miliki,
-satu-satunya cara membuktikan eksekusi archive/purge sungguhan (non-delegated)
-tanpa menjangkau schema modul lain. Di antara tabel yang terdaftar sebagai
+### `purgeableRows`: baris lama mana yang boleh dihapus (Issue #2434)
+
+Engine mencari baris menurut umur. Umur tidak memberi tahu apakah sebuah baris
+masih berlaku: pelanggan newsletter yang sudah konfirmasi dan server yang aktif
+itu lama, tetapi tetap dipakai. Karena itu setiap deskriptor `"generic"`
+menyatakan baris mana yang boleh dihapus, selalu **di samping** syarat umur:
+
+| `rows`   | Arti                                                            | Perlu                                                               |
+| -------- | --------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `"all"`  | Semua baris lama boleh dihapus.                                 | `stateColumns`: setiap kolom yang tampak seperti status atau akhir. |
+| `"none"` | Umur tidak pernah menghapus baris. Worker tidak butuh `DELETE`. |                                                                     |
+| `"only"` | Baris dihapus bila memenuhi semua syarat dari salah satu grup.  | `anyOf`: grup-grup syarat.                                          |
+
+Syarat ditulis bertipe, bukan SQL: kolom dengan daftar nilai, waktu yang lebih
+awal dari batas (`before: "cutoff"`), kolom kosong, atau baris yang ada atau tidak
+ada di tabel lain milik tenant yang sama (`rowIn`, `noRowIn`).
+
+- **Hitung dari akhirnya.** Bila baris punya akhir (`expires_at`, `decided_at`,
+  `updated_at` dari job yang selesai), masa simpan dihitung dari sana. Tidak ada
+  masa simpan yang menjadi lebih pendek.
+- **Satu tempat.** `domain/purgeable-rows.ts` mengubah pernyataan itu menjadi
+  klausa `WHERE`. Purge, arsip, dan hitungan dry-run memakainya. `DELETE` membawa
+  klausa itu sekali lagi pada barisnya sendiri, sehingga baris yang berubah saat
+  purge menunggu kuncinya diperiksa ulang.
+- **Tabel yang diarsipkan** hanya diarsipkan sampai baris tertua yang belum boleh
+  dihapus. Tanpa itu, baris tersebut kelak bisa dihapus tanpa pernah diarsipkan.
+- **Gagal tertutup.** Tanpa pernyataan, gerbang menolak deskriptornya dan engine
+  tidak menghapus apa pun dari tabel itu (`MissingPurgeableRowsError`).
+- **Kunci kedua di database** (`sql/1210`): policy hapus RESTRICTIVE untuk
+  `awcms_worker` pada pelanggan newsletter, akses bantuan, server OMES,
+  pendaftaran worker OMES, dan job OMES. Kunci ini berlaku walaupun job dari rilis lama yang
+  berjalan.
+
+Di antara tabel yang terdaftar sebagai
 adopter `"delegated"` (kini jauh lebih banyak) adalah `logging.audit_events`,
 `visitor_analytics.visit_events` dan, sejak Issue #1686,
 `visitor_analytics.visitor_sessions` — pilot tinjauan retensi PII (epik #1397):
@@ -121,7 +150,10 @@ partition/archive/deletion/legalHold hadir dan konsisten secara internal
 true` WAJIB berpasangan dengan `precedence: "overrides_retention"` — ini tidak
 bisa dideklarasikan-hilang), minimal satu indeks wajib (komposit tenant+cursor
 khusus untuk deskriptor `"generic"`), `batchLimit` yang masuk akal, serta
-konsistensi `executionMode`/`existingAdopter`.
+konsistensi `executionMode`/`existingAdopter`/`purgeableRows`. Skrip di sekitarnya juga membaca `sql/`: kolom
+yang disebut `purgeableRows` harus ada, dan `rows: "all"` harus menyebut setiap
+kolom yang tampak seperti status atau akhir (`status`, `revoked_at`,
+`expires_at`…), sehingga kolom status yang ditambahkan kelak menggagalkan gerbang.
 
 Terpasang ke `bun run check` lewat `bun run data-lifecycle:registry:check`
 (`scripts/data-lifecycle-registry-check.ts`). Diperiksa ulang juga oleh
@@ -199,7 +231,8 @@ pembatalan yang sadar SIGTERM/SIGINT, telemetri JSON.
   (hold yang dibuat di tengah backlog berlaku pada lintasan berikutnya persis).
 - Deskriptor `"generic"`: lintasan archive terbatas (SELECT batch -> tulis lewat
   port archive DI LUAR transaksi DB mana pun -> catat manifest + majukan cursor
-  di transaksi baru), lalu lintasan purge terbatas (`DELETE ... RETURNING`
+  di transaksi baru), lalu lintasan purge terbatas atas baris yang boleh dihapus
+  (`purgeableRows`, di atas; `DELETE ... RETURNING`
   terbatas dalam satu transaksi, hanya mem-purge baris yang sudah dicakup sebuah
   manifest archive bila `archive.archivable`). Hanya
   `deletion.mode === "hard_delete"` yang dieksekusi.
@@ -321,13 +354,15 @@ operasi pemeliharaan tanpa penjaga, bukan aksi pengguna.
 Kelas "Identitas & akun" dari epik #1397 (keputusan pemilik 6 Desember 2026) dianonimkan 90 hari setelah akun dinonaktifkan, lewat ADR-0094. Modul ini memiliki ledger yang membawanya dan job yang mengisinya.
 
 - **`bun run data-lifecycle:retention-anonymization:propose`** (harian, `awcms_worker`) memanggil `awcms_propose_retention_anonymizations` (`sql/881`, fungsi SECURITY DEFINER sempit) yang membuka satu permintaan penghapusan `pending_approval` per akun yang jatuh tempo, yang tertua dulu, dibatasi per pass. **Ia tidak menghapus apa pun.** Permintaannya ber-`origin = 'retention_sweep'`, `scope = 'account_class'` dan tanpa maker (`requested_by` NULL, diizinkan CHECK hanya untuk origin ini), dan paling banyak satu tertunda per akun (indeks unik parsial).
-- **Manusia memutuskannya** lewat `POST /api/v1/data-lifecycle/subject-requests/{id}/decide` (`data_lifecycle.subject_erasure.approve`). Sebelum klaim menulis apa pun, endpoint menanyakan lagi `awcms_retention_anonymization_eligible` untuk akun itu (setelah kunci NO KEY UPDATE pada baris keanggotaan) dan menolak usulan yang tak lagi jatuh tempo dengan `409 SUBJECT_NOT_DUE`: akun diaktifkan kembali, menjadi administrator terakhir, berada di bawah legal hold yang menjangkau kelas ini, atau sudah dihapus. Permintaan `account_class` yang disetujui hanya menyerahkan deskriptor `identity_access` dan `profile_identity` ke eksekutor; permintaan `full` milik seseorang tidak berubah.
+- **Manusia memutuskannya** lewat `POST /api/v1/data-lifecycle/subject-requests/{id}/decide` (`data_lifecycle.subject_erasure.approve`). Sebelum klaim menulis apa pun, endpoint menanyakan lagi `awcms_retention_anonymization_eligible` untuk akun itu (setelah kunci NO KEY UPDATE pada baris keanggotaan) dan menolak usulan yang tak lagi jatuh tempo dengan `409 SUBJECT_NOT_DUE`: akun diaktifkan kembali, menjadi administrator terakhir, berada di bawah legal hold yang menjangkau kelas ini, atau sudah dihapus. Bila penyebabnya legal hold, permintaan dibiarkan menunggu lalu disetujui setelah hold dilepas, karena penyapu tidak mengusulkan akun itu lagi dalam episode penonaktifan yang sama; selain itu permintaan ditolak. Permintaan `account_class` yang disetujui hanya menyerahkan deskriptor `identity_access` dan `profile_identity` ke eksekutor; permintaan `full` milik seseorang tidak berubah.
 - **`--dry-run`** mendaftar berapa akun yang akan diusulkan run sungguhan, per tenant, dan tidak membuka apa pun.
 - **Keputusan pemilik 2026-12-07** (ADR-0184): checker tidak dihapus, dan persetujuan usulan adalah SATU manusia (tanpa maker, sehingga maker-bukan-checker tidak terlibat; sebuah CHECK menjaga permintaan sapuan tetap pending sampai sebuah keputusan menamai checker selain orang yang dituju); profil dan pengenal tanpa akun adalah sub-isu terpisah; akun nonaktif sebelum rilis mulai dari waktu migrasi; legal hold per deskriptor dan fail-closed.
 - **Checker diperlihatkan apa yang ditulis persetujuan** (tabelnya dan apakah masing-masing dianonimkan, dihapus, atau dicabut) di `/admin/subject-requests`, dan baris audit persetujuan mencatat `origin`, `scope`, dan tabel yang ditulis beserta jumlah barisnya.
 - **Ekspor hanya mengembalikan baris UTUH bila baris itu MILIK orang tersebut.** Baris yang menyebut orang itu HANYA lewat kolom `actor` (undangan yang ia kirim, permintaan registrasi yang ia tinjau, profil pemasok yang ia buat) adalah milik orang lain: ia kembali sebagai METADATA di `actorStampedRows` (id baris, stempel yang cocok, timestamp, dan `actorRowColumns` allow-list deskriptor), tidak pernah di `rows`, sehingga ekspor seorang staf tidak lagi memuat nama atau alamat rekan, pendaftar, atau pemasok (Issue #1845, kontrak 4.23.0). Baris yang cocok lewat kolom `subject` diekspor utuh seperti sebelumnya dan muncul sekali. Kolom yang belum diklasifikasikan dibaca sebagai `actor` (fail-closed) dan `subject-data:registry:check` mewajibkan setiap kolom deskriptor yang dapat diekspor diklasifikasikan. Kedua daftar berbagi satu batas baris, dan replay tabel payroll membaca ulang kedua kelas lewat id.
 - **Penghapusan hanya menulis baris yang MILIK orang itu.** Setiap kolom deskriptor yang menulis diklasifikasikan `kind: "subject"` atau `"actor"` (kontrak 4.22.0, ADR-0184 Keputusan 6); eksekutor menulis lewat kolom subjek saja, baik untuk sapuan maupun permintaan `full` milik seseorang, dan `subject-data:registry:check` gagal pada kolom tak terklasifikasi. Sebelumnya, menghapus orang yang terakhir menyunting seorang pemasok menimpa nama pemasok itu.
 - **Laporan penghapusan menyebut apa yang ditinggalkannya hidup (Issue #1845, F-4, keputusan pemilik 2026-12-09).** Respons persetujuan `.../decide` membawa `credentialsCreatedBySubject` (id, nama, status, instan dibuat dan kedaluwarsa; tidak pernah rahasia, kunci izin, rentang IP, maupun id akun layanan) dan `credentialsCreatedBySubjectTruncated`: kredensial mesin yang DIBUAT orang yang dihapus untuk akun layanan lain yang masih hidup, terlama dahulu, paling banyak 100. Kredensial itu TIDAK dicabut (milik akun tersebut), sehingga administrator mencabutnya secara manual; nama dan instan hanya dikirim ke pemanggil yang JUGA memegang `identity_access.machine_credentials.read` (selain itu item hanya `{id}` plus `credentialsCreatedBySubjectCount`), dan badan replay yang disimpan hanya memuat id; id-nya ada di baris audit (`stillLiveCreatedIds`). Kredensial yang diterbitkan KEPADA orang itu dicabut oleh penghapusan, dengan penyetuju sebagai pencabut, WAJIB bagi `runSubjectErasure` (`revoked_by_tenant_user_id` dulu tidak ditulis, sehingga penghapusan siapa pun yang memegang kredensial mesin hidup gagal dengan 23514 hingga #1845). Kredensial yang sama muncul di ekspor subjek sebagai metadata stempel aktor, nama disertakan lewat satu pengecualian gerbang yang persis (amandemen ADR-0094).
+- **Penahanan hukum menang atas penghapusan subjek.** Penahanan yang menjaga tabel yang akan ditulis penghapusan untuk orang itu membuat `.../decide` menjawab `409 ERASURE_BLOCKED` (beserta kunci deskriptor yang ditahan bagi pemanggil yang boleh membaca penahanan); tidak ada yang dihapus dan permintaan tetap menunggu. Lihat `docs/awcms/data-lifecycle.id.md` untuk penahanan mana menjaga tabel mana.
+- **Modul dapat menambah penghapusannya sendiri, dan penahanan atasnya menghentikan persetujuan (Issue #2341, adendum ADR-0108).** `SubjectDataDescriptor.eraser` berjalan sebelum penulisan generik dan hanya di modulnya sendiri; `whatsapp_delivery` memilikinya, dan `hr_workforce` memiliki satu yang merupakan seluruh penghapusan putusan lokasi (Issue #2402: tabel yang dijangkau lewat baris induk, amandemen ADR-0142). Bila ia melaporkan penahanan hukum atas data orang itu, `.../decide` menjawab `409 ERASURE_BLOCKED`, tidak ada yang dihapus, dan permintaan tetap menunggu. Yang tidak terjangkau tercantum bersama kolom yang dilewati di baris audit.
 - **Residu yang dicatat (F-5, Issue #1845): surat yang DITERIMA orang itu.** Pesan antrean dikunci hash alamat, bukan akun, sehingga penghapusan tidak menjangkaunya dan ekspor tidak mengembalikannya; ia hilang bersama retensi antrean email (baris terminal, 90 hari setelah selesai), dan hanya dengannya. Itu mencakup email uji yang diantrekan seseorang ke alamatnya SENDIRI (baris `awcms_email_messages`, alamat apa adanya): ia TIDAK ditutup oleh retensi daftar penerima uji Issue #1829 (180 hari), yang memuat alamat pihak ketiga sebagai hash berkunci dan tidak pernah alamat login seseorang. ADR-0094 mencatat ini.
 
 ## Anonimisasi otonom profil dan pengenal tanpa akun (Issue #1843, ADR-0188)

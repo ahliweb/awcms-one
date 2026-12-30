@@ -144,6 +144,7 @@ const dateFormat = new Intl.DateTimeFormat(Astro.locals.locale ?? "en", {
 
   {canCreate && bookingEnabled && (
     <form
+      method="post"
       id="booking-link-create-form"
       class="admin-create-form booking-link-form fade-in-up"
       data-failure={t(

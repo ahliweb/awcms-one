@@ -2,6 +2,8 @@
  * `awcms_commerce_sliders` create/update validation (Issue #26). Pure — no
  * database, no I/O.
  */
+import { validateOptionalBoolean } from "./optional-boolean";
+
 export type ValidationError = { field: string; message: string };
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -136,7 +138,12 @@ export function validateCreateSliderInput(
     }
   }
 
-  const isActive = record.isActive !== false;
+  const isActive = validateOptionalBoolean(
+    record.isActive,
+    "isActive",
+    errors,
+    true
+  );
 
   const startsAt = parseIsoDateOrNull(record.startsAt, "startsAt", errors);
   const endsAt = parseIsoDateOrNull(record.endsAt, "endsAt", errors);

@@ -509,7 +509,7 @@ function isExpired(run: ExportRunRow): boolean {
             {projections.map((projection) => (
               <article class="admin-panel" data-projection-key={projection.key}>
                 <h3>
-                  {commerceLabel(labels.reportProjection, projection.key)}
+                  {commerceLabel(labels.reportProjection, projection.key)}{" "}
                   <span
                     class="admin-status-pill"
                     data-tone={

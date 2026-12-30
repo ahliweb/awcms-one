@@ -42,6 +42,7 @@ import {
   defineModule,
   type HighVolumeTableDescriptor
 } from "../_shared/module-contract";
+import { FINANCIAL_RECORD_WINDOW } from "../_shared/financial-record-retention";
 import { HR_WORKFORCE_MODULE_KEY } from "./domain/hr-workforce-permissions";
 import { HR_WORKFORCE_REPORTING_PROJECTIONS } from "./domain/hr-workforce-reporting";
 
@@ -52,6 +53,9 @@ import { HR_WORKFORCE_REPORTING_PROJECTIONS } from "./domain/hr-workforce-report
  * employer must keep for its own legal periods (ADR-0132 section 13.2), and the
  * settings row is live state.
  */
+/** 100 years: no ceiling counted from the row would be right. */
+const NO_CEILING_FROM_THE_ROW_DAYS = 36500;
+
 function retained(input: {
   key: string;
   tableName: string;
@@ -65,6 +69,8 @@ function retained(input: {
   /** The employer's own record (`financial_tax`: labour, tax, social security) vs. live configuration. */
   retentionClass: "financial_tax" | "system_event";
   deletionMode: "status_transition_then_purge" | "hard_delete";
+  /** The period starts when the employment ends, not when the row is written. */
+  countedFromEndOfEmployment?: boolean;
 }): HighVolumeTableDescriptor {
   return {
     key: input.key,
@@ -73,9 +79,16 @@ function retained(input: {
     scope: "tenant",
     cursorColumn: input.cursorColumn ?? "created_at",
     retentionClass: input.retentionClass,
-    retentionMinDays: 2555,
-    retentionMaxDays: 3650,
-    defaultRetentionDays: 3650,
+    ...(input.retentionClass === "financial_tax"
+      ? FINANCIAL_RECORD_WINDOW
+      : {
+          retentionMinDays: 2555,
+          retentionMaxDays: 3650,
+          defaultRetentionDays: 3650
+        }),
+    ...(input.countedFromEndOfEmployment
+      ? { retentionMaxDays: NO_CEILING_FROM_THE_ROW_DAYS }
+      : {}),
     partition: { eligible: false, rationale: input.why },
     archive: {
       archivable: false,
@@ -410,7 +423,8 @@ export const hrWorkforceModule = defineModule({
       personal: true,
       retentionClass: "financial_tax",
       deletionMode: "status_transition_then_purge",
-      why: "One row per employment, authored by an administrator, so its ceiling is the number of people a tenant has employed. It is the employer's record of a relationship and a trigger refuses DELETE.",
+      why: "One row per employment, authored by an administrator, so its ceiling is the number of people a tenant has employed. It is the employer's record of a relationship and a trigger refuses DELETE. Its retention period starts at the end of the employment, which a window counted from the row cannot express: the minimum is a floor only, and a future purge must compute the period.",
+      countedFromEndOfEmployment: true,
       deletionWhy:
         "The lifecycle is soft delete (a mistaken entry) and, eventually, a purge once the employer's retention period has run; NO purge exists yet (recorded follow-up), so nothing is removed today. awcms_app is denied DELETE and a trigger rejects it, so a future purge must be a reviewed, privileged job. An employment ends by a terminated term, not by deletion.",
       indexColumns: ["tenant_id", "created_at"],
@@ -423,7 +437,8 @@ export const hrWorkforceModule = defineModule({
       personal: true,
       retentionClass: "financial_tax",
       deletionMode: "status_transition_then_purge",
-      why: "One row per change of terms, authored by an administrator, so its ceiling is employments times changes. Append-only: the only UPDATE closes the open row.",
+      why: "One row per change of terms, authored by an administrator, so its ceiling is employments times changes. Append-only: the only UPDATE closes the open row. Its retention period starts at the end of the employment, not at the row, so the minimum is a floor only.",
+      countedFromEndOfEmployment: true,
       deletionWhy:
         "Removed only together with its employment, by the same future purge (none exists yet; recorded follow-up). Until then nothing is removed: history is append-only, awcms_app is denied DELETE and a trigger rejects it.",
       indexColumns: ["tenant_id", "employment_id", "effective_from"],
@@ -450,7 +465,7 @@ export const hrWorkforceModule = defineModule({
       retentionClass: "financial_tax",
       deletionMode: "status_transition_then_purge",
       cursorColumn: "starts_at",
-      why: "One row per scheduled shift or time-off interval, so its ceiling is employments times days worked. Rosters can support the employer's pay and working-hours records, so they follow the same retention class as the employment history; the actual period is the employer's counsel's, not asserted here.",
+      why: "One row per scheduled shift or time-off interval, so its ceiling is employments times days worked. Rosters can support the employer's pay and working-hours records, so they follow the same retention class as the employment history; the floor is 10 years after the financial year of the row (Issue #1447).",
       deletionWhy:
         "The lifecycle is draft, published, then cancelled (terminal); a row is never deleted. NO purge exists yet (recorded follow-up, with the other HR rows), so nothing is removed today. awcms_app is denied DELETE and a trigger rejects it, so a future purge must be a reviewed, privileged job.",
       indexColumns: ["tenant_id", "starts_at"],
@@ -464,7 +479,7 @@ export const hrWorkforceModule = defineModule({
       retentionClass: "financial_tax",
       deletionMode: "status_transition_then_purge",
       cursorColumn: "occurred_at",
-      why: "One row per clock-in, clock-out or break event, so its ceiling is employments times events per day times days worked: the busiest HR table. Attendance can support the employer's pay and working-hours records, so it follows the same retention class as the employment history; the actual period is the employer's counsel's, not asserted here.",
+      why: "One row per clock-in, clock-out or break event, so its ceiling is employments times events per day times days worked: the busiest HR table. Attendance can support the employer's pay and working-hours records, so it follows the same retention class as the employment history; the floor is 10 years after the financial year of the row (Issue #1447).",
       deletionWhy:
         "Append-only: awcms_app holds no UPDATE or DELETE and a trigger refuses both. NO purge exists yet (recorded follow-up with the other HR rows; the keyset list is bounded by LIMIT and a cursor in the meantime), so nothing is removed today. A future purge must be a reviewed, privileged job.",
       indexColumns: ["tenant_id", "occurred_at"],
@@ -527,7 +542,11 @@ export const hrWorkforceModule = defineModule({
       batchLimit: 1000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore. A restore brings back verdicts that already aged out of the live table; the next purge run removes them again. No coordinate is in any backup, by construction (ADR-0138 section 1).",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "all",
+        reason: "The result of one check at one moment."
+      }
     },
     // Issue #1990: the closed-week aggregate cache. A DERIVED table (figures
     // after small-group suppression, no person), so a short, real purge is
@@ -568,7 +587,12 @@ export const hrWorkforceModule = defineModule({
       batchLimit: 1000,
       backupRestoreNotes:
         "Included in ordinary full-database backup/restore. A restore brings back rows that the next read re-validates against the source rows (a stale one is replaced), so a restore to an earlier point in time cannot serve an out-of-date aggregate.",
-      executionMode: "generic"
+      executionMode: "generic",
+      purgeableRows: {
+        rows: "all",
+        reason:
+          "A computed figure of a past week. It is computed again when needed."
+      }
     },
     retained({
       key: "hr_workforce.geofences",
@@ -603,7 +627,7 @@ export const hrWorkforceModule = defineModule({
       retentionClass: "financial_tax",
       deletionMode: "status_transition_then_purge",
       cursorColumn: "acknowledged_at",
-      why: "One row per (employment, notice version), so its ceiling is employments times notice versions. It is evidence that the employer gave the notice, kept with the employment record; the actual period is the employer's counsel's, not asserted here.",
+      why: "One row per (employment, notice version), so its ceiling is employments times notice versions. It is evidence that the employer gave the notice, kept with the employment record. The floor counts from the row (Issue #1447).",
       deletionWhy:
         "Append-only: awcms_app holds no UPDATE or DELETE and triggers refuse both. NO purge exists yet (recorded follow-up with the other HR rows), so nothing is removed today.",
       indexColumns: ["tenant_id", "acknowledged_at"],
@@ -689,9 +713,27 @@ export const hrWorkforceModule = defineModule({
         parentColumns: ["profile_id"]
       },
       exportable: true,
-      erasure: "retain_under_obligation",
+      // The rows are append-only for the application role, and the generic
+      // erasure does not follow a join: the eraser below is the deletion
+      // (#2402, sql/1160).
+      erasure: "hard_delete",
+      eraser: {
+        alsoWrites: [],
+        blockedBy: async (tx, subject, legalHoldGuard) => {
+          const { locationEvidenceErasureBlockedBy } =
+            await import("./application/hr-location-evidence-erasure");
+
+          return locationEvidenceErasureBlockedBy(tx, subject, legalHoldGuard);
+        },
+        erase: async (tx, subject) => {
+          const { eraseSubjectLocationEvidence } =
+            await import("./application/hr-location-evidence-erasure");
+
+          return eraseSubjectLocationEvidence(tx, subject);
+        }
+      },
       rationale:
-        "Whether a person's own clock-in or clock-out was at an authorised site: a verdict (inside / outside / not_provided), two coarse bands, the geofence and the rule version. The row reaches the person through `employment_id` -> `awcms_hr_employments` (`profile_id` ONLY, ADR-0142), so the employee's own verdicts are part of their export and another person's are not; every column is exported because the row holds NO coordinate, raw accuracy, address, device or network value (ADR-0138 section 1). The registry's value `retain_under_obligation` is a REGISTRY LABEL here, not a claim that any law obliges the employer to keep these rows: nothing does, and they are kept only for the purpose they were collected for (checking a check-in during the correction and dispute window) and for the bounded retention below. Erasure does NOT follow the join: the registry gate allows only that value for an indirect path, and the table is append-only for the application role, so the subject-request executor cannot delete them. The rows leave through the retention engine at most 180 days after the check (30 / 90 / 180, hard delete, no archive; a tenant may only shorten the default), a legal hold overrides retention, and the anonymised profile makes a row resolve to nobody meanwhile. An operator-run immediate erasure exists but is not wired to the executor (awcms_hr_erase_location_evidence, sql/306). WHICH of the two an erasure request gets is PENDING counsel's decision and enabling the feature in any tenant is blocked until counsel signs off (ADR-0138, Deviations)."
+        "Whether a person's own clock-in or clock-out was at an authorised site: a verdict (inside / outside / not_provided), two coarse bands, the geofence and the rule version. The row reaches the person through `employment_id` -> `awcms_hr_employments` (`profile_id` ONLY, ADR-0142), so the employee's own verdicts are part of their export and another person's are not; every column is exported because the row holds NO coordinate, raw accuracy, address, device or network value (ADR-0138 section 1). No law was found that obliges the employer to keep these rows, so a granted erasure request deletes them, for every employment of the person, in the transaction that approves it (ADR-0138, ADR-0142 and ADR-0108 amendments of 2026-12-27; owner decision). The database function that deletes them checks the approved request and the legal hold itself (sql/1160). The clock-ins they describe are work records and stay. Without a request the rows leave through the retention engine at most 180 days after the check (30 / 90 / 180, hard delete, no archive; a tenant may only shorten the default); a legal hold overrides both."
     },
     {
       key: "hr_workforce.geolocation_notice_acknowledgements",
@@ -753,7 +795,7 @@ export const hrWorkforceModule = defineModule({
       exportable: true,
       erasure: "retain_under_obligation",
       rationale:
-        "The employer's record that a person was employed: employee number, hire and end dates, and the login that is the employee. It REFERENCES the party (`profile_id`) and copies none of its identity, which `profile_identity` owns, exports and anonymises. It is exported (the employee number and dates are the subject's own data) and retained under the employer's labour, tax and social-security obligations (ADR-0132 section 13.2; the periods are the employer's counsel's, not asserted here). The actor stamps (`created_by`, `updated_by`, `deleted_by`, `restored_by`) are deliberately not subject columns (Issue #1018): they name the HR user who entered the row, and matching them would hand that user another person's employment header; they resolve to nobody once the identity is anonymised. KNOWN LIMIT (follow-up of Issue #1018, narrowed by Issue #1845): `tenant_user_id` still matches as a subject column, so a login mislinked to somebody else's employment sees that HEADER (employee number, dates) in its export; `last_tenant_user_id` (the replaced login) is an `actor` column since 4.23.0, so a row reached only through it is exported as metadata (id and instants, never the employee number or the hire and end dates); the child tables use `profile_id` only and are unaffected. The registry has no conditional match (only when the login's profile equals the row's), and a descriptor change alone cannot express it. Nothing in this module nulls `profile_id` on anonymisation: the link REMAINS but points at a profile whose name `profile_identity` has overwritten, so the row resolves to no recognisable person. The employee number is an HR identifier, not a national id, and stays."
+        "The employer's record that a person was employed: employee number, hire and end dates, and the login that is the employee. It REFERENCES the party (`profile_id`) and copies none of its identity, which `profile_identity` owns, exports and anonymises. It is exported (the employee number and dates are the subject's own data) and retained under the employer's labour, tax and social-security obligations (ADR-0132 section 13.2; ADR-0201 section 3 keeps the identity fields that payroll rows need until 10 years after the end of the financial year in which the employment ended, decided, not built, Issue #1447). The actor stamps (`created_by`, `updated_by`, `deleted_by`, `restored_by`) are deliberately not subject columns (Issue #1018): they name the HR user who entered the row, and matching them would hand that user another person's employment header; they resolve to nobody once the identity is anonymised. KNOWN LIMIT (follow-up of Issue #1018, narrowed by Issue #1845): `tenant_user_id` still matches as a subject column, so a login mislinked to somebody else's employment sees that HEADER (employee number, dates) in its export; `last_tenant_user_id` (the replaced login) is an `actor` column since 4.23.0, so a row reached only through it is exported as metadata (id and instants, never the employee number or the hire and end dates); the child tables use `profile_id` only and are unaffected. The registry has no conditional match (only when the login's profile equals the row's), and a descriptor change alone cannot express it. Nothing in this module nulls `profile_id` on anonymisation: the link REMAINS but points at a profile whose name `profile_identity` has overwritten, so the row resolves to no recognisable person. The employee number is an HR identifier, not a national id, and stays."
     },
     {
       key: "hr_workforce.employment_terms",

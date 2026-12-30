@@ -2,7 +2,8 @@
  * Phone-number handling for `whatsapp_delivery` (Issue #963, ADR-0133 section
  * 5.6): normalise to E.164, keyed-hash for lookups, mask for display. Pure.
  *
- * The raw number is stored in exactly one column (`awcms_whatsapp_messages.
+ * The raw number, or the business-scoped user id of somebody whose number Meta
+ * keeps back (Issue #2347), is stored in exactly one column (`awcms_whatsapp_messages.
  * recipient`) because no adapter can deliver to a hash. Everything else —
  * suppression, consent, rate limits, logs, audit rows, events, list responses —
  * uses the hash or the masked form.
@@ -104,6 +105,26 @@ export function parseRecipientHashKeys(
 /** What a caller keeps for one recipient: the hash new rows are WRITTEN under, and every hash an existing row may carry. */
 export type RecipientHashes = { primary: string; all: string[] };
 
+/** What the hashed text is. It is part of the MAC, so a number and a user id can never share a hash. */
+type HashedIdentity = "whatsapp:recipient" | "whatsapp:business-scoped-user-id";
+
+function hashIdentity(
+  tenantId: string,
+  identity: HashedIdentity,
+  value: string,
+  key: RecipientHashKey
+): string {
+  const mac = createHmac("sha256", key.key)
+    .update(tenantId)
+    .update("\u0000")
+    .update(identity)
+    .update("\u0000")
+    .update(value)
+    .digest("hex");
+
+  return `${key.id}:${mac}`;
+}
+
 /**
  * `HMAC-SHA256(key, tenantId 0x00 "whatsapp:recipient" 0x00 e164)`, hex,
  * prefixed with the key id. Binding the tenant id means the same number in two
@@ -115,15 +136,16 @@ export function hashRecipient(
   e164: string,
   key: RecipientHashKey
 ): string {
-  const mac = createHmac("sha256", key.key)
-    .update(tenantId)
-    .update("\u0000")
-    .update("whatsapp:recipient")
-    .update("\u0000")
-    .update(e164)
-    .digest("hex");
+  return hashIdentity(tenantId, "whatsapp:recipient", e164, key);
+}
 
-  return `${key.id}:${mac}`;
+function hashesUnder(
+  ring: Extract<RecipientKeyRing, { ok: true }>,
+  hash: (key: RecipientHashKey) => string
+): RecipientHashes {
+  const all = ring.keys.map(hash);
+
+  return { primary: all[0]!, all };
 }
 
 export function buildRecipientHashes(
@@ -131,9 +153,39 @@ export function buildRecipientHashes(
   e164: string,
   ring: Extract<RecipientKeyRing, { ok: true }>
 ): RecipientHashes {
-  const all = ring.keys.map((key) => hashRecipient(tenantId, e164, key));
+  return hashesUnder(ring, (key) => hashRecipient(tenantId, e164, key));
+}
 
-  return { primary: all[0]!, all };
+/**
+ * The hashes of somebody Meta names only by a business-scoped user id (Issue
+ * #2323). Keyed like a number's, but never equal to one: nothing here says
+ * which number a user id belongs to.
+ */
+export function buildUserIdHashes(
+  tenantId: string,
+  userId: string,
+  ring: Extract<RecipientKeyRing, { ok: true }>
+): RecipientHashes {
+  return hashesUnder(ring, (key) =>
+    hashIdentity(tenantId, "whatsapp:business-scoped-user-id", userId, key)
+  );
+}
+
+/** What `awcms_whatsapp_messages.recipient` holds (Issue #2347): an E.164 number or a business-scoped user id. */
+export type RecipientValue = {
+  kind: "phone" | "user_id";
+  value: string;
+};
+
+/** The one place that picks the hash. A user id hashed as a number would miss its ban and its reply window. */
+export function recipientHashes(
+  tenantId: string,
+  recipient: RecipientValue,
+  ring: Extract<RecipientKeyRing, { ok: true }>
+): RecipientHashes {
+  return recipient.kind === "user_id"
+    ? buildUserIdHashes(tenantId, recipient.value, ring)
+    : buildRecipientHashes(tenantId, recipient.value, ring);
 }
 
 /**
@@ -156,3 +208,15 @@ export function maskRecipient(e164: string): string {
 
   return `+${"*".repeat(digits.length - 4)}${digits.slice(-4)}`;
 }
+
+/** The masked form of either: of a user id the country and, unless it is short, the last four characters. */
+export function maskRecipientValue({ kind, value }: RecipientValue): string {
+  if (kind === "phone") return maskRecipient(value);
+
+  const [country, id = ""] = value.split(".", 2);
+
+  return `${country}.****${id.length > 8 ? id.slice(-4) : ""}`;
+}
+
+/** What stands in place of a number, its hash and its masked form after an erasure (Issue #2341). The same text the data-subject executor writes. */
+export const ERASED_RECIPIENT = "[erased]";

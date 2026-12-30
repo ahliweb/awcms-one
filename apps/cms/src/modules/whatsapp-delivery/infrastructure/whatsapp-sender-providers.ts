@@ -32,10 +32,18 @@ import {
 import type { WhatsappProvider } from "../domain/whatsapp-provider-contract";
 import { createMetaCloudWhatsappProvider } from "./meta-cloud-provider";
 import { createStarsenderWhatsappProvider } from "./starsender-provider";
-import type { WhatsappHttpClient } from "./whatsapp-http-client";
+import type {
+  WhatsappHttpClient,
+  WhatsappMediaHttpClient
+} from "./whatsapp-http-client";
 
 const PHONE_NUMBER_ID = /^\d{5,25}$/;
 const API_VERSION = /^v\d+\.\d+$/;
+
+/** Whether a sender's `external_id` can be Meta's id of a phone number. It goes into an address. */
+export function isMetaPhoneNumberId(externalId: string): boolean {
+  return PHONE_NUMBER_ID.test(externalId);
+}
 
 /** The Graph API version in force, or `null` when the operator's value is malformed. */
 export function resolveWhatsappMetaApiVersion(
@@ -72,6 +80,7 @@ export type BuildSenderProviderInput = {
   breakerKey: string;
   env: NodeJS.ProcessEnv;
   http?: WhatsappHttpClient;
+  mediaHttp?: WhatsappMediaHttpClient;
 };
 
 /** `null` when the provider has no adapter or the account's identity is malformed: the row then fails closed, never through another path. */
@@ -85,7 +94,7 @@ export function buildWhatsappSenderProvider(
         WHATSAPP_META_DEFAULT_API_VERSION;
 
       if (
-        !PHONE_NUMBER_ID.test(input.sender.externalId) ||
+        !isMetaPhoneNumberId(input.sender.externalId) ||
         !API_VERSION.test(apiVersion) ||
         input.credential.trim() === ""
       ) {
@@ -98,7 +107,8 @@ export function buildWhatsappSenderProvider(
         apiVersion,
         timeoutMs: resolveWhatsappSendTimeoutMs(input.env),
         breakerKey: input.breakerKey,
-        ...(input.http ? { http: input.http } : {})
+        ...(input.http ? { http: input.http } : {}),
+        ...(input.mediaHttp ? { mediaHttp: input.mediaHttp } : {})
       });
     }
 

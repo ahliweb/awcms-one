@@ -4,7 +4,7 @@
  * here (this module snapshots the address text/codes the customer submits,
  * `sql/913`'s header — it does not join a live region dataset).
  */
-import { validateOptionalText } from "./optional-text";
+import { normalizeOptionalText, validateOptionalText } from "./optional-text";
 
 export type ValidationError = { field: string; message: string };
 export type ValidationResult<T> =
@@ -51,11 +51,13 @@ function requiredText(
   return value.trim().slice(0, max);
 }
 
-function optionalText(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  return trimmed.slice(0, max);
+function optionalText(
+  value: unknown,
+  field: string,
+  max: number,
+  errors: ValidationError[]
+): string | null {
+  return validateOptionalText(value, field, errors)?.slice(0, max) ?? null;
 }
 
 function optionalCoordinate(
@@ -135,7 +137,12 @@ export function validateAddressInput(
       200,
       errors
     ),
-    postalCode: optionalText(record.postalCode, 10),
+    postalCode: optionalText(
+      record.postalCode,
+      fieldName(path, "postalCode"),
+      10,
+      errors
+    ),
     street: requiredText(
       record.street,
       fieldName(path, "street"),
@@ -152,7 +159,12 @@ export function validateAddressInput(
       fieldName(path, "longitude"),
       errors
     ),
-    notes: optionalText(record.notes, MAX_NOTES_LENGTH)
+    notes: optionalText(
+      record.notes,
+      fieldName(path, "notes"),
+      MAX_NOTES_LENGTH,
+      errors
+    )
   };
 
   if (errors.length > 0) return { valid: false, errors };
@@ -187,12 +199,15 @@ export function validateAccountAddressInput(
   const label = requiredText(record.label, "label", MAX_LABEL_LENGTH, errors);
 
   const base = validateAddressInput(body, "");
-  if (!base.valid) errors.push(...base.errors);
+  // The shared part takes a missing postal code; this resource does not.
+  if (!base.valid) {
+    errors.push(...base.errors.filter(({ field }) => field !== "postalCode"));
+  }
 
   const postalCode = requiredText(record.postalCode, "postalCode", 10, errors);
 
-  // The shared part drops a note of another type and cuts a longer one.
-  const notes = validateOptionalText(record.notes, "notes", errors);
+  // The shared part cuts a longer note.
+  const notes = normalizeOptionalText(record.notes);
   if (notes && notes.length > MAX_NOTES_LENGTH) {
     errors.push({
       field: "notes",

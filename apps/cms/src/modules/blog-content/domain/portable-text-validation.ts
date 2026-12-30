@@ -334,6 +334,14 @@ function validateGalleryNode(
   }
 }
 
+const OPTIONAL_VIDEO_FIELDS = [
+  ["title", "string"],
+  ["caption", "string"],
+  ["thumbnailMediaObjectId", "string"],
+  ["durationSeconds", "number"],
+  ["sourceLabel", "string"]
+] as const;
+
 function validateVideoNewsNode(
   node: Record<string, unknown>,
   path: string,
@@ -343,13 +351,19 @@ function validateVideoNewsNode(
   // holds the provider allow-list and the per-provider id patterns. Duplicating
   // it here would produce two allow-lists that disagree the first time one is
   // extended, so this checks only that the fields an author must supply are
-  // present and stringy.
+  // present, and the type of every field.
   if (typeof node.provider !== "string" || node.provider.length === 0) {
     pushError(errors, `${path}.provider`, "provider is required.");
   }
 
   if (typeof node.videoId !== "string" || node.videoId.length === 0) {
     pushError(errors, `${path}.videoId`, "videoId is required.");
+  }
+
+  for (const [field, type] of OPTIONAL_VIDEO_FIELDS) {
+    if (node[field] !== undefined && typeof node[field] !== type) {
+      pushError(errors, `${path}.${field}`, `${field} must be a ${type}.`);
+    }
   }
 }
 

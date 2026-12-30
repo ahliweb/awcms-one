@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0133-generic-delivery-capability-whatsapp-promotion.md)
 
-<!-- i18n-source-hash: sha256:8f856d37edf38e7a3b7f92cbe0fd5f4302c1576bf64025cb6f6c1efceafd81bf -->
+<!-- i18n-source-hash: sha256:e65955830671e4b45ecfe486314894d056172f4a7ff98c0bb05f0bfad316ce63 -->
 
 # ADR-0133 — Pengiriman WhatsApp dipromosikan menjadi kapabilitas upstream generik (`whatsapp_delivery`); Telegram dan orkestrasi ditunda
 
@@ -233,3 +233,118 @@ Izin sementara: `whatsapp_delivery.messages.read|cancel`, `whatsapp_delivery.sup
 - **Antrean WhatsApp per domain** (milik booking, milik hr). Ditolak: ini persis hasil yang hendak dicegah issue; §3 menjadikannya aturan mengikat.
 - **Kredensial provider dari tenant.** Ditolak karena alasan di ADR-0074 §5.
 - **Consent disimpulkan dari keanggotaan segmen atau audiens kampanye.** Ditolak: §4.
+
+## Adendum 2026-12-26: template boleh memilih paling banyak satu kali, dan teks tidak dipotong (Issue #2324)
+
+Adendum ini mengubah §5.4 dan §5.5. Keputusan pemilik, dialog pilihan baku, 26 Desember 2026: "Setujui arah di issue (Disarankan)" (amandemen yang mengikuti cakupan dan kriteria penerimaan issue disetujui).
+
+1. **§5.5 "at-least-once ke provider diakui" menjadi nilai bawaan, bukan satu-satunya pilihan.** Template boleh menyatakan `deliveryPolicy: "at_most_once"`; baris menyimpan pilihan yang berlaku saat enqueue. Alasannya: pengingat yang berulang mengganggu, sedangkan balasan percakapan yang berulang adalah kesalahan yang dilihat orang. Template yang tidak menyatakan apa pun tidak berubah, termasuk kode sekali pakai.
+2. **§5.4 "`retryable` untuk timeout/429/5xx" hanya berlaku untuk `at_least_once`.** Untuk `at_most_once`, pengulangan butuh bukti bahwa penyedia tidak memegang pesan itu (`not_sent` atau `confirmed_failed` dari `src/lib/integration/provider-outcome.ts`). Batas waktu habis, koneksi putus, 5xx, dan jawaban yang tidak terklasifikasi berakhir `failed` dengan `outcome_unknown`.
+3. **Dispatcher meng-commit `send_started_at` sebelum memanggil** (`sql/1002`). Crash sesudahnya berakhir `outcome_unknown`; crash sebelumnya adalah pengulangan biasa. Tidak ada nilai status baru: StarSender sudah mengakhiri kiriman semacam ini sebagai `failed` dengan kode itu (Issue #1142).
+4. **Status Meta bertanda tangan dapat menyelesaikan baris seperti itu lewat id baris itu sendiri**, yang dikembalikan sebagai `biz_opaque_callback_data`. Id itu bukan rahasia, jadi hanya berlaku untuk pengirim, tenant, dan penerima yang sama serta baris yang kirimannya sudah dimulai; ia tidak pernah mengganti id pesan penyedia yang sudah diketahui, dan diaudit. Ini penulisan antrean pertama yang dilakukan webhook. Yang tidak terbukti dari dokumentasi Meta: contoh permintaan kirim yang memuat field itu, dan apakah status `failed` mengembalikannya. Field ini hanya dikirim untuk pesan `at_most_once`, jadi tidak ada hal lain yang bergantung padanya.
+5. **Teks yang melebihi batas ditolak (`TEXT_TOO_LONG`), tidak pernah dipotong.** `multilineVariables` membuat satu variabel mempertahankan ganti baris dan boleh memakai seluruh 4.096 karakter.
+6. **Panggilan Meta dan Fonnte tidak lagi mengikuti redirect**, seperti StarSender sejak awal: token akses tetap di host yang dituju, dan kegagalan di host kedua tidak membuktikan apa pun tentang host pertama.
+
+Ditolak: status baru `uncertain` (setiap pembaca antrean harus mengenalnya, untuk keadaan yang sudah punya kode); paling banyak satu kali untuk semua template (pengingat atau kode yang hilang lebih buruk daripada yang kedua); menyelesaikan baris `at_least_once` yang menunggu pengulangan (itu mengubah cara kode diulang, yang dikecualikan issue).
+
+## Adendum 2026-12-26: penerima dapat dihapus, dan larangan mengirim kepadanya tetap berlaku (Issue #2341)
+
+Adendum ini memperluas §4 dan port di §8 (kini 1.5.0). Keputusan pemilik, dialog pilihan baku, 26 Desember 2026: "Setujui arah di issue (Disarankan)", "Simpan hash berkunci saja (Disarankan)", "Hanya milik orang itu (Disarankan)", "Putuskan dari nomornya (Disarankan)", "Penahanan menang (Disarankan)".
+
+1. **Dua jalan masuk, satu aturan.** `eraseRecipient` pada port menghapus satu NOMOR, untuk konsumen yang melupakan lead atau tamu. Permintaan subjek data yang disetujui menghapus satu ORANG: pesan milik profilnya, dan pesan ke nomornya yang tidak menyebut profil.
+2. **Yang hilang:** nomor, hash, bentuk tersamar, isi, teks penyedia, dan id pesan dari penyedia (id Meta memuat nomornya). Pesan yang menunggu dibatalkan (`recipient_erased`). Pesan yang sedang dikirim berakhir `failed` dengan `outcome_unknown`, karena orang itu masih mungkin menerimanya; pesan `at_most_once` yang panggilannya belum dimulai dibatalkan. Sesudah itu dispatcher tidak menulis apa pun tentang orang tersebut ke basis data; baris log untuk satu panggilan itu masih memuat nomor tersamar.
+3. **Larangan tetap ada.** Supresi dan persetujuan yang ditarik tetap menyimpan hash berkuncinya dan kehilangan bentuk tersamarnya. Tanpa hash itu, pesan berikutnya akan terkirim kepada orang yang sudah meminta berhenti. Hash tidak dapat dikembalikan menjadi nomor tanpa kunci milik deployment.
+4. **Persetujuan yang masih berlaku tidak lagi tertaut.** Barisnya tetap ada untuk hitungan, dengan nilai acak sebagai ganti hash, sehingga pemasaran ditolak sampai ada persetujuan baru. Bukti persetujuan untuk pesan yang sudah terkirim ikut hilang.
+5. **Nomor yang dipakai dua orang.** Dalam permintaan seseorang, pesan ke profil lain tidak disentuh, dan persetujuan, supresi, serta jendela balasan nomor bersama dibiarkan. Port tidak punya orang untuk dibandingkan: ia menghapus semua hal tentang nomor itu.
+6. **Penahanan hukum menang.** Penahanan atas pesan, percobaan kirim, atau jendela balasan, atau atas semuanya, menolak penghapusan sebelum ada yang ditulis. Penahanan seperti itu juga melindungi orang yang hanya masih punya persetujuan atau supresi. Persetujuan yang ditolak itu meninggalkan satu baris audit. Permintaan tetap menunggu dan dapat disetujui setelah penahanan dilepas. Tenggat hukum dapat terlewati selama penahanan.
+7. **`clearContentAtEnd`**: template boleh meminta isi dan variabel dikosongkan saat pesan berakhir, seperti yang selalu berlaku untuk rahasia (`sql/1003`).
+
+Yang tidak terjangkau: salinan di Meta atau penyedia lain; cadangan dan write-ahead log basis data; log aplikasi, event lama, dan baris audit lama yang memuat nomor tersamar; `idempotency_key` dan `correlation_id`, yang dipilih pemanggil dan wajib bebas dari data pribadi; jendela balasan yang disimpan dengan id pengguna WhatsApp, bukan nomor. Pesan yang diantrekan oleh transaksi yang masih terbuka saat penghapusan tidak terlihat; penghapusan ulang menjangkaunya. Tidak ada endpoint dan layar untuk nomor tanpa akun: konsumen memanggil port. Anonimisasi retensi akun lama menimpa nomor teleponnya tanpa penghapusan ini; sesudahnya persetujuan, supresi, dan pesan tanpa profil milik orang itu hanya dapat ditemukan dari akunnya selama masih ada pesan milik profilnya yang memuat nomor itu. Hash berkunci yang disimpan tetap data pribadi bagi pemegang kuncinya.
+
+Kunci pada ring penerima wajib tetap ada di ring selama larangan yang dibuat dengannya harus berlaku. Setelah penghapusan, tidak ada yang dapat menghitung ulang hash itu dengan kunci yang lebih baru.
+
+Ditolak: menghapus supresi bersama orangnya (kampanye berikutnya akan menjangkaunya); menyimpan hash persetujuan yang masih berlaku (hash yang hanya mengizinkan pesan tidak punya kegunaan setelah orangnya dihapus); menghapus meskipun ada penahanan lalu melaporkannya (tidak dapat dibatalkan).
+
+## Adendum 2026-12-26: balasan dapat membawa satu berkas (Issue #2342)
+
+Adendum ini memperluas bagian 4 dan 5 serta port pada bagian 8 (kini 1.6.0). Keputusan pemilik, dialog baku, 26 Desember 2026: "Setujui arah di issue (Disarankan)".
+
+1. **Antrean tidak menyimpan berkas.** Yang disimpan adalah tempat modul pemilik menaruhnya (sumber yang dideklarasikan dan referensi buram) dan ciri yang harus dipenuhi (jenis, ukuran, SHA-256). Modul mendeklarasikan sumbernya di deskriptor (`whatsappAttachmentSources`, kontrak modul 4.28.0, model [ADR-0164](0164-descriptor-declared-email-categories-whatsapp-templates-and-a-data-driven-worker-category-allow-list.id.md)). Sumber tidak diberi pool database, hanya penjalan transaksi pendek untuk satu tenant itu. Itu kesepakatan, bukan sandbox: sumber adalah kode di dalam job yang memegang ring kunci kredensial pengirim semua tenant, sehingga modul yang mendeklarasikannya butuh tinjauan keamanan.
+2. **Hanya dalam percakapan yang sudah berjalan:** nomor Meta milik tenant, jendela 24 jam, template `transactional` dan `at_most_once`. Nomor dan jendela diperiksa saat masuk antrean dan sekali lagi sebelum dikirim; tabelnya sendiri menolak tujuan lain, kebijakan yang boleh diulang, dan pengirim deployment (`sql/1004`).
+3. **Unggahan bukan pesan.** Ia boleh diulang apa pun hasilnya; satu pesan sesudahnya mengikuti bagian 5.5 sebagaimana diamendemen untuk Issue #2324.
+4. **Izin kirim ditanyakan dua kali**, sebelum berkas dibaca dan sesudah diunggah, karena orang bisa meminta berhenti di antaranya. Kepemilikan baris dibuktikan sekali lagi oleh pernyataan yang menandai mulainya kiriman.
+5. **Berkas dikirim sesudah teks semua tenant**, satu setiap kali, dengan batas waktu per run. Berkas butuh hitungan detik, teks milidetik, dan teks itu bisa berupa kode sekali pakai. Run berikutnya menunggu run ini, jadi tidak ada berkas yang dimulai sesudah 30 detik; satu berkas yang lambat tetap bisa menunda teks berikutnya sampai sekitar dua menit. Job tersendiri untuk berkas akan menghindarinya, dan ditunda sampai berkas cukup sering dipakai.
+6. **Referensi, hash, dan nama berkas tidak hidup lebih lama daripada pesannya.** Trigger mengosongkannya pada setiap status akhir dan untuk setiap role, sehingga tidak ada jalur yang bisa lupa. Teks galat Meta tidak disimpan untuk pesan semacam itu.
+7. **Bawaan mati** (`WHATSAPP_ATTACHMENTS_ENABLED`), dibaca saat enqueue: dispatcher versi lama akan mengirim teks tanpa berkasnya.
+
+Yang tidak dilakukan: memindai malware (`scannedClean: true` adalah pernyataan pemanggil); mengirim template dengan berkas di header; menerima berkas untuk Fonnte, StarSender, atau pengirim deployment. Batas 16 MB untuk PDF adalah batas kita, karena dispatcher menampung berkas di memori; Meta mengizinkan 100 MB. Meta menyimpan berkas unggahan sampai 30 hari; berkas yang pesannya tidak jadi dikirim dihapus di sana sebisanya. Sumber yang membutuhkan kredensial penyimpanan di job memerlukan keputusan keamanan tersendiri.
+
+Ditolak: tautan yang diunduh Meta (berkas privat menjadi terjangkau tanpa login); menyimpan berkas di antrean (salinan kedua dokumen pelanggan, di setiap cadangan); menyimpan id media Meta untuk percobaan berikutnya (tidak berguna sesudah pesan, dan menambah satu hal yang harus dihapus).
+
+## Adendum 2026-12-27: kode sekali pakai lewat Meta adalah template dengan tombol, tidak pernah teks bebas (Issue #2254)
+
+Adendum ini memperluas bagian 4 dan 5 dan menjawab pertanyaan 4 pada bagian 10 untuk `security`. Keputusan pemilik, dialog baku, 27 Desember 2026: "Setujui arah di issue (Disarankan)" untuk amendemen Issue #2254, #2347, dan #2359.
+
+1. **Kode masuk ke permintaan dua kali**, di body dan di tombol yang menyalinnya, seperti diminta halaman Meta untuk template copy code (dibaca 27 Desember 2026). Meta menulis sisa teksnya, jadi tidak ada variabel lain yang dikirim. Ini berlaku untuk nomor milik tenant dan untuk nomor Meta milik deployment.
+2. **Kode adalah satu-satunya variabel rahasia template itu.** Bila ada beberapa, tidak ada yang menyebut yang mana: pesannya diperlakukan seperti pesan tanpa identitas template, dan `extension-points:check` melaporkan templatenya. Ini bukan galat saat start-up, karena template yang sama bisa berfungsi lewat provider yang mengirim teksnya.
+3. **Pesan `security` tidak pernah menjadi teks bebas lewat Meta**, juga tidak di dalam jendela 24 jam yang terbuka. Sebelumnya template tanpa identitas dikirim sebagai pesan obrolan di sana. Identitas yang tidak ada harus menghentikan kode, bukan mengubah bentuknya.
+4. **Kode di atas 15 karakter ditolak, tidak pernah dipotong**: `TEXT_TOO_LONG` saat enqueue untuk nomor milik tenant, `authentication_code_invalid` tanpa panggilan untuk nomor deployment.
+5. **Galat Meta 131009 tidak lagi melarang siapa pun.** Artinya sebuah parameter pada permintaan kita tidak valid. Ketika dibaca sebagai "nomor ini tidak bisa menerima WhatsApp", ia menulis larangan tetap yang juga dipatuhi pesan `security`, sehingga satu kode yang salah bentuk akan mengunci orangnya. Pesannya tetap gagal secara final. 131026 dan 131021 tetap pada artinya.
+
+Belum terbukti: permintaan ke akun Meta yang nyata. Bentuknya berasal dari dokumentasi Meta.
+
+Ditolak: field pada template yang menyebut kodenya (variabel rahasia sudah menyebutnya); menolak template semacam itu saat start-up (deployment dengan provider lain akan ikut berhenti).
+
+## Adendum 2026-12-27: nama template di Meta ditetapkan per WABA (Issue #2254)
+
+Adendum ini memperluas bagian 4 dan 5. Keputusan pemilik, dialog baku, 27 Desember 2026: arahnya seperti pada adendum sebelum ini, dan untuk tempat orang menetapkan namanya: "API saja dulu (Disarankan)".
+
+1. **Operator boleh memberi template nama dan bahasa lain pada satu WABA** (`awcms_whatsapp_meta_template_identities`, `sql/1060`). Modul menyatakan satu nama untuk semua tenant, tetapi Meta menyetujui per WABA dan setiap bisnis memilih namanya sendiri. Tanpa baris, nama yang dinyatakan modul berlaku.
+2. **Nama tidak menyetujui apa pun.** Ia perlu baris persetujuannya sendiri pada WABA yang sama dengan kategori pesannya, diperiksa saat enqueue dan sekali lagi sebelum dikirim. Bila tidak ada, pesannya ditolak. Nama yang dinyatakan modul tidak dicoba sebagai gantinya, karena pesan akan keluar dengan teks yang sudah diganti operator.
+3. **Satu fungsi menjawab untuk enqueue, dispatcher, dan preflight**, dan dispatcher mengirim nama yang persetujuannya baru saja ia baca. Baris antrean tidak menyimpan salinan, jadi nama yang diperbaiki menolong pesan yang menunggu.
+4. **Pagar yang sama dengan persetujuan:** `whatsapp_delivery.meta_templates.configure`, penugasan `operator` pada akun WABA, `Idempotency-Key`, audit `warning`. `awcms_worker` hanya boleh membaca.
+5. **Tidak untuk setiap template.** Yang membawa berkas atau teks multi-baris, atau template kode tanpa tepat satu variabel rahasia, tidak mendapat nama. Nomor Meta milik deployment tetap memakai nama yang dinyatakan modul: ia punya satu WABA untuk semua tenant dan tidak ada akun tempat menempelkan nama.
+
+Batas: satu bahasa per template dan WABA. Tidak ada layar, sama seperti persetujuan.
+
+Ditolak: nama per tenant (dua WABA milik satu tenant bisa berbeda); salinan pada baris antrean; kembali ke nama yang dinyatakan modul bila nama yang ditetapkan tidak disetujui.
+
+## Adendum 2026-12-27: pesan boleh dikirim ke business-scoped user id (Issue #2347)
+
+Adendum ini memperluas bagian 5 dan 8. Keputusan pemilik, dialog baku, 27 Desember 2026: "Setujui arah di issue (Disarankan)" untuk amendemen Issue #2254, #2347, dan #2359.
+
+Orang yang memakai username bisa menulis ke bisnis tanpa nomornya. Meta lalu menyebutnya dengan business-scoped user id. Jendela balasannya sudah disimpan (Issue #2323), tetapi tidak ada yang bisa membalasnya.
+
+1. **Id-nya menempati tempat nomor**, di `awcms_whatsapp_messages.recipient`; `recipient_kind` menyebut yang mana dari keduanya (`sql/1065`). Penghapusan, purge, ekspor, dan penyamaran sudah mencakup kolom itu. `awcms_worker` tidak bisa mengubah jenisnya.
+2. **Satu fungsi memilih hash menurut jenisnya.** Larangan, jendela balasan, batas laju, dan utas lalu bekerja seperti untuk nomor. User id tidak pernah di-hash sebagai nomor.
+3. **Hanya lewat nomor Meta milik tenant, dan hanya template `transactional`.** Meta tidak menerima kode sekali pakai untuk sebuah id, dan opt-in pemasaran tidak bisa dicatat di bawahnya. Selain itu ditolak saat enqueue (`RECIPIENT_NOT_SUPPORTED`), oleh tabelnya, dan oleh setiap adapter lain. Pengirim lain tidak dicoba. Parent id juga ditolak: ia mewakili orang itu di beberapa portofolio bisnis.
+4. **Permintaan membawa `recipient` dan tanpa `to`.** Bila ada keduanya, Meta akan mengirim ke nomor. Galat Meta `131062` (pesan ini tidak bisa dikirim ke user id) mengakhiri pesan dan tidak melarang siapa pun.
+5. **Status dibandingkan menurut jenis barisnya.** Meta bisa menyebut orangnya dengan id, dengan nomor, atau keduanya. Untuk pesan ke id hanya id-nya yang dihitung; nomor di sampingnya tidak dibandingkan dan tidak disimpan. Tanpa aturan ini pesan yang jawabannya hilang tidak akan pernah bisa diselesaikan.
+6. **Larangan dan penghapusan menerima satu nomor atau satu id.** Keduanya tidak menjangkau dari yang satu ke yang lain, karena tidak ada tautan yang disimpan (ADR-0150, N7 dan I7). Modul yang mengetahui keduanya memanggil untuk keduanya, dan modul yang mengirim ke sebuah id wajib menghapus dengan id itu.
+7. **Bawaan mati** (`WHATSAPP_USER_ID_RECIPIENTS_ENABLED`), dibaca saat enqueue: dispatcher versi lama akan menganggap id itu nomor. Nyalakan setelah `sql/1065` dijalankan dan aplikasi web serta job menjalankan versi ini. Mematikannya adalah jalan mundurnya: pesan baru ditolak, yang menunggu tetap dikirim, larangan dan penghapusan tetap bekerja.
+
+Batas: bila seseorang mengganti nomornya, Meta memberinya id baru, dan larangan lama tidak ikut (N8). Permintaan subjek data tidak menemukan pesan ke sebuah id; modul yang mengenal orangnya yang menghapusnya.
+
+Belum terbukti: permintaan ke akun Meta yang nyata. Bentuknya berasal dari dokumentasi Meta (dibaca 27 Desember 2026).
+
+Ditolak: kolom mentah kedua (setiap aturan untuk `recipient` akan dibutuhkan dua kali); mencari nomor dari sebuah id; menyalin larangan ketika Meta melaporkan id yang berubah.
+
+## Adendum 2026-12-27: sebuah modul bisa mengambil berkas yang dikirim seseorang (Issue #2359)
+
+Adendum ini memperluas bagian 5 dan 8. Keputusan pemilik, dialog baku, 27 Desember 2026: "16 MB (Disarankan)", "PDF, gambar, audio, video (Disarankan)", "Job sendiri, login yang ada (Disarankan)", dan untuk amendemennya "Setujui arah di issue (Disarankan)".
+
+Penangan pesan masuk menerima id berkas, bukan berkasnya. Meta hanya memberikan berkas kepada pemegang token nomor itu, dan token tersebut hanya dipinjamkan kepada pengirim (ADR-0148).
+
+1. **Modul meminta setiap berkas, dan tidak ada yang diambil dengan sendirinya.** Modul mendeklarasikan penerima (`whatsappMediaReceivers`) dan memanggil `requestInboundMedia`, dari job-nya sendiri atau ketika staf membuka pesannya. Platform tidak mendeklarasikan penerima apa pun.
+2. **Modul ini menyimpan permintaannya, tidak pernah berkasnya** (`awcms_whatsapp_media_requests`, `sql/1070`): id dari Meta, hash yang diumumkan webhook, rujukan milik modul peminta, dan hash berkunci dari pengirim. Id dan hash berkas dikosongkan pada setiap akhir, untuk setiap peran. Barisnya dihapus setelah delapan hari, satu hari lebih lama daripada Meta menyimpan berkasnya.
+3. **Job tersendiri yang mengambilnya, dengan peran basis data milik dispatcher.** Peran itu sudah bisa membaca token ini, jadi tidak ada yang mendapat akses lebih dari sebelumnya, dan kode sekali pakai tidak pernah menunggu sebuah berkas. Modul tidak pernah melihat token atau alamatnya.
+4. **Token hanya dikirim ke dua host**: host Graph milik Meta dan host berkasnya, dibandingkan sebagai nama utuh sebelum token dipasang. Keduanya tidak bisa dikonfigurasi, dan pengalihan tidak diikuti.
+5. **Isi berkas tidak dibuka di sini.** Berkas dihitung ukurannya, di-hash, dan dibandingkan dengan hash yang diumumkan. Byte pertamanya harus milik berkas PDF, JPEG, PNG, WebP, audio, atau video. Penerima mendapat jenis yang ditemukan di situ, tidak pernah jenis yang diklaim. Batasnya 16 MB.
+6. **Diserahkan satu kali, atau sekali lagi di bawah id permintaan yang sama.** Ada satu permintaan per penerima dan rujukan, serta sebuah sewa. Bila job berhenti tepat setelah penyerahan, penyerahan terjadi lagi; tanpa satu transaksi di atas kedua penyimpanan hal itu tidak bisa dicegah, jadi kontrak penerima menyebutkannya. Ada lima percobaan dalam sekitar 15 jam; setelah itu penerima diberi tahu. Nomor yang menunggu tindakan seseorang membuat berkasnya ikut menunggu dan tidak menghabiskan percobaan.
+7. **Penghapusan membatalkan yang menunggu dan melepas tautan sisanya**, menurut nomor atau user id. Berkas yang sudah diserahkan harus dihapus oleh modulnya. Penghapusan bisa datang saat modul sedang menyimpan berkas: setiap transaksi tempat modul mencatat berkas itu menahan permintaannya (`FOR SHARE`), sehingga penghapusan menunggu transaksi pendek itu lalu menemukan catatannya, atau datang lebih dulu dan modul ditolak dengan `WhatsappMediaWithdrawnError` lalu membuang byte-nya. Permintaan tidak ditahan selama byte disimpan: itu bisa memakan satu menit, sedangkan penghapusan secara bawaan menyerah setelah 15 detik. Karena itu modul memanggil `eraseRecipient` sebelum menghapus berkasnya sendiri. Penahanan hukum atas permintaan menghentikan penghapusan, seperti penahanan atas antrean.
+
+Batas: dokumen di atas 16 MB dan jenis lain (berkas Office, stiker bergerak, arsip) berakhir sebagai `too_large` atau `type_not_supported`. Modul ini tidak memindai malware; modul yang menyimpan berkas wajib melakukannya. Bawaan mati (`WHATSAPP_MEDIA_FETCH_ENABLED`).
+
+Belum terbukti: pengambilan dari Meta yang nyata. Dokumentasinya (dibaca 27 Desember 2026) hanya menunjukkan nama host berkas dalam sebuah contoh, dan tidak menyebut bagaimana id yang kedaluwarsa dijawab. Ambil satu berkas nyata sebelum pemakaian pertama.
+
+Ditolak: meminjamkan token kepada modul; memberikan alamatnya (alamat itu butuh token); mengambil di dalam `whatsapp:dispatch`, karena satu berkas lambat akan menahan teks; peran basis data tersendiri, karena setiap modul penerima harus memberinya hak atas tabelnya.

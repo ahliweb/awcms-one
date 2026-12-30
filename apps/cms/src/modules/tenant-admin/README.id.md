@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:40f73c0524ea85b5825fc4ddccc54b8e560b072f1da8db6030a3b8dd74bfef2f -->
+<!-- i18n-source-hash: sha256:da5027f2abcca4a41ce4786f8c50b9fc0ba725c406c3bc26a27c41f409d80644 -->
 
 # Tenant Admin
 
@@ -10,7 +10,7 @@ Tenant root, office hierarchy, tenant settings, dan setup wizard satu-kali.
 
 - `awcms_tenants` — root multi-tenant, unique `tenant_code`, `status` (active/inactive/suspended). **RLS-free** (lihat `application/tenant-settings-directory.ts` — endpoint wajib `WHERE id = <tenantId>` eksplisit).
 - `awcms_offices` — hierarki kantor per tenant, unique `(tenant_id, office_code)` selama belum soft-deleted, RLS tenant isolation, soft delete standar. Parent hierarki dijaga FK **komposit** `(tenant_id, parent_office_id) → (tenant_id, id)` (`sql/020`), bukan FK ke `id` saja — lihat "Kenapa FK-nya komposit" di bawah.
-- `awcms_tenant_settings` — 1:1 per tenant (timezone, feature flag generik), RLS tenant isolation. Isian yang menawarkan "hari ini" mengambil tanggalnya dari `fetchTenantToday()`, yang memakai timezone ini.
+- `awcms_tenant_settings` — 1:1 per tenant (timezone, feature flag generik), RLS tenant isolation. Isian yang menawarkan "hari ini" mengambil tanggalnya dari `fetchTenantToday()`, yang memakai timezone ini. `PATCH /api/v1/settings` hanya menerima zona waktu yang dikenal runtime ini; nilai yang tersimpan sebelumnya tetap terbaca dan boleh dikirim kembali tanpa diubah.
 - `awcms_setup_state` — singleton (`id boolean PRIMARY KEY DEFAULT true`, tanpa `tenant_id`/RLS), mengunci setup permanen setelah berhasil sekali.
 
 Skema: `sql/002_awcms_tenant_office_schema.sql`, `sql/006_awcms_setup_wizard_schema.sql`.
@@ -19,6 +19,7 @@ Skema: `sql/002_awcms_tenant_office_schema.sql`, `sql/006_awcms_setup_wizard_sch
 
 - `GET /api/v1/setup/status` — public. `{ locked: false }` atau `{ locked: true, tenantId, lockedAt }`.
 - `POST /api/v1/setup/initialize` — public, hanya sekali. Satu transaksi: klaim lock (`INSERT ... ON CONFLICT DO NOTHING`), buat tenant, `SET LOCAL app.current_tenant_id`, tenant_settings, office (`head_office`), profile+identity+tenant_user owner, role `owner` (`is_system=true`) berisi seluruh permission yang ada saat itu, assignment owner, kunci `setup_state`. Orkestrasi di `application/platform-bootstrap.ts`.
+- Dengan `APP_ENV=production` panggilan itu butuh header `X-Setup-Bootstrap-Token` berisi nilai `SETUP_BOOTSTRAP_TOKEN` (minimal 32 karakter); kosong, terlalu pendek, atau berbeda dijawab `403 SETUP_TOKEN_REQUIRED`. Di lingkungan lain ia hanya dicek bila variabelnya diisi. Urutan: rate limit, token, body, captcha, hash password, database (`domain/setup-bootstrap-token.ts`). Langkah operator: `docs/awcms/deploy-coolify.id.md` §Setup pertama.
 
 ### Nama pemilik (Issue #1940)
 
@@ -37,6 +38,14 @@ Aturan yang sama juga berlaku untuk dua penulis lain kolom `office_name`, yaitu 
 ## Tenant settings
 
 `GET/PATCH /api/v1/settings` — guard `tenant_admin.tenant_settings.{read,update}`.
+
+## Akhir layanan (Issue #1698)
+
+`POST /api/v1/tenants/{id}/end-service` (izin platform
+`tenant_admin.tenant_lifecycle.retire`) membuat tenant `inactive` dan mencatat
+`service_ended_at`; `restore` menghapusnya (dan saat itu butuh `retire` juga), dan
+`suspend` ditolak selama terisi.
+Hanya API. Lihat [runbook](../../../docs/awcms/tenant-end-of-service-runbook.id.md).
 
 ## Offices
 

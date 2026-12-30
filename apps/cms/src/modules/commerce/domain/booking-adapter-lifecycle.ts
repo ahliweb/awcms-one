@@ -21,13 +21,12 @@
  *   a status), so the purge predicate can never match a live row and a referenced
  *   policy version or link is never purged out from under a decision.
  * - The refund decision is a fiscal record of why money left the business
- *   (`financial_tax`, like `commerce.refunds`): five-year floor, ten-year
- *   ceiling, append-only, cursor `created_at`, no DELETE for the application
+ *   (`financial_tax`, like `commerce.refunds`): kept for 4,018 days
+ *   (`FINANCIAL_RECORD_WINDOW`), append-only, cursor `created_at`, no DELETE for the application
  *   role (`sql/1038`), only the retention worker (`sql/1040`).
  * - The reschedule record (Issue #382) is a fiscal record of how a price
  *   difference was carried (a supplementary order, a policy-limited refund), so
- *   it takes the refund decision's window: `financial_tax`, five-year floor,
- *   ten-year ceiling, append-only, cursor `created_at`, no UPDATE or DELETE for
+ *   it takes the refund decision's window: `financial_tax`, append-only, cursor `created_at`, no UPDATE or DELETE for
  *   the application role (`sql/1045`), only the retention worker.
  *
  * ## Subject data
@@ -39,10 +38,12 @@
  * (the actor and the override actor), and carries one staff-authored reason; the
  * reschedule record (Issue #382) names only the staff member who moved it.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { pastRows, softDeletedRows } from "./purgeable-rows";
 
 const SYSTEM_WINDOW = {
   retentionClass: "system_event",
@@ -53,9 +54,7 @@ const SYSTEM_WINDOW = {
 
 const FINANCIAL_WINDOW = {
   retentionClass: "financial_tax",
-  retentionMinDays: 1825,
-  retentionMaxDays: 3650,
-  defaultRetentionDays: 3650
+  ...FINANCIAL_RECORD_WINDOW
 } as const;
 
 const NO_ARCHIVE = {
@@ -77,7 +76,8 @@ function deletedAtTable(
   tableName: string,
   indexName: string,
   deletionRationale: string,
-  partitionRationale: string
+  partitionRationale: string,
+  ...stateColumns: readonly string[]
 ): HighVolumeTableDescriptor {
   return {
     key,
@@ -98,7 +98,8 @@ function deletedAtTable(
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows(...stateColumns)
   };
 }
 
@@ -108,7 +109,8 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     "awcms_commerce_booking_offering_links",
     "awcms_commerce_booking_offering_links_tenant_deleted_idx (sql/1035)",
     "Practically UNREACHABLE: this module never sets deleted_at (an unlink is a status change), so the purge predicate never matches and a link a reservation link points at is never purged.",
-    "A tenant links a handful of offerings; the table is bounded by catalogue effort."
+    "A tenant links a handful of offerings; the table is bounded by catalogue effort.",
+    "status"
   ),
   deletedAtTable(
     "commerce.booking_offering_link_resources",
@@ -122,7 +124,9 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     "awcms_commerce_booking_reservation_links",
     "awcms_commerce_booking_reservation_links_tenant_deleted_idx (sql/1035)",
     "Practically UNREACHABLE: this module never sets deleted_at (a link is superseded or released through a status), so the purge predicate never matches and a link a refund decision points at is never purged.",
-    "One row per booking sold; bounded by the shop's booking volume and read through (tenant, order) indexes."
+    "One row per booking sold; bounded by the shop's booking volume and read through (tenant, order) indexes.",
+    "status",
+    "attention_resolved_at"
   ),
   deletedAtTable(
     "commerce.product_deposit_policies",
@@ -136,7 +140,8 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     "awcms_commerce_cancellation_policies",
     "awcms_commerce_cancellation_policies_tenant_deleted_idx (sql/1037)",
     "Practically UNREACHABLE: this module never sets deleted_at (a version is retired through a status), so a version a past refund decision names is never purged.",
-    "A handful of versions per product; bounded by editing effort."
+    "A handful of versions per product; bounded by editing effort.",
+    "status"
   ),
   deletedAtTable(
     "commerce.cancellation_policy_windows",
@@ -163,7 +168,7 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     deletion: {
       mode: "hard_delete",
       rationale:
-        "Reachable only past the ten-year ceiling and only by the retention worker: awcms_app has no DELETE and a trigger freezes every column but the one-time return link (sql/1038)."
+        "Reachable only past the period of a financial record and only by the retention worker: awcms_app has no DELETE and a trigger freezes every column but the one-time return link (sql/1038)."
     },
     legalHold: NO_LEGAL_HOLD,
     requiredIndexes: [
@@ -175,7 +180,8 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows("A decision that was made.")
   },
   {
     key: "commerce.booking_reschedules",
@@ -194,7 +200,7 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     deletion: {
       mode: "hard_delete",
       rationale:
-        "Reachable only past the ten-year ceiling and only by the retention worker: awcms_app has neither UPDATE nor DELETE and a trigger refuses every update (sql/1045)."
+        "Reachable only past the period of a financial record and only by the retention worker: awcms_app has neither UPDATE nor DELETE and a trigger refuses every update (sql/1045)."
     },
     legalHold: NO_LEGAL_HOLD,
     requiredIndexes: [
@@ -206,7 +212,8 @@ export const BOOKING_ADAPTER_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: pastRows("A move of a stay that was made.")
   }
 ];
 

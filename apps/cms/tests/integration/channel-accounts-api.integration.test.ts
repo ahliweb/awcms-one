@@ -40,7 +40,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { grantRolePolicy } from "../../src/modules/identity-access/application/access-policy-writer";
 import { linkIdentityToPrincipal } from "../../src/modules/identity-access/application/principal-store";
@@ -205,7 +208,7 @@ async function seedUser(
     VALUES (${tenantId}, ${identity[0]!.id})
     RETURNING id
   `) as { id: string }[];
-  const token = `ca-${tag}-${Math.random().toString(36).slice(2)}`;
+  const token = generateSessionToken();
 
   if (options.enrolled) {
     const principalId = await linkIdentityToPrincipal(
@@ -775,6 +778,7 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
         provider: string;
         registrable: boolean;
         phase: string | null;
+        accountKinds: { kind: string; deniedCapabilities: string[] }[];
         capabilityCells: Record<string, string>;
       }[];
     }>(getProviders, { path: `${BASE}/providers` });
@@ -787,6 +791,20 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
 
     expect(member.registrable).toBe(false);
     expect(member.capabilityCells.leads).toBe("barred");
+
+    // What a KIND cannot do is served too: the cell belongs to the provider.
+    const tiktok = response.body.data!.providers.find(
+      (p) => p.provider === "tiktok"
+    )!;
+
+    expect(
+      Object.fromEntries(
+        tiktok.accountKinds.map((k) => [k.kind, k.deniedCapabilities])
+      )
+    ).toEqual({
+      creator_account: ["reply", "dm", "inbound", "comments"],
+      business_account: ["publish"]
+    });
 
     // A phase-gated provider (Issue #1152) is served with its phase and is
     // never registrable; an admitted one has a null phase.
@@ -1351,6 +1369,55 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
         allowed: false,
         code: "ACCOUNT_NOT_USABLE"
       });
+    });
+
+    test("a TikTok Business account can be given a conversation capability with contract evidence, a creator account cannot (#2334)", async () => {
+      if (!handlerReady) return;
+
+      const [connection] = (await admin()`
+        INSERT INTO awcms_channel_provider_connections
+          (tenant_id, provider, auth_mode, grant_state)
+        VALUES (${env.tenantId}, 'tiktok', 'oauth2', 'active') RETURNING id
+      `) as { id: string }[];
+      const account = async (accountKind: string, externalId: string) => {
+        const [row] = (await admin()`
+          INSERT INTO awcms_channel_accounts
+            (tenant_id, provider, account_kind, external_id, display_name,
+             auth_mode, connection_id, access_mode)
+          VALUES (${env.tenantId}, 'tiktok', ${accountKind}, ${externalId},
+                  ${externalId}, 'oauth2', ${connection!.id}, 'tenant_wide')
+          RETURNING id
+        `) as { id: string }[];
+
+        return row!.id;
+      };
+      const put = (id: string, evidenceKind: string) =>
+        call(putCapability, {
+          method: "PUT",
+          path: `${BASE}/accounts/${id}/capabilities/dm`,
+          params: { id, capability: "dm" },
+          body: { state: "granted", evidenceKind, evidenceRef: "review-1" }
+        });
+      const business = await account("business_account", "tt-business");
+      const creator = await account("creator_account", "tt-creator");
+
+      expect((await put(business, "scope_list_hash")).body.error?.code).toBe(
+        "PROVIDER_RESTRICTED"
+      );
+      expect((await put(business, "contract_reference")).status).toBe(200);
+      expect((await put(creator, "contract_reference")).body.error?.code).toBe(
+        "CAPABILITY_NOT_GRANTABLE"
+      );
+
+      const stored = await admin()`
+        SELECT account_id, capability, state
+        FROM awcms_channel_account_capabilities
+        WHERE account_id IN (${business}, ${creator})
+      `;
+
+      expect([...stored]).toEqual([
+        { account_id: business, capability: "dm", state: "granted" }
+      ]);
     });
 
     test("health is read-only and null until a connector reports", async () => {
@@ -3016,7 +3083,7 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
           env.tenantId,
           rotated
         )
-      ).toEqual({ converted: 1, failed: 0, complete: true });
+      ).toMatchObject({ rekeyed: 1, undecryptable: 0, remaining: 0 });
     });
   });
 
@@ -3050,18 +3117,23 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
         "channel_accounts.accounts.create"
       ]);
 
+    beforeEach(() => {
+      process.env.WHATSAPP_STARSENDER_ENABLED = "true";
+    });
+
     afterEach(() => {
       overrideRiskAcknowledgementCatalogueForTests(null);
       delete process.env.WHATSAPP_STARSENDER_ENABLED;
     });
 
-    test("the shipped text is a draft: GET says so (both languages, no approval) and POST is 409 until the business owner approves it", async () => {
+    test("the shipped text is approved, and with the adapter flag off nothing can be acknowledged", async () => {
       if (!handlerReady) return;
 
-      const who = await person("draft");
+      delete process.env.WHATSAPP_STARSENDER_ENABLED;
+
+      const who = await person("flag-off");
       const read = await call<{
         approved: boolean;
-        approval: unknown;
         textVersion: string;
         text: { en: string; id: string };
         acknowledgements: unknown[];
@@ -3072,16 +3144,17 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
       });
 
       expect(read.status).toBe(200);
-      expect(read.body.data!.approved).toBe(false);
-      expect(read.body.data!.approval).toBeNull();
+      expect(read.body.data!.approved).toBe(true);
       expect(read.body.data!.text.en).toContain("UNOFFICIAL");
       expect(read.body.data!.text.id).toContain("TIDAK RESMI");
       expect(read.body.data!.acknowledgements).toEqual([]);
 
       const refused = await ack(who.token);
 
-      expect(refused.status).toBe(409);
-      expect(refused.body.error?.code).toBe("RISK_TEXT_NOT_APPROVED");
+      expect([refused.status, refused.body.error?.code]).toEqual([
+        503,
+        "PROVIDER_ADAPTER_DISABLED"
+      ]);
 
       const rows = (await admin()`
         SELECT count(*)::int AS n FROM awcms_channel_provider_risk_acknowledgements
@@ -3312,6 +3385,8 @@ suite("channel_accounts HTTP surface (Issue #1140)", () => {
       const noRole = await seedUser(env.tenantId, "norole-attest", []);
 
       expect((await attest(noRole.token)).status).toBe(403);
+
+      delete process.env.WHATSAPP_STARSENDER_ENABLED;
 
       const off = await attest(who.token);
 

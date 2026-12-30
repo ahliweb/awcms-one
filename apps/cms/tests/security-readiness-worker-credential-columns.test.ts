@@ -144,22 +144,66 @@ describe("worker matrices never list a credential column (static)", () => {
     );
   }
 
+  /**
+   * The credential columns the worker may WRITE, never read. Each one can only
+   * be emptied: the database refuses anything but NULL. Adding one is a security
+   * decision.
+   */
+  const EMPTY_ONLY_COLUMNS = new Set([
+    // sql/288: the worker NULLs a PIN when it ends a binding (a trigger).
+    "awcms_telegram_bindings.pin_hash",
+    // sql/1025 (Issue #2340, owner decision of 26 December 2026): the withdrawal
+    // without a person empties the contact and its hashes (a RESTRICTIVE policy,
+    // and the evidence guard, which also gives a guess no answer).
+    "awcms_engagement_submissions.contact_encrypted",
+    "awcms_engagement_submissions.email_hash",
+    "awcms_engagement_submissions.phone_hash"
+  ]);
+
+  const credentialGrants = (grants: typeof WORKER_COLUMN_GRANTS) =>
+    Object.entries(grants).flatMap(([table, privileges]) =>
+      Object.entries(privileges).flatMap(([privilege, columns]) =>
+        (columns ?? [])
+          .filter((column) => credentialByTable.get(table)?.has(column))
+          .map((column) => `${table}.${column}`)
+          .filter(
+            (qualified) =>
+              privilege !== "UPDATE" || !EMPTY_ONLY_COLUMNS.has(qualified)
+          )
+          .map((qualified) => `${privilege} on ${qualified}`)
+      )
+    );
+
   test("no WORKER_COLUMN_GRANTS list (SELECT, INSERT or UPDATE) contains a credential column", () => {
-    for (const [table, privileges] of Object.entries(WORKER_COLUMN_GRANTS)) {
-      for (const [privilege, columns] of Object.entries(privileges)) {
-        for (const column of columns ?? []) {
-          if (privilege === "UPDATE" && column === "pin_hash") {
-            // The one WRITE: sql/288 lets the worker NULL a PIN when it ends a
-            // binding (a trigger refuses anything but NULL). Writing is not
-            // reading, and the SELECT list below is what this test pins.
-            continue;
-          }
-          expect(
-            credentialByTable.get(table)?.has(column) ?? false,
-            `${privilege} on ${table}.${column}`
-          ).toBe(false);
-        }
-      }
+    expect(credentialGrants(WORKER_COLUMN_GRANTS)).toEqual([]);
+  });
+
+  test("an empty-only column is excused for UPDATE alone, and its table is not", () => {
+    for (const qualified of EMPTY_ONLY_COLUMNS) {
+      const [table, column] = qualified.split(".") as [string, string];
+
+      expect(CREDENTIAL_COLUMNS).toContain(qualified);
+      expect(credentialGrants({ [table]: { UPDATE: [column] } })).toEqual([]);
+      expect(credentialGrants({ [table]: { SELECT: [column] } })).toEqual([
+        `SELECT on ${qualified}`
+      ]);
+      expect(credentialGrants({ [table]: { INSERT: [column] } })).toEqual([
+        `INSERT on ${qualified}`
+      ]);
+    }
+
+    // Another credential column of the same table is still refused.
+    const table = "awcms_engagement_submissions";
+    const known = credentialByTable.get(table)!;
+
+    known.add("fourth_hash");
+
+    try {
+      expect(
+        credentialGrants({ [table]: { UPDATE: ["fourth_hash"] } })
+      ).toEqual([`UPDATE on ${table}.fourth_hash`]);
+    } finally {
+      known.delete("fourth_hash");
     }
   });
 
@@ -215,7 +259,16 @@ describe("sql/304 (static)", () => {
     }
   });
 
-  test("every column list in the migration equals the pinned WORKER_COLUMN_GRANTS list", () => {
+  test("every column list in the migration, with what sql/1210 adds, equals the pinned WORKER_COLUMN_GRANTS list", () => {
+    // Issue #2434: the columns that say whether an old row is still in force.
+    const added = readFileSync(
+      path.join(repoRoot, "sql", "1210_awcms_age_purge_spares_live_rows.sql"),
+      "utf8"
+    );
+    const addedTo = (table: string): string[] =>
+      new RegExp(String.raw`GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+${table}\s+TO`)
+        .exec(added)?.[1]
+        ?.split(",") ?? [];
     const grants = [
       ...statements.matchAll(
         /GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+(\w+)\s+TO\s+awcms_worker;/g
@@ -224,8 +277,7 @@ describe("sql/304 (static)", () => {
 
     for (const grant of grants) {
       const table = grant[2]!;
-      const columns = grant[1]!
-        .split(",")
+      const columns = [...grant[1]!.split(","), ...addedTo(table)]
         .map((c) => c.trim())
         .filter(Boolean)
         .sort();

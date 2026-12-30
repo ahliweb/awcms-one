@@ -27,6 +27,9 @@ import {
 } from "../scripts/extension-points-check";
 import {
   validateEmailCategoryDeclarations,
+  validateWhatsappAttachmentSourceDeclarations,
+  validateWhatsappInboundHandlerDeclarations,
+  validateWhatsappMediaReceiverDeclarations,
   validateWhatsappTemplateDeclarations
 } from "../src/modules/_shared/extension-point-declarations";
 import type { ModuleDescriptor } from "../src/modules/_shared/module-contract";
@@ -301,6 +304,82 @@ describe("declaration validation", () => {
     expect(messages[1]).toContain("secret variable");
   });
 
+  test("a security template for Meta must say which variable is the code (#2254)", () => {
+    const issues = (over: object) =>
+      validateWhatsappTemplateDeclarations([
+        fixture({
+          whatsappTemplates: [
+            {
+              key: "fixture_mod.otp",
+              version: 1,
+              purpose: "security",
+              body: "{{code}} {{pin}}",
+              variables: ["code", "pin"],
+              secretVariables: ["code", "pin"],
+              ...over
+            }
+          ]
+        })
+      ]).map((issue) => issue.message);
+
+    // Two secrets are fine for a provider that sends the rendered text.
+    expect(issues({})).toEqual([]);
+    expect(
+      issues({
+        secretVariables: ["code"],
+        providerTemplate: { name: "otp", language: "id" }
+      })
+    ).toEqual([]);
+
+    const found = issues({ providerTemplate: { name: "otp", language: "id" } });
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("exactly one secret variable");
+  });
+
+  test("a WhatsApp template's delivery policy and multi-line variables are checked (#2324)", () => {
+    const template = {
+      key: "fixture_mod.reply",
+      version: 1,
+      purpose: "transactional" as const,
+      body: "{{text}}",
+      variables: ["text"]
+    };
+    const issues = (whatsappTemplates: (typeof template)[]) =>
+      validateWhatsappTemplateDeclarations([
+        fixture({ whatsappTemplates })
+      ]).map((issue) => issue.message);
+
+    expect(
+      issues([
+        {
+          ...template,
+          deliveryPolicy: "at_most_once",
+          multilineVariables: ["text"],
+          clearContentAtEnd: true
+        } as typeof template
+      ])
+    ).toEqual([]);
+
+    for (const [over, text] of [
+      [{ deliveryPolicy: "exactly_once" }, "unknown delivery policy"],
+      [{ multilineVariables: ["other"] }, "does not allow it"],
+      [{ clearContentAtEnd: "yes" }, "true or false"],
+      [
+        {
+          multilineVariables: ["text"],
+          providerTemplate: { name: "x", language: "id" }
+        },
+        "cannot have multi-line variables"
+      ]
+    ] as const) {
+      const found = issues([{ ...template, ...over } as typeof template]);
+
+      expect(found).toHaveLength(1);
+      expect(found[0]).toContain(text);
+    }
+  });
+
   test("a soft capability edge is enough for WhatsApp, never for e-mail", () => {
     const soft = fixture({
       dependencies: [],
@@ -325,6 +404,134 @@ describe("declaration validation", () => {
     });
 
     expect(validateWhatsappTemplateDeclarations([soft])).toEqual([]);
+  });
+});
+
+describe("handlers of inbound WhatsApp content (#2323)", () => {
+  const handle = async () => {};
+  const issuesOf = (
+    handlers: unknown[],
+    over: Partial<ModuleDescriptor> = {}
+  ) =>
+    validateWhatsappInboundHandlerDeclarations([
+      {
+        ...listModules()[0]!,
+        key: "it_inbox",
+        dependencies: ["whatsapp_delivery"],
+        whatsappInboundHandlers: handlers as never,
+        ...over
+      }
+    ]).map((issue) => issue.message);
+  const good = { key: "it_inbox.store", description: "Stores.", handle };
+
+  test("a complete declaration passes, and the platform itself declares none", () => {
+    expect(issuesOf([good])).toEqual([]);
+    expect(
+      listModules().filter((module) => module.whatsappInboundHandlers?.length)
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["a key without the module's prefix", { ...good, key: "other.store" }],
+    ["a key in another form", { ...good, key: "it_inbox.Store" }],
+    ["no description", { ...good, description: " " }],
+    ["no function", { ...good, handle: "store" }]
+  ])("%s is refused", (_what, handler) => {
+    expect(issuesOf([handler])).toHaveLength(1);
+  });
+
+  test("the same key twice, and a module that does not name whatsapp_delivery, are refused", () => {
+    expect(issuesOf([good, good])).toHaveLength(1);
+    expect(issuesOf([good], { dependencies: [] })).toHaveLength(1);
+  });
+});
+
+describe("sources of files for WhatsApp replies (#2342)", () => {
+  const issuesOf = (
+    sources: unknown[],
+    dependencies: string[] = ["whatsapp_delivery"]
+  ) =>
+    validateWhatsappAttachmentSourceDeclarations([
+      {
+        ...listModules()[0]!,
+        key: "it_file",
+        dependencies,
+        whatsappAttachmentSources: sources as never
+      }
+    ]);
+  const good = {
+    key: "it_file.store",
+    description: "Hands over a file.",
+    fetch: async () => null
+  };
+
+  test("a complete declaration passes, and the platform itself declares none", () => {
+    expect(issuesOf([good])).toEqual([]);
+    expect(
+      listModules().filter((module) => module.whatsappAttachmentSources?.length)
+    ).toEqual([]);
+  });
+
+  test("a wrong key, no function, the same key twice and a missing dependency are refused", () => {
+    expect(issuesOf([{ ...good, key: "other.store" }])).toHaveLength(1);
+    expect(issuesOf([{ ...good, fetch: undefined }])).toHaveLength(1);
+    expect(issuesOf([good, good])).toHaveLength(1);
+    expect(issuesOf([good], [])).toHaveLength(1);
+  });
+
+  test("a template with a file that could be sent twice is refused", () => {
+    const template = {
+      key: "fixture_mod.file",
+      version: 1,
+      purpose: "transactional" as const,
+      body: "{{text}}",
+      variables: ["text"],
+      attachment: "required" as const
+    };
+    const templateIssues = (deliveryPolicy?: "at_most_once") =>
+      validateWhatsappTemplateDeclarations([
+        fixture({
+          dependencies: ["whatsapp_delivery"],
+          whatsappTemplates: [{ ...template, deliveryPolicy }]
+        })
+      ]);
+
+    expect(templateIssues("at_most_once")).toEqual([]);
+    expect(templateIssues()).toHaveLength(1);
+  });
+});
+
+describe("whatsappMediaReceivers (Issue #2359)", () => {
+  const issuesOf = (
+    receivers: unknown[],
+    dependencies: string[] = ["whatsapp_delivery"]
+  ) =>
+    validateWhatsappMediaReceiverDeclarations([
+      {
+        ...listModules()[0]!,
+        key: "it_media",
+        dependencies,
+        whatsappMediaReceivers: receivers as never
+      }
+    ]);
+  const good = {
+    key: "it_media.store",
+    description: "Stores what a customer sent.",
+    receive: async () => {}
+  };
+
+  test("a complete declaration passes, and the platform itself declares none", () => {
+    expect(issuesOf([good])).toEqual([]);
+    expect(
+      listModules().filter((module) => module.whatsappMediaReceivers?.length)
+    ).toEqual([]);
+  });
+
+  test("a wrong key, no function, the same key twice and a missing dependency are refused", () => {
+    expect(issuesOf([{ ...good, key: "other.store" }])).toHaveLength(1);
+    expect(issuesOf([{ ...good, receive: undefined }])).toHaveLength(1);
+    expect(issuesOf([good, good])).toHaveLength(1);
+    expect(issuesOf([good], [])).toHaveLength(1);
   });
 });
 

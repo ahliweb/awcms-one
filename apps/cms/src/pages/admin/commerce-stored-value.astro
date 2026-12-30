@@ -397,7 +397,7 @@ const actorLabel = (id: string | null): string =>
             role="alert"
             hidden
           />
-          <form id="sv-issue-form" class="admin-create-form">
+          <form method="post" id="sv-issue-form" class="admin-create-form">
             <label for="sv-issue-kind">
               {t("Kind")}
               <select id="sv-issue-kind" name="kind" required>
@@ -617,7 +617,7 @@ const actorLabel = (id: string | null): string =>
             hidden
           />
           <p id="sv-manage-success" class="state-notice" role="status" hidden />
-          <form id="sv-manage-form" class="admin-create-form">
+          <form method="post" id="sv-manage-form" class="admin-create-form">
             <label for="sv-manage-action">
               {t("Action")}
               <select id="sv-manage-action" name="action" required>
@@ -751,6 +751,7 @@ const actorLabel = (id: string | null): string =>
           />
           {programs.map((program) => (
             <form
+              method="post"
               class="admin-create-form sv-program-form"
               data-kind={program.kind}
             >

@@ -46,6 +46,7 @@ import {
   setupIntegrationDatabase,
   teardownIntegrationDatabase
 } from "./harness";
+import { legalHoldGuardPortAdapter } from "../../src/lib/retention/manual-erasure-legal-hold";
 import { refuseUnauthenticatedApiBody } from "../../src/lib/auth/api-body-authentication";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { requiresAuthenticatedCallerBeforeBody } from "../../src/lib/security/api-body-auth-boundary";
@@ -1503,12 +1504,17 @@ suite("telegram_engagement against PostgreSQL (Issue #1156)", () => {
 
   // -------------------------------------------------------------------------
   describe("erasure and integrity (T-D1)", () => {
+    const ledger = (targetId: string) =>
+      getAdminSql()`
+        SELECT kind FROM awcms_executed_erasures WHERE target_id = ${targetId}
+      `.then((rows: { kind: string }[]) => [...rows]);
+
     test("ending a contact erases what identifies the person and keeps the evidence", async () => {
       await webhook("a", privateMessage(1300, "/start"));
 
       const [contact] = await contactOf(T1, fx.accounts.a);
       const result = await inTenant(T1, (tx) =>
-        endContact(tx, T1, contact!.id, U1, null)
+        endContact(tx, T1, contact!.id, U1, null, legalHoldGuardPortAdapter)
       );
 
       expect(result.outcome).toBe("ended");
@@ -1519,6 +1525,8 @@ suite("telegram_engagement against PostgreSQL (Issue #1156)", () => {
       expect(ended!.chat_ciphertext).toBeNull();
       expect(ended!.masked_label).toBeNull();
       expect(ended!.contact_hash).not.toBe(contact!.contact_hash);
+      // Issue #2404: listed for a repeat after a restore.
+      expect(await ledger(contact!.id)).toEqual([{ kind: "telegram_contact" }]);
 
       const evidence = (await getAdminSql()`
         SELECT action FROM awcms_telegram_engagement_consents WHERE contact_id = ${contact!.id}

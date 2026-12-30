@@ -18,9 +18,9 @@
  *    safe rendering: per-category variable allowlist + locale resolution,
  *    Issue #498) and calls the resolved `EmailProvider`
  *    (`../infrastructure/email-provider-resolver.ts`) *outside* any
- *    transaction. Rendering locale is the tenant's `default_locale`
- *    (`awcms_tenants`, no per-message override yet — #496/#497 can add
- *    one if a real need surfaces).
+ *    transaction. The body is rendered in the language of the queue row
+ *    (`locale`, Issue #2315), or in the tenant's `default_locale` when the
+ *    row has none.
  * 3. FINALIZE — one short transaction per row flips `sending` to `sent`,
  *    or (on failure) to `retry_wait` with backoff
  *    (`../domain/email-retry.ts`) or `failed` once retries are exhausted
@@ -84,14 +84,13 @@ import {
 } from "../domain/mailketing-v2-contract";
 import { createMailketingV2Provider } from "../infrastructure/mailketing-v2-provider";
 import { fetchSuppressionIndex } from "./suppression-index";
+import { fetchTenantMailLocale } from "./tenant-mail-locale";
 import {
   renderEmailTemplate,
   type EmailTemplateSource
 } from "../domain/email-template-render";
 import type { EmailProvider } from "../domain/email-provider-contract";
 import { resolveEmailProvider } from "../infrastructure/email-provider-resolver";
-
-const DEFAULT_RENDER_LOCALE = "en";
 
 const MODULE_KEY = "email";
 const CIRCUIT_BREAKER_KEY = "email-mailketing";
@@ -109,6 +108,8 @@ type ClaimedRow = {
   correlation_id: string | null;
   category: string;
   template_key: string | null;
+  /** `null`: the tenant's default language (Issue #2315). */
+  locale: string | null;
   to_address: string;
   to_address_hash: string;
   subject: string;
@@ -294,7 +295,7 @@ async function claimEligibleEntries(
               + CASE WHEN t.status = 'sending' THEN 1 ELSE 0 END
         FROM due
         WHERE t.id = due.id
-        RETURNING t.id, t.correlation_id, t.category, t.template_key,
+        RETURNING t.id, t.correlation_id, t.category, t.template_key, t.locale,
                   t.to_address, t.to_address_hash, t.subject, t.variables,
                   t.retry_count, t.created_at, due.reclaimed, t.purpose
       `;
@@ -410,7 +411,7 @@ async function claimSenderLane(
               + CASE WHEN t.status = 'sending' THEN 1 ELSE 0 END
         FROM due
         WHERE t.id = due.id
-        RETURNING t.id, t.correlation_id, t.category, t.template_key,
+        RETURNING t.id, t.correlation_id, t.category, t.template_key, t.locale,
                   t.to_address, t.to_address_hash, t.subject, t.variables,
                   t.retry_count, t.created_at, due.reclaimed,
                   t.sender_account_id, t.sender_address, t.sender_name,
@@ -472,18 +473,6 @@ async function expireOverdueSenderRows(
     },
     { workClass: "background_sync" }
   );
-}
-
-/** `awcms_tenants` has no RLS (it's the root table, not tenant-scoped data — same reasoning `object-sync-dispatch.ts` relies on) — queried directly, no `withTenant` needed. Falls back to `DEFAULT_RENDER_LOCALE` if the tenant row is somehow missing (defensive; should never happen for an active tenant). */
-async function fetchTenantDefaultLocale(
-  sql: Bun.SQL,
-  tenantId: string
-): Promise<string> {
-  const rows = (await sql`
-    SELECT default_locale FROM awcms_tenants WHERE id = ${tenantId}
-  `) as { default_locale: string }[];
-
-  return rows[0]?.default_locale ?? DEFAULT_RENDER_LOCALE;
 }
 
 /**
@@ -848,7 +837,7 @@ export async function dispatchEmailQueue(
   /** Loaded once per pass, on first need, for every lane alike. */
   async function prepareRendering(): Promise<void> {
     if (renderLocale === null) {
-      renderLocale = await fetchTenantDefaultLocale(sql, tenantId);
+      renderLocale = await fetchTenantMailLocale(sql, tenantId);
       loadTemplate = createTemplateLoader(sql, tenantId);
     }
   }
@@ -964,7 +953,7 @@ export async function dispatchEmailQueue(
       template,
       toStringVariables(entry.variables),
       entry.template_key!,
-      renderLocale!
+      entry.locale ?? renderLocale!
     );
 
     const deliveryResult = await context.provider.send({

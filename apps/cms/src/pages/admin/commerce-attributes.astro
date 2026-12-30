@@ -84,6 +84,7 @@ const canManage = screen.state === "allowed" && screen.data.canManage;
 
   {canManage && (
     <form
+      method="post"
       id="attribute-create-form"
       class="admin-create-form fade-in-up"
       data-failure={t(
@@ -277,28 +278,26 @@ const canManage = screen.state === "allowed" && screen.data.canManage;
                     )}
                   </td>
                   <td data-label={t("Behaviour")}>
-                    <div class="pill-row">
-                      {definition.isFilterable && (
-                        <span class="admin-status-pill" data-tone="neutral">
-                          {t("Filterable")}
-                        </span>
-                      )}
-                      {definition.isSearchable && (
-                        <span class="admin-status-pill" data-tone="neutral">
-                          {t("Searchable")}
-                        </span>
-                      )}
-                      {definition.visibleAdmin && (
-                        <span class="admin-status-pill" data-tone="neutral">
-                          {t("Admin")}
-                        </span>
-                      )}
-                      {definition.visiblePublic && (
-                        <span class="admin-status-pill" data-tone="success">
-                          {t("Storefront")}
-                        </span>
-                      )}
-                    </div>
+                    {definition.isFilterable && (
+                      <span class="admin-status-pill" data-tone="neutral">
+                        {t("Filterable")}
+                      </span>
+                    )}
+                    {definition.isSearchable && (
+                      <span class="admin-status-pill" data-tone="neutral">
+                        {t("Searchable")}
+                      </span>
+                    )}
+                    {definition.visibleAdmin && (
+                      <span class="admin-status-pill" data-tone="neutral">
+                        {t("Admin")}
+                      </span>
+                    )}
+                    {definition.visiblePublic && (
+                      <span class="admin-status-pill" data-tone="success">
+                        {t("Storefront")}
+                      </span>
+                    )}
                   </td>
                   {canManage && (
                     <td data-label={t("Actions")} class="stacked-block">
@@ -331,6 +330,7 @@ const canManage = screen.state === "allowed" && screen.data.canManage;
                       <details class="admin-section">
                         <summary>{t("Edit")}</summary>
                         <form
+                          method="post"
                           class="admin-create-form attribute-edit-form"
                           data-attribute-id={definition.id}
                           data-value-type={definition.valueType}

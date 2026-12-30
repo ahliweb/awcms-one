@@ -334,7 +334,11 @@ const COURIER_OPTIONS = [
             )}{" "}
         <a href="/admin/tax">{t("Tax rules")}</a>
       </p>
-      <form id="store-settings-form" class="admin-create-form fade-in-up">
+      <form
+        method="post"
+        id="store-settings-form"
+        class="admin-create-form fade-in-up"
+      >
         <p class="form-legend">{t("Store identity")}</p>
         <p
           id="store-settings-error"
@@ -619,7 +623,7 @@ const COURIER_OPTIONS = [
         </div>
       </div>
 
-      <form id="commerce-features-form">
+      <form method="post" id="commerce-features-form">
         {FEATURE_TOGGLES.map((toggle) => (
           <p class="admin-feature-toggle-row">
             <span class="admin-toggle">
@@ -774,7 +778,7 @@ const COURIER_OPTIONS = [
         </table>
       </div>
 
-      <form id="webhook-endpoint-create-form">
+      <form method="post" id="webhook-endpoint-create-form">
         <label for="webhook-endpoint-provider">{t("Provider")}</label>
         <select id="webhook-endpoint-provider" name="provider">
           <option value="midtrans">{t("Midtrans")}</option>

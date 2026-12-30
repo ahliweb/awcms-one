@@ -395,7 +395,11 @@ const staffLabel = (id: string | null): string =>
               )}
             </p>
           ) : (
-            <form id="expense-create-form" class="admin-create-form">
+            <form
+              method="post"
+              id="expense-create-form"
+              class="admin-create-form"
+            >
               <label for="expense-create-category">
                 {t("Category")}
                 <select id="expense-create-category" name="categoryId" required>
@@ -805,7 +809,11 @@ const staffLabel = (id: string | null): string =>
             hidden
           />
           {on.canCreateCategory && (
-            <form id="expense-category-form" class="admin-create-form">
+            <form
+              method="post"
+              id="expense-category-form"
+              class="admin-create-form"
+            >
               <label for="expense-category-code">
                 {t("Code")}
                 <input
@@ -959,7 +967,11 @@ const staffLabel = (id: string | null): string =>
             role="status"
             hidden
           />
-          <form id="expense-threshold-form" class="admin-create-form">
+          <form
+            method="post"
+            id="expense-threshold-form"
+            class="admin-create-form"
+          >
             <label for="expense-threshold-input">
               {t("Approval threshold")}
               <input

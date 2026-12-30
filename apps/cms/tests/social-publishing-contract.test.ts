@@ -435,10 +435,12 @@ describe("credential and secret handling", () => {
       }
 
       // Issue #1160: the two email jobs that resolve a tenant's Mailketing
-      // token (ADR-0151 section 2) are the other composers.
+      // token (ADR-0151 section 2) are the other composers, and the job that
+      // fetches files people sent over WhatsApp (Issue #2359).
       if (
         !social &&
         !file.endsWith("whatsapp-dispatch.ts") &&
+        !file.endsWith("whatsapp-media-fetch.ts") &&
         !file.endsWith("email-dispatch.ts") &&
         !file.endsWith("email-senders-verify.ts")
       ) {
@@ -567,13 +569,13 @@ describe("the composition roots", () => {
 });
 
 describe("the contract versions", () => {
-  test("channel_account is 1.5.0 (Issue #1160 added the email ports at 1.2.0, Issue #1146 the publisher health port at 1.3.0, Issue #1143 the webhook verifier port at 1.4.0, Issue #1157 the publisher verification ports at 1.5.0) and social_publishing is 1.0.0, in the registry and in the family manifest", () => {
-    expect(CAPABILITY_CONTRACT_VERSIONS.channel_account).toBe("1.5.0");
+  test("channel_account is 1.8.0 (Issue #1160 added the email ports at 1.2.0, Issue #1146 the publisher health port at 1.3.0, Issue #1143 the webhook verifier port at 1.4.0, Issue #1157 the publisher verification ports at 1.5.0, Issue #2323 the webhook token port at 1.6.0, Issue #2333 the reply credential port at 1.7.0, Issue #2332 the app webhook port at 1.8.0) and social_publishing is 1.0.0, in the registry and in the family manifest", () => {
+    expect(CAPABILITY_CONTRACT_VERSIONS.channel_account).toBe("1.8.0");
     expect(CAPABILITY_CONTRACT_VERSIONS.social_publishing).toBe("1.0.0");
 
     const manifest = read("awcms-family-compatibility.yaml");
 
-    expect(manifest).toContain('channel_account: "1.5.0"');
+    expect(manifest).toContain('channel_account: "1.8.0"');
     expect(manifest).toContain('social_publishing: "1.0.0"');
   });
 

@@ -27,6 +27,7 @@ import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
 } from "../../_shared/module-contract";
+import { softDeletedRows } from "./purgeable-rows";
 
 const WINDOW = {
   retentionClass: "system_event",
@@ -78,7 +79,8 @@ export const SEGMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows()
   },
   {
     key: "commerce.segment_versions",
@@ -108,7 +110,8 @@ export const SEGMENT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     ],
     batchLimit: 5000,
     backupRestoreNotes: BACKUP_NOTES,
-    executionMode: "generic"
+    executionMode: "generic",
+    purgeableRows: softDeletedRows()
   }
 ];
 

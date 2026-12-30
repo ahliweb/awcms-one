@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](data-lifecycle.md)
 
-<!-- i18n-source-hash: sha256:bd79f0348e71f8284a3a1028ff62729f48905d85a756ccfc92c13d905a02d449 -->
+<!-- i18n-source-hash: sha256:292a10262f479015e4dcf50e1aebfcae287bc1fad6f11f061be7e0bcc2d4c81e -->
 
 # Data Lifecycle — panduan operasional dan kepatuhan
 
@@ -23,9 +23,11 @@
 > perpajakan terkait, umumnya bertahun-tahun, seringkali melebihi retensi
 > tipikal 1-5 tahun untuk log audit keamanan). Setiap descriptor untuk
 > tabel finance/payroll (ledger entries, payroll records, tax invoice)
-> WAJIB meninjau kebutuhan retensi legal/kontraktual aktualnya sendiri
-> sebelum menetapkan `retentionMinDays`/`retentionMaxDays` — jangan
-> mewarisi begitu saja angka retensi CMS/telemetry generik dari base.
+> punya minimum menurut hukum **10 tahun sejak akhir tahun buku** (4.018 hari bila
+> dinyatakan dalam hari). Jangan mewarisi angka CMS/telemetry generik dari base. Masanya
+> ada di [ADR-0201 bagian 3](../adr/0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.id.md#3-masa-retensi),
+> alasannya di [`legal-basis-and-retention.id.md`](legal-basis-and-retention.id.md);
+> keduanya pembacaan proyek atas hukum, bukan nasihat hukum.
 
 Modul `data_lifecycle` (`type: "system"`) — registry tabel
 bervolume tinggi kontribusi-modul dan mesin lifecycle aman (retensi,
@@ -53,7 +55,11 @@ Setiap modul pemilik mendeklarasikan `HighVolumeTableDescriptor` di
 tenant/cursor, kelas retensi + batas aman, kelayakan partisi, kebijakan
 arsip, perilaku deletion, keberlakuan legal hold, index wajib, batas
 batch, dan mode eksekusi (`"delegated"` — adopter mekanisme yang sudah
-ada; atau `"generic"` — dieksekusi langsung oleh mesin ini). Divalidasi
+ada; atau `"generic"` — dieksekusi langsung oleh mesin ini). Descriptor
+`"generic"` juga menyatakan **baris lama mana yang boleh dihapus**
+(`purgeableRows`: semua, sebagian, atau tidak ada), karena umur tidak memberi tahu
+apakah sebuah baris masih berlaku (Issue #2434; aturannya di
+[README modul](../../src/modules/data-lifecycle/README.id.md)). Divalidasi
 `bun run data-lifecycle:registry:check` (bagian `bun run check`) dan
 `security:readiness`'s `checkDataLifecycleRegistryValid`.
 
@@ -87,13 +93,19 @@ Purge-nya dijalankan `bun run edge-cache:purge` dan menghormati legal hold atas
 Descriptor di bawah adalah **contoh target ERP** (belum terdaftar di
 kode — belum ada modul finance/inventory/HR-payroll):
 
-| Descriptor key                        | Tabel                           | Owner            | Mode        | Kelas retensi           |
-| ------------------------------------- | ------------------------------- | ---------------- | ----------- | ----------------------- |
-| `logging.audit_events`                | `awcms_audit_events`            | `logging`        | `delegated` | `audit_security`        |
-| `finance.ledger_entries`              | `awcms_ledger_entries`          | `finance`        | `delegated` | `financial_record`      |
-| `hr_payroll.payroll_records`          | `awcms_payroll_records`         | `hr_payroll`     | `delegated` | `payroll_record`        |
-| `integration.webhook_delivery_events` | `awcms_webhook_delivery_events` | `integration`    | `delegated` | `operational_telemetry` |
-| `data_lifecycle.data_lifecycle_runs`  | `awcms_data_lifecycle_runs`     | `data_lifecycle` | `generic`   | `operational_queue`     |
+| Descriptor key                                  | Tabel                                               | Owner            | Mode        | Kelas retensi           |
+| ----------------------------------------------- | --------------------------------------------------- | ---------------- | ----------- | ----------------------- |
+| `logging.audit_events`                          | `awcms_audit_events`                                | `logging`        | `delegated` | `audit_security`        |
+| `finance.ledger_entries`                        | `awcms_ledger_entries`                              | `finance`        | `delegated` | `financial_record`      |
+| `hr_payroll.compensation`                       | `awcms_hr_compensation` (sudah dibangun)            | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.periods`                            | `awcms_hr_payroll_periods` (sudah dibangun)         | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.runs`                               | `awcms_hr_payroll_runs` (sudah dibangun)            | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.run_lines`                          | `awcms_hr_payroll_run_lines` (sudah dibangun)       | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.run_events`                         | `awcms_hr_payroll_run_events` (sudah dibangun)      | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.deduction_types`                    | `awcms_hr_payroll_deduction_types` (sudah dibangun) | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `hr_payroll.*` (slip gaji, rekening pembayaran) | belum dibuat                                        | `hr_payroll`     | `delegated` | `financial_tax`         |
+| `integration.webhook_delivery_events`           | `awcms_webhook_delivery_events`                     | `integration`    | `delegated` | `operational_telemetry` |
+| `data_lifecycle.data_lifecycle_runs`            | `awcms_data_lifecycle_runs`                         | `data_lifecycle` | `generic`   | `operational_queue`     |
 
 ## Retensi data (per descriptor)
 
@@ -101,23 +113,38 @@ Prinsip: **tidak ada satu periode retensi legal universal** — setiap
 descriptor mendeklarasikan kelas retensi dan batas amannya sendiri,
 dipetakan ke kebutuhan bisnis/kepatuhan tabel itu spesifik, bukan angka
 generik yang dipaksakan ke semua data. Untuk AWCMS, ini berarti kelas
-`financial_record`/`payroll_record` HARUS ditinjau terhadap kewajiban
-retensi pajak/pembukuan aktual (lihat catatan di atas), bukan sekadar
+`financial_record`/`payroll_record` memakai minimum menurut hukum di catatan atas dan tidak
 disalin dari kelas `audit_security`/`analytics_telemetry` warisan base.
 
-| Descriptor                            | Default (ilustratif) | Batas aman (min–max, ilustratif)       | Rasional                                                                                                                                         |
-| ------------------------------------- | -------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `logging.audit_events`                | 730 hari             | 365–1825 hari                          | Security/audit log: 1–5 tahun sesuai kebutuhan — titik tengah rentang                                                                            |
-| `finance.ledger_entries`              | **belum ditetapkan** | **wajib review legal/pajak**           | Kewajiban penyimpanan bukti pembukuan/transaksi finansial biasanya jauh melebihi retensi audit log teknis — jangan default ke angka generik base |
-| `hr_payroll.payroll_records`          | **belum ditetapkan** | **wajib review legal/ketenagakerjaan** | Kewajiban retensi data gaji/ketenagakerjaan bervariasi per yurisdiksi/kontrak — perlu keputusan eksplisit, bukan warisan default                 |
-| `integration.webhook_delivery_events` | 90 hari              | 7–730 hari                             | Telemetry integrasi eksternal (payment gateway/marketplace/logistik) — retensi jauh lebih pendek dari data finansial itu sendiri                 |
-| `data_lifecycle.data_lifecycle_runs`  | 180 hari             | 30–1825 hari                           | Riwayat eksekusi lifecycle ITU SENDIRI adalah bukti kepatuhan (ISO 27001/22301) — retensi menengah, diarsipkan sebelum purge fisik               |
+| Descriptor                            | Default (ilustratif)                                                  | Batas aman (min–max, ilustratif) | Rasional                                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `logging.audit_events`                | 730 hari                                                              | 365–1825 hari                    | Security/audit log: 1–5 tahun sesuai kebutuhan — titik tengah rentang                                                              |
+| `finance.ledger_entries`              | 10 tahun sejak akhir tahun buku                                       | minimum 4.018 hari               | UU 8/1997 Pasal 11(1), KUP Pasal 28(11). Diputuskan, belum dibangun                                                                |
+| `hr_payroll.*`                        | sampai 10 tahun setelah akhir tahun buku saat hubungan kerja berakhir | minimum 4.018 hari               | Keputusan pemilik 27 Desember 2026. Diputuskan, belum dibangun (#1447)                                                             |
+| `integration.webhook_delivery_events` | 90 hari                                                               | 7–730 hari                       | Telemetry integrasi eksternal (payment gateway/marketplace/logistik) — retensi jauh lebih pendek dari data finansial itu sendiri   |
+| `data_lifecycle.data_lifecycle_runs`  | 180 hari                                                              | 30–1825 hari                     | Riwayat eksekusi lifecycle ITU SENDIRI adalah bukti kepatuhan (ISO 27001/22301) — retensi menengah, diarsipkan sebelum purge fisik |
 
 `retentionDaysOverride` (dry-run on-demand, `POST
 /api/v1/data-lifecycle/dry-run`) selalu di-clamp ke `[retentionMinDays,
 retentionMaxDays]` descriptor — operator tidak bisa memaksa retensi di
 luar batas aman yang dideklarasikan pemilik tabel, dan **legal hold
 tetap menang** di atas override apa pun (lihat §Legal hold).
+
+### Catatan keuangan: 4018 hari (Issue #1447)
+
+Menurut keputusan pemilik 27 Desember 2026 (bacaan proyek atas undang-undang,
+bukan nasihat hukum), catatan keuangan disimpan 10 tahun dihitung dari akhir
+tahun buku barisnya, yaitu sampai 4018 hari. Deskriptor `financial_tax` milik
+`hr_workforce`, `inventory`, dan `procurement` memakai angka itu sebagai minimum,
+bawaan, dan maksimum; tidak ada yang menghapusnya. `tax.snapshots`, yang memang
+dihapus oleh purge generik, memakainya sebagai minimum, dengan bawaan dua hari
+lebih lambat (4020) dan maksimum 4383; `sql/1130` menolak penghapusan kecuali
+`created_at` dan `tax_date` keduanya cukup tua. Registry menolak deskriptor
+`financial_tax` modul mana pun yang minimum atau bawaannya lebih rendah. Periode
+yang dimulai dari peristiwa lain, seperti berakhirnya hubungan kerja, tidak
+dinyatakan oleh angka ini: `hr_workforce.employments` dan `.employment_terms`
+tidak punya batas atas 4018 hari, dan purge di kemudian hari harus menghitung
+periodenya sendiri.
 
 ### Tabel warisan tanpa descriptor: urutan peninjauan (keputusan pemilik, 2026-11-20)
 
@@ -177,6 +204,16 @@ dry run; sampai saat itu entri ledger retensi keenam tabel workflow tetap
 seperti semula. Lihat `src/modules/workflow-approval/README.id.md` untuk
 irisan-irisannya (S3 dan S4 dikirim di sini, S5 pengaktifan tersisa).
 
+## Ekspor data subjek dan penyimpanan idempotensi (Issue #2417)
+
+Ekspor data subjek (`POST /api/v1/data-lifecycle/subject-requests/export`)
+menyimpan tanda terima tanpa isi untuk `Idempotency-Key`-nya: id baris, bukan
+barisnya. Pengulangan membaca baris itu lagi dan menampilkan nilai saat ini, jadi
+nilai yang sudah dihapus tidak muncul lagi; lihat [ADR-0094](../adr/0094-a-data-subject-is-answered-per-tenant.id.md).
+Pengulangan dicatat sebagai pengungkapan (`replay: true`), dan tabel yang
+barisnya tidak punya `id` disebut di `withheld`. `sql/1170` menghapus jawaban
+yang disimpan sebelum perubahan ini dan sejak itu menolak baris di scope ini.
+
 ## Legal hold
 
 `awcms_data_lifecycle_legal_holds` (RLS FORCE, tenant-scoped).
@@ -210,6 +247,47 @@ sampai ada aksi release eksplisit — mencegah hold "kedaluwarsa diam-diam"
 saat data yang dilindungi masih relevan secara hukum.
 
 **Register tidak bisa diubah atau dihapus oleh role runtime** (Issue #1918, `sql/710`, gerbang untuk ADR-0185 S5): setiap jalur purge dan anonimisasi berkonsultasi ke `awcms_data_lifecycle_legal_holds`, sehingga lantai yang bertumpu pada baris yang bisa ditulis `awcms_app` bukan lantai. `awcms_app` memegang `SELECT`, `INSERT` dan `UPDATE` tanpa `DELETE`, dan tiga trigger baris menjadikan tabel ini mesin status yang mengikat setiap role, termasuk owner dan superuser: `BEFORE DELETE` menolak mutlak (hold dilepas, tidak pernah dihapus); `BEFORE INSERT` mewajibkan hold lahir `active` tanpa stempel release dan mengecap `created_at`/`updated_at` dari jam database; `BEFORE UPDATE` hanya mengizinkan hold `active` berpindah ke `released`, dengan hanya mengubah `status`, `released_by`, `released_at`, `release_reason` dan `updated_at` (sehingga `descriptor_key`, `starts_at`, `ends_at` dan sisa cakupan tidak dapat digeser), dan mengecap `released_at` dari jam database (`clock_timestamp()`; nilai kiriman penulis diabaikan, sehingga release tidak bisa di-backdate maupun diberi tanggal masa depan); hold `released` bersifat final (tidak bisa dihidupkan lagi, stempel tidak bisa ditulis ulang). **Memperpanjang hold berarti membuat hold baru DULU, baru melepas yang lama**: `ends_at` tidak bisa diedit, dan melepas lebih dulu membuka celah saat data tidak terlindungi. `security:readiness` mem-pin isi ketiga trigger secara persis, himpunan trigger tabel dan matriks grant `awcms_app`, lalu memeriksa perilakunya dalam transaksi ber-rollback sebagai `awcms_app` (`checkLegalHoldIntegrity`). Tidak tercakup: trigger tidak menyala pada jalur operator `session_replication_role = replica`, dan `TRUNCATE` bukan peristiwa baris (superuser atau owner tabel tetap dapat `TRUNCATE`).
+
+### Penahanan dan penghapusan atas permintaan subjek
+
+Persetujuan permintaan penghapusan ditolak seluruhnya (`409 ERASURE_BLOCKED`)
+bila sebuah penahanan mencakup tabel yang barisnya milik orang itu akan ditulis
+oleh penghapusan:
+
+- tabel yang punya deskriptor siklus hidup dijaga oleh penahanan yang
+  menyebutnya;
+- tabel tanpa deskriptor dijaga oleh penahanan atas deskriptor mana pun dari
+  modulnya, sehingga penahanan atas deskriptor `identity_access.*` juga menjaga
+  akun, identitas, identitas eksternal, kredensial mesin, dan kebijakan
+  autentikasi, dan penahanan atas deskriptor `crm_leads.*` menjaga anggaran
+  pengungkapan kontak. Setiap orang punya akun, sehingga penahanan atas
+  deskriptor `identity_access.*` mana pun menolak semua permintaan penghapusan
+  penuh di tenant itu sampai dilepas;
+- penahanan seluruh tenant menjaga semua tabel.
+
+Tidak ada yang dihapus, penolakannya dicatat di audit beserta penahanan
+penyebabnya, dan permintaan tetap menunggu sehingga dapat disetujui setelah
+penahanan dilepas. Pemanggil yang boleh membaca register penahanan mendapat
+kunci deskriptor di `error.details`. Penahanan dibaca di bawah kunci retensi per
+tenant yang sama, yang dipegang penghapusan sampai commit, sehingga penahanan
+yang dipasang pada saat bersamaan menang. Baris yang muncul di tabel tertahan
+saat penghapusan berjalan membatalkan seluruh penghapusan.
+
+Modul pemilik tabel berikut tidak mendeklarasikan deskriptor siklus hidup, jadi
+saat ini tidak ada penahanan yang dapat menyebutnya; hanya penahanan seluruh
+tenant yang menjaganya. Ini termasuk tabel profil `profile_identity`:
+
+- `awcms_channel_account_assignments`
+- `awcms_profile_entity_links`
+- `awcms_profile_identifiers`
+- `awcms_profiles`
+- `awcms_theming_preview_sessions`
+
+Jalur terjadwal juga membaca penahanan: usulan akun tidak dijalankan selama ada
+penahanan seluruh tenant atau `identity_access.*` (ADR-0184), dan pekerjaan
+profil tanpa pemilik tidak melakukan apa pun di bawah penahanan seluruh tenant
+(ADR-0188). Keduanya juga menghormati `profile_identity.*`, yang saat ini tidak
+dapat disebut penahanan mana pun.
 
 ### Legal hold dan sapuan retensi terserialisasi per tenant (Issue #1938)
 
@@ -247,6 +325,7 @@ Sapuan terjadwal bukan satu-satunya jalur penghapusan tak terpulihkan. Empat end
 - **Purge TTL unggahan tertunda berada di luar cakupan hold.** `purgeExpiredPendingNewsMediaObject` (job `news-media-r2-reconcile`) menghapus permanen unggahan `failed` yang melewati TTL. Baris itu tidak pernah menjadi resource nyata (tidak pernah diterbitkan, dirujuk, atau ditahan), jadi hold tidak punya apa pun untuk dilindungi dan mematuhinya hanya meninggalkan baris mati dan objek yatim di penyimpanan objek. Purge manual atas objek media nyata yang sudah di-soft-delete tetap bertanya ke guard.
 - **Hold yang ter-commit bersamaan dihormati.** Purge yang mulai saat pembuat hold memegang lock EXCLUSIVE menunggu pembuat itu commit, lalu membaca hold dan ditolak. Purge yang lebih dulu memegang lock shared selesai sebelum hold bisa dibuat, persis seperti batch sapuan.
 - **Media: byte objek.** Endpoint hanya menghapus baris registry (ADR-0056 bagian B) dan tidak memanggil API penyimpanan, sehingga penolakan membiarkan baris dan objek utuh. `news-media:reconcile` hanya meneruskan guard hold ke langkah purge registry-nya; langkah R2-nya tidak punya pemeriksaan hold sendiri dan hanya terlindungi secara tidak langsung: baris yang di-hold masih ada, sehingga objeknya bukan orphan-in-R2.
+- **Penarikan dengan tangan juga menghapus** (Issue #2355). `POST /api/v1/website-engagement/submissions/{id}/withdraw` mengosongkan sebuah kiriman formulir, bukan menghapus barisnya. Endpoint ini bertanya kepada guard yang sama untuk `website_engagement.submissions`, di transaksi yang menghapus, dan menjawab serta mengaudit dengan cara yang sama (`website_engagement.submission.withdraw_refused_legal_hold`).
 
 Fungsi kelayakan purge instance workflow (`sql/759`) adalah bagian lain dari audit yang sama dan ditangani bersama pemanggil pertamanya, bukan di sini.
 
@@ -269,13 +348,19 @@ JSON telemetry. Iterasi tenant-first; legal hold di-fetch ulang tiap
 tenant tiap invocation (hold baru berlaku mulai pass berikutnya, bukan
 menunggu invocation berikutnya).
 
-- Descriptor `"generic"` (`data_lifecycle.data_lifecycle_runs`): archive
-  batch (bila `archive.archivable`) lalu purge batch, keduanya bounded
+- Descriptor `"generic"`: archive batch (bila `archive.archivable`) lalu purge
+  batch, keduanya terbatas pada baris yang boleh dihapus menurut
+  `purgeableRows` dan keduanya bounded
   (`batchLimit` per pass, `maxPasses` safety bound). Hanya
   `deletion.mode === "hard_delete"` yang dieksekusi.
 - Descriptor `"delegated"` (audit/finance/payroll/integration): snapshot
   dry-run saja, TIDAK PERNAH mutasi — purge asli tetap lewat job masing-
   masing yang sudah ada (atau akan dibangun bersamaan modul pemiliknya).
+- Tabel payroll adalah pengecualiannya: worker tidak boleh membaca atau menghitungnya,
+  jadi job tidak mengambil snapshot dan hasilnya menyebutnya sebagai tidak dihitung
+  (`PAYROLL_NOT_COUNTED_DELEGATED_TABLES`, Issue #957). Gerbang
+  `data-lifecycle:worker-grants:check` menolak entri yang bukan tabel payroll, tidak
+  menyebut issue, atau tidak diperlukan lagi.
 - `--dry-run`: tanpa mutasi untuk kedua mode, snapshot tetap dicatat.
 
 `bun run data-lifecycle:archive-purge --dry-run --json-output=<path>`
@@ -294,6 +379,77 @@ untuk detail lengkap begitu diporting). Dampak bila tidak ditangani:
 purge kehilangan tepat satu baris tiap siklus (baris batas tidak pernah
 terhapus), dan archive resume mengarsipkan ulang baris terakhir tanpa
 henti sampai batas `DEFAULT_MAX_PASSES`.
+
+### Baris yang terlalu cepat dihapus rilis sebelumnya (Issue #2434)
+
+Sebelum rilis yang membawa `sql/1210`, job memilih baris tabel `"generic"` menurut
+umur saja. Di tempat job itu dijadwalkan, baris yang masih berlaku bisa ikut
+terhapus. Repo ini tidak bisa mengetahui apakah hal itu terjadi di sebuah
+pemasangan. Sebuah baris hanya terkena bila umurnya melewati masa di tabel ini, jadi
+pemasangan yang memiliki tabelnya lebih singkat dari itu biasanya tidak kehilangan
+apa pun dari sana.
+
+| Deskriptor                                | Baris yang terlalu cepat dihapus                                                     | Setelah                           | Sejak     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------- | --------- |
+| `newsletter.subscribers`                  | yang sudah konfirmasi, berhenti, atau diblokir; yang baru saja mendaftar lagi        | 30 hari sejak pendaftaran pertama | `v10.0.0` |
+| `identity_access.password_reset_tokens`   | tautan yang masih berlaku, hanya bila masa berlakunya diatur lebih dari 7 hari       | 7 hari sejak dibuat               | `v7.0.0`  |
+| `identity_access.invitations`             | undangan yang dikirim ulang dan masih berlaku                                        | 90 hari sejak undangan pertama    | `v8.0.0`  |
+| `data_lifecycle.subject_requests`         | permintaan ekspor atau penghapusan yang masih menunggu persetujuan (diarsipkan dulu) | 2555 hari sejak dibuat            | `v9.0.0`  |
+| `omes_control.enrollments`                | worker yang terdaftar dan challenge yang masih berlaku                               | 30 hari sejak dibuat              | `v10.4.0` |
+| `omes_control.operation_requests`, `jobs` | permintaan dan job yang masih terbuka                                                | 60 hari sejak dibuat              | `v10.4.0` |
+| `omes_control.worker_results`             | hasil, terhapus bersama job-nya                                                      | 60 hari, seharusnya 730           | `v10.4.0` |
+| `omes_control.deployments`                | keadaan terkini server yang masih dipakai                                            | 180 hari sejak perubahan terakhir | `v10.4.0` |
+| `omes_control.servers`                    | server yang masih dipakai                                                            | 365 hari sejak dibuat             | `v10.4.0` |
+| `omes_control.repository_progress_config` | setelan repositori                                                                   | 365 hari sejak dibuat             | `v10.4.0` |
+| `omes_control.ai_egress_approvals`        | persetujuan yang belum diputuskan                                                    | 730 hari sejak dibuat             | `v10.4.0` |
+| `omes_control.ai_privacy_posture`         | postur terkini server yang masih dipakai                                             | 730 hari sejak laporan terakhir   | `v10.4.0` |
+
+**Hentikan job lama sebelum menerapkan `sql/1210`.** Keluarkan baris crontab yang
+memuat `data-lifecycle:archive-purge` (ada di `deploy/cron/awcms.crontab` dan
+`ops/awcms-jobs.crontab`), atau hentikan timer systemd atau tugas platform yang Anda
+buat untuk perintah itu, dan tunggu run yang sedang berjalan selesai. Pasang kembali
+setelah rilis baru berjalan. Database hanya menolak penghapusan keliru dari job lama
+untuk pelanggan newsletter, akses bantuan, server OMES, pendaftaran worker OMES, job
+OMES (beserta hasilnya), dan setelan repositori. Dari tabel lain di atas, job lama tetap menghapus menurut umur.
+
+**Jumlah yang terhapus bisa dihitung.** Setiap purge menulis peristiwa audit.
+Jalankan ini per tenant, dengan tenant sudah disetel (`app.current_tenant_id`), lalu
+baca bersama kunci deskriptornya:
+
+```sql
+SELECT resource_type, count(*) AS runs,
+       sum((attributes->>'purgedCount')::int) AS deleted_rows,
+       min(created_at) AS first_run, max(created_at) AS last_run
+FROM awcms_audit_events
+WHERE module_key = 'data_lifecycle' AND action = 'purge'
+GROUP BY resource_type ORDER BY resource_type;
+```
+
+Peristiwa itu memuat jumlah baris, bukan baris yang mana. Untuk
+`newsletter.subscribers`, jumlahnya juga mencakup permintaan yang tidak pernah
+dikonfirmasi, yang memang harus dihapus. Peristiwa audit punya masa simpan sendiri,
+jadi run yang lama bisa sudah tidak ada.
+
+**Pemulihan hanya bisa dari cadangan, dan itu keputusan operator.** Yang perlu
+dipertimbangkan: seseorang bisa sudah berhenti berlangganan atau meminta
+penghapusan setelah cadangan dibuat, dan alamat yang kehilangan baris `suppressed`
+atau `unsubscribed` bisa sudah mendaftar lagi. Worker yang pendaftarannya terhapus
+harus didaftarkan ulang. Purge tidak punya bukti bahwa server tanpa catatan server
+sudah dinonaktifkan, jadi pendaftaran worker, deployment, dan postur privasi AI yang
+menyebut server seperti itu tetap disimpan; hapus sendiri bila servernya memang
+sudah tidak ada.
+
+### Baris yang tetap tersimpan tanpa akhir (Issue #2434)
+
+- **Alamat newsletter yang sudah berhenti.** Umur hanya menghapus permintaan yang
+  tidak pernah dikonfirmasi. Alamat `unsubscribed` atau `suppressed` belum punya
+  masa simpan, dan belum ada layar, endpoint, atau job yang menghapusnya. Sampai itu
+  ada, alamatnya tetap tersimpan.
+- **Akses bantuan.** Sebuah akses tetap tersimpan selama ada peristiwa audit atau
+  keputusan akses yang menyebutnya. Job di halaman ini menghapus keputusan akses
+  yang lama, tetapi peristiwa audit hanya dihapus `bun run logs:audit:purge`. Di
+  tempat job itu tidak dijadwalkan, akses yang disebut peristiwa audit tersimpan
+  tanpa akhir.
 
 ## Archive port dan restore procedure (local/offline archive)
 
@@ -402,9 +558,8 @@ keputusan per data class yang dideklarasikan pemilik tabel** (lihat
 §Retensi data), bukan satu angka legal universal yang diklaim benar
 untuk semua yurisdiksi/jenis data. Modul ini menyediakan MEKANISME
 (registry, dry-run, legal hold, archive, purge aman) — organisasi
-pengguna AWCMS tetap wajib menetapkan periode retensi aktual sesuai
-regulasi perpajakan, ketenagakerjaan, dan kebijakan internalnya sendiri
-untuk data finance/payroll — ini adalah tanggung jawab tambahan
+pengguna AWCMS tetap wajib mengadopsi kebijakan retensinya, dalam minimum menurut hukum di
+catatan atas, — ini adalah tanggung jawab tambahan
 dibanding base CMS generik, bukan sesuatu yang otomatis benar begitu
 kode diporting.
 
@@ -445,14 +600,14 @@ eksplisit per descriptor (`hard_delete`/`anonymize`/
 
 ### ISO/IEC 27005:2023 (manajemen risiko)
 
-| Risiko                                                  | Mitigasi (target)                                                                                                                                                                                        |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Purge tak terbatas mengunci tabel lama                  | `batchLimit` wajib per descriptor (divalidasi registry gate, maksimum absolut 50.000), statement bounded, tidak pernah `DELETE` tanpa `LIMIT`                                                            |
-| Legal hold dilewati diam-diam                           | Precedence dicek unconditional sebelum cabang purge mana pun; `legalHold.applicable` bukan gerbang teknis (lihat §Legal hold)                                                                            |
-| Purge lintas-tenant tak sengaja                         | RLS FORCE + filter `tenant_id` eksplisit di setiap query; job iterasi tenant SATU PER SATU via transaksi tenant-scoped terpisah, tidak pernah satu query lintas-tenant                                   |
-| Artefak arsip korup/tidak bisa dipulihkan               | Checksum SHA-256 wajib per manifest, `verify()` sebelum pemakaian, diuji end-to-end                                                                                                                      |
-| Kredensial bocor lewat log/arsip                        | `artifactLocation` selalu path/URI, tidak pernah kredensial; tidak ada mekanisme baru yang menulis raw secret ke log                                                                                     |
-| Purge dini data finance/payroll melanggar retensi hukum | Descriptor `finance.*`/`hr_payroll.*` wajib review legal sebelum `retentionMinDays`/`retentionMaxDays` ditetapkan (lihat catatan di awal dokumen) — risiko yang tidak ada padanannya di base CMS generik |
+| Risiko                                                  | Mitigasi (target)                                                                                                                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Purge tak terbatas mengunci tabel lama                  | `batchLimit` wajib per descriptor (divalidasi registry gate, maksimum absolut 50.000), statement bounded, tidak pernah `DELETE` tanpa `LIMIT`                                                                 |
+| Legal hold dilewati diam-diam                           | Precedence dicek unconditional sebelum cabang purge mana pun; `legalHold.applicable` bukan gerbang teknis (lihat §Legal hold)                                                                                 |
+| Purge lintas-tenant tak sengaja                         | RLS FORCE + filter `tenant_id` eksplisit di setiap query; job iterasi tenant SATU PER SATU via transaksi tenant-scoped terpisah, tidak pernah satu query lintas-tenant                                        |
+| Artefak arsip korup/tidak bisa dipulihkan               | Checksum SHA-256 wajib per manifest, `verify()` sebelum pemakaian, diuji end-to-end                                                                                                                           |
+| Kredensial bocor lewat log/arsip                        | `artifactLocation` selalu path/URI, tidak pernah kredensial; tidak ada mekanisme baru yang menulis raw secret ke log                                                                                          |
+| Purge dini data finance/payroll melanggar retensi hukum | Descriptor `finance.*`/`hr_payroll.*` butuh `retentionMinDays` sekurangnya 4.018 (lihat catatan di awal dokumen); registri menolak yang kurang (#1447) — risiko yang tidak ada padanannya di base CMS generik |
 
 ### ISO/IEC 27701:2025 (ekstensi privasi untuk ISO 27001, PIMS)
 

@@ -3,7 +3,8 @@
 # select-and-offsite-copy.sh — issue #213.
 #
 # Thin glue, not backup logic: selects the newest eligible backup artifact
-# under $BACKUP_DIR and its verifiable sidecars, then hands them unmodified
+# under $BACKUP_DIR and the newest list of executed erasures, each with its
+# verifiable sidecars, then hands them unmodified
 # to apps/cms/deploy/backup/offsite-copy.sh (bind-mounted at /scripts, never
 # copied/forked). The selection algorithm itself — `find` with `-print0`,
 # not a `ls`/glob pipeline — is copied from apps/cms/deploy/backup/
@@ -34,22 +35,39 @@ label="${BACKUP_LABEL:-awcms-one}"
 
 [ -d "$backup_dir" ] || die "BACKUP_DIR does not exist: $backup_dir"
 
-newest=""
-newest_mtime=0
-while IFS= read -r -d '' candidate; do
-  mtime="$(stat -c %Y "$candidate" 2>/dev/null || stat -f %m "$candidate" 2>/dev/null)"
-  if [ "$mtime" -gt "$newest_mtime" ]; then
-    newest="$candidate"
-    newest_mtime="$mtime"
-  fi
-done < <(find "$backup_dir" -maxdepth 1 -type f \( -name "${label}_*.dump" -o -name "${label}_*.dump.age" \) -print0)
+# Prints the newest file of $backup_dir that matches one of the given names.
+newest_of() {
+  local newest="" newest_mtime=0 candidate mtime
+  while IFS= read -r -d '' candidate; do
+    mtime="$(stat -c %Y "$candidate" 2>/dev/null || stat -f %m "$candidate" 2>/dev/null)"
+    if [ "$mtime" -gt "$newest_mtime" ]; then
+      newest="$candidate"
+      newest_mtime="$mtime"
+    fi
+  done < <(find "$backup_dir" -maxdepth 1 -type f \( -name "$1" -o -name "$2" \) -print0)
+  printf '%s' "$newest"
+}
 
-[ -n "$newest" ] ||
+artifacts=()
+add_with_sidecars() {
+  local file
+  for file in "$1" "$1.sha256" "$1.manifest.json" "$1.manifest.json.hmac"; do
+    [ ! -f "$file" ] || artifacts+=("$file")
+  done
+}
+
+backup="$(newest_of "${label}_*.dump" "${label}_*.dump.age")"
+[ -n "$backup" ] ||
   die "no eligible backup found under ${backup_dir} matching ${label}_*.dump or ${label}_*.dump.age"
+add_with_sidecars "$backup"
 
-siblings=()
-for s in "${newest}.sha256" "${newest}.manifest.json" "${newest}.manifest.json.hmac"; do
-  [ -f "$s" ] && siblings+=("$s")
-done
+# What to erase again after a restore of that backup. A deployment that does not
+# export the list yet still gets its backup copied.
+erasures="$(newest_of "${label}_*.erasures.jsonl" "${label}_*.erasures.jsonl.age")"
+if [ -n "$erasures" ]; then
+  add_with_sidecars "$erasures"
+else
+  printf 'select-and-offsite-copy: no erasure list under %s; only the backup is copied\n' "$backup_dir" >&2
+fi
 
-exec /scripts/offsite-copy.sh "$newest" "${siblings[@]}"
+exec "${OFFSITE_COPY_SCRIPT:-/scripts/offsite-copy.sh}" "${artifacts[@]}"

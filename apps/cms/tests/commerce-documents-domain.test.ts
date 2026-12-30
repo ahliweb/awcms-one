@@ -5,6 +5,7 @@
  * (permissions, events, lifecycle descriptors) that must agree with each other.
  * No database.
  */
+import { FINANCIAL_RECORD_RETENTION_DAYS } from "../src/modules/_shared/financial-record-retention";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -556,7 +557,8 @@ describe("registries agree", () => {
   test("every document table answers retention; every one but the counter answers subject data", () => {
     const lifecycle = commerceModule.dataLifecycle ?? [];
     for (const descriptor of DOCUMENT_DATA_LIFECYCLE) {
-      expect(lifecycle).toContain(descriptor);
+      // By key: the module adds what a row waits for (`keepReferencedRows`).
+      expect(lifecycle.map((one) => one.key)).toContain(descriptor.key);
       expect(descriptor.executionMode).toBe("generic");
       expect(descriptor.retentionMaxDays).toBeGreaterThanOrEqual(
         descriptor.retentionMinDays
@@ -583,12 +585,12 @@ describe("registries agree", () => {
     expect(
       DOCUMENT_SUBJECT_DATA.map((descriptor) => descriptor.tableName)
     ).not.toContain("awcms_commerce_document_sequences");
-    // A legal document is held for at least five years.
+    // A legal document is held for the period of a financial record.
     const documents = DOCUMENT_DATA_LIFECYCLE.find(
       (d) => d.key === "commerce.documents"
     )!;
     expect(documents.retentionClass).toBe("financial_tax");
-    expect(documents.retentionMinDays).toBeGreaterThanOrEqual(1825);
+    expect(documents.retentionMinDays).toBe(FINANCIAL_RECORD_RETENTION_DAYS);
   });
 });
 

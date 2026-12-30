@@ -31,7 +31,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
 import { createWebhookEndpoint } from "../../src/modules/commerce/application/webhook-endpoint-directory";
 import { POST as authLogin } from "../../src/pages/api/v1/auth/login";
@@ -108,7 +111,7 @@ async function seedBareUser(tenantId: string): Promise<Who> {
     INSERT INTO awcms_tenant_users (tenant_id, identity_id)
     VALUES (${tenantId}, ${identity!.id})
   `;
-  const token = `it-token-bare-${Date.now()}`;
+  const token = generateSessionToken();
   await admin`
     INSERT INTO awcms_sessions (tenant_id, identity_id, token_hash, expires_at)
     VALUES (${tenantId}, ${identity!.id}, ${hashSessionToken(token)}, ${new Date(Date.now() + 3_600_000)})

@@ -13,6 +13,7 @@ import { describe, expect, test } from "bun:test";
 import {
   PAYROLL_INDIRECT_READ_PATTERN,
   PAYROLL_OWNED_NON_PAYROLL_TABLES,
+  PAYROLL_REQUIRED_FOREIGN_KEYS,
   PAYROLL_REQUIRED_TABLE_FINGERPRINTS,
   PAYROLL_REQUIRED_TRIGGERS,
   PAYROLL_REQUIRED_TABLES
@@ -38,10 +39,9 @@ import {
 import { findForbiddenReadImports } from "../src/modules/_shared/sensitive-read-coverage";
 
 const ACCRUALS = "public.awcms_hr_commission_accruals";
-const TRANSITIONS = "public.awcms_hr_commission_transitions";
 
-const REQUIRED: CatalogSnapshot["relations"] = [ACCRUALS, TRANSITIONS].map(
-  (name) => ({
+const REQUIRED: CatalogSnapshot["relations"] = HEALTHY_PAYROLL_COLUMNS.map(
+  ({ relation: name }) => ({
     name,
     relkind: "r",
     owner: "owner",
@@ -109,7 +109,7 @@ describe("M1 - a payroll table renamed out of the family", () => {
   test("catalog: the table renamed away is missing, and its marker now sits outside the family", () => {
     const found = codes(
       snapshot({
-        relations: [{ ...REQUIRED[0]!, name: "public.x" }, REQUIRED[1]!]
+        relations: [{ ...REQUIRED[0]!, name: "public.x" }, ...REQUIRED.slice(1)]
       })
     );
 
@@ -123,7 +123,7 @@ describe("M1 - a payroll table renamed out of the family", () => {
         snapshot({
           relations: [
             { name: "public.x", relkind: "r", owner: "owner", comment: null },
-            REQUIRED[1]!
+            ...REQUIRED.slice(1)
           ]
         })
       )
@@ -181,10 +181,17 @@ describe("M1 - a payroll table renamed out of the family", () => {
     ).toEqual(["payroll-marker-outside-family"]);
   });
 
-  test("the required-table manifest lists the two tables that exist today", () => {
+  test("the required-table manifest lists every payroll table that exists today", () => {
     expect([...PAYROLL_REQUIRED_TABLES]).toEqual([
       "awcms_hr_commission_accruals",
-      "awcms_hr_commission_transitions"
+      "awcms_hr_commission_transitions",
+      "awcms_hr_payroll_settings",
+      "awcms_hr_compensation",
+      "awcms_hr_payroll_periods",
+      "awcms_hr_payroll_deduction_types",
+      "awcms_hr_payroll_runs",
+      "awcms_hr_payroll_run_lines",
+      "awcms_hr_payroll_run_events"
     ]);
   });
 
@@ -448,7 +455,10 @@ describe("M4 - owners, role membership, publications, foreign tables and COPY", 
     expect(
       codes(
         snapshot({
-          relations: [{ ...REQUIRED[0]!, owner: "awcms_app" }, REQUIRED[1]!]
+          relations: [
+            { ...REQUIRED[0]!, owner: "awcms_app" },
+            ...REQUIRED.slice(1)
+          ]
         })
       )
     ).toEqual(["payroll-owner"]);
@@ -807,14 +817,18 @@ describe("M7 - scripts are inside the sensitive-read gate", () => {
     const { listModules } = await import("../src/modules");
     const { evaluateSensitiveReadCoverage } =
       await import("../src/modules/_shared/sensitive-read-coverage");
+    const { PENDING_PAYROLL_READS } =
+      await import("../src/modules/_shared/sensitive-reads");
     const { files, sources } = collectSensitiveReadSources();
 
     expect(SENSITIVE_READ_SCAN_ROOTS).toContain("scripts");
     expect(files.some((file) => file.startsWith("scripts/"))).toBe(true);
     expect(
-      evaluateSensitiveReadCoverage(listModules(), sources, files).valid
+      evaluateSensitiveReadCoverage(listModules(), sources, files, {
+        pendingReads: PENDING_PAYROLL_READS
+      }).valid
     ).toBe(true);
-  });
+  }, 30_000); // reads every source file of the repository, so it grows with it
 
   test("a script that names a payroll table without an audit or an exemption is refused", async () => {
     const { listModules } = await import("../src/modules");
@@ -882,10 +896,9 @@ describe("security audit of #1077 - hardening", () => {
       ).map((finding) => finding.code);
 
     expect(owned("migrator", "migrator")).toEqual([]);
-    expect(owned("migrator", "someone_else")).toEqual([
-      "payroll-owner",
-      "payroll-owner"
-    ]);
+    expect(owned("migrator", "someone_else")).toEqual(
+      REQUIRED.map(() => "payroll-owner")
+    );
     // No ledger and no configured owner: nothing to compare with is a finding.
     expect(owned(null, "someone_else")).toEqual(["payroll-ledger-missing"]);
     expect(
@@ -1165,9 +1178,8 @@ describe("re-verification audit of #1077", () => {
   test("catalog: the transition log must still reference the ledger (HIGH-1)", () => {
     // The pinned fingerprints (Issue #1436) miss every other foreign key too.
     expect(codes(snapshot({ foreignKeys: [] }))).toEqual([
-      "payroll-fk-missing",
-      "payroll-fingerprint-drift",
-      "payroll-fingerprint-drift"
+      ...PAYROLL_REQUIRED_FOREIGN_KEYS.map(() => "payroll-fk-missing"),
+      ...REQUIRED.map(() => "payroll-fingerprint-drift")
     ]);
   });
 

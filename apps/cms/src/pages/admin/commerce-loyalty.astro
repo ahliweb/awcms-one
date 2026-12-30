@@ -358,7 +358,11 @@ const ruleText = (program: (typeof programs)[number]) =>
   )}
 
   {canManage && view !== null && (
-    <form id="loyalty-program-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="loyalty-program-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a program version")}</p>
       <p
         id="loyalty-program-error"
@@ -504,7 +508,11 @@ const ruleText = (program: (typeof programs)[number]) =>
         </dl>
       )}
       {canManage && (
-        <form id="loyalty-redemption-form" class="admin-create-form">
+        <form
+          method="post"
+          id="loyalty-redemption-form"
+          class="admin-create-form"
+        >
           <p
             id="loyalty-redemption-error"
             class="admin-create-error"
@@ -764,7 +772,11 @@ const ruleText = (program: (typeof programs)[number]) =>
           </section>
 
           {canRedeem && (
-            <form id="loyalty-redeem-form" class="admin-create-form">
+            <form
+              method="post"
+              id="loyalty-redeem-form"
+              class="admin-create-form"
+            >
               <p class="form-legend">{t("Redeem points")}</p>
               <p
                 id="loyalty-redeem-error"
@@ -796,7 +808,11 @@ const ruleText = (program: (typeof programs)[number]) =>
           )}
 
           {canAdjust && (
-            <form id="loyalty-adjust-form" class="admin-create-form">
+            <form
+              method="post"
+              id="loyalty-adjust-form"
+              class="admin-create-form"
+            >
               <p class="form-legend">{t("Adjust points")}</p>
               <p
                 id="loyalty-adjust-error"

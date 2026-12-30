@@ -299,7 +299,12 @@ const noSession = registerEnabled && sessions.length === 0;
     </section>
   )}
 
-  <form class="admin-panel admin-form fd-lookup" id="fd-lookup-form" novalidate>
+  <form
+    method="post"
+    class="admin-panel admin-form fd-lookup"
+    id="fd-lookup-form"
+    novalidate
+  >
     <h3 id="fd-lookup-heading">{t("Find a reservation")}</h3>
     <p
       class="admin-create-error"
@@ -444,7 +449,12 @@ const noSession = registerEnabled && sessions.length === 0;
       </div>
     </div>
 
-    <form class="admin-form fd-balance" id="fd-balance-form" novalidate>
+    <form
+      method="post"
+      class="admin-form fd-balance"
+      id="fd-balance-form"
+      novalidate
+    >
       <h3 id="fd-balance-heading">{t("Collect balance")}</h3>
       <p
         class="admin-create-error"

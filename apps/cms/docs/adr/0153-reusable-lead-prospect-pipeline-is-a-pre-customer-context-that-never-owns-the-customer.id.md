@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0153-reusable-lead-prospect-pipeline-is-a-pre-customer-context-that-never-owns-the-customer.md)
 
-<!-- i18n-source-hash: sha256:3d14d630cfbefa68f3e32e23670b90982a3587fe489d2659863763fe9c3c83a4 -->
+<!-- i18n-source-hash: sha256:0b6f56ce3f1aa6c4bbb3af826a7417b454560b1a65c7233181ffe83261265770 -->
 
 # ADR-0153 — Pipeline lead/prospek yang dapat dipakai ulang diadmisi sebagai konteks pra-pelanggan `crm_leads` dengan katalog tahap yang ditentukan tenant dan berversi; ia tidak pernah memiliki pelanggan, identitas, atau consent
 
@@ -9,6 +9,7 @@
 - **Pengambil keputusan:** ahliweb (pemilik, "Setuju" (2026-11-02, menjawab ringkasan keputusan yang tertunda); persetujuan maintainer yang disyaratkan ADR ini, diterima 2026-11-02)
 - **Menyelesaikan:** Issue #1163 (admisi pipeline lead/prospek generik)
 - **Memperluas:** [ADR-0148](0148-omnichannel-foundation-is-five-gated-capabilities-with-fail-closed-per-account-capability.id.md) (invarian I1 sampai I13 mengikat; C4 dan C5 menentukan di mana percakapan dan pelanggan berada), [ADR-0094](0094-a-data-subject-is-answered-per-tenant.id.md) (subjek data dijawab per tenant), [ADR-0137](0137-payout-account-encryption-at-rest-and-keyed-hashing.id.md) (ciphertext ditambah hash berkunci untuk nilai pribadi), [ADR-0134](0134-descriptor-declared-domain-event-consumers.id.md), [ADR-0011](0011-capability-ports-for-cross-module-collaboration.id.md), [ADR-0055](0055-development-confined-to-awcms-and-awcms-astro.id.md) (upstream lebih dulu), [ADR-0063](0063-ownership-grants-run-through-the-authorization-chokepoint.id.md), [ADR-0139](0139-cross-channel-notification-orchestration-not-admitted.id.md) (tanpa facade, tanpa fallback)
+- **Diamandemen:** 2026-12-27 oleh [ADR-0201](0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.id.md), lihat amandemen di akhir.
 - **Terkait:** Issue #1139, #1140 (akun kanal), #1144 (batas inbound), #1153 (sumber lead situs web), [ADR-0155](0155-website-engagement-is-an-intake-only-system-module-with-token-and-origin-provenance.id.md) (modul intake `website_engagement`, Diusulkan), #1164 (proyeksi percakapan dan SLA), #1165 (kadens tindak lanjut), #1166 (implementasi), ADR-0152 (Proposed, Issue #1155) (kontak Telegram); downstream `ahliweb/awcms-one` #462 (standar kebutuhan CRM), #463 (pemetaan pelanggan), #464 (proyeksi laporan) dan AW Business PRD-nya; modul `profile_identity` dan `external_customer_ref` opak milik modul `booking` ([ADR-0131](0131-generic-booking-module-admission.id.md))
 
 **Hanya dokumen dan tata kelola.** ADR ini tidak menambah modul, tabel, migrasi, rute, path OpenAPI, kanal AsyncAPI, atau dependensi. Nama tabel, rute, event, dan izin di bawah adalah **nama kerja ilustratif** agar invarian dapat dinyatakan; #1166 menetapkan nama sebenarnya. Ia tidak memuat kutipan pemangku kepentingan: sumber kebutuhan (SRS pemangku kepentingan LPP ENTER lima halaman, dijangkau lewat `awcms-one` #462) **tidak dapat dibaca dari sesi repositori ini** saat ADR ditulis, dan issue sendiri mencatat bahwa bagian 4 dan 5-nya tidak ada, jadi pipeline di bawah adalah **admisi platform hasil turunan analis**, bukan butir sumber verbatim. Merekonsiliasinya dengan #462 dan PRD adalah butir penerimaan bagi maintainer (O12).
@@ -59,7 +60,7 @@ Admisi **modul sistem `crm_leads`** (nama kerja; O1) dengan namespace izinnya se
 ### 4. Intake, atribusi sumber, dan aturan duplikat
 
 - **Jalur intake** adalah daftar tertutup: `website_form` (#1153), `inbound_message` (hanya aturan tenant eksplisit, #1144), `import`, `manual`, `api`. Masing-masing membawa `source_kind`, `channel_account_id` opsional (#1140), referensi kampanye opak, dan field atribusi terbatas.
-- **Seam situs web (ADR-0155).** Jalur situs web adalah **subscription event**, bukan tabel bersama: `crm_leads` mengonsumsi `website_engagement.submission.received` (referensi submission opak, `source_id`, `event_id`, provenance, blok consent, dan atribusi) dan membaca detail lewat port resmi ADR-0155 dengan izinnya sendiri. Kunci intake jalur ini adalah `(tenant, source_id website_engagement, event_id)`, kunci replay yang sama dengan yang ditetapkan ADR-0155, sehingga submission yang diputar ulang menghasilkan lead yang sama. Sebuah source dipetakan ke pipeline hanya oleh aturan tenant eksplisit (source tanpa aturan tidak membuat lead; `kind` `contact` dan `interaction` tidak membuat lead kecuali aturan menyatakannya). Blok consent submission **direferensikan** sebagai bukti consent (N3), tidak pernah disalin menjadi pemberian. Bila ADR-0155 diamandemen atau ditolak, hanya paragraf ini dan jenis sumber `website_form` yang berubah; sisa ADR ini tidak bergantung padanya.
+- **Seam situs web (ADR-0155).** Jalur situs web adalah **subscription event**, bukan tabel bersama: `crm_leads` mengonsumsi `website_engagement.submission.received` (referensi submission opak, `source_id`, `event_id`, provenance, blok consent, dan atribusi) dan membaca detail lewat port resmi ADR-0155 dengan izinnya sendiri. Kunci intake jalur ini adalah `(tenant, source_id website_engagement, event_id)`, kunci replay yang sama dengan yang ditetapkan ADR-0155, sehingga submission yang diputar ulang menghasilkan lead yang sama. Sebuah source dipetakan ke pipeline hanya oleh aturan tenant eksplisit (source tanpa aturan tidak membuat lead; `kind` `contact` dan `interaction` tidak membuat lead kecuali aturan menyatakannya). Blok consent submission **direferensikan** sebagai bukti consent (N3), tidak pernah disalin menjadi pemberian. Bila ADR-0155 diamandemen atau ditolak, hanya paragraf ini dan jenis sumber `website_form` yang berubah; sisa ADR ini tidak bergantung padanya. _Sejak Issue #2335 (26 Desember 2026) event `lead.created` lead seperti itu membawa id opak submission-nya (`source.submissionId`); isi submission-nya tetap di luar event._
 - **Sentuhan pertama imutabel**; sentuhan berikutnya ditambahkan. Lead menyimpan sumber pembuatannya selamanya, dan kontak ulang dari kanal lain menambah sentuhan, bukan lead baru, **hanya bila aturan identitas §5 menyatakan itu lead yang sama**.
 - **Aturan duplikat intake terpisah dari aturan identitas.** Intake idempoten pada `(tenant, source_kind, account, external_event_id)`: webhook yang diputar ulang, formulir yang dikirim ganda, atau baris CSV yang diunggah ulang menghasilkan pembuatan lead yang **sama**, tidak pernah dua. Apakah dua event _berbeda_ menggambarkan orang yang sama adalah §5, dan tidak pernah diputuskan diam-diam.
 - **Waktu.** Semua instan adalah `timestamptz` (UTC). Fakta punya `occurred_at` (efektif, dari sumber) dan `recorded_at` (saat kita mengetahuinya); koreksi adalah event baru yang merujuk event yang dikoreksi. Bucket "hari", "minggu", dan kohort memakai **zona waktu IANA business scope**, disimpan pada scope, sehingga laporan dapat direproduksi apa pun zona penampilnya.
@@ -232,7 +233,7 @@ erDiagram
 - **O2.** Apakah objek **opportunity** diadmisi sekarang? Rekomendasi: tidak di v1; produk yang membutuhkan nilai transaksi mendapat ADR sendiri, agar lead tidak tumbuh field uang.
 - **O3.** Satu pipeline per business scope, atau beberapa (misalnya satu per penawaran)? Rekomendasi: beberapa, masing-masing dengan revisinya, lead milik tepat satu.
 - **O4.** Jendela retensi untuk lead tak terkonversi, `lost`, dan `disqualified`, dan jendela pembatalan merge. Titik awal yang direkomendasikan: periode yang ditetapkan tenant dalam batas platform, jendela lebih pendek untuk `lost`, jendela pembatalan merge singkat berhari-hari.
-- **O5.** Peran pengendali atau prosesor deployment dan opsi **dasar hukum** yang ditawarkan konfigurasi intake (consent, langkah kontrak, kepentingan yang sah bila hukum mengizinkan). Membutuhkan pengendali atau penasihat hukum.
+- **O5.** Peran pengendali atau prosesor deployment dan opsi **dasar hukum** yang ditawarkan konfigurasi intake (consent, langkah kontrak, kepentingan yang sah bila hukum mengizinkan). **Diputuskan pada 2026-12-27**, lihat amandemen di akhir.
 - **O6.** Apakah tautan `profile_id` opsional diadmisi di v1? Rekomendasi: ya, sebagai langkah terverifikasi manusia pembawa bukti lewat port `profile_identity`, tidak pernah otomatis.
 - **O7.** Apakah SLA tingkat lead (respons pertama, terlambat) dimiliki #1164 (direkomendasikan) atau modul ini?
 - **O8.** Bolehkah tenant mengaktifkan "buat lead dari pesan inbound" sama sekali, dan untuk provider mana? Rekomendasi: nonaktif secara default, diaktifkan per sumber dengan dasar hukum yang dinyatakan.
@@ -245,3 +246,102 @@ erDiagram
 ## Tautan tindak lanjut
 
 - #1166 mengimplementasikan modul dan membawa T-L1 sampai T-U1 setelah ADR ini Diterima; #1165 mengonsumsi event sebagai sinyal berhenti dan menunggu ADR ini; #1164 menaut percakapan lewat referensi setelah #1144; #1153 adalah sumber intake situs web; #1140 dan #1144 menyediakan kontrak akun dan inbound; awcms-one #463 dan #464 mengonsumsi port dan proyeksi reporting dan menunggu issue upstream **dan** sinkronisasi subtree sebagai merge commit. Masing-masing dibangun, ditinjau, dan digerbangi sebagai perubahan biasa.
+
+## Adendum 2026-12-26 — nilai kontak boleh keluar dalam bentuk asli, satu per satu, lewat dua jalan (Issue #2336)
+
+Modul menyimpan setiap titik kontak terenkripsi dan hanya menjawab bentuk tersamarnya. Staf yang harus menelepon calon pelanggan menyimpan nomornya di tempat lain, yang tidak dijangkau izin, penghapusan, atau audit, dan modul produk yang harus mengirim pesan tidak punya jalan ke alamatnya. Sampai sekarang README mengatakan bahwa reveal butuh admisi tersendiri. Inilah admisinya.
+
+### Yang diputuskan
+
+1. **Reveal untuk orang.** `POST /api/v1/crm-leads/leads/{id}/contact-points/{contactPointId}/reveal` menjawab satu nilai dari satu lead. Ia butuh `crm_leads.contact_points.reveal` **dan** `crm_leads.leads.read` untuk lead itu, masing-masing dalam cakupan lead (ADR-0181), seperti ekspor CSV yang sudah butuh kuncinya sendiri dan `leads.read` (#1675). `leads.read` juga ditanyakan tersendiri, sebelum apa pun dihitung: keputusan cakupan menjawab ya untuk semua orang selama sakelar rollback `CRM_LEADS_SCOPE_ENFORCED` bernilai `false`, jadi dengan itu saja kunci baru bisa membuka nilai tanpa `leads.read`. Setelah itu kedua keputusan cakupan selalu dijalankan. **Siapa yang memegang kunci baru:** `sql/1022` tidak memberikannya ke role mana pun. Role owner milik tenant yang dibuat sesudahnya memegangnya sejak awal, seperti setiap izin tenant, dan role owner milik tenant yang sudah ada mendapatkannya dari `identity-access:permissions:backfill`. Role lain memegangnya hanya bila ada yang memberikannya. Partner atau aktor delegasi lain adalah pengguna tenant itu (ADR-0090), jadi dengan kedua kunci ia juga bisa membuka nilai, dengan batasnya sendiri dan namanya di baris audit.
+2. **Batasnya 30 percobaan per orang dalam 60 menit, dan ia benar-benar menolak** (keputusan pemilik 26 Desember 2026). Jamnya bergulir, bukan jam dinding, yang akan meloloskan 60 di sekitar pergantian jam. Percobaan dihitung di PostgreSQL (`sql/1021`), oleh satu statement yang menghitung dan menambah di bawah kunci baris. Pembatas bersama tidak dipakai: ia menghitung per proses saat Redis tidak ada, dan batas kelas route secara bawaan hanya melaporkan (ADR-0193).
+3. **Percobaan dihitung sebelum pencarian,** dan pencarian yang meleset atau dekripsi yang gagal juga dihitung, sehingga batas ini juga membatasi tebakan, dan di batasnya id tak dikenal dijawab seperti id nyata. Permintaan yang ditolak sebelum titik itu (`400`, `401`, `403`, `503`) bukan percobaan.
+4. **Satu `404`** untuk id tak dikenal, lead tenant lain atau di luar cakupan, lead yang dihapus atau dianonimkan, titik kontak yang dicabut atau terhapus, dan titik kontak milik lead lain. Bagi pemanggil yang memegang kedua kunci untuk kantor yang sama, lead di luar kantor itu juga menjalankan statement yang sama dengan id tak dikenal. **Lead yang di-merge dan yang dikonversi dijawab:** merge membiarkan titik kontak di lead yang diserap dan tidak menyalinnya, jadi menolaknya berarti kehilangan nomornya.
+5. **Audit.** Setiap nilai yang keluar adalah satu baris tingkat warning berisi orangnya, lead, titik kontak, dan jenisnya, tidak pernah nilainya, dalam transaksi yang sama. Dari penolakan, yang pertama per orang per jam yang ditulis; sebuah metrik menghitung semuanya.
+6. **Setiap jenis titik kontak bisa dibuka,** termasuk pengenal di sebuah platform (`platform_id`): issue menyebut kontak lead tanpa membatasinya ke telepon dan e-mail, dan staf butuh pengenal itu untuk menemukan orangnya di sana. Tujuan kirim pada butir berikutnya hanya menjawab telepon dan e-mail.
+7. **Tujuan kirim untuk modul produk.** Port `crm_lead` 1.3.0 menambah `resolveContactDestination`. Ia menjawab satu nilai di dalam transaksi pemanggil dan menahan lead sampai transaksi itu selesai. Bila ada beberapa titik kontak hidup, ia menjawab id-nya dan tidak memilih. Lead yang sudah dikonversi dijawab. Untuk lead yang di-merge ia menjawab `not_open`, berbeda dari reveal: orang bisa menilai nomor lama, sedangkan modul seharusnya mengirim ke lead penerusnya.
+8. **L6 dipersempit.** "Port membawa id opak dan referensi atribusi saja" kini punya satu pengecualian, `resolveContactDestination`. Sisa L6 tidak berubah: tidak ada nilai kontak di event, baris audit, log, catatan idempotency, atau konteks AI. L11 juga tidak berubah: titik kontak bukan consent, dan pemanggil bertanya ke ledger kanalnya sendiri.
+
+### Kewajiban konsumen tujuan kirim
+
+Ia memutuskan izin aktornya dan menulis baris auditnya sendiri (port tidak melakukan keduanya). Ia commit sebelum mengirim. Bila menyimpan nilainya, ia menyimpannya terenkripsi dengan kuncinya sendiri, dengan descriptor subjek data dan retensinya sendiri, dengan id lead dan id titik kontak di sampingnya, dan menghapus salinan itu saat lead dianonimkan. Anonimisasi belum menerbitkan event, jadi konsumen bertanya ke `readLeadState`. Berkas yang boleh mengimpor adapter yang mendekripsi adalah daftar di sebuah tes (`tests/crm-leads-contact-reveal.test.ts`), kosong saat adendum ini ditulis.
+
+### Konsekuensi
+
+- **Positif:** nomor dibaca di tempat izin, cakupan, penghapusan, dan auditnya berada. Sesi yang bocor membaca paling banyak 30 nilai per jam.
+- **Negatif:** permintaan reveal dari satu orang berjalan satu per satu (mereka berbagi satu baris). Batas berlaku per tenant user, jadi administrator yang bisa membuat pengguna bisa melipatgandakannya; pengguna itu ada di jejak audit.
+- **Negatif:** baris audit mengatakan bahwa sebuah nilai diperlihatkan, bukan apa yang dilakukan dengannya.
+- `crm_follow_up` tidak bisa memakai adapter baru tanpa mengubah gerbangnya sendiri, yang hanya mengizinkan `crm-lead-port-adapter` menurut nama (`crm-follow-up:scope:check`). Itu disengaja.
+- Penghapusan generik seorang anggota staf (ADR-0094) mengosongkan waktu percobaannya. Tanpa itu, yang terakhir tetap ada sampai orang itu bertanya lagi.
+- **Rollback:** cabut izinnya dari role (seketika, tanpa rilis), atau kembalikan kodenya. Tabelnya boleh tinggal; tidak ada yang lain membacanya.
+
+### Alternatif yang ditolak
+
+- **Faktor kedua yang terdaftar atau step-up untuk reveal.** Kedua reveal yang sudah ada (`website_engagement`, `procurement`) tidak memintanya, dan flag itu akan mengunci fitur ini di tempat `AUTH_MFA_ENABLED` mati, yaitu nilai bawaannya. Keputusan berikutnya bisa menambahkan flag itu ke izinnya.
+- **Nilai di jawaban lead sendiri bagi pemegang izin.** Ia akan keluar di setiap daftar dan setiap pemuatan halaman, tanpa dihitung.
+- **`Idempotency-Key`.** Jawaban yang disimpan akan menahan nilainya 30 hari di tempat yang tidak dijangkau penghapusan.
+- **Baris audit untuk setiap penolakan.** Klien yang terus bertanya bisa memenuhi tabel audit.
+- **Tujuan kirim untuk job latar.** `awcms_worker` tidak punya hak pada tabel kontak dan tidak ada container job yang memegang kuncinya. Memberikan keduanya akan membuat satu job bisa membaca setiap kontak setiap tenant; itu butuh ADR sendiri. Modul meminta tujuannya selagi request berjalan.
+- **Tombol di layar lead sekarang.** Issue #2336 tidak menyentuh layar. Sampai ada, reveal dipakai lewat API.
+
+## Adendum 2026-12-26: tautan buatan staf tidak cukup untuk sebuah profil (Issue #2331)
+
+ADR-0148 bagian 6 kini menerima dua metode tautan yang mencatat tindakan staf. Tautan profil (bagian 5, N2) tetap hanya menerima bukti tindakan pelanggan sendiri: `first_party_form` atau `reply_to_addressed_message`. Bukti lain ditolak dengan `409 PROFILE_LINK_EVIDENCE_NOT_ACCEPTED`, dan CHECK di `sql/941` tidak berubah.
+
+Satu kontak punya satu tautan hidup per akun kanal. Untuk menautkan lead seperti itu ke sebuah profil, cabut tautan stafnya lalu catat tautan yang bertumpu pada tindakan pelanggan sendiri.
+
+N2 meminta manusia yang memverifikasi profil dan tidak menyebut metodenya, jadi ini pembacaan yang lebih sempit. Apakah tautan staf suatu saat boleh dianggap cukup adalah pertanyaan terbuka bagi pemilik.
+
+## Adendum 2026-12-26 — satu laporan port disimpan walaupun modulnya mati (Issue #2338)
+
+- **Pengambil keputusan:** pemilik, lewat dialog pilihan 2026-12-26.
+
+Port menolak setiap penulisan selama modulnya dimatikan di deployment atau oleh tenant. `recordRelationshipEnd` dengan `endedAt: null` ("hubungannya aktif lagi") adalah satu-satunya pengecualian: laporan itu hanya bisa menghentikan penghapusan, dan sapuan retensi tetap berjalan saat modul mati. Laporan AKHIR tetap ditolak. Alasannya dan sisa aturan masa simpan ada di [ADR-0189](0189-leads-past-their-retention-window-are-anonymised-autonomously-by-a-definer-function-floored-in-the-database-and-a-converted-lead-only-loses-its-free-text.id.md), amandemen bertanggal sama.
+
+## Amandemen 2026-12-27 — O5 diputuskan (ADR-0201)
+
+- **Pengambil keputusan:** pemilik, lewat dialog pilihan 2026-12-27 (ADR-0201).
+- Ini pembacaan proyek sendiri atas hukum, bukan nasihat hukum: [`legal-basis-and-retention.id.md`](../awcms/legal-basis-and-retention.id.md).
+
+- **Peran:** tenant adalah pengendali lead-nya, operator adalah prosesor.
+- **Dasar yang dapat dinyatakan intake atau impor:** `consent`, `pre_contract_request`, `contract`, `legal_obligation`, dan `legitimate_interest`. Permintaan sebelum perjanjian hanya sah bila kedua pihak bermaksud membuat perjanjian (PP 33/2026 Pasal 42(1), berlaku mulai 16 Januari 2027).
+- **Impor (#1675):** tiap berkas menyatakan persetujuan (tanggal, sumber, bukti) atau permintaan orangnya. Berkas tanpa itu ditolak, begitu juga `not_stated`. Sebuah tugas mengingatkan tenant untuk memberi tahu orang yang datanya datang dari pihak lain, dalam 30 hari kerja (PP 33/2026 Pasal 64, berlaku mulai 16 Januari 2027).
+- Diputuskan, belum dibangun: `crm_leads` masih menerima `not_stated` sebagai bawaan intake.
+- **Dasar sebuah daftar nyata** adalah fakta yang hanya diketahui tenant.
+
+## Adendum 2026-12-27 — satu job boleh mengetahui nomor sesaat sebelum nomor itu dihapus (Issue #2378)
+
+- **Pengambil keputusan:** pemilik, lewat dialog pilihan 2026-12-27, untuk job yang boleh memegang kunci, penghapusan mana yang dijawab, sapuan yang tidak menunggu, dan masa 7 hari. Masa itu menggantikan 96 jam yang diputuskan pada pagi hari yang sama; alasannya ada di ADR-0189.
+
+Modul produk yang harus memberi tahu seseorang sebelum datanya dihapus tidak punya cara untuk tahu siapa yang harus diberi tahu, dan ke mana. Adendum untuk #2336 menolak tujuan kirim bagi job latar sampai ada keputusan tersendiri, karena satu job akan bisa membaca setiap kontak setiap tenant. Inilah keputusan itu, dan ia tidak memberi job jangkauan tersebut.
+
+### Yang diputuskan
+
+1. **Satu job milik produk boleh memegang `CRM_LEADS_ENCRYPTION_KEYS`** dan mengubah nilai tersimpan menjadi nomor. Ia mendapat satu ring itu saja, bukan ring pencarian. AWCMS tidak punya job seperti itu dan tidak mengirim apa pun.
+2. **Basis data yang menentukan siapa yang bisa ditanyakan.** `awcms_crm_lead_erasure_notice_due` (`sql/1080`) menjawab `awcms_worker` dengan lead milik tenant transaksi itu yang data pribadinya dihapus sapuan dalam 7 hari. Ia tidak menerima id lead dan tidak menerima jangka waktu. Tenant yang terkena legal hold tidak mendapat jawaban.
+3. **Yang dijawab adalah ciphertext** dari telepon hidup terbaru, dan jumlah telepon hidupnya. Lead tanpa telepon juga dijawab, tanpa tujuan, supaya pengendali bisa memakai saluran lain.
+4. **Dua lantai pada role pemilik.** `awcms_crm_lead_notice_reader` tidak bisa login, tidak punya anggota, dan hanya boleh membaca kolom yang disebut. Policy RESTRICTIVE hanya memperlihatkan lead tersebut dan titik kontaknya yang belum dihapus, jadi badan fungsi yang diubah pun tidak menjangkau lebih jauh. `security:readiness` mem-pin fungsi, role, dan policy itu.
+5. **Port `crm_lead` 1.6.0 menambah `listLeadsNearingErasure`.** L6 kini punya dua pengecualian: metode ini dan `resolveContactDestination`. Sisa L6 tidak berubah.
+6. **Satu baris audit untuk setiap halaman yang tidak kosong,** hanya berisi hitungan: tanpa id lead dan tanpa nilai.
+7. **Berkas yang boleh mengimpor adapternya adalah daftar di sebuah tes** (`tests/crm-leads-erasure-notice.test.ts`), kosong saat ini dan paling banyak satu job. Tes yang sama menahan daftar job penerima kunci pada panjang itu.
+
+### Kewajiban job itu
+
+Ia bekerja satu tenant sekali jalan, commit sebelum mengirim, dan menyimpan catatannya sendiri tentang siapa yang sudah diberi tahu. Ia tidak pernah menulis nilainya ke event, baris audit, log, atau URL. Bila menyimpan nomornya untuk pemberitahuan setelah penghapusan, ia menyimpannya terenkripsi dengan kuncinya sendiri, dengan descriptor retensi dan subjek datanya sendiri. Teks pemberitahuannya milik produk.
+
+### Konsekuensi
+
+- **Positif:** nomor lead yang sisa waktunya lebih dari 7 hari, yang terkena hold, atau milik tenant lain tidak bisa dijangkau lewat jalan ini, dengan atau tanpa kunci.
+- **Negatif:** masa 7 hari membuka lebih banyak nomor pada satu waktu daripada 96 jam: penghapusan seminggu, bukan empat hari.
+- **Negatif:** setiap job yang berjalan sebagai `awcms_worker` bisa memanggil fungsi ini dan membaca ciphertext lead tersebut, tenant demi tenant. Tanpa kunci itu bukan nomor. Login tersendiri untuk job pemberitahuan ditawarkan dan tidak dipilih.
+- **Sesudahnya:** job mengetahui bahwa nama dan titik kontak seorang bekas pelanggan sudah dihapus lewat jawaban ya atau tidak untuk satu id lead (`sql/1081`, port 1.7.0; ADR-0189, butir 8 adendumnya). Tidak ada nilai dan tidak ada tanggal yang dijawab, jadi L6 tidak mendapat pengecualian baru.
+- **Negatif:** container job pemberitahuan memegang kunci yang membuka setiap nilai kontak tersimpan. Ia tidak boleh punya jalan lain ke ciphertext itu, misalnya salinan basis data.
+- **Rollback:** cabut kuncinya dari job itu, atau cabut EXECUTE lewat migrasi baru. Tidak ada yang disimpan di sini.
+
+### Alternatif yang ditolak
+
+- **Tanpa kunci untuk job mana pun,** hanya id dan tanggal. Staf harus mengirim setiap pemberitahuan dengan tangan.
+- **Nomor polos langsung dari basis data.** Kuncinya harus berada di sana.
+- **Sebuah event untuk setiap lead yang mendekat.** Event disimpan dan dibaca pihak lain, padahal lead-nya masih bisa bergerak.
+
+Tanggalnya diatur di [ADR-0189](0189-leads-past-their-retention-window-are-anonymised-autonomously-by-a-definer-function-floored-in-the-database-and-a-converted-lead-only-loses-its-free-text.id.md), adendum bertanggal sama.

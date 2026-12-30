@@ -14,8 +14,8 @@
  * ## Order of the checks, and why
  *
  * 1. disabled flag, 2. template, 3. expiry rule, 4. recipient, 5. idempotent
- *    replay, 6. sender (Issue #1141), 7. suppression/consent, 8. rate limits,
- *    9. INSERT.
+ *    replay, 6. length of the text (Issue #2324), 7. sender (Issue #1141),
+ *    8. suppression/consent, 9. rate limits, 10. INSERT.
  *
  * The replay check precedes eligibility on purpose: a retried enqueue whose
  * original already queued must answer `duplicate`, not "now suppressed". A
@@ -50,39 +50,56 @@ import type {
   WhatsappStatus,
   WhatsappTenantTx
 } from "../../_shared/ports/whatsapp-delivery-port";
+import { isValidWhatsappAttachment } from "../domain/whatsapp-attachment";
 import {
+  isWhatsappAttachmentsEnabled,
   isWhatsappEnabled,
+  isWhatsappUserIdRecipientsEnabled,
   resolveWhatsappDefaultCountryCode,
   resolveWhatsappRatePerRecipientPerHour,
   resolveWhatsappRatePerTenantPerHour,
   resolveWhatsappRateSecurityPerRecipientPerHour
 } from "../domain/whatsapp-config";
+import { isBusinessScopedUserId } from "../domain/meta-cloud-policy";
 import { decideEligibility } from "../domain/whatsapp-eligibility";
 import { WHATSAPP_MESSAGE_QUEUED_EVENT_TYPE } from "../domain/whatsapp-events";
 import {
-  buildRecipientHashes,
   hashListParam,
-  maskRecipient,
+  maskRecipientValue,
   normalizePhoneNumber,
   parseRecipientHashKeys,
-  type RecipientHashes
+  recipientHashes,
+  type RecipientHashes,
+  type RecipientValue
 } from "../domain/whatsapp-recipient";
 import {
+  META_AUTHENTICATION_CODE_MAX_LENGTH,
+  authenticationCodeVariable,
   getWhatsappTemplate,
   renderWhatsappTemplate
 } from "../domain/whatsapp-templates";
 import type { BusinessScopeHierarchyPort } from "../../_shared/ports/business-scope-hierarchy-port";
+import { eraseWhatsappRecipient } from "./whatsapp-recipient-erasure";
 import { whatsappBusinessScopeResolver } from "../infrastructure/business-scope-resolver";
 import { loadChannelAccountPort } from "../infrastructure/channel-account-port-loader";
+import {
+  declaredWhatsappAttachmentSources,
+  type DeclaredWhatsappAttachmentSource
+} from "./whatsapp-attachment-sources";
 import { readEligibilityFacts } from "./whatsapp-consent-directory";
 import { decideMetaSendForMessage } from "./whatsapp-meta-directory";
 import { emitWhatsappMessageEvent } from "./whatsapp-event-emit";
+import {
+  getInboundMediaStatus,
+  requestInboundMedia
+} from "./whatsapp-media-requests";
 import {
   logSenderRefusal,
   resolveEnqueueSender
 } from "./whatsapp-sender-directory";
 
 const MODULE_KEY = "whatsapp_delivery";
+const ATTACHMENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 export type EnqueueWhatsappOptions = {
   env?: NodeJS.ProcessEnv;
@@ -99,10 +116,12 @@ export type EnqueueWhatsappOptions = {
    * test seam, never a request input.
    */
   scopes?: BusinessScopeHierarchyPort;
+  /** Issue #2342. Omitted: what the modules declare. A test seam, never a request input. */
+  attachmentSources?: readonly DeclaredWhatsappAttachmentSource[];
 };
 
 type ResolvedRecipient =
-  | { ok: true; e164: string; profileId: string | null }
+  | ({ ok: true; profileId: string | null } & RecipientValue)
   | { ok: false; reason: "RECIPIENT_INVALID" | "RECIPIENT_UNRESOLVED" };
 
 async function resolveRecipient(
@@ -112,6 +131,14 @@ async function resolveRecipient(
 ): Promise<ResolvedRecipient> {
   const defaultCountryCode = resolveWhatsappDefaultCountryCode(env);
 
+  if (input.recipient.kind === "user_id") {
+    const { userId } = input.recipient;
+
+    return isBusinessScopedUserId(userId)
+      ? { ok: true, kind: "user_id", value: userId, profileId: null }
+      : { ok: false, reason: "RECIPIENT_INVALID" };
+  }
+
   if (input.recipient.kind === "address") {
     const phone = normalizePhoneNumber(
       input.recipient.phone,
@@ -119,7 +146,7 @@ async function resolveRecipient(
     );
 
     return phone.valid
-      ? { ok: true, e164: phone.e164, profileId: null }
+      ? { ok: true, kind: "phone", value: phone.e164, profileId: null }
       : { ok: false, reason: "RECIPIENT_INVALID" };
   }
 
@@ -143,7 +170,7 @@ async function resolveRecipient(
   );
 
   return phone.valid
-    ? { ok: true, e164: phone.e164, profileId }
+    ? { ok: true, kind: "phone", value: phone.e164, profileId }
     : { ok: false, reason: "RECIPIENT_UNRESOLVED" };
 }
 
@@ -242,6 +269,22 @@ export async function enqueueWhatsappMessage(
     return { status: "refused", reason: "EXPIRY_REQUIRED" };
   }
 
+  const attachment = input.attachment ?? null;
+
+  if (template.attachment ? attachment === null : attachment !== null) {
+    return { status: "refused", reason: "ATTACHMENT_INVALID" };
+  }
+
+  if (
+    attachment !== null &&
+    (!isValidWhatsappAttachment(attachment) ||
+      !(options.attachmentSources ?? declaredWhatsappAttachmentSources()).some(
+        ({ source }) => source.key === attachment.source
+      ))
+  ) {
+    return { status: "refused", reason: "ATTACHMENT_INVALID" };
+  }
+
   const recipient = await resolveRecipient(tx, input, env);
 
   if (!recipient.ok) {
@@ -258,8 +301,22 @@ export async function enqueueWhatsappMessage(
     return { status: "duplicate", messageId: existing };
   }
 
-  const hashes = buildRecipientHashes(input.tenantId, recipient.e164, ring);
-  const recipientMasked = maskRecipient(recipient.e164);
+  const rendered = renderWhatsappTemplate(template, input.variables);
+
+  if (rendered.tooLong.length > 0) {
+    log("warning", "whatsapp.enqueue.text_too_long", {
+      tenantId: input.tenantId,
+      moduleKey: MODULE_KEY,
+      correlationId: input.correlationId,
+      templateKey: template.key,
+      tooLong: rendered.tooLong.join(",")
+    });
+
+    return { status: "refused", reason: "TEXT_TOO_LONG" };
+  }
+
+  const hashes = recipientHashes(input.tenantId, recipient, ring);
+  const recipientMasked = maskRecipientValue(recipient);
 
   const sender = await resolveEnqueueSender(tx, {
     tenantId: input.tenantId,
@@ -274,6 +331,30 @@ export async function enqueueWhatsappMessage(
     logSenderRefusal(input.tenantId, sender.detail, input.correlationId);
 
     return { status: "refused", reason: sender.reason };
+  }
+
+  const ownMetaNumber =
+    sender.senderAccountId !== null &&
+    sender.resolved?.provider === "whatsapp_cloud";
+
+  // Only Meta takes a file here, and only through the tenant's own number.
+  if (
+    attachment !== null &&
+    (!isWhatsappAttachmentsEnabled(env) || !ownMetaNumber)
+  ) {
+    return { status: "refused", reason: "ATTACHMENT_NOT_SUPPORTED" };
+  }
+
+  // Issue #2347: the id means nothing to another provider, Meta sends no
+  // one-time code to it, and no marketing opt-in can be recorded under it. No
+  // other sender is tried.
+  if (
+    recipient.kind === "user_id" &&
+    (!isWhatsappUserIdRecipientsEnabled(env) ||
+      !ownMetaNumber ||
+      template.purpose !== "transactional")
+  ) {
+    return { status: "refused", reason: "RECIPIENT_NOT_SUPPORTED" };
   }
 
   // The brand of a MARKETING message decides which opt-in covers it, so it must
@@ -330,7 +411,7 @@ export async function enqueueWhatsappMessage(
       senderAccountId: sender.senderAccountId,
       wabaId: sender.resolved.containerExternalId!,
       purpose: template.purpose,
-      providerTemplate: template.providerTemplate,
+      template,
       hashes,
       now
     });
@@ -338,34 +419,59 @@ export async function enqueueWhatsappMessage(
     if (!meta.ok) {
       return { status: "refused", reason: meta.reason };
     }
+
+    // Issue #2254: refused here, where the caller still learns of it.
+    const codeVariable = authenticationCodeVariable(template);
+
+    if (
+      template.purpose === "security" &&
+      codeVariable !== null &&
+      (rendered.variables[codeVariable] ?? "").length >
+        META_AUTHENTICATION_CODE_MAX_LENGTH
+    ) {
+      return { status: "refused", reason: "TEXT_TOO_LONG" };
+    }
   }
 
   if (await isRateLimited(tx, input.tenantId, hashes, template.purpose, env)) {
     return { status: "refused", reason: "RATE_LIMITED" };
   }
 
-  const rendered = renderWhatsappTemplate(template, input.variables);
   const dueAt = input.notBefore ?? now;
+  // A reply with a file is worth nothing after the 24-hour window. The end lets
+  // the purge empty a row that no dispatcher ever reaches (Issue #2342).
+  const expiresAt =
+    input.expiresAt ??
+    (attachment ? new Date(dueAt.getTime() + ATTACHMENT_EXPIRY_MS) : null);
 
   const inserted = (await tx`
     INSERT INTO awcms_whatsapp_messages
       (tenant_id, idempotency_key, correlation_id, template_key,
-       template_version, purpose, recipient, recipient_hash, recipient_masked,
-       profile_id, variables, body, contains_secret, status, not_before,
+       template_version, purpose, recipient, recipient_kind, recipient_hash,
+       recipient_masked, profile_id, variables, body, contains_secret, status, not_before,
        expires_at, next_attempt_at, created_by, sender_account_id,
        sender_selection, sender_policy_version, business_scope_type,
-       business_scope_id, sender_external_id, sender_container_external_id)
+       business_scope_id, sender_external_id, sender_container_external_id,
+       delivery_policy, clear_content_at_end, attachment_source,
+       attachment_reference, attachment_mime_type, attachment_size_bytes,
+       attachment_sha256, attachment_name)
     VALUES (
       ${input.tenantId}, ${input.idempotencyKey}, ${input.correlationId ?? null},
       ${template.key}, ${template.version}, ${template.purpose},
-      ${recipient.e164}, ${hashes.primary}, ${recipientMasked},
+      ${recipient.value}, ${recipient.kind}, ${hashes.primary},
+      ${recipientMasked},
       ${recipient.profileId}, ${rendered.variables}::jsonb, ${rendered.body},
       ${rendered.containsSecret}, 'queued', ${input.notBefore ?? null},
-      ${input.expiresAt ?? null}, ${dueAt}, ${input.createdBy ?? null},
+      ${expiresAt}, ${dueAt}, ${input.createdBy ?? null},
       ${sender.senderAccountId}, ${sender.selection}, ${sender.policyVersion},
       ${sender.businessScope?.type ?? null}, ${sender.businessScope?.id ?? null},
       ${sender.resolved?.externalId ?? null},
-      ${sender.resolved?.containerExternalId ?? null}
+      ${sender.resolved?.containerExternalId ?? null},
+      ${template.deliveryPolicy ?? "at_least_once"},
+      ${template.clearContentAtEnd ?? false},
+      ${attachment?.source ?? null}, ${attachment?.reference ?? null},
+      ${attachment?.mimeType ?? null}, ${attachment?.sizeBytes ?? null},
+      ${attachment?.sha256 ?? null}, ${attachment?.displayName ?? null}
     )
     ON CONFLICT ON CONSTRAINT awcms_whatsapp_messages_idempotency_unique
     DO NOTHING
@@ -479,8 +585,10 @@ export async function cancelWhatsappByCorrelation(
     UPDATE awcms_whatsapp_messages
     SET status = 'cancelled', next_attempt_at = NULL,
         failure_code = 'cancelled',
-        body = CASE WHEN contains_secret THEN '' ELSE body END,
-        variables = CASE WHEN contains_secret THEN '{}'::jsonb ELSE variables END,
+        body = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '' ELSE body END,
+        variables = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '{}'::jsonb ELSE variables END,
         updated_at = now()
     WHERE tenant_id = ${tenantId} AND correlation_id = ${correlationId}
       AND status IN ('queued', 'retry_wait')
@@ -508,8 +616,10 @@ export async function cancelWhatsappMessage(
     UPDATE awcms_whatsapp_messages
     SET status = 'cancelled', next_attempt_at = NULL,
         failure_code = 'cancelled',
-        body = CASE WHEN contains_secret THEN '' ELSE body END,
-        variables = CASE WHEN contains_secret THEN '{}'::jsonb ELSE variables END,
+        body = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '' ELSE body END,
+        variables = CASE WHEN contains_secret OR clear_content_at_end
+                        THEN '{}'::jsonb ELSE variables END,
         updated_at = now()
     WHERE tenant_id = ${tenantId} AND id = ${messageId}
       AND status IN ('queued', 'retry_wait')
@@ -525,5 +635,8 @@ export async function cancelWhatsappMessage(
 export const whatsappDeliveryPortAdapter: WhatsappDeliveryPort = {
   enqueue: (tx, input) => enqueueWhatsappMessage(tx, input),
   getStatusByCorrelation: getWhatsappStatusByCorrelation,
-  cancelByCorrelation: cancelWhatsappByCorrelation
+  cancelByCorrelation: cancelWhatsappByCorrelation,
+  eraseRecipient: (tx, input) => eraseWhatsappRecipient(tx, input),
+  requestInboundMedia: (tx, input) => requestInboundMedia(tx, input),
+  getInboundMediaStatus
 };

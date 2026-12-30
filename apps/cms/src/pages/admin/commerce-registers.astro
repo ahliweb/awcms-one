@@ -299,7 +299,11 @@ const cashierLabel = (id: string): string =>
               )}
             </p>
           ) : (
-            <form id="register-open-form" class="admin-create-form">
+            <form
+              method="post"
+              id="register-open-form"
+              class="admin-create-form"
+            >
               <label for="register-open-register">
                 {t("Cash register")}
                 <select id="register-open-register" name="registerId" required>
@@ -473,7 +477,11 @@ const cashierLabel = (id: string): string =>
             hidden
           />
           {canCreateRegister && (
-            <form id="register-create-form" class="admin-create-form">
+            <form
+              method="post"
+              id="register-create-form"
+              class="admin-create-form"
+            >
               <label for="register-create-code">
                 {t("Code")}
                 <input
@@ -644,7 +652,11 @@ const cashierLabel = (id: string): string =>
             role="status"
             hidden
           />
-          <form id="register-threshold-form" class="admin-create-form">
+          <form
+            method="post"
+            id="register-threshold-form"
+            class="admin-create-form"
+          >
             {/* The settings route is a shallow merge: carry the sibling flag back so saving the threshold never resets it. */}
             <input
               type="hidden"

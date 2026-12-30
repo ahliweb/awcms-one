@@ -9,6 +9,8 @@
 import type { ValidationError } from "./address-validation";
 import type { CartQuoteLineInput, CartQuoteShippingInput } from "./cart-quote";
 import { optionalId, requiredId } from "./request-ids";
+import { validateOptionalBoolean } from "./optional-boolean";
+import { validateOptionalText } from "./optional-text";
 
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -180,7 +182,12 @@ export function validateCartQuoteRequest(
     }
   }
 
-  const insurance = record.insurance === true;
+  const insurance = validateOptionalBoolean(
+    record.insurance,
+    "insurance",
+    errors,
+    false
+  );
   const destination = validateDestination(record.destination, errors);
 
   if (errors.length > 0) return { valid: false, errors };
@@ -240,15 +247,15 @@ export function validatePaymentConfirmationInput(
         })();
 
   const bankName =
-    typeof record.bankName === "string"
-      ? record.bankName.trim().slice(0, 100)
-      : null;
+    validateOptionalText(record.bankName, "bankName", errors)?.slice(0, 100) ??
+    null;
   const accountName =
-    typeof record.accountName === "string"
-      ? record.accountName.trim().slice(0, 200)
-      : null;
+    validateOptionalText(record.accountName, "accountName", errors)?.slice(
+      0,
+      200
+    ) ?? null;
   const transferredAt =
-    typeof record.transferredAt === "string" ? record.transferredAt : null;
+    validateOptionalText(record.transferredAt, "transferredAt", errors) ?? null;
 
   // Issue #722: nobody can upload a proof image yet, so a number here is that of
   // a picture of the shop. The media clean-up would then keep that picture.
@@ -295,9 +302,8 @@ export function validateCancelOrderInput(
         })();
 
   const reason =
-    typeof record.reason === "string" && record.reason.trim().length > 0
-      ? record.reason.trim().slice(0, 500)
-      : null;
+    validateOptionalText(record.reason, "reason", errors)?.slice(0, 500) ??
+    null;
 
   if (errors.length > 0) return { valid: false, errors };
   return { valid: true, value: { phone, reason } };

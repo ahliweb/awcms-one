@@ -20,6 +20,7 @@ import type {
   HighVolumeTableDescriptor,
   ModuleDescriptor
 } from "../../_shared/module-contract";
+import { FINANCIAL_RECORD_RETENTION_DAYS } from "../../_shared/financial-record-retention";
 
 const TABLE_NAME_PATTERN = /^awcms_[a-z][a-z0-9_]*$/;
 const COLUMN_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -53,6 +54,76 @@ export function collectHighVolumeTableDescriptors(
   modules: readonly ModuleDescriptor[]
 ): HighVolumeTableDescriptor[] {
   return modules.flatMap((module) => module.dataLifecycle ?? []);
+}
+
+/**
+ * Whether a `generic` descriptor says, in a form the engine can apply, which
+ * rows may go (Issue #2434). Whether the named columns exist, and whether a
+ * state-like column was left out, is checked against the migrations by
+ * `scripts/data-lifecycle-registry-check.ts`.
+ */
+function describePurgeableRowsProblems(
+  descriptor: Pick<HighVolumeTableDescriptor, "purgeableRows">
+): string[] {
+  const statement = descriptor.purgeableRows;
+
+  if (!statement) {
+    return [
+      'executionMode "generic" requires purgeableRows: say whether all old rows may go, only some of them, or none. The engine deletes by age, so a row still in force has to be named here to stay.'
+    ];
+  }
+
+  const problems: string[] = [];
+
+  if (!statement.reason?.trim()) {
+    problems.push("purgeableRows.reason is required.");
+  }
+
+  if (statement.rows === "only") {
+    const lists: (readonly unknown[])[] = [
+      statement.anyOf,
+      ...statement.anyOf,
+      ...statement.anyOf.flat().flatMap((condition) => {
+        if ("in" in condition) return [condition.in];
+        if ("match" in condition) return [Object.keys(condition.match)];
+
+        return [];
+      })
+    ];
+
+    const columnConditions = statement.anyOf
+      .flat()
+      .flatMap((condition) =>
+        "where" in condition
+          ? [...condition.where]
+          : "match" in condition
+            ? []
+            : [condition]
+      ) as readonly Record<string, unknown>[];
+
+    if (
+      columnConditions.some(
+        (condition) =>
+          !Array.isArray(condition.in) &&
+          condition.before !== "cutoff" &&
+          condition.isNull !== true
+      )
+    ) {
+      problems.push(
+        'purgeableRows: a condition must be one of `in: [...]`, `before: "cutoff"` or `isNull: true`.'
+      );
+    }
+
+    if (lists.some((list) => list.length === 0)) {
+      problems.push(
+        "purgeableRows.anyOf, each of its groups, each list of values and each match must have at least one entry."
+      );
+    }
+  } else if (statement.rows !== "all" && statement.rows !== "none") {
+    problems.push('purgeableRows.rows must be "all", "only" or "none".');
+  }
+
+  return problems;
 }
 
 /**
@@ -184,6 +255,20 @@ export function validateLifecycleDescriptorShape(
     );
   }
 
+  // Issue #1447: no financial record may be given a shorter period than the
+  // floor, whichever module declares it. The maximum is at least the default.
+  if (
+    descriptor.retentionClass === "financial_tax" &&
+    !(
+      retentionMinDays >= FINANCIAL_RECORD_RETENTION_DAYS &&
+      defaultRetentionDays >= FINANCIAL_RECORD_RETENTION_DAYS
+    )
+  ) {
+    push(
+      `a financial_tax descriptor needs retentionMinDays and defaultRetentionDays of at least ${FINANCIAL_RECORD_RETENTION_DAYS}.`
+    );
+  }
+
   if (!descriptor.partition) {
     push(
       "partition policy is required (state eligible=false with a rationale if not eligible)."
@@ -298,7 +383,15 @@ export function validateLifecycleDescriptorShape(
         'executionMode "delegated" requires existingAdopter.purgeFunctionRef documenting the mechanism this descriptor adopts rather than duplicates.'
       );
     }
+    if (descriptor.purgeableRows) {
+      push(
+        'executionMode "delegated" must not declare purgeableRows: the owning module\'s own job decides which rows go, and this statement would not bind it.'
+      );
+    }
   } else if (descriptor.executionMode === "generic") {
+    for (const problem of describePurgeableRowsProblems(descriptor)) {
+      push(problem);
+    }
     if (descriptor.existingAdopter) {
       push(
         'executionMode "generic" must not also declare existingAdopter — a table cannot both delegate to an existing mechanism and opt into generic execution at the same time.'

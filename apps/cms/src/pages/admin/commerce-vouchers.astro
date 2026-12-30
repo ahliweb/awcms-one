@@ -99,7 +99,11 @@ const showActions = canUpdate || canDelete;
   )}
 
   {canCreate && (
-    <form id="voucher-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="voucher-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a voucher")}</p>
       <p
         id="voucher-create-error"

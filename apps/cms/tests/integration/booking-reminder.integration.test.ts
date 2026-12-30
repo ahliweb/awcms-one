@@ -53,6 +53,7 @@ import { createSuppression } from "../../src/modules/whatsapp-delivery/applicati
 import {
   cancelWhatsappByCorrelation,
   enqueueWhatsappMessage,
+  whatsappDeliveryPortAdapter,
   getWhatsappStatusByCorrelation
 } from "../../src/modules/whatsapp-delivery/application/whatsapp-enqueue";
 
@@ -89,6 +90,7 @@ let sequence = 0;
 
 /** The real delivery port adapter, with the environment under the test's control. */
 const whatsapp: WhatsappDeliveryPort = {
+  ...whatsappDeliveryPortAdapter,
   enqueue: (tx, input) => enqueueWhatsappMessage(tx, input, { env }),
   getStatusByCorrelation: getWhatsappStatusByCorrelation,
   cancelByCorrelation: cancelWhatsappByCorrelation

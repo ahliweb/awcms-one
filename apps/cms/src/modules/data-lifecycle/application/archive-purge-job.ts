@@ -19,7 +19,8 @@
  * - `"generic"` — this engine performs the real, bounded archive (if
  *   `archive.archivable`) then purge, using ONLY metadata the owning module
  *   declared in its own descriptor (table/tenant/cursor column names, batch
- *   limit) — never touching a table without that contract (ADR-0013 §6).
+ *   limit, and which old rows may go: `purgeableRows`, Issue #2434) — never
+ *   touching a table without that contract (ADR-0013 §6).
  *
  * Legal hold is re-checked at the START of every batch pass (fresh
  * `fetchActiveLegalHoldsForSweep` per pass) — a hold created mid-backlog
@@ -90,9 +91,16 @@ import {
   applyCursorBoundarySafetyMargin,
   cursorBoundSql
 } from "../domain/cursor-boundary";
+import {
+  assertSafeIdentifier,
+  purgeCandidates
+} from "../domain/purgeable-rows";
 import { DATA_LIFECYCLE_MODULE_KEY } from "../domain/data-lifecycle-permissions";
 import type { ArchivePort } from "../domain/archive-port";
-import { KNOWN_UNREADABLE_DELEGATED_TABLES } from "../domain/known-unreadable-delegated";
+import {
+  KNOWN_UNREADABLE_DELEGATED_TABLES,
+  PAYROLL_NOT_COUNTED_DELEGATED_TABLES
+} from "../domain/known-unreadable-delegated";
 import { planLifecycleDryRun } from "./dry-run-planner";
 import {
   fetchActiveLegalHoldsForPlanning,
@@ -106,21 +114,6 @@ import {
 import { recordLifecycleRun } from "./run-record-store";
 
 export const DATA_LIFECYCLE_ARCHIVE_SCHEMA_VERSION = "1";
-
-const TABLE_NAME_PATTERN = /^awcms_[a-z][a-z0-9_]*$/;
-const COLUMN_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
-
-function assertSafeIdentifier(name: string, kind: "table" | "column"): string {
-  const pattern = kind === "table" ? TABLE_NAME_PATTERN : COLUMN_NAME_PATTERN;
-
-  if (!pattern.test(name)) {
-    throw new Error(
-      `data-lifecycle archive/purge: refusing to build SQL from an unsafe ${kind} identifier: ${JSON.stringify(name)}.`
-    );
-  }
-
-  return name;
-}
 
 /**
  * A generic-engine table with no primary key. A named class so that
@@ -225,12 +218,8 @@ export async function runGenericArchivePass(
     );
   }
 
-  const tableName = assertSafeIdentifier(descriptor.tableName, "table");
-  const tenantColumn = assertSafeIdentifier(
-    descriptor.tenantColumn ?? "tenant_id",
-    "column"
-  );
-  const cursorColumn = assertSafeIdentifier(descriptor.cursorColumn, "column");
+  const { table, cursorColumn, where, archiveBarrier, params } =
+    purgeCandidates(descriptor, tenantId, cutoff);
 
   const selection = await withTenantOrThrow(
     sql,
@@ -254,17 +243,14 @@ export async function runGenericArchivePass(
         ? applyCursorBoundarySafetyMargin(resumeAfter)
         : null;
 
-      const rows = (
-        resumeAfterBound
-          ? await tx.unsafe(
-              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)} AND ${cursorColumn} >= ${cursorBoundSql(descriptor.cursorColumnType, 3)} ORDER BY ${cursorColumn} ASC LIMIT $4`,
-              [tenantId, cutoff, resumeAfterBound, descriptor.batchLimit]
-            )
-          : await tx.unsafe(
-              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)} ORDER BY ${cursorColumn} ASC LIMIT $3`,
-              [tenantId, cutoff, descriptor.batchLimit]
-            )
-      ) as Record<string, unknown>[];
+      const values = [...params];
+      const resume = resumeAfterBound
+        ? ` AND r.${cursorColumn} >= ${cursorBoundSql(descriptor.cursorColumnType, values.push(resumeAfterBound))}`
+        : "";
+      const rows = (await tx.unsafe(
+        `SELECT r.* FROM ${table} AS r WHERE ${where}${archiveBarrier}${resume} ORDER BY r.${cursorColumn} ASC LIMIT $${values.push(descriptor.batchLimit)}`,
+        values
+      )) as Record<string, unknown>[];
 
       return { rows, resumeAfter, held: false as const };
     },
@@ -358,12 +344,14 @@ export async function runGenericPurgePass(
     );
   }
 
-  const tableName = assertSafeIdentifier(descriptor.tableName, "table");
-  const tenantColumn = assertSafeIdentifier(
-    descriptor.tenantColumn ?? "tenant_id",
-    "column"
+  // Nothing goes by age, so the worker needs no DELETE on this table at all.
+  if (descriptor.purgeableRows?.rows === "none") return { count: 0 };
+
+  const { table, cursorColumn, where, params } = purgeCandidates(
+    descriptor,
+    tenantId,
+    cutoff
   );
-  const cursorColumn = assertSafeIdentifier(descriptor.cursorColumn, "column");
 
   return withTenantOrThrow(
     sql,
@@ -397,20 +385,27 @@ export async function runGenericPurgePass(
         archivedThroughBound = applyCursorBoundarySafetyMargin(archivedThrough);
       }
 
-      const pkColumns = (await resolvePrimaryKeyColumns(tx, tableName))
-        .map((column) => `"${column}"`)
+      const pkColumns = (await resolvePrimaryKeyColumns(tx, table))
+        .map((column) => `r."${column}"`)
         .join(", ");
+      const values = [...params];
+      const archivedOnly = archivedThroughBound
+        ? ` AND r.${cursorColumn} <= ${cursorBoundSql(descriptor.cursorColumnType, values.push(archivedThroughBound))}`
+        : "";
+      // The condition stands in both places. The inner one picks the batch; the
+      // outer one is asked again when another transaction changed the row in
+      // between (READ COMMITTED), for example a subscriber who confirms now.
       const deleted = (await tx.unsafe(
-        `DELETE FROM ${tableName}
-         WHERE (${pkColumns}) IN (
-           SELECT ${pkColumns} FROM ${tableName}
-           WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)}
-             AND ($3::timestamptz IS NULL OR ${cursorColumn} <= ${cursorBoundSql(descriptor.cursorColumnType, 3)})
-           ORDER BY ${cursorColumn} ASC
-           LIMIT $4
-         )
-         RETURNING ${cursorColumn} AS cursor_value`,
-        [tenantId, cutoff, archivedThroughBound, descriptor.batchLimit]
+        `DELETE FROM ${table} AS r
+         WHERE ${where}
+           AND (${pkColumns}) IN (
+             SELECT ${pkColumns} FROM ${table} AS r
+             WHERE ${where}${archivedOnly}
+             ORDER BY r.${cursorColumn} ASC
+             LIMIT $${values.push(descriptor.batchLimit)}
+           )
+         RETURNING r.${cursorColumn} AS cursor_value`,
+        values
       )) as { cursor_value: unknown }[];
 
       if (deleted.length === 0) {
@@ -580,6 +575,13 @@ export type DataLifecycleArchivePurgeResult = {
    * they do NOT make the job `partial` (Issue #1040).
    */
   knownUnreadableDelegated: string[];
+  /**
+   * Tenants per descriptor for payroll tables the worker may not count
+   * (`PAYROLL_NOT_COUNTED_DELEGATED_TABLES`, Issue #957). No query runs and no
+   * run row is written; the outcome names them so the gap is visible. A count and
+   * not a list of tenants: it applies to every tenant on every run.
+   */
+  notCountedPayrollDelegated: Record<string, number>;
 };
 
 /**
@@ -610,13 +612,23 @@ export function summarizeArchivePurgeOutcome(
   }
 
   const known = result.knownUnreadableDelegated.length;
+  const payroll = Object.entries(result.notCountedPayrollDelegated);
+  const details = [
+    ...(known > 0
+      ? [
+          `${known} delegated snapshot(s) skipped as known-unreadable (tenant:descriptor): ${result.knownUnreadableDelegated.join(", ")}`
+        ]
+      : []),
+    ...(payroll.length > 0
+      ? [
+          `${payroll.length} payroll table(s) not counted, by design (descriptor: tenants): ${payroll.map(([key, tenants]) => `${key}: ${tenants}`).join(", ")}`
+        ]
+      : [])
+  ];
 
   return {
     status: "success",
-    detail:
-      known > 0
-        ? `${known} delegated snapshot(s) skipped as known-unreadable (tenant:descriptor): ${result.knownUnreadableDelegated.join(", ")}`
-        : undefined
+    detail: details.length > 0 ? details.join("; ") : undefined
   };
 }
 
@@ -661,6 +673,7 @@ export async function runDataLifecycleArchivePurge(
   const tenantsHitPassLimit: string[] = [];
   const descriptorFailures: string[] = [];
   const knownUnreadableDelegated: string[] = [];
+  const notCountedPayrollDelegated: Record<string, number> = {};
 
   for (const tenant of tenants) {
     if (ctx.signal?.aborted) {
@@ -675,6 +688,17 @@ export async function runDataLifecycleArchivePurge(
     );
 
     for (const descriptor of delegatedDescriptors) {
+      if (
+        Object.hasOwn(
+          PAYROLL_NOT_COUNTED_DELEGATED_TABLES,
+          descriptor.tableName
+        )
+      ) {
+        notCountedPayrollDelegated[descriptor.key] =
+          (notCountedPayrollDelegated[descriptor.key] ?? 0) + 1;
+        continue;
+      }
+
       const startedAt = new Date();
 
       try {
@@ -850,6 +874,7 @@ export async function runDataLifecycleArchivePurge(
     totalDryRunEligible,
     tenantsHitPassLimit,
     descriptorFailures,
-    knownUnreadableDelegated
+    knownUnreadableDelegated,
+    notCountedPayrollDelegated
   };
 }

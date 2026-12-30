@@ -298,6 +298,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
 
       {on.canCreate && (
         <form
+          method="post"
           id="segment-create-form"
           class="admin-panel admin-form fade-in-up"
           aria-labelledby="segment-create-heading"
@@ -620,7 +621,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
           </div>
 
           {on.canUpdate && selected.status === "active" && (
-            <form id="segment-edit-form" class="admin-form">
+            <form method="post" id="segment-edit-form" class="admin-form">
               <h3>{t("Edit")}</h3>
               <div class="admin-field">
                 <label for="segment-edit-name">{t("Name")}</label>
@@ -703,6 +704,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
 <script>
   import {
     field,
+    inputValue,
     messageBox,
     onAction,
     onSubmit,
@@ -814,7 +816,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
 
   /** The rules the create form describes: the advanced JSON when filled in, else the condition rows. */
   function collectRules(form: HTMLFormElement): unknown | null {
-    const json = field(new FormData(form), "rulesJson").trim();
+    const json = inputValue("segment-create-json").trim();
     if (json !== "") {
       try {
         return JSON.parse(json);
@@ -832,7 +834,7 @@ const CONDITION_ROWS = [0, 1, 2, 3, 4, 5];
       actionError.show(msg("msgNoConditions"));
       return null;
     }
-    const mode = field(new FormData(form), "mode") === "or" ? "or" : "and";
+    const mode = inputValue("segment-create-mode") === "or" ? "or" : "and";
     return { [mode]: nodes };
   }
 

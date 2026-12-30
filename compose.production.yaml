@@ -143,6 +143,9 @@ services:
     image: ${AWCMS_ONE_CMS_IMAGE:-awcms-one/cms:latest}
     container_name: awcms-one-cms
     restart: unless-stopped
+    # Longer than APP_SHUTDOWN_TIMEOUT_MS (30 s by default): the server finishes
+    # the requests in flight first. Docker's own 10 s would cut them off.
+    stop_grace_period: 40s
     env_file:
       - apps/cms/.env
     environment:
@@ -370,6 +373,33 @@ services:
         condition: service_healthy
     command: ["bash", "/scripts/backup-postgres.sh"]
 
+  # The list of executed erasures: what to erase again after a restore. It goes
+  # beside the backups, and `restore-drill` fails without a fresh one. Same
+  # database identity, volume and secrets as `backup`. It stays on this host;
+  # `offsite-copy` takes the newest list along with the newest backup.
+  export-erasures:
+    build:
+      context: docker/backup
+    image: ${AWCMS_ONE_BACKUP_IMAGE:-awcms-one/backup-tools:latest}
+    profiles: ["export-erasures"]
+    volumes:
+      - awcms-one-production-backups:/backup
+      - ./apps/cms/deploy/backup:/scripts:ro
+    secrets:
+      - backup_age_recipients
+      - backup_hmac_key
+    environment:
+      DATABASE_URL: ${SETUP_DATABASE_URL:?SETUP_DATABASE_URL (the migration-owner DSN) is required to run export-erasures — the list has to cover every tenant, and a role that row-level security filters is refused}
+      BACKUP_DIR: /backup
+      BACKUP_LABEL: ${BACKUP_LABEL:-awcms-one}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_AGE_RECIPIENTS_FILE: /run/secrets/backup_age_recipients
+      BACKUP_HMAC_KEY_FILE: /run/secrets/backup_hmac_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["bash", "/scripts/export-erasures.sh"]
+
   restore-drill:
     build:
       context: docker/backup
@@ -415,8 +445,8 @@ services:
       BACKUP_DIR: /backup
       BACKUP_LABEL: ${BACKUP_LABEL:-awcms-one}
     # select-and-offsite-copy.sh (docker/backup/, baked into the image built
-    # above — see its own header) selects the newest eligible artifact plus
-    # its verifiable sidecars and hands them to offsite-copy.sh unmodified. A
+    # above — see its own header) selects the newest eligible artifact and the
+    # newest erasure list, each with its verifiable sidecars, and hands them to offsite-copy.sh unmodified. A
     # local-only backup with no eligible artifact, or a transfer that
     # ultimately fails after retries, exits non-zero — see offsite-copy.sh's
     # own header: it never deletes the local copy and never reports a failed

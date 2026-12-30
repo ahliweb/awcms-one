@@ -30,6 +30,24 @@ function identityAccess() {
   return module!;
 }
 
+describe("the public registration page", () => {
+  test("lets the browser stop an address that the server refuses, and say why", async () => {
+    const source = await readFile("src/pages/register.astro", "utf8");
+    const form = source.match(/<form\s[^>]*id="register-form"[^>]*>/)?.[0];
+    const address = source.match(
+      /<input\s[^>]*id="login-identifier"[^>]*>/
+    )?.[0];
+
+    // Issue #2260. The page's own text for a refusal names no field, so the
+    // message of the browser is the one that helps. `novalidate` turns it off.
+    expect(form).toBeDefined();
+    expect(form).not.toContain("novalidate");
+    expect(address).toContain("pattern={NEW_ACCOUNT_ADDRESS_PATTERN}");
+    // The sentence is translated since Issue #2247, so it arrives through `tx`.
+    expect(address).toMatch(/title=\{tx\(\s*"register",\s*"[^"]+"\s*\)\}/);
+  });
+});
+
 describe("the public registration endpoint", () => {
   test("is gated off by default and answers 404 when disabled", async () => {
     const source = await readFile(PUBLIC_ROUTE, "utf8");

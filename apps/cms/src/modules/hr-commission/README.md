@@ -88,6 +88,11 @@ The rule and ledger-management screens are still API-only.
   `defineTenantRoute`), and the five permissions are seeded by `sql/183`; a test
   proves each guard bites (holding every other permission is refused, holding only
   it succeeds).
+- **No support session.** A support session of a partner or of the platform is refused on
+  every permission of this module (`403 SUPPORT_SESSION_FORBIDDEN`), whatever role the
+  tenant gave it, on every route and on the page "My commission"; the subject export
+  withholds the accruals from it. Commission is pay (owner decision, 27 December 2026,
+  Issue #957; hr-payroll.md section 7.5).
 
 ## The accrual ledger (Issue #951)
 
@@ -287,9 +292,10 @@ employmentId, reason, correlationId? })` is keyed by the SAME source identity
 - **Retained indefinitely, no period asserted.** There is deliberately no
   `dataLifecycle` descriptor (it would have to assert a retention period): the
   table is answered by a `BOUNDED_BY_DESIGN` entry in
-  `scripts/data-lifecycle-table-coverage-check.ts`. The period for commercial terms
-  that later accruals cite is the tenant's counsel's and nobody here owns it;
-  archive-then-purge for HR rows is a follow-up (hr-payroll.md section 15).
+  `scripts/data-lifecycle-table-coverage-check.ts`. A rule version lives as long as an accrual or a run cites it
+  ([ADR-0201](../../../docs/adr/0201-the-project-reads-the-applicable-law-itself-and-payroll-records-are-kept-until-ten-years-after-the-employment-ends.md)
+  section 3, the project's reading of the law, not legal advice); the purge is a follow-up
+  (hr-payroll.md section 15).
 - **Reversal is the next step of the ledger.** A reversal of a payable or paid
   accrual is a NEW negative row (`operation = reversal`, `reverses_accrual_id`)
   under its own source identity, once per accrual, never reversible, never
@@ -330,9 +336,10 @@ employmentId, reason, correlationId? })` is keyed by the SAME source identity
   deliberately NO `dataLifecycle` descriptor for the rules, accruals or transitions (a
   descriptor must assert a period and a purge mode, and nothing purges): the ledger
   tables are answered by `BOUNDED_BY_DESIGN` entries in
-  `scripts/data-lifecycle-table-coverage-check.ts`. The period belongs to the
-  employer's counsel; archive-then-purge of PAID and VOIDED accruals is a follow-up
-  (hr-payroll.md section 15).
+  `scripts/data-lifecycle-table-coverage-check.ts`. The period is decided and
+  not built: until 10 years after the end of the financial year in which the employment
+  ended (ADR-0201 section 3, #1447); archive-then-purge of PAID and VOIDED accruals is a
+  follow-up (hr-payroll.md section 15).
 - **The subject descriptor is actor-stamps only** and `exportable: false`: a rule
   names no data subject.
 

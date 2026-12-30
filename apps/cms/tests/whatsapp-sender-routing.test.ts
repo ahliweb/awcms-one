@@ -536,7 +536,7 @@ describe("the tenant-owned sender's provider adapter", () => {
 
   test("L1 (#1233): the API version is validated apart from the identity, so a malformed one can be HELD rather than failed", () => {
     expect(resolveWhatsappMetaApiVersion({} as NodeJS.ProcessEnv)).toBe(
-      "v21.0"
+      "v27.0"
     );
     expect(
       resolveWhatsappMetaApiVersion({
@@ -1379,12 +1379,14 @@ describe("static contracts", () => {
     // runs ONLY as its own role `awcms_social_dispatch` (a dedicated-role job,
     // with no worker or app login in its environment) and composes only the
     // PUBLISH method. Issue #1160 (ADR-0151 section 2) adds exactly the two
-    // EMAIL jobs that resolve a tenant's Mailketing token.
+    // EMAIL jobs that resolve a tenant's Mailketing token, and Issue #2359 the
+    // job that fetches files people sent.
     expect(importers.sort()).toEqual([
       "scripts/email-dispatch.ts",
       "scripts/email-senders-verify.ts",
       "scripts/social-publishing-dispatch.ts",
-      "scripts/whatsapp-dispatch.ts"
+      "scripts/whatsapp-dispatch.ts",
+      "scripts/whatsapp-media-fetch.ts"
     ]);
 
     const social = read("scripts/social-publishing-dispatch.ts");
@@ -1428,6 +1430,10 @@ describe("static contracts", () => {
         // them and the dispatcher claims only `awcms_whatsapp_messages`.
         "awcms_whatsapp_meta_sender_signals",
         "awcms_whatsapp_meta_templates",
+        // Issue #2254 (sql/1060): the name of a template at Meta, per WABA.
+        "awcms_whatsapp_meta_template_identities",
+        // Issue #2359 (sql/1070): files a module asked for; nothing is sent.
+        "awcms_whatsapp_media_requests",
         "awcms_whatsapp_service_windows",
         "awcms_whatsapp_webhook_receipts"
       ].sort()
@@ -1582,9 +1588,9 @@ describe("static contracts", () => {
   test("the port is versioned additively and registered", () => {
     expect(
       read("src/modules/_shared/capability-contract-versions.ts")
-    ).toContain('whatsapp_delivery: "1.3.0"');
+    ).toContain('whatsapp_delivery: "1.8.0"');
     expect(read("awcms-family-compatibility.yaml")).toContain(
-      'whatsapp_delivery: "1.3.0"'
+      'whatsapp_delivery: "1.8.0"'
     );
   });
 

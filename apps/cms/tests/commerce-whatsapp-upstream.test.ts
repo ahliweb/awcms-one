@@ -299,7 +299,11 @@ describe("the mapping to and from the port (Issue #392)", () => {
       "CONSENT_SCOPE_REQUIRED",
       "BUSINESS_SCOPE_UNRESOLVED",
       "TEMPLATE_NOT_APPROVED",
-      "OUTSIDE_SERVICE_WINDOW"
+      "OUTSIDE_SERVICE_WINDOW",
+      "TEXT_TOO_LONG",
+      "ATTACHMENT_INVALID",
+      "ATTACHMENT_NOT_SUPPORTED",
+      "RECIPIENT_NOT_SUPPORTED"
     ] as const) {
       expect(toEnqueueResult({ status: "refused", reason }, "b")).toMatchObject(
         {
@@ -329,7 +333,11 @@ describe("the mapping to and from the port (Issue #392)", () => {
       CONSENT_SCOPE_REQUIRED: "RECIPIENT_SUPPRESSED",
       BUSINESS_SCOPE_UNRESOLVED: "TEMPLATE_UNAVAILABLE",
       TEMPLATE_NOT_APPROVED: "TEMPLATE_UNAVAILABLE",
-      OUTSIDE_SERVICE_WINDOW: "TEMPLATE_UNAVAILABLE"
+      OUTSIDE_SERVICE_WINDOW: "TEMPLATE_UNAVAILABLE",
+      TEXT_TOO_LONG: "TEMPLATE_UNAVAILABLE",
+      ATTACHMENT_INVALID: "TEMPLATE_UNAVAILABLE",
+      ATTACHMENT_NOT_SUPPORTED: "TEMPLATE_UNAVAILABLE",
+      RECIPIENT_NOT_SUPPORTED: "TEMPLATE_UNAVAILABLE"
     };
 
     for (const [reason, expected] of Object.entries(mapped)) {

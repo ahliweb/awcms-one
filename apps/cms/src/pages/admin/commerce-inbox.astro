@@ -212,7 +212,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
                 conversations.map((conversation) => (
                   <tr data-conversation-row={conversation.id}>
                     <td data-label={t("Customer")}>
-                      {conversation.customerName}
+                      {conversation.customerName}{" "}
                       {conversation.unreadForStore > 0 && (
                         <span
                           class="admin-status-pill"
@@ -300,6 +300,7 @@ function filterHref(next: { status?: string; unread?: string }): string {
 
               {canUpdate && (
                 <form
+                  method="post"
                   id="inbox-reply-form"
                   data-conversation-id={thread.conversation.id}
                 >

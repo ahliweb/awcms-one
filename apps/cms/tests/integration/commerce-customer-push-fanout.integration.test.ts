@@ -1419,8 +1419,9 @@ suite("customer Web Push fan-out (Issue #432)", () => {
       });
       // Ids only: nothing of the reply, the subject or the customer.
       expect(Object.keys(events[0]!.payload)).toEqual(["conversationId"]);
+      // The whole amount, because a random id can contain "150" (issue #781).
       expect(JSON.stringify(events[0])).not.toMatch(
-        /parcel|warehouse|ORD-77|150|Where is/
+        /parcel|warehouse|ORD-77|150\.000|Where is/
       );
 
       await dispatchDomainEventsForTenant(getWorkerRoleSql(), TENANT_A);

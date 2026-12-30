@@ -4,7 +4,11 @@
  * `module.ts`, never user/tenant-controlled, never carries a runtime secret.
  */
 
+import type { SubjectDataEraser } from "./subject-data-eraser-contract";
 import type { ModuleDomainEventConsumer } from "./domain-event-consumer-contract";
+import type { ModuleWhatsappAttachmentSource } from "./whatsapp-attachment-contract";
+import type { ModuleWhatsappInboundHandler } from "./whatsapp-inbound-contract";
+import type { ModuleWhatsappMediaReceiver } from "./whatsapp-media-contract";
 import type {
   ModulePublicFormChallengeForm,
   ModulePublicFormChallengeProvider
@@ -589,7 +593,31 @@ export type ModuleWhatsappTemplate = {
   body: string;
   variables: readonly string[];
   secretVariables?: readonly string[];
+  /** Meta's name for it. With purpose `security`, exactly one secret variable: Meta sends the code and nothing else (Issue #2254). */
   providerTemplate?: { name: string; language: string };
+  /**
+   * Issue #2324. `at_most_once`: a message the provider MAY have taken is never
+   * sent again. Omitted: `at_least_once`, it is repeated.
+   */
+  deliveryPolicy?: "at_most_once" | "at_least_once";
+  /**
+   * Issue #2324. Variables that keep their line breaks and may be up to 4,096
+   * characters. Not together with `providerTemplate`.
+   */
+  multilineVariables?: readonly string[];
+  /**
+   * Issue #2341. The body and the variables are emptied as soon as the message
+   * is sent, failed, cancelled or expired, and no provider text is kept. A
+   * message with a secret always does this.
+   */
+  clearContentAtEnd?: boolean;
+  /**
+   * Issue #2342. Every message of this template carries one file, and `body` is
+   * the text under it (up to 1,024 characters, may render empty). Only for a
+   * `transactional`, `at_most_once` template without `providerTemplate`. Do not
+   * add it to a key that already sends texts: declare a new key.
+   */
+  attachment?: "required";
 };
 
 /**
@@ -781,6 +809,30 @@ export type ModuleDescriptor = {
    * `dependencies` or in `capabilities.consumes`.
    */
   whatsappTemplates?: ModuleWhatsappTemplate[];
+  /**
+   * Handlers that take the CONTENT of inbound WhatsApp messages (Issue #2323,
+   * ADR-0150 addendum). The Meta webhook calls them in its own transaction; the
+   * platform declares none. A declaring module must list `whatsapp_delivery` in
+   * `dependencies` or in `capabilities.consumes`. What a handler must and must
+   * not do: `ModuleWhatsappInboundHandler`.
+   */
+  whatsappInboundHandlers?: ModuleWhatsappInboundHandler[];
+  /**
+   * Sources that hand over the file of a WhatsApp reply (Issue #2342, ADR-0133
+   * addendum). `whatsapp:dispatch` asks them just before the file is sent; the
+   * platform declares none. A declaring module must list `whatsapp_delivery` in
+   * `dependencies` or in `capabilities.consumes`. What a source must and must
+   * not do: `ModuleWhatsappAttachmentSource`.
+   */
+  whatsappAttachmentSources?: ModuleWhatsappAttachmentSource[];
+  /**
+   * Receivers of the files people sent over WhatsApp, for a module that asks for
+   * them (Issue #2359, ADR-0133 addendum). `whatsapp:media:fetch` calls them; the
+   * platform declares none. A declaring module must list `whatsapp_delivery` in
+   * `dependencies` or in `capabilities.consumes`. What a receiver must and must
+   * not do: `ModuleWhatsappMediaReceiver`.
+   */
+  whatsappMediaReceivers?: ModuleWhatsappMediaReceiver[];
   /**
    * Public-form challenge (captcha) providers this module OWNS (Issue #1353,
    * ADR-0164's model). `enforcePublicFormCaptcha`
@@ -1468,6 +1520,46 @@ export type LifecycleExistingAdopter = {
   description: string;
 };
 
+/** A condition on one column of a row. Values are bound, never pasted into SQL. */
+export type LifecycleColumnCondition =
+  | { column: string; in: readonly string[] }
+  /** The row's end lies before the retention cutoff. An empty value never does. */
+  | { column: string; before: "cutoff" }
+  | { column: string; isNull: true };
+
+/**
+ * A condition on a row, or on another table of the same tenant. `match` pairs a
+ * column of that table with a column of this one.
+ */
+export type LifecycleRowCondition =
+  | LifecycleColumnCondition
+  | { noRowIn: string; match: Readonly<Record<string, string>> }
+  | {
+      rowIn: string;
+      match: Readonly<Record<string, string>>;
+      where: readonly LifecycleColumnCondition[];
+    };
+
+/**
+ * Which rows of a `generic` table may be purged once they are old enough
+ * (Issue #2434). Always on top of the age: a statement never makes a row go
+ * earlier.
+ *
+ * - `"all"`: every old row may go. `stateColumns` names every column that looks
+ *   like a state or an end (`status`, `expires_at`...), so that a column added
+ *   later is a question for the gate and not a silent loss.
+ * - `"none"`: age never removes a row of this table.
+ * - `"only"`: a row may go when it meets every condition of at least one group.
+ */
+export type LifecyclePurgeableRows =
+  | { rows: "all"; stateColumns?: readonly string[]; reason: string }
+  | { rows: "none"; reason: string }
+  | {
+      rows: "only";
+      anyOf: readonly (readonly LifecycleRowCondition[])[];
+      reason: string;
+    };
+
 export type HighVolumeTableDescriptor = {
   /** Stable, unique across the whole registry, e.g. `"logging.audit_events"` (`<ownerModuleKey>.<table_shortname>`). */
   key: string;
@@ -1501,6 +1593,8 @@ export type HighVolumeTableDescriptor = {
   backupRestoreNotes: string;
   executionMode: LifecycleExecutionMode;
   existingAdopter?: LifecycleExistingAdopter;
+  /** Required when `executionMode` is `"generic"`, refused otherwise. */
+  purgeableRows?: LifecyclePurgeableRows;
 };
 
 /**
@@ -1674,14 +1768,16 @@ export type SubjectDataColumn = {
  * answered by `severed_with_subject_row` semantics on their own and stay
  * described in the `rationale`.
  *
- * ## Erasure does NOT follow the join
+ * ## The generic erasure does NOT follow the join
  *
- * A descriptor with `subjectVia` must answer `retain_under_obligation`; the
+ * A descriptor with `subjectVia` answers `retain_under_obligation`, with one
+ * exception: `hard_delete` with an `eraser` of the module itself, which then is
+ * the whole deletion (Issue #2402, ADR-0142 amendment of 2026-12-27). The
  * registry gate refuses any other mode. Rewriting or deleting a child row
  * because of a parent match is a different and more dangerous operation than
  * the direct case (the parent could be matched by a stamp-free identity but the
  * child may be append-only evidence). Until a table needs it and an ADR
- * decides it, the safe default is the one these two tables already have: kept
+ * decides it, the safe default is the one the two tables above have: kept
  * under the employer's obligations, resolving to nobody once the profile is
  * anonymised.
  */
@@ -1827,6 +1923,13 @@ export type SubjectDataDescriptor = {
    * it refuses a column name this table does not have.
    */
   anonymizedColumns?: readonly string[];
+  /**
+   * Issue #2341 (`4.27.0`). What the generic erasure cannot do for this table;
+   * runs before it, never instead of it. Only with `erasure: "anonymize"`, or
+   * (Issue #2402, `4.31.0`) with `"hard_delete"` on a table that uses
+   * `subjectVia`, where it is the deletion.
+   */
+  eraser?: SubjectDataEraser;
 };
 
 /**
@@ -1981,6 +2084,42 @@ export type SubjectDataDescriptor = {
  * quantity (the first user is `booking`: unit-nights and seconds booked) through
  * the same `cursor_table` engine instead of a second one.
  *
+ * `4.31.0` (Issue #2402, ADR-0142 and ADR-0108 amendments): a descriptor with
+ * `subjectVia` may answer `erasure: "hard_delete"` when it has an `eraser`, which
+ * then is the whole deletion. MINOR: no shape changed, and the registry gate
+ * refused the combination before.
+ *
+ * `4.30.0` (Issue #2434, ADR-0037 addendum): added
+ * `HighVolumeTableDescriptor.purgeableRows`. MINOR like `4.22.0`: the field is
+ * optional in the type, but a module with a `generic` descriptor has to add it.
+ * The registry gate refuses the descriptor without it and the engine purges
+ * nothing from that table.
+ *
+ * `4.29.0` (Issue #2359, ADR-0133 addendum): added the optional
+ * `ModuleDescriptor.whatsappMediaReceivers` (`whatsapp-media-contract.ts`).
+ * MINOR: omitting it means what every existing descriptor meant.
+ *
+ * `4.28.0` (Issue #2342, ADR-0133 addendum): added the optional
+ * `ModuleDescriptor.whatsappAttachmentSources`
+ * (`whatsapp-attachment-contract.ts`) and `ModuleWhatsappTemplate.attachment`.
+ * MINOR: omitting them means what every existing descriptor and template meant.
+ *
+ * `4.27.0` (Issue #2341, ADR-0108 and ADR-0133 addenda): added the optional
+ * `SubjectDataDescriptor.eraser` (`subject-data-eraser-contract.ts`) and
+ * `ModuleWhatsappTemplate.clearContentAtEnd`. MINOR: omitting them means what
+ * every existing descriptor and template meant.
+ *
+ * `4.26.0` (Issue #2324, ADR-0133 addendum): added the optional
+ * `ModuleWhatsappTemplate.deliveryPolicy` and `.multilineVariables` fields.
+ * MINOR: omitting them means what every existing template meant (a send with an
+ * unknown outcome is repeated; every variable is one line).
+ *
+ * `4.25.0` (Issue #2323, ADR-0150 addendum) — added the optional
+ * `ModuleDescriptor.whatsappInboundHandlers` field plus the
+ * `ModuleWhatsappInboundHandler` family (`whatsapp-inbound-contract.ts`).
+ * MINOR: purely additive; omitting it means "this module takes no inbound
+ * WhatsApp content", which every existing module meant.
+ *
  * `4.24.0` (Issue #1485 O2, ADR-0187) — `DomainEventForHandler`
  * (`_shared/domain-event-consumer-contract.ts`, the event a descriptor-declared
  * consumer's `handle` receives) gained the REQUIRED field `eventSequence`: the
@@ -2111,7 +2250,7 @@ export type SubjectDataDescriptor = {
  * join (the registry gate requires `retain_under_obligation`); the first users
  * are `awcms_hr_employment_terms` and `awcms_hr_shift_assignments`.
  */
-export const MODULE_CONTRACT_VERSION = "4.24.0";
+export const MODULE_CONTRACT_VERSION = "4.31.0";
 
 export function defineModule(descriptor: ModuleDescriptor): ModuleDescriptor {
   return descriptor;

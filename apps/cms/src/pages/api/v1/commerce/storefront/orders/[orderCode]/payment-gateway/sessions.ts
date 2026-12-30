@@ -28,6 +28,7 @@ import {
   resolvePaymentGatewayProviderKey
 } from "../../../../../../../../modules/commerce/infrastructure/payment-gateway-provider-resolver";
 import { fetchCommerceFeatures } from "../../../../../../../../modules/commerce/application/commerce-feature-gate";
+import { textFieldProblem } from "../../../../../../../../modules/_shared/body-fields";
 
 /**
  * `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-gateway/sessions`
@@ -157,6 +158,17 @@ export const POST: APIRoute = async ({ request, params, clientAddress }) => {
     );
   }
   const hasAuthorizationHeader = request.headers.get("authorization") !== null;
+  const phoneProblem = textFieldProblem(body, [], ["phone"]);
+  if (phoneProblem) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      phoneProblem,
+      {},
+      [{ field: "phone", message: phoneProblem }],
+      earlyRefusalHeaders(request)
+    );
+  }
   const rawPhone = typeof body.phone === "string" ? body.phone : null;
 
   if (!hasAuthorizationHeader && !rawPhone) {

@@ -101,7 +101,11 @@ const showActions = canUpdate || canDelete;
   )}
 
   {canCreate && (
-    <form id="popup-create-form" class="admin-create-form fade-in-up">
+    <form
+      method="post"
+      id="popup-create-form"
+      class="admin-create-form fade-in-up"
+    >
       <p class="form-legend">{t("Create a popup")}</p>
       <p
         id="popup-create-error"

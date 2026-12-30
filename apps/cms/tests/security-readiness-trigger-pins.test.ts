@@ -23,6 +23,7 @@ import {
   EMAIL_TEST_RECIPIENT_TRIGGERS,
   EMAIL_WORKER_GUARD_TRIGGERS,
   DOMAIN_EVENTS_RETENTION_TRIGGERS,
+  ENGAGEMENT_SUBMISSION_TRIGGERS,
   EVERY_PINNED_TRIGGER_FAMILY,
   GUARDED_TABLE_TRIGGER_SETS,
   LEGAL_HOLD_GUARD_TRIGGERS,
@@ -49,7 +50,8 @@ const FAMILIES: Record<string, readonly PinnedTrigger[]> = {
   "social terminal stamp": SOCIAL_TERMINAL_STAMP_TRIGGERS,
   "social dispatch": SOCIAL_DISPATCH_TRIGGERS,
   "legal hold guard": LEGAL_HOLD_GUARD_TRIGGERS,
-  "domain events retention": DOMAIN_EVENTS_RETENTION_TRIGGERS
+  "domain events retention": DOMAIN_EVENTS_RETENTION_TRIGGERS,
+  "website submission evidence": ENGAGEMENT_SUBMISSION_TRIGGERS
 };
 
 /**
@@ -222,6 +224,39 @@ describeOrSkip("security:readiness trigger pins (Issue #1613)", () => {
         );
       }
       expect((await checkWorkerSetupRoleGrants()).status).toBe("pass");
+    } finally {
+      await admin.close({ timeout: 1 });
+    }
+  });
+});
+
+describeOrSkip("security:readiness role attributes (Issue #2395)", () => {
+  test.each([
+    "awcms_social_dispatch",
+    "awcms_social_source_check",
+    "awcms_social_credential_report",
+    "awcms_social_token",
+    "awcms_telegram_engagement_health_report",
+    "awcms_channel_reply"
+  ])("%s may not create roles, create databases or replicate", async (role) => {
+    const admin = new Bun.SQL(DATABASE_URL!, { max: 1 });
+
+    try {
+      for (const [grant, revoke] of [
+        ["CREATEROLE", "NOCREATEROLE"],
+        ["CREATEDB", "NOCREATEDB"],
+        ["REPLICATION", "NOREPLICATION"]
+      ]) {
+        await admin.unsafe(`ALTER ROLE ${role} ${grant}`);
+        try {
+          const red = await checkWorkerSetupRoleGrants();
+
+          expect(red.status, grant).toBe("fail");
+          expect(red.evidence).toContain(`${role} may create roles`);
+        } finally {
+          await admin.unsafe(`ALTER ROLE ${role} ${revoke}`);
+        }
+      }
     } finally {
       await admin.close({ timeout: 1 });
     }

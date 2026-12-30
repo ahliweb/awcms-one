@@ -40,7 +40,7 @@ import type { SlaPolicyView } from "../../../modules/omnichannel-inbox/applicati
 import type { TagView } from "../../../modules/omnichannel-inbox/application/tag-directory";
 
 const ssr = Astro.locals.ssrContext!;
-const { t, tn } = getTranslatorFor(Astro.locals.locale);
+const { t, tn, tx } = getTranslatorFor(Astro.locals.locale);
 const LIST_PATH = "/admin/omnichannel-inbox";
 
 /**
@@ -312,6 +312,7 @@ function weekText(policy: SlaPolicyView): string {
 
         {data.canConfigurePolicies && (
           <form
+            method="post"
             id="omnichannel-policy-form"
             class="admin-form"
             aria-labelledby="omnichannel-policy-form-title"
@@ -480,7 +481,7 @@ function weekText(policy: SlaPolicyView): string {
           aria-labelledby="omnichannel-tags-title"
         >
           <h2 class="admin-section-title" id="omnichannel-tags-title">
-            {t("Tags")}
+            {tx("omnichannel", "Tags")}
           </h2>
           <div
             class="data-table-scroll"
@@ -546,6 +547,7 @@ function weekText(policy: SlaPolicyView): string {
 
           {data.canConfigureTags && (
             <form
+              method="post"
               id="omnichannel-tag-form"
               class="admin-form"
               aria-labelledby="omnichannel-tag-form-title"

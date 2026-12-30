@@ -39,7 +39,10 @@ import {
   resetHandlerDatabase,
   teardownHandlerDatabase
 } from "./harness";
-import { hashSessionToken } from "../../src/lib/auth/session-token";
+import {
+  generateSessionToken,
+  hashSessionToken
+} from "../../src/lib/auth/session-token";
 import { withTenantOrThrow } from "../../src/lib/database/tenant-context";
 import { grantRolePolicy } from "../../src/modules/identity-access/application/access-policy-writer";
 import { POST as setupInitialize } from "../../src/pages/api/v1/setup/initialize";
@@ -166,7 +169,7 @@ async function seedUser(
     INSERT INTO awcms_tenant_users (tenant_id, identity_id)
     VALUES (${tenantId}, ${identity[0]!.id}) RETURNING id
   `) as { id: string }[];
-  const token = `we-${tag}-${Math.random().toString(36).slice(2)}`;
+  const token = generateSessionToken();
 
   await sql`
     INSERT INTO awcms_sessions
@@ -866,6 +869,148 @@ suite("website_engagement HTTP surface (Issue #1153)", () => {
     ]);
   });
 
+  test("a legal hold wins over a person's withdrawal: refused, nothing erased, and it works again after the release (#2355)", async () => {
+    if (!handlerReady) return;
+
+    const asks = (await create()).body.data!;
+    const shows = (
+      await create({
+        code: "notice-site",
+        consentMode: "notice",
+        noticeLawfulBasis: "public_task"
+      })
+    ).body.data!;
+    const submit = async (source = asks): Promise<string> => {
+      const sent = await publicPost(
+        source.token,
+        source === shows ? { consent: { copyVersion: "v1" } } : {}
+      );
+
+      expect(sent.status).toBe(200);
+
+      const rows = (await admin()`
+        SELECT id FROM awcms_engagement_submissions
+        ORDER BY received_at DESC LIMIT 1
+      `) as { id: string }[];
+
+      return rows[0]!.id;
+    };
+    const rowOf = async (id: string) =>
+      (
+        (await admin()`
+          SELECT to_jsonb(s) AS row FROM awcms_engagement_submissions s
+          WHERE id = ${id}
+        `) as { row: unknown }[]
+      )[0]!.row;
+    const auditsOf = async (id: string) =>
+      (await admin()`
+        SELECT action, severity, attributes, to_jsonb(a)::text AS row
+        FROM awcms_audit_events a
+        WHERE resource_id = ${id} ORDER BY created_at
+      `) as {
+        action: string;
+        severity: string;
+        attributes: unknown;
+        row: string;
+      }[];
+    const withdrawnEvents = async () =>
+      (
+        (await admin()`
+          SELECT 1 FROM awcms_domain_events
+          WHERE event_type = 'awcms.website_engagement.submission.withdrawn'
+        `) as unknown[]
+      ).length;
+    const hold = (descriptorKey: string | null) => admin()`
+      INSERT INTO awcms_data_lifecycle_legal_holds
+        (tenant_id, descriptor_key, scope_description, reason,
+         authority_reference, requested_by)
+      SELECT ${env.tenantId}, ${descriptorKey}, 'scope', 'reason', 'ref', id
+      FROM awcms_tenant_users WHERE tenant_id = ${env.tenantId} LIMIT 1
+    `;
+    const release = () => admin()`
+      UPDATE awcms_data_lifecycle_legal_holds
+      SET status = 'released', released_by = requested_by,
+          released_at = now(), release_reason = 'done'
+      WHERE status = 'active'
+    `;
+    const withdraw = (id: string, key = nextKey()) =>
+      call(withdrawSubmission, {
+        method: "POST",
+        path: `${BASE}/submissions/${id}/withdraw`,
+        params: { id },
+        idempotencyKey: key,
+        body: { reason: "data_subject_request" }
+      });
+
+    for (const [descriptorKey, source] of [
+      [null, asks],
+      ["website_engagement.submissions", asks],
+      ["website_engagement.submissions", shows]
+    ] as const) {
+      const id = await submit(source);
+      const before = await rowOf(id);
+
+      expect(before).toMatchObject({ consent_mode: source.consentMode });
+
+      const key = nextKey();
+      const events = await withdrawnEvents();
+
+      await hold(descriptorKey);
+
+      const refused = await withdraw(id, key);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error?.code).toBe("LEGAL_HOLD_ACTIVE");
+      expect(await rowOf(id)).toEqual(before);
+      expect(await withdrawnEvents()).toBe(events);
+
+      const audits = await auditsOf(id);
+
+      expect(audits).toHaveLength(1);
+      expect(audits[0]!).toMatchObject({
+        action: "website_engagement.submission.withdraw_refused_legal_hold",
+        severity: "warning",
+        attributes: { reason: "data_subject_request" }
+      });
+      expect(audits[0]!.row).not.toContain("siti");
+
+      // An unknown id stays a plain not-found, and is not audited.
+      const unknown = crypto.randomUUID();
+
+      expect((await withdraw(unknown)).status).toBe(404);
+      expect(await auditsOf(unknown)).toHaveLength(0);
+
+      await release();
+
+      // The SAME key: a refusal is not stored, so the retry is a new decision.
+      const retried = await withdraw(id, key);
+
+      expect(retried.status).toBe(200);
+      expect(retried.body.data.status).toBe("withdrawn");
+      expect(await withdrawnEvents()).toBe(events + 1);
+      expect(await rowOf(id)).toMatchObject({
+        contact_encrypted: null,
+        consent_mode: source.consentMode,
+        notice_lawful_basis: source.noticeLawfulBasis
+      });
+
+      // Nothing is left to erase, so a later hold does not change the answer.
+      await hold(descriptorKey);
+
+      const again = await withdraw(id);
+
+      expect(again.status).toBe(200);
+      expect(again.body.data.status).toBe("withdrawn");
+      await release();
+    }
+
+    // A hold on other data does not stop this withdrawal.
+    const other = await submit();
+
+    await hold("logging.audit_events");
+    expect((await withdraw(other)).body.data?.status).toBe("withdrawn");
+  });
+
   test("a refused reveal is uniform and writes no audit row: an unknown id is the same not-found whoever asks (#1477)", async () => {
     if (!handlerReady) return;
 
@@ -946,6 +1091,284 @@ suite("website_engagement HTTP surface (Issue #1153)", () => {
       challengeModeFrom: "turnstile",
       challengeModeTo: "none"
     });
+  });
+
+  test("a source asks for consent unless it is told to show a notice; the change is audited and a reader sees which one a submission had (#2379)", async () => {
+    if (!handlerReady) return;
+
+    const source = (await create()).body.data!;
+
+    expect(source.consentMode).toBe("consent");
+
+    const patch = (body: Record<string, unknown>) =>
+      call(patchSource, {
+        method: "PATCH",
+        path: `${BASE}/sources/${source.id}`,
+        params: { id: source.id },
+        idempotencyKey: null,
+        body
+      });
+
+    for (const value of ["implied", "", null, true, ["notice"]]) {
+      expect((await patch({ consentMode: value })).status).toBe(400);
+      expect((await create({ code: "bad", consentMode: value })).status).toBe(
+        400
+      );
+    }
+
+    expect((await publicPost(source.token)).status).toBe(200);
+
+    // Only the mode: a page that is still open would send the old version.
+    for (const body of [
+      { consentMode: "notice" },
+      { consentMode: "notice", consentCopyVersion: "v1" }
+    ]) {
+      const refused = await patch(body);
+
+      expect(refused.status).toBe(422);
+      expect(refused.body.error).toMatchObject({
+        code: "CONSENT_COPY_VERSION_UNCHANGED",
+        details: [{ field: "consentCopyVersion" }]
+      });
+    }
+
+    // Without a lawful basis, or with half of one, nothing changes.
+    for (const [extra, code, field] of [
+      [{}, "NOTICE_LAWFUL_BASIS_REQUIRED", "noticeLawfulBasis"],
+      [
+        { noticeLawfulBasis: "legitimate_interest" },
+        "NOTICE_LAWFUL_BASIS_REFERENCE_REQUIRED",
+        "noticeLawfulBasisReference"
+      ],
+      [
+        {
+          noticeLawfulBasis: "public_task",
+          noticeLawfulBasisReference: "LIA-1"
+        },
+        "NOTICE_LAWFUL_BASIS_NOT_APPLICABLE",
+        "noticeLawfulBasisReference"
+      ]
+    ] as const) {
+      for (const refused of [
+        await patch({
+          consentMode: "notice",
+          consentCopyVersion: "v2",
+          ...extra
+        }),
+        await create({ code: "bad", consentMode: "notice", ...extra })
+      ]) {
+        expect(refused.status).toBe(422);
+        expect(refused.body.error).toMatchObject({
+          code,
+          details: [{ field }]
+        });
+      }
+    }
+
+    const unknown = await patch({
+      consentMode: "notice",
+      consentCopyVersion: "v2",
+      noticeLawfulBasis: "contract"
+    });
+
+    expect(unknown.status).toBe(400);
+    expect(JSON.stringify(unknown.body)).not.toContain('"contract"');
+
+    const changed = await patch({
+      consentMode: "notice",
+      consentCopyVersion: "v2",
+      noticeLawfulBasis: "legitimate_interest",
+      noticeLawfulBasisReference: "LIA-2026-04"
+    });
+
+    expect(changed.status).toBe(200);
+    expect(changed.body.data).toMatchObject({
+      consentMode: "notice",
+      noticeLawfulBasis: "legitimate_interest",
+      noticeLawfulBasisReference: "LIA-2026-04"
+    });
+
+    // Another change leaves the mode alone.
+    expect((await patch({ name: "Renamed" })).body.data.consentMode).toBe(
+      "notice"
+    );
+    expect(
+      (await publicPost(source.token, { consent: { copyVersion: "v2" } }))
+        .status
+    ).toBe(200);
+
+    const audit = (await admin()`
+      SELECT severity, attributes FROM awcms_audit_events
+      WHERE action = 'website_engagement.source.update'
+      ORDER BY created_at LIMIT 1
+    `) as { severity: string; attributes: Record<string, unknown> }[];
+
+    expect(audit[0]!.severity).toBe("warning");
+    expect(audit[0]!.attributes).toMatchObject({
+      fields: [
+        "consentCopyVersion",
+        "consentMode",
+        "noticeLawfulBasis",
+        "noticeLawfulBasisReference"
+      ],
+      consentModeFrom: "consent",
+      consentModeTo: "notice",
+      noticeLawfulBasisFrom: null,
+      noticeLawfulBasisTo: "legitimate_interest",
+      noticeLawfulBasisReferenceFrom: null,
+      noticeLawfulBasisReferenceTo: "LIA-2026-04"
+    });
+
+    const listed = await call(listSubmissions, { path: `${BASE}/submissions` });
+    const consents = (
+      listed.body.data.items as {
+        consent: {
+          mode: string;
+          noticeLawfulBasis: string | null;
+          noticeLawfulBasisReference: string | null;
+          purposes: string[];
+          consentAt: string | null;
+        };
+      }[]
+    ).map((item) => item.consent);
+
+    expect(
+      consents.map((c) => [c.noticeLawfulBasis, c.noticeLawfulBasisReference])
+    ).toEqual([
+      ["legitimate_interest", "LIA-2026-04"],
+      [null, null]
+    ]);
+
+    expect(consents.map((c) => [c.mode, c.purposes])).toEqual([
+      ["notice", []],
+      ["consent", ["respond_to_inquiry"]]
+    ]);
+    expect(consents[0]!.consentAt).toBeNull();
+
+    const second = (
+      await create({
+        code: "notice-site",
+        consentMode: "notice",
+        noticeLawfulBasis: "public_task"
+      })
+    ).body.data!;
+
+    expect(second).toMatchObject({
+      consentMode: "notice",
+      noticeLawfulBasis: "public_task",
+      noticeLawfulBasisReference: null
+    });
+
+    const created = (await admin()`
+      SELECT attributes FROM awcms_audit_events
+      WHERE action = 'website_engagement.source.create'
+      ORDER BY created_at DESC LIMIT 1
+    `) as { attributes: Record<string, unknown> }[];
+
+    expect(created[0]!.attributes).toMatchObject({
+      consentMode: "notice",
+      noticeLawfulBasis: "public_task"
+    });
+
+    const lastChange = async () =>
+      (
+        (await admin()`
+          SELECT attributes FROM awcms_audit_events
+          WHERE action = 'website_engagement.source.update'
+          ORDER BY created_at DESC LIMIT 1
+        `) as { attributes: Record<string, unknown> }[]
+      )[0]!.attributes;
+
+    // Only the reference: the visitor's text stays the same, so no new version.
+    expect(
+      (await patch({ noticeLawfulBasisReference: "LIA-2026-05" })).status
+    ).toBe(200);
+    expect(await lastChange()).toEqual({
+      fields: ["noticeLawfulBasisReference"],
+      noticeLawfulBasisFrom: "legitimate_interest",
+      noticeLawfulBasisTo: "legitimate_interest",
+      noticeLawfulBasisReferenceFrom: "LIA-2026-04",
+      noticeLawfulBasisReferenceTo: "LIA-2026-05"
+    });
+
+    // Another basis changes what the visitor must read.
+    const otherBasis = await patch({ noticeLawfulBasis: "public_task" });
+
+    expect(otherBasis.status).toBe(422);
+    expect(otherBasis.body.error).toMatchObject({
+      code: "CONSENT_COPY_VERSION_UNCHANGED",
+      details: [{ field: "consentCopyVersion" }]
+    });
+
+    // Back to asking for consent: the audit row says which basis ended.
+    expect(
+      (await patch({ consentMode: "consent", consentCopyVersion: "v3" })).body
+        .data
+    ).toMatchObject({
+      noticeLawfulBasis: null,
+      noticeLawfulBasisReference: null
+    });
+
+    expect(await lastChange()).toMatchObject({
+      noticeLawfulBasisFrom: "legitimate_interest",
+      noticeLawfulBasisTo: null,
+      noticeLawfulBasisReferenceFrom: "LIA-2026-05",
+      noticeLawfulBasisReferenceTo: null
+    });
+  });
+
+  test("a change that waited for another one names the values it replaced (#2379)", async () => {
+    if (!handlerReady) return;
+
+    const source = (
+      await create({
+        consentMode: "notice",
+        noticeLawfulBasis: "legitimate_interest",
+        noticeLawfulBasisReference: "LIA-1"
+      })
+    ).body.data!;
+    let waiting: ReturnType<typeof call> | undefined;
+
+    await admin().begin(async (tx) => {
+      await tx`
+        UPDATE awcms_engagement_sources
+        SET notice_lawful_basis_reference = 'LIA-2'
+        WHERE id = ${source.id}
+      `;
+      waiting = call(patchSource, {
+        method: "PATCH",
+        path: `${BASE}/sources/${source.id}`,
+        params: { id: source.id },
+        idempotencyKey: null,
+        body: { noticeLawfulBasisReference: "LIA-3" }
+      });
+
+      // Commit only when the request waits for this row.
+      for (let attempt = 0; ; attempt += 1) {
+        const blocked = (await tx`
+          SELECT 1 FROM pg_stat_activity
+          WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))
+        `) as unknown[];
+
+        if (blocked.length > 0) break;
+        if (attempt === 200) throw new Error("the change never waited");
+        await Bun.sleep(25);
+      }
+    });
+
+    expect((await waiting!).status).toBe(200);
+
+    const audit = (await admin()`
+      SELECT attributes FROM awcms_audit_events
+      WHERE action = 'website_engagement.source.update'
+    `) as { attributes: Record<string, unknown> }[];
+
+    expect(audit.map((row) => row.attributes)).toEqual([
+      expect.objectContaining({
+        noticeLawfulBasisReferenceFrom: "LIA-2",
+        noticeLawfulBasisReferenceTo: "LIA-3"
+      })
+    ]);
   });
 
   test("a missing key ring fails closed everywhere it would hash or decrypt", async () => {

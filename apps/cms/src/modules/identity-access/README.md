@@ -106,14 +106,21 @@ A person who may hand out roles cannot hand out more than they hold, and nobody 
   - the acting tenant user adding themselves to a group that holds an unrevoked, unexpired role grant, including one on a soft-deleted role or one not yet in effect (`POST /api/v1/user-groups/members`).
   - Both group checks take a row lock on the group first, so they cannot pass in parallel. Adding yourself to an empty group, and adding other people, stay allowed.
   - Every refusal records the audit event `grant_self_assign_refused` (`warning`; attributes `rule: self_assign`, `path`, and the role id when one is being granted; the subject is the person or group; never a permission key, email or name). The route catches the refusal inside the transaction, so the row commits.
-- **Granter bound (`409 ROLE_NOT_WITHIN_HOLDINGS`).** `assertRolesWithinGranterBounds` (`application/granter-bounds.ts`): the permission keys a grant confers must be a subset of what the granter holds through tenant-wide grants in force now, direct or through a group. A holding confined to one business scope does not count. A granter holding the `owner` system role is bounded by what a role of the tenant may hold. ABAC conditions are not compared. Neither the response nor the audit row lists permission keys (a count only). The target role row is locked `FOR SHARE` during the check (`FOR UPDATE` in `grantPermissionToRole`; the group row `FOR SHARE` when adding a member).
+- **Granter bound (`409 ROLE_NOT_WITHIN_HOLDINGS`).** `assertRolesWithinGranterBounds` (`application/granter-bounds.ts`): the permission keys a grant confers must be a subset of what the granter holds through tenant-wide grants in force now, direct or through a group. A holding confined to one business scope does not count, except for a business-scope assignment (below). A granter holding the `owner` system role is bounded by what a role of the tenant may hold. ABAC conditions are not compared. Neither the response nor the audit row lists permission keys (a count only). The target role row is locked `FOR SHARE` during the check (`FOR UPDATE` in `grantPermissionToRole`; the group row `FOR SHARE` when adding a member).
   - Paths covered: `assignRole`, `assignRoleToGroup`, `grantPermissionToRole` (`POST /api/v1/roles/{id}/permissions`), `addUserGroupMember` for another person (every live role the group holds must be within the actor's holdings; re-adding an existing member is a no-op), `createInvitation` (bounded by the inviter), `resendInvitation` (bounded by the resender), `approveRegistrationRequest` (bounded by the reviewer), `POST /api/v1/access/delegated-grants` (bounded by the approver, in the route, before its savepoint) and `restoreRole` (`POST /api/v1/roles/{id}/restore`: the restorer must hold every permission of the role).
-  - Named exceptions: platform bootstrap (`bootstrapPlatformTenant`, `createTenantWithOwner`); invitation acceptance and delegated-access redemption, which apply a role bounded where it was chosen and are NOT re-checked at redemption (ADR-0191 Amendment 1, decision B); business-scope assignment, not yet bounded (ADR-0191 Question 5, follow-up issue #2176).
+  - Named exceptions: platform bootstrap (`bootstrapPlatformTenant`, `createTenantWithOwner`); invitation acceptance and delegated-access redemption, which apply a role bounded where it was chosen and are NOT re-checked at redemption (ADR-0191 Amendment 1, decision B); the business-scope expiry job, which has no acting administrator.
+- **Business-scope assignment (ADR-0191 Amendment 4).** `createBusinessScopeAssignment` applies two rules, after the scope is resolved and before the segregation-of-duties evaluation:
+  - Key rule (`409 ROLE_NOT_WITHIN_HOLDINGS`): the role's keys must be within the granter's tenant-wide keys plus the keys of their scoped grants at that scope or an ancestor of it. The role on an assignment confers no key today (ADR-0080). A blank role has no key to compare.
+  - Scope rule (`409 SCOPE_NOT_WITHIN_HOLDINGS`, `assertScopeWithinGranterBounds`): a granter confined to some scopes gives away only a scope they hold, or one under it. A granter with no scope assignment of their own that has not ended, who holds the create permission tenant-wide, is not confined; they and a tenant-wide `owner` are free. A confinement that has not started yet confines and holds nothing. The audit row carries `rule: scope_not_within_holdings` and the scope type, never the scope id.
+  - Revocation (`409 LAST_SCOPE_ASSIGNMENT`, `assertLastConfinementKept`, ADR-0191 Amendment 5): somebody who is confined does not end a person's last live confinement, their own or another's, because that lifts the limit. The last one is the one that ends last: another one counts only when it ends no earlier, so a confined administrator cannot replace a permanent confinement with a dated one; an owner or somebody who is not confined does. Somebody who is not confined and a tenant-wide `owner` are free, by the same definition as in the scope rule (`isLimitedByConfinement`). The person's live confinements are locked first and compared after that, on the clock of the database. The audit row carries `rule: last_confinement`.
+  - Expiry is not a revocation: the end date is set when the assignment is made. No path changes the dates, the scope or the person of an existing assignment, or deletes one. Deactivating a person or deleting an office leaves it active.
+  - Ids are compared in normalized form (`_shared/uuid-text.ts`).
 - **Switch.** `IDENTITY_ACCESS_GRANTER_BOUND_MODE` = `off` / `report` (default) / `enforce`. In `report` the audit event `grant_bound_would_refuse` is recorded (severity `warning`) and the grant proceeds; in `enforce` the audit event `grant_bound_refused` is recorded and the request is refused. An unrecognized non-empty value fails closed to `enforce` (logged once). The self-grant refusals are not behind it. The check costs a few queries on an administrative path, not on request authorization.
-- **Static gate.** `bun run access:granter-bounds:check` fails when a source file that writes a grant table or calls a grant function neither calls the helper nor is a named exception with a reason. The gate is file-granular; `tests/granter-bounds-writers-gate.test.ts` pins each bounded function by name.
+- **Static gate.** `bun run access:granter-bounds:check` fails when a source file that writes a grant table or calls a grant function neither calls the helper nor is a named exception with a reason. The gate is a tripwire: it reads the text of the TypeScript files under `src` only, and it is file-granular; `tests/granter-bounds-writers-gate.test.ts` pins each bounded function by name.
 - **Impact report (enforce runbook).** `bun run identity-access:granter-bounds:report -- --tenant <uuid> [--days 30] [--max 200] [--json]` is read-only and prints counts and masked ids only:
   - the assigners with `grant_bound_would_refuse` rows in the window, and the earliest such row (to confirm `report` mode covered the window);
   - every still-pending invitation (expired ones counted separately, because a resend revives them) and every unredeemed delegated grant whose role exceeds its creator's CURRENT holdings; `--max` (1 to 5000) caps the pending artifacts examined per kind, unexpired first;
+  - for information only, active business-scope assignments whose role exceeds what their granter holds now at that scope (`--max` applies);
   - a VERDICT line, which is not safe while the switch is `off`.
   - Revoke and reissue what it lists, or widen the assigner's holdings, rerun until the verdict is safe, then switch to `enforce`, and keep the switch for one further release as the rollback.
 - **`assignable` on the role list.** `GET /api/v1/roles` (and `listRoles` / `listRolesPage` when given the acting tenant user) adds an advisory boolean `assignable` to each role: false for a system role, and false when the role confers a key outside the caller's tenant-wide holdings (`owner` exception included). It reuses `countKeysOverGranterBound` (`application/role-assignability.ts`: one query for a page's role keys plus the actor's holdings once; no lock on a read, the write path re-checks under `FOR SHARE`) and is computed in every switch mode. It does not reflect `SELF_ASSIGN_DENIED`. The role pickers of `/admin/users`, `/admin/invitations`, `/admin/registrations` and `/admin/partners` MARK non-assignable roles instead of hiding them: only in `enforce` are they disabled (with a visible reason); in `report` and `off` they stay enabled with a visible warning note, because the server still accepts the grant (ADR-0191 Amendment 3). System roles are not offered.
@@ -122,6 +129,8 @@ A person who may hand out roles cannot hand out more than they hold, and nobody 
 ## Auth flow
 
 `POST /api/v1/auth/login` — the `X-AWCMS-Tenant-ID` header is mandatory, rate limit per `clientIp:tenantId` (a backstop outside the per-identity lockout), password verification, sets httpOnly cookies (`awcms_session`/`awcms_tenant_id`) + returns a token for API clients. `POST /api/v1/auth/logout` revokes the session. `GET /api/v1/auth/me` only accepts a bearer token.
+
+**What a presented credential costs before it is verified** (`lib/auth/presented-credential.ts`, ADR-0066 update of 2026-12-26). `resolveAuthInputs`, the admin pages and every other place that reads a session or a machine credential check the SHAPE first: a value that is neither the 43-character session token nor a well-formed machine token is answered like a missing one (`401 AUTH_REQUIRED`, or the redirect to `/login`) before any transaction is opened. A credential of the right shape that turns out to be unknown counts against its source address, also when the answer is not a `401`: a stream that ends with a denial, or the `403 TENANT_SUSPENDED` of a self-service route (a live session of a suspended tenant does not count). After 30 of those within 60 seconds, further UNKNOWN credentials from that address are looked up one at a time, with at most 20 waiting for up to 2 seconds; past that the answer is `429 RATE_LIMITED` with `Retry-After: 1`. A credential this process verified for the same tenant in the last 15 minutes never waits and is never refused, whatever the address does; a new sign-in there gets its turn in the queue. An admin page that has to wait answers `429` with `Refresh` and keeps the cookies. The counters are per process, because what they protect is the connection pool of that process. New code that reads a credential must go through `presentCredential` (or `isCredentialShaped` when the credential is optional), and a query that finds a live session by its token hash must call `verifyPresentedCredential`; `tests/presented-credential.test.ts` fails otherwise.
 
 `POST /api/v1/auth/sessions/revoke-all` (self-service "sign me out everywhere else") is **audited** since #1643: `revokeOtherOwnSessions` writes one `identity_access` / `own_sessions.revoked_all` entry (`severity: info`, `resource_type: identity`, actor = the caller's own tenant user) in the same transaction as the revocation, also when nothing else was live. Attributes are ids and a count only — `revokedCount`, `revokedSessionIds` (at most 100) and `revokedSessionIdsTruncated`; never a token, token hash, IP or User-Agent. Revoking a single own session (`DELETE /api/v1/auth/sessions/{id}`) is still not audited.
 
@@ -341,11 +350,19 @@ Adapted from awcms-micro Issue #496. Two public endpoints + two pages:
   and an identifier that is not an email address; the route always replies 200 with
   the same body. The difference only lives in the audit log (tenant-scoped, RLS,
   never part of the response). `login.ts` already uses the same principle
-  for its 401.
+  for its 401. The TIME is the same too: an eligible account costs a few
+  milliseconds more, so the answer leaves at a multiple of 500 ms
+  (`ANSWER_STEP_MS`, `lib/security/paced-response.ts`), after the transaction
+  has ended.
 - **The failure side is generic too** — `PASSWORD_RESET_INVALID` for not-found,
   expired, already-used, an identity deactivated after the token was issued, and
   password login being disabled after the token was issued. This endpoint is
   therefore not a token-status oracle.
+- **Same answer for an unknown tenant.** A tenant id that does not exist gets,
+  on the invitation, password recovery and registration routes, the status and
+  body a known tenant gets for an unknown token or address. There is no tenant to audit
+  it under, so the event goes to the log as `…unknown_tenant`
+  (`application/public-auth-audit.ts`).
 - **Single-use in the DATABASE, not in JS** — reading the token uses
   `FOR UPDATE`. Without the row lock, two redemptions of the same link both read
   `used_at IS NULL` and **both** succeed in resetting the password (proven red
@@ -402,6 +419,12 @@ Adapted from awcms-micro. `POST /api/v1/auth/register` (public) +
   `status`, `tenantUserId`) and does NOT accept a password at all.
   The validator returns exactly two fields, and that is enforced in both directions (a runtime
   key-set + a structural "which fields are read from the body").
+- **The address has to be one that mail can reach** (Issue #2260,
+  `domain/new-account-address.ts`): what a browser asks of
+  `<input type="email">`, with dots before the `@` only between other characters
+  and a domain that contains a dot. An invitation follows the same rule. Password
+  recovery keeps its looser check (`isMailableLoginIdentifier`), so an account
+  that already has another kind of address is not locked out.
 - **It does NOT store credentials — a deliberate divergence from micro.** The
   micro version stored an argon2id hash chosen by an unverified anonymous submitter
   for an account that might never exist. Here approval creates the identity
@@ -414,7 +437,8 @@ Adapted from awcms-micro. `POST /api/v1/auth/register` (public) +
   pending request, an inactive tenant, and a brand-new request all reply with an identical 200.
   "This address is already registered" is the most useful sentence an attacker
   could obtain here — which is exactly why it is never spoken. The audit records which one
-  happened (WITHOUT the address, for failed submits).
+  happened (WITHOUT the address, for failed submits). The answer leaves at the
+  same 500 ms step as `/password/forgot`.
 - **`approve` and `reject` are SEPARATE permissions** (`registration_requests.*`,
   a new activity — `access_control` is the RBAC catalogue, not the authority to admit
   people; `/api/v1/users` in this repo is read-only, so approval is the FIRST

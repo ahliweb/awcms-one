@@ -63,7 +63,7 @@ Migration 052 (Issue #641, epic `news_portal`) adds 3 more permissions: `interna
 
 ## Domain validation (`domain/`)
 
-- `content-validation.ts` — `validateBlogContentCore`: the core fields shared by post & page (`title`, `slug`, `excerpt`, `contentJson`, `contentText`, `locale`), plus individual field-level validators (`validateTitleField`, etc.) reused by the partial update of page/post, and `validateDeleteReasonInput` (`{ reason: string }`) reused by the soft-delete of post/page/term.
+- `content-validation.ts` — `validateBlogContentCore`: the core fields shared by post & page (`title`, `slug`, `excerpt`, `contentJson`, `contentText`, `locale`; a value of a wrong type in `contentJson.blocks` is refused and named, #2396), plus individual field-level validators (`validateTitleField`, etc.) reused by the partial update of page/post, and `validateDeleteReasonInput` (`{ reason: string }`) reused by the soft-delete of post/page/term.
 - `post-status.ts` — the status/visibility enums + `isValidStatusTransition` (one source of truth reused by the Issue #538 lifecycle endpoints and Issue #541 scheduled-publishing), plus `canRestorePost`/`canPurgePost`.
 - `page-type.ts` (Issue #539) — the `PageType` enum (`standard | landing | legal | system`) + `isPageType`.
 - `slug-policy.ts` — `isValidSlug` (format) + `slugify` (derived from the title; the caller must still check uniqueness itself).
@@ -457,6 +457,8 @@ Routes for **posts** only — the issue #541 doc §Routes lists only the three r
 
 `POST .../revisions/{revisionId}/restore`: (1) fetch the target revision's content, (2) write it back into the live post row through the ordinary `updateBlogPost`, (3) `createBlogRevision` again to record the restored state itself (`changeNote: "Restored from revision {n}."`). Step 3 means a restore **adds** a new row to `awcms_blog_revisions` and never `UPDATE`s/`DELETE`s any existing row — the full history, including the "in between" revisions, stays intact and can be read again later.
 
+A revision written before the Portable Text body (ADR-0100) has an empty body and its text in `contentJson.blocks`, which the route converts with `convertLegacyBody`. When the result is one no save would accept, when a block has a type the converter does not know, or when a block is broken, the route answers `422 REVISION_BODY_NOT_RESTORABLE` with the path of the fault and changes nothing (#2219).
+
 The `blog_content.revisions.restore` permission is **explicitly required** — there is no ownership override like `PATCH /api/v1/blog/posts/{id}` has (an author who owns the post is not automatically allowed to restore its revisions without that permission; see §ABAC under §Admin API — Blog Posts for the contrast in pattern). An `Idempotency-Key` is required (scope `blog_revision_restore`) — replaying the same key returns the stored response without adding a second revision.
 
 Audit: `blog.post.revision_restored` (severity `warning`, `attributes: { revisionId, revisionNumber }`).
@@ -481,22 +483,19 @@ A `rejected` (conflict/loop/chain-too-long from `checkRedirectSafety`) or `inval
 
 `bun run blog:publish:scheduled` (`scripts/blog-scheduled-publish.ts`) — an internal worker, not an HTTP endpoint, scheduled by cron/a systemd timer (the same pattern as `scripts/form-draft-purge.ts`). For every active tenant it calls `blog-scheduled-publish.ts`'s `publishDueScheduledPosts(sql, tenantId, mediaPort, options?)`.
 
-**Issue #640 changes the signature** (`mediaPort: MediaLibraryPort` — formerly `NewsMediaPort`, renamed by ADR-0036 — is now a required parameter, injected by `scripts/blog-scheduled-publish.ts` as the composition root, the same port pattern ADR-0011 established) **and** restructures it from one set-based `UPDATE` per tenant into a `SELECT ... FOR UPDATE` followed by a per-post loop:
-
-```sql
-SELECT id, slug, title, excerpt, content_json, content_text,
-       featured_media_id, meta_description
-FROM awcms_blog_posts
-WHERE tenant_id = $1 AND status = 'scheduled'
-  AND scheduled_at IS NOT NULL AND scheduled_at <= now() AND deleted_at IS NULL
-FOR UPDATE
-```
+**Issue #640 changes the signature** (`mediaPort: MediaLibraryPort` — formerly `NewsMediaPort`, renamed by ADR-0036 — is now a required parameter, injected by `scripts/blog-scheduled-publish.ts` as the composition root, the same port pattern ADR-0011 established) **and** restructures it from one set-based `UPDATE` per tenant into a `SELECT ... FOR UPDATE` followed by a per-post loop.
 
 Every due post is evaluated through `content-quality-checklist-gate.ts`'s `evaluateContentQualityChecklistForContent` (see `.claude/skills/awcms-news-portal/SKILL.md` §640) before being transitioned — if the checklist fails (a blocking rule, relevant only when the tenant has enabled full-online R2-only mode), that post is **left `scheduled`** (not silently published, not unscheduled) and audited as `blog.post.scheduled_publish_blocked`; the job moves on to the next due post. Only the posts that pass are then `UPDATE`d one by one to `published`. The reason for the restructuring: without it a tenant could bypass the checklist entirely by scheduling a post BEFORE enabling R2-only mode (or before a media object is re-verified) and then waiting for it to fall due — the same class of hole as Issue #636's revision-restore bypass. `FOR UPDATE` keeps this job safe against two concurrent runs (e.g. two worker instances) for the same tenant.
 
-Idempotent by construction: a post that is already `published`, whose `scheduled_at` is still in the future, or that was left `scheduled` because the checklist failed earlier, produces no new effect on the next run at the same `now`. `COALESCE(published_at, now())` ensures a post that **was** published before (`published_at` already filled from older history, then set back to `draft`/`scheduled` through manual SQL or a future endpoint) does not lose its original `published_at` — issue #541 doc §Scheduled Publishing Rules: "sets published_at=now() only if not already set".
+Idempotent by construction: a post that is already `published`, or whose `scheduled_at` is still in the future, is not touched, and a post that is still held for the same reasons is not reported again. `COALESCE(published_at, now())` ensures a post that **was** published before (`published_at` already filled from older history, then set back to `draft`/`scheduled` through manual SQL or a future endpoint) does not lose its original `published_at` — issue #541 doc §Scheduled Publishing Rules: "sets published_at=now() only if not already set".
 
-Audit per published post: `blog.post.published` (reusing the same action as the manual `POST .../publish` — the distinguishing `trigger: "scheduled_publish"` exists only in the structured log, not in the audit `attributes`). Plus one summary event per tenant invocation: `blog.post.scheduled_publish_executed` (`attributes.publishedCount`/`blockedCount`) or `blog.post.scheduled_publish_skipped` (if nothing is due at all).
+**A refusal is remembered (Issue #2428, `sql/1200`).** The job writes `schedule_held_at`, `schedule_held_version` and `schedule_held_rules` (rule codes only) on the post. A refusal counts only while `schedule_held_version` equals `version`, so every edit ends it. Recording it changes neither `version` nor `updated_at` and purges no cache, so an editor who has the post open can still save.
+
+- **Order of a run.** First at most 200 posts whose current version was not judged yet: those that were refused before and then edited, then the rest by `scheduled_at`. After them the held posts, the longest unchecked first: up to 50, more when the first group is smaller, and each at most once in 15 minutes. An image or a setting that was corrected without an edit of the post is found this way.
+- **Reported once.** `blog.post.scheduled_publish_blocked` is written when a version is refused for the first time or for other reasons than before, not on every run.
+- **On the screen.** `/admin/blog` shows on the row that the post is held, with the reasons and the time of the last check (`fetchHeldSchedules`). The API does not return this.
+
+Audit per published post: `blog.post.published` (reusing the same action as the manual `POST .../publish` — the distinguishing `trigger: "scheduled_publish"` exists only in the structured log, not in the audit `attributes`). Plus one summary event per tenant invocation: `blog.post.scheduled_publish_executed` (`attributes.publishedCount`/`blockedCount`) or `blog.post.scheduled_publish_skipped` (if no post was due for a check).
 
 There is no external provider call whatsoever in this job (ADR-0006 is not relevant here — the job is purely a database transition, there is no dispatcher/provider that needs to be kept outside the transaction). `mediaPort` is not an external provider — its implementation (`mediaLibraryPortAdapter`, ADR-0036 — formerly `newsMediaPortAdapter`) only reads from the same Postgres, not from Cloudflare R2.
 
@@ -591,7 +590,7 @@ The core requirements ("locale-based storage/retrieval", "slug uniqueness tenant
 
 The issue #542 doc is explicit: "Do not rebuild the base media library... Integrate with existing media/file capability where available." This base repo **has no** real media library — `featuredMediaId` on posts/pages (Issue #538) is just a loose UUID with no FK, validated only for shape. Because there is nothing real to integrate with, the gallery is implemented as a new block type in the existing whitelist renderer (`content-block-rendering.ts`, see §Content block schema under §Public routes): `{ type: "gallery", items: GalleryItem[] }`, each item `{ mediaType: "image"|"video", url, caption? }`. `url` is validated with `isAbsoluteHttpUrl` at render time (the same defense-in-depth as `canonicalUrl`); items that fail validation are skipped silently (not thrown). Rendering emits only `<img>`/`<video controls>` — no `<iframe>`/embed. There is no separate gallery endpoint/table — a gallery is part of the existing post/page `content_json`, written through the existing `PATCH` as well.
 
-**Issue #636 update** (epic `news_portal`, outside epic #536): the paragraph above stays accurate for non-R2-only deployments (the majority today). When full-online R2-only mode is active for the calling tenant, `featuredMediaId` and gallery items with `mediaType: "image"` MUST reference a `verified`/`attached` row in the `news_portal` media registry (Issue #633) — items with `mediaType: "video"` and all non-R2-only behaviour are unchanged. It is still **not** a new media library inside `blog_content` — see `.claude/skills/awcms-news-portal/SKILL.md` §636 for the full detail.
+**Issue #636 update** (epic `news_portal`, outside epic #536): the paragraph above stays accurate for non-R2-only deployments (the majority today). When full-online R2-only mode is active for the calling tenant, `featuredMediaId` and gallery items with `mediaType: "image"` MUST reference a `verified`/`attached` row in the `news_portal` media registry (Issue #633) — items with `mediaType: "video"` and all non-R2-only behaviour are unchanged. The media rule covers every body format: the canonical `bodyPortableText` and the blocks of `contentJson` are read by one function (`collectBodyMediaReferences`), also for the thumbnail of a video block. Saving, restoring a revision, publishing, scheduling and the scheduled publish all use it. A gallery item that is not a `"video"` counts as an image. An article stored before the mode was active stays readable, and its other fields can be changed; a save that sends such a body again gets 422. It is still **not** a new media library inside `blog_content` — see `.claude/skills/awcms-news-portal/SKILL.md` §636 for the full detail.
 
 **Issue #637 update** (epic `news_portal`): `public-blog-directory.ts`'s `PublicBlogPostSummary` (listing/archive/homepage-composer queries — previously only `PublicBlogPostDetail`, single-post-by-slug, carried `featuredMediaId`) now also includes `featuredMediaId`, so `news_portal`'s homepage section composer can show a post's featured image on the summary card without a separate query. There is no schema/validation change to `blog_content` itself here — purely one more column added to an existing SELECT.
 
@@ -620,8 +619,11 @@ new-draft form, and an edit form (`?edit=<id>`). Eleven permissions are exercise
 there; gated by `tests/admin-blog-page-contract.test.ts`.
 
 **The body in the edit form.** The block editor reads and writes `body_portable_text`
-(ADR-0100). A post the backfill has not converted opens with its `content_json.blocks`
-converted on the fly, and the first save stores the result as the canonical body
+(ADR-0100). It is one component, `src/components/PortableTextEditor.astro`, used by
+`/admin/blog` and `/admin/blog-pages` (Issue #2424). The form sends the body only when it
+was changed, so correcting a title leaves the stored body exactly as it is. A post or page
+the backfill has not converted opens with its `content_json.blocks` converted on the fly,
+and the first save of a changed body stores the result as the canonical body
 (Issue #2216). If the blocks cannot be converted, the form shows a notice instead of
 the editor, and saving the other fields leaves the body alone. To repair such a post,
 send `PATCH /api/v1/blog/posts/{id}` with the whole corrected `contentJson` and no

@@ -1,11 +1,13 @@
 import type { APIRoute } from "astro";
 
+import { isCredentialShaped } from "../../../../lib/auth/presented-credential";
 import { hashSessionToken } from "../../../../lib/auth/session-token";
 import { SESSION_COOKIE_NAME } from "../../../../lib/auth/ssr-session";
 import { getDatabaseClient } from "../../../../lib/database/client";
 import { recordCounter } from "../../../../lib/observability/metrics-port";
 import {
   checkSharedRateLimit,
+  rateLimitKeyForIp,
   resolveClientIp
 } from "../../../../lib/security/rate-limit";
 import {
@@ -17,6 +19,7 @@ import {
   PUBLIC_FORM_NAMES
 } from "../../../../lib/security/public-form-challenge";
 import { fail, ok } from "../../../../modules/_shared/api-response";
+import { textFieldProblem } from "../../../../modules/_shared/body-fields";
 import {
   isKeysetCursorId,
   isKeysetCursorTimestamp
@@ -56,10 +59,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const GET: APIRoute = async ({ request, url, clientAddress }) => {
   const clientIp = resolveClientIp(request, clientAddress);
-  const rate = await checkSharedRateLimit(`comments:list:${clientIp}`, {
-    maxAttempts: 120,
-    windowMs: 60 * 1000
-  });
+  const rate = await checkSharedRateLimit(
+    `comments:list:${rateLimitKeyForIp(clientIp)}`,
+    {
+      maxAttempts: 120,
+      windowMs: 60 * 1000
+    }
+  );
   if (!rate.allowed) {
     return fail(429, "RATE_LIMITED", "Too many requests.", {}, undefined, {
       "retry-after": String(rate.retryAfterSec)
@@ -127,10 +133,13 @@ export const POST: APIRoute = async ({
   locals
 }) => {
   const clientIp = resolveClientIp(request, clientAddress);
-  const rate = await checkSharedRateLimit(`comments:submit:${clientIp}`, {
-    maxAttempts: 20,
-    windowMs: RATE_LIMIT_WINDOW_MS
-  });
+  const rate = await checkSharedRateLimit(
+    `comments:submit:${rateLimitKeyForIp(clientIp)}`,
+    {
+      maxAttempts: 20,
+      windowMs: RATE_LIMIT_WINDOW_MS
+    }
+  );
   if (!rate.allowed) {
     recordCounter("comments_abuse_blocks_total", { reason: "rate_limited" });
     return fail(
@@ -187,10 +196,30 @@ export const POST: APIRoute = async ({
     return fail(400, "VALIDATION_ERROR", "Invalid resource or parent id.");
   }
 
+  const fieldProblem = textFieldProblem(
+    body,
+    ["body", "resourceType", "locale"],
+    ["parentId", "authorDisplayName", "authorEmail", "timingToken"]
+  );
+  if (fieldProblem) return fail(400, "VALIDATION_ERROR", fieldProblem);
+  if (
+    body.subscribeToReplies !== undefined &&
+    typeof body.subscribeToReplies !== "boolean"
+  ) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      "subscribeToReplies must be a boolean."
+    );
+  }
+
   const sql = getDatabaseClient();
   const now = new Date();
   const sessionToken = cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
-  const tokenHash = sessionToken ? hashSessionToken(sessionToken) : null;
+  const tokenHash =
+    sessionToken && isCredentialShaped(sessionToken)
+      ? hashSessionToken(sessionToken)
+      : null;
   const userAgent = request.headers.get("user-agent");
   const correlationId = locals.correlationId;
 
@@ -273,7 +302,7 @@ export const POST: APIRoute = async ({
               : null,
           authorEmail:
             typeof body.authorEmail === "string" ? body.authorEmail : null,
-          honeypot: typeof body.website === "string" ? body.website : null,
+          honeypot: body.website,
           elapsedMs: timing.valid ? timing.elapsedMs : null,
           ipHash: hashRequestSignal(tenant.tenantId, clientIp),
           userAgentHash: hashRequestSignal(tenant.tenantId, userAgent)

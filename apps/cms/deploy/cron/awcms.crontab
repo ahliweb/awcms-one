@@ -100,8 +100,8 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CRON_TZ=UTC
 
-AWCMS_RUN=docker run --rm --network container:eel59mczdlkidkm5a6fhbdeh -v /opt/awcms:/app -w /app --env-file /etc/awcms/worker.env oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b bun run
-AWCMS_RUN_EMAIL_RING=docker run --rm --network container:eel59mczdlkidkm5a6fhbdeh -v /opt/awcms:/app -w /app --env-file /etc/awcms/worker.env --env-file /etc/awcms/email-ring.env oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b bun run
+AWCMS_RUN=docker run --rm --network container:eel59mczdlkidkm5a6fhbdeh -v /opt/awcms:/app -w /app --env-file /etc/awcms/worker.env oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 bun run
+AWCMS_RUN_EMAIL_RING=docker run --rm --network container:eel59mczdlkidkm5a6fhbdeh -v /opt/awcms:/app -w /app --env-file /etc/awcms/worker.env --env-file /etc/awcms/email-ring.env oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 bun run
 AWCMS_PGRUN=docker run --rm --network container:eel59mczdlkidkm5a6fhbdeh -v /var/backups/awcms:/backup -v /opt/awcms/deploy/backup:/scripts:ro --env-file /etc/awcms/backup.env postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 bash
 AWCMS_LOG=/var/log/awcms
 
@@ -160,6 +160,10 @@ AWCMS_LOG=/var/log/awcms
 # Every few minutes
 # ===========================================================================
 
+# whatsapp_delivery — descriptor: "Every 2 minutes". No-op unless WHATSAPP_ENABLED
+# and WHATSAPP_MEDIA_FETCH_ENABLED are both true.
+*/2 * * * * flock -n /var/lock/awcms-whatsapp-media-fetch.lock $AWCMS_RUN whatsapp:media:fetch >> $AWCMS_LOG/whatsapp-media-fetch.log 2>&1
+
 # reporting — descriptor: "Every 2 minutes".
 */2 * * * * $AWCMS_RUN reporting:projections:refresh >> $AWCMS_LOG/reporting-projections-refresh.log 2>&1
 
@@ -214,6 +218,11 @@ AWCMS_LOG=/var/log/awcms
 # encryption-at-rest and the authenticated manifest (ADR-0123); leave both
 # unset to keep writing a plain dump, e.g. on the offline/LAN profile.
 0 2 * * * $AWCMS_PGRUN /scripts/backup-postgres.sh >> $AWCMS_LOG/backup-postgres.log 2>&1
+
+# ---- the list of executed erasures, hourly (Issue #2404) -------------------
+# What a restore has to erase again. Written beside the backups, and copied
+# off-site by the script itself when OFFSITE_SSH_TARGET is set.
+40 * * * * $AWCMS_PGRUN /scripts/export-erasures.sh >> $AWCMS_LOG/export-erasures.log 2>&1
 
 # Off-site copy, right after the backup completes. Requires OFFSITE_SSH_TARGET
 # (and usually OFFSITE_SSH_KEY_FILE) in the env file; never deletes the local

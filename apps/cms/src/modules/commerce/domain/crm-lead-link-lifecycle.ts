@@ -28,6 +28,7 @@
  * `crm_leads`, which owns the prospect and its own erasure (`/anonymize`); no
  * name, contact, note or stage of the prospect is stored here.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
@@ -41,9 +42,7 @@ export const CRM_LEAD_LINK_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     scope: "tenant",
     cursorColumn: "linked_at",
     retentionClass: "financial_tax",
-    retentionMinDays: 1825,
-    retentionMaxDays: 3650,
-    defaultRetentionDays: 3650,
+    ...FINANCIAL_RECORD_WINDOW,
     partition: {
       eligible: false,
       rationale:

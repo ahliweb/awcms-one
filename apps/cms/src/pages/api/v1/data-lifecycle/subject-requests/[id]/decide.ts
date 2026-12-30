@@ -14,13 +14,20 @@ import { recordAuditEvent } from "../../../../../../modules/logging/application/
 import { listModules } from "../../../../../../modules";
 import {
   buildSubjectPlan,
-  erasureTargets
+  erasureTargets,
+  erasureWrites,
+  type SubjectPlan
 } from "../../../../../../modules/data-lifecycle/domain/subject-data-plan";
 import { collectSubjectDataDescriptors } from "../../../../../../modules/data-lifecycle/domain/subject-data-registry";
 import {
+  findSubjectErasureBlock,
+  findSubjectErasureHold,
+  SubjectErasureHeldError,
+  type SubjectErasureHold,
   loadColumnTypes,
   loadUniqueColumns,
-  runSubjectErasure
+  runSubjectErasure,
+  type SubjectErasureResult
 } from "../../../../../../modules/data-lifecycle/application/subject-data-executor";
 import {
   claimPendingErasure,
@@ -162,6 +169,61 @@ export const POST = defineTenantRoute<Prepared>({
       return fail(400, "VALIDATION_ERROR", "Request id is required.");
     }
 
+    /**
+     * The 409 of a legal hold, with its audit row. The row always says which
+     * holds; the caller is told only if it may read the hold register.
+     */
+    const refuseHeld = async (
+      subjectTenantUserId: string,
+      block: string | null,
+      hold: SubjectErasureHold | null
+    ): Promise<Response> => {
+      const heldBy = {
+        descriptorKeys: hold?.descriptorKeys ?? [],
+        tenantWide: hold?.tenantWide ?? false
+      };
+
+      // The deadline of a request can pass during a hold: this shows that
+      // somebody tried. It commits with the refusal.
+      await recordAuditEvent(tx, {
+        tenantId,
+        actorTenantUserId: auth.context.tenantUserId,
+        moduleKey: "data_lifecycle",
+        action: "subject_erasure.blocked",
+        resourceType: "subject_request",
+        resourceId: requestId,
+        severity: "warning",
+        message:
+          "Erasure not executed: data of this person is under a legal hold",
+        attributes: {
+          subjectTenantUserId,
+          blockedBy: block ?? "LEGAL_HOLD",
+          ...heldBy
+        },
+        correlationId: locals.correlationId ?? undefined
+      });
+
+      const readHolds = await authorizeInTransaction(
+        tx,
+        tenantId,
+        tokenHash,
+        new Date(),
+        {
+          moduleKey: "data_lifecycle",
+          activityCode: "legal_hold",
+          action: "read"
+        }
+      );
+
+      return fail(
+        409,
+        "ERASURE_BLOCKED",
+        "Data of this person is under a legal hold. Nothing was erased and the request stays pending; approve it again after the hold is released.",
+        {},
+        readHolds.allowed ? heldBy : undefined
+      );
+    };
+
     const existing = await findIdempotencyRecord(
       tx,
       tenantId,
@@ -191,7 +253,7 @@ export const POST = defineTenantRoute<Prepared>({
       tenantId,
       requestId
     );
-    let resolution: SubjectResolution | null = null;
+    let plan: SubjectPlan | null = null;
 
     // Issue #1834 (review round 2, F-3): a sweep proposal has no maker, so the
     // "checker is not maker" rule cannot stop the person it is about from
@@ -212,7 +274,7 @@ export const POST = defineTenantRoute<Prepared>({
     }
 
     if (pending && prepared.decision === "approve") {
-      resolution = await resolveSubject(
+      const resolution: SubjectResolution = await resolveSubject(
         tx,
         tenantId,
         pending.subjectTenantUserId
@@ -230,7 +292,9 @@ export const POST = defineTenantRoute<Prepared>({
       // account due can stop being true meanwhile: it can be reactivated, a legal
       // hold can reach the class, it can become the last administrator. Ask the
       // same function the sweep asked, for this account, now. A proposal that is
-      // no longer due is refused (the checker rejects it), never executed.
+      // no longer due is refused, never executed. Rejecting it is not always
+      // right: the sweep does not propose an account again in the same
+      // deactivation episode, so a request held up by a legal hold stays pending.
       if (
         pending.scope === "account_class" &&
         !(await isStillDueForRetentionAnonymization(
@@ -242,10 +306,35 @@ export const POST = defineTenantRoute<Prepared>({
         return fail(
           409,
           "SUBJECT_NOT_DUE",
-          "The account is no longer due for retention anonymisation (it was reactivated, is the last administrator, is under a legal hold, or has not been inactive for 90 days). Reject this request."
+          "The account is no longer due for retention anonymization. It was reactivated, is the last administrator, is under a legal hold, was already erased through another request, or has not been inactive for 90 days. If a legal hold is the cause, leave this request pending and approve it after the hold is released. Otherwise, reject it."
         );
       }
+
+      // `scope` decides which descriptors reach the executor: the whole plan for
+      // a person's own request, only the "Identitas & akun" class for a
+      // retention proposal (Issue #1834). The claim below re-reads it, and a
+      // different answer rolls everything back.
+      plan = buildSubjectPlan(
+        descriptorsForScope(
+          collectSubjectDataDescriptors(listModules()),
+          pending.scope
+        ),
+        resolution.subject
+      );
+
+      // A legal hold on data this person has wins, on every table the erasure
+      // writes and in a module's own eraser (Issue #2341). The whole request
+      // waits: a half erasure would remove what finds the rest.
+      const hold = await findSubjectErasureHold(tx, tenantId, plan);
+      const block = await findSubjectErasureBlock(tx, plan);
+
+      if (hold !== null || block !== null) {
+        return refuseHeld(pending.subjectTenantUserId, block, hold);
+      }
     }
+
+    // A hold found by the erasure itself takes the claim and every write back.
+    await tx.unsafe("SAVEPOINT subject_erasure");
 
     const claim = await claimPendingErasure(
       tx,
@@ -298,7 +387,7 @@ export const POST = defineTenantRoute<Prepared>({
     let tablesUnanswered = 0;
 
     if (prepared.decision === "approve") {
-      if (!resolution?.resolved || claim.request.scope !== pending?.scope) {
+      if (!plan || claim.request.scope !== pending?.scope) {
         // Not reachable: the pre-read above refused an unresolvable subject, and
         // the claim only matches a request the pre-read saw pending, whose scope
         // it re-reads. If either assumption ever breaks, fail closed by throwing,
@@ -309,31 +398,30 @@ export const POST = defineTenantRoute<Prepared>({
         );
       }
 
-      // `scope` decides which descriptors reach the executor: the whole plan for
-      // a person's own request, only the "Identitas & akun" class for a
-      // retention proposal (Issue #1834). It is read from the claimed row, the
-      // one the decision was written to.
-      const plan = buildSubjectPlan(
-        descriptorsForScope(
-          collectSubjectDataDescriptors(listModules()),
-          claim.request.scope
-        ),
-        resolution.subject
-      );
       const targets = erasureTargets(plan);
       const tables = targets.map((entry) => entry.tableName);
       const columnTypes = await loadColumnTypes(tx, tables);
       // Sequential, not `Promise.all`: both run on the SAME transaction
       // connection, and one Postgres connection serves one query at a time.
       const uniqueColumns = await loadUniqueColumns(tx, tables);
-      const result = await runSubjectErasure(
-        tx,
-        tenantId,
-        plan,
-        columnTypes,
-        uniqueColumns,
-        { revokedByTenantUserId: auth.context.tenantUserId }
-      );
+      let result: SubjectErasureResult;
+
+      try {
+        result = await runSubjectErasure(
+          tx,
+          tenantId,
+          plan,
+          columnTypes,
+          uniqueColumns,
+          { revokedByTenantUserId: auth.context.tenantUserId }
+        );
+      } catch (error) {
+        if (!(error instanceof SubjectErasureHeldError)) throw error;
+
+        await tx.unsafe("ROLLBACK TO SAVEPOINT subject_erasure");
+
+        return refuseHeld(claim.request.subjectTenantUserId, null, error.hold);
+      }
 
       erasedTables = result.outcomes.map((outcome) => ({
         key: outcome.key,
@@ -378,7 +466,7 @@ export const POST = defineTenantRoute<Prepared>({
       }
 
       await recordErasureOutcome(tx, tenantId, requestId, {
-        tablesAnswered: targets.length,
+        tablesAnswered: erasureWrites(plan).length,
         tablesUnanswered,
         rowsAffected
       });

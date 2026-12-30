@@ -9,7 +9,9 @@
  *
  * CREATE validates the scope through `BusinessScopeHierarchyPort` (never
  * trusts `scopeType`/`scopeId` from the request alone — issue #180 security
- * model), denies self-grant (grantor === subject), and — since #181 — runs
+ * model), denies self-grant (grantor === subject), bounds the assignment by what
+ * the granter holds (ADR-0191 amendment 4, behind
+ * `IDENTITY_ACCESS_GRANTER_BOUND_MODE`), and — since #181 — runs
  * ASSIGNMENT-TIME SoD conflict evaluation: it checks whether the requested
  * role's permission keys, at the requested scope (and its resolved
  * ancestors/descendants), conflict with the subject's OTHER active
@@ -21,11 +23,18 @@
  * ADR-0034 removed the derived-application pathway. This is the
  * assignment-time complement to `high-risk-sod-guard.ts`'s action-time
  * enforcement.
+ *
+ * REVOKE ends an assignment. Somebody who is confined does not end a person's
+ * last live confinement, the one that ends last (ADR-0191 amendment 5, same
+ * switch). Nothing here
+ * changes the dates, the scope or the person of an existing assignment, and
+ * `access:granter-bounds:check` fails when something starts to.
  */
 import { recordAuditEvent } from "../../logging/application/audit-log";
 import { recordCounter } from "../../../lib/observability/metrics-port";
 import type { SoDRuleDescriptor } from "../../_shared/module-contract";
 import type { BusinessScopeHierarchyPort } from "../../_shared/ports/business-scope-hierarchy-port";
+import { normalizeUuidText, sameUuid } from "../../_shared/uuid-text";
 import {
   validateCreateBusinessScopeAssignmentInput,
   validateRevokeBusinessScopeAssignmentInput,
@@ -41,6 +50,14 @@ import {
   resolveRolePermissionKeys,
   resolveSoDAssignmentFacts
 } from "./business-scope-facts";
+import {
+  assertLastConfinementKept,
+  assertRolesWithinGranterBounds,
+  assertScopeWithinGranterBounds,
+  LastConfinementError,
+  RoleNotWithinHoldingsError,
+  ScopeNotWithinHoldingsError
+} from "./granter-bounds";
 import { recordSoDConflictEvaluation } from "./sod-conflict-evaluation-log";
 import { findValidSoDConflictExceptionsByRuleKeys } from "./sod-exception-service";
 
@@ -129,13 +146,15 @@ export type CreateBusinessScopeAssignmentResult =
   | { ok: false; reason: "role_not_found" }
   | { ok: false; reason: "scope_unresolved" }
   | { ok: false; reason: "self_grant_denied" }
+  | { ok: false; reason: "role_not_within_holdings" }
+  | { ok: false; reason: "scope_not_within_holdings" }
   | { ok: false; reason: "sod_conflict"; conflicts: SoDConflictSummary[] };
 
 export async function createBusinessScopeAssignment(
   tx: Bun.SQL,
   tenantId: string,
   actorTenantUserId: string,
-  input: CreateBusinessScopeAssignmentInput,
+  requested: CreateBusinessScopeAssignmentInput,
   deps: {
     hierarchyPort: BusinessScopeHierarchyPort;
     /**
@@ -149,6 +168,14 @@ export async function createBusinessScopeAssignment(
   now: Date,
   correlationId?: string
 ): Promise<CreateBusinessScopeAssignmentResult> {
+  // Every comparison below, here and in the segregation-of-duties evaluation,
+  // is between ids in the form the database prints.
+  const input: CreateBusinessScopeAssignmentInput = {
+    ...requested,
+    tenantUserId: normalizeUuidText(requested.tenantUserId),
+    roleId: requested.roleId && normalizeUuidText(requested.roleId),
+    scopeId: normalizeUuidText(requested.scopeId)
+  };
   const errors = validateCreateBusinessScopeAssignmentInput(input);
   if (errors.length > 0) {
     return { ok: false, reason: "validation", errors };
@@ -162,7 +189,7 @@ export async function createBusinessScopeAssignment(
   // external I/O, and this makes `SELF_GRANT_DENIED` reachable even in a
   // pure-base deployment (where the no-op resolver would otherwise short the
   // request to `SCOPE_UNRESOLVED` first).
-  if (actorTenantUserId === input.tenantUserId) {
+  if (sameUuid(actorTenantUserId, input.tenantUserId)) {
     return { ok: false, reason: "self_grant_denied" };
   }
 
@@ -215,6 +242,45 @@ export async function createBusinessScopeAssignment(
     // signal.
     recordCounter("business_scope_cross_tenant_denied_total");
     return { ok: false, reason: "scope_unresolved" };
+  }
+
+  // ADR-0191 amendment 4: what the granter gives is bounded by what they hold.
+  // After the scope is resolved, so an unresolved one never reaches the bound,
+  // and before the SoD evaluation below, which writes rows. A blank role names
+  // no key to compare, but it still gives the scope. A refusal is returned as
+  // an outcome from inside the transaction so its audit row COMMITs.
+  const bounded = {
+    tenantId,
+    granterTenantUserId: actorTenantUserId,
+    scope: {
+      scopeType: input.scopeType,
+      scopeId: input.scopeId,
+      ancestorScopes: resolution.ancestorScopes
+    },
+    path: "assign_business_scope" as const,
+    resourceType: "tenant_user",
+    resourceId: input.tenantUserId,
+    ...(correlationId === undefined ? {} : { correlationId })
+  };
+
+  try {
+    if (input.roleId) {
+      await assertRolesWithinGranterBounds(tx, {
+        ...bounded,
+        roleIds: [input.roleId]
+      });
+    }
+    await assertScopeWithinGranterBounds(tx, { ...bounded, now });
+  } catch (error) {
+    // tx-swallow-ok: raised by application code before any write but the audit
+    // row; no database error is caught here, so the transaction is healthy.
+    if (error instanceof RoleNotWithinHoldingsError) {
+      return { ok: false, reason: "role_not_within_holdings" };
+    }
+    if (error instanceof ScopeNotWithinHoldingsError) {
+      return { ok: false, reason: "scope_not_within_holdings" };
+    }
+    throw error;
   }
 
   // SoD conflict evaluation (#181), re-inserted at exactly the seam #180 left.
@@ -383,7 +449,8 @@ export type RevokeBusinessScopeAssignmentResult =
       errors: BusinessScopeAssignmentValidationError[];
     }
   | { ok: false; reason: "not_found" }
-  | { ok: false; reason: "already_revoked" };
+  | { ok: false; reason: "already_revoked" }
+  | { ok: false; reason: "last_confinement" };
 
 export async function revokeBusinessScopeAssignment(
   tx: Bun.SQL,
@@ -391,7 +458,8 @@ export async function revokeBusinessScopeAssignment(
   actorTenantUserId: string,
   assignmentId: string,
   input: RevokeBusinessScopeAssignmentInput,
-  correlationId?: string
+  correlationId?: string,
+  now: Date = new Date()
 ): Promise<RevokeBusinessScopeAssignmentResult> {
   const errors = validateRevokeBusinessScopeAssignmentInput(input);
   if (errors.length > 0) {
@@ -399,9 +467,16 @@ export async function revokeBusinessScopeAssignment(
   }
 
   const existingRows = (await tx`
-    SELECT id, status FROM awcms_business_scope_assignments
+    SELECT id::text AS id, status, scope_type,
+           tenant_user_id::text AS tenant_user_id
+    FROM awcms_business_scope_assignments
     WHERE tenant_id = ${tenantId} AND id = ${assignmentId}
-  `) as { id: string; status: string }[];
+  `) as {
+    id: string;
+    status: string;
+    scope_type: string;
+    tenant_user_id: string;
+  }[];
 
   const existing = existingRows[0];
   if (!existing) {
@@ -409,6 +484,29 @@ export async function revokeBusinessScopeAssignment(
   }
   if (existing.status !== "active") {
     return { ok: false, reason: "already_revoked" };
+  }
+
+  // ADR-0191 amendment 5. Returned as an outcome from inside the transaction, so
+  // the audit row of a refusal COMMITs.
+  try {
+    await assertLastConfinementKept(tx, {
+      tenantId,
+      actorTenantUserId,
+      assignment: {
+        id: existing.id,
+        tenantUserId: existing.tenant_user_id,
+        scopeType: existing.scope_type
+      },
+      now,
+      ...(correlationId === undefined ? {} : { correlationId })
+    });
+  } catch (error) {
+    // tx-swallow-ok: raised by application code before any write but the audit
+    // row; no database error is caught here, so the transaction is healthy.
+    if (error instanceof LastConfinementError) {
+      return { ok: false, reason: "last_confinement" };
+    }
+    throw error;
   }
 
   const rows = (await tx`

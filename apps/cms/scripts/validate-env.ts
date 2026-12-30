@@ -77,6 +77,7 @@ import {
   resolveProcurementIdentifierHashRingUnchecked
 } from "../src/modules/procurement/domain/procurement-identifier-protection";
 import { readPayrollAddendumFromEnv } from "../src/modules/_shared/payroll-dpia-addendum-gate";
+import { describeSetupBootstrapTokenProblem } from "../src/modules/tenant-admin/domain/setup-bootstrap-token";
 import { checkPayrollAddendumArtifact } from "./lib/payroll-addendum-artifact";
 import { resolveTelegramEngagementRing } from "../src/modules/telegram-engagement/domain/telegram-engagement-config";
 import { parseFcmCredentialsBase64 } from "../src/modules/push-delivery/domain/fcm-credentials";
@@ -770,6 +771,21 @@ export function crmLeadsRekeyLoginProblems(env: EnvBag): string[] {
 }
 
 /**
+ * Issue #2352: the login of the channel-secret rekey job must be its OWN role
+ * (`awcms_channel_secret_rekey`, sql/1086). Checked only when a value is set: an
+ * operator activates the role for a rotation.
+ */
+export function channelSecretsRekeyLoginProblems(env: EnvBag): string[] {
+  return dedicatedLoginProblems(
+    env,
+    "CHANNEL_SECRETS_REKEY_DATABASE_URL",
+    "CHANNEL_SECRETS_REKEY_DATABASE_URL must be a postgres URL with a user (role awcms_channel_secret_rekey, sql/1086).",
+    (name) =>
+      `CHANNEL_SECRETS_REKEY_DATABASE_URL uses the same user as ${name}; channel-accounts:secrets:rekey must log in as its own role (awcms_channel_secret_rekey).`
+  );
+}
+
+/**
  * Issue #1146 (ADR-0157 section 6): the social dispatcher's login must be its
  * OWN role, for the same reason as the Telegram one above.
  */
@@ -1041,6 +1057,20 @@ export function collectEnvWarnings(env: EnvBag): string[] {
     }
   }
 
+  // The first setup of a production deployment is refused without this token.
+  // This command cannot tell whether setup has already run (it opens no
+  // database connection), and an installation that has run it no longer needs
+  // the token: a warning, never an error.
+  const setupTokenProblem = describeSetupBootstrapTokenProblem(
+    env.SETUP_BOOTSTRAP_TOKEN
+  );
+
+  if (env.APP_ENV === "production" && setupTokenProblem !== null) {
+    warnings.push(
+      `SETUP_BOOTSTRAP_TOKEN is ${setupTokenProblem}: POST /api/v1/setup/initialize is refused in production until it holds at least 32 characters (openssl rand -hex 32). Ignore this when setup has already run.`
+    );
+  }
+
   const v1Notice = mailketingV1DeprecationNotice(env as NodeJS.ProcessEnv);
 
   if (v1Notice !== null) {
@@ -1222,6 +1252,16 @@ export function validateEnv(
         "AWCMS_SYNC_HMAC_SECRET wajib berisi secret nyata saat AWCMS_SYNC_ENABLED=true."
       );
     }
+  }
+
+  // The purge token is the only proof of who may purge the edge cache (the VCL
+  // address list cannot tell callers behind a proxy apart), and the VCL limits
+  // no attempts, so a short one is refused. The value is never echoed.
+  const purgeToken = (env.EDGE_CACHE_PURGE_TOKEN ?? "").trim();
+  if (purgeToken !== "" && purgeToken.length < 32) {
+    problems.push(
+      "EDGE_CACHE_PURGE_TOKEN must be at least 32 random characters (for example `openssl rand -hex 32`), on the app and on the cache."
+    );
   }
 
   // Cocokkan arah runtime, bukan kebalikannya. `auth/login.ts`,
@@ -1470,6 +1510,11 @@ export function validateEnv(
   // Issue #1683: the same for the crm_leads contact-point rekey job's login.
   if ((env.CRM_LEADS_REKEY_DATABASE_URL ?? "").trim() !== "") {
     problems.push(...crmLeadsRekeyLoginProblems(env));
+  }
+
+  // Issue #2352: the same for the login of the channel-secret rekey job.
+  if ((env.CHANNEL_SECRETS_REKEY_DATABASE_URL ?? "").trim() !== "") {
+    problems.push(...channelSecretsRekeyLoginProblems(env));
   }
   // ADR-0174 slice S2: the app secret never in this environment, the token
   // job's own login, and the Facebook exchange switch.

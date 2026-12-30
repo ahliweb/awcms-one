@@ -1,5 +1,6 @@
 import { fail, jsonResponse } from "../../modules/_shared/api-response";
 import { IdempotencyRaceLostError } from "../../modules/_shared/idempotency";
+import { admitPresentedCredential } from "../auth/presented-credential";
 import { log } from "../logging/logger";
 import { isPgBouncerMode, resolveStatementTimeoutMs } from "./client";
 import { getDatabaseCircuitBreaker } from "./circuit-breaker";
@@ -31,6 +32,7 @@ const DEFAULT_QUEUE_TIMEOUT_MS = 2000;
  */
 const CIRCUIT_OPEN_RETRY_AFTER_SECONDS = 30;
 const WORK_CLASS_BUSY_RETRY_AFTER_SECONDS = 2;
+const CREDENTIAL_LANE_RETRY_AFTER_SECONDS = 1;
 
 /** Postgres SQLSTATE classes that reflect bad/malformed CALLER INPUT, not a
  * database/infra failure, so they must not count against the shared circuit
@@ -80,6 +82,26 @@ const POSTGRES_INFRA_SQLSTATE_PREFIXES = [
   "58"
 ];
 
+/**
+ * Outcomes of load or of a conflict with another transaction: `57014`
+ * (statement timeout or cancel), `40001` (serialization failure), `40P01`
+ * (deadlock) and `55P03` (lock not available). The transaction was rolled back
+ * and the same request can be sent again, so {@link withTenant} answers 503.
+ */
+const POSTGRES_RETRY_LATER_SQLSTATES = new Set([
+  "57014",
+  "40001",
+  "40P01",
+  "55P03"
+]);
+
+function isPostgresRetryLaterError(error: unknown): boolean {
+  return (
+    error instanceof Bun.SQL.PostgresError &&
+    POSTGRES_RETRY_LATER_SQLSTATES.has(String(error.errno))
+  );
+}
+
 /** Bun-raised (no SQLSTATE) connection-level error codes, e.g.
  * `ERR_POSTGRES_CONNECTION_CLOSED`, `ERR_POSTGRES_CONNECTION_TIMEOUT`. */
 const BUN_POSTGRES_INFRA_CODE_PATTERN =
@@ -94,7 +116,7 @@ const BUN_POSTGRES_INFRA_CODE_PATTERN =
  * thrown by the handler `fn` running inside the transaction and says nothing
  * about the database.
  */
-function isPostgresInfrastructureError(error: unknown): boolean {
+export function isPostgresInfrastructureError(error: unknown): boolean {
   if (!(error instanceof Bun.SQL.PostgresError)) {
     return false;
   }
@@ -236,6 +258,91 @@ async function applyPgBouncerStatementTimeout(
   }
 }
 
+/** The `503 DATABASE_BUSY` answer: the database could not do the work just now. */
+function databaseBusyResponse(
+  message: string,
+  retryAfterSeconds: number
+): Response {
+  return fail(503, "DATABASE_BUSY", message, {}, undefined, {
+    "Retry-After": String(retryAfterSeconds),
+    // A saturation answer describes a moment, not a resource: no shared cache
+    // or CDN may store it and replay it to later clients.
+    "Cache-Control": "no-store"
+  });
+}
+
+const rolledBackResponses = new WeakSet<Response>();
+
+/**
+ * True for the `503` that {@link withTenant} answers with when the database
+ * rolled the transaction back, as opposed to one that refused it before `fn`.
+ */
+export function isRolledBackResponse(response: Response): boolean {
+  return rolledBackResponses.has(response);
+}
+
+/** The answer to a statement timeout, serialization failure, deadlock or lock timeout. */
+function rolledBackResponse(sqlstate: string): Response {
+  log("warning", "database.request.rolled_back", {
+    moduleKey: "database-connectivity",
+    sqlstate
+  });
+
+  // A statement that ran into its timeout is not worth repeating sooner than
+  // that timeout.
+  const response = databaseBusyResponse(
+    "The database could not complete the request. Try again.",
+    sqlstate === "57014"
+      ? Math.max(
+          WORK_CLASS_BUSY_RETRY_AFTER_SECONDS,
+          Math.ceil(resolveStatementTimeoutMs() / 1000)
+        )
+      : WORK_CLASS_BUSY_RETRY_AFTER_SECONDS
+  );
+  rolledBackResponses.add(response);
+
+  return response;
+}
+
+/**
+ * The entry of every tenant transaction. An unknown credential from a source
+ * that keeps failing waits for its turn here, before it holds a breaker permit,
+ * a work-class slot or a connection (`lib/auth/presented-credential.ts`).
+ * Everything else passes straight through.
+ */
+async function runGatedTransaction<T>(
+  sql: Bun.SQL,
+  tenantIdForLog: string | null,
+  work: (tx: Bun.TransactionSQL) => Promise<T>,
+  options?: WithTenantOptions
+): Promise<TenantWorkOutcome<T>> {
+  const admission = await admitPresentedCredential(tenantIdForLog);
+
+  if (!admission.admitted) {
+    const message =
+      "Too many failed sign-in checks from this address. Try again in a moment.";
+
+    return {
+      status: "rejected",
+      response: fail(429, "RATE_LIMITED", message, {}, undefined, {
+        "Retry-After": String(CREDENTIAL_LANE_RETRY_AFTER_SECONDS),
+        "Cache-Control": "no-store"
+      }),
+      cause: {
+        kind: "busy",
+        message,
+        retryAfterSeconds: CREDENTIAL_LANE_RETRY_AFTER_SECONDS
+      }
+    };
+  }
+
+  try {
+    return await runSlottedTransaction(sql, tenantIdForLog, work, options);
+  } finally {
+    admission.release();
+  }
+}
+
 /**
  * The gate + breaker + transaction + verdict skeleton shared by every tenant
  * transaction. `work` is responsible for binding the tenant context (and
@@ -247,7 +354,7 @@ async function applyPgBouncerStatementTimeout(
  * `tenantIdForLog` is `null` only when the tenant is not known until `work`
  * resolves it (the by-code entry point).
  */
-async function runGatedTransaction<T>(
+async function runSlottedTransaction<T>(
   sql: Bun.SQL,
   tenantIdForLog: string | null,
   work: (tx: Bun.TransactionSQL) => Promise<T>,
@@ -262,12 +369,7 @@ async function runGatedTransaction<T>(
   const busy = (message: string, retryAfterSeconds: number) =>
     ({
       status: "rejected",
-      response: fail(503, "DATABASE_BUSY", message, {}, undefined, {
-        "Retry-After": String(retryAfterSeconds),
-        // A saturation answer describes a moment, not a resource: no shared
-        // cache or CDN may store it and replay it to later clients.
-        "Cache-Control": "no-store"
-      }),
+      response: databaseBusyResponse(message, retryAfterSeconds),
       cause: { kind: "busy", message, retryAfterSeconds }
     }) satisfies TenantWorkOutcome<T>;
 
@@ -397,7 +499,8 @@ async function runGatedTransaction<T>(
 
 /**
  * The request-path form. A refusal comes back AS the `503`/`409` `Response` it
- * should be sent as, so the ~390 handlers whose `fn` already returns a
+ * should be sent as (also a statement timeout, serialization failure, deadlock
+ * or lock timeout; the `OrThrow` forms still throw the database error), so the ~390 handlers whose `fn` already returns a
  * `Response` are unchanged: `Response | Response` is `Response`.
  *
  * ## Why the return type grew a `| Response`
@@ -429,9 +532,20 @@ export async function withTenant<T>(
   fn: (tx: Bun.TransactionSQL) => Promise<T>,
   options?: WithTenantOptions
 ): Promise<T | Response> {
-  const outcome = await runTenantWork(sql, tenantId, fn, options);
+  try {
+    const outcome = await runTenantWork(sql, tenantId, fn, options);
 
-  return outcome.status === "ok" ? outcome.value : outcome.response;
+    return outcome.status === "ok" ? outcome.value : outcome.response;
+  } catch (error) {
+    // Already logged, and not counted by the breaker, where it was thrown.
+    if (isPostgresRetryLaterError(error)) {
+      return rolledBackResponse(
+        String((error as InstanceType<typeof Bun.SQL.PostgresError>).errno)
+      );
+    }
+
+    throw error;
+  }
 }
 
 /**

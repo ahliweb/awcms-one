@@ -99,7 +99,7 @@ const { t } = getTranslatorFor(locale);
     <p id="delivery-dialog-ok" class="form-hint" role="status" hidden></p>
 
     {canCreate && (
-      <form id="delivery-form" class="admin-create-form">
+      <form method="post" id="delivery-form" class="admin-create-form">
         <label for="delivery-channel">
           {t("Channel")}
           <select id="delivery-channel" name="channel">

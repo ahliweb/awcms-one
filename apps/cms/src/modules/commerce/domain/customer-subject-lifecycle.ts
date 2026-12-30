@@ -8,10 +8,9 @@
  * `awcms_commerce_customer_subject_requests` is evidence of what a shopper asked
  * for and what the store did, so it is `delegated` with no purge, kept for the
  * life of the tenant (the pattern `commission-lifecycle.ts` uses). The numbers
- * the descriptor declares (`financial_tax`, a 3650-day ceiling) are that class's
+ * the descriptor declares (`financial_tax`, 4,018 days) are that class's
  * bound and are never executed: `delegated` runs nothing, so the stated policy
- * is "kept, no purge", with ten years as the most a purge could ever be allowed
- * to take. One narrow row
+ * is "kept, no purge", and a purge could never take a younger row. One narrow row
  * per request; the ceiling is the number of requests ever made, which a person
  * makes by hand. A guard trigger refuses every delete and every change to a
  * decided row, so a purge could not run even if one were written.
@@ -34,6 +33,7 @@
  * commerce-owned flow does to that table - single-sourced from the registry, so
  * the rationale cannot drift from what the export and the erasure really do.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
@@ -48,9 +48,7 @@ export const CUSTOMER_SUBJECT_DATA_LIFECYCLE: HighVolumeTableDescriptor[] = [
     scope: "tenant",
     cursorColumn: "created_at",
     retentionClass: "financial_tax",
-    retentionMinDays: 1825,
-    retentionMaxDays: 3650,
-    defaultRetentionDays: 3650,
+    ...FINANCIAL_RECORD_WINDOW,
     partition: {
       eligible: false,
       rationale:

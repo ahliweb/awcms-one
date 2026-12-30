@@ -24,6 +24,7 @@
  * retained under the employer's obligation to be able to explain who was paid
  * commission and why. The settings row names nobody but its last author.
  */
+import { FINANCIAL_RECORD_WINDOW } from "../../_shared/financial-record-retention";
 import type {
   HighVolumeTableDescriptor,
   SubjectDataDescriptor
@@ -43,9 +44,7 @@ function retained(input: {
     scope: "tenant",
     cursorColumn: input.cursorColumn,
     retentionClass: "financial_tax",
-    retentionMinDays: 1825,
-    retentionMaxDays: 3650,
-    defaultRetentionDays: 3650,
+    ...FINANCIAL_RECORD_WINDOW,
     partition: { eligible: false, rationale: input.why },
     archive: {
       archivable: false,

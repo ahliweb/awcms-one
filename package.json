@@ -10,9 +10,9 @@
     "url": "git+https://github.com/ahliweb/awcms-one.git"
   },
   "license": "MIT",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "workspaces": [
     "apps/*",

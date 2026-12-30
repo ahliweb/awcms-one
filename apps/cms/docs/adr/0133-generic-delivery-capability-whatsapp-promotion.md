@@ -231,3 +231,118 @@ Provisional permissions: `whatsapp_delivery.messages.read|cancel`, `whatsapp_del
 - **Per-domain WhatsApp queues** (booking's own, hr's own). Rejected: this is the exact outcome the issue exists to prevent; §3 makes it a binding rule.
 - **Tenant-supplied provider credentials.** Rejected for the reason in ADR-0074 §5.
 - **Consent inferred from segment membership or campaign audience.** Rejected: §4.
+
+## Addendum 2026-12-26: a template may choose at-most-once, and no text is cut (Issue #2324)
+
+This addendum amends sections 5.4 and 5.5. Owner decision, standard dialog, 26 December 2026: "Setujui arah di issue (Disarankan)" (amendments that follow the issue's scope and acceptance criteria are approved).
+
+1. **Section 5.5 "at-least-once to the provider is acknowledged" becomes the default, not the only choice.** A template may declare `deliveryPolicy: "at_most_once"`; the row keeps the choice made at enqueue. Reason: a repeated reminder is a nuisance, a repeated reply in a conversation is a mistake a person sees. Templates that say nothing are unchanged, one-time codes included.
+2. **Section 5.4 "`retryable` for timeout/429/5xx" holds for `at_least_once` only.** For `at_most_once` a repeat needs proof that the provider does not have the message (`not_sent` or `confirmed_failed` of `src/lib/integration/provider-outcome.ts`). A time-out, a lost connection, a 5xx and an answer nobody classified end `failed` with `outcome_unknown`.
+3. **The dispatcher commits `send_started_at` before the call** (`sql/1002`). A crash after it ends `outcome_unknown`; a crash before it is a normal retry. No new status value: StarSender already ends such sends as `failed` with this code (Issue #1142).
+4. **A signed Meta status can settle such a row by the row's own id**, handed back as `biz_opaque_callback_data`. The id is no secret, so it counts only for the same sender, tenant and recipient and for a row whose send had begun; it never replaces a known provider message id, and it is audited. This is the first queue write a webhook makes. Not proven by Meta's documentation: a send request that shows the field, and whether a `failed` status returns it. It is sent for `at_most_once` messages only, so nothing else depends on it.
+5. **A text over its limit is refused (`TEXT_TOO_LONG`), never cut.** `multilineVariables` lets a variable keep its line breaks and use the whole 4,096 characters.
+6. **Meta and Fonnte calls no longer follow redirects**, as StarSender's already did not: the access token stays with the host it was meant for, and a failure on a second host would prove nothing about the first.
+
+Rejected: a new status `uncertain` (every reader of the queue would have to learn it, for a state that already has a code); at-most-once for every template (a lost reminder or code is worse than a second one); settling an `at_least_once` row that waits for its retry (it would change how codes are repeated, which the issue excludes).
+
+## Addendum 2026-12-26: a recipient can be erased, and the ban on writing to them stays (Issue #2341)
+
+This addendum extends section 4 and the port of section 8 (now 1.5.0). Owner decisions, standard dialog, 26 December 2026: "Setujui arah di issue (Disarankan)", "Simpan hash berkunci saja (Disarankan)", "Hanya milik orang itu (Disarankan)", "Putuskan dari nomornya (Disarankan)", "Penahanan menang (Disarankan)".
+
+1. **Two ways in, one rule.** `eraseRecipient` of the port erases one NUMBER, for a consumer that forgets a lead or a guest. An approved data-subject request erases one PERSON: the messages of their profile, and those to their numbers that name no profile.
+2. **What goes:** number, hash, masked form, content, provider text and the provider's message id (Meta's contains the number). A waiting message is cancelled (`recipient_erased`). One that is being sent ends `failed` with `outcome_unknown`, because the person may still get it; an `at_most_once` message whose call had not begun is cancelled. The dispatcher writes nothing about the person to the database afterwards; its log line of that one call still shows the masked number.
+3. **A ban stays.** A suppression and a withdrawn consent keep their keyed hash and lose the masked form. Without the hash the next message would be sent to somebody who asked to stop. The hash cannot be turned back into the number without the deployment's key.
+4. **A granted consent does not stay linked.** Its row remains for the counts, with a random value in place of the hash, so marketing is refused until there is a new consent. The proof of consent for messages sent earlier is lost with it.
+5. **A number two people share.** In a person's request, messages to another profile are not touched, and the consent, suppression and reply window of a shared number stay as they are. The port has no person to compare with: it erases everything about the number.
+6. **A legal hold wins.** A hold on the messages, the attempts or the reply windows, or on everything, refuses the erasure before it writes. Such a hold also protects a person who has only a consent or a suppression left. The refused approval leaves an audit row. The request stays pending and can be approved after the release. A statutory deadline can pass during a hold.
+7. **`clearContentAtEnd`**: a template can ask that body and variables are emptied when a message ends, as a secret always was (`sql/1003`).
+
+What it does not reach: copies at Meta or another provider; backups and the database's write-ahead log; application logs, earlier events and earlier audit rows, which hold the masked number; `idempotency_key` and `correlation_id`, which the caller chooses and must keep free of personal data; a reply window kept under a WhatsApp user id instead of a number. A message queued by a transaction that is still open during the erasure is not seen; erasing again reaches it. There is no endpoint and no screen for a number without an account: a consumer calls the port. The retention anonymisation of an old account overwrites its phone number without this erasure; afterwards that person's consent, suppression and profile-less messages can be found from the account only while a message of their profile still holds the number. A kept keyed hash is still personal data for whoever holds the key.
+
+A key of the recipient ring must stay in the ring for as long as a ban made under it must hold. After an erasure nobody can compute the hash again under a newer key.
+
+Rejected: deleting the suppression with the person (the next campaign would reach them); keeping the hash of a granted consent (a hash that only allows messages has no purpose once the person is erased); erasing despite a hold and reporting it later (it cannot be undone).
+
+## Addendum 2026-12-26: a reply can carry one file (Issue #2342)
+
+This addendum extends sections 4 and 5 and the port of section 8 (now 1.6.0). Owner decision, standard dialog, 26 December 2026: "Setujui arah di issue (Disarankan)".
+
+1. **The queue stores no file.** It stores where the owning module keeps it (a declared source and an opaque reference), and what it must be (type, size, SHA-256). The module declares the source in its descriptor (`whatsappAttachmentSources`, module contract 4.28.0, the model of [ADR-0164](0164-descriptor-declared-email-categories-whatsapp-templates-and-a-data-driven-worker-category-allow-list.md)). A source is handed no database pool, only a runner for short transactions of the one tenant. That is an agreement, not a sandbox: a source is code in the job that holds the key ring of every tenant's sender credentials, so a module that declares one needs a security review.
+2. **Only where a person is already in conversation:** a tenant-owned Meta number, the 24-hour window, a `transactional` and `at_most_once` template. Number and window are checked when it is queued and again before it is sent; the table itself refuses another purpose, a repeatable policy and the deployment sender (`sql/1004`).
+3. **An upload is not a message.** It may be repeated whatever its outcome; the one message after it follows section 5.5 as amended for Issue #2324.
+4. **Allowed is asked twice**, before the file is read and after it is uploaded, because somebody can ask to stop in between. Ownership of the row is proven once more by the statement that marks the start of the send.
+5. **Files come after the texts of all tenants**, one at a time, with a time limit per run. A file takes seconds, a text milliseconds, and the text may be a one-time code. The next run waits for this one, so no file is started after 30 seconds; one slow file can still delay the next texts by up to about two minutes. A job of its own for files would avoid that, and is left until files are used enough to need it.
+6. **Reference, hash and file name do not outlive the message.** A trigger empties them in every terminal status and for every role, so no path can forget it. An error text of Meta is not kept for such a message.
+7. **Off by default** (`WHATSAPP_ATTACHMENTS_ENABLED`), read at enqueue: a dispatcher of an older version would send the text without the file.
+
+What it does not do: scan for malware (`scannedClean: true` is the caller's word); send a template with a file in its header; take files from Fonnte, StarSender or the deployment sender. The limit of 16 MB for a PDF is ours, because the dispatcher holds the file in memory; Meta allows 100 MB. Meta keeps an uploaded file for up to 30 days; one whose message was not sent is deleted there on a best-effort basis. A source that needs storage credentials in the jobs needs its own security decision.
+
+Rejected: a link for Meta to download (it would make a private file reachable without a login); storing the file in the queue (a second copy of a customer's document, in every backup); storing Meta's media id for the next attempt (it is worth nothing after the message, and one more thing to erase).
+
+## Addendum 2026-12-27: a one-time code through Meta is a template with a button, never free text (Issue #2254)
+
+This addendum extends sections 4 and 5 and answers question 4 of section 10 for `security`. Owner decision, standard dialog, 27 December 2026: "Setujui arah di issue (Disarankan)" for the amendments of Issues #2254, #2347 and #2359.
+
+1. **The code goes into the request twice**, in the body and in the button that copies it, as Meta's page for copy-code templates asks (read on 27 December 2026). Meta writes the rest of the text, so no other variable is sent. This holds for tenant-owned numbers and for the deployment's own Meta number.
+2. **The code is the template's only secret variable.** With several, nothing says which one it is: the message is treated as one without a template identity, and `extension-points:check` reports the template. It is no error at start-up, because the same template may work through a provider that sends its text.
+3. **A `security` message is never free text through Meta**, also not inside an open 24-hour window. Until now a template without an identity was sent as a chat message there. A missing identity must stop a code, not change what it looks like.
+4. **A code over 15 characters is refused, never cut**: `TEXT_TOO_LONG` at enqueue for a tenant-owned number, `authentication_code_invalid` without a call for the deployment's number.
+5. **Meta's error 131009 bans nobody any more.** It says that a parameter of our request is invalid. Read as "this number cannot receive WhatsApp", it wrote a lasting ban that `security` messages obey too, so one badly formed code would have locked a person out. The message still fails for good. 131026 and 131021 keep their meaning.
+
+Not proven: a request against a real Meta account. The form comes from Meta's documentation.
+
+Rejected: a field in the template that names the code (the secret variable already does); refusing such a template at start-up (it would stop deployments on another provider).
+
+## Addendum 2026-12-27: the name of a template at Meta is set per WABA (Issue #2254)
+
+This addendum extends sections 4 and 5. Owner decisions, standard dialogs, 27 December 2026: the direction as in the addendum before this one, and for where a person sets the name: "API saja dulu (Disarankan)".
+
+1. **An operator may give a template another name and language on one WABA** (`awcms_whatsapp_meta_template_identities`, `sql/1060`). A module declares one name for every tenant, but Meta approves per WABA and each business chooses its own. Without a row the declared name counts.
+2. **A name approves nothing.** It needs its own approval row on the same WABA in the category of the message, checked at enqueue and again before the send. If it has none the message is refused. The declared name is not tried instead, or a message would go out with a text the operator replaced.
+3. **One function answers for enqueue, dispatcher and preflight**, and the dispatcher sends the name whose approval it has just read. The queue row keeps no copy, so a corrected name helps messages that wait.
+4. **Same guard as an approval:** `whatsapp_delivery.meta_templates.configure`, the `operator` assignment on the WABA account, `Idempotency-Key`, audit at `warning`. `awcms_worker` may only read.
+5. **Not for every template.** One with a file or multi-line text, or a code template without exactly one secret variable, gets no name. The deployment's own Meta number keeps the declared name: it has one WABA for every tenant and no account to attach a name to.
+
+Limits: one language per template and WABA. There is no screen, as for approvals.
+
+Rejected: a name per tenant (two WABAs of one tenant may differ); a copy on the queue row; falling back to the declared name when the set one is not approved.
+
+## Addendum 2026-12-27: a message may go to a business-scoped user id (Issue #2347)
+
+This addendum extends sections 5 and 8. Owner decision, standard dialog, 27 December 2026: "Setujui arah di issue (Disarankan)" for the amendments of Issues #2254, #2347 and #2359.
+
+People who adopted a username can write to a business without their number. Meta then names them by a business-scoped user id. Their reply window was already kept (Issue #2323), but nothing could answer them.
+
+1. **The id stands where the number stands**, in `awcms_whatsapp_messages.recipient`; `recipient_kind` says which of the two it is (`sql/1065`). Erasure, purge, export and masking already cover that column. `awcms_worker` cannot change the kind.
+2. **One function picks the hash from the kind.** Ban, reply window, rate limit and thread then work as for a number. A user id is never hashed as a number.
+3. **Only through a tenant-owned Meta number, and only a `transactional` template.** Meta takes no one-time code for an id, and no marketing opt-in can be recorded under one. Anything else is refused at enqueue (`RECIPIENT_NOT_SUPPORTED`), by the table, and by every other adapter. No other sender is tried. A parent id is refused as well: it stands for the person in several business portfolios.
+4. **The request carries `recipient` and no `to`.** With both, Meta would send to the number. Meta's error `131062` (this message cannot go to a user id) ends the message and bans nobody.
+5. **A status is compared by the kind of the row.** Meta may name the person by id, by number or by both. For a message to an id only the id counts; the number beside it is not compared and not stored. Without this rule a message whose answer was lost could never be settled.
+6. **A ban and an erasure take one number or one id.** They do not reach from one to the other, because no link between them is kept (ADR-0150, N7 and I7). A module that knows both calls for both, and one that sends to an id must erase by it.
+7. **Off by default** (`WHATSAPP_USER_ID_RECIPIENTS_ENABLED`), read at enqueue: a dispatcher of an older version would take the id for a number. Switch it on after `sql/1065` has run and the web app and the jobs run this version. Switching it off is the way back: new messages are refused, waiting ones are still sent, ban and erasure keep working.
+
+Limits: when a person changes their number, Meta gives them a new id, and an old ban does not follow (N8). A data-subject request does not find messages to an id; the module that knows the person erases them.
+
+Not proven: a request against a real Meta account. The form comes from Meta's documentation (read on 27 December 2026).
+
+Rejected: a second raw column (every rule for `recipient` would be needed twice); looking up the number of an id; copying a ban when Meta reports a changed id.
+
+## Addendum 2026-12-27: a module can fetch a file somebody sent (Issue #2359)
+
+This addendum extends sections 5 and 8. Owner decisions, standard dialog, 27 December 2026: "16 MB (Disarankan)", "PDF, gambar, audio, video (Disarankan)", "Job sendiri, login yang ada (Disarankan)" and, for the amendments, "Setujui arah di issue (Disarankan)".
+
+An inbound handler gets the id of a file, not the file. Meta gives the file only to who holds the number's token, and that token is lent to senders only (ADR-0148).
+
+1. **A module asks for each file, and none is fetched by itself.** It declares a receiver (`whatsappMediaReceivers`) and calls `requestInboundMedia`, from its own job or when a member of staff opens the message. The platform declares no receiver.
+2. **This module keeps the request, never the file** (`awcms_whatsapp_media_requests`, `sql/1070`): Meta's id, the hash the webhook announced, the module's own reference, and a keyed hash of the sender. Id and hash go at every end, for every role. The row goes after eight days, one more than Meta keeps the file.
+3. **A job of its own fetches it, as the dispatcher's database role.** That role can already read these tokens, so nobody gets more access than before, and a one-time code never waits for a file. The module never sees the token or the address.
+4. **The token goes to two hosts only**: Meta's Graph host and its file host, compared as a whole name before the token is attached. Neither can be configured, and no redirect is followed.
+5. **Nothing of the file is opened here.** It is counted, hashed and compared with the announced hash. Its first bytes must be those of a PDF, JPEG, PNG, WebP, audio or video file. The receiver gets the type found there, never a claimed one. 16 MB is the limit.
+6. **Handed over once, or again under the same request id.** There is one request per receiver and reference, and a lease. If the job stops right after the hand-over, it happens again; without one transaction over both stores that cannot be excluded, so the receiver's contract says it. There are five attempts within about 15 hours; then the receiver is told. A number that needs somebody to act makes its files wait and uses up no attempt.
+7. **An erasure cancels what waits and unlinks the rest**, by number or user id. A file already handed over is the module's to erase. An erasure may come while the module stores a file: each transaction in which the module records it holds the request (`FOR SHARE`), so the erasure either waits for that short transaction and finds the record, or came first and the module is refused with `WhatsappMediaWithdrawnError` and removes the bytes. The request is not held while the bytes are stored: that may take a minute, and an erasure gives up after 15 seconds by default. The module therefore calls `eraseRecipient` before it erases its own files. A legal hold on the requests stops the erasure, as one on the queue does.
+
+Limits: documents over 16 MB and other types (Office files, stickers in motion, archives) end as `too_large` or `type_not_supported`. This module does not scan for malware; the module that stores the file must. Off by default (`WHATSAPP_MEDIA_FETCH_ENABLED`).
+
+Not proven: a fetch from the real Meta. Its documentation (read on 27 December 2026) shows the name of the file host only in an example, and does not say how an expired id is answered. Fetch one real file before the first use.
+
+Rejected: lending the token to a module; handing out the address (it needs the token); fetching inside `whatsapp:dispatch`, where one slow file would hold up texts; a database role of its own, which every receiving module would have to grant its tables to.

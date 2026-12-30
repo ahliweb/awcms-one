@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:9627cdc9ad131a5e429cbc7adea44abd0f9b183bbc2d8ef9e2eeafe1013521a0 -->
+<!-- i18n-source-hash: sha256:076a4c45ea239c91acdf875f55431cbaf715f5ed0389dd4dca859fd1f802d271 -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-228 target menjalankan berkas di `scripts/`; 80 di antaranya
+230 target menjalankan berkas di `scripts/`; 81 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -55,6 +55,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:fixtures:generate`                             | `api-contract-fixtures.ts`                          | —    |
 | `api:session-free:check`                            | `api-session-free-generate.ts`                      | ✅   |
 | `api:session-free:generate`                         | `api-session-free-generate.ts`                      | —    |
+| `api:silent-defaults:check`                         | `silent-default-check.ts`                           | ✅   |
 | `api:spec:check`                                    | `api-spec-check.ts`                                 | ✅   |
 | `api:tenant-route:check`                            | `tenant-route-factory-check.ts`                     | ✅   |
 | `asyncapi:provisional:check`                        | `asyncapi-provisional-check.ts`                     | ✅   |
@@ -257,6 +258,7 @@ terjadwal, atau oleh workflow CI tertentu.
 | `ui:single-flight:audit`                            | `ui-single-flight-audit.ts`                         | —    |
 | `version:check`                                     | `version-check.ts`                                  | ✅   |
 | `whatsapp:dispatch`                                 | `whatsapp-dispatch.ts`                              | —    |
+| `whatsapp:media:fetch`                              | `whatsapp-media-fetch.ts`                           | —    |
 | `whatsapp:meta:preflight`                           | `whatsapp-meta-preflight.ts`                        | —    |
 | `whatsapp:queue:purge`                              | `whatsapp-queue-purge.ts`                           | —    |
 | `workflow:escalations:dispatch`                     | `workflow-escalations-dispatch.ts`                  | —    |

@@ -205,10 +205,17 @@ export function parseTableColumns(
       }
     }
 
-    for (const match of file.sql.matchAll(
-      /ALTER TABLE\s+(?:IF EXISTS\s+)?(awcms_[a-z0-9_]+)\s+ADD COLUMN(?:\s+IF NOT EXISTS)?\s+([a-z_][a-z0-9_]*)/gi
-    )) {
-      add(match[1]!.toLowerCase(), match[2]!.toLowerCase());
+    // One ALTER TABLE may add several columns, each in a clause of its own.
+    for (const match of file.sql
+      .replace(/--[^\n]*/g, " ")
+      .matchAll(
+        /ALTER TABLE\s+(?:IF EXISTS\s+)?(?:ONLY\s+)?(awcms_[a-z0-9_]+)\s+([^;]*)/gi
+      )) {
+      for (const added of match[2]!.matchAll(
+        /\bADD COLUMN(?:\s+IF NOT EXISTS)?\s+([a-z_][a-z0-9_]*)/gi
+      )) {
+        add(match[1]!.toLowerCase(), added[1]!.toLowerCase());
+      }
     }
   }
 
@@ -330,6 +337,25 @@ export type SubjectRegistryInput = {
   /** Net `awcms_app` privileges per table — see `parseAppRolePrivileges`. */
   appRolePrivileges: ReadonlyMap<string, ReadonlySet<string>>;
 };
+
+/**
+ * The one erasure that reaches rows through a parent (Issue #2402, ADR-0142
+ * amendment of 27 December 2026): the module's own eraser deletes them, and the
+ * generic engine writes nothing. Each table needs a decision of its own, so the
+ * keys are listed.
+ */
+export const JOINED_ERASURE_KEYS: readonly string[] = [
+  "hr_workforce.attendance_location_evidence"
+];
+
+function isDeletedByOwnEraser(descriptor: SubjectDataDescriptor): boolean {
+  return (
+    JOINED_ERASURE_KEYS.includes(descriptor.key) &&
+    descriptor.subjectVia !== undefined &&
+    descriptor.erasure === "hard_delete" &&
+    descriptor.eraser !== undefined
+  );
+}
 
 /** The whole check, as a function, so a test can run it against planted input. */
 export function findSubjectRegistryProblems(
@@ -474,11 +500,15 @@ export function findSubjectRegistryProblems(
         );
       }
 
-      if (descriptor.erasure !== "retain_under_obligation") {
+      if (
+        descriptor.erasure !== "retain_under_obligation" &&
+        !isDeletedByOwnEraser(descriptor)
+      ) {
         report(
           `\`${key}\` memakai \`subjectVia\` TAPI menjawab \`erasure: "${descriptor.erasure}"\`. ` +
             "Penghapusan TIDAK mengikuti join (ADR-0142) - eksekutor tidak menulis ke baris " +
-            "yang dicocokkan lewat induk. Jawabannya wajib `retain_under_obligation`."
+            "yang dicocokkan lewat induk. Jawabannya wajib `retain_under_obligation`, " +
+            "or `hard_delete` with the module's own `eraser` for a key in `JOINED_ERASURE_KEYS` (#2402)."
         );
       }
 
@@ -833,7 +863,13 @@ export function findSubjectRegistryProblems(
       input.appRolePrivileges.get(descriptor.tableName) ??
       new Set(["SELECT", "INSERT", "UPDATE", "DELETE"]);
 
-    if (required && !granted.has(required)) {
+    // An eraser that is the whole deletion goes through a function of its own
+    // module, which holds the privilege the runtime role lacks (#2402).
+    if (
+      required &&
+      !granted.has(required) &&
+      !isDeletedByOwnEraser(descriptor)
+    ) {
       report(
         `\`${key}\` menjawab \`erasure: "${descriptor.erasure}"\`, yang menuntut ` +
           `${required} pada \`${descriptor.tableName}\` — tetapi migrasi MENCABUTNYA dari ` +
@@ -843,6 +879,42 @@ export function findSubjectRegistryProblems(
           "kontrol yang sengaja dipasang sebuah ADR — periksa migrasinya dulu, dan " +
           "biasanya deskriptor inilah yang harus mengalah."
       );
+    }
+
+    // Issue #2341: an eraser adds to `anonymize`, and only in its own module.
+    // Issue #2402: for a table reached through a parent it is the deletion.
+    if (descriptor.eraser) {
+      if (
+        descriptor.erasure !== "anonymize" &&
+        !isDeletedByOwnEraser(descriptor)
+      ) {
+        report(
+          `\`${key}\` declares an \`eraser\` but answers \`${descriptor.erasure}\`; only \`anonymize\` runs one, and \`hard_delete\` of a table reached through \`subjectVia\`.`
+        );
+      }
+
+      for (const other of descriptor.eraser.alsoWrites) {
+        const target = all.find(
+          (candidate) => candidate.descriptor.key === other
+        )?.descriptor;
+
+        if (
+          other === key ||
+          !target ||
+          target.ownerModuleKey !== descriptor.ownerModuleKey
+        ) {
+          report(
+            `\`${key}\` has an \`eraser\` that writes \`${other}\`, which is not another descriptor of the same module.`
+          );
+        } else if (
+          // Absent means `sql/019`'s blanket grant, which includes UPDATE.
+          input.appRolePrivileges.get(target.tableName)?.has("UPDATE") === false
+        ) {
+          report(
+            `\`${key}\` has an \`eraser\` that writes \`${target.tableName}\`, but \`${APP_ROLE}\` may not UPDATE it.`
+          );
+        }
+      }
     }
 
     if (descriptor.erasure === "severed_with_subject_row" && !severanceHolds) {

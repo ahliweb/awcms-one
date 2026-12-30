@@ -24,12 +24,12 @@
 # its own. This repository's OWN production topology
 # (`compose.production.yaml`, ADR-0019) is different: `postgres` is a named
 # compose service reachable by DNS on the compose project's own network, and
-# `backup`/`restore-drill`/`offsite-copy` are compose SERVICES (profile-
+# `backup`/`export-erasures`/`restore-drill`/`offsite-copy` are compose SERVICES (profile-
 # gated, so a plain `docker compose up` never starts them) built from
 # `docker/backup/Dockerfile` — a thin image adding only `age`/`rsync`/
 # `openssh-client` on top of the SAME `postgres:18.7` the `postgres` service
 # runs. `ops/run-backup-compose.sh` is the one stable command this crontab
-# calls for all three; see docs/deployment.md's "Backup assurance" section
+# calls for all four; see docs/deployment.md's "Backup assurance" section
 # for the full runbook (key generation, secrets layout, what each task does).
 #
 # ## Database identity
@@ -65,6 +65,15 @@ AWCMS_ONE_REPO=/opt/awcms-one
 AWCMS_ONE_BACKUP_LOG=/var/log/awcms-one
 
 # ===========================================================================
+# Hourly — a restore brings back what was erased after the backup, and this list
+# says what to erase again.
+# ===========================================================================
+
+# The list of executed erasures, encrypted like a backup. `restore-drill` below
+# fails when the newest list is older than three hours.
+5 * * * * cd $AWCMS_ONE_REPO && ./ops/run-backup-compose.sh export-erasures >> $AWCMS_ONE_BACKUP_LOG/export-erasures.log 2>&1
+
+# ===========================================================================
 # Daily — staggered so the nightly work does not land in one heap, and so a
 # failed backup is visible before the off-site copy would otherwise run
 # against nothing new.
@@ -74,7 +83,9 @@ AWCMS_ONE_BACKUP_LOG=/var/log/awcms-one
 # secrets are configured — see docs/deployment.md) or plain otherwise.
 0 2 * * * cd $AWCMS_ONE_REPO && ./ops/run-backup-compose.sh backup >> $AWCMS_ONE_BACKUP_LOG/backup.log 2>&1
 
-# Off-site copy, right after the backup completes. Requires OFFSITE_SSH_TARGET
+# Off-site copy, right after the backup completes, with the newest erasure list
+# beside it. The destination must delete those lists after 400 days: nothing here
+# prunes it. Requires OFFSITE_SSH_TARGET
 # (and OFFSITE_SSH_KEY_FILE) configured — see docs/deployment.md. Never
 # deletes the local copy regardless of transfer outcome, and never reports a
 # failed transfer as a success (offsite-copy.sh's own header).
@@ -109,7 +120,7 @@ AWCMS_ONE_BACKUP_LOG=/var/log/awcms-one
 # file as-is for `crontab -u <deploy-user> ops/awcms-one-backup.crontab`.
 #
 # `mkdir -p /var/log/awcms-one` and a logrotate rule for
-# /var/log/awcms-one/*.log before installing — these three log files append
+# /var/log/awcms-one/*.log before installing — these four log files append
 # forever otherwise.
 #
 # A user crontab needs a trailing newline at end of file or the last entry is

@@ -19,7 +19,7 @@
  */
 import { installExtensionPointSource } from "../src/modules/_shared/extension-point-source";
 import { beforeEach, describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import {
@@ -39,6 +39,7 @@ import {
 import { decideEligibility } from "../src/modules/whatsapp-delivery/domain/whatsapp-eligibility";
 import {
   buildRecipientHashes,
+  buildUserIdHashes,
   hashRecipient,
   maskRecipient,
   normalizePhoneNumber,
@@ -189,6 +190,31 @@ describe("the recipient hash is KEYED (audit F1)", () => {
     expect(hash).not.toContain("81234567");
   });
 
+  test("a number's hash is the documented one, so that stored rows are still found", () => {
+    const mac = createHmac("sha256", Buffer.from(KEY_A, "base64"))
+      .update(`${TENANT}\u0000whatsapp:recipient\u0000${NUMBER}`)
+      .digest("hex");
+
+    expect(hashRecipient(TENANT, NUMBER, okRing(`k1:${KEY_A}`).keys[0]!)).toBe(
+      `k1:${mac}`
+    );
+  });
+
+  test("a user id is hashed like a number and never shares a hash with one (#2323)", () => {
+    const ring = okRing(`k2:${KEY_B},k1:${KEY_A}`);
+    const other = "22222222-2222-4222-8222-222222222222";
+    const asNumber = buildRecipientHashes(TENANT, NUMBER, ring);
+    // The same text on purpose: only what it stands for differs.
+    const asUserId = buildUserIdHashes(TENANT, NUMBER, ring);
+
+    expect(asUserId.primary).toMatch(/^k2:[0-9a-f]{64}$/);
+    expect(asUserId.all).toHaveLength(2);
+    expect(new Set([...asNumber.all, ...asUserId.all]).size).toBe(4);
+    expect(buildUserIdHashes(other, NUMBER, ring).primary).not.toBe(
+      asUserId.primary
+    );
+  });
+
   test("the first key writes, every key is read, and a rotated ring still finds old rows", () => {
     const before = buildRecipientHashes(TENANT, NUMBER, okRing(`k1:${KEY_A}`));
     const after = buildRecipientHashes(
@@ -333,16 +359,70 @@ describe("the template registry enforces purpose and the variable allow-list", (
     expect(rendered.body).toBe("Hi Sari, see .");
   });
 
-  test("values lose control characters and are length-bounded", () => {
+  test("values lose control characters; one that is too long is reported, not cut (#2324)", () => {
+    const message = `line1\n\r\u0000line2${"x".repeat(5000)}`;
     const rendered = renderWhatsappTemplate(
       getWhatsappTemplate("system.notice")!,
-      {
-        message: `line1\n\r\u0000line2${"x".repeat(5000)}`
-      }
+      { message }
     );
 
     expect(rendered.body).not.toMatch(/[\u0000-\u001f]/);
-    expect(rendered.body.length).toBeLessThanOrEqual(1000);
+    expect(rendered.body.length).toBe(message.length - 2);
+    expect(rendered.tooLong).toEqual(["message", "body"]);
+    expect(
+      renderWhatsappTemplate(getWhatsappTemplate("system.notice")!, {
+        message: "x".repeat(1000)
+      }).tooLong
+    ).toEqual([]);
+  });
+
+  test("a multi-line variable keeps its line breaks and nothing else (#2324)", () => {
+    registerWhatsappTemplate({
+      key: "fixture.reply",
+      version: 1,
+      purpose: "transactional",
+      body: "{{text}}",
+      variables: ["text", "name"],
+      multilineVariables: ["text"]
+    });
+
+    const render = (text: string, name = "") =>
+      renderWhatsappTemplate(getWhatsappTemplate("fixture.reply")!, {
+        text,
+        name
+      });
+
+    expect(render("a\r\nb\rc\n\nd\te\u0000\u001b[31mf\u007f").body).toBe(
+      "a\nb\nc\n\nd e [31mf"
+    );
+    expect(render("a", "x\ny").variables.name).toBe("x y");
+    expect(render("x".repeat(4096)).tooLong).toEqual([]);
+    expect(render("x".repeat(4097)).tooLong).toEqual(["text", "body"]);
+  });
+
+  test("multi-line variables and the delivery policy are checked at registration (#2324)", () => {
+    const base = {
+      key: "fixture.bad",
+      version: 1,
+      purpose: "transactional" as const,
+      body: "{{text}}",
+      variables: ["text"]
+    };
+
+    for (const bad of [
+      { ...base, multilineVariables: ["other"] },
+      {
+        ...base,
+        multilineVariables: ["text"],
+        providerTemplate: { name: "x", language: "id" }
+      },
+      { ...base, deliveryPolicy: "exactly_once" as "at_most_once" },
+      { ...base, clearContentAtEnd: "yes" as unknown as boolean }
+    ]) {
+      expect(() => registerWhatsappTemplate(bad)).toThrow(
+        WhatsappTemplateRegistrationError
+      );
+    }
   });
 
   test("a security template must declare a secret variable", () => {
@@ -663,6 +743,29 @@ describe("Fonnte adapter", () => {
     ).toBe("closed");
   });
 
+  test("says what each failure proves (#2324)", async () => {
+    for (const [answer, outcome] of [
+      [{ ok: false, reason: "refused: request_failed" }, "unknown"],
+      [{ ok: true, status: 500, body: "" }, "unknown"],
+      [{ ok: true, status: 429, body: "" }, "not_sent"],
+      [{ ok: true, status: 401, body: "" }, "confirmed_failed"],
+      [{ ok: true, status: 200, body: "<html>" }, "unknown"],
+      [
+        { ok: true, status: 200, body: '{"status":false,"reason":"no"}' },
+        "confirmed_failed"
+      ]
+    ] as const) {
+      resetProviderCircuitBreakersForTests();
+
+      const { http } = fakeHttp(async () => answer);
+
+      expect(await build(http).send(REQUEST)).toMatchObject({
+        ok: false,
+        outcome
+      });
+    }
+  });
+
   test("429 and 5xx are retryable and count against the breaker", async () => {
     for (const status of [429, 500, 503]) {
       const { http } = fakeHttp(async () => ({ ok: true, status, body: "" }));
@@ -765,6 +868,55 @@ describe("Meta Cloud adapter", () => {
     providerTemplate: { name: "order_paid", language: "id" }
   };
 
+  test("says what each failure proves, and follows no redirect (#2324)", async () => {
+    const answers = [
+      [{ ok: false, reason: "refused: request_failed" }, "unknown"],
+      [{ ok: false, reason: "refused: response_too_large" }, "unknown"],
+      [{ ok: false, reason: "refused: too_many_redirects" }, "unknown"],
+      [{ ok: false, reason: "something new" }, "unknown"],
+      [{ ok: false, reason: "refused: dns_resolution_failed" }, "not_sent"],
+      [{ ok: true, status: 500, body: "{}" }, "unknown"],
+      [{ ok: true, status: 503, body: "{}" }, "unknown"],
+      [{ ok: true, status: 429, body: "{}" }, "not_sent"],
+      [{ ok: true, status: 401, body: "{}" }, "confirmed_failed"],
+      [{ ok: true, status: 400, body: "{}" }, "confirmed_failed"],
+      [{ ok: true, status: 409, body: "{}" }, "unknown"],
+      [{ ok: false, reason: "refused: invalid_url" }, "unknown"]
+    ] as const;
+
+    for (const [answer, outcome] of answers) {
+      resetProviderCircuitBreakersForTests();
+
+      const { http } = fakeHttp(async (_url, init) => {
+        expect(init.maxRedirects).toBe(0);
+
+        return answer;
+      });
+
+      expect(await build(http).send(approved)).toMatchObject({
+        ok: false,
+        outcome
+      });
+    }
+  });
+
+  test("sends the row id as Meta's callback value, and none without it (#2324)", async () => {
+    const { http, calls } = fakeHttp(async () => ({
+      ok: true,
+      status: 200,
+      body: "{}"
+    }));
+    const messageId = "11111111-1111-4111-8111-111111111111";
+
+    await build(http).send({ ...approved, messageId });
+    await build(http).send(approved);
+
+    expect(JSON.parse(calls[0]!.body).biz_opaque_callback_data).toBe(messageId);
+    expect(JSON.parse(calls[1]!.body)).not.toHaveProperty(
+      "biz_opaque_callback_data"
+    );
+  });
+
   test("sends a template message with ordered parameters", async () => {
     const { http, calls } = fakeHttp(async () => ({
       ok: true,
@@ -786,6 +938,129 @@ describe("Meta Cloud adapter", () => {
     ]);
   });
 
+  test("a one-time code goes into the body and the button, and only the code (#2254)", async () => {
+    const { http, calls } = fakeHttp(async () => ({
+      ok: true,
+      status: 200,
+      body: "{}"
+    }));
+    const template = {
+      messaging_product: "whatsapp",
+      to: "6281234567890",
+      type: "template"
+    };
+
+    await build(http).send({
+      ...approved,
+      parameters: ["5", "493817"],
+      authenticationCode: "493817"
+    });
+    await build(http).send({ ...approved, parameters: ["5", "493817"] });
+
+    expect(JSON.parse(calls[0]!.body)).toEqual({
+      ...template,
+      template: {
+        name: "order_paid",
+        language: { code: "id" },
+        components: [
+          { type: "body", parameters: [{ type: "text", text: "493817" }] },
+          {
+            type: "button",
+            sub_type: "url",
+            index: "0",
+            parameters: [{ type: "text", text: "493817" }]
+          }
+        ]
+      }
+    });
+    // Without a code the request is what it always was.
+    expect(calls[1]!.body).toBe(
+      JSON.stringify({
+        ...template,
+        template: {
+          name: "order_paid",
+          language: { code: "id" },
+          components: [
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: "5" },
+                { type: "text", text: "493817" }
+              ]
+            }
+          ]
+        }
+      })
+    );
+  });
+
+  test("a code that is empty or over 15 characters is never cut and never reaches Meta (#2254)", async () => {
+    const { http, calls } = fakeHttp(async () => ({
+      ok: true,
+      status: 200,
+      body: "{}"
+    }));
+
+    for (const authenticationCode of ["", "1".repeat(16)]) {
+      const result = await build(http).send({
+        ...approved,
+        authenticationCode
+      });
+
+      expect(result).toMatchObject({
+        ok: false,
+        retryable: false,
+        failureCode: "authentication_code_invalid",
+        outcome: "not_sent"
+      });
+    }
+
+    expect(calls).toHaveLength(0);
+    expect(
+      await build(http).send({
+        ...approved,
+        authenticationCode: "1".repeat(15)
+      })
+    ).toMatchObject({ ok: true });
+  });
+
+  test("a one-time code without a template is never free text, whatever the window says (#2254)", async () => {
+    const { http, calls } = fakeHttp(async () => ({
+      ok: true,
+      status: 200,
+      body: "{}"
+    }));
+
+    expect(
+      await build(http).send({
+        ...REQUEST,
+        authenticationCode: "493817",
+        serviceWindowOpen: true
+      })
+    ).toMatchObject({
+      ok: false,
+      retryable: false,
+      failureCode: "template_not_approved"
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a refused parameter (131009) says nothing about the recipient (#2254)", async () => {
+    const { http } = fakeHttp(async () => ({
+      ok: true,
+      status: 400,
+      body: JSON.stringify({ error: { code: 131009, message: "invalid" } })
+    }));
+    const result = await build(http).send(approved);
+
+    expect(result).toMatchObject({
+      ok: false,
+      retryable: false,
+      failureCode: "rejected"
+    });
+    expect(result).not.toHaveProperty("recipientInvalid");
+  });
+
   test("no approved template fails terminally and never falls back to free text", async () => {
     const { http, calls } = fakeHttp(async () => ({
       ok: true,
@@ -800,6 +1075,22 @@ describe("Meta Cloud adapter", () => {
       failureCode: "template_not_approved"
     });
     expect(calls).toHaveLength(0);
+  });
+
+  test("a template with wrong parameters (132018, Graph v23 on) is refused once and says nothing about the recipient (#2380)", async () => {
+    const { http } = fakeHttp(async () => ({
+      ok: true,
+      status: 400,
+      body: JSON.stringify({ error: { code: 132018, message: "Invalid" } })
+    }));
+    const result = await build(http).send(approved);
+
+    expect(result).toMatchObject({
+      ok: false,
+      retryable: false,
+      failureCode: "rejected"
+    });
+    expect(result).not.toHaveProperty("recipientInvalid");
   });
 
   test("undeliverable number (131026) is a recipient verdict, not an outage", async () => {
@@ -1022,6 +1313,8 @@ describe("module descriptor", () => {
     // `whatsapp:queue:purge` (delegated descriptors); the template approvals
     // and WABA signals are BOUNDED_BY_DESIGN (one row per template / per WABA).
     const purged = [
+      // Issue #2359: files a module asked for, by the same job.
+      "awcms_whatsapp_media_requests",
       "awcms_whatsapp_service_windows",
       "awcms_whatsapp_webhook_receipts"
     ];
@@ -1043,6 +1336,7 @@ describe("module descriptor", () => {
         ...purged,
         "awcms_whatsapp_sender_policies",
         "awcms_whatsapp_meta_templates",
+        "awcms_whatsapp_meta_template_identities",
         "awcms_whatsapp_meta_sender_signals"
       ].sort()
     );
