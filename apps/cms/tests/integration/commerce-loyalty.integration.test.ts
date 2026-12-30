@@ -1625,6 +1625,13 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
       expect(detect.unrepairable[0]!.reason).toBe(
         "unrepairable_history_purged"
       );
+      // The rows that are left agree with each other: no ledger break. The
+      // points in circulation are the balance, not the sum of those rows.
+      expect(detect.ledgerBreaks).toEqual([]);
+      const summary = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+      expect(summary.outstanding).toBe(7);
 
       const repair = await inTenant(TENANT_A, (tx) =>
         reconcileLoyaltyForTenant(tx, TENANT_A, {
@@ -1655,6 +1662,37 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
       expect(repair.repaired).toBe(0);
       expect(repair.unrepairable).toHaveLength(1);
       expect(await balanceOf(TENANT_A, customerId)).toBe(7);
+      const summary = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+      expect(summary.outstanding).toBe(7);
+    });
+
+    test("a wrong running balance after a purged row is still a ledger break", async () => {
+      const customerId = await twoEntries();
+      const [account] = (await getAdminSql()`
+        SELECT id FROM awcms_commerce_loyalty_accounts
+        WHERE tenant_id = ${TENANT_A} AND customer_id = ${customerId}
+      `) as { id: string }[];
+      // Entry 1 is purged; entry 3 should end at 7 + 5 = 12.
+      await getAdminSql()`
+        INSERT INTO awcms_commerce_loyalty_ledger
+          (tenant_id, account_id, account_seq, kind, points, balance_after,
+           source_type, actor_tenant_user_id, reason, idempotency_key)
+        VALUES (${TENANT_A}, ${account!.id}, 3, 'adjustment', 5, 13, 'manual',
+                ${ACTOR}, 'test', 'break-after-purge')
+      `;
+      await getAdminSql()`
+        DELETE FROM awcms_commerce_loyalty_ledger
+        WHERE tenant_id = ${TENANT_A} AND account_seq = 1
+      `;
+
+      const report = await inTenant(TENANT_A, (tx) =>
+        reconcileLoyaltyForTenant(tx, TENANT_A, { repair: false })
+      );
+      expect(report.ledgerBreaks).toEqual([
+        { accountId: account!.id, badRows: 1 }
+      ]);
     });
 
     test("drift is detected read-only, then repaired by rewriting only the projection", async () => {

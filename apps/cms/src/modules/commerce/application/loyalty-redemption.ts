@@ -344,7 +344,8 @@ export async function prepareRedemption(
   const restoreExpiresAt = soonestExpiryConsumedBy(
     entries,
     input.points,
-    input.now.getTime()
+    input.now.getTime(),
+    account.version
   );
 
   return {

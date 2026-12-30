@@ -177,20 +177,39 @@ export type ExpirableLot = {
 };
 
 /**
+ * The lots of the unbroken run of entries that ends at the newest one.
+ *
+ * `accountVersion` is the account's last `accountSeq`. The sequence has no gaps,
+ * so a missing number is a row that the retention job removed, possibly a debit
+ * or a reversal. A lot older than the last gap may therefore hold less than its
+ * remaining rows say, and it is left out. That can only move debits onto newer
+ * lots, so an amount can be too low but never too high.
+ */
+function replayTrustedLots(
+  entries: readonly ReplayEntry[],
+  accountVersion: number
+): Map<string, LotState> {
+  const newestFirst = [...entries].sort((a, b) => b.accountSeq - a.accountSeq);
+  const top = Math.max(accountVersion, newestFirst[0]?.accountSeq ?? 0);
+  const gap = newestFirst.findIndex(
+    (entry, index) => entry.accountSeq < top - index
+  );
+
+  return replayLoyaltyLots(gap === -1 ? newestFirst : newestFirst.slice(0, gap))
+    .lots;
+}
+
+/**
  * Earn lots whose `expiresAt <= asOf` and that have no `expire` entry yet,
  * with the points each still holds — soonest-expiry first. A lot with
  * `remaining === 0` is returned too: it still needs its zero-point marker so
  * the expiry scan terminates (`sql/950`'s `expire_lot_key`).
  *
- * `accountVersion` is the account's last `accountSeq`; the sequence has no
- * gaps, so a missing number is a row that the retention job removed, possibly a
- * debit. Only the unbroken run of entries that ends at the newest one is
- * trusted for amounts (issue #787). A lot older than that run gets
- * `remaining: 0`: the marker ends the scan and nothing is taken twice. Trusting
- * only the gap-free history of each lot is not enough: an older lot that lost a
- * debit looks fuller than it is and absorbs debits that belong to a newer one.
- * Leaving the older lots out can only move debits onto newer lots, so an amount
- * can be too low but never too high.
+ * Amounts come from `replayTrustedLots` (issue #787). A lot older than that run
+ * gets `remaining: 0`: the marker ends the scan and nothing is taken twice.
+ * Trusting only the gap-free history of each lot is not enough: an older lot
+ * that lost a debit looks fuller than it is and absorbs debits that belong to a
+ * newer one.
  */
 export function findExpirableLots(
   entries: readonly ReplayEntry[],
@@ -207,14 +226,7 @@ export function findExpirableLots(
     }
   }
 
-  const newestFirst = [...entries].sort((a, b) => b.accountSeq - a.accountSeq);
-  const top = Math.max(accountVersion, newestFirst[0]?.accountSeq ?? 0);
-  const gap = newestFirst.findIndex(
-    (entry, index) => entry.accountSeq < top - index
-  );
-  const trusted = replayLoyaltyLots(
-    gap === -1 ? newestFirst : newestFirst.slice(0, gap)
-  ).lots;
+  const trusted = replayTrustedLots(entries, accountVersion);
 
   const result: ExpirableLot[] = [];
   for (const lot of lots.values()) {
@@ -240,14 +252,16 @@ export function findExpirableLots(
  * entry (those points are gone; clawing them back again would be a double
  * deduction). Points the customer already SPENT from the lot are included —
  * they are clawed back and may drive the balance negative (ADR-0026 D6).
- * Returns 0 when the lot is unknown.
+ * Returns 0 when the lot is unknown, and also when a row after it was purged:
+ * that row may be an earlier reversal, and the points it took must not be taken
+ * twice (issue #788).
  */
 export function computeReversalPoints(
   entries: readonly ReplayEntry[],
-  lotId: string
+  lotId: string,
+  accountVersion: number
 ): number {
-  const { lots } = replayLoyaltyLots(entries);
-  const lot = lots.get(lotId);
+  const lot = replayTrustedLots(entries, accountVersion).get(lotId);
   if (!lot) return 0;
   return Math.max(
     0,
@@ -278,16 +292,17 @@ export function pointsReversedFromLot(
  * The points a REFUND of `refundedCents` (cumulative, out of `totalCents`)
  * must have taken back from the lot by now, less what was already taken back:
  * `floor(lot points * refunded / total)` capped at what the lot can still
- * give (its points, minus lapsed, minus already reversed). Exact at 100%.
+ * give (its points, minus lapsed, minus already reversed). Exact at 100%. 0 when
+ * a row after the lot was purged, as in `computeReversalPoints`.
  */
 export function computeRefundReversalPoints(
   entries: readonly ReplayEntry[],
   lotId: string,
   refundedCents: bigint,
-  totalCents: bigint
+  totalCents: bigint,
+  accountVersion: number
 ): number {
-  const { lots } = replayLoyaltyLots(entries);
-  const lot = lots.get(lotId);
+  const lot = replayTrustedLots(entries, accountVersion).get(lotId);
   if (!lot || totalCents <= 0n || refundedCents <= 0n) return 0;
   const alreadyReversed = pointsReversedFromLot(entries, lotId);
   const target =
@@ -308,15 +323,20 @@ export function computeRefundReversalPoints(
  * the points back copies it, so spending then cancelling cannot turn points
  * that were about to lapse into permanent ones.
  *
+ * Only lots of `replayTrustedLots` count (issue #788): an older lot that lost a
+ * debit to the purge may be empty, and its date would let restored points lapse
+ * too early.
+ *
  * Pure and read-only: it works on the replay's own lot state and does not
  * mutate the entries.
  */
 export function soonestExpiryConsumedBy(
   entries: readonly ReplayEntry[],
   points: number,
-  atMs: number
+  atMs: number,
+  accountVersion: number
 ): Date | null {
-  const { lots } = replayLoyaltyLots(entries);
+  const lots = replayTrustedLots(entries, accountVersion);
   const seqOf = new Map<string, number>();
   for (const entry of entries) seqOf.set(entry.id, entry.accountSeq);
 

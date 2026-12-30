@@ -238,14 +238,15 @@ describe("findExpirableLots", () => {
 
 describe("computeReversalPoints", () => {
   test("an untouched earn reverses in full", () => {
-    expect(computeReversalPoints([earn(1, 100, 0, 30, "a")], "a")).toBe(100);
+    expect(computeReversalPoints([earn(1, 100, 0, 30, "a")], "a", 1)).toBe(100);
   });
 
   test("points the customer already spent ARE reversed (the balance may go negative)", () => {
     expect(
       computeReversalPoints(
         [earn(1, 100, 0, 30, "a"), entry(2, "redeem", -80, 1)],
-        "a"
+        "a",
+        2
       )
     ).toBe(100);
   });
@@ -258,13 +259,40 @@ describe("computeReversalPoints", () => {
           entry(2, "redeem", -30, 1),
           entry(3, "expire", -70, 11, { sourceId: "a" })
         ],
-        "a"
+        "a",
+        3
       )
     ).toBe(30);
   });
 
   test("an unknown lot reverses nothing", () => {
-    expect(computeReversalPoints([earn(1, 10, 0, null, "a")], "zzz")).toBe(0);
+    expect(computeReversalPoints([earn(1, 10, 0, null, "a")], "zzz", 1)).toBe(
+      0
+    );
+  });
+
+  test("a purged row after the lot may be its reversal: nothing more is taken", () => {
+    // Entry 2 took 60 points back and was purged; entry 3 took 10 more.
+    const entries = [
+      earn(1, 100, 0, null, "a"),
+      entry(3, "reversal", -10, 3, { reversesEntryId: "a" })
+    ];
+    expect(computeReversalPoints(entries, "a", 3)).toBe(0);
+    // The newest row is the one that is gone.
+    expect(computeReversalPoints(entries.slice(0, 1), "a", 2)).toBe(0);
+  });
+
+  test("a row purged before the lot changes nothing", () => {
+    expect(
+      computeReversalPoints(
+        [
+          earn(3, 100, 0, null, "a"),
+          entry(4, "reversal", -10, 3, { reversesEntryId: "a" })
+        ],
+        "a",
+        4
+      )
+    ).toBe(90);
   });
 });
 
@@ -284,10 +312,9 @@ describe("the accounting identity holds for any generated ledger", () => {
     for (let seed = 1; seed <= 200; seed += 1) {
       const random = mulberry32(seed);
       const entries: ReplayEntry[] = [];
-      let seq = 0;
       let day = 0;
       for (let step = 0; step < 40; step += 1) {
-        seq += 1;
+        let seq = entries.length + 1;
         day += Math.floor(random() * 6);
         const roll = random();
         if (roll < 0.4) {
@@ -316,7 +343,6 @@ describe("the accounting identity holds for any generated ledger", () => {
             );
             seq += 1;
           }
-          seq -= 1;
         } else if (roll < 0.93) {
           entries.push(
             entry(seq, "adjustment", 1 + Math.floor(random() * 50), day)
@@ -331,7 +357,11 @@ describe("the accounting identity holds for any generated ledger", () => {
           const candidates = earns.filter((e) => !reversed.has(e.id));
           const target = candidates[Math.floor(random() * candidates.length)];
           if (target) {
-            const points = computeReversalPoints(entries, target.id);
+            const points = computeReversalPoints(
+              entries,
+              target.id,
+              entries.length
+            );
             if (points > 0) {
               entries.push(
                 entry(seq, "reversal", -points, day, {

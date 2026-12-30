@@ -776,7 +776,7 @@ export async function reverseEarnForCancelledOrder(
   );
 
   const entries = await loadReplayEntries(tx, tenantId, account.id);
-  const points = computeReversalPoints(entries, earn.id);
+  const points = computeReversalPoints(entries, earn.id, account.version);
   if (points <= 0) return { kind: "nothing_to_reverse" };
 
   const result = await appendLedgerEntry(tx, tenantId, account, {
@@ -861,7 +861,8 @@ export async function reverseEarnForRefund(
     entries,
     earn.id,
     params.cumulativeRefundedCents,
-    params.orderTotalCents
+    params.orderTotalCents,
+    account.version
   );
   if (points <= 0) return { kind: "nothing_to_reverse" };
 
@@ -1448,7 +1449,7 @@ export type LoyaltySummary = {
     /** `earned - redeemed - expired + adjustmentsNet - reversed + restored`. */
     net: number;
   };
-  /** Σ of every ledger row ever — the authoritative points in circulation. */
+  /** The points in circulation: every account's balance after its newest ledger row. */
   outstanding: number;
   accounts: number;
   accountsWithNegativeBalance: number;
@@ -1458,9 +1459,11 @@ export type LoyaltySummary = {
  * Earned / redeemed / expired / outstanding without double counting: every
  * figure is a SUM over the single ledger, grouped by `kind`, so one point is
  * counted once (an `earn` is only ever in `earned`; its later `expire` or
- * `reversal` is a different row in a different bucket). `outstanding` is the
- * ledger's all-time sum, NOT the projection — so it stays right even if a
- * projection has drifted (`reconcile` reports that separately).
+ * `reversal` is a different row in a different bucket). `outstanding` is what
+ * the newest ledger row of each account says, NOT the projection — so it stays
+ * right even if a projection has drifted (`reconcile` reports that separately).
+ * It is not a sum of the rows: the retention job removes old ones (issue #788).
+ * Only an account without any row left is read from its projection.
  */
 export async function fetchLoyaltySummary(
   tx: Bun.SQL,
@@ -1492,8 +1495,15 @@ export async function fetchLoyaltySummary(
 
   const totals = (await tx`
     SELECT
-      (SELECT COALESCE(SUM(points), 0) FROM awcms_commerce_loyalty_ledger
-        WHERE tenant_id = ${tenantId}) AS outstanding,
+      (SELECT COALESCE(SUM(COALESCE(newest.balance_after, a.balance)), 0)
+        FROM awcms_commerce_loyalty_accounts a
+        LEFT JOIN LATERAL (
+          SELECT l.balance_after FROM awcms_commerce_loyalty_ledger l
+          WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id
+          ORDER BY l.account_seq DESC
+          LIMIT 1
+        ) newest ON true
+        WHERE a.tenant_id = ${tenantId}) AS outstanding,
       (SELECT COUNT(*)::int FROM awcms_commerce_loyalty_accounts
         WHERE tenant_id = ${tenantId}) AS accounts,
       (SELECT COUNT(*)::int FROM awcms_commerce_loyalty_accounts
@@ -1607,15 +1617,25 @@ export async function reconcileLoyaltyForTenant(
     ledger_version: string | number | bigint;
   }[];
 
+  // Each unbroken run of entries is summed on its own. A run that does not start
+  // at entry 1 follows a purged row, so it starts from what its first row says.
   const breakRows = (await tx`
     SELECT account_id, COUNT(*)::int AS bad_rows
     FROM (
       SELECT account_id,
-        balance_after - SUM(points) OVER (
-          PARTITION BY account_id ORDER BY account_seq
-        ) AS diff
-      FROM awcms_commerce_loyalty_ledger
-      WHERE tenant_id = ${tenantId}
+        balance_after - SUM(points) OVER run
+          - CASE WHEN FIRST_VALUE(account_seq) OVER run = 1 THEN 0
+              ELSE FIRST_VALUE(balance_after - points) OVER run
+            END AS diff
+      FROM (
+        SELECT account_id, account_seq, points, balance_after,
+          account_seq - ROW_NUMBER() OVER (
+            PARTITION BY account_id ORDER BY account_seq
+          ) AS run_id
+        FROM awcms_commerce_loyalty_ledger
+        WHERE tenant_id = ${tenantId}
+      ) entries
+      WINDOW run AS (PARTITION BY account_id, run_id ORDER BY account_seq)
     ) running
     WHERE diff <> 0
     GROUP BY account_id

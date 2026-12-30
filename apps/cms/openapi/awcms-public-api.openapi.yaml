@@ -86774,7 +86774,7 @@ components:
           format: date-time
     LoyaltySummary:
       type: object
-      description: "Issue #289 — ledger-summed figures. `net` = earned − redeemed − expired + adjustmentsNet − reversed + restored. `outstanding` is the all-time sum of the ledger (not the projection), so it stays right if a projection has drifted."
+      description: "Issue #289 — ledger-summed figures. `net` = earned − redeemed − expired + adjustmentsNet − reversed + restored. `outstanding` is the balance after the newest ledger entry of every account (not the projection), so it stays right if a projection has drifted or old entries were removed by the retention job."
       required:
         - from
         - to
