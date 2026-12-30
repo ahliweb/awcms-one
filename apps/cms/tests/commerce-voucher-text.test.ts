@@ -68,3 +68,16 @@ describe("what the list says about one voucher", () => {
     });
   });
 });
+
+describe("the edit button of a voucher", () => {
+  test.each(["en", "id"] satisfies Locale[])(
+    "has a spoken name that starts with its visible words (%s)",
+    (locale) => {
+      const { t } = getTranslator(locale);
+
+      expect(t("Edit voucher {code}", { code: "HEMAT10" })).toStartWith(
+        `${t("Edit")} `
+      );
+    }
+  );
+});

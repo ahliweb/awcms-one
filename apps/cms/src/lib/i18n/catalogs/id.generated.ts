@@ -1700,7 +1700,7 @@ export const ID_CATALOG: CompiledCatalog = {
   "Edit term": ["Sunting istilah"],
   "Edit the lead or delete it": ["Ubah atau hapus prospek"],
   "Edit the quantity of a cart line": ["Ubah jumlah pada baris keranjang"],
-  "Edit voucher {code}": ["Ubah voucher {code}"],
+  "Edit voucher {code}": ["Sunting voucher {code}"],
   "Edit website": ["Ubah situs web"],
   "Edit widget": ["Sunting widget"],
   "Edit {code}": ["Sunting {code}"],

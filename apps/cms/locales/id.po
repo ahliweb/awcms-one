@@ -5251,7 +5251,7 @@ msgid "You do not have permission to create or change vouchers."
 msgstr "Anda tidak memiliki izin untuk membuat atau mengubah voucher."
 
 msgid "Edit voucher {code}"
-msgstr "Ubah voucher {code}"
+msgstr "Sunting voucher {code}"
 
 msgid "3 to 40 letters, digits, - or _. Shoppers type it at checkout."
 msgstr "3 sampai 40 huruf, angka, - atau _. Pembeli mengetiknya saat checkout."
