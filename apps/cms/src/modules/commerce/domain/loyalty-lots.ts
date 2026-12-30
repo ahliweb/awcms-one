@@ -181,10 +181,17 @@ export type ExpirableLot = {
  * with the points each still holds — soonest-expiry first. A lot with
  * `remaining === 0` is returned too: it still needs its zero-point marker so
  * the expiry scan terminates (`sql/950`'s `expire_lot_key`).
+ *
+ * `accountVersion` is the account's last `accountSeq`; the sequence has no
+ * gaps. When fewer entries are loaded from a lot's own entry to that number,
+ * the retention job has removed one of them, and it may have been a debit of
+ * this lot (issue #787). Its points are then unknown, so the lot gets
+ * `remaining: 0`: nothing is taken twice, and the marker ends the scan.
  */
 export function findExpirableLots(
   entries: readonly ReplayEntry[],
-  asOf: Date
+  asOf: Date,
+  accountVersion: number
 ): ExpirableLot[] {
   const asOfMs = asOf.getTime();
   const { lots } = replayLoyaltyLots(entries);
@@ -196,13 +203,23 @@ export function findExpirableLots(
     }
   }
 
+  /** Lot ids whose history, from their own entry on, is missing a row. */
+  const incomplete = new Set<string>();
+  [...entries]
+    .sort((a, b) => b.accountSeq - a.accountSeq)
+    .forEach((entry, newerEntries) => {
+      if (newerEntries + 1 < accountVersion - entry.accountSeq + 1) {
+        incomplete.add(entry.id);
+      }
+    });
+
   const result: ExpirableLot[] = [];
   for (const lot of lots.values()) {
     if (lot.expiresAtMs === null || lot.expiresAtMs > asOfMs) continue;
     if (alreadyExpired.has(lot.lotId)) continue;
     result.push({
       lotId: lot.lotId,
-      remaining: lot.remaining,
+      remaining: incomplete.has(lot.lotId) ? 0 : lot.remaining,
       expiresAt: new Date(lot.expiresAtMs)
     });
   }

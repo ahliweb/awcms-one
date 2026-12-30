@@ -469,7 +469,7 @@ export async function expireDueLotsForLockedAccount(
   if (due.length === 0) return 0;
 
   const entries = await loadReplayEntries(tx, tenantId, account.id);
-  const lots = findExpirableLots(entries, asOf);
+  const lots = findExpirableLots(entries, asOf, account.version);
 
   let written = 0;
   for (const lot of lots) {
