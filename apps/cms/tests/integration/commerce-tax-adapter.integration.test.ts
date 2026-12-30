@@ -14,7 +14,7 @@
  *   - a return reverses exactly the returned units from the ORIGINAL snapshot,
  *     the rest on cancellation; the worker role can reverse an expiry;
  *   - exempt-category lines; RLS isolation (and the composite FK);
- *   - a client-supplied tax amount is ignored (the order is repriced server-side).
+ *   - a client-supplied tax amount is refused; the server prices the order itself.
  */
 import {
   afterAll,
@@ -863,22 +863,22 @@ suite("commerce tax adapter integration (Issue #293)", () => {
     ).toBe("awcms_commerce_orders_tax_snapshot_fk");
   });
 
-  test("a client-supplied tax amount is ignored: the order is repriced by the server", async () => {
+  test("a client-supplied tax amount is refused, and the server prices the order", async () => {
     const product = await seedProduct(TENANT_A, "CLI-1", "10000.00");
 
     await cutOver(TENANT_A);
 
-    const validated = validateCreateOrderInput({
-      ...storefrontInput([{ productId: product, quantity: 1 }]),
-      tax: "0.00",
-      taxAmount: "0",
-      total: "10000.00"
-    });
+    const input = storefrontInput([{ productId: product, quantity: 1 }]);
+    for (const field of ["tax", "taxAmount", "total"]) {
+      const refused = validateCreateOrderInput({ ...input, [field]: "0.00" });
+      expect(refused.valid).toBe(false);
+      if (refused.valid) return;
+      expect(refused.errors.map((error) => error.field)).toEqual([field]);
+    }
 
+    const validated = validateCreateOrderInput(input);
     expect(validated.valid).toBe(true);
     if (!validated.valid) return;
-    expect(Object.keys(validated.value)).not.toContain("tax");
-    expect(Object.keys(validated.value)).not.toContain("taxAmount");
 
     const order = await inTenant(TENANT_A, (tx) =>
       createOrderFromCart(

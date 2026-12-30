@@ -488,6 +488,15 @@ suite(
         });
         const key = crypto.randomUUID();
         const body = { ...verify, code: issued.code };
+        // An unknown field is refused before the code is used up (issue #760).
+        await call("requestCommerceStorefrontAccountOtp", otpRequest.POST, {
+          body: { ...ask, extra: 1 },
+          status: 400
+        });
+        await call("verifyCommerceStorefrontAccountOtp", otpVerify.POST, {
+          body: { ...body, extra: 1 },
+          status: 400
+        });
         await call("verifyCommerceStorefrontAccountOtp", otpVerify.POST, {
           body,
           key
@@ -555,6 +564,15 @@ suite(
           body: { name: 5 },
           status: 400
         });
+        await call("updateCommerceStorefrontAccountMe", me.PATCH, {
+          token,
+          body: { name: "Nama Lain", extra: 1 },
+          status: 400
+        });
+        const kept = await call("getCommerceStorefrontAccountMe", me.GET, {
+          token
+        });
+        expect(JSON.stringify(kept)).toContain("Contoh Pelanggan Setia");
         await call("updateCommerceStorefrontAccountMe", me.PATCH, {
           token,
           body: { name: "a".repeat(2_000_000) },
@@ -662,6 +680,11 @@ suite(
         await call("replaceCommerceStorefrontAccountWishlist", wishlist.PUT, {
           token,
           body: {},
+          status: 400
+        });
+        await call("replaceCommerceStorefrontAccountWishlist", wishlist.PUT, {
+          token,
+          body: { productIds: [], extra: 1 },
           status: 400
         });
 
@@ -1024,6 +1047,17 @@ suite(
           privacyOtp.POST,
           { token, body: { type: "export" } }
         );
+        // An unknown field is refused before a code is used up (issue #760).
+        await call(
+          "requestCommerceStorefrontAccountPrivacyOtp",
+          privacyOtp.POST,
+          { token, body: { type: "export", extra: 1 }, status: 400 }
+        );
+        await call("exportCommerceStorefrontAccountData", privacyExport.POST, {
+          token,
+          body: { code: exportCode, extra: 1 },
+          status: 400
+        });
         await call("exportCommerceStorefrontAccountData", privacyExport.POST, {
           token,
           body: { code: exportCode }
@@ -1044,6 +1078,11 @@ suite(
           UPDATE awcms_commerce_orders SET status = 'completed'
           WHERE id = ${order.id}
         `;
+        await call("eraseCommerceStorefrontAccountData", erasure.POST, {
+          token,
+          body: { ...body, extra: 1 },
+          status: 400
+        });
         await call("eraseCommerceStorefrontAccountData", erasure.POST, {
           token,
           body
