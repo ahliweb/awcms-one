@@ -140,6 +140,7 @@ import type { ProductType } from "../../modules/commerce/domain/product-type";
 import type { AttributeAppliesTo } from "../../modules/commerce/domain/attribute-definition";
 import type { AttributeValueType } from "../../modules/commerce/domain/attribute-value";
 import type { ImportRowAction } from "../../modules/commerce/domain/catalog-import";
+import type { VoucherState } from "../../modules/commerce/application/voucher-directory";
 import type {
   VoucherType,
   VoucherStatus
@@ -365,6 +366,15 @@ export function createCommerceLabels(t: Translator["t"]) {
     nominal: t("Fixed amount"),
     free_shipping: t("Free shipping")
   } satisfies Record<VoucherType, string>;
+
+  /** The voucher list: whether a shopper can use the voucher now, and why not. */
+  const voucherState = {
+    active: t("Active"),
+    scheduled: t("Not started yet"),
+    ended: t("Has ended"),
+    used_up: t("Used up"),
+    inactive: t("Inactive")
+  } satisfies Record<VoucherState, string>;
 
   const campaignStatus = {
     draft: t("Draft"),
@@ -737,6 +747,7 @@ export function createCommerceLabels(t: Translator["t"]) {
     attributeAppliesTo,
     importRowAction,
     voucherType,
+    voucherState,
     campaignStatus,
     campaignChannel,
     reviewStatus,
@@ -825,6 +836,15 @@ export const orderStatusTone: Record<OrderStatus, CommerceTone> = {
   completed: "success",
   cancelled: "danger",
   expired: "neutral"
+};
+
+/** Issue #726 - a voucher's tone: used up is the one that may need a decision, a higher quota or a new voucher. */
+export const voucherStateTone: Record<VoucherState, CommerceTone> = {
+  active: "success",
+  scheduled: "info",
+  ended: "neutral",
+  used_up: "warning",
+  inactive: "neutral"
 };
 
 /** Issue #284 - a register session's tone: open is live, `closing` needs a supervisor, closed is done, corrected is a closed session that was amended. */

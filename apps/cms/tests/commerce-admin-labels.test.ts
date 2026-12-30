@@ -47,7 +47,7 @@ const idEntries = flatten(idLabels);
 
 describe("createCommerceLabels", () => {
   test("returns a non-empty map for every enum (a vacuous pass is not a pass)", () => {
-    expect(Object.keys(idLabels).length).toBe(53);
+    expect(Object.keys(idLabels).length).toBe(54);
     for (const [, values] of Object.entries(idLabels)) {
       expect(Object.keys(values as object).length).toBeGreaterThan(0);
     }
@@ -111,6 +111,16 @@ describe("createCommerceLabels", () => {
     expect(Object.keys(idLabels.customerStatus).sort()).toEqual(
       ["active", "blocked"].sort()
     );
+  });
+
+  test("voucherState says whether a shopper can use the voucher now, and why not", () => {
+    expect(idLabels.voucherState).toEqual({
+      active: "Aktif",
+      scheduled: "Belum mulai",
+      ended: "Sudah berakhir",
+      used_up: "Kuota habis",
+      inactive: "Nonaktif"
+    });
   });
 
   test("paymentGatewayStatus is the RAW gateway session state, distinct from orderStatus", () => {

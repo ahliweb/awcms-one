@@ -5211,9 +5211,6 @@ msgstr "Gratis ongkos kirim"
 msgid "Minimum order"
 msgstr "Minimum belanja"
 
-msgid "Max discount (percentage only)"
-msgstr "Diskon maksimum (khusus persentase)"
-
 msgid "Quota (0 = unlimited)"
 msgstr "Kuota (0 = tanpa batas)"
 
@@ -5223,15 +5220,65 @@ msgstr "Tampilkan di strip voucher publik"
 msgid "Create voucher"
 msgstr "Buat voucher"
 
+msgid "Search vouchers"
+msgstr "Cari voucher"
+
+msgid "Code or name"
+msgstr "Kode atau nama"
+
+msgid "The voucher was created."
+msgstr "Voucher sudah dibuat."
+
+msgid "The voucher was saved."
+msgstr "Voucher sudah disimpan."
+
+msgid "The voucher was deleted."
+msgstr "Voucher sudah dihapus."
+
+msgid "Write an amount like {example}."
+msgstr "Tulis nominal seperti {example}."
+
+msgid "Check these fields:"
+msgstr "Periksa isian ini:"
+
+msgid "Another voucher already has this code."
+msgstr "Kode ini sudah dipakai voucher lain."
+
+msgid "This voucher does not exist or was deleted."
+msgstr "Voucher ini tidak ada atau sudah dihapus."
+
+msgid "You do not have permission to create or change vouchers."
+msgstr "Anda tidak memiliki izin untuk membuat atau mengubah voucher."
+
+msgid "Edit voucher {code}"
+msgstr "Ubah voucher {code}"
+
+msgid "3 to 40 letters, digits, - or _. Shoppers type it at checkout."
+msgstr "3 sampai 40 huruf, angka, - atau _. Pembeli mengetiknya saat checkout."
+
+msgid "Percent, up to 100, for a percentage; rupiah for a fixed amount."
+msgstr "Persen, paling tinggi 100, untuk persentase; rupiah untuk nominal."
+
+msgid "Highest discount"
+msgstr "Diskon tertinggi"
+
+msgid "In rupiah. Leave it empty for no upper limit."
+msgstr "Dalam rupiah. Kosongkan bila tanpa batas atas."
+
+msgid "In rupiah. Leave it empty for no minimum."
+msgstr "Dalam rupiah. Kosongkan bila tanpa minimum."
+
+msgid "Both times are in the time zone of your device."
+msgstr "Kedua waktu memakai zona waktu perangkat Anda."
+
+msgid "Period (WIB)"
+msgstr "Masa berlaku (WIB)"
+
 msgid "No vouchers yet"
 msgstr "Belum ada voucher"
 
 msgid "Vouchers created for this tenant will appear here."
 msgstr "Voucher yang dibuat untuk tenant ini akan muncul di sini."
-
-msgid "{count} voucher"
-msgid_plural "{count} vouchers"
-msgstr[0] "{count} voucher"
 
 msgid "Quota / Used"
 msgstr "Kuota / Terpakai"
@@ -20447,9 +20494,6 @@ msgstr "Tidak dapat membuat testimoni. Pastikan ID objek media avatar adalah gam
 msgid "Could not create the testimonial. Please try again."
 msgstr "Tidak dapat membuat testimoni. Silakan coba lagi."
 
-msgid "Could not create the voucher. Check the code is unique and the window is valid."
-msgstr "Tidak dapat membuat voucher. Pastikan kode belum dipakai dan rentang waktunya valid."
-
 msgid "Could not create the webhook endpoint. Try again."
 msgstr "Tidak dapat membuat endpoint webhook. Coba lagi."
 
@@ -20617,3 +20661,30 @@ msgstr "Membatalkan…"
 
 msgid "{count} recipient(s)"
 msgstr "{count} penerima"
+
+msgid "{value}%, up to {amount}"
+msgstr "{value}%, paling banyak {amount}"
+
+msgid "{value}%, no upper limit"
+msgstr "{value}%, tanpa batas atas"
+
+msgid "Minimum order {amount}"
+msgstr "Minimum belanja {amount}"
+
+msgid "No minimum order"
+msgstr "Tanpa minimum belanja"
+
+msgid "{used} of {quota}"
+msgstr "{used} dari {quota}"
+
+msgid "{count}, unlimited"
+msgstr "{count}, tanpa batas"
+
+msgid "Not started yet"
+msgstr "Belum mulai"
+
+msgid "Has ended"
+msgstr "Sudah berakhir"
+
+msgid "Used up"
+msgstr "Kuota habis"
