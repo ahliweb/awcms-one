@@ -1,4 +1,4 @@
-# CI on standard GitHub-hosted runners (ADR-0063, status Proposed; internal
+# CI on standard GitHub-hosted runners (ADR-0063, status Accepted; internal
 # cross-portfolio standard DL-170).
 #
 # One job per leg of tools/ci/legs.ts. Each job runs the SAME leg runner the

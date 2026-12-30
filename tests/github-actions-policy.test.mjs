@@ -6,7 +6,7 @@
  * statuses. This repository is public, and the standard now says that every
  * public repository runs all CI jobs, the required per-PR checks included, on
  * standard GitHub-hosted runners, which are free for public repositories.
- * ADR-0063 (Proposed until the owner approves it) therefore brings back exactly
+ * ADR-0063 therefore brings back exactly
  * one root workflow, `ci.yml`, with one job per leg of `tools/ci/legs.ts`; each job runs the same leg runner the
  * local gate runs, so there is no second implementation of any leg.
  *

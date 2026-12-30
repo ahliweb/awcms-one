@@ -9,7 +9,7 @@
 - **Decision maker:** ahliweb
 - **Related:** [ADR-0019](0019-production-topology-two-images-a-jobs-sidecar-and-a-fail-closed-preflight.md) (the `codeql`/`e2e`/`check-cms` gates this ADR replaces the running surface of, not their intent); [ADR-0020](0020-publish-only-the-cms-images-to-ghcr-with-sbom-and-provenance.md) (a separate, non-required workflow this ADR does not touch); AGENTS.md's "The gates" (the twelve required status checks this ADR's part 1 reproduces 1:1); issue [#225](https://github.com/ahliweb/awcms-one/issues/225)
 
-**Amendment proposed by [ADR-0063](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md):** this repository is public, and the internal cross-portfolio standard DL-170 requires every public repository to run its CI, required checks included, on standard GitHub-hosted runners. Under ADR-0063, `.github/workflows/ci.yml` runs the twelve legs there with the same leg runners, and `bun run ci:pr` with the `local-ci/*` statuses stays as a supplement. The reasoning below is the record of the 26 September 2026 decision.
+**Amended by [ADR-0063](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md):** this repository is public, and the internal cross-portfolio standard DL-170 requires every public repository to run its CI, required checks included, on standard GitHub-hosted runners. Under ADR-0063, `.github/workflows/ci.yml` runs the twelve legs there with the same leg runners, and `bun run ci:pr` with the `local-ci/*` statuses stays as a supplement. The reasoning below is the record of the 26 September 2026 decision.
 
 ## Context
 
@@ -85,7 +85,7 @@ This PR (#225 part 1) is deliberately incomplete on its own: `.github/workflows/
 
 `.github/workflows/images.yml` and `release.yml` are out of scope for this migration; they are not required status checks and this ADR does not touch them (see [ADR-0023](0023-release-images-are-built-signed-and-published-from-a-trusted-release-host.md) for their own replacement).
 
-**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. Those steps removed the parallel GitHub Actions run. While ADR-0063 is Proposed, this decision stands and the twelve `local-ci/*` contexts are the required checks. The pull request that implements ADR-0063 adds one root workflow that runs beside them, and it is merged only if ahliweb approves that ADR. `tests/github-actions-policy.test.mjs` (named `tanpa-github-actions` until ADR-0063) fails the root suite on a second root workflow, or on a `ci.yml` that differs from the expected one.
+**Status: all three steps landed.** Step 2 (branch protection retargeted to the twelve `local-ci/*` contexts) and step 3 (every root workflow file, including `images.yml`/`release.yml`, and `.github/dependabot.yml`, deleted) both landed in issue #225 part 3. Those steps removed the parallel GitHub Actions run. ADR-0063 amends this decision; until the owner changes branch protection, the twelve `local-ci/*` contexts are the required checks. ahliweb approved ADR-0063 on 30 December 2026, and the pull request that implements it adds one root workflow that runs beside them. `tests/github-actions-policy.test.mjs` (named `tanpa-github-actions` until ADR-0063) fails the root suite on a second root workflow, or on a `ci.yml` that differs from the expected one.
 
 ## Consequences
 

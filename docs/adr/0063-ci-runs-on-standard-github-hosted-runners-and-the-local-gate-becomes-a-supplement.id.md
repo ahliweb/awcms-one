@@ -1,12 +1,12 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](0063-ci-runs-on-standard-github-hosted-runners-and-the-local-gate-becomes-a-supplement.md)
 
-<!-- i18n-source-hash: sha256:87428286a00f1039a46032d57bfa923b70b152aeb6b6cdb7155b6241135e88ab -->
+<!-- i18n-source-hash: sha256:9c27b00d88042eb1000d3315b6434b2e30deacd88f0f2254f274f241f413ce1b -->
 
 # ADR-0063 — CI berjalan di runner standar yang dihosting GitHub, dan gerbang lokal menjadi pelengkap
 
-- **Status:** Diusulkan
+- **Status:** Diterima
 - **Tanggal:** 30 Desember 2026
-- **Pengambil keputusan:** diusulkan di pull request pelaksana untuk ditinjau ahliweb. Menyetujui ADR ini adalah tindakan ahliweb dan mendahului merge. Mengubah branch protection juga tindakan ahliweb (D4).
+- **Pengambil keputusan:** ahliweb, pemilik, pada 30 Desember 2026 lewat dialog pilihan baku, setelah dua belas job Actions dan dua belas context `local-ci/*` hijau pada pull request pelaksananya. Mengubah branch protection adalah tindakan ahliweb yang terpisah (D4).
 - **Terkait:** issue [#657](https://github.com/ahliweb/awcms-one/issues/657) dan pull request [#658](https://github.com/ahliweb/awcms-one/pull/658) (versi pertama pekerjaan ini, yang dipindahkan ADR ini ke `main` terkini); [ADR-0021](0021-zero-github-actions-local-ci-with-exact-sha-statuses.id.md) (keputusan yang diubah ADR ini); [ADR-0060](0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.id.md) dan [ADR-0062](0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.id.md) (leg keamanan, yang kini juga memeriksa workflow ini); `tools/ci/legs.ts`, `.github/workflows/ci.yml`, `tests/github-actions-policy.test.mjs`
 
 ## Konteks

@@ -2,9 +2,9 @@
 
 # ADR-0063 — CI runs on standard GitHub-hosted runners, and the local gate becomes a supplement
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 30 December 2026
-- **Decision maker:** proposed in the implementing pull request for ahliweb's review. Approving this ADR is ahliweb's action and comes before the merge. Changing branch protection is ahliweb's action too (D4).
+- **Decision maker:** ahliweb, the owner, on 30 December 2026 in the standard choice dialog, after the twelve Actions jobs and the twelve `local-ci/*` contexts were green on the implementing pull request. Changing branch protection is a separate action of ahliweb (D4).
 - **Related:** issue [#657](https://github.com/ahliweb/awcms-one/issues/657) and pull request [#658](https://github.com/ahliweb/awcms-one/pull/658) (the first version of this work, which this one ports to the current `main`); [ADR-0021](0021-zero-github-actions-local-ci-with-exact-sha-statuses.md) (the decision this one amends); [ADR-0060](0060-sast-with-opengrep-replaces-codeql-in-the-security-leg.md) and [ADR-0062](0062-the-security-leg-adds-a-per-ecosystem-l1-layer-a-verified-opengrep-signature-and-a-non-blocking-betterleaks-pilot.md) (the security leg, which now also checks the workflow); `tools/ci/legs.ts`, `.github/workflows/ci.yml`, `tests/github-actions-policy.test.mjs`
 
 ## Context
