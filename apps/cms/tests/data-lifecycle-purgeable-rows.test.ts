@@ -204,15 +204,47 @@ describe("the decisions", () => {
       .sort();
 
   test("the tables that keep some or all old rows", () => {
-    // awcms-one: two `commerce` tables keep every old row and two keep some.
+    // awcms-one: two `commerce` tables keep every old row; the others listed keep a row
+    // that another row still points at.
     expect(keys("none")).toEqual([
       "commerce.loyalty_redemption_settings",
       "commerce.protected_media_links",
       "omes_control.repository_progress_config"
     ]);
     expect(keys("only")).toEqual([
+      "commerce.affiliates",
+      "commerce.booking_offering_links",
+      "commerce.booking_reservation_links",
+      "commerce.campaigns",
+      "commerce.cancellation_policies",
+      "commerce.categories",
+      "commerce.conversations",
+      "commerce.customer_accounts",
+      "commerce.customers",
+      "commerce.document_deliveries",
+      "commerce.expense_categories",
+      "commerce.expenses",
+      "commerce.flash_sales",
       "commerce.loyalty_accounts",
+      "commerce.loyalty_ledger",
       "commerce.loyalty_programs",
+      "commerce.order_items",
+      "commerce.orders",
+      "commerce.payment_allocations",
+      "commerce.product_variants",
+      "commerce.products",
+      "commerce.quotation_versions",
+      "commerce.quotations",
+      "commerce.refunds",
+      "commerce.register_movements",
+      "commerce.register_sessions",
+      "commerce.registers",
+      "commerce.returns",
+      "commerce.segment_versions",
+      "commerce.segments",
+      "commerce.stored_value_accounts",
+      "commerce.stored_value_programs",
+      "commerce.work_orders",
       "data_lifecycle.subject_requests",
       "identity_access.delegated_access_grants",
       "identity_access.invitations",
@@ -226,7 +258,7 @@ describe("the decisions", () => {
       "omes_control.operation_requests",
       "omes_control.servers"
     ]);
-    expect(keys("all").length).toBe(generic.length - 17);
+    expect(keys("all").length).toBe(generic.length - 48);
   });
 });
 

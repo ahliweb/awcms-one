@@ -1,5 +1,9 @@
 import { FINANCIAL_RECORD_WINDOW } from "../_shared/financial-record-retention";
-import { pastRows, softDeletedRows } from "./domain/purgeable-rows";
+import {
+  keepReferencedRows,
+  pastRows,
+  softDeletedRows
+} from "./domain/purgeable-rows";
 import {
   CUSTOMER_PUSH_DATA_LIFECYCLE,
   CUSTOMER_PUSH_SUBJECT_DATA
@@ -1535,7 +1539,7 @@ export const commerceModule = defineModule({
    * WAS restored has `deleted_at IS NULL` again, so it is just as
    * unreachable as one that was never deleted).
    */
-  dataLifecycle: [
+  dataLifecycle: keepReferencedRows([
     {
       key: "commerce.categories",
       tableName: "awcms_commerce_categories",
@@ -3897,7 +3901,7 @@ export const commerceModule = defineModule({
       executionMode: "generic",
       purgeableRows: pastRows("The report of an import that has run.")
     }
-  ],
+  ]),
   /**
    * ADR-0094 wave-shape reuse: all four tables are catalog/business data, not
    * data about a person. None carries a `created_by`/`updated_by`/

@@ -3394,17 +3394,26 @@ export const WORKER_COLUMN_GRANTS: Record<
   // worker's SELECT names the columns a job reads and nothing else. The purges
   // read the key, the tenant and their cursor; the push jobs join a session for
   // its two end dates; the stored-value report joins an account for its kind.
+  // sql/1211: the age purge also reads the references that start on three of
+  // them, so a row that is still pointed at waits.
   awcms_commerce_customer_otps: {
     SELECT: ["id", "tenant_id", "expires_at"]
   },
   awcms_commerce_customer_sessions: {
-    SELECT: ["id", "tenant_id", "expires_at", "revoked_at"]
+    SELECT: ["id", "tenant_id", "expires_at", "revoked_at", "account_id"]
   },
   awcms_commerce_document_deliveries: {
-    SELECT: ["id", "tenant_id", "created_at"]
+    SELECT: ["id", "tenant_id", "created_at", "resend_of_id"]
   },
   awcms_commerce_stored_value_accounts: {
-    SELECT: ["id", "tenant_id", "kind", "deleted_at"]
+    SELECT: [
+      "id",
+      "tenant_id",
+      "kind",
+      "deleted_at",
+      "customer_id",
+      "program_id"
+    ]
   },
   awcms_commerce_webhook_endpoints: {
     SELECT: ["id", "tenant_id", "revoked_at"]

@@ -557,7 +557,8 @@ describe("registries agree", () => {
   test("every document table answers retention; every one but the counter answers subject data", () => {
     const lifecycle = commerceModule.dataLifecycle ?? [];
     for (const descriptor of DOCUMENT_DATA_LIFECYCLE) {
-      expect(lifecycle).toContain(descriptor);
+      // By key: the module adds what a row waits for (`keepReferencedRows`).
+      expect(lifecycle.map((one) => one.key)).toContain(descriptor.key);
       expect(descriptor.executionMode).toBe("generic");
       expect(descriptor.retentionMaxDays).toBeGreaterThanOrEqual(
         descriptor.retentionMinDays

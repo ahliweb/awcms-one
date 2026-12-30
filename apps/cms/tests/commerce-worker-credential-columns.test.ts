@@ -18,32 +18,32 @@ import {
 import { stripSqlComments } from "../scripts/sql-grants";
 import { commerceModule } from "../src/modules/commerce/module";
 
-const statements = stripSqlComments(
-  readFileSync(
-    path.resolve(
-      import.meta.dir,
-      "../sql/1073_awcms_commerce_worker_credential_columns.sql"
-    ),
-    "utf8"
-  )
+const sqlOf = (name: string): string =>
+  stripSqlComments(
+    readFileSync(path.resolve(import.meta.dir, "../sql", name), "utf8")
+  );
+
+const statements = sqlOf("1073_awcms_commerce_worker_credential_columns.sql");
+/** Adds reference columns to three of the five lists, and grants no table. */
+const referenceStatements = sqlOf(
+  "1211_awcms_commerce_worker_purge_reference_columns.sql"
 );
 
-const grantedColumns = new Map(
-  [
-    ...statements.matchAll(
-      /GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+(\w+)\s+TO\s+awcms_worker;/g
-    )
-  ].map((match) => [
-    match[2]!,
-    match[1]!.split(",").map((column) => column.trim())
-  ])
-);
+const grantedColumns = new Map<string, string[]>();
+for (const match of `${statements}\n${referenceStatements}`.matchAll(
+  /GRANT\s+SELECT\s*\(([^)]*)\)\s+ON\s+(\w+)\s+TO\s+awcms_worker;/g
+)) {
+  grantedColumns.set(match[2]!, [
+    ...(grantedColumns.get(match[2]!) ?? []),
+    ...match[1]!.split(",").map((column) => column.trim())
+  ]);
+}
 
 const credentialTables = CREDENTIAL_COLUMNS.filter((qualified) =>
   qualified.startsWith("awcms_commerce_")
 ).map((qualified) => qualified.split(".")[0]!);
 
-describe("sql/1073 (static)", () => {
+describe("sql/1073 and sql/1211 (static)", () => {
   test("it narrows every commerce table that holds a credential column", () => {
     const revoked = [
       ...statements.matchAll(

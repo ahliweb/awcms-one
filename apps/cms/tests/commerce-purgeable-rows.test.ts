@@ -52,6 +52,53 @@ describe("the retention job in commerce", () => {
     );
   });
 
+  test("a row waits while another row still points at it", () => {
+    expect(whereOf("products")).toContain(
+      "NOT EXISTS (SELECT 1 FROM awcms_commerce_order_items AS o WHERE o.tenant_id = r.tenant_id AND o.product_id = r.id)"
+    );
+    expect(whereOf("segment_versions")).toContain(
+      "o.segment_id = r.segment_id AND o.segment_version = r.version"
+    );
+  });
+
+  test("a financial child that can be younger holds its parent", () => {
+    for (const [key, child, column] of [
+      ["payment_allocations", "refunds", "allocation_id"],
+      ["payment_allocations", "refunds", "reversal_allocation_id"],
+      ["refunds", "refund_compensations", "refund_id"],
+      ["returns", "refunds", "return_id"]
+    ] as const) {
+      expect(whereOf(key)).toContain(
+        `NOT EXISTS (SELECT 1 FROM awcms_commerce_${child} AS o WHERE o.tenant_id = r.tenant_id AND o.${column} = r.id)`
+      );
+    }
+  });
+
+  test("a ledger entry goes with its cascading rows only when they are past too", () => {
+    const statement = find("loyalty_ledger").purgeableRows;
+
+    if (statement?.rows !== "only") throw new Error("expected conditions");
+    // Reversal (none, or past) times redemption (none, or past).
+    expect(statement.anyOf.length).toBe(4);
+    for (const group of statement.anyOf) {
+      expect(
+        group.map((condition) => {
+          if ("noRowIn" in condition) return condition.noRowIn;
+          if ("rowIn" in condition) {
+            expect(condition.where).toEqual([
+              { column: "created_at", before: "cutoff" }
+            ]);
+            return condition.rowIn;
+          }
+          return "column";
+        })
+      ).toEqual([
+        "awcms_commerce_loyalty_ledger",
+        "awcms_commerce_loyalty_redemptions"
+      ]);
+    }
+  });
+
   test("a table that keeps rows in use beside deleted ones goes by the soft delete", () => {
     for (const key of ["orders", "customers", "products", "vouchers"]) {
       expect([key, find(key).cursorColumn]).toEqual([key, "deleted_at"]);
