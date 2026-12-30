@@ -6136,6 +6136,12 @@ msgstr "Kampanye tidak dapat dimuat saat ini. Silakan coba lagi nanti."
 msgid "New campaign"
 msgstr "Kampanye baru"
 
+msgid "WhatsApp: at most 1,000 characters. E-mail: at most 4,000."
+msgstr "WhatsApp: paling banyak 1.000 karakter. E-mail: paling banyak 4.000."
+
+msgid "This message is too long for WhatsApp and cannot be sent. Shorten it to at most 1,000 characters."
+msgstr "Pesan ini terlalu panjang untuk WhatsApp dan tidak dapat dikirim. Pendekkan menjadi paling banyak 1.000 karakter."
+
 msgid "Subject (e-mail only)"
 msgstr "Subjek (khusus e-mail)"
 

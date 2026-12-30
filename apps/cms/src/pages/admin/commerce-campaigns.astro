@@ -37,6 +37,10 @@ import {
 } from "../../modules/commerce/application/segment-directory";
 import { SALES_REPORT_TIME_ZONE } from "../../modules/commerce/domain/sales-report-deltas";
 import { isUuid } from "../../modules/commerce/domain/register";
+import {
+  campaignBodyMaxLength,
+  isCampaignBodyTooLong
+} from "../../modules/commerce/domain/campaign-validation";
 
 const ssr = Astro.locals.ssrContext!;
 const locale = Astro.locals.locale;
@@ -121,6 +125,11 @@ const segmentChoices =
   screen.state === "allowed" ? screen.data.segmentChoices : [];
 const selectedSegmentName =
   screen.state === "allowed" ? screen.data.selectedSegmentName : null;
+// A WhatsApp draft saved before the limit: it cannot be sent until it is shorter.
+const selectedTooLong =
+  selected !== null &&
+  selected.status === "draft" &&
+  isCampaignBodyTooLong(selected.channel, selected.body);
 ---
 
 <AdminLayout
@@ -200,12 +209,18 @@ const selectedSegmentName =
           id="campaign-create-body"
           name="body"
           rows={5}
-          maxlength={4000}
+          maxlength={campaignBodyMaxLength("email")}
+          data-max-email={campaignBodyMaxLength("email")}
+          data-max-whatsapp={campaignBodyMaxLength("whatsapp")}
           required
+          aria-describedby="campaign-create-body-help"
           placeholder={t(
             "Use {{name}} and {{storeName}} — the only variables the message may interpolate."
           )}
         />
+        <p id="campaign-create-body-help" class="cell-muted">
+          {t("WhatsApp: at most 1,000 characters. E-mail: at most 4,000.")}
+        </p>
       </div>
 
       {segmentChoices.length > 0 && (
@@ -404,9 +419,15 @@ const selectedSegmentName =
                   id="campaign-edit-body"
                   name="body"
                   rows={5}
-                  maxlength={4000}
+                  maxlength={campaignBodyMaxLength(selected.channel)}
                   required
+                  aria-describedby="campaign-edit-body-help"
                 >{selected.body}</textarea>
+                <p id="campaign-edit-body-help" class="cell-muted">
+                  {t(
+                    "WhatsApp: at most 1,000 characters. E-mail: at most 4,000."
+                  )}
+                </p>
               </div>
               <div class="row-actions">
                 <button
@@ -455,7 +476,16 @@ const selectedSegmentName =
             <span id="campaign-preview-result" class="cell-muted" />
           </div>
 
+          {selectedTooLong && (
+            <p class="state-notice" id="campaign-too-long">
+              {t(
+                "This message is too long for WhatsApp and cannot be sent. Shorten it to at most 1,000 characters."
+              )}
+            </p>
+          )}
+
           {canSend &&
+            !selectedTooLong &&
             (selected.status === "draft" ||
               selected.status === "scheduled") && (
               <div class="row-actions">
@@ -529,6 +559,24 @@ const selectedSegmentName =
       )
     ).map((input) => Number(input.value));
   }
+
+  // The two channels have different limits, so the message box follows the
+  // choice. The server checks the same limits.
+  const channelSelect = document.querySelector<HTMLSelectElement>(
+    "#campaign-create-channel"
+  );
+  const createBody = document.querySelector<HTMLTextAreaElement>(
+    "#campaign-create-body"
+  );
+  const applyBodyLimit = () => {
+    if (!createBody) return;
+    const { maxEmail, maxWhatsapp } = createBody.dataset;
+    createBody.maxLength = Number(
+      channelSelect?.value === "whatsapp" ? maxWhatsapp : maxEmail
+    );
+  };
+  channelSelect?.addEventListener("change", applyBodyLimit);
+  applyBodyLimit();
 
   onSubmit("campaign-create-form", ({ form, data, submit }) => {
     const channel = field(data, "channel");

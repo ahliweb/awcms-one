@@ -14389,6 +14389,9 @@ paths:
                   description: Required for `channel:"email"`; ignored (optional) for `channel:"whatsapp"`.
                 body:
                   type: string
+                  minLength: 1
+                  maxLength: 4000
+                  description: At most 1,000 characters for `channel:"whatsapp"`, 4,000 for `channel:"email"`. Longer is `400 VALIDATION_ERROR` on `body`.
                 segmentId:
                   type: string
                   format: uuid
@@ -14490,6 +14493,9 @@ paths:
                   type: string
                 body:
                   type: string
+                  minLength: 1
+                  maxLength: 4000
+                  description: At most 1,000 characters when the campaign's channel is `whatsapp`, 4,000 when it is `email`. Longer is `400 VALIDATION_ERROR` on `body`.
                 segmentId:
                   type: string
                   format: uuid
@@ -14687,7 +14693,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "CAMPAIGN_NOT_SENDABLE — not `draft`/`scheduled`; or (Issue #362) `FEATURE_DISABLED`, `SEGMENT_UNAVAILABLE`."
+          description: "CAMPAIGN_NOT_SENDABLE — not `draft`/`scheduled`; CAMPAIGN_TEXT_TOO_LONG — a WhatsApp draft over 1,000 characters, saved before that limit; or (Issue #362) `FEATURE_DISABLED`, `SEGMENT_UNAVAILABLE`."
           content:
             application/json:
               schema:

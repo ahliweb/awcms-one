@@ -1073,7 +1073,9 @@ resumability/audit ledger a partial send relies on. Permission seed
 audience shape validation (`{levels[], hasAccount, lastOrderSince}`),
 channel-conditional `subject` requirement (required for `email`, ignored
 for `whatsapp`), and allowlisted `{{name}}`/`{{storeName}}` rendering — an
-unknown placeholder is left as a literal, fail-closed.
+unknown placeholder is left as a literal, fail-closed. The text limit depends
+on the channel (`campaignBodyMaxLength`): 1,000 characters for `whatsapp`,
+4,000 for `email`.
 
 **Application** (`application/campaign-directory.ts`): CRUD (`create`
 always `draft`, `update` only while `draft`), `resolveCampaignAudiencePage`/

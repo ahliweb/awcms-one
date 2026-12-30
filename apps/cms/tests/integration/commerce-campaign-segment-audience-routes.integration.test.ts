@@ -602,6 +602,50 @@ suite("campaign segment audience routes (Issue #362)", () => {
     expect((await send(owner, legacy.body.data.id)).status).toBe(200);
   });
 
+  test("a WhatsApp campaign takes 1,000 characters and refuses 1,001 on create, edit and send; e-mail is unchanged", async () => {
+    if (skipUnlessHandlerReady()) return;
+    const owner = await bootstrapOwner();
+    await setFeatures(owner, {});
+    const audience = { levels: [], hasAccount: null, lastOrderSince: null };
+    const whatsapp = { channel: "whatsapp", subject: null, audience };
+
+    const refused = await create(owner, {
+      ...whatsapp,
+      body: "a".repeat(1001)
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error?.code).toBe("VALIDATION_ERROR");
+
+    const made = await create(owner, { ...whatsapp, body: "a".repeat(1000) });
+    expect(made.status).toBe(201);
+    const id = made.body.data.id;
+
+    const longEdit = await patch(owner, id, { body: "b".repeat(1001) });
+    expect(longEdit.status).toBe(400);
+    expect(longEdit.body.error?.code).toBe("VALIDATION_ERROR");
+    expect((await patch(owner, id, { body: "b".repeat(1000) })).status).toBe(
+      200
+    );
+
+    // A draft that was saved before the limit.
+    await getHandlerAdminSql()`
+      UPDATE awcms_commerce_campaigns SET body = ${"c".repeat(1001)}
+      WHERE id = ${id}
+    `;
+    const blocked = await send(owner, id);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error?.code).toBe("CAMPAIGN_TEXT_TOO_LONG");
+    expect((await getOne(owner, id)).body.data.status).toBe("draft");
+    expect((await patch(owner, id, { body: "d".repeat(1000) })).status).toBe(
+      200
+    );
+    expect((await send(owner, id)).status).toBe(200);
+
+    const email = await create(owner, { audience, body: "a".repeat(1001) });
+    expect(email.status).toBe(201);
+    expect((await send(owner, email.body.data.id)).status).toBe(200);
+  });
+
   test("another tenant's campaign is a 404 on every segment-aware route", async () => {
     if (skipUnlessHandlerReady()) return;
     const owner = await bootstrapOwner();
