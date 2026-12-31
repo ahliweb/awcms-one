@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](api.md)
 
-<!-- i18n-source-hash: sha256:827b93a4cd18b406a87c82fce82bb1c3656f6c4ac573a19003dbd9311efda354 -->
+<!-- i18n-source-hash: sha256:6b2b591c2b57b57017ae3e03aef7b5c868ffedcf20bb70a4f2733c3b3f4d3673 -->
 
 # API
 
