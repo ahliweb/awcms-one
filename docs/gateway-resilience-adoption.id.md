@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](gateway-resilience-adoption.md)
 
-<!-- i18n-source-hash: sha256:46d30285ad4dc575de312f9558b4f5f951c36f77940d65edbd56bdace989d676 -->
+<!-- i18n-source-hash: sha256:d1f2a548a6d2859d35292ca89bb63c165046f77c2555e9043cae81e6464ebc5f -->
 
 # Ketahanan gateway: catatan adopsi upstream dan matriks keputusan
 
@@ -28,7 +28,7 @@ Diverifikasi terhadap pohon kode pada 6 Desember 2026 (`main` di `fc60c2c2e`, `a
 - **Integrasi lokal.** Empat klien yang memesan per panggilan dan melepas di `finally`: `apps/cms/src/modules/commerce/infrastructure/midtrans-provider.ts`, `rajaongkir-provider.ts`, `fonnte-provider.ts`, dan `meta-whatsapp-provider.ts`. Dua putaran yang mengintip: `apps/cms/src/modules/commerce/application/whatsapp-dispatch.ts` dan `customer-push-dispatch.ts`, yang terakhir juga menangani jawaban `skipped` dari penyedia tanpa menghabiskan satu pun percobaan ulang.
 - **Penyelesaian konflik.** Tidak ada konflik teks. `tsc` gagal di tujuh titik panggilan `commerce` untuk metode yang dihapus; `commerce` diubah dalam commit-nya sendiri (`6cbe1ba00`), berkas upstream tidak disentuh, dan paragraf sinkronisasi di `AGENTS.md` mencatatnya.
 - **Bukti.**
-  - `apps/cms/tests/commerce-provider-outage.test.ts` (baru, tanpa database, seam HTTP lokal): untuk tiap dari empat klien, lima jawaban 5xx, lima timeout, dan lima galat koneksi membuka breaker dan panggilan berikutnya tidak pernah mencapai jaringan; pada `half_open` enam pemanggil serentak hanya menaruh satu permintaan di jaringan dan probe yang berhasil menutup breaker; probe yang gagal membukanya lagi; untuk Fonnte dan Meta, 4xx tentang pesan mengembalikan probe. Mengembalikan Fonnte ke mengintip alih-alih memesan membuatnya gagal, dan itu sudah diperiksa.
+  - `apps/cms/tests/commerce-provider-outage.test.ts` (baru, tanpa database, seam HTTP lokal): untuk tiap dari empat klien, lima jawaban 5xx, lima timeout, dan lima galat koneksi membuka breaker dan panggilan berikutnya tidak pernah mencapai jaringan; pada `half_open` enam pemanggil serentak hanya menaruh satu permintaan di jaringan dan probe yang berhasil menutup breaker; probe yang gagal membukanya lagi; untuk Fonnte dan Meta, 4xx tentang pesan mengembalikan probe, 429, halaman sebagai ganti JSON, dan koneksi yang ditolak membuat pengiriman tetap bisa diulang, dan lima jawaban 429 membuka breaker. Mengembalikan Fonnte ke mengintip alih-alih memesan membuatnya gagal, dan itu sudah diperiksa.
   - `circuit-breaker-single-probe.test.ts` dan `provider-adapters-single-probe.test.ts` milik upstream membuktikan aturan itu untuk breaker dan untuk adapter upstream.
   - `apps/cms/tests/integration/commerce-gateway-outage.integration.test.ts` (baru, PostgreSQL): dispatcher WhatsApp mode legacy dengan kegagalan yang bisa diulang, penolakan permanen, jatah ulang habis, penolakan breaker, gerbang putaran, dan satu batch yang melintasi breaker. `commerce-customer-push-fanout.integration.test.ts` sudah mencakup breaker yang terbuka di tengah putaran push.
 - **Lanjut / tidak.** Lanjut.
@@ -78,7 +78,7 @@ Aturan yang disebut issue, dan bagaimana ia terjaga:
 
 Pemeriksaan keluaran hasil build tetap di tempatnya dan berjalan di server CI: `profil-build-smoke.test.ts`, `profil-routes.test.ts`, dan `push-build-smoke.test.ts` (`local-ci/check-berita`, `check-landing`, dan leg toko).
 
-**Temuan yang dicatat uji ini, bukan perbaikan.** Tujuh sisi dari kode bersama ke modul toko ada saat ini. Lima di sisi browser: header bersama memasang lencana keranjang, tombol wishlist, dan pembaru tautan akun di setiap halaman setiap profil, layout bersama memasang penangkap referral (keputusan yang terdokumentasi di `docs/seo.md` dan `docs/routing.md`), dan layout berita memasang pembaru akun. Masing-masing tidak berbuat apa-apa tanpa elemennya, tetapi itu tetap skrip toko di bundel berita atau landing, dan penangkap referral menyimpan kode `?ref=` di `localStorage` pengunjung pada situs yang tidak menjual apa pun. Dua lainnya hanya saat build dan dibatasi profil (daftar sumber sitemap dan artefak CSP). Ketujuhnya dipatok beserta alasannya, daftar hanya boleh menyusut, dan sisi baru gagal sebagai kebocoran. Membatasi kelima skrip itu menurut profil adalah perubahan storefront untuk issue tersendiri.
+**Temuan yang dicatat uji ini, bukan perbaikan.** Tiga sisi dari kode bersama ke modul toko ada saat ini. Satu di sisi browser: layout bersama memasang penangkap referral di setiap halaman setiap profil (keputusan yang terdokumentasi di `docs/seo.md` dan `docs/routing.md`), dan penangkap itu menyimpan kode `?ref=` di `localStorage` pengunjung pada situs yang tidak menjual apa pun. Lencana keranjang, tombol wishlist, dan pembaru tautan akun hanya dibangun bersama grup `toko` sejak issue [#642](https://github.com/ahliweb/awcms-one/issues/642). Dua lainnya hanya saat build dan dibatasi profil (daftar sumber sitemap dan artefak CSP). Ketiganya dipatok beserta alasannya, daftar hanya boleh menyusut, dan sisi baru gagal sebagai kebocoran.
 
 ## Dibuktikan di mana
 
