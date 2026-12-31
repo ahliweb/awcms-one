@@ -163,7 +163,8 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
           send: async ({ toPhone }) => {
             sentTo.push(toPhone);
             return { ok: true };
-          }
+          },
+          healthCheck: async () => ({ ok: true })
         })
       });
       const rows = await getAdminSql()<
@@ -191,23 +192,25 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
         "has a blocked account",
         "UPDATE awcms_commerce_customer_accounts SET status = 'blocked'"
       ],
-      [
-        "was deleted",
-        "UPDATE awcms_commerce_customers SET deleted_at = now()"
-      ]
-    ])("a customer who %s after the fan-out gets nothing", async (_, change) => {
-      await seedSubscriber();
-      await enqueueCampaign();
-      await getAdminSql().unsafe(change);
+      ["was deleted", "UPDATE awcms_commerce_customers SET deleted_at = now()"]
+    ])(
+      "a customer who %s after the fan-out gets nothing",
+      async (_, change) => {
+        await seedSubscriber();
+        await enqueueCampaign();
+        await getAdminSql().unsafe(change);
 
-      const { result, sentTo, row } = await dispatch();
+        const { result, sentTo, row } = await dispatch();
 
-      expect(sentTo).toEqual([]);
-      expect(result.sent).toBe(0);
-      expect(result.failed).toBe(1);
-      expect(row.status).toBe("failed");
-      expect(row.last_error).toBe("Not sent: no marketing consent at send time");
-    });
+        expect(sentTo).toEqual([]);
+        expect(result.sent).toBe(0);
+        expect(result.failed).toBe(1);
+        expect(row.status).toBe("failed");
+        expect(row.last_error).toBe(
+          "Not sent: no marketing consent at send time"
+        );
+      }
+    );
   });
 
   test("dispatchWhatsappQueue is a no-op when COMMERCE_WHATSAPP_ENABLED is not true", async () => {
