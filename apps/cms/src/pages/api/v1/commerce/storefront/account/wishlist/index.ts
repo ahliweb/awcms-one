@@ -2,6 +2,10 @@ import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
 import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../modules/commerce/domain/unknown-field";
+import {
   checkSharedRateLimit,
   rateLimitKeyForIp,
   resolveClientIp
@@ -140,6 +144,12 @@ export const PUT: APIRoute = async ({ request, clientAddress, locals }) => {
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
+
+      const unknown = unknownFieldError(
+        bodyRead.value,
+        STOREFRONT_BODY_FIELDS.wishlist
+      );
+      if (unknown) return { kind: "validation_error", errors: [unknown] };
 
       if (!shapeValid) {
         return {

@@ -1,9 +1,17 @@
 import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../../../lib/database/client";
+import { readJsonBody } from "../../../../../../../../../lib/security/request-body-limit";
+import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../../../modules/commerce/domain/unknown-field";
 import { fail } from "../../../../../../../../../modules/_shared/api-response";
 import { commercePreflightResponse } from "../../../../../../../../../modules/commerce/application/public-commerce-preflight";
-import { withPublicCommerceTenant } from "../../../../../../../../../modules/commerce/application/public-commerce-tenant";
+import {
+  refuseLargeBody,
+  withPublicCommerceTenant
+} from "../../../../../../../../../modules/commerce/application/public-commerce-tenant";
 
 /**
  * `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/
@@ -28,6 +36,9 @@ import { withPublicCommerceTenant } from "../../../../../../../../../modules/com
  * "attach a proof" control rather than offering one that always fails.
  */
 export const POST: APIRoute = async ({ request }) => {
+  const bodyRead = await readJsonBody(request);
+  if (bodyRead.tooLarge) return refuseLargeBody(request, bodyRead.limitBytes);
+
   const sql = getDatabaseClient();
 
   const { result, corsHeaders } = await withPublicCommerceTenant(
@@ -40,6 +51,21 @@ export const POST: APIRoute = async ({ request }) => {
     return fail(404, "NOT_FOUND", "Not found.", {}, undefined, {
       vary: "Origin"
     });
+  }
+
+  const unknown = unknownFieldError(
+    bodyRead.value,
+    STOREFRONT_BODY_FIELDS.proofUploadSession
+  );
+  if (unknown) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      unknown.message,
+      {},
+      [unknown],
+      corsHeaders
+    );
   }
 
   return fail(

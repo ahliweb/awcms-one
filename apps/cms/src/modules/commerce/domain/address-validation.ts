@@ -5,6 +5,7 @@
  * `sql/913`'s header — it does not join a live region dataset).
  */
 import { normalizeOptionalText, validateOptionalText } from "./optional-text";
+import { STOREFRONT_BODY_FIELDS, unknownFieldError } from "./unknown-field";
 
 export type ValidationError = { field: string; message: string };
 export type ValidationResult<T> =
@@ -195,6 +196,12 @@ export function validateAccountAddressInput(
 ): ValidationResult<AccountAddressInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+
+  const unknown = unknownFieldError(
+    body,
+    STOREFRONT_BODY_FIELDS.accountAddress
+  );
+  if (unknown) errors.push(unknown);
 
   const label = requiredText(record.label, "label", MAX_LABEL_LENGTH, errors);
 
