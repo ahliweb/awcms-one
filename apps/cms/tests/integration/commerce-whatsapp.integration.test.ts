@@ -192,6 +192,10 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
         "has a blocked account",
         "UPDATE awcms_commerce_customer_accounts SET status = 'blocked'"
       ],
+      [
+        "was blocked by an admin",
+        "UPDATE awcms_commerce_customers SET status = 'blocked'"
+      ],
       ["was deleted", "UPDATE awcms_commerce_customers SET deleted_at = now()"]
     ])(
       "a customer who %s after the fan-out gets nothing",
