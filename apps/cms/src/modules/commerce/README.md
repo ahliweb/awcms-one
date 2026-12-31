@@ -1077,13 +1077,15 @@ unknown placeholder is left as a literal, fail-closed.
 
 **Application** (`application/campaign-directory.ts`): CRUD (`create`
 always `draft`, `update` only while `draft`), `resolveCampaignAudiencePage`/
-`countCampaignAudience` — the ONE place consent (`marketing_consent_at IS
+`countCampaignAudience` — where consent (`marketing_consent_at IS
 NOT NULL`) and the channel-address requirement are enforced, both baked
 into the WHERE clause itself, never filtered afterwards; `sendCampaign`
 (moves to `scheduled`, `scheduled_at = now()` for an immediate send —
 actual fan-out happens later, on the dispatcher's own tick) and
 `cancelCampaign` (stops further dispatch; already-enqueued recipients are
-not un-sent).
+not un-sent). The legacy WhatsApp sender reads consent again before each
+campaign message and refuses a customer who withdrew it, is blocked or was
+deleted (`application/whatsapp-dispatch.ts`).
 
 **Dispatcher** (`application/campaign-dispatch.ts`, script
 `commerce:campaigns:dispatch`, every 1-2 minutes as `awcms_worker`):

@@ -169,7 +169,11 @@ async function finalizeSent(
   void providerName;
 }
 
-/** The same rule the fan-out applies (`resolveCampaignAudiencePage`), by the number the message goes to. */
+/**
+ * The fan-out's consent rule (`resolveCampaignAudiencePage`), by the number the
+ * message goes to, and the customer must not be blocked: an admin block writes
+ * the customer row only, not the account.
+ */
 async function hasMarketingConsent(
   sql: Bun.SQL,
   tenantId: string,
@@ -184,8 +188,8 @@ async function hasMarketingConsent(
       JOIN awcms_commerce_customer_accounts a
         ON a.customer_id = c.id AND a.tenant_id = c.tenant_id
       WHERE c.tenant_id = ${tenantId} AND c.phone = ${phone}
-        AND c.deleted_at IS NULL AND a.deleted_at IS NULL
-        AND a.status = 'active' AND a.marketing_consent_at IS NOT NULL
+        AND c.deleted_at IS NULL AND c.status = 'active'
+        AND a.deleted_at IS NULL AND a.status = 'active' AND a.marketing_consent_at IS NOT NULL
       LIMIT 1
     `,
     { workClass: "background_sync" }

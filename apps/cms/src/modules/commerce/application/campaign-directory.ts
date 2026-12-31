@@ -327,7 +327,8 @@ export async function updateCampaign(
 }
 
 // ---------------------------------------------------------------------------
-// Audience resolution — the ONE place consent + channel-address are enforced
+// Audience resolution — consent + channel-address at fan-out (the legacy
+// WhatsApp sender reads consent again at send time)
 // ---------------------------------------------------------------------------
 
 type AudienceRow = {
