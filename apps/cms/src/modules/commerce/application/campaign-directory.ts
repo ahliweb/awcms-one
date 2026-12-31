@@ -28,12 +28,13 @@ import {
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
 import { suppressSmallCount } from "../domain/segment-rules";
-import type {
-  CampaignAudience,
-  CampaignChannel,
-  CampaignStatus,
-  CreateCampaignInput,
-  UpdateCampaignInput
+import {
+  isCampaignBodyTooLong,
+  type CampaignAudience,
+  type CampaignChannel,
+  type CampaignStatus,
+  type CreateCampaignInput,
+  type UpdateCampaignInput
 } from "../domain/campaign-validation";
 
 const AUDIT_MODULE_KEY = "commerce";
@@ -251,6 +252,7 @@ export async function createCampaign(
 export type UpdateCampaignOutcome =
   | { kind: "not_found" }
   | { kind: "not_editable" }
+  | { kind: "body_too_long" }
   | { kind: "updated"; campaign: CampaignRecord };
 
 /** `PATCH /api/v1/commerce/campaigns/{id}` — editable only while `draft` (`409 CAMPAIGN_NOT_EDITABLE` otherwise, per the OpenAPI contract). */
@@ -266,11 +268,17 @@ export async function updateCampaign(
     { segmentId: string; version: number } | null | undefined = undefined
 ): Promise<UpdateCampaignOutcome> {
   const existingRows = (await tx`
-    SELECT status FROM awcms_commerce_campaigns
+    SELECT status, channel FROM awcms_commerce_campaigns
     WHERE tenant_id = ${tenantId} AND id = ${campaignId} AND deleted_at IS NULL
-  `) as { status: CampaignStatus }[];
+  `) as { status: CampaignStatus; channel: CampaignChannel }[];
   if (existingRows.length === 0) return { kind: "not_found" };
   if (existingRows[0]!.status !== "draft") return { kind: "not_editable" };
+  if (
+    input.body !== undefined &&
+    isCampaignBodyTooLong(existingRows[0]!.channel, input.body)
+  ) {
+    return { kind: "body_too_long" };
+  }
 
   // A segment is the whole audience (ADR-0042 Amendment): attaching one clears
   // the legacy filters (a body that also sends filters is refused earlier).
@@ -451,6 +459,7 @@ export async function countCampaignAudience(
 export type SendCampaignOutcome =
   | { kind: "not_found" }
   | { kind: "not_sendable" }
+  | { kind: "body_too_long" }
   | { kind: "sent"; campaign: CampaignRecord };
 
 /**
@@ -470,6 +479,21 @@ export async function sendCampaign(
   scheduledAt: Date | null,
   correlationId?: string
 ): Promise<SendCampaignOutcome> {
+  // A draft saved before the limit of a WhatsApp campaign may be longer. The
+  // lock keeps an edit from changing the text between this check and the send.
+  const pending = (await tx`
+    SELECT channel, body FROM awcms_commerce_campaigns
+    WHERE tenant_id = ${tenantId} AND id = ${campaignId}
+      AND status IN ('draft', 'scheduled') AND deleted_at IS NULL
+    FOR UPDATE
+  `) as { channel: CampaignChannel; body: string }[];
+  if (
+    pending[0] &&
+    isCampaignBodyTooLong(pending[0].channel, pending[0].body)
+  ) {
+    return { kind: "body_too_long" };
+  }
+
   const rows = (await tx`
     UPDATE awcms_commerce_campaigns
     SET status = 'scheduled', scheduled_at = ${scheduledAt ?? new Date()}, updated_at = now()

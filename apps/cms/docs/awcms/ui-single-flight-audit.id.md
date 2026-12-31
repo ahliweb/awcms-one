@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ui-single-flight-audit.md)
 
-<!-- i18n-source-hash: sha256:09673294d8a06de22908ab1214e113954c491d7bb26a2fd88010167c20636d5a -->
+<!-- i18n-source-hash: sha256:aa6eaa4517df4dcf8f89ffd9c6c13c271a0837fe1185af7cdfc4a4f54b9b20a3 -->
 
 # Single flight secara bawaan: audit setiap form dan titik masuk mutasi
 
@@ -77,7 +77,7 @@ diklasifikasikan dilaporkan sebagai `none`, tidak pernah dibuang, dan fakta
 
 <!-- BEGIN GENERATED: single-flight-audit -->
 
-434 titik masuk di 132 berkas; 410 mengirim request yang mengubah data dan 24 tidak. Sebelum #1224 ke-410 itu dijaga `lockElement`/`mutateAndReload` pada 339, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 60. Sesudahnya: 427 dari 434 dipasang lewat helper bersama (single flight secara bawaan); 7 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
+433 titik masuk di 132 berkas; 409 mengirim request yang mengubah data dan 24 tidak. Sebelum #1224 ke-409 itu dijaga `lockElement`/`mutateAndReload` pada 338, flag buatan sendiri pada 11, dan tidak ada sama sekali pada 60. Sesudahnya: 426 dari 433 dipasang lewat helper bersama (single flight secara bawaan); 7 sisanya adalah pengecualian terdaftar yang mempertahankan penjaganya sendiri yang sudah ditinjau.
 
 | Berkas                                             | Target                                         | Dipasang sebagai (kini) | Sebelum #1224                                                                                                                              | Sesudah #1224             | Idempotency-Key dikirim |
 | -------------------------------------------------- | ---------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ----------------------- |
@@ -294,8 +294,7 @@ diklasifikasikan dilaporkan sebagai `none`, tidak pernah dibuang, dan fakta
 | `src/pages/admin/commerce-testimonials.astro`      | `testimonial-create-form`                      | onSubmit                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-testimonials.astro`      | `.testimonial-save-btn`                        | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-testimonials.astro`      | `.testimonial-delete-btn`                      | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
-| `src/pages/admin/commerce-vouchers.astro`          | `voucher-create-form`                          | onSubmit                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
-| `src/pages/admin/commerce-vouchers.astro`          | `.voucher-save-btn`                            | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
+| `src/pages/admin/commerce-vouchers.astro`          | `voucher-form`                                 | onSubmit                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce-vouchers.astro`          | `.voucher-delete-btn`                          | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce.astro`                   | `product-create-form`                          | onSubmit                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |
 | `src/pages/admin/commerce.astro`                   | `.product-delete-btn`                          | onAction                | `lockElement`/`mutateAndReload`                                                                                                            | single-flight (helper)    | —                       |

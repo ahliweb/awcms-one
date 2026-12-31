@@ -319,18 +319,91 @@ test("a voucher above 100 percent is refused with the reason and stays as it was
         SELECT value::text AS value, status
         FROM awcms_commerce_vouchers WHERE id = ${id}`
     );
-  const saveButton = `.voucher-save-btn[data-voucher-id="${id}"]`;
+  const value = page.locator("#voucher-value");
 
-  await page.goto("/admin/commerce-vouchers");
-  await page.locator(`[data-voucher-value="${id}"]`).fill("1000");
-  await page.locator(saveButton).click();
-  await expect(page.locator("#voucher-action-error")).toContainText("100");
+  await page.goto(`/admin/commerce-vouchers?id=${id}`);
+  await expect(value).toHaveValue("10");
+  await value.fill("1000");
+  await page.locator("#voucher-submit").click();
+  await expect(page.locator("#voucher-form-error")).toContainText("100");
+  await expect(value).toBeFocused();
   expect(await saved()).toEqual([{ value: "10.00", status: "active" }]);
 
-  await page.goto("/admin/commerce-vouchers");
-  await page.locator(`[data-voucher-status="${id}"]`).selectOption("inactive");
-  await save(page, saveButton);
+  await page.goto(`/admin/commerce-vouchers?id=${id}`);
+  await page.locator("#voucher-status").selectOption("inactive");
+  await save(page, "#voucher-submit");
+  await expect(page.locator("#vouchers-notice")).toBeVisible();
   expect(await saved()).toEqual([{ value: "10.00", status: "inactive" }]);
+});
+
+test("a voucher is made in its own view, found in the list, changed and deleted", async ({
+  page
+}) => {
+  test.skip(!seeded, "requires a seeded tenant and its database");
+  const code = `E2E-NEW-${run}`.toUpperCase();
+  const saved = () =>
+    query(
+      (tx) => tx`
+        SELECT name, type, value::text AS value, min_order::text AS minimum,
+               max_discount::text AS highest, quota, is_public AS public,
+               starts_at = '2026-01-05T03:00:00Z' AS "startsAsTyped"
+        FROM awcms_commerce_vouchers
+        WHERE tenant_id = ${tenantId} AND code = ${code}
+          AND deleted_at IS NULL`
+    );
+  const created = {
+    name: "Gajian",
+    type: "nominal",
+    value: "15000.00",
+    minimum: "0.00",
+    highest: null,
+    quota: 0,
+    public: true,
+    startsAsTyped: true
+  };
+
+  // The list stays narrowed on the way to a form and back.
+  await page.goto(`/admin/commerce-vouchers?q=${code}`);
+  await expect(page.locator('[data-empty="filtered"]')).toBeVisible();
+  await page.locator("#voucher-new-link").click();
+  await expect(page.locator("#commerce-vouchers-table")).toHaveCount(0);
+
+  await page.locator("#voucher-code").fill(code.toLowerCase());
+  await page.locator("#voucher-name").fill("Gajian");
+  await expect(page.locator("#voucher-maxDiscount")).toBeVisible();
+  await page.locator("#voucher-type").selectOption("free_shipping");
+  await expect(page.locator("#voucher-value")).toBeHidden();
+  await page.locator("#voucher-type").selectOption("nominal");
+  await expect(page.locator("#voucher-maxDiscount")).toBeHidden();
+  await page.locator("#voucher-value").fill("15000");
+  await page.locator("#voucher-startsAt").fill("2026-01-05T10:00");
+  await page.locator("#voucher-endsAt").fill("2026-01-04T10:00");
+  await page.locator("#voucher-isPublic").check();
+
+  // The window ends before it starts: the field is named, nothing is stored.
+  await page.locator("#voucher-submit").click();
+  await expect(page.locator("#voucher-endsAt")).toBeFocused();
+  await expect(page.locator("#voucher-form-error")).toBeVisible();
+  expect(await saved()).toEqual([]);
+
+  await page.locator("#voucher-endsAt").fill("2099-01-05T10:00");
+  await save(page, "#voucher-submit");
+  const row = page.locator("[data-voucher-row]");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('[data-state="active"]')).toBeVisible();
+  await expect(row.locator("input, select")).toHaveCount(0);
+  expect(await saved()).toEqual([created]);
+
+  await row.locator(".voucher-edit-link").click();
+  await page.locator("#voucher-name").fill("Gajian Januari");
+  await save(page, "#voucher-submit");
+  expect(await saved()).toEqual([{ ...created, name: "Gajian Januari" }]);
+
+  await row.locator(".voucher-delete-btn").click();
+  await save(page, "#commerce-confirm-dialog-confirm");
+  await expect(page.locator("#vouchers-notice")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(await saved()).toEqual([]);
 });
 
 test("a page that is opened again shows what is stored, not what was typed", async ({
@@ -365,7 +438,7 @@ test("a page that is opened again shows what is stored, not what was typed", asy
   const form = page.locator(".product-edit-form");
   const stock = form.locator('[name="stock"]');
   const featured = form.locator('[name="isFeatured"]');
-  const value = page.locator(`[data-voucher-value="${voucher}"]`);
+  const value = page.locator("#voucher-value");
   const saleName = page.locator(`[data-flash-sale-name="${sale}"]`);
   const saleEnd = page.locator(`[data-flash-sale-ends="${sale}"]`);
 
@@ -373,7 +446,7 @@ test("a page that is opened again shows what is stored, not what was typed", asy
   await page.locator("details:has(.product-edit-form) > summary").click();
   await stock.fill("20");
   await featured.check();
-  await page.goto("/admin/commerce-vouchers");
+  await page.goto(`/admin/commerce-vouchers?id=${voucher}`);
   await value.fill("30");
   await page.goto("/admin/commerce-flash-sales");
   await saleName.fill("Sale Sore");
@@ -384,7 +457,7 @@ test("a page that is opened again shows what is stored, not what was typed", asy
   await expect.soft(saleName).toHaveValue("Sale Pagi");
   await expect.soft(saleEnd).toHaveValue("2099-01-05T17:30");
   await page.goBack();
-  await expect.soft(value).toHaveValue("10.00");
+  await expect.soft(value).toHaveValue("10");
   await page.goBack();
   await expect.soft(stock).toHaveValue("12");
   await expect.soft(featured).not.toBeChecked();

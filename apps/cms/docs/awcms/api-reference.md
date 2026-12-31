@@ -11544,15 +11544,15 @@ Issue #362: a campaign whose audience is a segment is checked when it is ENQUEUE
 
 **Responses**
 
-| Status | Description                                                                                                 | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Campaign moved to `sending` (or `sent`, once every recipient row is dispatched).                            | object                                 |
-| 401    | Missing or invalid session.                                                                                 | [`ApiError`](#standard-error-envelope) |
-| 403    | Access denied by RBAC/ABAC.                                                                                 | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                                         | [`ApiError`](#standard-error-envelope) |
-| 409    | CAMPAIGN_NOT_SENDABLE — not `draft`/`scheduled`; or (Issue #362) `FEATURE_DISABLED`, `SEGMENT_UNAVAILABLE`. | [`ApiError`](#standard-error-envelope) |
-| 422    | Issue #362. `SEGMENT_TOO_EXPENSIVE`.                                                                        | [`ApiError`](#standard-error-envelope) |
-| 429    | Issue #362. `SEGMENT_EVALUATION_BUSY`.                                                                      | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                                                                                                           | Schema                                 |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Campaign moved to `sending` (or `sent`, once every recipient row is dispatched).                                                                                                                      | object                                 |
+| 401    | Missing or invalid session.                                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
+| 403    | Access denied by RBAC/ABAC.                                                                                                                                                                           | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
+| 409    | CAMPAIGN_NOT_SENDABLE — not `draft`/`scheduled`; CAMPAIGN_TEXT_TOO_LONG — a WhatsApp draft over 1,000 characters, saved before that limit; or (Issue #362) `FEATURE_DISABLED`, `SEGMENT_UNAVAILABLE`. | [`ApiError`](#standard-error-envelope) |
+| 422    | Issue #362. `SEGMENT_TOO_EXPENSIVE`.                                                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
+| 429    | Issue #362. `SEGMENT_EVALUATION_BUSY`.                                                                                                                                                                | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/categories` — List categories for the current tenant — keyset-paginated, newest first.
 
