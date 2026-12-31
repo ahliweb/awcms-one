@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:cbee0e7ace6af374465d2962aab5d5a6509efa646ba7e3ed4df9c7d845e92a02 -->
+<!-- i18n-source-hash: sha256:c968daffdf46d1d9944f00f62f094735d0c7d49ad27943856cbe48a593735cfd -->
 
 # `commerce`
 
@@ -1160,14 +1160,16 @@ placeholder yang tak dikenal dibiarkan sebagai literal, fail-closed.
 
 **Aplikasi** (`application/campaign-directory.ts`): CRUD (`create` selalu
 `draft`, `update` hanya selagi `draft`), `resolveCampaignAudiencePage`/
-`countCampaignAudience` — SATU-SATUNYA tempat consent
+`countCampaignAudience` — tempat consent
 (`marketing_consent_at IS NOT NULL`) dan syarat alamat-per-kanal
 ditegakkan, keduanya dipanggang ke dalam klausa WHERE itu sendiri, tidak
 pernah difilter belakangan; `sendCampaign` (pindah ke `scheduled`,
 `scheduled_at = now()` untuk kirim seketika — penyebaran sesungguhnya
 terjadi kemudian, pada giliran dispatcher sendiri) dan `cancelCampaign`
 (menghentikan pengiriman lebih lanjut; penerima yang sudah dienqueue tidak
-dibatalkan-kirim).
+dibatalkan-kirim). Pengirim WhatsApp jalur lama membaca consent lagi sebelum
+tiap pesan kampanye dan menolak pelanggan yang sudah mencabutnya, diblokir
+atau dihapus (`application/whatsapp-dispatch.ts`).
 
 **Dispatcher** (`application/campaign-dispatch.ts`, skrip
 `commerce:campaigns:dispatch`, tiap 1-2 menit sebagai `awcms_worker`):

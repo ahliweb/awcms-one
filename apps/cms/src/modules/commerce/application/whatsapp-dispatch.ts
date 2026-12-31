@@ -21,6 +21,11 @@
  *    failure is non-retryable. Every attempt is recorded in
  *    `awcms_commerce_whatsapp_delivery_attempts`.
  *
+ * A `commerce.campaign` message is marketing: consent is read again right before
+ * it is sent, not only at fan-out, because a customer may withdraw it while the
+ * row waits or between retries. Such a row ends `failed` without a provider
+ * call or a delivery attempt. The other templates are transactional.
+ *
  * If `COMMERCE_WHATSAPP_ENABLED` is not `"true"`,
  * `dispatchWhatsappQueue` returns immediately without claiming anything —
  * the same "provider off never touches the provider at all" rule
@@ -164,6 +169,53 @@ async function finalizeSent(
   void providerName;
 }
 
+/**
+ * The fan-out's consent rule (`resolveCampaignAudiencePage`), by the number the
+ * message goes to, and the customer must not be blocked: an admin block writes
+ * the customer row only, not the account.
+ */
+async function hasMarketingConsent(
+  sql: Bun.SQL,
+  tenantId: string,
+  phone: string
+): Promise<boolean> {
+  const rows = (await withTenantOrThrow(
+    sql,
+    tenantId,
+    (tx) => tx`
+      SELECT 1
+      FROM awcms_commerce_customers c
+      JOIN awcms_commerce_customer_accounts a
+        ON a.customer_id = c.id AND a.tenant_id = c.tenant_id
+      WHERE c.tenant_id = ${tenantId} AND c.phone = ${phone}
+        AND c.deleted_at IS NULL AND c.status = 'active'
+        AND a.deleted_at IS NULL AND a.status = 'active' AND a.marketing_consent_at IS NOT NULL
+      LIMIT 1
+    `,
+    { workClass: "background_sync" }
+  )) as unknown[];
+
+  return rows.length > 0;
+}
+
+async function finalizeNoConsent(
+  sql: Bun.SQL,
+  tenantId: string,
+  id: string
+): Promise<void> {
+  await withTenantOrThrow(
+    sql,
+    tenantId,
+    (tx) => tx`
+      UPDATE awcms_commerce_whatsapp_messages
+      SET status = 'failed', next_attempt_at = null, updated_at = now(),
+          last_error = 'Not sent: no marketing consent at send time'
+      WHERE tenant_id = ${tenantId} AND id = ${id} AND status = 'sending'
+    `,
+    { workClass: "background_sync" }
+  );
+}
+
 /** Finding D6's "no attempt was made" undo — same shape `email-dispatch.ts#finalizeDeferred` documents. */
 async function finalizeDeferred(
   sql: Bun.SQL,
@@ -301,6 +353,21 @@ export async function dispatchWhatsappQueue(
       typeof (entry.variables as Record<string, unknown>).code === "string"
         ? ((entry.variables as Record<string, unknown>).code as string)
         : undefined;
+
+    if (
+      entry.template_key === "commerce.campaign" &&
+      !(await hasMarketingConsent(sql, tenantId, entry.to_phone))
+    ) {
+      await finalizeNoConsent(sql, tenantId, entry.id);
+      log("info", "commerce.whatsapp.dispatch.no_consent", {
+        correlationId: messageCorrelationId,
+        tenantId,
+        moduleKey: MODULE_KEY,
+        to: entry.to_phone_masked
+      });
+      result.failed += 1;
+      continue;
+    }
 
     const deliveryResult = await provider.send({
       toPhone: entry.to_phone,

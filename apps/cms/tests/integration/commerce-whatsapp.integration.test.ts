@@ -123,6 +123,100 @@ suite("commerce WhatsApp outbox + OTP integration (Issue #108)", () => {
     expect(sentRows[0]!.sent_at).not.toBeNull();
   });
 
+  describe("a campaign message re-checks marketing consent at send time", () => {
+    const PHONE = "+6281234567891";
+
+    async function seedSubscriber(): Promise<void> {
+      const admin = getAdminSql();
+      const customers = await admin<{ id: string }[]>`
+        INSERT INTO awcms_commerce_customers (tenant_id, name, phone)
+        VALUES (${TENANT_A}, 'Subscriber', ${PHONE})
+        RETURNING id
+      `;
+      await admin`
+        INSERT INTO awcms_commerce_customer_accounts
+          (tenant_id, customer_id, email_normalized, history_from, marketing_consent_at)
+        VALUES (${TENANT_A}, ${customers[0]!.id}, 'subscriber@example.com', now(), now())
+      `;
+    }
+
+    async function enqueueCampaign(): Promise<void> {
+      await inTenant(TENANT_A, (tx) =>
+        enqueueWhatsappMessage(tx, {
+          tenantId: TENANT_A,
+          toPhone: PHONE,
+          templateKey: "commerce.campaign",
+          variables: { body: "Promo", storeName: "Toko A" }
+        })
+      );
+    }
+
+    async function dispatch() {
+      const sentTo: string[] = [];
+      const result = await dispatchWhatsappQueue(getRuntimeSql(), TENANT_A, {
+        env: {
+          ...process.env,
+          COMMERCE_WHATSAPP_ENABLED: "true",
+          COMMERCE_WHATSAPP_PROVIDER: "log"
+        } as NodeJS.ProcessEnv,
+        resolveProvider: () => ({
+          send: async ({ toPhone }) => {
+            sentTo.push(toPhone);
+            return { ok: true };
+          },
+          healthCheck: async () => ({ ok: true })
+        })
+      });
+      const rows = await getAdminSql()<
+        { status: string; last_error: string | null }[]
+      >`SELECT status, last_error FROM awcms_commerce_whatsapp_messages`;
+      return { result, sentTo, row: rows[0]! };
+    }
+
+    test("a customer who still consents receives it", async () => {
+      await seedSubscriber();
+      await enqueueCampaign();
+
+      const { sentTo, row } = await dispatch();
+
+      expect(sentTo).toEqual([PHONE]);
+      expect(row.status).toBe("sent");
+    });
+
+    test.each([
+      [
+        "withdrew consent",
+        "UPDATE awcms_commerce_customer_accounts SET marketing_consent_at = NULL"
+      ],
+      [
+        "has a blocked account",
+        "UPDATE awcms_commerce_customer_accounts SET status = 'blocked'"
+      ],
+      [
+        "was blocked by an admin",
+        "UPDATE awcms_commerce_customers SET status = 'blocked'"
+      ],
+      ["was deleted", "UPDATE awcms_commerce_customers SET deleted_at = now()"]
+    ])(
+      "a customer who %s after the fan-out gets nothing",
+      async (_, change) => {
+        await seedSubscriber();
+        await enqueueCampaign();
+        await getAdminSql().unsafe(change);
+
+        const { result, sentTo, row } = await dispatch();
+
+        expect(sentTo).toEqual([]);
+        expect(result.sent).toBe(0);
+        expect(result.failed).toBe(1);
+        expect(row.status).toBe("failed");
+        expect(row.last_error).toBe(
+          "Not sent: no marketing consent at send time"
+        );
+      }
+    );
+  });
+
   test("dispatchWhatsappQueue is a no-op when COMMERCE_WHATSAPP_ENABLED is not true", async () => {
     await inTenant(TENANT_A, (tx) =>
       enqueueWhatsappMessage(tx, {
