@@ -1625,6 +1625,13 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
       expect(detect.unrepairable[0]!.reason).toBe(
         "unrepairable_history_purged"
       );
+      // The rows that are left agree with each other: no ledger break. The
+      // points in circulation are the balance, not the sum of those rows.
+      expect(detect.ledgerBreaks).toEqual([]);
+      const summary = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+      expect(summary.outstanding).toBe(7);
 
       const repair = await inTenant(TENANT_A, (tx) =>
         reconcileLoyaltyForTenant(tx, TENANT_A, {
@@ -1655,6 +1662,97 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
       expect(repair.repaired).toBe(0);
       expect(repair.unrepairable).toHaveLength(1);
       expect(await balanceOf(TENANT_A, customerId)).toBe(7);
+      const summary = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+      expect(summary.outstanding).toBe(7);
+    });
+
+    test("an account that lost its newest row to the purge keeps its balance", async () => {
+      const customerId = await twoEntries();
+      const admin = getAdminSql();
+      await admin`ALTER TABLE awcms_commerce_loyalty_ledger DISABLE TRIGGER awcms_commerce_loyalty_ledger_no_update`;
+      try {
+        await admin`
+          UPDATE awcms_commerce_loyalty_ledger
+          SET created_at = now() - interval '4100 days'
+          WHERE tenant_id = ${TENANT_A}
+        `;
+      } finally {
+        await admin`ALTER TABLE awcms_commerce_loyalty_ledger ENABLE TRIGGER awcms_commerce_loyalty_ledger_no_update`;
+      }
+      await admin`
+        DELETE FROM awcms_commerce_loyalty_ledger
+        WHERE tenant_id = ${TENANT_A} AND account_seq = 2
+      `;
+
+      const summary = await inTenant(TENANT_A, (tx) =>
+        fetchLoyaltySummary(tx, TENANT_A, {})
+      );
+      expect(summary.outstanding).toBe(7);
+      const repair = await inTenant(TENANT_A, (tx) =>
+        reconcileLoyaltyForTenant(tx, TENANT_A, { repair: true })
+      );
+      expect(repair.repaired).toBe(0);
+      expect(repair.unrepairable).toHaveLength(1);
+      expect(await balanceOf(TENANT_A, customerId)).toBe(7);
+    });
+
+    test("a cancelled order takes nothing when a later row was purged", async () => {
+      await activeProgram(TENANT_A);
+      const customerId = await seedCustomer(TENANT_A, "+6281200008009");
+      const orderId = await seedOrder(TENANT_A, customerId);
+      await inTenant(TENANT_A, (tx) =>
+        earnPointsForPaidOrder(tx, TENANT_A, orderId)
+      );
+      for (const key of ["purge-a", "purge-b"]) {
+        await inTenant(TENANT_A, (tx) =>
+          adjustPoints(
+            tx,
+            TENANT_A,
+            ACTOR,
+            { customerId, points: 1, reason: "seed", idempotencyKey: key },
+            PAID_AT
+          )
+        );
+      }
+      await getAdminSql()`
+        DELETE FROM awcms_commerce_loyalty_ledger
+        WHERE tenant_id = ${TENANT_A} AND account_seq = 2
+      `;
+      const before = await balanceOf(TENANT_A, customerId);
+      const outcome = await inTenant(TENANT_A, (tx) =>
+        reverseEarnForCancelledOrder(tx, TENANT_A, orderId, PAID_AT)
+      );
+      expect(outcome.kind).toBe("nothing_to_reverse");
+      expect(await balanceOf(TENANT_A, customerId)).toBe(before);
+    });
+
+    test("a wrong running balance after a purged row is still a ledger break", async () => {
+      const customerId = await twoEntries();
+      const [account] = (await getAdminSql()`
+        SELECT id FROM awcms_commerce_loyalty_accounts
+        WHERE tenant_id = ${TENANT_A} AND customer_id = ${customerId}
+      `) as { id: string }[];
+      // Entry 1 is purged; entry 3 should end at 7 + 5 = 12.
+      await getAdminSql()`
+        INSERT INTO awcms_commerce_loyalty_ledger
+          (tenant_id, account_id, account_seq, kind, points, balance_after,
+           source_type, actor_tenant_user_id, reason, idempotency_key)
+        VALUES (${TENANT_A}, ${account!.id}, 3, 'adjustment', 5, 13, 'manual',
+                ${ACTOR}, 'test', 'break-after-purge')
+      `;
+      await getAdminSql()`
+        DELETE FROM awcms_commerce_loyalty_ledger
+        WHERE tenant_id = ${TENANT_A} AND account_seq = 1
+      `;
+
+      const report = await inTenant(TENANT_A, (tx) =>
+        reconcileLoyaltyForTenant(tx, TENANT_A, { repair: false })
+      );
+      expect(report.ledgerBreaks).toEqual([
+        { accountId: account!.id, badRows: 1 }
+      ]);
     });
 
     test("drift is detected read-only, then repaired by rewriting only the projection", async () => {
@@ -1801,7 +1899,7 @@ suite("commerce loyalty ledger integration (Issue #289)", () => {
           summary.period.adjustmentsNet -
           summary.period.reversed
       );
-      // outstanding = Σ ledger = Σ projected balances = only the +6.
+      // outstanding = the newest balances = Σ projected balances = only the +6.
       expect(summary.outstanding).toBe(6);
       const projected = (await getAdminSql()`
         SELECT COALESCE(SUM(balance), 0)::int AS total

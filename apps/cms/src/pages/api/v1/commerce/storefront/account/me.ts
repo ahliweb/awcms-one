@@ -1,6 +1,10 @@
 import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../lib/database/client";
+import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../modules/commerce/domain/unknown-field";
 import { readJsonBody } from "../../../../../../lib/security/request-body-limit";
 import { fail, ok } from "../../../../../../modules/_shared/api-response";
 import {
@@ -78,6 +82,13 @@ export const PATCH: APIRoute = async ({ request, clientAddress, locals }) => {
       );
       if (!authOutcome.ok) return { kind: "unauthenticated" };
       if (authOutcome.account.status === "blocked") return { kind: "blocked" };
+
+      // Before any write (Issue #760).
+      const unknown = unknownFieldError(
+        bodyRead.value,
+        STOREFRONT_BODY_FIELDS.profile
+      );
+      if (unknown) return { kind: "validation_error", errors: [unknown] };
 
       const body = (bodyRead.value ?? {}) as Record<string, unknown>;
       const correlationId = (locals as { correlationId?: string } | undefined)

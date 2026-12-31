@@ -217,6 +217,7 @@ describe("an answer given before the shop is known", () => {
       "an unknown query": { query: "?cursor=x&unknown=1" },
       "a malformed key": { key: "short" },
       "an amount set by the page": { body: { phone: PHONE, amount: "1.00" } },
+      "an unknown field": { body: { phone: PHONE, extra: 1 } },
       "an unknown purpose": { body: { phone: PHONE, purpose: "other" } },
       "a body that is too large": { key: KEY, body: "x".repeat(3_000_000) }
     };
@@ -243,6 +244,7 @@ describe("an answer given before the shop is known", () => {
     expect(messages).toContain(
       "The amount is computed by the server and cannot be supplied."
     );
+    expect(messages).toContain("extra is not a known field.");
     expect(messages).toContain(
       "purpose must be one of full, deposit, balance."
     );

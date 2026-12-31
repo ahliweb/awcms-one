@@ -1,13 +1,13 @@
 {
   "packVersion": 2,
   "contractVersion": "0.1.0",
-  "contractSha256": "d06f6d282371a6ba1d412bd832b9f7b8ee75e8d065120a69b8f57f2318964fe6",
-  "contentSha256": "04490162acce3cc2b2aa71a106f71a41b3ee3a407c46e207a8a7881549123dd2",
+  "contractSha256": "10fbeb841e6a2f6d6764515d0f53af0d442fefdcafc96c6c216dd42d9dc72858",
+  "contentSha256": "6f08c13466820ca3c619432ec688431998f8a8a680a45425aedfebb922018163",
   "summary": {
     "operations": 1143,
-    "fixtures": 2916,
+    "fixtures": 2919,
     "declared": 275,
-    "generated": 2641,
+    "generated": 2644,
     "skipped": 24
   },
   "sharedResponses": {
@@ -33920,6 +33920,21 @@
             }
           }
         },
+        "400": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
         },
@@ -34136,6 +34151,21 @@
     },
     "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions": {
       "responses": {
+        "400": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
         },
@@ -34168,6 +34198,21 @@
     },
     "POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions/{sessionId}/finalize": {
       "responses": {
+        "400": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
         },

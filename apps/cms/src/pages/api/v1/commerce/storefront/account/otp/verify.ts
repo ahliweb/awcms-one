@@ -1,6 +1,10 @@
 import type { APIRoute } from "astro";
 
 import { getDatabaseClient } from "../../../../../../../lib/database/client";
+import {
+  STOREFRONT_BODY_FIELDS,
+  unknownFieldError
+} from "../../../../../../../modules/commerce/domain/unknown-field";
 import { persistableClientIpHash } from "../../../../../../../lib/security/client-fingerprint";
 import {
   checkSharedRateLimit,
@@ -106,8 +110,14 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const { result, corsHeaders } = await withPublicCommerceTenant(
     sql,
     request,
-    async (tx, tenant) =>
-      verifyCustomerOtp(
+    async (tx, tenant) => {
+      // Before a code is looked at or consumed (Issue #760).
+      const unknown = unknownFieldError(body, STOREFRONT_BODY_FIELDS.otpVerify);
+      if (unknown) {
+        return { kind: "validation_error" as const, errors: [unknown] };
+      }
+
+      return verifyCustomerOtp(
         tx,
         tenant.tenantId,
         body as {
@@ -128,7 +138,8 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
           idempotencyKey:
             idempotencyHeader.kind === "valid" ? idempotencyHeader.key : null
         }
-      )
+      );
+    }
   );
 
   if (!result) {

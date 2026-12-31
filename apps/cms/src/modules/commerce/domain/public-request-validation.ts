@@ -11,6 +11,7 @@ import type { CartQuoteLineInput, CartQuoteShippingInput } from "./cart-quote";
 import { optionalId, requiredId } from "./request-ids";
 import { validateOptionalBoolean } from "./optional-boolean";
 import { validateOptionalText } from "./optional-text";
+import { STOREFRONT_BODY_FIELDS, unknownFieldError } from "./unknown-field";
 
 type ValidationResult<T> =
   { valid: true; value: T } | { valid: false; errors: ValidationError[] };
@@ -155,6 +156,9 @@ export function validateCartQuoteRequest(
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
 
+  const unknown = unknownFieldError(body, STOREFRONT_BODY_FIELDS.cartQuote);
+  if (unknown) errors.push(unknown);
+
   const rawLines = Array.isArray(record.lines) ? record.lines : [];
   if (!Array.isArray(record.lines) || record.lines.length === 0) {
     errors.push({
@@ -215,6 +219,12 @@ export function validatePaymentConfirmationInput(
 ): ValidationResult<PaymentConfirmationRequestInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+
+  const unknown = unknownFieldError(
+    body,
+    STOREFRONT_BODY_FIELDS.paymentConfirmation
+  );
+  if (unknown) errors.push(unknown);
 
   const phone =
     typeof record.phone === "string" && record.phone.trim().length > 0
@@ -292,6 +302,8 @@ export function validateCancelOrderInput(
 ): ValidationResult<CancelOrderRequestInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+  const unknown = unknownFieldError(body, STOREFRONT_BODY_FIELDS.orderCancel);
+  if (unknown) errors.push(unknown);
 
   const phone =
     typeof record.phone === "string" && record.phone.trim().length > 0
@@ -322,6 +334,9 @@ export function validateCreateReviewInput(
 ): ValidationResult<CreateReviewRequestInput> {
   const record = isRecord(body) ? body : {};
   const errors: ValidationError[] = [];
+
+  const unknown = unknownFieldError(body, STOREFRONT_BODY_FIELDS.review);
+  if (unknown) errors.push(unknown);
 
   const orderCode =
     typeof record.orderCode === "string" && record.orderCode.trim().length > 0

@@ -26,7 +26,9 @@
  *     the rest are refused, and a good probe closes the breaker;
  *   - a probe that fails re-opens it and admits nobody;
  *   - (WhatsApp clients) a probe that gets no verdict - a 4xx about the message
- *     - hands the probe back instead of holding it.
+ *     - hands the probe back instead of holding it;
+ *   - (WhatsApp clients) a 429, a page instead of JSON and a refused connection
+ *     are retryable, so the message is kept, and 429 answers open the breaker.
  *
  * And, because the issue says an unknown outcome must never switch provider:
  *   - an open breaker on the configured provider is never answered by calling
@@ -443,6 +445,91 @@ describe.each(CLIENTS.filter((client) => client.noVerdictStatus !== undefined))(
       expect(await call()).toBe("ok");
       expect(seam.hits()).toBe(2);
       expect(breaker.getState(new Date())).toBe("closed");
+    });
+  }
+);
+
+/**
+ * `retryable` decides what the legacy dispatcher does with the row: `true` queues
+ * it again, `false` fails it for good. A verdict of "failed" says nothing about
+ * that, so it is asserted on its own.
+ */
+const WHATSAPP_ADAPTERS = [
+  {
+    name: "Fonnte",
+    breakerKey: "commerce-whatsapp-fonnte",
+    create: (baseUrl: string) =>
+      createFonnteWhatsappProvider({
+        token: "test-token",
+        baseUrl,
+        timeoutMs: ANSWER_TIMEOUT_MS,
+        env: LOCAL_PROVIDER_ENV
+      })
+  },
+  {
+    name: "Meta WhatsApp Cloud API",
+    breakerKey: "commerce-whatsapp-meta",
+    create: (baseUrl: string) =>
+      createMetaWhatsappProvider({
+        token: "test-token",
+        phoneNumberId: "1234567890",
+        baseUrl,
+        timeoutMs: ANSWER_TIMEOUT_MS,
+        env: LOCAL_PROVIDER_ENV
+      })
+  }
+];
+
+describe.each(WHATSAPP_ADAPTERS)(
+  "$name keeps a message for a later try when the service fails (Issue #566)",
+  (adapter) => {
+    test.each([
+      { fault: "HTTP 429", status: 429, body: "{}" },
+      {
+        fault: "HTTP 429 with a page instead of JSON",
+        status: 429,
+        body: "<html>"
+      },
+      {
+        fault: "HTTP 502 with a page instead of JSON",
+        status: 502,
+        body: "<html>"
+      },
+      {
+        fault: "HTTP 200 with a page instead of JSON",
+        status: 200,
+        body: "<html>"
+      }
+    ])("$fault is retryable", async ({ status, body }) => {
+      const seam = startSeam({});
+      seam.respond({ kind: "status", status, body });
+
+      const result = await adapter.create(seam.baseUrl).send(WA_MESSAGE);
+
+      expect(result).toMatchObject({ ok: false, retryable: true });
+      expect(seam.hits()).toBe(1);
+    });
+
+    test("a refused connection is retryable", async () => {
+      const result = await adapter.create(deadBaseUrl()).send(WA_MESSAGE);
+
+      expect(result).toMatchObject({ ok: false, retryable: true });
+    });
+
+    test("rate limiting is a statement about the service: five 429 answers open the breaker", async () => {
+      const seam = startSeam({});
+      seam.respond({ kind: "status", status: 429 });
+      const provider = adapter.create(seam.baseUrl);
+
+      for (let i = 0; i < THRESHOLD; i += 1) {
+        await provider.send(WA_MESSAGE);
+      }
+
+      expect(await provider.send(WA_MESSAGE)).toMatchObject({
+        ok: false,
+        skipped: true
+      });
+      expect(seam.hits()).toBe(THRESHOLD);
     });
   }
 );

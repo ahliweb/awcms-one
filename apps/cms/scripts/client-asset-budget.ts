@@ -2620,8 +2620,23 @@ export const READER_BUDGET_BYTES = 39_000;
  * took the rules that no screen used out of the shared stylesheets
  * (ahliweb/awcms#2318) and its own constant did not move. Rounded up to the next
  * 100 B plus a 200 B margin for the local/CI build difference.
+ *
+ * **Issue #726 and the shorter WhatsApp campaign text then raise it to
+ * 611,800 B**, MEASURED 611,602 B on the joined build (an APP surface of
+ * 639,132 B less the same 27,530 B; 636,618 B before, so +2,514 B). Compared
+ * file by file with a build of `main`:
+ *
+ * - The voucher screen: 2,268 B, of which 2,215 B are its own script. The form
+ *   edits every field of a stored voucher now, before only two, and it reads
+ *   amounts in the notation of the reader and names the fields to correct. The
+ *   shared field-error, changed-fields and list helpers are reused, not copied.
+ * - The campaign screen: 246 B for the length limit of a WhatsApp text, which
+ *   differs from the one of an e-mail.
+ *
+ * Rounded up to the next 100 B plus a 100 B margin for the local/CI build
+ * difference.
  */
-export const APP_BUDGET_BYTES = 609_300;
+export const APP_BUDGET_BYTES = 611_800;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
